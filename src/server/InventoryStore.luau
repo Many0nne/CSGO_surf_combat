@@ -25,6 +25,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local StarterPack = game:GetService("StarterPack")
 
 local EconomyRules = require(ReplicatedStorage.Shared.EconomyRules)
+local DailyRewardRules = require(ReplicatedStorage.Shared.DailyRewardRules)
 local InventoryRules = require(ReplicatedStorage.Shared.InventoryRules)
 local WalletRules = require(ReplicatedStorage.Shared.WalletRules)
 local CheatLog = require(ServerScriptService.Server.CheatLog)
@@ -286,8 +287,8 @@ local function dayEarnedView(profile: Profile, day: number): number
 	return total
 end
 
--- Cette méthode permet de poser les attributs informatifs `Credits` et `DailyCredits` (#394) lorsque le solde change ou
--- est relu ; rien tant qu'il n'est pas connu, pour que le menu affiche « — » plutôt qu'un 0 trompeur.
+-- Cette méthode permet de poser les attributs informatifs `Credits`, `DailyCredits` (#394) et `DailyReward` (#616, dernier
+-- jour de récompense récupéré) lorsque le solde change ou est relu ; rien tant qu'il n'est pas connu, pour que le menu affiche « — » plutôt qu'un 0 trompeur.
 local function publishWallet(player: Player, profile: Profile)
 	if walletReady(profile) and profiles[player] == profile and player.Parent then
 		player:SetAttribute(WalletRules.ATTRIBUTE, walletBalance(profile))
@@ -296,6 +297,7 @@ local function publishWallet(player: Player, profile: Profile)
 			EconomyRules.DAILY_ATTRIBUTE,
 			EconomyRules.encodeDaily(today, dayEarnedView(profile, today))
 		)
+		player:SetAttribute(DailyRewardRules.ATTRIBUTE, profile.wallet.rewardDay)
 	end
 end
 

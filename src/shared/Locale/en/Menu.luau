@@ -6,6 +6,15 @@ return {
 	["COMBAT DE SURF"] = "SURF COMBAT",
 	["GAINS DU JOUR"] = "DAILY EARNINGS",
 
+	-- Récompense du jour (#616)
+	["RÉCOMPENSE DU JOUR"] = "DAILY REWARD",
+	["RÉCUPÉRER"] = "CLAIM",
+	["PROCHAINE DANS {m} MIN"] = "NEXT IN {m} MIN",
+	["PROCHAINE DANS {h} H {m}"] = "NEXT IN {h} H {m}",
+	["DÉJÀ RÉCUPÉRÉE"] = "ALREADY CLAIMED",
+	["SOLDE EN CHARGEMENT"] = "BALANCE LOADING",
+	["RÉESSAIE PLUS TARD"] = "TRY AGAIN LATER",
+
 	-- Menu en partie
 	["REPRENDRE"] = "RESUME",
 	["LA PARTIE CONTINUE"] = "THE GAME GOES ON",

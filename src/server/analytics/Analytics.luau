@@ -593,6 +593,11 @@ Analytics.packCredited = guarded(
 	end
 )
 
+-- Cette méthode permet de compter la récompense du jour (#616) lorsqu'elle est récupérée.
+Analytics.dailyReward = guarded("dailyReward", function(d: Deps, player: Player, amount: number, balance: number?)
+	economy(d, player, true, amount, balance or amount, R.Transaction.TIMED_REWARD, R.DAILY_REWARD_SKU)
+end)
+
 -- Cette méthode permet de compter des crédits gagnés en jouant lorsqu'ils sont crédités (kill, manche, victoire).
 Analytics.playGain = guarded("playGain", function(d: Deps, player: Player, amount: number, balance: number?)
 	economy(d, player, true, amount, balance or amount, R.Transaction.GAMEPLAY, R.PLAY_GAIN_SKU)

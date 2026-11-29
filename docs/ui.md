@@ -1128,7 +1128,22 @@ caisses : « Achat d'une caisse (#393) ».
   peut pas changer (Studio sans accès aux API).
 - **Prix du shop** : voir « Shop : salle de présentation ».
 
-## Packs de crédits (#395)
+## Récompense du jour (#616)
+
+Règles : `docs/economie.md`. `src/client/ui/DailyRewardBlock.luau`, construit par `MainMenu` dans `MenuTabs`.
+
+- **Place (choix de l'utilisateur, 29/11/2026)** : bloc compact sous le solde, aligné à droite, sur toutes les pages du
+  menu (y = 68, la place de « GAINS DU JOUR ») ; au shop, sous « + CRÉDITS » (y = 148). Piste écartée : fenêtre centrée
+  à la première arrivée du jour (plus visible, mais interrompt le joueur à chaque connexion).
+- **Contenu** : « RÉCOMPENSE DU JOUR » en libellé ambré ; dessous, jeton 22 px, « +250 » en os à ombre (Oswald gras
+  22 px) et RÉCUPÉRER dans un contour os de 2 px (124 x 34, Oswald gras 18 px, texte en rouge d'impact au survol : le
+  bouton « + CRÉDITS » du shop). Récupérée : « PROCHAINE DANS 9 H 12 » (« 12 MIN » sous l'heure) en os à ombre,
+  repeint toutes les 20 s. Refus : une ligne en rouge d'impact 3 s (« DÉJÀ RÉCUPÉRÉE », « SOLDE EN CHARGEMENT »,
+  « RÉESSAIE PLUS TARD »). Masqué tant que l'attribut `DailyReward` n'est pas posé (solde pas chargé).
+- **Au clic** : bouton atténué pendant l'écriture ; le solde affiché est figé (l'attribut `Credits` arrive avant la
+  réponse du serveur), puis 8 jetons partent du jeton du bloc en arc (0,55 s chacun, 0,06 s d'écart) jusqu'au jeton du
+  solde, qui bat à chaque arrivée (`Motion.Pop`) ; dès le premier, le montant compte jusqu'au nouveau solde (0,6 s).
+
 
 Achat de crédits en Robux (règles : `docs/economie.md`). Sur la page SHOP seulement :
 

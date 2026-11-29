@@ -55,7 +55,7 @@ export type Owned = { [string]: boolean }
 export type Loadout = { weapon: string, skin: string? }
 -- Équipement par emplacement ; une version enregistrée peut être partielle, une version résolue est complète
 export type Equipped = { [string]: Loadout }
--- Enregistrement de PlayerInventory_v1 (schéma 2, #396 ; le schéma 1 n'avait pas `wallet`)
+-- Enregistrement de PlayerInventory_v1 (schéma 3 ; le schéma 1 n'avait pas `wallet`, #396, le 2 pas `wallet.rewardDay`, #616)
 export type Record = { schemaVersion: number, items: { string }, equipped: Equipped?, wallet: WalletRules.Wallet }
 -- Gains d'une session envoyés avec une écriture : lots pas encore confirmés et numéro du dernier lot envoyé (`upTo`,
 -- celui d'une transaction compris : il marque l'opération comme appliquée)
@@ -69,8 +69,10 @@ export type Operation = (record: Record) -> (Record?, any)
 -- stocké refusé (`refused`, rien à écrire)
 export type MergeStatus = "merged" | "applied" | "replayed" | "rejected" | "refused"
 
--- 2 (#396) : portefeuille `wallet` ; un enregistrement 1 se relit avec le portefeuille de départ et se réécrit en 2
-InventoryRules.SCHEMA_VERSION = 2
+-- 2 (#396) : portefeuille `wallet` ; un enregistrement 1 se relit avec le portefeuille de départ et se réécrit en 2.
+-- 3 (#616) : `wallet.rewardDay` (récompense du jour) ; relevé pour qu'un serveur d'avant, qui ne connaît pas ce champ,
+-- refuse un enregistrement 3 au lieu de l'effacer (la récompense se récupérerait deux fois). Un 2 se relit avec 0.
+InventoryRules.SCHEMA_VERSION = 3
 -- Attribut informatif posé par le serveur sur le Player (ids séparés par des virgules) : il n'ouvre aucun droit, le
 -- serveur ne le relit jamais (comme l'attribut `Role`, #266)
 InventoryRules.ATTRIBUTE = "OwnedItems"

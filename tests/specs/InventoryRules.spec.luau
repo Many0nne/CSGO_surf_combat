@@ -670,26 +670,29 @@ return function(T, Loader)
 			end
 		end
 
-		T.it("enregistrement v1 sans `wallet` : portefeuille de départ, réécrivable, réécrit en v2", function()
-			local v1 = {
-				schemaVersion = 1,
-				items = { "weapon.m9bayonet" },
-				equipped = { knife = { weapon = "weapon.m9bayonet" } },
-			}
-			local stored, canSave, equipped, wallet = Rules.loadOutcome(true, v1)
-			T.expect(canSave)
-			T.expectEqual(table.concat(stored, ","), "weapon.m9bayonet")
-			T.expectEqual(equipped.knife.weapon, "weapon.m9bayonet")
-			T.expectEqual(Wallet.balance(wallet), Wallet.STARTING_BALANCE)
-			local written, status = Rules.mergeForSave(v1, {}, nil)
-			assert(written)
-			T.expectEqual(status, "merged")
-			T.expectEqual(written.schemaVersion, Rules.SCHEMA_VERSION)
-			T.expectEqual(written.schemaVersion, 2)
-			T.expectEqual(written.items[1], "weapon.m9bayonet", "items intacts")
-			T.expectEqual(written.equipped.knife.weapon, "weapon.m9bayonet", "équipement intact")
-			T.expectEqual(Wallet.balance(written.wallet), Wallet.STARTING_BALANCE)
-		end)
+		T.it(
+			"enregistrement v1 sans `wallet` : portefeuille de départ, réécrivable, réécrit au schéma courant",
+			function()
+				local v1 = {
+					schemaVersion = 1,
+					items = { "weapon.m9bayonet" },
+					equipped = { knife = { weapon = "weapon.m9bayonet" } },
+				}
+				local stored, canSave, equipped, wallet = Rules.loadOutcome(true, v1)
+				T.expect(canSave)
+				T.expectEqual(table.concat(stored, ","), "weapon.m9bayonet")
+				T.expectEqual(equipped.knife.weapon, "weapon.m9bayonet")
+				T.expectEqual(Wallet.balance(wallet), Wallet.STARTING_BALANCE)
+				local written, status = Rules.mergeForSave(v1, {}, nil)
+				assert(written)
+				T.expectEqual(status, "merged")
+				T.expectEqual(written.schemaVersion, Rules.SCHEMA_VERSION)
+				T.expectEqual(written.schemaVersion, 3)
+				T.expectEqual(written.items[1], "weapon.m9bayonet", "items intacts")
+				T.expectEqual(written.equipped.knife.weapon, "weapon.m9bayonet", "équipement intact")
+				T.expectEqual(Wallet.balance(written.wallet), Wallet.STARTING_BALANCE)
+			end
+		)
 
 		T.it("schéma plus récent ou portefeuille illisible : sauvegarde coupée, rien d'écrit", function()
 			local _, canSave = Rules.loadOutcome(true, { schemaVersion = Rules.SCHEMA_VERSION + 1, items = {} })

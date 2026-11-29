@@ -5,12 +5,35 @@ Règles d'argent réel du jeu (#395). Stockage des crédits, contrat de `Invento
 
 ## Solde de départ
 
-Un nouveau joueur commence avec 250 crédits (`WalletRules.STARTING_BALANCE`, compté dans `earned`, hors plafond du
-jour). Une caisse coûte 500 et les gains en jouant plafonnent à 250 par jour : à 0, la première caisse n'arrivait qu'au
-jour 2, ce qui nuit à la rétention. Avec 250, elle s'ouvre dès le jour 1, une fois le plafond du jour atteint.
+Un nouveau joueur commence à 0 crédit depuis #616 (`WalletRules.STARTING_BALANCE`) : les 250 offerts à l'arrivée
+(#396 à #616) passent par la récompense du jour, récupérée dès la première connexion. La première caisse s'ouvre
+toujours dès le jour 1 (250 de récompense + 250 en jouant au plafond du jour).
 Piste rejetée : 500 (caisse ouverte dès l'arrivée), car le joueur n'aurait pas d'abord joué avec le couteau de base.
 Seuls les portefeuilles absents (nouveau joueur, enregistrement d'avant #396) ou illisibles reçoivent ce solde : un
-solde déjà enregistré n'est pas modifié.
+solde déjà enregistré n'est pas modifié (les joueurs arrivés avant #616 gardent leurs 250).
+
+## Récompense du jour (#616)
+
+**250 crédits à récupérer une fois par jour UTC** (`DailyRewardRules.AMOUNT`), par un clic sur RÉCUPÉRER sous le
+solde du menu (`docs/ui.md`, « Récompense du jour »). Choix de l'utilisateur (29/11/2026), pour la rétention :
+
+- **En plus des gains en jouant, plafond du jour inchangé** (250) : un joueur actif gagne 500 par jour, une caisse
+  par jour (une tous les deux jours avant). Pistes écartées : baisser le plafond en jouant (jouer rapporterait moins),
+  supprimer les gains en jouant (plus rien en fin de manche).
+- **Montant fixe**, pas de série de jours consécutifs : rien à perdre en ratant un jour. Écartés : bonus au 7e jour,
+  série croissante (150 → 500).
+- Jour : celui du plafond des gains (`EconomyRules.day`, minuit UTC), pas de délai glissant de 24 h.
+- Crédits dans `earned`, hors plafond du jour (`dayEarned` inchangé), écrêtés au plafond du solde.
+
+Récupération : remote `ClaimDailyReward` (RemoteFunction, sans argument) → `DailyRewardService.claim` → une
+`InventoryStore.transact` dont l'opération pure (`DailyRewardRules.claim`) relit `wallet.rewardDay` (dernier jour
+récupéré, 0 si jamais) sur le portefeuille **stocké** : refus `claimed` si le jour est déjà récupéré. Deux serveurs ou
+un double clic ne la donnent donc qu'une fois (testé, `tests/specs/WalletStore.spec.luau` « Récompense du jour »). Le
+champ `rewardDay` a fait passer `InventoryRules.SCHEMA_VERSION` à 3 : à la publication, arrêter les serveurs en cours
+(« Shut Down All Servers ») ; sinon un serveur d'avant refuse les enregistrements réécrits en 3 (sauvegarde coupée chez
+lui, au lieu d'effacer le jour récupéré). Le client lit l'attribut `DailyReward` (jour récupéré, posé avec `Credits`).
+Studio : ligne `[DailyReward]` en sortie ; sans accès aux API, `DebugCredits` passe en solde de session et la
+récompense s'y récupère aussi, en mémoire. Analytics : source `TimedReward`, SKU `recompense_jour`.
 
 ## Barème : ce que vaut un crédit (#554)
 
@@ -26,10 +49,10 @@ Argent réel (relu le 18/11/2026) :
 
 Repères de prix :
 
-| Objet | Prix | En € | En jouant (plafond 250/jour) |
+| Objet | Prix | En € | En jouant (500/jour depuis #616 : récompense + plafond) |
 |---|---|---|---|
-| Une caisse | 500 cr | ~1 € (cohérent avec Roblox, sous une clé CS:GO à 2,49 $) | 2 jours |
-| Tenue commune / rare / exceptionnelle / légendaire (achat direct, #521) | 750 / 1 500 / 2 500 / 5 000 cr | 1,5 / 3 / 5 / 10 € | 3 / 6 / 10 / 20 jours |
+| Une caisse | 500 cr | ~1 € (cohérent avec Roblox, sous une clé CS:GO à 2,49 $) | 1 jour |
+| Tenue commune / rare / exceptionnelle / légendaire (achat direct, #521) | 750 / 1 500 / 2 500 / 5 000 cr | 1,5 / 3 / 5 / 10 € | 2 / 3 / 5 / 10 jours |
 
 Une tenue s'achète directement, sans hasard : c'est aussi le seul achat possible pour un joueur à qui les caisses sont
 bloquées (`PaidRandomPolicy`). Elle peut donc coûter bien moins qu'un skin de même rareté obtenu en caisse.

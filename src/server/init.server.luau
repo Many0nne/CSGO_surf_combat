@@ -31,6 +31,7 @@ local CrateService = require(script.CrateService)
 local OutfitService = require(script.OutfitService)
 local PaidRandomPolicy = require(script.PaidRandomPolicy)
 local ReceiptService = require(script.ReceiptService)
+local DailyRewardService = require(script.DailyRewardService)
 local Roles = require(script.Roles)
 local Validator = require(script.Validator)
 local Participants = require(script.Participants)
@@ -126,6 +127,10 @@ buyOutfitRmt.Parent = ReplicatedStorage
 local buyCreditPackRmt = Instance.new("RemoteFunction")
 buyCreditPackRmt.Name = N.BUY_CREDIT_PACK
 buyCreditPackRmt.Parent = ReplicatedStorage
+-- Récompense du jour (#616) : RemoteFunction, le client attend l'écriture avant de faire voler les jetons
+local claimDailyRewardRmt = Instance.new("RemoteFunction")
+claimDailyRewardRmt.Name = N.CLAIM_DAILY_REWARD
+claimDailyRewardRmt.Parent = ReplicatedStorage
 -- Clip de la partie (#499) : tampon caméra demandé au tireur d'un kill record, renvoyé une fois (HighlightService)
 local highlightPovRmt = makeRemote(N.HIGHLIGHT_POV)
 -- Enregistreur de partie (#582) : lancer, arrêter, morceaux envoyés au joueur qui enregistre (MatchRecorder)
@@ -178,6 +183,9 @@ OutfitService.init(buyOutfitRmt, function(player, outfitId, result)
 	Analytics.outfitBought(player, outfitId, result, WalletStore.balance(player))
 end)
 -- Packs de crédits en Robux (#395) : seul callback ProcessReceipt du jeu, prompt d'achat ouvert par le serveur
+DailyRewardService.init(claimDailyRewardRmt, function(player, amount)
+	Analytics.dailyReward(player, amount, WalletStore.balance(player))
+end)
 ReceiptService.init(buyCreditPackRmt, {
 	onPrompted = Analytics.packPrompted,
 	-- Cette méthode permet de compter les crédits d'un reçu écrit (analytics, #527) avec le solde qui en résulte.

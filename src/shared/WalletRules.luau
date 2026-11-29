@@ -11,7 +11,8 @@
 -- solde stocké, dans l'écriture même (`debit`, achetés d'abord) : un solde stocké n'est jamais négatif.
 -- Gains en jouant (#394) : un lot porte aussi ses gains plafonnés (`capped`, datés de leur jour UTC `day`), que la
 -- fusion réapplique au plafond du jour (`day` et `dayEarned` du portefeuille, EconomyRules.DAILY_CAP) : deux serveurs en
--- même temps ne le dépassent pas. Reçus Robux traités (`receipts`, PurchaseId de #395, liste bornée) : posés pour
+-- même temps ne le dépassent pas. Récompense du jour (#616) : dernier jour UTC récupéré (`rewardDay`, 0 si jamais),
+-- décidé dans l'écriture même (DailyRewardRules.claim). Reçus Robux traités (`receipts`, PurchaseId de #395, liste bornée) : posés pour
 -- la suite, sans logique ici.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -30,6 +31,7 @@ export type Wallet = {
 	purchased: number,
 	day: number,
 	dayEarned: number,
+	rewardDay: number,
 	receipts: { string },
 	writes: { WriteMark },
 }
@@ -40,9 +42,10 @@ WalletRules.CURRENCY = "CRÉDITS"
 -- couleur (pas teinté). assets/ui/credits/jeton_credit.png (tools/ui/make_credit_icon.py, Decal 103980310535300 ;
 -- ci-dessous l'id de l'image contenue dans le Decal)
 WalletRules.ICON = "rbxassetid://133766247138455"
--- Solde d'un nouveau joueur (compté dans `earned`) : la moitié d'une caisse (500), pour qu'il ouvre la première dès le
--- jour 1 en atteignant le plafond du jour (EconomyRules.DAILY_CAP), pas au jour 2 (docs/economie.md, « Solde de départ »)
-WalletRules.STARTING_BALANCE = 250
+-- Solde d'un nouveau joueur (compté dans `earned`) : 0 depuis #616, la récompense du jour (DailyRewardRules) donne les
+-- 250 d'avant dès la première connexion et ouvre la première caisse au jour 1 avec le plafond du jour
+-- (docs/economie.md, « Solde de départ »)
+WalletRules.STARTING_BALANCE = 0
 -- Plafond du solde : au-delà, un gain est écrêté (garde-fou contre un montant aberrant, loin de tout gain prévu)
 WalletRules.MAX_BALANCE = 999_999_999
 -- Sessions dont le dernier lot appliqué est retenu (les plus récentes) : de quoi reconnaître un lot renvoyé, même si
@@ -83,6 +86,7 @@ function WalletRules.empty(): Wallet
 		purchased = 0,
 		day = 0,
 		dayEarned = 0,
+		rewardDay = 0,
 		receipts = {},
 		writes = {},
 	}
@@ -105,6 +109,7 @@ function WalletRules.isWritable(raw: any): boolean
 	end
 	return (raw.day == nil or isCount(raw.day))
 		and (raw.dayEarned == nil or WalletRules.isBalance(raw.dayEarned))
+		and (raw.rewardDay == nil or isCount(raw.rewardDay))
 		and (raw.receipts == nil or type(raw.receipts) == "table")
 		and (raw.writes == nil or type(raw.writes) == "table")
 end
@@ -151,6 +156,7 @@ function WalletRules.read(raw: any): Wallet
 		purchased = raw.purchased,
 		day = if raw.day ~= nil then raw.day else 0,
 		dayEarned = if raw.dayEarned ~= nil then raw.dayEarned else 0,
+		rewardDay = if raw.rewardDay ~= nil then raw.rewardDay else 0,
 		receipts = readReceipts(raw.receipts),
 		writes = readMarks(raw.writes),
 	}
