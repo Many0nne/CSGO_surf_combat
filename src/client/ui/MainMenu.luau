@@ -4,7 +4,8 @@
 -- souligné d'ambre, #308), statistiques du joueur en bas à droite (#301, StatsCard). L'onglet ARMES est l'écran
 -- d'équipement (#280, disposition de #308, EquipmentScreen) : tout
 -- à gauche (titre, arme montrée, onglets des emplacements, grille de cartes), le personnage à droite tient l'arme
--- survolée ou celle de l'emplacement actif. Solde de crédits (#391) en haut à droite, sur toutes les pages du menu.
+-- survolée ou celle de l'emplacement actif. Solde de crédits (#391) en haut à droite, sur toutes les pages du menu,
+-- avec dessous la récompense du jour (#616, DailyRewardBlock).
 -- JOUER ouvre le lobby (#523, LobbyScreen) : page du menu comme les autres, d'où LANCER fait entrer dans la manche.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,6 +23,7 @@ local MenuCursor = require(script.Parent.MenuCursor)
 local MenuPage = require(script.Parent.MenuPage)
 local MenuShot = require(script.Parent.MenuShot)
 local StatsCard = require(script.Parent.StatsCard)
+local DailyRewardBlock = require(script.Parent.DailyRewardBlock)
 local UIKit = require(script.Parent.UIKit)
 
 local C = UITheme.Colors
@@ -43,6 +45,10 @@ local BALANCE_SIZE = 24
 -- Gains du jour (#394), sous le solde, sur la page SHOP seulement : « GAINS DU JOUR » en ambre, « N / 250 » en os
 local DAILY_Y = TABS_Y + 50
 local DAILY_SIZE = 18
+-- Récompense du jour (#616), sous le solde sur toutes les pages ; au shop, sous « + CRÉDITS » (ShopScreen, 100 à 134)
+local REWARD_Y = TABS_Y + 50
+local REWARD_SHOP_Y = 148
+local BALANCE_COUNT_TIME = 0.6 -- s pour compter jusqu'au nouveau solde à l'arrivée des jetons
 -- Onglets, de gauche à droite ; ARMES est l'accueil (le personnage et son arme), JOUER l'appel à l'action, APPRENDRE
 -- juste avant (#285 : on apprend le geste, puis on joue), SHOP à côté d'ARMES (#347 : les caisses donnent les skins).
 -- JOUER ouvre le lobby (#523) : page soulignée comme les autres une fois ouverte
@@ -68,6 +74,15 @@ local noticeShadow: TextLabel
 local noticeGeneration = 0
 local dailyRow: Frame
 local paintDaily: () -> () = function() end
+local rewardBlock: DailyRewardBlock.Block?
+-- Solde affiché (#616) : figé pendant le vol des jetons de la récompense, puis compté jusqu'à la valeur reçue
+local balanceIcon: Frame?
+local balanceScale: UIScale?
+local balanceHeld = false
+local balanceShown: number? = nil
+local balanceLatest: number? = nil
+local balanceCount = 0
+local paintBalance: (number?) -> () = function() end
 
 -- Cette méthode permet d'appeler un rappel enregistré lorsqu'un choix du menu est confirmé.
 local function fire(name: string)
@@ -204,7 +219,8 @@ local function buildBalance(root: Frame)
 		Padding = UDim.new(0, 8),
 		Parent = row,
 	})
-	UIKit.creditIcon(row, BALANCE_ICON, 2, { LayoutOrder = 1 })
+	balanceIcon = UIKit.creditIcon(row, BALANCE_ICON, 2, { LayoutOrder = 1 })
+	balanceScale = UIKit.create("UIScale", { Parent = balanceIcon })
 	local amount = UIKit.frame({
 		Name = "Amount",
 		BackgroundTransparency = 1,
@@ -222,11 +238,74 @@ local function buildBalance(root: Frame)
 		Size = UDim2.fromScale(0, 1),
 		ZIndex = 2,
 	}, 2)
-	LocalWallet.observe(function(balance: number?)
+	-- Cette méthode permet d'écrire un montant du solde lorsque le solde change ou qu'il compte (#616).
+	paintBalance = function(balance: number?)
+		balanceShown = balance
 		local value = WalletRules.format(balance)
 		text.Text = value
 		shadow.Text = value
+	end
+	LocalWallet.observe(function(balance: number?)
+		balanceLatest = balance
+		if not balanceHeld then
+			balanceCount += 1
+			paintBalance(balance)
+		end
 	end)
+end
+
+-- Cette méthode permet de figer le solde affiché lorsque la récompense du jour est demandée (l'attribut arrive avant
+-- la réponse du serveur, les jetons doivent l'apporter).
+local function holdBalance()
+	balanceHeld = true
+end
+
+-- Cette méthode permet de rendre le solde affiché lorsque les jetons arrivent (`animate` : compte jusqu'au nouveau
+-- montant en BALANCE_COUNT_TIME) ou que la récupération échoue (valeur posée tout de suite).
+local function releaseBalance(animate: boolean)
+	balanceHeld = false
+	balanceCount += 1
+	local generation = balanceCount
+	local from, to = balanceShown, balanceLatest
+	if not (animate and from and to and to > from) then
+		paintBalance(to)
+		return
+	end
+	local started = os.clock()
+	task.spawn(function()
+		while generation == balanceCount do
+			local t = math.min((os.clock() - started) / BALANCE_COUNT_TIME, 1)
+			local eased = 1 - (1 - t) ^ 2
+			paintBalance(math.floor(from + (to - from) * eased + 0.5))
+			if t >= 1 then
+				break
+			end
+			task.wait()
+		end
+	end)
+end
+
+-- Cette méthode permet de faire battre le jeton du solde lorsqu'un jeton de la récompense l'atteint.
+local function pulseBalance()
+	local scale = balanceScale
+	if not scale then
+		return
+	end
+	scale.Scale = 1.25
+	UIKit.tween(scale, UITheme.Motion.Pop, { Scale = 1 })
+end
+
+-- Cette méthode permet de construire le bloc de la récompense du jour (#616) sous le solde lorsque le menu est initialisé.
+local function buildReward(root: Frame)
+	rewardBlock = DailyRewardBlock.build(root, EDGE, REWARD_Y, {
+		root = root,
+		target = function()
+			return balanceIcon
+		end,
+		holdBalance = holdBalance,
+		releaseBalance = releaseBalance,
+		pulseBalance = pulseBalance,
+	})
 end
 
 -- Cette méthode permet de construire la ligne des gains du jour sous le solde (#394, page SHOP seulement) lorsque le
@@ -365,6 +444,7 @@ function MainMenu.init(
 	buildTabs(tabsRoot)
 	buildBalance(tabsRoot)
 	buildDaily(tabsRoot)
+	buildReward(tabsRoot)
 	MainMenu.setPage("home")
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if gui.Enabled then
@@ -395,6 +475,9 @@ function MainMenu.setPage(page: Page)
 	if dailyRow then
 		dailyRow.Visible = page == "shop"
 		paintDaily()
+	end
+	if rewardBlock then
+		rewardBlock.setTop(if page == "shop" then REWARD_SHOP_Y else REWARD_Y)
 	end
 	-- Hors de l'onglet ARMES, le personnage repasse au centre, derrière le bloc de l'écran ouvert
 	MenuScene.setCentered(page ~= "home")

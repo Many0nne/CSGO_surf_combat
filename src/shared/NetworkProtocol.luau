@@ -65,6 +65,9 @@ Protocol.Names = {
 	-- réponse { ok, reason? } ; le serveur ouvre le prompt Roblox (refusé à un joueur restreint), les crédits arrivent
 	-- par ProcessReceipt (attribut `Credits`)
 	BUY_CREDIT_PACK = "BuyCreditPack",
+	-- Récompense du jour (#616), cf. server/DailyRewardService : RemoteFunction client → serveur (sans argument), réponse
+	-- après l'écriture { ok, reason?, amount? } ; jour et montant décidés par le serveur, une fois par jour UTC
+	CLAIM_DAILY_REWARD = "ClaimDailyReward",
 	-- Helper de playtest debug (#30) : créé uniquement dans Studio (RunService:IsStudio()), jamais en jeu publié
 	DEBUG_PLAYTEST = "DebugPlaytest",
 	-- Rejeu d'un parcours de mesure (#379) : client → serveur (position du point de contrôle) ; le serveur y replace le

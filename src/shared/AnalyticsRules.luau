@@ -172,7 +172,10 @@ AnalyticsRules.Transaction = {
 	GAMEPLAY = "Gameplay",
 	IAP = "IAP",
 	SHOP = "Shop",
+	TIMED_REWARD = "TimedReward",
 }
+-- Objet de la récompense du jour (#616)
+AnalyticsRules.DAILY_REWARD_SKU = "recompense_jour"
 -- Objet d'un gain en jouant (kill, manche, victoire : non distingués par WalletStore.addPlayGain)
 AnalyticsRules.PLAY_GAIN_SKU = "jeu"
 

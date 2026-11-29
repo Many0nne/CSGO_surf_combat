@@ -117,6 +117,7 @@ Une visite = une ouverture de la fenêtre des packs. Champ 1 des étapes 2 et 3 
 |---|---|---|---|
 | Source | `Gameplay` | `jeu` | gain en jouant crédité (kill, manche, victoire ; `CreditGains`, dépendance `credit` de `init.server`) |
 | Source | `IAP` | id du pack | crédits d'un reçu écrits |
+| Source | `TimedReward` | `recompense_jour` | récompense du jour récupérée (#616, `DailyRewardService`) |
 | Sink | `Shop` | id de la caisse | achat de caisse réussi (prix) |
 | Source | `Shop` | id de la caisse | remboursement d'un doublon tiré |
 | Sink | `Shop` | id de la tenue | achat d'une tenue au portant réussi (prix, #543) |

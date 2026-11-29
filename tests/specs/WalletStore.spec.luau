@@ -495,7 +495,7 @@ return function(T, Loader)
 				T.expect(server.Wallet.add(alice, 25))
 				sched.advance(10)
 				local record = ds.data["1"]
-				T.expectEqual(record.schemaVersion, 2)
+				T.expectEqual(record.schemaVersion, 3)
 				T.expectEqual(table.concat(record.items, ","), "skin.awp.balise,weapon.m9bayonet")
 				T.expectEqual(record.equipped.knife.weapon, "weapon.m9bayonet")
 				T.expectEqual(record.wallet.earned, START + 25)
@@ -1580,6 +1580,71 @@ return function(T, Loader)
 			T.expectEqual(server.buyOutfit(alice, "outfit.inconnue").reply.reason, "unknown")
 			T.expectEqual(server.buyOutfit(alice, "weapon.m9bayonet").reply.reason, "unknown")
 			T.expectEqual(ds.writes, 0)
+		end)
+	end)
+
+	T.describe("Récompense du jour (#616)", function()
+		local Reward = Loader.new({}):require("src/shared/DailyRewardRules")
+		local DAY = 20421
+
+		-- Cette méthode permet de construire l'opération de récupération du jour `day` lorsqu'un test la lance (celle de
+		-- DailyRewardService).
+		local function claimOp(day: number)
+			return function(record)
+				local w, outcome = Reward.claim(record.wallet, day)
+				if not w then
+					return nil, outcome
+				end
+				record.wallet = w
+				return record, outcome
+			end
+		end
+
+		T.it("récupérée : 250 écrits tout de suite, attribut du jour posé, refusée une seconde fois", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			T.expectEqual(alice.attributes.DailyReward, 0, "jamais récupérée")
+			local first = server.transact(alice, claimOp(DAY))
+			T.expectEqual(first.status, "ok")
+			T.expectEqual(first.result, 250)
+			T.expectEqual(storedBalance(ds, 1), 250)
+			T.expectEqual(storedWallet(ds, 1).rewardDay, DAY)
+			T.expectEqual(alice.attributes.Credits, 250)
+			T.expectEqual(alice.attributes.DailyReward, DAY)
+			local second = server.transact(alice, claimOp(DAY))
+			T.expectEqual(second.status, "rejected")
+			T.expectEqual(second.result, "claimed")
+			T.expectEqual(storedBalance(ds, 1), 250)
+		end)
+
+		T.it("deux serveurs le même jour : une seule récupération", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			seed(ds, 1, 40)
+			local a = makeServer(sched, ds)
+			local b = makeServer(sched, ds)
+			local onA = a.join(1)
+			local onB = b.join(1)
+			T.expectEqual(a.transact(onA, claimOp(DAY)).status, "ok")
+			local late = b.transact(onB, claimOp(DAY))
+			T.expectEqual(late.status, "rejected")
+			T.expectEqual(late.result, "claimed")
+			T.expectEqual(storedBalance(ds, 1), 290)
+			T.expectEqual(onB.attributes.DailyReward, DAY, "l'autre serveur relit le jour stocké")
+		end)
+
+		T.it("gains en jouant en attente gardés à côté de la récompense", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			seed(ds, 1, 0)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			server.Wallet.add(alice, 30)
+			T.expectEqual(server.transact(alice, claimOp(DAY)).status, "ok")
+			sched.advance(600)
+			T.expectEqual(storedBalance(ds, 1), 280)
 		end)
 	end)
 
