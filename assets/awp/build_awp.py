@@ -183,7 +183,8 @@ class Part:
 
 # Zones du dépliage du châssis (#624) et densité relative de chacune sur la carte de sa pièce : le flanc gauche (vu en
 # 1P) et son congé au plus fin, le flanc droit et le dessus (écran d'équipement, 3P) à densité moyenne, le dessous, les
-# tranches et l'intérieur des trous (presque jamais vus) au plus grossier.
+# tranches et l'intérieur des trous (presque jamais vus) au plus grossier. Le congé du tour d'un trou suit la densité de
+# son flanc : il se voit de profil, à côté du dessin du flanc.
 ZONE_LAYER = "uv_zone"
 Z_LEFT, Z_RIGHT, Z_TOP, Z_LOW = 1, 2, 3, 4
 ZONE_DENSITY = {Z_LEFT: 1.0, Z_RIGHT: 0.6, Z_TOP: 0.6, Z_LOW: 0.3}

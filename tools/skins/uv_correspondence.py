@@ -68,5 +68,5 @@ for n in names:
 			n_tris.append(nn)
 	data[n + "_old"] = np.array(o_tris, np.float64)
 	data[n + "_new"] = np.array(n_tris, np.float64)
-	print(f"[uv_correspondence] {n} : {len(n_tris)} triangles, {miss} sommet(s) sans correspondance")
+	print(f"[uv_correspondence] {n} : {len(n_tris)} triangles, {miss} triangle(s) sans correspondance")
 np.savez(out, **data)

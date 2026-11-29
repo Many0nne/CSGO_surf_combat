@@ -88,6 +88,8 @@ class Maps:
 		if found and len(found) != len(CARDS[mat]):
 			missing = sorted(set(CARDS[mat]) - set(found))
 			raise FileNotFoundError(f"{mat} : cuisson incomplète, {missing} absent(s) de {bake_dir}")
+		if not found and DENSITY.get(mat, 0) is None:
+			raise FileNotFoundError(f"{mat} : cuisson d'avant #624 ou absente ({CARDS.get(mat)}), recuire avec bake_maps.py")
 		names = found or [mat]
 		self.cards = []  # (préfixe de la carte, couverture, premier texel, dernier texel + 1)
 		cols = {"p": [], "n": [], "ao": [], "edge": [], "obj": [], "den": []}
