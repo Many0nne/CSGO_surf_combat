@@ -202,6 +202,7 @@ def split_cap(outer, holes, xc):
 	if len(ends) != 2:
 		raise RuntimeError(f"la corde x = {xc:.3f} coupe le contour en {len(ends)} sommets (2 attendus)")
 	i0, i1 = sorted(ends)
+	cx0, cx1 = sorted((pts[loop[i0]].x, pts[loop[i1]].x))  # étendue en x de la corde réelle (sommets les plus proches)
 	first = loop[i0 : i1 + 1]
 	second = loop[i1:] + loop[: i0 + 1]
 	pieces = []
@@ -214,10 +215,10 @@ def split_cap(outer, holes, xc):
 		hs = []
 		for h in holes:
 			hx = [pts[i].x for i in h]
-			if (k == 0 and max(hx) < xc) or (k == 1 and min(hx) > xc):
+			if max(hx) >= cx0 and min(hx) <= cx1:
+				raise RuntimeError(f"la corde x = {xc:.3f} ({cx0:.3f} à {cx1:.3f}) touche un trou")
+			if (k == 0 and max(hx) < cx0) or (k == 1 and min(hx) > cx1):
 				hs.append(h)
-			elif min(hx) <= xc <= max(hx):
-				raise RuntimeError(f"la corde x = {xc:.3f} traverse un trou")
 		out.append((lp, hs))
 	return out
 
@@ -270,7 +271,9 @@ def slab(part, outer, holes=(), hw=0.17, r=0.03, yc=0.0, step=0.05, nb=4, cuts=(
 			idx = [list(range(st, st + len(p))) for st, p in zip(starts, polys)]
 			pieces = [(idx[0], idx[1:])]
 			for xc in sorted(cuts):
-				k = next(i for i, (lp, _) in enumerate(pieces) if min(pts[t].x for t in lp) < xc < max(pts[t].x for t in lp))
+				k = next((i for i, (lp, _) in enumerate(pieces) if min(pts[t].x for t in lp) < xc < max(pts[t].x for t in lp)), None)
+				if k is None:
+					raise RuntimeError(f"{part.name} : la coupe x = {xc:.3f} ne tombe dans aucun morceau du flanc")
 				lp, hs = pieces.pop(k)
 				pieces[k:k] = split_cap((pts, lp), hs, xc)
 			tris = []

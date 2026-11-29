@@ -72,7 +72,8 @@ def fbm(p, cell, seed, octaves=4):
 
 
 # Matériau peint d'un seul tenant mais écrit sur plusieurs cartes : le châssis (WOOD) a une carte pour la crosse et une
-# pour le garde-main (#624). Une ancienne cuisson (WOOD_PBR.npz, carte commune) reste lisible.
+# pour le garde-main (#624). Une cuisson d'avant #624 (WOOD_PBR.npz, sans densité par texel) ne suffit plus pour WOOD :
+# recuire avec bake_maps.py.
 CARDS = {"WOOD": ("WOOD_STOCK", "WOOD_GUARD")}
 
 

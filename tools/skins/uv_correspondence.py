@@ -5,10 +5,12 @@ la même mais les flancs ont pu être retriangulés : l'UV d'origine d'un sommet
 sommet dans une face ancienne de même nature, flanc (+Y ou -Y, dépliage affine sur tout le flanc) ou même quad du
 pourtour (même centre). Écrit <objet>_old et <objet>_new (N, 3, 2) par triangle du nouveau dépliage.
 
-Usage : blender -b <nouveau.blend> --factory-startup --python tools/skins/uv_correspondence.py -- <ancien.blend>
-  <sortie.npz> Stock[,Handguard]
+Usage, une pièce à la fois (chacune a sa propre carte depuis #624 : deux pièces dans un même .npz se superposeraient
+dans la carte transposée) :
+  blender -b <nouveau.blend> --factory-startup --python tools/skins/uv_correspondence.py -- <ancien.blend> <sortie.npz>
+    Stock
 puis : uv run --with numpy --with pillow --with scipy tools/skins/remap_textures.py <sortie.npz> <cartes d'avant>
-  <dossier> WOOD --check <aller-retour.png>
+  <dossier> WOOD --check <aller-retour.png>   (écrit WOOD_*.png : à renommer en WOOD_STOCK_*.png)
 """
 
 import sys
@@ -16,8 +18,10 @@ import sys
 import bpy
 import numpy as np
 
-old_path, out, names = sys.argv[sys.argv.index("--") + 1 :]
-names = names.split(",")
+old_path, out, name = sys.argv[sys.argv.index("--") + 1 :]
+if "," in name:
+	sys.exit("uv_correspondence : une seule pièce par correspondance (une carte par pièce)")
+names = [name]
 with bpy.data.libraries.load(old_path) as (src, dst):
 	dst.meshes = list(names)
 old_meshes = dict(zip(names, dst.meshes))
