@@ -270,7 +270,7 @@ p:SetAttribute("MatchReplayRun", os.clock())  -- relance avec les réglages cour
 
 Réglages des plans hors POV : `MatchReplayDistance` (10), `MatchReplayHeight` (3), `MatchReplayFov` (70),
 `MatchReplayCameraPosition` (Vector3, plan `track`), `MatchReplayCameraCFrame` (plan `fixed`), `MatchReplayHud` (false :
-sans interface de jeu). Les ids des participants sont listés par l'extraction (bots négatifs, joueurs = UserId). La
+sans interface de jeu ; "aim" : viseur, hitmarker et lunette seulement). Les ids des participants sont listés par l'extraction (bots négatifs, joueurs = UserId). La
 scène 3D du menu, la musique, la souris, l'interface du jeu et celle de Roblox sont coupées pendant le rejeu, puis
 rendues.
 
@@ -292,6 +292,24 @@ clip de la partie.
    lecture, pendant l'écran noir, et le son est coupé à partir de là. Rien d'autre ne doit jouer sur le poste.
 2. Image : `MatchReplaySpeed` = 0.25, `MatchReplayAudio` = false, puis
    `uv run tools/matchrec/capture.py <sortie.mp4> --speed 0.25 --cut-top 80 --audio <son.wav>`.
+
+**Rushes verticaux (TikTok, 29/11/2026).** La netteté dépend de la taille du viewport de Studio, pas de la qualité
+graphique de la partie enregistrée. En paysage (viewport 1610x678 sur cet écran 1920x1080), un recadrage 9:16 ne
+garde que 382x678, agrandis 2,8 fois : flou, moins net qu'un rush OBS. Écran passé en portrait le temps du tournage
+(paramètres d'affichage de Windows, orientation portrait) : viewport 770x1520, 770x1368 en 9:16. En portrait, le HUD
+(fait pour le paysage) se chevauche : `MatchReplayHud` = "aim" ne garde que viseur, hitmarker et lunette (choix de
+l'utilisateur). Vitesse 0,15 : 100 à 110 captures par seconde de rejeu.
+
+Pièges de l'outil (corrigés le 29/11) :
+- Lancer le rejeu seulement après « en attente de l'écran noir » : au premier lancement, `uv` installe ses paquets,
+  et un rejeu parti avant ne laisse que l'écran noir de fin, que l'outil prend pour le début (il filme alors le menu).
+- L'écran noir partait avec la préparation du rejeu (figurants, évènements rejoués jusqu'au départ) : 2 à 3,5 s au
+  milieu d'une partie de 20 min, plus que ses 1,5 s, et la lecture partait sans écran noir. Il compte désormais à
+  partir de la première image (`préparé en … s` dans la console).
+- Le menu, sombre, passait pour l'écran noir ; deux Studio ouverts : l'outil prenait le premier. Il exige un cadre
+  presque entièrement noir et préfère la fenêtre « Combat de surf ».
+- Le plan de navigation des bots se calcule ~90 s après le lancement du playtest : Studio tombe à 18 i/s pendant ce
+  temps. Attendre la ligne `[MapRotation] plan de Radoub construit` avant de filmer.
 
 Calage mesuré sur `Test586` (segment de 1,5 à 6 s, un tir AWP ÉCLAIR à 3,82 s, soit 2,32 s dans la vidéo) : son du
 tir à 2,310 s, flamme à l'image 139 (2,317 s), soit moins d'une image d'écart à 60 i/s. Pièges : la musique du menu joue

@@ -47,6 +47,8 @@ u32.SetProcessDPIAware()
 BLACK = 8
 # Part des pixels du cadre qui doivent être noirs pour qu'une image soit l'écran noir du rejeu
 BLACK_SHARE = 0.98
+# Début du titre de la fenêtre Studio du jeu (nom de la place publiée)
+GAME_TITLE = "Combat de surf"
 # Durée (s réelles) d'écran noir après la lecture qui termine la capture
 TAIL_HOLD = 0.4
 # Passe du son : bip joué par le rejeu BEEP_LEAD s avant sa lecture (même valeur que BEEP_LEAD de MatchReplay.luau)
@@ -82,7 +84,17 @@ def find_window():
 		return True
 
 	u32.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, W.HWND, W.LPARAM)(on_window), 0)
-	return found[0] if found else None
+	# Plusieurs Studio ouverts (autre jeu) : préférer la place du jeu, sinon la première trouvée
+	ours = [handle for handle in found if window_title(handle).startswith(GAME_TITLE)]
+	return (ours or found or [None])[0]
+
+
+# Cette méthode permet de lire le titre d'une fenêtre.
+def window_title(handle):
+	size = u32.GetWindowTextLengthW(handle)
+	title = ctypes.create_unicode_buffer(size + 1)
+	u32.GetWindowTextW(handle, title, size + 1)
+	return title.value
 
 
 # Cette méthode permet de convertir une capture mss en tableau RGB lorsqu'elle arrive.
@@ -104,6 +116,10 @@ def black_box(rgb):
 	if len(rows) == 0 or len(cols) == 0:
 		return None
 	top, bottom, left, right = int(rows[0]), int(rows[-1]) + 1, int(cols[0]), int(cols[-1]) + 1
+	# Le cadre doit être presque entièrement noir : le menu, sombre, dépasse le dixième de pixels noirs sans être
+	# l'écran noir du rejeu (capture du menu à la place du rejeu, 29/11/2026)
+	if not is_black(rgb[top:bottom, left:right]):
+		return None
 	# Dimensions paires (libx264, yuv420p)
 	return top, top + (bottom - top) // 2 * 2, left, left + (right - left) // 2 * 2
 
