@@ -75,10 +75,10 @@
       "name": "Stock",
       "className": "SurfaceAppearance",
       "properties": {
-        "ColorMapContent": "rbxassetid://102756443345401",
-        "MetalnessMapContent": "rbxassetid://118906859630019",
-        "NormalMapContent": "rbxassetid://101402640669140",
-        "RoughnessMapContent": "rbxassetid://72231258180412"
+        "ColorMapContent": "rbxassetid://135936445057884",
+        "MetalnessMapContent": "rbxassetid://86683721325188",
+        "NormalMapContent": "rbxassetid://129042338714598",
+        "RoughnessMapContent": "rbxassetid://90678111352188"
       }
     },
     {

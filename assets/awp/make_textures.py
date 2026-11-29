@@ -83,7 +83,11 @@ class Maps:
 	def __init__(self, bake_dir, mat):
 		bb = json.load(open(os.path.join(bake_dir, "bbox.json")))
 		lo, hi = np.array(bb["min"]), np.array(bb["max"])
-		names = [c for c in CARDS.get(mat, ()) if os.path.exists(os.path.join(bake_dir, f"{c}_PBR.npz"))] or [mat]
+		found = [c for c in CARDS.get(mat, ()) if os.path.exists(os.path.join(bake_dir, f"{c}_PBR.npz"))]
+		if found and len(found) != len(CARDS[mat]):
+			missing = sorted(set(CARDS[mat]) - set(found))
+			raise FileNotFoundError(f"{mat} : cuisson incomplète, {missing} absent(s) de {bake_dir}")
+		names = found or [mat]
 		self.cards = []  # (préfixe de la carte, couverture, premier texel, dernier texel + 1)
 		cols = {"p": [], "n": [], "ao": [], "edge": [], "obj": [], "den": []}
 		start = 0
@@ -93,7 +97,7 @@ class Maps:
 			cov = d["aux"][..., 2] > 0.5
 			# Position cuite en float32 ; ramenée au float16 des anciennes cuissons pour les cartes à 226 px par unité
 			# (métaux, lunette : cartes inchangées au bit près). Le châssis, plus dense, garde toute la précision (#624).
-			pos = d["pos"] if len(names) > 1 else d["pos"].astype(np.float16)
+			pos = d["pos"] if found else d["pos"].astype(np.float16)
 			cols["p"].append(pos[cov].astype(np.float64) * (hi - lo) + lo)
 			cols["n"].append(d["nrm"][cov].astype(np.float64) * 2 - 1)
 			cols["ao"].append(d["aux"][..., 0][cov].astype(np.float64))
@@ -106,9 +110,10 @@ class Maps:
 				_, idx = ndimage.distance_transform_edt(full <= 0, return_indices=True)
 				cols["den"].append(full[idx[0], idx[1]][cov])
 			n = int(cov.sum())
-			self.cards.append((card if len(names) > 1 else None, cov, start, start + n))
+			self.cards.append((card if found else None, cov, start, start + n))
 			start += n
-		self.cov = self.cards[0][1]  # couverture de la première carte (matériaux à une carte)
+		# couverture d'une carte unique ; None pour un matériau sur plusieurs cartes (passer par image(…, card=))
+		self.cov = None if found else self.cards[0][1]
 		self.p, self.n, self.ao, self.edge = (np.concatenate(cols[c]) for c in ("p", "n", "ao", "edge"))
 		self.obj = np.concatenate(cols["obj"])
 		self.den = np.concatenate(cols["den"]) if len(cols["den"]) == len(names) else None  # px de carte par unité

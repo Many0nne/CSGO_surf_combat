@@ -190,18 +190,17 @@ ZONE_DENSITY = {Z_LEFT: 1.0, Z_RIGHT: 0.6, Z_TOP: 0.6, Z_LOW: 0.3}
 
 
 def split_cap(outer, holes, xc):
-	"""Cette méthode permet de couper un flanc (contour extérieur et trous, listes d'indices de points 2D) par une corde
-	presque verticale en x = xc, entre deux sommets du contour : renvoie deux morceaux (contour, trous), avant et arrière.
-	Les sommets ne bougent pas : seule la triangulation du flanc suit la corde (îlots UV séparés de part et d'autre)."""
+	"""Cette méthode permet de couper un flanc (contour et trous, indices de points 2D) par une corde presque verticale
+	en x = xc entre deux sommets du contour, sans bouger de sommet : renvoie les morceaux avant et arrière."""
 	pts, loop = outer
 	n = len(loop)
-	ends = []
+	ends = set()  # un sommet posé pile sur x = xc est l'extrémité de deux côtés : compté une fois
 	for i in range(n):
 		a, b = pts[loop[i]], pts[loop[(i + 1) % n]]
 		if (a.x - xc) * (b.x - xc) <= 0 and a.x != b.x:
-			ends.append(i if abs(a.x - xc) <= abs(b.x - xc) else (i + 1) % n)
+			ends.add(i if abs(a.x - xc) <= abs(b.x - xc) else (i + 1) % n)
 	if len(ends) != 2:
-		raise RuntimeError(f"la corde x = {xc:.3f} coupe le contour {len(ends)} fois")
+		raise RuntimeError(f"la corde x = {xc:.3f} coupe le contour en {len(ends)} sommets (2 attendus)")
 	i0, i1 = sorted(ends)
 	first = loop[i0 : i1 + 1]
 	second = loop[i1:] + loop[: i0 + 1]
@@ -986,6 +985,7 @@ class ZonedAtlas:
 	la densité relative de sa zone (ZONE_DENSITY), puis rangés au plus grand dans le carré (MaxRects)."""
 
 	def __init__(self, ob):
+		"""Cette méthode permet de relever les îlots d'une pièce (séparés par zone) et leur taille agrandie par zone."""
 		self.ob = ob
 		self.bm = bmesh.new()
 		self.bm.from_mesh(ob.data)
@@ -1020,6 +1020,8 @@ class ZonedAtlas:
 		unité) de chaque zone."""
 		side = self.best_side()
 		pos = maxrects_pack(self.rects, side, MARGIN_PX * side / TEX)
+		if pos is None:
+			raise RuntimeError(f"{self.ob.name} : îlots trop grands pour un côté de {side:.3f}")
 		for (grp, u0, v0, w, k), (px, py, rot) in zip(self.data, pos):
 			for f in grp:
 				for lo in f.loops:

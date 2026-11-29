@@ -569,8 +569,8 @@ marquages sont celles de Windows (`C:/Windows/Fonts`, Bahnschrift, Impact) : gé
     mais les illustrations rapportées font ~2000 px de large (REQUIEM 2000, MARQUETERIE 1916), soit ~340 px/unité de
     vrai détail : le gain sur une illustration est de ~1,5x (340/226), pas 2x. Pour la suite, demander au modèle
     d'image une image d'au moins 2520 px (idéalement 3000+) ; garder des formes grosses et simples. Lisser l'image à la
-    taille du texel avant de la lire (`prefilter` de `requiem.py`, `TEXEL` = 1,0 px du gabarit depuis #624) et ne pas
-    la re-seuiller (un noir remplacé par un aplat au-delà d'un seuil net donne des bords en escalier).
+    taille du texel avant de la lire (`prefilter` de `requiem.py` ; depuis #624, une image filtrée par densité de flanc,
+    `TEXELS` = 1,0 et 1,65 px du gabarit, et chaque texel lit la sienne d'après `m.den`) et ne pas la re-seuiller (un noir remplacé par un aplat au-delà d'un seuil net donne des bords en escalier).
   - **Matière ajoutée par-dessus l'illustration : rejetée (#623)** : grain de papier vergé (vergeures, fils de chaîne,
     fibres, jaunissement) et relief des découpes, calculés sur REQUIEM, « ne rendent pas très bien » en jeu ; garder
     les couleurs de l'image, ne donner une matière propre qu'à un élément isolé (or du médaillon, cachet de cire).
@@ -880,8 +880,9 @@ même nombre de triangles), seul le dépliage de `build_awp.py` change :
 - **Densité par texel** : la cuisson écrit `den` (px par unité de chaque texel, tirée des triangles UV) ; le relief du
   châssis se convertit en normales avec elle (`make_textures.DENSITY["WOOD"]` = None). Les métaux gardent 226.
 - **Cartes d'origine** : regénérées par `make_textures.py` sur la nouvelle cuisson (même peintre que les skins, grain
-  au plein détail) plutôt que transposées. Contrôle par `remap_textures.py` (correspondance par sommet et nature de
-  face, la triangulation des flancs ayant changé) : aller-retour 0,07/255 (crosse) et 0,03/255 (garde-main) ; carte
+  au plein détail) plutôt que transposées. Contrôle par `remap_textures.py`, sur une correspondance écrite par
+  `tools/skins/uv_correspondence.py` (par sommet et nature de face : `repack_uv.py` suppose les mêmes triangles, or
+  les flancs ont été retriangulés) : aller-retour 0,07/255 (crosse) et 0,03/255 (garde-main) ; carte
   transposée et carte regénérée ne diffèrent que par le grain (couleur : 0,12/255 en moyenne).
 - **Métaux non republiés** : la cuisson voit la nouvelle triangulation du châssis (rayons d'occlusion), un pixel d'une
   carte de métal de TREMPE en sortait décalé de 1/255. Seules les cartes `WOOD_STOCK` et `WOOD_GUARD` des skins sont
