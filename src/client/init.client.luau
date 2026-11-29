@@ -6,6 +6,7 @@ local StarterGui = game:GetService("StarterGui")
 local AnalyticsRules = require(ReplicatedStorage.Shared.AnalyticsRules)
 local CharacterAppearance = require(ReplicatedStorage.Shared.CharacterAppearance)
 local PlayerSettings = require(ReplicatedStorage.Shared.PlayerSettings)
+local PerfMarkers = require(ReplicatedStorage.Shared.PerfMarkers)
 
 local MovementController = require(script.systems.movement.MovementController)
 local CharacterSync = require(script.systems.network.CharacterSync)
@@ -107,9 +108,9 @@ local function setupCharacter(char: Model)
 		end
 	end)
 
-	FPSCamera.init(rootPart, char)
-	Speedometer.init()
-	MovementController.init(char, rootPart, humanoid, Speedometer, FPSCamera)
+	PerfMarkers.run("spawn : caméra FPS", FPSCamera.init, rootPart, char)
+	PerfMarkers.run("spawn : vitesse", Speedometer.init)
+	PerfMarkers.run("spawn : mouvement", MovementController.init, char, rootPart, humanoid, Speedometer, FPSCamera)
 end
 
 -- Cette méthode permet de couper tout de suite le pilotage du personnage local (mouvement, caméra FPS) lorsque le
