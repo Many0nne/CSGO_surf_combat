@@ -57,6 +57,10 @@ def rasterize(tris, res):
 def tangent_rotations(old, new):
 	e_new = np.stack([new[:, 1] - new[:, 0], new[:, 2] - new[:, 0]], 2)  # colonnes : arêtes, (N, 2, 2)
 	e_old = np.stack([old[:, 1] - old[:, 0], old[:, 2] - old[:, 0]], 2)
+	# Triangle plat (sommets alignés, aucun texel) : rotation nulle plutôt qu'une matrice singulière
+	flat = (np.abs(np.linalg.det(e_new)) < 1e-14) | (np.abs(np.linalg.det(e_old)) < 1e-14)
+	e_new[flat] = np.eye(2)
+	e_old[flat] = np.eye(2)
 	jac = e_old @ np.linalg.inv(e_new)  # d(uv_old) / d(uv_new)
 	s = np.sqrt(np.abs(np.linalg.det(jac)))[:, None, None]
 	return jac / s

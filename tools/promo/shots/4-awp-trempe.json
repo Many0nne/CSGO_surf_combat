@@ -2,8 +2,8 @@
  "glb": ".promo/AWP.glb",
  "skin_dir": "assets/skins/trempe/AWP",
  "parts": {
-  "Stock": "WOOD",
-  "Handguard": "WOOD",
+  "Stock": "WOOD_STOCK",
+  "Handguard": "WOOD_GUARD",
   "Handle": "METAL_A",
   "Bolt": "METAL_A",
   "Magazine": "METAL_A",

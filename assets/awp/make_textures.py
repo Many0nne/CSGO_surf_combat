@@ -33,6 +33,9 @@ def Z(py):
 
 
 SCOPE_Z = 0.504
+# Pixels de carte par unité, pour convertir le relief en normales (build_awp.py) : densité commune des métaux et de la
+# lunette ; le châssis, déplié par zones (#624), lit la densité cuite de chaque texel (None).
+DENSITY = {"WOOD": None, "METAL_A": 226.0, "METAL_B": 226.0, "SCOPE": 226.0}
 OLIVE = np.array([0.25, 0.265, 0.18])  # vert olive tirant sur le kaki (AWP Default de CS2, éclairage retiré à l'œil)
 SCOPE_OLIVE = np.array([0.26, 0.245, 0.185])  # lunette peinte, un peu plus chaude que le châssis (CS2)
 
@@ -68,22 +71,47 @@ def fbm(p, cell, seed, octaves=4):
 	return (out / tot) * 2 - 1
 
 
+# Matériau peint d'un seul tenant mais écrit sur plusieurs cartes : le châssis (WOOD) a une carte pour la crosse et une
+# pour le garde-main (#624). Une ancienne cuisson (WOOD_PBR.npz, carte commune) reste lisible.
+CARDS = {"WOOD": ("WOOD_STOCK", "WOOD_GUARD")}
+
+
 class Maps:
-	"""Cette classe permet de tenir les texels couverts d'un matériau (position, normale, occlusion, arête, objet) et ses cartes."""
+	"""Cette classe permet de tenir les texels couverts d'un matériau (position, normale, occlusion, arête, objet) et ses
+	cartes ; les texels de ses cartes (CARDS) sont mis bout à bout, chaque carte garde sa couverture et sa densité."""
 
 	def __init__(self, bake_dir, mat):
-		d = np.load(os.path.join(bake_dir, f"{mat}_PBR.npz"))
 		bb = json.load(open(os.path.join(bake_dir, "bbox.json")))
-		self.res = d["pos"].shape[0]
-		self.cov = d["aux"][..., 2] > 0.5
 		lo, hi = np.array(bb["min"]), np.array(bb["max"])
-		self.p = d["pos"][self.cov].astype(np.float64) * (hi - lo) + lo
-		self.n = d["nrm"][self.cov].astype(np.float64) * 2 - 1
-		self.ao = d["aux"][..., 0][self.cov].astype(np.float64)
-		self.edge = d["aux"][..., 1][self.cov].astype(np.float64)
-		names = list(d["objects"])
-		oid = d["oid"][self.cov]
-		self.obj = np.array([names[i - 1] if 0 < i <= len(names) else "" for i in oid])
+		names = [c for c in CARDS.get(mat, ()) if os.path.exists(os.path.join(bake_dir, f"{c}_PBR.npz"))] or [mat]
+		self.cards = []  # (préfixe de la carte, couverture, premier texel, dernier texel + 1)
+		cols = {"p": [], "n": [], "ao": [], "edge": [], "obj": [], "den": []}
+		start = 0
+		for card in names:
+			d = np.load(os.path.join(bake_dir, f"{card}_PBR.npz"))
+			self.res = d["pos"].shape[0]
+			cov = d["aux"][..., 2] > 0.5
+			# Position cuite en float32 ; ramenée au float16 des anciennes cuissons pour les cartes à 226 px par unité
+			# (métaux, lunette : cartes inchangées au bit près). Le châssis, plus dense, garde toute la précision (#624).
+			pos = d["pos"] if len(names) > 1 else d["pos"].astype(np.float16)
+			cols["p"].append(pos[cov].astype(np.float64) * (hi - lo) + lo)
+			cols["n"].append(d["nrm"][cov].astype(np.float64) * 2 - 1)
+			cols["ao"].append(d["aux"][..., 0][cov].astype(np.float64))
+			cols["edge"].append(d["aux"][..., 1][cov].astype(np.float64))
+			objs = list(d["objects"])
+			cols["obj"].append(np.array([objs[i - 1] if 0 < i <= len(objs) else "" for i in d["oid"][cov]]))
+			if "den" in d.files:
+				# densité du triangle du texel ; un texel de bord que la rastérisation a manqué prend celle du plus proche
+				full = d["den"].astype(np.float64)
+				_, idx = ndimage.distance_transform_edt(full <= 0, return_indices=True)
+				cols["den"].append(full[idx[0], idx[1]][cov])
+			n = int(cov.sum())
+			self.cards.append((card if len(names) > 1 else None, cov, start, start + n))
+			start += n
+		self.cov = self.cards[0][1]  # couverture de la première carte (matériaux à une carte)
+		self.p, self.n, self.ao, self.edge = (np.concatenate(cols[c]) for c in ("p", "n", "ao", "edge"))
+		self.obj = np.concatenate(cols["obj"])
+		self.den = np.concatenate(cols["den"]) if len(cols["den"]) == len(names) else None  # px de carte par unité
 		k = len(self.p)
 		self.color = np.zeros((k, 3))
 		self.rough = np.zeros(k)
@@ -101,34 +129,45 @@ class Maps:
 		self.rough[sel] = rough
 		self.metal[sel] = metal
 
-	def image(self, values, fill_value=0.0):
-		"""Cette méthode permet de replacer des valeurs par texel dans l'image et de les étendre aux marges (texel le plus proche)."""
+	def image(self, values, fill_value=0.0, card=0):
+		"""Cette méthode permet de replacer des valeurs par texel dans l'image d'une carte et de les étendre aux marges
+		(texel le plus proche)."""
+		_, cov, a, b = self.cards[card]
 		shape = (self.res, self.res) + values.shape[1:]
 		img = np.full(shape, fill_value, dtype=np.float64)
-		img[self.cov] = values
-		_, idx = ndimage.distance_transform_edt(~self.cov, return_indices=True)
+		img[cov] = values[a:b]
+		_, idx = ndimage.distance_transform_edt(~cov, return_indices=True)
 		return img[idx[0], idx[1]]
 
 	def save(self, out_dir, prefix, density):
-		"""Cette méthode permet d'écrire les quatre PNG du matériau (normales tirées du relief, en unités monde)."""
-		col = self.image(np.clip(self.color, 0, 1))
-		h = self.image(self.height)
-		gy, gx = np.gradient(h)  # par pixel ; ligne 0 = haut de la carte, v vers le haut
-		nx, ny = -gx * density, gy * density
-		nz = np.ones_like(nx)
-		ln = np.sqrt(nx**2 + ny**2 + nz**2)
-		nrm = np.stack([nx / ln, ny / ln, nz / ln], -1) * 0.5 + 0.5
-		out = {
-			"Color": col,
-			"Rough": self.image(np.clip(self.rough, 0, 1)),
-			"Metal": self.image(np.clip(self.metal, 0, 1)),
-			"Normal": nrm,
-		}
-		if self.emissive is not None:
-			out["Emissive"] = self.image(np.clip(self.emissive, 0, 1))
-		for kind, img in out.items():
-			arr = np.rint(np.clip(img, 0, 1) * 255).astype(np.uint8)
-			Image.fromarray(arr, "RGB" if arr.ndim == 3 else "L").save(os.path.join(out_dir, f"{prefix}_{kind}.png"))
+		"""Cette méthode permet d'écrire les PNG du matériau, une série par carte (normales tirées du relief, en unités
+		monde) ; density : pixels de carte par unité, ou None pour la densité cuite de chaque texel (dépliage par zones)."""
+		if density is None and self.den is None:
+			raise ValueError(f"{prefix} : densité par texel absente de la cuisson (bake_maps.py récent requis)")
+		for c, (card, *_) in enumerate(self.cards):
+			if density is None:
+				scale = self.image(self.den, card=c)
+			else:
+				scale = density
+			col = self.image(np.clip(self.color, 0, 1), card=c)
+			h = self.image(self.height, card=c)
+			gy, gx = np.gradient(h)  # par pixel ; ligne 0 = haut de la carte, v vers le haut
+			nx, ny = -gx * scale, gy * scale
+			nz = np.ones_like(nx)
+			ln = np.sqrt(nx**2 + ny**2 + nz**2)
+			nrm = np.stack([nx / ln, ny / ln, nz / ln], -1) * 0.5 + 0.5
+			out = {
+				"Color": col,
+				"Rough": self.image(np.clip(self.rough, 0, 1), card=c),
+				"Metal": self.image(np.clip(self.metal, 0, 1), card=c),
+				"Normal": nrm,
+			}
+			if self.emissive is not None:
+				out["Emissive"] = self.image(np.clip(self.emissive, 0, 1), card=c)
+			for kind, img in out.items():
+				arr = np.rint(np.clip(img, 0, 1) * 255).astype(np.uint8)
+				name = f"{card or prefix}_{kind}.png"
+				Image.fromarray(arr, "RGB" if arr.ndim == 3 else "L").save(os.path.join(out_dir, name))
 
 
 def wear(m, amount, seed):
@@ -231,10 +270,9 @@ def main():
 	"""Cette méthode permet de peindre et d'écrire les cartes des quatre matériaux texturés."""
 	bake_dir, out_dir = sys.argv[1], sys.argv[2]
 	os.makedirs(out_dir, exist_ok=True)
-	density = float(sys.argv[3]) if len(sys.argv) > 3 else 226.0  # pixels de carte par unité (build_awp.py)
 	for prefix, painter in (("WOOD", wood), ("METAL_A", metal_a), ("METAL_B", metal_b), ("SCOPE", scope)):
 		m = painter(bake_dir)
-		m.save(out_dir, prefix, density)
+		m.save(out_dir, prefix, DENSITY[prefix])
 		print(f"[textures] {prefix} : {len(m.p)} texels")
 
 

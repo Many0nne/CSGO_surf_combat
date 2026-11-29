@@ -21,7 +21,9 @@ BLACK_PAPER = (0.055, 0.048, 0.040)  # faces sans dessin et cadre (papier mat no
 GOLD = (0.86, 0.68, 0.34)
 BLACK = (0.03, 0.025, 0.022)
 FRAME = 9.0  # cadre de papier noir sur le congé (distance au bord, px photo)
-TEXEL = 1.9  # écart entre deux texels du flanc, en px du gabarit (226 texels par unité, 1,248 px du gabarit par px photo)
+# Écart entre deux texels du flanc gauche de la crosse, en px du gabarit (1,248 px du gabarit par px photo) : 1,0 à
+# 440 texels par unité depuis le redépliage #624 (1,9 à 226 avant ; le garde-main, à 667, est plus fin encore).
+TEXEL = 1.0
 
 WAX = 0.0018  # bombé du cachet de cire (unités monde)
 MEDAL = (2060, 360, 2345, 635)  # boîte du médaillon dans le gabarit (x0, y0, x1, y1) : seul endroit en or
@@ -37,7 +39,7 @@ def box(shape, b):
 
 def prefilter(img):
 	"""Cette méthode permet de lisser une image du gabarit à la taille du texel avant de la lire, pour qu'une
-	réduction ~2x donne des bords doux au lieu d'escaliers."""
+	réduction donne des bords doux au lieu d'escaliers."""
 	return ndimage.gaussian_filter(img, (TEXEL * 0.5, TEXEL * 0.5, 0))
 
 

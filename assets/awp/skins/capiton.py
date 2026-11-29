@@ -52,7 +52,7 @@ def draw(cv):
 	for img in cv.layer("pipe"):
 		img.paste(Image.fromarray((cord * 255).astype(np.uint8)), (0, 0))
 	# piqûre : points de 5 px tous les 8 px le long du contour (abscisse le long du bord tirée du gradient de distance)
-	gy, gx = np.gradient(ndimage.gaussian_filter(dist, 3.0))
+	gy, gx = np.gradient(ndimage.gaussian_filter(dist, 1.5 * SS))  # 1,5 px photo, quel que soit SS
 	yy, xx = np.mgrid[0 : cv.h, 0 : cv.w].astype(np.float32) / SS
 	along = xx * np.abs(gy) + yy * np.abs(gx)
 	norm = np.maximum(np.abs(gx) + np.abs(gy), 1e-6)

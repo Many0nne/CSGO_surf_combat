@@ -171,6 +171,15 @@ else:
 	# gros plan rasant de l'avant de la crosse (zone vue en 1P, px photo 2440-2720) : juger grain et relief d'une matière
 	views["detail"] = lambda: place(X + Y * 0.35, Z, length * 0.3, 50, Vector((1.42 + (2560 - 2940) * 0.002865, 0, 0.0)))
 
+	# Cette méthode permet de convertir un point de la photo de profil (px, py) en point du modèle (build_awp.X, Z).
+	def photo(px, py):
+		return Vector((1.42 + (px - 2940) * 0.002865, 0, (355 - py) * 0.002865))
+
+	# zooms 4x de la vue « profil » (#624) : avant de la crosse (zone vue en 1P), joint garde-main / crosse des deux côtés
+	views["zoom_avant"] = lambda: place(X, Z, length * 1.15 / 4, 50, photo(2580, 470))
+	views["zoom_joint"] = lambda: place(X, Z, length * 1.15 / 4, 50, photo(2430, 450))
+	views["zoom_joint_droit"] = lambda: place(-X, Z, length * 1.15 / 4, 50, photo(2430, 450))
+
 wanted = VIEWS.split(",") if VIEWS else list(views)
 for name in wanted:
 	views[name]()

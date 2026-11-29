@@ -1,10 +1,12 @@
 """Cuit les cartes utilitaires d'une arme pour fabriquer ses skins (#268).
 
 Pour chaque matériau texturé, écrit dans <sortie>/<MATERIAU>.npz trois cartes à la résolution de ses textures :
-  pos    : position monde du texel, normalisée dans la boîte de l'arme (0..1 par axe)
+  pos    : position monde du texel, normalisée dans la boîte de l'arme (0..1 par axe), en float32
   nrm    : normale monde géométrique, encodée n * 0.5 + 0.5
   aux    : R = occlusion ambiante, G = arête (1 = arête vive, via le nœud Bevel), B = couverture (1 = texel utilisé)
   oid    : objet du texel (i + 1 pour objects[i], 0 hors îlots), pour distinguer les pièces d'un même matériau
+  den    : densité du dépliage au texel (pixels de carte par unité monde, 0 hors îlots), calculée sur les triangles UV :
+           le relief se convertit en normales à la bonne échelle quand la densité change d'une zone à l'autre (#624)
 plus bbox.json (boîte de l'arme, en unités Blender). Les motifs des skins se calculent ensuite en numpy à partir de
 ces cartes (make_skins.py), sans dépendre du découpage UV.
 
@@ -133,6 +135,34 @@ def setup_pass(mat, kind, img):
 	return added, prev, out
 
 
+# Cette méthode permet de calculer la densité du dépliage (pixels de carte par unité monde) de chaque texel d'un groupe
+# d'objets lorsqu'on cuit un matériau : chaque triangle UV y écrit sqrt(aire UV en px² / aire monde).
+def density_map(group):
+	den = np.zeros((RES, RES), np.float32)
+	for o in group:
+		me = o.data
+		me.calc_loop_triangles()
+		uvl = me.uv_layers.active.data
+		for t in me.loop_triangles:
+			co = [o.matrix_world @ me.vertices[v].co for v in t.vertices]
+			wa = (co[1] - co[0]).cross(co[2] - co[0]).length / 2
+			p = np.array([(uvl[k].uv.x * RES, (1 - uvl[k].uv.y) * RES) for k in t.loops])
+			(ax, ay), (bx, by), (cx, cy) = p
+			d2 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+			if wa < 1e-12 or abs(d2) < 1e-9:
+				continue
+			x0, y0 = np.maximum(np.floor(p.min(0)).astype(int), 0)
+			x1, y1 = np.minimum(np.ceil(p.max(0)).astype(int), RES - 1)
+			if x1 < x0 or y1 < y0:
+				continue
+			ys, xs = np.mgrid[y0 : y1 + 1, x0 : x1 + 1] + 0.5
+			l0 = ((by - cy) * (xs - cx) + (cx - bx) * (ys - cy)) / ((by - cy) * (ax - cx) + (cx - bx) * (ay - cy))
+			l1 = ((cy - ay) * (xs - cx) + (ax - cx) * (ys - cy)) / ((by - cy) * (ax - cx) + (cx - bx) * (ay - cy))
+			inside = (l0 >= -1e-6) & (l1 >= -1e-6) & (1 - l0 - l1 >= -1e-6)
+			den[(ys[inside] - 0.5).astype(int), (xs[inside] - 0.5).astype(int)] = np.sqrt(abs(d2) / 2 / wa)
+	return den
+
+
 for mat_name, group in groups.items():
 	mat = bpy.data.materials[mat_name]
 	result = {}
@@ -164,10 +194,12 @@ for mat_name, group in groups.items():
 	aux[..., 2] = cov
 	np.savez_compressed(
 		os.path.join(OUT, f"{mat_name}.npz"),
-		pos=result["pos"][..., :3].astype(np.float16),
+		# float32 : en float16, le pas de la position (~0,005 unité sur l'AWP) valait deux texels du châssis (#624)
+		pos=result["pos"][..., :3].astype(np.float32),
 		nrm=result["nrm"][..., :3].astype(np.float16),
 		aux=aux.astype(np.float16),
 		oid=np.rint(result["oid"][..., 0] * 64).astype(np.uint8),
+		den=density_map(group),
 		objects=np.array([o.name for o in group]),
 	)
 	print(f"[bake] {mat_name} -> {len(group)} objets, couverture {cov.mean():.3f}")
