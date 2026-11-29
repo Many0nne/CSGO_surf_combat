@@ -168,6 +168,8 @@ else:
 	act = center + X * (-length * 0.12)
 	views["trois_quarts"] = lambda: place(X + Y * 0.55, Z + Y * -0.35, length * 0.95, 50, act)
 	views["crosse"] = lambda: place(-X * 0.8 - Y * 0.6, Z + Y * 0.3, length * 0.75, 50, center + X * (-length * 0.3))
+	# gros plan rasant de l'avant de la crosse (zone vue en 1P, px photo 2440-2720) : juger grain et relief d'une matière
+	views["detail"] = lambda: place(X + Y * 0.35, Z, length * 0.3, 50, Vector((1.42 + (2560 - 2940) * 0.002865, 0, 0.0)))
 
 wanted = VIEWS.split(",") if VIEWS else list(views)
 for name in wanted:

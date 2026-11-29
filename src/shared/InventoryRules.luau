@@ -258,6 +258,14 @@ InventoryRules.ITEMS = {
 		name = "MARQUETERIE",
 		appearance = "marqueterie",
 	},
+	-- Exceptionnel illustré (#623) : découpage de papier viennois sur le thème d'Amadeus (assets/awp/skins/requiem.py)
+	{
+		id = "skin.awp.requiem",
+		type = "skin",
+		weapon = "weapon.awp",
+		name = "REQUIEM",
+		appearance = "requiem",
+	},
 	-- Skins M9 : COUCHANT, RELEVÉ, RECUIT (#268, #337, motifs calculés) ; ÉMAIL, PATROUILLE, ART DÉCO dessinés pour la
 	-- M9 (#420, assets/m9/skins/) à la place d'IMPACT, STRATE et SILLAGE
 	{

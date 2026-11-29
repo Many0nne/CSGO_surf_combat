@@ -143,7 +143,13 @@ ShopCatalog.EFFECT_LABEL = "FX"
 -- une caisse dès qu'une arme en a assez pour la composition complète. Série FILM (#433, #436) : HÔTE et SPHINX ;
 -- CISELURE et TOPO ont cédé leur place dans la série 1 à TREMPE et aux autres communs. Les skins AWP en réserve ont
 -- formé la caisse AWP · SÉRIE 2 (#493), ceux de la M9 la caisse M9 · SÉRIE 2 (#515) : la réserve est vide
-ShopCatalog.RESERVE = {} :: { [string]: { [string]: { string } } }
+-- Réserve : skins faits, pas encore rangés dans une caisse en vente (une caisse a 4 communs, 3 rares, 2 exceptionnels et
+-- 1 légendaire). REQUIEM (#623), exceptionnel illustré de l'AWP, attend une série 3
+ShopCatalog.RESERVE = {
+	["weapon.awp"] = {
+		exceptional = { "requiem" },
+	},
+} :: { [string]: { [string]: { string } } }
 
 -- Vitrine : deux étages de trois caisses ; l'étage à hauteur d'œil (rangée 1, en haut) se remplit d'abord
 ShopCatalog.PER_ROW = 3
