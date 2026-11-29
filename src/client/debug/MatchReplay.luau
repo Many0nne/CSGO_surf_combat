@@ -119,6 +119,13 @@ local HUD_GUIS = table.freeze({
 	Speedometer = true,
 	WeaponBar = true,
 })
+-- Valeur de MatchReplayHud qui ne garde que le viseur (rushes verticaux : le HUD, fait pour le paysage, s'y chevauche)
+local HUD_AIM = "aim"
+local AIM_GUIS = table.freeze({
+	Crosshair = true,
+	Hitmarker = true,
+	ScopeOverlay = true,
+})
 
 type Event = MatchRecordRules.Event
 type Held = ViewmodelClone.Held
@@ -181,6 +188,7 @@ type Session = {
 	finished: boolean,
 	-- Rejeu fidèle (#586)
 	gameHud: boolean, -- HUD de jeu piloté (vue du joueur, MatchReplayHud non coupé)
+	aimOnly: boolean, -- MatchReplayHud = "aim" : seulement viseur, hitmarker et lunette
 	audio: boolean, -- passe du son : bip de synchro, lecture calée dessus
 	beepAt: number?, -- os.clock du bip
 	myStyle: string?, -- effet de tir du joueur qui enregistrait
@@ -965,7 +973,7 @@ function hideOtherGuis(session: Session)
 	for _, child in session.playerGui:GetChildren() do
 		local kept = child == session.gui
 			or child.Name == "ScopeOverlay"
-			or (session.gameHud and HUD_GUIS[child.Name] == true)
+			or (session.gameHud and (if session.aimOnly then AIM_GUIS else HUD_GUIS)[child.Name] == true)
 		if child:IsA("ScreenGui") and child.Enabled and not kept then
 			child.Enabled = false
 			if not table.find(session.disabledGuis, child) then
@@ -1132,7 +1140,8 @@ local function start(name: string)
 	mode = if type(mode) == "string" and mode ~= "" then mode else "pov"
 	local hud = player:GetAttribute(A.hud) ~= false
 	local gameHud = hud and mode == "pov"
-	local gui, cover, feed = buildGui(hud)
+	local aimOnly = gameHud and player:GetAttribute(A.hud) == HUD_AIM
+	local gui, cover, feed = buildGui(hud and not aimOnly)
 	local folder = Instance.new("Folder")
 	folder.Name = "MatchReplay"
 	folder.Parent = workspace
@@ -1173,6 +1182,7 @@ local function start(name: string)
 		frames = 0,
 		finished = false,
 		gameHud = gameHud,
+		aimOnly = aimOnly,
 		audio = player:GetAttribute(A.audio) == true,
 		beepAt = nil,
 		myStyle = nil,
@@ -1224,6 +1234,10 @@ local function start(name: string)
 		handleEvent(session, events[session.nextEvent], false)
 		session.nextEvent += 1
 	end
+	-- L'écran noir compte à partir de la première image : la préparation (figurants, évènements jusqu'au départ) prend
+	-- plusieurs secondes au milieu d'une longue partie, et la lecture partait sans écran noir pour l'outil de capture
+	log(string.format("préparé en %.2f s", os.clock() - session.phaseAt))
+	session.phaseAt = os.clock()
 	RunService:BindToRenderStep(BIND_NAME, Enum.RenderPriority.Last.Value, function(dt: number)
 		render(session, dt)
 	end)
