@@ -288,7 +288,7 @@ local function hookTool(tool: Instance)
 	prewarmViewmodel(tool)
 
 	tool.Equipped:Connect(function()
-		equipTool(tool :: Tool)
+		PerfMarkers.run("spawn : viewmodel équipé", equipTool, tool :: Tool)
 	end)
 	tool.Unequipped:Connect(function()
 		clearViewmodel()
@@ -497,7 +497,9 @@ function ViewmodelSystem.init(player: Player?)
 	if localPlayer.Character then
 		onCharacter(localPlayer.Character)
 	end
-	localPlayer.CharacterAdded:Connect(onCharacter)
+	localPlayer.CharacterAdded:Connect(function(char)
+		PerfMarkers.run("spawn : viewmodel", onCharacter, char)
+	end)
 end
 
 return ViewmodelSystem

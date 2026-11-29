@@ -390,7 +390,7 @@ local function hookTool(tool, player)
 	tool:SetAttribute("_WeaponHookBound", true)
 
 	tool.Equipped:Connect(function()
-		onToolEquipped(tool, player.Character)
+		PerfMarkers.run("spawn : arme équipée", onToolEquipped, tool, player.Character)
 	end)
 	tool.Unequipped:Connect(function()
 		onToolUnequipped(tool, player.Character)

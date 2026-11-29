@@ -7,6 +7,7 @@ local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local MapSelection = require(Shared:WaitForChild("MapSelection"))
 local ParticipantRules = require(Shared:WaitForChild("ParticipantRules"))
 local BotCharacters = require(Shared:WaitForChild("BotCharacters"))
+local PerfMarkers = require(Shared:WaitForChild("PerfMarkers"))
 
 local MainMenu = require(script.Parent.Parent.Parent.ui.MainMenu)
 local InfosScreen = require(script.Parent.Parent.Parent.ui.InfosScreen)
@@ -136,8 +137,9 @@ local function applyDeathTip()
 end
 
 local startRespawnWatch: () -> ()
+local setState: (newState: State) -> ()
 
-local function setState(newState: State)
+local function applyState(newState: State)
 	state = newState
 	if newState ~= "IN_ROUND" then
 		-- Mort, fin de manche ou retour au menu : la série de kills de l'annonceur repart à 0
@@ -153,19 +155,19 @@ local function setState(newState: State)
 	end
 	-- Avant la fermeture du menu en partie : les abonnés de HUDState voient le nouvel état menu encore ouvert (tout masqué),
 	-- jamais l'ancien état de partie menu fermé (crosshair ou touches réaffichés un instant)
-	HUDState.setGameState(newState)
+	PerfMarkers.run("spawn : HUDState", HUDState.setGameState, newState)
 	-- Avant le reste : le menu en partie rend la souris au jeu avant que le menu principal la reprenne
-	InGameMenu.onGameState(newState)
-	applyGameHud()
+	PerfMarkers.run("spawn : menu en partie", InGameMenu.onGameState, newState)
+	PerfMarkers.run("spawn : HUD de jeu", applyGameHud)
 	-- Démo dans un coin sur un serveur d'entraînement (#345), libérée au menu
-	TrainingClient.onGameState(newState)
+	PerfMarkers.run("spawn : entraînement", TrainingClient.onGameState, newState)
 	if newState ~= "DEAD" then
 		-- Réapparition, menu ou fin de round : la caméra revient à FPSCamera ou au menu
-		DeathCamera.stop()
+		PerfMarkers.run("spawn : caméra de mort", DeathCamera.stop)
 	end
 	if newState ~= "RESULT" then
 		-- Clip de la partie (#499) : ne survit pas à la phase de résultat (menu, manche suivante)
-		HighlightPlayer.stop()
+		PerfMarkers.run("spawn : clip", HighlightPlayer.stop)
 	end
 	if newState == "MENU" or newState == "SPAWNING" then
 		-- Corps de la manche finie retirés aussi quand elle s'enchaîne sans passer par le menu (#300)
@@ -208,14 +210,14 @@ local function setState(newState: State)
 			end
 		end)
 	elseif newState == "IN_ROUND" then
-		ShopScreen.hide()
-		LobbyScreen.hide(true)
-		MainMenu.hide()
-		InfosScreen.hide()
-		LearnScreen.hide()
-		Transition.open()
-		RoundHUD.show()
-		RoundHUD.hideRespawning()
+		PerfMarkers.run("spawn : shop", ShopScreen.hide)
+		PerfMarkers.run("spawn : lobby", LobbyScreen.hide, true)
+		PerfMarkers.run("spawn : menu", MainMenu.hide)
+		PerfMarkers.run("spawn : infos", InfosScreen.hide)
+		PerfMarkers.run("spawn : apprendre", LearnScreen.hide)
+		PerfMarkers.run("spawn : volets", Transition.open)
+		PerfMarkers.run("spawn : RoundHUD", RoundHUD.show)
+		PerfMarkers.run("spawn : RoundHUD respawn", RoundHUD.hideRespawning)
 		deactivateMenuCamera()
 		-- Arrivée sur une map pas encore annoncée (première manche, ou map changée par la rotation, #594) : son nom
 		local title = HUDRules.mapTitle(MapSelection.currentName(), lastMapTitle)
@@ -241,6 +243,12 @@ local function setState(newState: State)
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		UserInputService.MouseIconEnabled = true
 	end
+end
+
+-- Cette méthode permet de changer d'état client sous un repère du MicroProfiler (« état IN_ROUND »…) lorsqu'une
+-- transition a lieu : la réapparition (#618) y montre le coût de chaque écran masqué ou affiché.
+function setState(newState: State)
+	PerfMarkers.run("état " .. newState, applyState, newState)
 end
 
 -- ── Liaison personnage ─────────────────────────────────────────────────────

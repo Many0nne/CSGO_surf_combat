@@ -7,7 +7,8 @@
 | Le jeu tient-il ses FPS ? Est-ce le CPU, le GPU, la map ou nos scripts ? | overlay F3 (Studio et jeu publié) |
 | Quel réglage de rendu coûte (ombres, Atmosphere, effets, translucides) ? | banc F4 (jeu publié de préférence) |
 | Quelle frame saccade, et pourquoi ? | sonde `FrameProbe` (Studio) |
-| Qu'est-ce qui coûte, à l'intérieur d'une frame lente ? | MicroProfiler (Ctrl+F6) : nos boucles y portent leur nom |
+| Qu'est-ce qui coûte, à l'intérieur d'une frame lente ? | MicroProfiler (Ctrl+F6) : nos boucles y portent leur nom ; lu par le MCP : « Gel à la réapparition » |
+| Où sont les lignes `[Perf]` d'une partie dans le jeu publié ? | journal `%LOCALAPPDATA%\Roblox\logs\*_Player_*_last.log` (« Gel à la réapparition ») |
 | La mémoire grimpe-t-elle au fil des spawns et des rounds ? | relevés `[Perf] MEM` (console F9, client et serveur) |
 | Combien la map coûte-t-elle (pièces, ombres, transparences) ? | `lune run tools/perf/audit_map.luau` (sans Studio) |
 | Combien coûte le serveur (bots, round) ? Quelle frame serveur est lente ? | sonde serveur `PerfServer` (lignes `[Perf] SRV`, console F9 > Server) |
@@ -501,6 +502,50 @@ Pièges :
   l'entrée trouée est ignorée.
 - Une sonde `workspace.DescendantAdded` compte aussi un changement de parent (un personnage préparé qui entre dans le
   Workspace) : compter les instances jamais vues, pas les ajouts.
+
+## Gel à la réapparition (#618, mesure du 2026-11-29)
+
+Retour : « ça lag en qualité 10, presque plus en qualité 1 », médiane à 59 FPS. Journal du client publié (Dizzy,
+1920×1080, qualités 10, 7, 5 et 1, 99 lignes `[Perf] BILAN`, deux bancs F4) :
+
+- En temps normal le rendu tient à toutes les qualités : CPU de rendu 1 à 4 ms, GPU 3 à 15 ms, p99 19 à 25 ms. Banc F4
+  en qualité 10 : aucun levier ne fait gagner, GPU 8,0 ms comme le banc #88 en Voxel. **L'éclairage Future n'est pas en
+  cause** sur ce poste (première mesure dans le client publié, cf. « Éclairage : Future »).
+- **19 des 22 pics de plus de 60 ms** (`max` du bilan) tombent dans les 10 s d'une réapparition (ligne
+  `[Perf] MEM CLIENT … spawn`), à toutes les qualités : 72, 125, 135, 144, 204 ms. C'était le lag ressenti.
+- Limiter les FPS n'y peut rien : un gel est une frame trop longue, pas un rythme irrégulier. Roblox propose sa propre
+  limite (menu Échap) ; `UserGameSettings.FramerateCap` n'est pas écrivable par un script de jeu.
+
+Cause (MicroProfiler dans Studio, frame de l'apparition) : `MainMenu.hide`, appelé par l'état `IN_ROUND` à chaque
+réapparition alors que le menu est déjà masqué, remettait l'écran Équipement à zéro (`EquipmentScreen.reset` →
+`rebuildGrid`) : 44 ms sur 104, environ 3 000 écritures de propriétés et 86 textes localisés. Corrigé : la remise à
+zéro ne se fait plus que si le menu était affiché.
+
+| Frame de l'apparition (Studio, état lent) | Avant | Après |
+|---|---|---|
+| état `IN_ROUND` | 44,4 ms (`spawn : menu` 44,0) | 0,7 ms |
+| scripts client (`Script_Client`) | 38 à 50 ms | 4,2 ms |
+
+Reste dans cette frame, hors de nos scripts : `RbxCharacterSounds` (sons par défaut des personnages de Roblox,
+5 à 9,5 ms, dont le cri de mort et les pas) et `FacialAnimationStreaming` (4,9 ms). Le gain dans le client publié
+reste à relever (`max` des lignes `[Perf] BILAN` autour des réapparitions).
+
+Repères posés (`PerfMarkers.run`, traitement ponctuel sous un nom) : `état <ÉTAT>` (chaque transition de
+`GameStateController`), `spawn : <étape>` (écrans masqués ou affichés à l'entrée en partie, caméra FPS, mouvement,
+viewmodel, arme équipée, barre d'armes). `run` ne s'emploie que sur un traitement qui ne rend pas la main (pas de
+`WaitForChild` ni d'attente dedans) : le repère resterait ouvert sur l'attente.
+
+### Méthode : lire le MicroProfiler depuis le MCP
+
+- Journal du client publié : `%LOCALAPPDATA%\Roblox\logs\*_Player_*_last.log`. Les `print` y sont (lignes
+  `[FLog::CreatorOutput]`) : `grep -a "\[Perf\]"`. La console F9 ne permet pas de sélectionner le texte.
+- Dans Studio, `require("@rbx/LibMP")` en contexte `Client` : `Control:EnableProfiler(true)`, puis
+  `Control:CaptureToBufferSync()` déclenché par `task.delay` depuis un `CharacterAdded` (jamais d'attente dans l'appel MCP),
+  le tampon gardé dans `_G`, et `Session.OpenFromBuffer` dans un appel suivant.
+- Studio ne garde que **5 à 8 frames** (environ 11 Mo, client et serveur du même processus) : capturer 0,1 à 0,45 s après
+  l'événement, en plusieurs tampons. La première capture après le démarrage d'un playtest revient vide : la refaire.
+- Les noms des scripts ne sont pas fournis (`Script_Client` pour tout notre client) : seuls les repères
+  `debug.profilebegin` (`PerfMarkers`) disent quel module coûte.
 
 ## Relevés mémoire (fuites)
 

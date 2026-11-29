@@ -12,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local UITheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("UITheme"))
 local PlayerSettings = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PlayerSettings"))
+local PerfMarkers = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PerfMarkers"))
 local UIKit = require(script.Parent.UIKit)
 local EffectClock = require(script.Parent.Parent.systems.game.EffectClock)
 local HUDRules = require(script.Parent.HUDRules)
@@ -258,7 +259,7 @@ end
 
 -- Cette méthode permet de reconstruire les emplacements si les outils ont changé (autres noms, ou nouvelles instances après
 -- une réapparition), puis de rafraîchir l'aspect, lorsqu'un outil entre ou sort du sac ou de la main.
-local function refresh()
+local function refreshNow()
 	if not gui then
 		return
 	end
@@ -281,6 +282,12 @@ local function refresh()
 	end
 	gui.Enabled = hudVisible and (alive or replay ~= nil) and #slots > 0
 	wake(not rebuilt)
+end
+
+-- Cette méthode permet de rafraîchir la barre sous un repère du MicroProfiler (« barre d'armes ») lorsque les outils
+-- changent : la réapparition (#618) en reconstruit les emplacements.
+local function refresh()
+	PerfMarkers.run("spawn : barre d'armes", refreshNow)
 end
 
 -- Cette méthode permet de suivre les entrées et sorties d'outils du sac et du personnage lorsqu'un personnage apparaît.

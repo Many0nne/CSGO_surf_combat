@@ -63,6 +63,20 @@ function PerfMarkers.wrap<A...>(label: string, fn: (A...) -> ()): (A...) -> ()
 	end
 end
 
+-- Cette méthode permet d'appeler une fois un traitement ponctuel sous un repère nommé (étapes de la réapparition, #618)
+-- lorsqu'on veut voir son coût dans le MicroProfiler et l'overlay sans créer de fonction entourée à chaque appel.
+function PerfMarkers.run<A...>(label: string, fn: (A...) -> (), ...: A...)
+	profilebegin(label)
+	if PerfMarkers.timing then
+		local t0 = os.clock()
+		fn(...)
+		add(entryOf(label), os.clock() - t0)
+	else
+		fn(...)
+	end
+	profileend()
+end
+
 -- Cette méthode permet d'ajouter un temps mesuré à la main sous un nom lorsqu'un appel renvoie une valeur (que `wrap`
 -- ne gère pas) ; sans effet si le chronométrage est inactif.
 function PerfMarkers.record(label: string, seconds: number)

@@ -532,13 +532,19 @@ function MainMenu.hide()
 	if not gui then
 		return
 	end
+	-- Menu déjà masqué (réapparition après une mort, entrée en partie après les volets) : rien n'a pu y changer depuis, les
+	-- entrées n'y vont que s'il est affiché. Remettre l'équipement à zéro reconstruisait sa grille à chaque réapparition,
+	-- 44 ms dans la frame de l'apparition (#618)
+	local wasOpen = gui.Enabled or tabsGui.Enabled
 	gui.Enabled = false
 	tabsGui.Enabled = false
 	MenuCursor.hide()
-	for _, choice in choices do
-		choice.reset()
+	if wasOpen then
+		for _, choice in choices do
+			choice.reset()
+		end
+		EquipmentScreen.reset()
 	end
-	EquipmentScreen.reset()
 	-- Verrou d'une action exclusive levé ici : sans cela, les choix du menu en partie et de ses Réglages restaient sans
 	-- effet (#157). Aucun choix ne le pose plus depuis #523 (JOUER ouvre le lobby)
 	MenuShot.reset()
