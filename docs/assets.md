@@ -443,7 +443,8 @@ Un skin AWP est **dessiné pour l'AWP seule**, pièce par pièce (pas un motif r
 par skin dans `assets/awp/skins/` (`balise`, `trempe`, `ciselure`, `pan`, `orage`, `circuit`, `maquis`, `mue`, et
 `remorqueur` et `logogramme` de la série FILM, #433 et #436, les communs `epure`, `tartan`, `banche`, et ceux de la
 série 2, `parquet`, `cannage`, `tole`, #482, ses rares `capiton`, `vitrail`, `laque`, #487, et l'exceptionnel
-illustré `marqueterie`, #508, qui remplace VELOURS de #492 sous le même id `skin.awp.velours`), avec
+illustré `marqueterie`, #508, qui remplace VELOURS de #492 sous le même id `skin.awp.velours`, et l'exceptionnel
+illustré `requiem`, #623, en réserve), avec
 une fonction `paint(maps, cv)`. Il part des cartes d'origine de `make_textures.py` (granité, moletage, vis, crasse) et
 les repeint. Outils communs (`common.py`) :
 
@@ -559,6 +560,20 @@ marquages sont celles de Windows (`C:/Windows/Fonts`, Bahnschrift, Impact) : gé
     masque, dire quel bord est faux et réduire le sujet) : 0,88 au second jet, héron entier.
   - **Une lune blanche se lit comme un trou** à côté du trou de pouce : nacre assourdie et reflets amplifiés
     (`NACRE_LUM`, `NACRE_TINT` de `marqueterie.py`), non métallique.
+  - **Résolution du flanc (REQUIEM, #623)** : le flanc gauche du châssis n'occupe que ~13 % de la carte WOOD (1024,
+    plafond de Roblox) ; l'illustration y tient sur ~1300 x 400 texels (1 texel ≈ 1,9 px du gabarit), le sujet de
+    l'avant de la crosse sur ~300 x 150. Les détails fins (dentelle, petites notes, feuilles) font 1 à 2 texels et
+    crénellent de près : demander au modèle d'image des formes grosses et simples, un sujet principal grand. Lisser
+    l'image à la taille du texel avant de la lire (`prefilter` de `requiem.py`) et ne pas la re-seuiller (un noir
+    remplacé par un aplat au-delà d'un seuil net donne des bords en escalier). Seul un nouveau dépliage UV du châssis
+    (flanc gauche agrandi, crosse et garde-main sur deux cartes) gagnerait vraiment en netteté.
+  - **Matière ajoutée par-dessus l'illustration : rejetée (#623)** : grain de papier vergé (vergeures, fils de chaîne,
+    fibres, jaunissement) et relief des découpes, calculés sur REQUIEM, « ne rendent pas très bien » en jeu ; garder
+    les couleurs de l'image, ne donner une matière propre qu'à un élément isolé (or du médaillon, cachet de cire).
+  - **Un papier noir en métal teinté fait tôle kaki** sous la lumière (REQUIEM) : un noir mat non métallique
+    (rugosité ~0,9) reste noir en jeu, malgré le voile gris de la planche Cycles.
+  - **Vue `detail` de `render_views.py`** : gros plan de l'avant de la crosse ; la planche Cycles y brûle l'ivoire,
+    juger la matière en jeu (AWP clonée en mode Edit, voir plus bas).
 - **Republier un skin corrigé** (si une seule carte change, retirer seulement son entrée, voir plus haut) : `publish_skin.py` saute les cartes déjà dans `ids.json` (reprise). Supprimer
   `ids.json` avant de republier des cartes modifiées, sinon le jeu garde les anciennes images.
 - **Essayer tous les skins en jeu sans relancer de partie** : en playtest, AWP en main, cloner depuis le contexte Client

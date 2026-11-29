@@ -19,10 +19,11 @@ import art_fit  # noqa: E402
 W, H = 2520, 1080  # taille du gabarit de référence
 
 
-def load(path):
-	"""Cette méthode permet de charger une illustration, de la recaler sur le gabarit et de prolonger ses couleurs
-	hors de son bord ; renvoie l'image (H x W x 3, 0 à 1) et le recouvrement obtenu."""
-	return art_fit.load(path, np.asarray(silhouette(W, H)) < 128)
+def load(path, deform=False):
+	"""Cette méthode permet de charger une illustration, de la recaler sur le gabarit (déformée en douceur si deform,
+	cf. `art_fit.refine`) et de prolonger ses couleurs hors de son bord ; renvoie l'image (H x W x 3, 0 à 1) et le
+	recouvrement obtenu."""
+	return art_fit.load(path, np.asarray(silhouette(W, H)) < 128, deform)
 
 
 def sample(rgb, m):
