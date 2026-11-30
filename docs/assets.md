@@ -462,7 +462,8 @@ par skin dans `assets/awp/skins/` (`balise`, `trempe`, `ciselure`, `pan`, `orage
 `remorqueur` et `logogramme` de la série FILM, #433 et #436, les communs `epure`, `tartan`, `banche`, et ceux de la
 série 2, `parquet`, `cannage`, `tole`, #482, ses rares `capiton`, `vitrail`, `laque`, #487, et l'exceptionnel
 illustré `marqueterie`, #508, qui remplace VELOURS de #492 sous le même id `skin.awp.velours`, et l'exceptionnel
-illustré `requiem`, #623, en réserve), avec
+illustré `requiem`, #623, en réserve, puis `ardoise` et `irezumi`, #631, qui remplacent LOGOGRAMME et
+REMORQUEUR dans la série 2), avec
 une fonction `paint(maps, cv)`. Il part des cartes d'origine de `make_textures.py` (granité, moletage, vis, crasse) et
 les repeint. Outils communs (`common.py`) :
 
@@ -585,7 +586,7 @@ marquages sont celles de Windows (`C:/Windows/Fonts`, Bahnschrift, Impact) : gé
     mais les illustrations rapportées font ~2000 px de large (REQUIEM 2000, MARQUETERIE 1916), soit ~340 px/unité de
     vrai détail : le gain sur une illustration est de ~1,5x (340/226), pas 2x. Pour la suite, demander au modèle
     d'image une image d'au moins 2520 px (idéalement 3000+) ; garder des formes grosses et simples. Lisser l'image à la
-    taille du texel avant de la lire (`prefilter` de `requiem.py` ; depuis #624, une image filtrée par densité de flanc,
+    taille du texel avant de la lire (`illustration.filtered` puis `illustration.sample_filtered`, sortis de `requiem.py` en #631 ; depuis #624, une image filtrée par densité de flanc,
     `TEXELS` = 1,0 et 1,65 px du gabarit, et chaque texel lit la sienne d'après `m.den`) et ne pas la re-seuiller (un noir remplacé par un aplat au-delà d'un seuil net donne des bords en escalier).
   - **Matière ajoutée par-dessus l'illustration : rejetée (#623)** : grain de papier vergé (vergeures, fils de chaîne,
     fibres, jaunissement) et relief des découpes, calculés sur REQUIEM, « ne rendent pas très bien » en jeu ; garder
@@ -594,6 +595,34 @@ marquages sont celles de Windows (`C:/Windows/Fonts`, Bahnschrift, Impact) : gé
     (rugosité ~0,9) reste noir en jeu, malgré le voile gris de la planche Cycles.
   - **Vue `detail` de `render_views.py`** : gros plan de l'avant de la crosse ; la planche Cycles y brûle l'ivoire,
     juger la matière en jeu (AWP clonée en mode Edit, voir plus bas).
+  - **Communs illustrés aussi (#631)** : ARDOISE (commun, écailles d'ardoise) passe par la même méthode. Deux pistes
+    de rare pour la M9 ont été rejetées sur l'image : GALUCHAT (grain uniforme de peau de raie, pâle et sans forme :
+    « gravier », pointillés) et RONCE (loupe de noyer en miroir, rendu photo de bois : « ça colle pas sur une M9 »).
+    Ce qui passe, même en commun : une forme lisible de loin et un contraste net. Une pierre sombre non métallique
+    (ardoise) est éclaircie de 1,2 pour ne pas tomber au noir en jeu.
+  - **Haute rareté : un dessin qui couvre tout, pas des vignettes (#631)** : PIETRA DURA (chardonneret, fleurs et
+    papillon de pierres dures sur marbre noir), validé sur l'image, a été rejeté arme en main : « rien ne ressort », le
+    noir éteint tout, et le dessin est « segmenté » (un motif par zone). La cause est dans les briefs : « au moins la
+    moitié de la surface vide, un sujet principal et quelques éléments secondaires », hérité de MARQUETERIE. Pour un
+    exceptionnel ou un légendaire, demander une composition continue façon Hyper Beast / Medusa, sans fond noir.
+    Remplacé par IREZUMI (dragon de tatouage japonais qui traverse toute l'arme). Pièges rencontrés en route :
+    - le modèle redessine la silhouette d'autant plus que le sujet remplit tout (0,80 au premier jet) : décrire la
+      forme en coordonnées mesurées sur le gabarit (bandes, trous, point bas, ergot) et dire que le respect du contour
+      prime sur l'intégrité des éléments, qui peuvent être coupés (0,95 ensuite) ;
+    - une créature à pattes sans trajet imposé a des pattes posées là où il reste de la place, sans lien avec le corps
+      (« IA slop ») : imposer le trajet du corps de la tête à la queue, le nombre de pattes et d'où chacune sort.
+    - **Un dessin limité aux flancs fait « sticker »** (arme en main : cadre noir, dessus et dessous noirs), et des
+      vagues de l'image répétées par le code sur le dessus et la lunette font « kaléidoscope » (rejeté : aucun lien avec
+      le flanc). Méthode retenue : **maquette complète** donnée au modèle d'image (`gabarit_complet.py`). Le flanc noir
+      est entouré d'une bande grise de 72 px (une demi-épaisseur) : dessus, dessous, bouts et parois des trous dépliés
+      contre le bord qu'ils touchent ; un second gabarit porte la lunette déroulée (milieu de la bande = dessus du tube)
+      et le flanc du chargeur. `irezumi.py` place chaque texel du châssis à sa place de profil, poussée vers l'extérieur
+      selon sa normale d'autant qu'il s'éloigne du flanc ; le busc prolonge la bande au-dessus de la crosse. Pièges :
+      le modèle traite la bande comme une partie de la face (la tête du dragon y déborde), et laisse les trous en blanc
+      (parois peintes d'un indigo uni, sinon couleurs étirées et pâles) ; un busc lu au-delà de la bande se strie.
+      **Consigne pour le prochain brief** (retour utilisateur) : le sujet principal (tête, fleur maîtresse) reste
+      entier sur la face noire ; dans la bande grise ne passent que des éléments secondaires (vagues, écailles du
+      dos, pétales qui débordent à peine), sinon le sujet est coupé et mal vu sur le dessus et le dessous.
 - **Republier un skin corrigé** (si une seule carte change, retirer seulement son entrée, voir plus haut) : `publish_skin.py` saute les cartes déjà dans `ids.json` (reprise). Supprimer
   `ids.json` avant de republier des cartes modifiées, sinon le jeu garde les anciennes images.
 - **Essayer tous les skins en jeu sans relancer de partie** : en playtest, AWP en main, cloner depuis le contexte Client
@@ -606,7 +635,7 @@ Même principe que pour l'AWP : un skin est **dessiné pour la M9 seule**, un sc
 (`emaille` pour ÉMAIL, `patrouille`, `artdeco`, `hote` et `sphinx` de la série FILM, #433 et #436, et les communs
 `leurre`, `chantier`, `topo` et `ceramique`, #476, le rare `guilloche`, et ceux de la série 2, les communs `piedpoule`
 et `tomette`, les rares `azulejo` et `nacre`, #495 (AZULEJO est passé commun et HÔTE rare dans la caisse M9 · SÉRIE 2), et les exceptionnels illustrés `chinoiserie` et `tapisserie`, #505, et les légendaires `cordoue`, #515, et `zone`,
-#629, en réserve),
+#629, en réserve, puis les rares illustrés `damasse` et `domino`, #631, à la place de SPHINX et HÔTE dans la série 2),
 avec une fonction `paint(kn)`. La M9 n'a pas de source Blender : on
 part de ses cartes d'origine et de sa cuisson (`fetch_viewmodel.py` puis `bake_maps.py --glb`, étape 1 de « Fabriquer
 un skin » ci-dessous). Outils communs (`common.py`) :
@@ -707,6 +736,10 @@ qu'ensuite. Puis publier et cataloguer (étapes 4 et 5 de « Fabriquer un skin �
   souple (`art_fit.refine` : « demons » sur les distances signées des deux silhouettes, déplacement lissé) qui a amené le
   trou, la pointe et les dents en place sans déformer le paon (0,978). Les skins déjà publiés gardent le recalage rigide
   (`deform` vaut faux par défaut).
+- **Rares illustrés de la série 2 (#631, DAMASSÉ et DOMINO)** : même méthode, recalage souple (le modèle rétrécit les
+  dents et redessine la pointe : 0,954 et 0,968 en rigide, 0,99 en souple). DAMASSÉ (lampas prune et lilas) en métal
+  teinté comme TAPISSERIE ; DOMINO (papier dominoté écru, encre noire, pochoir vert) tout en papier mat non métallique.
+  Une consigne « bande du tranchant vide » n'a pas été suivie par DAMASSÉ : le fil repoli coupe le haut des feuilles.
 - **Légendaire illustré ZONE (#629, en réserve)** : linogravure quatre encres (hommage à un film de 1979, rien n'en est
   repris : fond de ruisseau, écrou rouillé et bande de gaze, carreaux, pièces, ressort, algues). Brief dans
   `art/zone.brief.md` (technique d'artisan, palette fermée, aucun mot d'arme, comme CORDOUE). Recalage **rigide**

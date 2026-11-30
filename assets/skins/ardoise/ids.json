@@ -1,0 +1,34 @@
+{
+ "AWP": {
+  "METAL_A": {
+   "Color": "rbxassetid://135719288586963",
+   "Metal": "rbxassetid://124047656196770",
+   "Normal": "rbxassetid://102065527762727",
+   "Rough": "rbxassetid://120165315196853"
+  },
+  "METAL_B": {
+   "Color": "rbxassetid://71353817521279",
+   "Metal": "rbxassetid://75244305021132",
+   "Normal": "rbxassetid://119214785629573",
+   "Rough": "rbxassetid://138431080173785"
+  },
+  "SCOPE": {
+   "Color": "rbxassetid://110443641424810",
+   "Metal": "rbxassetid://93969098670033",
+   "Normal": "rbxassetid://109265490628666",
+   "Rough": "rbxassetid://81080257089089"
+  },
+  "WOOD_GUARD": {
+   "Color": "rbxassetid://109571432637742",
+   "Metal": "rbxassetid://96985092369237",
+   "Normal": "rbxassetid://77520031966474",
+   "Rough": "rbxassetid://136877730632939"
+  },
+  "WOOD_STOCK": {
+   "Color": "rbxassetid://78609410013456",
+   "Metal": "rbxassetid://96985092369237",
+   "Normal": "rbxassetid://77520031966474",
+   "Rough": "rbxassetid://115457315265836"
+  }
+ }
+}

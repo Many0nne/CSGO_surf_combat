@@ -203,18 +203,22 @@ return function(T, Loader)
 			local serie2 = Shop.contents(Shop.crate("crate.awp.serie2"), Inventory.ITEMS)
 			T.expectEqual(
 				names(serie2),
-				"LOGOGRAMME,PARQUET,CANNAGE,TÔLE LARMÉE,CAPITON,VITRAIL,LAQUE,REMORQUEUR,MARQUETERIE,CISELURE"
+				"ARDOISE,PARQUET,CANNAGE,TÔLE LARMÉE,CAPITON,VITRAIL,LAQUE,IREZUMI,MARQUETERIE,CISELURE"
 			)
 			T.expectEqual(serie2[10].rarity.label, "LÉGENDAIRE")
 			T.expectEqual(knife[1].weapon, "M9")
 			local knife2 = Shop.contents(Shop.crate("crate.m9.serie2"), Inventory.ITEMS)
 			T.expectEqual(
 				names(knife2),
-				"TOPO,AZULEJO,PIED-DE-POULE,TOMETTE,SPHINX,HÔTE,NACRE,CHINOISERIE,TAPISSERIE,CUIR DE CORDOUE"
+				"TOPO,AZULEJO,PIED-DE-POULE,TOMETTE,DAMASSÉ,DOMINO,NACRE,CHINOISERIE,TAPISSERIE,CUIR DE CORDOUE"
 			)
 			T.expectEqual(knife2[2].rarity.label, "COMMUN")
 			T.expectEqual(knife2[6].rarity.label, "RARE")
-			T.expectEqual(Shop.rarityOf({ weapon = "weapon.m9bayonet", appearance = "hote" }).label, "RARE")
+			T.expectEqual(
+				Shop.rarityOf({ weapon = "weapon.m9bayonet", appearance = "hote" }).label,
+				"RARE",
+				"réserve FILM"
+			)
 			T.expectEqual(Shop.rarityOf({ weapon = "weapon.m9bayonet", appearance = "azulejo" }).label, "COMMUN")
 			T.expectEqual(knife2[10].skin, "skin.m9bayonet.cordoue")
 			T.expectEqual(knife2[10].rarity.label, "LÉGENDAIRE")
@@ -505,7 +509,10 @@ return function(T, Loader)
 			T.expectEqual(rarityId("skin.m9bayonet.email"), "exceptional")
 			T.expectEqual(rarityId("skin.m9bayonet.guilloche"), "rare")
 			T.expectEqual(rarityId("skin.awp.ciselure"), "legendary", "série 2")
-			T.expectEqual(rarityId("skin.awp.remorqueur"), "exceptional", "série 2")
+			T.expectEqual(rarityId("skin.awp.remorqueur"), "exceptional", "réserve FILM")
+			T.expectEqual(rarityId("skin.awp.logogramme"), "common", "réserve FILM")
+			T.expectEqual(rarityId("skin.awp.irezumi"), "exceptional", "série 2")
+			T.expectEqual(rarityId("skin.m9bayonet.domino"), "rare", "série 2")
 			T.expectEqual(rarityId("skin.awp.velours"), "exceptional", "série 2")
 			T.expectEqual(rarityId("skin.awp.parquet"), "common", "série 2")
 			T.expectEqual(rarityId("skin.m9bayonet.sphinx"), "rare", "réserve")
