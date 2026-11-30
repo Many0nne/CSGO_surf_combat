@@ -142,10 +142,9 @@ ShopCatalog.EFFECT_LABEL = "FX"
 -- (`rarityOf`, pour qui les possède déjà : les caisses FILM, #433, ont été vendues avant d'être retirées), et forment
 -- une caisse dès qu'une arme en a assez pour la composition complète. Série FILM (#433, #436) : HÔTE et SPHINX ;
 -- CISELURE et TOPO ont cédé leur place dans la série 1 à TREMPE et aux autres communs. Les skins AWP en réserve ont
--- formé la caisse AWP · SÉRIE 2 (#493), ceux de la M9 la caisse M9 · SÉRIE 2 (#515) : la réserve est vide
--- Réserve : skins faits, pas encore rangés dans une caisse en vente (une caisse a 4 communs, 3 rares, 2 exceptionnels et
--- 1 légendaire). REQUIEM (#623), exceptionnel illustré de l'AWP, et ZONE (#629), légendaire illustré de la M9 (les
--- deux caisses M9 sont pleines), attendent une série 3
+-- formé la caisse AWP · SÉRIE 2 (#493), ceux de la M9 la caisse M9 · SÉRIE 2 (#515). Depuis (une caisse a 4 communs,
+-- 3 rares, 2 exceptionnels et 1 légendaire) : REQUIEM (#623), exceptionnel illustré de l'AWP, et ZONE (#629),
+-- légendaire illustré de la M9 (les deux caisses M9 sont pleines), attendent une série 3
 ShopCatalog.RESERVE = {
 	["weapon.awp"] = {
 		exceptional = { "requiem" },
