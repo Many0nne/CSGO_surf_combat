@@ -320,14 +320,14 @@ return function(T, Loader)
 			T.expectEqual(tools(Rules.weaponsForSlot(Rules.resolve(nil, true), "knife")), "KaBar,M9Bayonet")
 			T.expectEqual(tools(Rules.weaponsForSlot(Rules.resolve(nil, true), "sniper")), "AWP")
 			-- Skins (#268, #337, #417, #433, #436, communs ÉPURE, TARTAN, BANCHE, puis PARQUET, CANNAGE,
-			-- TÔLE LARMÉE #482, rares CAPITON, VITRAIL, LAQUE #487, exceptionnel MARQUETERIE #492, #508, REQUIEM #623) : l'admin a
-			-- tous ceux de l'AWP, un joueur sans sauvegarde aucun
-			T.expectEqual(#Rules.skinsFor(Rules.resolve(nil, true), "weapon.awp"), 21)
+			-- TÔLE LARMÉE #482, rares CAPITON, VITRAIL, LAQUE #487, exceptionnel MARQUETERIE #492, #508, REQUIEM #623, ARDOISE et PIETRA DURA
+			-- #631) : l'admin a tous ceux de l'AWP, un joueur sans sauvegarde aucun
+			T.expectEqual(#Rules.skinsFor(Rules.resolve(nil, true), "weapon.awp"), 23)
 			T.expectEqual(#Rules.skinsFor(Rules.resolve(nil, false), "weapon.awp"), 0)
 			-- M9 (#268, #337, #420, #433, #436, communs LEURRE, CHANTIER, TOPO, CÉRAMIQUE #476, rare GUILLOCHÉ, puis
 			-- PIED-DE-POULE, TOMETTE, AZULEJO, NACRE #495, exceptionnels CHINOISERIE, TAPISSERIE #505, légendaires CUIR DE
-			-- CORDOUE #515 et ZONE #629)
-			T.expectEqual(#Rules.skinsFor(Rules.resolve(nil, true), "weapon.m9bayonet"), 21)
+			-- CORDOUE #515 et ZONE #629, rares DAMASSÉ et DOMINO #631)
+			T.expectEqual(#Rules.skinsFor(Rules.resolve(nil, true), "weapon.m9bayonet"), 23)
 		end)
 
 		T.it("équipe une arme possédée de l'emplacement, sans toucher à l'autre emplacement", function()

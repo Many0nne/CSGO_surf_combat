@@ -81,8 +81,9 @@ ShopCatalog.CRATES = {
 			legendary = { "couchant" },
 		},
 	},
-	-- Série 2 de l'AWP (#493) : skins de la série 2 (#482, #487, #492) et de l'ancienne réserve FILM (LOGOGRAMME,
-	-- REMORQUEUR, CISELURE) ; bande ocre laiton, distincte du rouge de la série 1 et du bleu-vert du M9
+	-- Série 2 de l'AWP (#493) : skins de la série 2 (#482, #487, #492) et CISELURE ; ARDOISE et PIETRA DURA (#631) ont
+	-- pris les places de LOGOGRAMME et REMORQUEUR, rendus à la série FILM ; bande ocre laiton, distincte du rouge de la
+	-- série 1 et du bleu-vert du M9
 	{
 		id = "crate.awp.serie2",
 		name = "AWP · SÉRIE 2",
@@ -90,15 +91,16 @@ ShopCatalog.CRATES = {
 		stripe = { 205, 150, 55 },
 		price = 500,
 		contents = {
-			common = { "logogramme", "parquet", "cannage", "tole" },
+			common = { "ardoise", "parquet", "cannage", "tole" },
 			rare = { "capiton", "vitrail", "laque" },
-			exceptional = { "remorqueur", "marqueterie" },
+			exceptional = { "pietradura", "marqueterie" },
 			legendary = { "ciselure" },
 		},
 	},
-	-- Série 2 de la M9 (#515) : matières d'intérieur (#495, #505) et la FILM (TOPO, HÔTE, SPHINX), légendaire CUIR DE
-	-- CORDOUE ; bande vert jade, distincte du bleu-vert de la série 1, du rouge et de l'ocre de l'AWP. HÔTE est rare et
-	-- AZULEJO commun (échange de rareté demandé après la mise en vente)
+	-- Série 2 de la M9 (#515) : matières d'intérieur (#495, #505) et TOPO, légendaire CUIR DE CORDOUE ; DAMASSÉ et
+	-- DOMINO (#631) ont pris les places de SPHINX et HÔTE, rendus à la série FILM ; bande vert jade, distincte du
+	-- bleu-vert de la série 1, du rouge et de l'ocre de l'AWP. AZULEJO est commun (échange de rareté demandé après la
+	-- mise en vente)
 	{
 		id = "crate.m9.serie2",
 		name = "M9 · SÉRIE 2",
@@ -107,7 +109,7 @@ ShopCatalog.CRATES = {
 		price = 500,
 		contents = {
 			common = { "topo", "azulejo", "piedpoule", "tomette" },
-			rare = { "sphinx", "hote", "nacre" },
+			rare = { "damasse", "domino", "nacre" },
 			exceptional = { "chinoiserie", "tapisserie" },
 			legendary = { "cordoue" },
 		},
@@ -143,13 +145,16 @@ ShopCatalog.EFFECT_LABEL = "FX"
 -- une caisse dès qu'une arme en a assez pour la composition complète. Série FILM (#433, #436) : HÔTE et SPHINX ;
 -- CISELURE et TOPO ont cédé leur place dans la série 1 à TREMPE et aux autres communs. Les skins AWP en réserve ont
 -- formé la caisse AWP · SÉRIE 2 (#493), ceux de la M9 la caisse M9 · SÉRIE 2 (#515). En réserve depuis : REQUIEM
--- (#623), exceptionnel illustré de l'AWP, et ZONE (#629), légendaire illustré de la M9 (les deux caisses M9 sont
--- pleines) ; ils attendent une série 3 (4 communs, 3 rares, 2 exceptionnels et 1 légendaire par caisse)
+-- (#623), exceptionnel illustré de l'AWP, et ZONE (#629), légendaire illustré de la M9. Caisses à thème (#631) : les
+-- skins de film (LOGOGRAMME, REMORQUEUR, REQUIEM pour l'AWP ; SPHINX, HÔTE, ZONE pour la M9) quittent les séries 2 et
+-- attendent ici d'être assez nombreux pour une caisse FILM par arme (4 communs, 3 rares, 2 exceptionnels, 1 légendaire)
 ShopCatalog.RESERVE = {
 	["weapon.awp"] = {
-		exceptional = { "requiem" },
+		common = { "logogramme" },
+		exceptional = { "remorqueur", "requiem" },
 	},
 	["weapon.m9bayonet"] = {
+		rare = { "sphinx", "hote" },
 		legendary = { "zone" },
 	},
 } :: { [string]: { [string]: { string } } }

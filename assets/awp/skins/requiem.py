@@ -17,18 +17,11 @@ from scipy import ndimage
 import illustration
 from common import X, chassis, mt, outline, zone
 from common import paint as ink
-from gabarit import mapping
 
 BLACK_PAPER = (0.055, 0.048, 0.040)  # faces sans dessin et cadre (papier mat non métallique)
 GOLD = (0.86, 0.68, 0.34)
 BLACK = (0.03, 0.025, 0.022)
 FRAME = 9.0  # cadre de papier noir sur le congé (distance au bord, px photo)
-# Écarts entre deux texels des flancs, en px du gabarit, depuis le redépliage #624 : 1,0 sur le flanc gauche de la
-# crosse (440 texels par unité ; 1,9 à 226 avant), 1,65 sur le flanc droit (265). L'image est filtrée à chacun, et
-# chaque texel lit celle dont l'écart est le plus proche du sien (densité cuite, `m.den`).
-TEXELS = (1.0, 1.65)
-GABARIT_PX = mapping(illustration.W, illustration.H)[0] / mt.PX_S  # px du gabarit par unité (~436)
-
 WAX = 0.0018  # bombé du cachet de cire (unités monde)
 MEDAL = (2060, 360, 2345, 635)  # boîte du médaillon dans le gabarit (x0, y0, x1, y1) : seul endroit en or
 SEAL = (850, 345, 930, 420)  # boîte du cachet de cire dans le gabarit
@@ -39,27 +32,6 @@ def box(shape, b):
 	m = np.zeros(shape, bool)
 	m[b[1] : b[3], b[0] : b[2]] = True
 	return m
-
-
-def prefilter(img, texel):
-	"""Cette méthode permet de lisser une image du gabarit à la taille d'un texel (px du gabarit) avant de la lire,
-	pour qu'une réduction donne des bords doux au lieu d'escaliers."""
-	return ndimage.gaussian_filter(img, (texel * 0.5, texel * 0.5, 0))
-
-
-def sample_filtered(images, m):
-	"""Cette méthode permet de lire sur chaque texel l'image filtrée (une par écart de TEXELS) la plus proche de son
-	propre écart de texel, tiré de la densité cuite (premier filtrage si la cuisson n'en a pas)."""
-	if m.den is None:
-		return illustration.sample(images[0], m)
-	gap = GABARIT_PX / m.den
-	pick = np.argmin(np.abs(gap[:, None] - np.array(TEXELS)[None, :]), axis=1)
-	out = illustration.sample(images[0], m)
-	for i in range(1, len(images)):
-		sel = pick == i
-		if sel.any():
-			out[sel] = illustration.sample(images[i], m)[sel]
-	return out
 
 
 def layers(rgb):
@@ -92,8 +64,8 @@ def print_art(m, cv, rgb, props):
 	ink(m, 1.0, BLACK_PAPER, 0.92, 0.0)
 	m.height[:] = 0.0
 	side = (np.abs(m.n[:, 1]) > 0.6).astype(np.float64)
-	col = sample_filtered([prefilter(rgb, t) for t in TEXELS], m)
-	pr = sample_filtered([prefilter(props, t) for t in TEXELS], m)
+	col = illustration.sample_filtered(illustration.filtered(rgb), m)
+	pr = illustration.sample_filtered(illustration.filtered(props), m)
 	gold, wax, dome = pr[:, 0] * side, pr[:, 1] * side, pr[:, 2] * side
 	ao = 0.88 + 0.12 * np.clip(m.ao, 0, 1)
 	m.color = m.color * (1 - side[:, None]) + col * ao[:, None] * side[:, None]

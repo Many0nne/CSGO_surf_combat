@@ -266,6 +266,22 @@ InventoryRules.ITEMS = {
 		name = "REQUIEM",
 		appearance = "requiem",
 	},
+	-- Série 2 (#631) : remplaçants de LOGOGRAMME (commun) et REMORQUEUR (exceptionnel), partis vers la série FILM ;
+	-- illustrations peintes sur le gabarit de l'AWP (assets/awp/skins/ardoise.py, pietradura.py)
+	{
+		id = "skin.awp.ardoise",
+		type = "skin",
+		weapon = "weapon.awp",
+		name = "ARDOISE",
+		appearance = "ardoise",
+	},
+	{
+		id = "skin.awp.pietradura",
+		type = "skin",
+		weapon = "weapon.awp",
+		name = "PIETRA DURA",
+		appearance = "pietradura",
+	},
 	-- Skins M9 : COUCHANT, RELEVÉ, RECUIT (#268, #337, motifs calculés) ; ÉMAIL, PATROUILLE, ART DÉCO dessinés pour la
 	-- M9 (#420, assets/m9/skins/) à la place d'IMPACT, STRATE et SILLAGE
 	{
@@ -393,6 +409,22 @@ InventoryRules.ITEMS = {
 		weapon = "weapon.m9bayonet",
 		name = "NACRE",
 		appearance = "nacre",
+	},
+	-- Rares de la série 2 (#631) : remplaçants de SPHINX et HÔTE, partis vers la série FILM ; illustrations peintes
+	-- sur le gabarit de la lame (assets/m9/skins/damasse.py, domino.py)
+	{
+		id = "skin.m9bayonet.damasse",
+		type = "skin",
+		weapon = "weapon.m9bayonet",
+		name = "DAMASSÉ",
+		appearance = "damasse",
+	},
+	{
+		id = "skin.m9bayonet.domino",
+		type = "skin",
+		weapon = "weapon.m9bayonet",
+		name = "DOMINO",
+		appearance = "domino",
 	},
 	-- Exceptionnels de la série 2 (#505) : illustrations peintes sur le gabarit de la lame (assets/m9/skins/gabarit.py,
 	-- chinoiserie.py, tapisserie.py), en réserve tant que la caisse n'a pas son légendaire
