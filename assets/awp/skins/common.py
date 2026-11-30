@@ -19,7 +19,9 @@ import make_textures as mt  # noqa: E402
 X, Z, fbm, wear, grime = mt.X, mt.Z, mt.fbm, mt.wear, mt.grime
 PAINTERS = (("WOOD", mt.wood), ("METAL_A", mt.metal_a), ("METAL_B", mt.metal_b), ("SCOPE", mt.scope))
 PX0, PX1, PY0, PY1 = 450, 3800, 120, 780  # étendue de la toile en pixels de la photo (canon, crosse, lunette, pontet)
-SS = 2  # suréchantillonnage de la toile (pixels de toile par pixel de photo : ~700 par unité, bords nets)
+# Suréchantillonnage de la toile (pixels de toile par pixel de photo) : 3, soit ~1050 par unité, 1,5 à 2,4 fois la
+# densité des flancs (440 et 667 px par unité depuis #624) ; à 2 (~700), le garde-main la lisait presque texel pour pixel.
+SS = 3
 FONT_DIR = "C:/Windows/Fonts"  # génération hors CI, sur le poste Windows
 
 
@@ -235,11 +237,12 @@ def chip(m, amount, seed, under, rough=0.4, metal=1.0, sel=None):
 	paint(m, w, under, rough, metal, sel)
 
 
-def build(bake_dir, out_dir, skin, density=226.0):
-	"""Cette méthode permet de peindre un skin (fonction skin(materiaux) qui reçoit les quatre Maps d'origine) et d'écrire ses cartes."""
+def build(bake_dir, out_dir, skin):
+	"""Cette méthode permet de peindre un skin (fonction skin(materiaux) qui reçoit les quatre Maps d'origine) et d'écrire
+	ses cartes (le châssis WOOD sur deux cartes, crosse et garde-main, #624)."""
 	os.makedirs(out_dir, exist_ok=True)
 	maps = {prefix: painter(bake_dir) for prefix, painter in PAINTERS}
 	skin(maps)
 	for prefix, m in maps.items():
-		m.save(out_dir, prefix, density)
+		m.save(out_dir, prefix, mt.DENSITY[prefix])
 		print(f"[skin] {prefix} : {len(m.p)} texels")

@@ -17,17 +17,26 @@
   "Roughness": "rbxassetid://129689270432688",
   "Metalness": "rbxassetid://93979143586952"
  },
- "WOOD": {
-  "Color": "rbxassetid://116039369085673",
-  "Normal": "rbxassetid://99223452201091",
-  "Roughness": "rbxassetid://75375968528493",
-  "Metalness": "rbxassetid://126156444614504"
+ "WOOD_GUARD": {
+  "Color": "rbxassetid://127688049113649",
+  "Normal": "rbxassetid://95858397652405",
+  "Roughness": "rbxassetid://132892653706406",
+  "Metalness": "rbxassetid://85382448071717"
+ },
+ "WOOD_STOCK": {
+  "Color": "rbxassetid://137163926440670",
+  "Normal": "rbxassetid://85497391299019",
+  "Roughness": "rbxassetid://99672980271729",
+  "Metalness": "rbxassetid://85382448071717"
  },
  "_mesh": "rbxassetid://79270528269619",
  "_mesh_scope": "rbxassetid://83531488447586",
+ "_mesh_chassis": "rbxassetid://139289750555312",
  "_parts": {
-  "WOOD": [
-   "Stock",
+  "WOOD_STOCK": [
+   "Stock"
+  ],
+  "WOOD_GUARD": [
    "Handguard"
   ],
   "METAL_A": [

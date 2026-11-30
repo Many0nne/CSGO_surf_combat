@@ -5,7 +5,8 @@
 
 `uv run assets/awp/skins/paint.py <cuisson> <skin> <sortie> [--canvas <apercu.png>]`
 <cuisson> : `blender -b assets/awp/AWP.blend --factory-startup --python tools/skins/bake_maps.py -- <cuisson>`.
-Sortie : <PREFIXE>_<Carte>.png pour WOOD, METAL_A, METAL_B, SCOPE (même format qu'assets/awp/textures).
+Sortie : <PREFIXE>_<Carte>.png pour WOOD_STOCK, WOOD_GUARD (châssis, une carte par pièce depuis #624), METAL_A,
+METAL_B, SCOPE (même format qu'assets/awp/textures).
 """
 
 import importlib

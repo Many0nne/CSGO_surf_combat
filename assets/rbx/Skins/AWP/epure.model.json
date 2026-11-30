@@ -35,10 +35,10 @@
       "name": "Handguard",
       "className": "SurfaceAppearance",
       "properties": {
-        "ColorMapContent": "rbxassetid://98861771319630",
-        "MetalnessMapContent": "rbxassetid://104402540428070",
-        "NormalMapContent": "rbxassetid://116037966923070",
-        "RoughnessMapContent": "rbxassetid://79279217150229"
+        "ColorMapContent": "rbxassetid://118399721939428",
+        "MetalnessMapContent": "rbxassetid://104232104029043",
+        "NormalMapContent": "rbxassetid://96672113014826",
+        "RoughnessMapContent": "rbxassetid://139555504967489"
       }
     },
     {
@@ -75,10 +75,10 @@
       "name": "Stock",
       "className": "SurfaceAppearance",
       "properties": {
-        "ColorMapContent": "rbxassetid://98861771319630",
-        "MetalnessMapContent": "rbxassetid://104402540428070",
-        "NormalMapContent": "rbxassetid://116037966923070",
-        "RoughnessMapContent": "rbxassetid://79279217150229"
+        "ColorMapContent": "rbxassetid://102490587164024",
+        "MetalnessMapContent": "rbxassetid://104232104029043",
+        "NormalMapContent": "rbxassetid://81753068831998",
+        "RoughnessMapContent": "rbxassetid://129106828107825"
       }
     },
     {

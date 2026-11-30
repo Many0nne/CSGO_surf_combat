@@ -18,11 +18,17 @@
    "Normal": "rbxassetid://128519336113846",
    "Rough": "rbxassetid://111370972381051"
   },
-  "WOOD": {
-   "Color": "rbxassetid://89319665617609",
-   "Metal": "rbxassetid://110542052923534",
-   "Normal": "rbxassetid://107519860403640",
-   "Rough": "rbxassetid://76758912578915"
+  "WOOD_GUARD": {
+   "Color": "rbxassetid://125567788431644",
+   "Metal": "rbxassetid://101763465485532",
+   "Normal": "rbxassetid://98940525133699",
+   "Rough": "rbxassetid://121306558683992"
+  },
+  "WOOD_STOCK": {
+   "Color": "rbxassetid://87720005073235",
+   "Metal": "rbxassetid://81837103654630",
+   "Normal": "rbxassetid://108211416105311",
+   "Rough": "rbxassetid://75287734906058"
   }
  }
 }

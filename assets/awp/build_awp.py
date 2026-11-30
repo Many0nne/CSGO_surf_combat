@@ -15,7 +15,9 @@ X = 1,42 + (px - 2940) * PX_S, Z = (355 - py) * PX_S. La lunette est montée 0,1
 Pièces (noms et matériaux attendus par le rig et les skins) : Handle (boîtier, rail), Bolt, Magazine, Trigger (METAL_A),
 Barrel (canon et frein de bouche), Fittings (embase et colliers, busc, plaque de couche, vis) (METAL_B), Stock et
 Handguard (châssis polymère, matériau WOOD gardé pour les outils de skins), Scope (SCOPE), ScopeLens (verres).
-Dépliage : îlots en unités monde (densité homogène), rangés par un empaquetage déterministe, un atlas par matériau.
+Dépliage : îlots en unités monde, rangés par un empaquetage déterministe, un atlas par matériau. Métaux et lunette à une
+densité commune (METAL_DENSITY) ; crosse et garde-main ont chacun leur carte, dépliée par zones (flanc gauche vu en 1P
+au plus fin, flancs coupés en deux îlots, #624 : ZonedAtlas).
 """
 
 import math
@@ -160,22 +162,73 @@ def arclengths(loop):
 
 
 class Part:
-	"""Cette classe permet d'accumuler la géométrie d'une pièce (un bmesh) et ses îlots UV, un dépliage par sous-pièce."""
+	"""Cette classe permet d'accumuler la géométrie d'une pièce (un bmesh) et ses îlots UV, un dépliage par sous-pièce.
+	zones : chaque face reçoit une zone de dépliage (Z_LEFT…), qui fixe sa densité sur la carte (châssis, #624)."""
 
-	def __init__(self, name):
+	def __init__(self, name, zones=False):
 		self.name = name
 		self.bm = bmesh.new()
 		self.uv = self.bm.loops.layers.uv.new("UVMap")
+		self.zone = self.bm.faces.layers.int.new(ZONE_LAYER) if zones else None
 
 	def set_uv(self, loop, u, v):
 		"""Cette méthode permet d'écrire les coordonnées UV (en unités monde) d'un coin de face."""
 		loop[self.uv].uv = (u, v)
 
+	def set_zone(self, face, zone):
+		"""Cette méthode permet de noter la zone de dépliage d'une face, si la pièce est dépliée par zones."""
+		if self.zone is not None:
+			face[self.zone] = zone
 
-def slab(part, outer, holes=(), hw=0.17, r=0.03, yc=0.0, step=0.05, nb=4):
+
+# Zones du dépliage du châssis (#624) et densité relative de chacune sur la carte de sa pièce : le flanc gauche (vu en
+# 1P) et son congé au plus fin, le flanc droit et le dessus (écran d'équipement, 3P) à densité moyenne, le dessous, les
+# tranches et l'intérieur des trous (presque jamais vus) au plus grossier. Le congé du tour d'un trou suit la densité de
+# son flanc : il se voit de profil, à côté du dessin du flanc.
+ZONE_LAYER = "uv_zone"
+Z_LEFT, Z_RIGHT, Z_TOP, Z_LOW = 1, 2, 3, 4
+ZONE_DENSITY = {Z_LEFT: 1.0, Z_RIGHT: 0.6, Z_TOP: 0.6, Z_LOW: 0.3}
+
+
+def split_cap(outer, holes, xc):
+	"""Cette méthode permet de couper un flanc (contour et trous, indices de points 2D) par une corde presque verticale
+	en x = xc entre deux sommets du contour, sans bouger de sommet : renvoie les morceaux avant et arrière."""
+	pts, loop = outer
+	n = len(loop)
+	ends = set()  # un sommet posé pile sur x = xc est l'extrémité de deux côtés : compté une fois
+	for i in range(n):
+		a, b = pts[loop[i]], pts[loop[(i + 1) % n]]
+		if (a.x - xc) * (b.x - xc) <= 0 and a.x != b.x:
+			ends.add(i if abs(a.x - xc) <= abs(b.x - xc) else (i + 1) % n)
+	if len(ends) != 2:
+		raise RuntimeError(f"la corde x = {xc:.3f} coupe le contour en {len(ends)} sommets (2 attendus)")
+	i0, i1 = sorted(ends)
+	cx0, cx1 = sorted((pts[loop[i0]].x, pts[loop[i1]].x))  # étendue en x de la corde réelle (sommets les plus proches)
+	first = loop[i0 : i1 + 1]
+	second = loop[i1:] + loop[: i0 + 1]
+	pieces = []
+	for lp in (first, second):
+		cx = sum(pts[k].x for k in lp) / len(lp)
+		pieces.append((cx, lp))
+	pieces.sort()
+	out = []
+	for k, (_, lp) in enumerate(pieces):
+		hs = []
+		for h in holes:
+			hx = [pts[i].x for i in h]
+			if max(hx) >= cx0 and min(hx) <= cx1:
+				raise RuntimeError(f"la corde x = {xc:.3f} ({cx0:.3f} à {cx1:.3f}) touche un trou")
+			if (k == 0 and max(hx) < cx0) or (k == 1 and min(hx) > cx1):
+				hs.append(h)
+		out.append((lp, hs))
+	return out
+
+
+def slab(part, outer, holes=(), hw=0.17, r=0.03, yc=0.0, step=0.05, nb=4, cuts=()):
 	"""Cette méthode permet d'extruder un contour X-Z (avec trous) sur une épaisseur 2*hw en Y, arêtes arrondies de rayon r.
 
 	Faces latérales planes (dépliées à plat), pourtour en bandes (abscisse curviligne x tour de l'arrondi, coupées en tronçons).
+	cuts : abscisses X où chaque flanc est coupé en îlots séparés (une carte trop petite pour un flanc entier, #624).
 	"""
 	bm = part.bm
 	loops = [oriented(resample(outer, step), True)] + [oriented(resample(h, step), False) for h in holes]
@@ -191,7 +244,7 @@ def slab(part, outer, holes=(), hw=0.17, r=0.03, yc=0.0, step=0.05, nb=4):
 		tlen.append(tlen[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
 	rims = []
 	faces = []
-	for lp in loops:
+	for li, lp in enumerate(loops):
 		nrm = vertex_normals(lp)
 		ring = [[bm.verts.new((p.x + nv.x * o, yc + y, p.y + nv.y * o)) for o, y in prof] for p, nv in zip(lp, nrm)]
 		rims.append(ring)
@@ -201,15 +254,37 @@ def slab(part, outer, holes=(), hw=0.17, r=0.03, yc=0.0, step=0.05, nb=4):
 			j = (i + 1) % n
 			s0, s1 = s[i], (s[j] if j else total)
 			seg = math.floor(0.5 * (s0 + s1) / STRIP_MAX)
+			up = (nrm[i] + nrm[j]).normalized().y > 0.5  # dessus du contour extérieur (normale du contour vers +Z)
 			for k in range(len(prof) - 1):
 				f = bm.faces.new((ring[i][k], ring[i][k + 1], ring[j][k + 1], ring[j][k]))
 				for lo, (ss, tt) in zip(f.loops, ((s0, tlen[k]), (s0, tlen[k + 1]), (s1, tlen[k + 1]), (s1, tlen[k]))):
 					part.set_uv(lo, ss - seg * STRIP_MAX, tt)
+				# congé côté +Y (k < nb), côté -Y (k > nb), bande du milieu : dessus, sinon dessous, tranche ou trou
+				part.set_zone(f, Z_RIGHT if k < nb else Z_LEFT if k > nb else Z_TOP if li == 0 and up else Z_LOW)
 				faces.append(f)
 	for side, kk in ((1, 0), (-1, len(prof) - 1)):
 		polys = [[Vector((ring[i][kk].co.x, ring[i][kk].co.z, 0.0)) for i in range(len(ring))] for ring in rims]
 		verts = [ring[i][kk] for ring in rims for i in range(len(ring))]
-		for tri in geometry.tessellate_polygon(polys):
+		if cuts:
+			# Flanc coupé : chaque morceau est triangulé seul (la corde devient une arête), ses UV décalés d'un îlot à l'autre
+			pts = [p for poly in polys for p in poly]
+			starts = [sum(len(p) for p in polys[:i]) for i in range(len(polys))]
+			idx = [list(range(st, st + len(p))) for st, p in zip(starts, polys)]
+			pieces = [(idx[0], idx[1:])]
+			for xc in sorted(cuts):
+				k = next((i for i, (lp, _) in enumerate(pieces) if min(pts[t].x for t in lp) < xc < max(pts[t].x for t in lp)), None)
+				if k is None:
+					raise RuntimeError(f"{part.name} : la coupe x = {xc:.3f} ne tombe dans aucun morceau du flanc")
+				lp, hs = pieces.pop(k)
+				pieces[k:k] = split_cap((pts, lp), hs, xc)
+			tris = []
+			for pi, (lp, hs) in enumerate(pieces):
+				sub = [lp] + hs
+				flat = [t for loop in sub for t in loop]
+				tris += [(pi, [flat[t] for t in tri]) for tri in geometry.tessellate_polygon([[pts[t] for t in loop] for loop in sub])]
+		else:
+			tris = [(0, tri) for tri in geometry.tessellate_polygon(polys)]
+		for pi, tri in tris:
 			vs = [verts[t] for t in tri]
 			if len(set(vs)) < 3:
 				continue
@@ -218,7 +293,8 @@ def slab(part, outer, holes=(), hw=0.17, r=0.03, yc=0.0, step=0.05, nb=4):
 			except ValueError:
 				continue
 			for lo in f.loops:
-				part.set_uv(lo, lo.vert.co.x * side, lo.vert.co.z)
+				part.set_uv(lo, lo.vert.co.x * side + 100.0 * pi, lo.vert.co.z)
+			part.set_zone(f, Z_RIGHT if side > 0 else Z_LEFT)
 			faces.append(f)
 	bmesh.ops.recalc_face_normals(bm, faces=faces)
 	return faces
@@ -433,20 +509,24 @@ SCREWS = [  # (px, py, rayon px) vis du châssis, visibles des deux côtés
 ]
 STOCK_HW = 0.17
 HANDGUARD_HW = 0.16
+# Coupes des flancs (px photo, #624) : un flanc entier ne tient pas dans sa carte à la densité visée. Hors de la zone vue
+# en 1P (avant de la crosse, px 2440 à 2720) et sans traverser de trou.
+STOCK_CUTS = (2895,)
+HANDGUARD_CUTS = (2066,)
 
 
 def build_stock():
 	"""Cette méthode permet de construire la crosse à trou de pouce (châssis arrière, pontet compris)."""
-	part = Part("Stock")
+	part = Part("Stock", zones=True)
 	hole = catmull_closed([(X(px), Z(py)) for px, py in THUMBHOLE], per=6)
-	slab(part, fillet(STOCK), [fillet(GUARD_HOLE), hole], hw=STOCK_HW, r=0.035)
+	slab(part, fillet(STOCK), [fillet(GUARD_HOLE), hole], hw=STOCK_HW, r=0.035, cuts=[X(px) for px in STOCK_CUTS])
 	return part
 
 
 def build_handguard():
 	"""Cette méthode permet de construire le fût (châssis avant), dans lequel le canon s'enfonce à moitié."""
-	part = Part("Handguard")
-	slab(part, fillet(HANDGUARD), hw=HANDGUARD_HW, r=0.035)
+	part = Part("Handguard", zones=True)
+	slab(part, fillet(HANDGUARD), hw=HANDGUARD_HW, r=0.035, cuts=[X(px) for px in HANDGUARD_CUTS])
 	return part
 
 
@@ -617,15 +697,17 @@ def build_fittings():
 # ------------------------------------------------------------------------------------------------
 
 MATERIALS = {  # nom : (couleur de planche, métal, rugosité)
-	"WOOD_PBR": ((0.20, 0.23, 0.13), 0.0, 0.6),  # polymère vert olive (nom gardé pour les outils de skins)
+	# polymère vert olive (nom WOOD gardé pour les outils de skins) ; crosse et garde-main ont chacun leur carte (#624)
+	"WOOD_STOCK_PBR": ((0.20, 0.23, 0.13), 0.0, 0.6),
+	"WOOD_GUARD_PBR": ((0.20, 0.23, 0.13), 0.0, 0.6),
 	"METAL_A_PBR": ((0.06, 0.06, 0.065), 1.0, 0.45),
 	"METAL_B_PBR": ((0.045, 0.045, 0.05), 1.0, 0.5),
 	"SCOPE_PBR": ((0.035, 0.035, 0.04), 0.0, 0.45),
 	"Lens": ((0.05, 0.08, 0.12), 0.0, 0.05),
 }
 PART_MATERIAL = {
-	"Stock": "WOOD_PBR",
-	"Handguard": "WOOD_PBR",
+	"Stock": "WOOD_STOCK_PBR",
+	"Handguard": "WOOD_GUARD_PBR",
 	"Handle": "METAL_A_PBR",
 	"Bolt": "METAL_A_PBR",
 	"Magazine": "METAL_A_PBR",
@@ -635,6 +717,11 @@ PART_MATERIAL = {
 	"Scope": "SCOPE_PBR",
 	"ScopeLens": "Lens",
 }
+CHASSIS_MATERIALS = ("WOOD_STOCK_PBR", "WOOD_GUARD_PBR")  # une pièce par carte, dépliée par zones (ZonedAtlas)
+ZONE_NAMES = {Z_LEFT: "flanc_gauche", Z_RIGHT: "flanc_droit", Z_TOP: "dessus", Z_LOW: "dessous"}
+# Densité des métaux et de la lunette (px par unité) : celle de l'atlas commun d'avant #624, que fixait le châssis (le
+# plus chargé). Figée pour que leur dépliage et leurs cartes restent identiques au bit près.
+METAL_DENSITY = 226.09103659536655
 
 
 try:
@@ -757,8 +844,9 @@ def reuv(ob, method):
 	bm.free()
 
 
-def islands(bm, uv):
-	"""Cette méthode permet de regrouper les faces en îlots (faces voisines dont les UV coïncident sur l'arête commune)."""
+def islands(bm, uv, zone=None):
+	"""Cette méthode permet de regrouper les faces en îlots (faces voisines dont les UV coïncident sur l'arête commune ;
+	et de même zone de dépliage si zone est la couche des zones)."""
 	parent = {f.index: f.index for f in bm.faces}
 
 	def find(i):
@@ -772,6 +860,8 @@ def islands(bm, uv):
 		if len(lf) != 2:
 			continue
 		l1, l2 = lf
+		if zone is not None and l1.face[zone] != l2.face[zone]:
+			continue
 		# l1 va de v1 à v2, l2 en sens inverse : comparer les UV des mêmes sommets
 		a1, b1 = l1[uv].uv, l1.link_loop_next[uv].uv
 		a2, b2 = l2.link_loop_next[uv].uv, l2[uv].uv
@@ -850,6 +940,105 @@ class Atlas:
 		return TEX / side
 
 
+def maxrects_pack(rects, side, margin):
+	"""Cette méthode permet de ranger des rectangles (l, h) dans un carré de côté side (MaxRects, plus petit reste du côté
+	court, rotation de 90° permise) ; renvoie [(x, y, tourné)] ou None s'ils ne tiennent pas. Déterministe."""
+	free = [(margin, margin, side - margin, side - margin)]
+	order = sorted(range(len(rects)), key=lambda i: (-max(rects[i]), -min(rects[i]), i))
+	pos = [None] * len(rects)
+	for i in order:
+		w, h = rects[i][0] + margin, rects[i][1] + margin
+		best = None
+		for fx, fy, fw, fh in free:
+			for rw, rh, rot in ((w, h, False), (h, w, True)):
+				if rw <= fw + 1e-9 and rh <= fh + 1e-9:
+					score = (min(fw - rw, fh - rh), max(fw - rw, fh - rh), fy, fx)
+					if best is None or score < best[0]:
+						best = (score, fx, fy, rw, rh, rot)
+		if best is None:
+			return None
+		_, px, py, pw, ph, rot = best
+		pos[i] = (px, py, rot)
+		nxt = []
+		for fx, fy, fw, fh in free:
+			if px >= fx + fw or px + pw <= fx or py >= fy + fh or py + ph <= fy:
+				nxt.append((fx, fy, fw, fh))
+				continue
+			if px > fx:
+				nxt.append((fx, fy, px - fx, fh))
+			if px + pw < fx + fw:
+				nxt.append((px + pw, fy, fx + fw - px - pw, fh))
+			if py > fy:
+				nxt.append((fx, fy, fw, py - fy))
+			if py + ph < fy + fh:
+				nxt.append((fx, py + ph, fw, fy + fh - py - ph))
+		nxt = [r for r in nxt if r[2] > 1e-9 and r[3] > 1e-9]
+		free = [
+			a
+			for k, a in enumerate(nxt)
+			if not any(
+				j != k and b[0] <= a[0] and b[1] <= a[1] and a[0] + a[2] <= b[0] + b[2] and a[1] + a[3] <= b[1] + b[3] and (b != a or j < k)
+				for j, b in enumerate(nxt)
+			)
+		]
+	return pos
+
+
+class ZonedAtlas:
+	"""Cette classe permet de déplier une pièce seule sur sa carte (#624) : îlots séparés par zone, chacun agrandi selon
+	la densité relative de sa zone (ZONE_DENSITY), puis rangés au plus grand dans le carré (MaxRects)."""
+
+	def __init__(self, ob):
+		"""Cette méthode permet de relever les îlots d'une pièce (séparés par zone) et leur taille agrandie par zone."""
+		self.ob = ob
+		self.bm = bmesh.new()
+		self.bm.from_mesh(ob.data)
+		self.bm.faces.ensure_lookup_table()
+		self.uv = self.bm.loops.layers.uv.verify()
+		zl = self.bm.faces.layers.int.get(ZONE_LAYER)
+		self.data = []  # (faces, u0, v0, largeur, facteur de zone)
+		self.rects = []  # taille de chaque îlot agrandi par sa zone
+		for grp in islands(self.bm, self.uv, zl):
+			us = [lo[self.uv].uv.copy() for f in grp for lo in f.loops]
+			u0, v0 = min(p.x for p in us), min(p.y for p in us)
+			w, h = max(p.x for p in us) - u0, max(p.y for p in us) - v0
+			k = ZONE_DENSITY[grp[0][zl]]
+			self.data.append((grp, u0, v0, w, k))
+			self.rects.append((w * k, h * k))
+		self.zone_layer = zl
+
+	def best_side(self):
+		"""Cette méthode permet de trouver le plus petit côté (unités monde de la zone la plus dense) où tous les îlots tiennent."""
+		area = sum(w * h for w, h in self.rects)
+		lo_s, hi_s = math.sqrt(area), math.sqrt(area) * 3
+		for _ in range(30):
+			side = 0.5 * (lo_s + hi_s)
+			if maxrects_pack(self.rects, side, MARGIN_PX * side / TEX):
+				hi_s = side
+			else:
+				lo_s = side
+		return hi_s
+
+	def apply(self):
+		"""Cette méthode permet d'écrire les UV rangés, de retirer la couche des zones et de renvoyer la densité (px par
+		unité) de chaque zone."""
+		side = self.best_side()
+		pos = maxrects_pack(self.rects, side, MARGIN_PX * side / TEX)
+		if pos is None:
+			raise RuntimeError(f"{self.ob.name} : îlots trop grands pour un côté de {side:.3f}")
+		for (grp, u0, v0, w, k), (px, py, rot) in zip(self.data, pos):
+			for f in grp:
+				for lo in f.loops:
+					u, v = (lo[self.uv].uv.x - u0) * k, (lo[self.uv].uv.y - v0) * k
+					if rot:
+						u, v = v, w * k - u
+					lo[self.uv].uv = ((px + u) / side, (py + v) / side)
+		self.bm.faces.layers.int.remove(self.zone_layer)
+		self.bm.to_mesh(self.ob.data)
+		self.bm.free()
+		return {z: TEX / side * k for z, k in ZONE_DENSITY.items()}
+
+
 def finish_normals(ob):
 	"""Cette méthode permet d'adoucir l'objet en gardant vives les arêtes plus anguleuses que SHARP (sommets séparés)."""
 	bm = bmesh.new()
@@ -887,11 +1076,13 @@ def main(out_path=None):
 	by_mat = {}
 	for name, ob in objs.items():
 		by_mat.setdefault(PART_MATERIAL[name], []).append(ob)
+	for m in CHASSIS_MATERIALS:
+		(ob,) = by_mat.pop(m)
+		dens = ZonedAtlas(ob).apply()
+		print(f"DENSITE {m} " + " ".join(f"{ZONE_NAMES[z]} {d:.0f}" for z, d in dens.items()) + " px/unite")
 	atlases = {m: Atlas(o) for m, o in by_mat.items() if m != "Lens"}
-	best = {m: TEX / a.best_side() for m, a in atlases.items()}
-	common = min(best.values()) * 0.995  # même densité pour toutes les pièces : celle du matériau le plus chargé
 	for m, a in atlases.items():
-		print(f"DENSITE {m} {a.apply(TEX / common):.0f} px/unite (maximum seul : {best[m]:.0f})")
+		print(f"DENSITE {m} {a.apply(TEX / METAL_DENSITY):.0f} px/unite (maximum seul : {TEX / a.best_side():.0f})")
 	for ob in objs.values():
 		finish_normals(ob)  # après l'empaquetage : les arêtes séparées couperaient les îlots
 	bpy.context.view_layer.update()

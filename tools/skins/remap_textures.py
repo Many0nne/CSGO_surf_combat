@@ -9,7 +9,8 @@ Entrée : la correspondance écrite par repack_uv.py (<objet>_old, <objet>_new).
 Usage (depuis la racine du worktree) :
   uv run --with numpy --with pillow --with scipy tools/skins/remap_textures.py <correspondance.npz> <dossier source> \
     <dossier sortie> WOOD [--check <rapport.png>]
-  lit <dossier source>/WOOD_{Color,Rough,Metal,Normal}.png, écrit les mêmes noms dans <dossier sortie>.
+  lit <dossier source>/WOOD_{Color,Rough,Metal,Normal}.png, écrit les mêmes noms dans <dossier sortie> (le préfixe est
+  libre : pour l'AWP depuis #624, une correspondance par pièce, sortie à renommer en WOOD_STOCK_* ou WOOD_GUARD_*).
 """
 
 import os
@@ -57,6 +58,10 @@ def rasterize(tris, res):
 def tangent_rotations(old, new):
 	e_new = np.stack([new[:, 1] - new[:, 0], new[:, 2] - new[:, 0]], 2)  # colonnes : arêtes, (N, 2, 2)
 	e_old = np.stack([old[:, 1] - old[:, 0], old[:, 2] - old[:, 0]], 2)
+	# Triangle plat (sommets alignés, aucun texel) : rotation nulle plutôt qu'une matrice singulière
+	flat = (np.abs(np.linalg.det(e_new)) < 1e-14) | (np.abs(np.linalg.det(e_old)) < 1e-14)
+	e_new[flat] = np.eye(2)
+	e_old[flat] = np.eye(2)
 	jac = e_old @ np.linalg.inv(e_new)  # d(uv_old) / d(uv_new)
 	s = np.sqrt(np.abs(np.linalg.det(jac)))[:, None, None]
 	return jac / s

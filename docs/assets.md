@@ -361,8 +361,10 @@ uv run assets/awp/compose_board.py <dossier> references/awp_reel/L115A3_sniper_r
 - **Tube fermé derrière les verres** : `ScopeLens` est en Glass à 60 % de transparence ; un tube ouvert laisse voir le
   décor à travers la lunette. Le profil de la lunette se ferme par un fond noir juste derrière chaque verre.
 - **Dépliage** : îlots en unités monde (faces planes à plat, pourtours en bandes, pièces de révolution en cylindre), coupés
-  en tronçons de 1,5, rangés par un empaquetage en étagères déterministe (le packer de Blender ne l'est pas). Une seule
-  densité pour les quatre matériaux, celle du plus chargé (le châssis) : 226 px/unité en 1024.
+  en tronçons de 1,5, rangés par un empaquetage déterministe. Métaux et lunette : une densité commune, 226 px/unité en
+  1024, figée (`METAL_DENSITY`) depuis que le châssis, qui la fixait, a ses propres cartes. **Châssis (#624)** : crosse
+  (`WOOD_STOCK`) et garde-main (`WOOD_GUARD`) ont chacun leur carte, dépliée par zones (`ZonedAtlas`, détails dans
+  « Redéplier les UV d'un matériau » plus bas).
 - **Booléens** (fenêtre d'éjection, évents du frein) : seulement sur une coque isolée, puis fusionner. Sur un maillage
   qui contient plusieurs coques qui se chevauchent (canon + frein, boîtier + rail), le booléen EXACT jette des pièces.
 - `ob.dimensions` reste périmé après un `bmesh.to_mesh` tant que `view_layer.update()` n'a pas tourné.
@@ -560,13 +562,15 @@ marquages sont celles de Windows (`C:/Windows/Fonts`, Bahnschrift, Impact) : gé
     masque, dire quel bord est faux et réduire le sujet) : 0,88 au second jet, héron entier.
   - **Une lune blanche se lit comme un trou** à côté du trou de pouce : nacre assourdie et reflets amplifiés
     (`NACRE_LUM`, `NACRE_TINT` de `marqueterie.py`), non métallique.
-  - **Résolution du flanc (REQUIEM, #623)** : le flanc gauche du châssis n'occupe que ~13 % de la carte WOOD (1024,
-    plafond de Roblox) ; l'illustration y tient sur ~1300 x 400 texels (1 texel ≈ 1,9 px du gabarit), le sujet de
-    l'avant de la crosse sur ~300 x 150. Les détails fins (dentelle, petites notes, feuilles) font 1 à 2 texels et
-    crénellent de près : demander au modèle d'image des formes grosses et simples, un sujet principal grand. Lisser
-    l'image à la taille du texel avant de la lire (`prefilter` de `requiem.py`) et ne pas la re-seuiller (un noir
-    remplacé par un aplat au-delà d'un seuil net donne des bords en escalier). Seul un nouveau dépliage UV du châssis
-    (flanc gauche agrandi, crosse et garde-main sur deux cartes) gagnerait vraiment en netteté.
+  - **Résolution du flanc (REQUIEM, #623, puis #624)** : avant #624, le flanc gauche du châssis n'occupait que ~13 % de
+    la carte WOOD commune (226 px/unité) ; les détails fins (dentelle, petites notes, feuilles) faisaient 1 à 2 texels
+    et crénelaient de près. Depuis le redépliage #624, il a 440 px/unité sur la crosse et 667 sur le garde-main (une
+    carte chacun). **L'image source est maintenant le plafond** : le gabarit (2520 px de large) vaut ~436 px/unité,
+    mais les illustrations rapportées font ~2000 px de large (REQUIEM 2000, MARQUETERIE 1916), soit ~340 px/unité de
+    vrai détail : le gain sur une illustration est de ~1,5x (340/226), pas 2x. Pour la suite, demander au modèle
+    d'image une image d'au moins 2520 px (idéalement 3000+) ; garder des formes grosses et simples. Lisser l'image à la
+    taille du texel avant de la lire (`prefilter` de `requiem.py` ; depuis #624, une image filtrée par densité de flanc,
+    `TEXELS` = 1,0 et 1,65 px du gabarit, et chaque texel lit la sienne d'après `m.den`) et ne pas la re-seuiller (un noir remplacé par un aplat au-delà d'un seuil net donne des bords en escalier).
   - **Matière ajoutée par-dessus l'illustration : rejetée (#623)** : grain de papier vergé (vergeures, fils de chaîne,
     fibres, jaunissement) et relief des découpes, calculés sur REQUIEM, « ne rendent pas très bien » en jeu ; garder
     les couleurs de l'image, ne donner une matière propre qu'à un élément isolé (or du médaillon, cachet de cire).
@@ -774,7 +778,8 @@ Luau qui pose un skin sur les viewmodels de Studio (mode Edit) ; Disconnect/Conn
   pixels (flou, épaisseur de trait, force du relief) change de taille dans le monde avec la densité : `PX_SCALE` le
   ramène à celle pour laquelle il a été choisi.
 - **Toile de profil (livrées)** : `sample_side` la lit en bilinéaire, à ~400 px par unité (deux fois la crosse) ; au plus
-  proche et à 200 px par unité, texte et filets se crénelaient.
+  proche et à 200 px par unité, texte et filets se crénelaient. Skins dessinés de l'AWP : `SS` = 3 dans `common.py`
+  (~1050 px par unité, #624) ; un réglage exprimé en pixels de toile s'écrit en px photo multipliés par `SS`.
 - **Bois teinté (crosse de l'AWP)** : partir de la couleur et de la rugosité du bois d'origine. Des couleurs posées à
   plat virent au pastel sous le voile du vernis ; teinter en divisant canal par canal par la couleur moyenne fait virer
   au violet. Moduler la nouvelle teinte par la luminance d'origine (`mat.lum`) garde le grain et la saturation.
@@ -786,7 +791,7 @@ Luau qui pose un skin sur les viewmodels de Studio (mode Edit) ; Disconnect/Conn
   `ReplicatedStorage.EquipItem:FireServer(slot, armeId, skinId)` côté client, juste après le lancement du playtest), puis
   `DebugPlaytest`.
 - **Préchargement (#333)** : un skin jamais affiché met 1 à 3 s à charger ses cartes (16 cartes de l'AWP : ~2,9 s à
-  froid, 66 ms en cache, mesuré dans Studio), l'arme paraît grise entre-temps. `SkinPreloader` (client) précharge les
+  froid, 66 ms en cache, mesuré dans Studio ; 20 depuis que crosse et garde-main ont chacun les leurs, #624), l'arme paraît grise entre-temps. `SkinPreloader` (client) précharge les
   skins équipés au démarrage et à chaque changement d'équipement. `ContentProvider:PreloadAsync` ne lit **pas** les
   cartes d'une `SurfaceAppearance` (aucune requête) et échoue sur un id brut (`Asset type does not match`) ; passer
   chaque carte par un `ImageLabel` (un `Decal` marche aussi mais écrit deux avertissements par carte). Le rendu d'une
@@ -833,6 +838,59 @@ par unité contre 250 à 300 pour les métaux) : les livrées y étaient floues.
 - Référence : avant toute modification, regénérer les skins sur la cuisson actuelle et vérifier qu'ils sortent
   identiques aux PNG versionnés (écart 0 constaté). `make_skins.py` relit `assets/sniper/textures` pour chaque skin : ne
   pas remplacer ces cartes pendant qu'il tourne.
+
+#### Châssis de l'AWP procédurale : une carte par pièce, dépliage par zones (#624)
+
+Les skins illustrés crénelaient de près : le flanc gauche du châssis (vu en 1P) n'avait que 226 px par unité, sur une
+carte partagée par crosse et garde-main. Géométrie inchangée (mêmes positions de sommets, mêmes tailles de MeshPart,
+même nombre de triangles), seul le dépliage de `build_awp.py` change :
+
+- **Une carte par pièce** : matériaux `WOOD_STOCK_PBR` (crosse) et `WOOD_GUARD_PBR` (garde-main), cartes
+  `WOOD_STOCK_*.png` et `WOOD_GUARD_*.png`. Pour les skins, `maps["WOOD"]` reste un seul `Maps` (texels des deux cartes
+  mis bout à bout, `CARDS` de `make_textures.py`) : aucun script de skin n'a changé de dessin, `Maps.save` écrit une
+  série par carte. `make_rbx.py` suit `_parts` de `texture_ids.json` ; le jeu n'a pas changé (une `SurfaceAppearance`
+  par pièce, préchargement sans doublon).
+- **Zones** (`ZONE_DENSITY`, couche de faces `uv_zone` posée par `slab`, retirée après l'empaquetage) : flanc gauche
+  et son congé 1, flanc droit, congé droit et dessus 0,6, dessous, tranches et intérieur des trous 0,3 (densités
+  relatives). Les îlots sont séparés par zone, agrandis selon leur zone puis rangés au plus grand par un MaxRects
+  déterministe (rotation de 90° permise).
+- **Flancs coupés** (`STOCK_CUTS` = px 2895, `HANDGUARD_CUTS` = px 2066) : un flanc entier ne tient pas dans 1024 à la
+  densité visée (crosse : 3,24 unités de long). La triangulation d'origine du flanc (`tessellate_polygon`) n'est faite
+  que de cordes entre sommets du contour, souvent sur toute la longueur (292 triangles sur 686 de plus de 0,5 unité) :
+  aucune coupe le long d'arêtes existantes n'aurait réduit les îlots. `slab(…, cuts=…)` coupe donc le contour par une
+  corde presque verticale entre deux sommets du contour (`split_cap`) et triangule chaque morceau seul : mêmes sommets,
+  même nombre de triangles, même surface plane ; une corde ne doit traverser ni trou ni zone vue en 1P (px 2440 à 2720).
+  Les coutures se lisent mal : textures calculées en 3D, marges prolongées par le texel le plus proche.
+- **Résultat mesuré** (`tools/skins/uv_report.py`, part de carte 1024 et px par unité) :
+
+  | Zone | Crosse avant | Crosse après | Garde-main avant | Garde-main après |
+  |---|---|---|---|---|
+  | Flanc gauche | 8,7 % · 226 | 32,9 % · 439 | 3,3 % · 227 | 29,1 % · 669 |
+  | Congé gauche | 1,5 % · 226 | 5,5 % · 439 | 0,7 % · 228 | 5,8 % · 673 |
+  | Flanc droit | 8,7 % · 226 | 12,0 % · 265 | 3,3 % · 227 | 10,5 % · 401 |
+  | Dessus | 4,7 % · 226 | 6,5 % · 264 | 2,8 % · 226 | 8,8 % · 401 |
+  | Dessous | 4,6 % · 226 | 1,8 % · 141 | 2,8 % · 226 | 2,6 % · 215 |
+  | Intérieur des trous | 3,6 % · 225 | 1,4 % · 140 | – | – |
+
+  Gain linéaire sur le flanc gauche : 1,94x (crosse) et 2,95x (garde-main). Le garde-main plafonne sur ses bandes de
+  pourtour (tronçons de 1,5 unité, ~1000 px à cette densité), pas sur son flanc.
+- **Cuisson en float32** (`bake_maps.py`) : la position était en float16, soit un pas de ~0,005 unité sur l'AWP, deux
+  texels à 440 px par unité (traits doublés en pointillés le long des bords). `Maps` la ramène au float16 pour les
+  métaux et la lunette, dont les cartes restent ainsi identiques au bit près.
+- **Densité par texel** : la cuisson écrit `den` (px par unité de chaque texel, tirée des triangles UV) ; le relief du
+  châssis se convertit en normales avec elle (`make_textures.DENSITY["WOOD"]` = None). Les métaux gardent 226.
+- **Cartes d'origine** : regénérées par `make_textures.py` sur la nouvelle cuisson (même peintre que les skins, grain
+  au plein détail) plutôt que transposées. Contrôle par `remap_textures.py`, sur une correspondance écrite par
+  `tools/skins/uv_correspondence.py` (par sommet et nature de face : `repack_uv.py` suppose les mêmes triangles, or
+  les flancs ont été retriangulés) : aller-retour 0,07/255 (crosse) et 0,03/255 (garde-main) ; carte
+  transposée et carte regénérée ne diffèrent que par le grain (couleur : 0,12/255 en moyenne).
+- **Métaux non republiés** : la cuisson voit la nouvelle triangulation du châssis (rayons d'occlusion), un pixel d'une
+  carte de métal de TREMPE en sortait décalé de 1/255. Seules les cartes `WOOD_STOCK` et `WOOD_GUARD` des skins sont
+  remplacées : retirer l'entrée `WOOD` de chaque `ids.json`, `publish_skin.py` ne publie que ce qui manque.
+- **Rendus « avant »** : `render_views.py` sur l'ancien `.blend` et les anciennes cartes. Une fois les `WOOD_*.png`
+  retirés du dépôt, les relire depuis LFS (`git show HEAD:<chemin> | git lfs smudge`).
+- Défaut d'origine, hors #624 : 82 triangles du flanc retournés sous le pontet (contour du pontet et bord de la crosse
+  trop proches pour l'arrondi de 0,035).
 
 ## Tenues de personnage (#521)
 
