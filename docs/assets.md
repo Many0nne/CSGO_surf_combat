@@ -439,6 +439,22 @@ Sources versionnées : `assets/skins/<skin>/<Viewmodel>/<PREFIXE>_<Carte>.png` (
 `assets/skins/<skin>/ids.json` (ids des images publiées). Pas de skin par défaut : ils viendront des caisses, l'admin a
 tout le catalogue.
 
+### Rendus du catalogue et planches de tri (#631)
+
+`docs/skins/rendus/<awp|m9>_<appearance>.png` contient un rendu par skin, sans titre de caisse : l'AWP de profil
+gauche, la M9 en vue `lame`, sur fond transparent recadré. Les rendus sont faits par Cycles (`render_views.py`), plus
+clairs qu'en jeu. `tools/skins/catalog_boards.py` recompose les planches à partir de ces rendus et des caisses
+actuelles (`ShopCatalog` : caisses de skins en vente, puis réserve), ou une planche par arme avec `--by-weapon`.
+Quand les caisses changent, il suffit de relancer `boards`, sans refaire de rendu. Après l'ajout d'un skin, lancer
+`render`, qui ne rend que les skins sans rendu (`--only <app>` pour refaire un skin dont les cartes ont changé) :
+
+```bash
+uv run --with pillow tools/skins/catalog_boards.py render --glb "$TEMP/preview/m9/m9.glb"   # .glb : fetch_viewmodel.py
+uv run --with pillow tools/skins/catalog_boards.py boards <dossier> [--by-weapon]
+```
+
+La vue `inventaire` de la M9 coupe la lame (pointe hors cadre), d'où la vue `lame`.
+
 ### Skins dessinés de l'AWP (#417)
 
 Un skin AWP est **dessiné pour l'AWP seule**, pièce par pièce (pas un motif réappliquable sur une autre arme) : un script

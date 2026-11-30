@@ -1,0 +1,160 @@
+"""Rendus des skins du catalogue et planches de tri, recomposées depuis les caisses actuelles (#631).
+
+Un rendu par skin, sans titre de caisse : docs/skins/rendus/<awp|m9>_<appearance>.png (AWP de profil gauche, M9 en vue
+« lame », fond transparent recadré). Les planches se recomposent à partir de ces rendus, et suivent donc les caisses de
+ShopCatalog.luau (CRATES, réserve) et les noms d'InventoryRules.luau quand ceux-ci changent.
+
+Usage (depuis la racine du dépôt) :
+  uv run --with pillow tools/skins/catalog_boards.py render --glb <m9.glb> [--only pan,zone] [--force]
+  uv run --with pillow tools/skins/catalog_boards.py boards <dossier> [--by-weapon]
+`render` ne rend que les skins sans rendu (sauf --only / --force) ; le .glb de la M9 vient de
+tools/preview/fetch_viewmodel.py. `boards` écrit une planche par caisse en vente et une pour la réserve, ou avec
+--by-weapon une planche par arme avec tous ses skins, triés par rareté.
+"""
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+from PIL import Image, ImageDraw, ImageFont
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+RENDERS = os.path.join(ROOT, "docs", "skins", "rendus")
+BLENDER = os.environ.get("BLENDER", r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe")
+WEAPONS = {"weapon.awp": ("awp", "AWP", "AWP"), "weapon.m9bayonet": ("m9", "M9Bayonet", "M9")}
+RARITIES = [
+	("common", "COMMUN", (150, 160, 172)),
+	("rare", "RARE", (70, 120, 230)),
+	("exceptional", "EXCEPTIONNEL", (170, 70, 220)),
+	("legendary", "LÉGENDAIRE", (235, 75, 75)),
+]
+CW, CH, LABEL, COLS, PAD, HEAD = 600, 340, 46, 4, 10, 90
+FONT = "C:/Windows/Fonts/bahnschrift.ttf"
+
+
+# Cette méthode permet de lire un fichier source Luau du dépôt.
+def read(rel):
+	with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+		return f.read()
+
+
+# Cette méthode permet de lister les skins d'InventoryRules (arme, nom affiché, apparence, rareté imposée éventuelle).
+def catalog_skins():
+	skins = {}
+	for block in re.findall(r"\{[^{}]*type = \"skin\"[^{}]*\}", read("src/shared/InventoryRules.luau")):
+		f = {k: (re.search(k + r' = "([^"]*)"', block) or [None, None])[1] for k in ("weapon", "appearance", "name", "rarity")}
+		skins[(f["weapon"], f["appearance"])] = {"name": f["name"], "rarity": f["rarity"]}
+	return skins
+
+
+# Cette méthode permet de lire une table de raretés Luau « { common = { "a", "b" }, ... } » en dictionnaire.
+def contents(text):
+	return {r: re.findall(r'"([^"]+)"', items) for r, items in re.findall(r"(\w+) = \{([^{}]*)\}", text)}
+
+
+# Cette méthode permet de lire les caisses de skins en vente et la réserve de ShopCatalog, dans l'ordre de la vitrine.
+def crates():
+	src = read("src/shared/ShopCatalog.luau")
+	on_sale = src[src.index("ShopCatalog.CRATES = {") : src.index("ShopCatalog.OFF_SALE")]
+	out = []
+	for m in re.finditer(r'name = "([^"]+)",\s*weapon = "([^"]+)",(.*?)contents = \{((?:[^{}]|\{[^{}]*\})*)\}', on_sale, re.DOTALL):
+		if 'kind = "effect"' not in m[3]:
+			out.append((m[1], m[2], contents(m[4])))
+	reserve = src[src.index("ShopCatalog.RESERVE = {") :]
+	for weapon, body in re.findall(r'\["([^"]+)"\] = \{((?:[^{}]|\{[^{}]*\})*)\}', reserve):
+		out.append((WEAPONS[weapon][2] + " · RÉSERVE", weapon, contents(body)))
+	return out
+
+
+# Cette méthode permet de donner le chemin du rendu d'un skin.
+def render_path(weapon, appearance):
+	return os.path.join(RENDERS, f"{WEAPONS[weapon][0]}_{appearance}.png")
+
+
+# Cette méthode permet de rendre un skin dans Blender sans interface puis de recadrer le rendu sur l'arme.
+def render_one(weapon, appearance, glb):
+	short, folder, _ = WEAPONS[weapon]
+	tex = os.path.join(ROOT, "assets", "skins", appearance, folder).replace("\\", "/")
+	with tempfile.TemporaryDirectory() as tmp:
+		out = os.path.join(tmp, "r").replace("\\", "/")
+		script = os.path.join(ROOT, "tools", "skins", "render_views.py")
+		if short == "awp":
+			cmd = [BLENDER, "-b", os.path.join(ROOT, "assets", "awp", "AWP.blend"), "--factory-startup", "--python", script,
+				"--", "awp", tex, out, "--views", "profil", "--samples", "32"]
+		else:
+			cmd = [BLENDER, "-b", "--factory-startup", "--python", script, "--", "m9", tex, out, "--glb", glb, "--views",
+				"lame", "--samples", "32"]
+		subprocess.run(cmd, capture_output=True, check=True)
+		im = Image.open(out + ("_profil.png" if short == "awp" else "_lame.png")).convert("RGBA")
+		bbox = im.getchannel("A").point(lambda a: 255 if a > 8 else 0).getbbox()
+		(im.crop(bbox) if bbox else im).save(render_path(weapon, appearance), optimize=True)
+	return appearance
+
+
+# Cette méthode permet de rendre les skins demandés, ou ceux qui n'ont pas encore de rendu, quatre à la fois.
+def cmd_render(args):
+	only = set(args[args.index("--only") + 1].split(",")) if "--only" in args else None
+	glb = args[args.index("--glb") + 1] if "--glb" in args else ""
+	os.makedirs(RENDERS, exist_ok=True)
+	todo = [(w, a) for (w, a) in catalog_skins() if (only is None or a in only)
+		and ("--force" in args or only or not os.path.exists(render_path(w, a)))]
+	if any(w == "weapon.m9bayonet" for w, _ in todo) and not glb:
+		sys.exit("--glb <m9.glb> requis pour rendre un skin de la M9")
+	with ThreadPoolExecutor(4) as pool:
+		for done in pool.map(lambda t: render_one(t[0], t[1], glb), todo):
+			print("rendu", done)
+
+
+# Cette méthode permet de dessiner une planche titrée d'après une liste de (rareté, arme, apparence).
+def board(title, cells, path, skins):
+	font, small, big = ImageFont.truetype(FONT, 26), ImageFont.truetype(FONT, 18), ImageFont.truetype(FONT, 44)
+	rows = (len(cells) + COLS - 1) // COLS
+	img = Image.new("RGB", (CW * COLS, HEAD + (CH + LABEL) * rows), (20, 22, 26))
+	d = ImageDraw.Draw(img)
+	d.text((24, 22), title, font=big, fill=(235, 235, 240))
+	colors = {r: (label, c) for r, label, c in RARITIES}
+	for i, (rarity, weapon, appearance) in enumerate(cells):
+		x, y = (i % COLS) * CW, HEAD + (i // COLS) * (CH + LABEL)
+		for yy in range(CH):
+			k = yy / CH
+			d.line([(x + 4, y + yy), (x + CW - 4, y + yy)], fill=tuple(int(a + (b - a) * k) for a, b in zip((62, 66, 76), (28, 30, 35))))
+		p = render_path(weapon, appearance)
+		if os.path.exists(p):
+			im = Image.open(p).convert("RGBA")
+			im.thumbnail((CW - 2 * PAD, CH - 2 * PAD), Image.LANCZOS)
+			img.paste(im, (x + (CW - im.width) // 2, y + (CH - im.height) // 2), im)
+		else:
+			d.text((x + CW // 2, y + CH // 2), "pas de rendu", font=font, fill=(200, 90, 90), anchor="mm")
+		label, color = colors.get(rarity, ("?", (200, 200, 200)))
+		d.rectangle([x + 4, y + CH, x + CW - 4, y + CH + 5], fill=color)
+		name = (skins.get((weapon, appearance)) or {}).get("name") or appearance
+		d.text((x + 14, y + CH + 12), name, font=font, fill=(240, 240, 240))
+		d.text((x + CW - 14, y + CH + 17), label, font=small, fill=color, anchor="ra")
+	img.save(path, quality=90)
+	print(path)
+
+
+# Cette méthode permet d'écrire les planches par caisse (ou par arme) dans le dossier donné.
+def cmd_boards(args):
+	out = args[0]
+	os.makedirs(out, exist_ok=True)
+	skins = catalog_skins()
+	order = [r for r, _, _ in RARITIES]
+	if "--by-weapon" in args:
+		for weapon, (short, _, label) in WEAPONS.items():
+			rarity = {a: r for _, w, c in crates() if w == weapon for r, items in c.items() for a in items}
+			cells = [(skins[k]["rarity"] or rarity.get(k[1], "?"), weapon, k[1]) for k in skins if k[0] == weapon]
+			cells.sort(key=lambda c: (order.index(c[0]) if c[0] in order else 9, c[2]))
+			board(f"{label} · TOUS LES SKINS", cells, os.path.join(out, f"planche_{short}_tous.jpg"), skins)
+		return
+	for i, (name, weapon, content) in enumerate(crates()):
+		cells = [(r, weapon, a) for r in order for a in content.get(r, [])]
+		slug = re.sub(r"[^a-z0-9]+", "_", name.lower().replace("é", "e").replace("è", "e")).strip("_")
+		board(name, cells, os.path.join(out, f"planche_{i + 1:02d}_{slug}.jpg"), skins)
+
+
+if __name__ == "__main__":
+	{"render": cmd_render, "boards": cmd_boards}[sys.argv[1]](sys.argv[2:])
