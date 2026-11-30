@@ -1,0 +1,95 @@
+{
+  "className": "Folder",
+  "children": [
+    {
+      "name": "Barrel",
+      "className": "SurfaceAppearance",
+      "properties": {
+        "ColorMapContent": "rbxassetid://136737257378505",
+        "MetalnessMapContent": "rbxassetid://115398672863620",
+        "NormalMapContent": "rbxassetid://123428255742250",
+        "RoughnessMapContent": "rbxassetid://84346826919424"
+      }
+    },
+    {
+      "name": "Bolt",
+      "className": "SurfaceAppearance",
+      "properties": {
+        "ColorMapContent": "rbxassetid://77097298167665",
+        "MetalnessMapContent": "rbxassetid://119132735728803",
+        "NormalMapContent": "rbxassetid://84915483398654",
+        "RoughnessMapContent": "rbxassetid://131724659734413"
+      }
+    },
+    {
+      "name": "Fittings",
+      "className": "SurfaceAppearance",
+      "properties": {
+        "ColorMapContent": "rbxassetid://136737257378505",
+        "MetalnessMapContent": "rbxassetid://115398672863620",
+        "NormalMapContent": "rbxassetid://123428255742250",
+        "RoughnessMapContent": "rbxassetid://84346826919424"
+      }
+    },
+    {
+      "name": "Handguard",
+      "className": "SurfaceAppearance",
+      "properties": {
+        "ColorMapContent": "rbxassetid://111839234684906",
+        "MetalnessMapContent": "rbxassetid://106563163466980",
+        "NormalMapContent": "rbxassetid://109242593093351",
+        "RoughnessMapContent": "rbxassetid://129527362040790"
+      }
+    },
+    {
+      "name": "Handle",
+      "className": "SurfaceAppearance",
+      "properties": {
+        "ColorMapContent": "rbxassetid://77097298167665",
+        "MetalnessMapContent": "rbxassetid://119132735728803",
+        "NormalMapContent": "rbxassetid://84915483398654",
+        "RoughnessMapContent": "rbxassetid://131724659734413"
+      }
+    },
+    {
+      "name": "Magazine",
+      "className": "SurfaceAppearance",
+      "properties": {
+        "ColorMapContent": "rbxassetid://77097298167665",
+        "MetalnessMapContent": "rbxassetid://119132735728803",
+        "NormalMapContent": "rbxassetid://84915483398654",
+        "RoughnessMapContent": "rbxassetid://131724659734413"
+      }
+    },
+    {
+      "name": "Scope",
+      "className": "SurfaceAppearance",
+      "properties": {
+        "ColorMapContent": "rbxassetid://113038373349281",
+        "MetalnessMapContent": "rbxassetid://113153228572714",
+        "NormalMapContent": "rbxassetid://87705694738912",
+        "RoughnessMapContent": "rbxassetid://92627213435531"
+      }
+    },
+    {
+      "name": "Stock",
+      "className": "SurfaceAppearance",
+      "properties": {
+        "ColorMapContent": "rbxassetid://100685474324575",
+        "MetalnessMapContent": "rbxassetid://106563163466980",
+        "NormalMapContent": "rbxassetid://109242593093351",
+        "RoughnessMapContent": "rbxassetid://80727940324675"
+      }
+    },
+    {
+      "name": "Trigger",
+      "className": "SurfaceAppearance",
+      "properties": {
+        "ColorMapContent": "rbxassetid://77097298167665",
+        "MetalnessMapContent": "rbxassetid://119132735728803",
+        "NormalMapContent": "rbxassetid://84915483398654",
+        "RoughnessMapContent": "rbxassetid://131724659734413"
+      }
+    }
+  ]
+}

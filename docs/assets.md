@@ -462,7 +462,7 @@ par skin dans `assets/awp/skins/` (`balise`, `trempe`, `ciselure`, `pan`, `orage
 `remorqueur` et `logogramme` de la série FILM, #433 et #436, les communs `epure`, `tartan`, `banche`, et ceux de la
 série 2, `parquet`, `cannage`, `tole`, #482, ses rares `capiton`, `vitrail`, `laque`, #487, et l'exceptionnel
 illustré `marqueterie`, #508, qui remplace VELOURS de #492 sous le même id `skin.awp.velours`, et l'exceptionnel
-illustré `requiem`, #623, en réserve, puis `ardoise` et `pietradura`, #631, qui remplacent LOGOGRAMME et
+illustré `requiem`, #623, en réserve, puis `ardoise` et `irezumi`, #631, qui remplacent LOGOGRAMME et
 REMORQUEUR dans la série 2), avec
 une fonction `paint(maps, cv)`. Il part des cartes d'origine de `make_textures.py` (granité, moletage, vis, crasse) et
 les repeint. Outils communs (`common.py`) :
@@ -595,13 +595,22 @@ marquages sont celles de Windows (`C:/Windows/Fonts`, Bahnschrift, Impact) : gé
     (rugosité ~0,9) reste noir en jeu, malgré le voile gris de la planche Cycles.
   - **Vue `detail` de `render_views.py`** : gros plan de l'avant de la crosse ; la planche Cycles y brûle l'ivoire,
     juger la matière en jeu (AWP clonée en mode Edit, voir plus bas).
-  - **Communs et rares illustrés aussi (#631)** : ARDOISE (commun, écailles d'ardoise) et PIETRA DURA (exceptionnel,
-    pierres dures sur marbre noir) passent par la même méthode. Deux pistes de rare pour la M9 ont été rejetées sur
-    l'image : GALUCHAT (grain uniforme de peau de raie, pâle et sans forme : « gravier », pointillés) et RONCE (loupe
-    de noyer en miroir, rendu photo de bois : « ça colle pas sur une M9 »). Ce qui passe, même en commun : une forme
-    lisible de loin et un contraste net (écailles à joints clairs, grand motif pâle sur fond sombre, treillis imprimé).
-    Une pierre sombre non métallique (ardoise) est éclaircie de 1,2 pour ne pas tomber au noir en jeu ; le marbre noir
-    reste non métallique (rugosité 0,6), les pierres de couleur un peu plus lisses.
+  - **Communs illustrés aussi (#631)** : ARDOISE (commun, écailles d'ardoise) passe par la même méthode. Deux pistes
+    de rare pour la M9 ont été rejetées sur l'image : GALUCHAT (grain uniforme de peau de raie, pâle et sans forme :
+    « gravier », pointillés) et RONCE (loupe de noyer en miroir, rendu photo de bois : « ça colle pas sur une M9 »).
+    Ce qui passe, même en commun : une forme lisible de loin et un contraste net. Une pierre sombre non métallique
+    (ardoise) est éclaircie de 1,2 pour ne pas tomber au noir en jeu.
+  - **Haute rareté : un dessin qui couvre tout, pas des vignettes (#631)** : PIETRA DURA (chardonneret, fleurs et
+    papillon de pierres dures sur marbre noir), validé sur l'image, a été rejeté arme en main : « rien ne ressort », le
+    noir éteint tout, et le dessin est « segmenté » (un motif par zone). La cause est dans les briefs : « au moins la
+    moitié de la surface vide, un sujet principal et quelques éléments secondaires », hérité de MARQUETERIE. Pour un
+    exceptionnel ou un légendaire, demander une composition continue façon Hyper Beast / Medusa, sans fond noir.
+    Remplacé par IREZUMI (dragon de tatouage japonais qui traverse toute l'arme). Pièges rencontrés en route :
+    - le modèle redessine la silhouette d'autant plus que le sujet remplit tout (0,80 au premier jet) : décrire la
+      forme en coordonnées mesurées sur le gabarit (bandes, trous, point bas, ergot) et dire que le respect du contour
+      prime sur l'intégrité des éléments, qui peuvent être coupés (0,95 ensuite) ;
+    - une créature à pattes sans trajet imposé a des pattes posées là où il reste de la place, sans lien avec le corps
+      (« IA slop ») : imposer le trajet du corps de la tête à la queue, le nombre de pattes et d'où chacune sort.
 - **Republier un skin corrigé** (si une seule carte change, retirer seulement son entrée, voir plus haut) : `publish_skin.py` saute les cartes déjà dans `ids.json` (reprise). Supprimer
   `ids.json` avant de republier des cartes modifiées, sinon le jeu garde les anciennes images.
 - **Essayer tous les skins en jeu sans relancer de partie** : en playtest, AWP en main, cloner depuis le contexte Client

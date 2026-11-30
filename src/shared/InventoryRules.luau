@@ -267,7 +267,7 @@ InventoryRules.ITEMS = {
 		appearance = "requiem",
 	},
 	-- Série 2 (#631) : remplaçants de LOGOGRAMME (commun) et REMORQUEUR (exceptionnel), partis vers la série FILM ;
-	-- illustrations peintes sur le gabarit de l'AWP (assets/awp/skins/ardoise.py, pietradura.py)
+	-- illustrations peintes sur le gabarit de l'AWP (assets/awp/skins/ardoise.py, irezumi.py)
 	{
 		id = "skin.awp.ardoise",
 		type = "skin",
@@ -276,11 +276,11 @@ InventoryRules.ITEMS = {
 		appearance = "ardoise",
 	},
 	{
-		id = "skin.awp.pietradura",
+		id = "skin.awp.irezumi",
 		type = "skin",
 		weapon = "weapon.awp",
-		name = "PIETRA DURA",
-		appearance = "pietradura",
+		name = "IREZUMI",
+		appearance = "irezumi",
 	},
 	-- Skins M9 : COUCHANT, RELEVÉ, RECUIT (#268, #337, motifs calculés) ; ÉMAIL, PATROUILLE, ART DÉCO dessinés pour la
 	-- M9 (#420, assets/m9/skins/) à la place d'IMPACT, STRATE et SILLAGE

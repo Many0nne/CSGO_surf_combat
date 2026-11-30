@@ -81,7 +81,7 @@ ShopCatalog.CRATES = {
 			legendary = { "couchant" },
 		},
 	},
-	-- Série 2 de l'AWP (#493) : skins de la série 2 (#482, #487, #492) et CISELURE ; ARDOISE et PIETRA DURA (#631) ont
+	-- Série 2 de l'AWP (#493) : skins de la série 2 (#482, #487, #492) et CISELURE ; ARDOISE et IREZUMI (#631) ont
 	-- pris les places de LOGOGRAMME et REMORQUEUR, rendus à la série FILM ; bande ocre laiton, distincte du rouge de la
 	-- série 1 et du bleu-vert du M9
 	{
@@ -93,7 +93,7 @@ ShopCatalog.CRATES = {
 		contents = {
 			common = { "ardoise", "parquet", "cannage", "tole" },
 			rare = { "capiton", "vitrail", "laque" },
-			exceptional = { "pietradura", "marqueterie" },
+			exceptional = { "irezumi", "marqueterie" },
 			legendary = { "ciselure" },
 		},
 	},

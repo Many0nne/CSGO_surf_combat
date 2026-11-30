@@ -203,7 +203,7 @@ return function(T, Loader)
 			local serie2 = Shop.contents(Shop.crate("crate.awp.serie2"), Inventory.ITEMS)
 			T.expectEqual(
 				names(serie2),
-				"ARDOISE,PARQUET,CANNAGE,TÔLE LARMÉE,CAPITON,VITRAIL,LAQUE,PIETRA DURA,MARQUETERIE,CISELURE"
+				"ARDOISE,PARQUET,CANNAGE,TÔLE LARMÉE,CAPITON,VITRAIL,LAQUE,IREZUMI,MARQUETERIE,CISELURE"
 			)
 			T.expectEqual(serie2[10].rarity.label, "LÉGENDAIRE")
 			T.expectEqual(knife[1].weapon, "M9")
@@ -511,7 +511,7 @@ return function(T, Loader)
 			T.expectEqual(rarityId("skin.awp.ciselure"), "legendary", "série 2")
 			T.expectEqual(rarityId("skin.awp.remorqueur"), "exceptional", "réserve FILM")
 			T.expectEqual(rarityId("skin.awp.logogramme"), "common", "réserve FILM")
-			T.expectEqual(rarityId("skin.awp.pietradura"), "exceptional", "série 2")
+			T.expectEqual(rarityId("skin.awp.irezumi"), "exceptional", "série 2")
 			T.expectEqual(rarityId("skin.m9bayonet.domino"), "rare", "série 2")
 			T.expectEqual(rarityId("skin.awp.velours"), "exceptional", "série 2")
 			T.expectEqual(rarityId("skin.awp.parquet"), "common", "série 2")
