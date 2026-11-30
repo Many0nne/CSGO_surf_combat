@@ -589,7 +589,8 @@ marquages sont celles de Windows (`C:/Windows/Fonts`, Bahnschrift, Impact) : gé
 Même principe que pour l'AWP : un skin est **dessiné pour la M9 seule**, un script par skin dans `assets/m9/skins/`
 (`emaille` pour ÉMAIL, `patrouille`, `artdeco`, `hote` et `sphinx` de la série FILM, #433 et #436, et les communs
 `leurre`, `chantier`, `topo` et `ceramique`, #476, le rare `guilloche`, et ceux de la série 2, les communs `piedpoule`
-et `tomette`, les rares `azulejo` et `nacre`, #495 (AZULEJO est passé commun et HÔTE rare dans la caisse M9 · SÉRIE 2), et les exceptionnels illustrés `chinoiserie` et `tapisserie`, #505, et le légendaire `cordoue`, #515),
+et `tomette`, les rares `azulejo` et `nacre`, #495 (AZULEJO est passé commun et HÔTE rare dans la caisse M9 · SÉRIE 2), et les exceptionnels illustrés `chinoiserie` et `tapisserie`, #505, et les légendaires `cordoue`, #515, et `zone`,
+#629, en réserve),
 avec une fonction `paint(kn)`. La M9 n'a pas de source Blender : on
 part de ses cartes d'origine et de sa cuisson (`fetch_viewmodel.py` puis `bake_maps.py --glb`, étape 1 de « Fabriquer
 un skin » ci-dessous). Outils communs (`common.py`) :
@@ -690,6 +691,23 @@ qu'ensuite. Puis publier et cataloguer (étapes 4 et 5 de « Fabriquer un skin �
   souple (`art_fit.refine` : « demons » sur les distances signées des deux silhouettes, déplacement lissé) qui a amené le
   trou, la pointe et les dents en place sans déformer le paon (0,978). Les skins déjà publiés gardent le recalage rigide
   (`deform` vaut faux par défaut).
+- **Légendaire illustré ZONE (#629, en réserve)** : linogravure quatre encres (hommage à un film de 1979, rien n'en est
+  repris : fond de ruisseau, écrou rouillé et bande de gaze, carreaux, pièces, ressort, algues). Brief dans
+  `art/zone.brief.md` (technique d'artisan, palette fermée, aucun mot d'arme, comme CORDOUE). Recalage **rigide**
+  (0,988 ; `deform` donnait 0,994 sans différence visible sur la superposition des contours). Marche légendaire sur le
+  manche (bandes de gaze en hélice), la garde (acier rouillé, ocre mesuré sur l'écrou de l'image) et le pommeau (acier
+  noirci, arêtes repolies). Pièges :
+  - **Le modèle d'image ne respecte pas la consigne de l'arête de gouttière** : le brief demandait de garder le trou de
+    l'écrou et le nœud hors de la « ligne fine à mi-hauteur » ; il les a posés dessus, et l'arête (h ≈ 0,02) coupe le
+    nœud et le trou de l'écrou sur le rendu. Contrôler la superposition gabarit/image à hauteur de l'arête **avant** de
+    peindre, et refaire corriger l'image si un élément clé la croise ; une consigne écrite ne suffit pas.
+  - **Hélice sans couture** : une phase `t / pas + angle / 2π` (une bande par tour) est continue sous le manche, où
+    l'angle saute de 2π. Tout motif secondaire doit aussi y être continu : la trame de la gaze compte un nombre entier
+    de fils sur un tour et dans la largeur d'une bande (lue sur la phase de la bande, pas sur `t`).
+  - **Trame de gaze** : à 10 % de contraste, la trame (5 texels de pas) faisait papier quadrillé sur la planche ; 5 %
+    suffit, l'ombre du chevauchement des bandes porte la lecture de l'enroulement.
+  - **Image plus petite que demandé** : 2048 px de large au lieu des 2520 du gabarit ; le détail des tailles fines
+    (vaguelettes, filets des carreaux) s'éclaircit à la densité de la lame (~210 texels par unité).
 
 ### Série FILM (#433)
 

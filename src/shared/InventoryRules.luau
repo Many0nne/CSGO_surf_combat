@@ -419,6 +419,15 @@ InventoryRules.ITEMS = {
 		name = "CUIR DE CORDOUE",
 		appearance = "cordoue",
 	},
+	-- Légendaire illustré (#629, en réserve) : linogravure en hommage à un film de 1979, écrou rouillé et bande de gaze
+	-- sur la lame (zone.py), manche enroulé de gaze, garde rouillée, pommeau noirci
+	{
+		id = "skin.m9bayonet.zone",
+		type = "skin",
+		weapon = "weapon.m9bayonet",
+		name = "ZONE",
+		appearance = "zone",
+	},
 	-- Tenues de personnage (#521) : achetées en crédits (portant du shop), l'admin les a toutes ; cartes et tête dans
 	-- assets/rbx/Outfits/<appearance>.rbxm (fabrication : docs/assets.md, « Tenues de personnage »)
 	{
