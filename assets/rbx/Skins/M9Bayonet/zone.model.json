@@ -1,0 +1,15 @@
+{
+  "className": "Folder",
+  "children": [
+    {
+      "name": "Handle",
+      "className": "SurfaceAppearance",
+      "properties": {
+        "ColorMapContent": "rbxassetid://116630566074177",
+        "MetalnessMapContent": "rbxassetid://137175301684989",
+        "NormalMapContent": "rbxassetid://124637864574585",
+        "RoughnessMapContent": "rbxassetid://109613799336799"
+      }
+    }
+  ]
+}
