@@ -611,6 +611,10 @@ marquages sont celles de Windows (`C:/Windows/Fonts`, Bahnschrift, Impact) : gé
       prime sur l'intégrité des éléments, qui peuvent être coupés (0,95 ensuite) ;
     - une créature à pattes sans trajet imposé a des pattes posées là où il reste de la place, sans lien avec le corps
       (« IA slop ») : imposer le trajet du corps de la tête à la queue, le nombre de pattes et d'où chacune sort.
+    - **Un dessin limité aux flancs fait « sticker »** (arme en main : cadre noir, dessus et dessous noirs) : sans
+      cadre, l'illustration fondue sur l'arrondi des bords selon la normale (`|n.y|` 0,3 à 0,65), et une bande de
+      l'image (vagues seules) répétée en miroir, donc sans couture, sur dessus, dessous, busc, chargeur et tube de la
+      lunette (`irezumi.py` : `wrap_waves`, `print_scope`). Le miroir peut dessiner des figures symétriques sur la lunette.
 - **Republier un skin corrigé** (si une seule carte change, retirer seulement son entrée, voir plus haut) : `publish_skin.py` saute les cartes déjà dans `ids.json` (reprise). Supprimer
   `ids.json` avant de republier des cartes modifiées, sinon le jeu garde les anciennes images.
 - **Essayer tous les skins en jeu sans relancer de partie** : en playtest, AWP en main, cloner depuis le contexte Client
