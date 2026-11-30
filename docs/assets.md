@@ -620,6 +620,9 @@ marquages sont celles de Windows (`C:/Windows/Fonts`, Bahnschrift, Impact) : gé
       selon sa normale d'autant qu'il s'éloigne du flanc ; le busc prolonge la bande au-dessus de la crosse. Pièges :
       le modèle traite la bande comme une partie de la face (la tête du dragon y déborde), et laisse les trous en blanc
       (parois peintes d'un indigo uni, sinon couleurs étirées et pâles) ; un busc lu au-delà de la bande se strie.
+      **Consigne pour le prochain brief** (retour utilisateur) : le sujet principal (tête, fleur maîtresse) reste
+      entier sur la face noire ; dans la bande grise ne passent que des éléments secondaires (vagues, écailles du
+      dos, pétales qui débordent à peine), sinon le sujet est coupé et mal vu sur le dessus et le dessous.
 - **Republier un skin corrigé** (si une seule carte change, retirer seulement son entrée, voir plus haut) : `publish_skin.py` saute les cartes déjà dans `ids.json` (reprise). Supprimer
   `ids.json` avant de republier des cartes modifiées, sinon le jeu garde les anciennes images.
 - **Essayer tous les skins en jeu sans relancer de partie** : en playtest, AWP en main, cloner depuis le contexte Client
