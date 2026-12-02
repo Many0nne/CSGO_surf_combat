@@ -1,9 +1,6 @@
 return function(T, Loader)
 	local Rules = Loader.new():require("src/shared/MovementGuardRules")
 	local Config = Loader.new():require("src/shared/MovementConfig")
-	-- Trajectoires honnêtes les plus hautes que l'enveloppe doit accepter, tous préréglages de mouvement (#643) :
-	-- gravité la plus faible, saut le plus haut, chute plafonnée la plus lente (MovementPresets.GUARD)
-	local Guard = Loader.new():require("src/shared/MovementPresets").GUARD
 	local StepTiming = Loader.new():require("src/shared/StepTiming")
 
 	local V = Vector3.new
@@ -149,7 +146,8 @@ return function(T, Loader)
 
 	-- Cette méthode permet de rejouer des paquets devant les règles comme CharacterSync lorsqu'un test simule une
 	-- partie : une violation en mode bloquant garde lastPos (paquet refusé), sinon la position est appliquée.
-	local function replay(list, geometry, start: Vector3)
+	local function replay(list, geometry, start: Vector3, rules: any?)
+		local Rules = rules or Rules -- règles d'un autre contexte (Studio, préréglages de mouvement, #643)
 		local guard = Rules.newGuard(0, start)
 		local lastPos = start
 		local verdicts = {}
@@ -184,21 +182,21 @@ return function(T, Loader)
 		local y, vy = y0, vy0
 		local steps = math.floor(t / dt)
 		for _ = 1, steps do
-			vy += Guard.GRAVITY * 0.5 * dt
+			vy += Config.GRAVITY * 0.5 * dt
 			y += vy * dt
-			vy += Guard.GRAVITY * 0.5 * dt
-			vy = math.max(vy, -Guard.MAX_FALL_SPEED)
+			vy += Config.GRAVITY * 0.5 * dt
+			vy = math.max(vy, -Config.MAX_FALL_SPEED)
 		end
 		return y + vy * (t - steps * dt)
 	end
 
 	local FLOOR = box(V(-2000, -10, -2000), V(2000, 0, 2000))
-	local HOP = 2 * Guard.JUMP_VELOCITY / -Guard.GRAVITY -- durée d'un saut (s)
+	local HOP = 2 * Config.JUMP_VELOCITY / -Config.GRAVITY -- durée d'un saut (s)
 
 	-- Cette méthode permet de calculer la hauteur du centre pendant un saut lancé depuis le sol lorsqu'un test enchaîne
 	-- des sauts : arc exact de JUMP_VELOCITY sous GRAVITY.
 	local function hop(tau: number): number
-		return STAND + Guard.JUMP_VELOCITY * tau + 0.5 * Guard.GRAVITY * tau * tau
+		return STAND + Config.JUMP_VELOCITY * tau + 0.5 * Config.GRAVITY * tau * tau
 	end
 
 	T.describe("MovementGuardRules.crossesWall (noclip)", function()
@@ -494,13 +492,12 @@ return function(T, Loader)
 			"rejoue le faux positif des résumés : la même saccade signalée sans trous pardonnés (#382)",
 			function()
 				-- Ancienne règle (temps d'arrivée seul) : résumés du 15/11/2026, « vol : 0.8 à 2.1 studs au-dessus de la
-				-- trajectoire balistique », 1 à 54 par session, ping de 5 ou 85 ms. Saccade de 0,6 s à 1 s depuis #643 :
-				-- l'enveloppe prend la gravité la plus faible des préréglages, une saccade de 0,5 s n'y dépasse plus
+				-- trajectoire balistique », 1 à 54 par session, ping de 5 ou 85 ms
 				local geometry = geometryOf({ FLOOR, tower })
 				local saved = Rules.FLIGHT_LOST_MAX
 				Rules.FLIGHT_LOST_MAX = 0
 				local ok, err = pcall(function()
-					local list = clientPackets(towerFall, 6, { hitch = 0.6, hitchAt = 1.0 })
+					local list = clientPackets(towerFall, 6, { hitch = 0.5, hitchAt = 1.5 })
 					local verdicts = replay(list, geometry, towerFall(0))
 					T.expectEqual(#verdicts, 1, describe(verdicts))
 					local excess = tonumber(string.match(verdicts[1].detail, "vol : ([%d%.]+) studs"))
@@ -761,7 +758,7 @@ return function(T, Loader)
 			local lastPos = V(0, 50, 0)
 			for i = 1, 10 do
 				local t = i * INTERVAL
-				local pos = V(30 * t, if i == 1 then 50 else freeFall(50, Guard.JUMP_VELOCITY, t - INTERVAL), 0)
+				local pos = V(30 * t, if i == 1 then 50 else freeFall(50, Config.JUMP_VELOCITY, t - INTERVAL), 0)
 				Rules.judge(guard, lastPos, pos, t, geometryOf({}))
 				lastPos = pos
 			end
@@ -779,6 +776,61 @@ return function(T, Loader)
 			T.expect(overlaps, "la plateforme d'en face doit être dans la zone")
 			T.expect(cf.Position.Y - size.Y / 2 <= 0, "la zone descend jusqu'à la hauteur de mort")
 			T.expect(cf.Position.Y + size.Y / 2 >= lastPos.Y, "la zone couvre la dernière position")
+		end)
+	end)
+	T.describe("MovementGuardRules dans Studio, préréglage Source (#643)", function()
+		-- Studio : un client peut jouer Source (MovementPresetSwitch), l'enveloppe couvre les deux préréglages
+		local studio = Loader.new({ RunService = {
+			IsStudio = function()
+				return true
+			end,
+		} })
+		local StudioRules = studio:require("src/shared/MovementGuardRules")
+		local Presets = studio:require("src/shared/MovementPresets")
+		local source = Presets.values(Presets.SOURCE) :: any
+
+		-- Cette méthode permet de rejouer, tick par tick comme CharacterMotor avec les valeurs Source, la hauteur du
+		-- centre d'un joueur en l'air partie de (y0, vy0) lorsqu'un test simule un honnête en préréglage Source.
+		local function sourceAir(y0: number, vy0: number, t: number): number
+			local dt = 1 / 64
+			local y, vy = y0, vy0
+			for _ = 1, math.floor(t / dt) do
+				vy += source.GRAVITY * 0.5 * dt
+				y += vy * dt
+				vy = math.max(vy + source.GRAVITY * 0.5 * dt, -source.MAX_FALL_SPEED)
+			end
+			return y
+		end
+
+		T.it("ne signale ni une chute de 300 studs ni un bhop d'un honnête en préréglage Source", function()
+			local tower = box(V(-30, 0, -10), V(0, 300, 10))
+			local geometry = geometryOf({ FLOOR, tower })
+			local function fall(t: number): Vector3
+				local x = -15 + 30 * t
+				return V(x, if x <= 0 then 300 + STAND else math.max(STAND, sourceAir(300 + STAND, 0, t - 0.5)), 0)
+			end
+			-- saut Source : vitesse de départ ôtée d'un demi-pas (tick du saut), un tick au sol par rebond
+			local jump = source.JUMP_VELOCITY + source.GRAVITY * (1 / 64) * source.JUMP_TICK_GRAVITY
+			local hopTime = 2 * jump / -source.GRAVITY + 2 / 64
+			local function bhop(t: number): Vector3
+				return V(90 * t, math.max(STAND, sourceAir(STAND, jump, t % hopTime)), 0)
+			end
+			for _, path in { fall, bhop } do
+				local verdicts = replay(packets(path, 6, 0.08), geometry, path(0), StudioRules)
+				T.expectEqual(#verdicts, 0, describe(verdicts))
+			end
+		end)
+
+		T.it("hors Studio, l'enveloppe reste celle du préréglage par défaut", function()
+			local published = Loader.new():require("src/shared/MovementPresets")
+			T.expectEqual(published.GUARD.GRAVITY, Config.GRAVITY)
+			T.expectEqual(published.GUARD.MAX_FALL_SPEED, Config.MAX_FALL_SPEED)
+			T.expectEqual(published.GUARD.JUMP_VELOCITY, Config.JUMP_VELOCITY)
+			T.expectEqual(
+				Presets.GUARD.GRAVITY,
+				math.max(Config.GRAVITY, source.GRAVITY),
+				"Studio : gravité la plus faible"
+			)
 		end)
 	end)
 end

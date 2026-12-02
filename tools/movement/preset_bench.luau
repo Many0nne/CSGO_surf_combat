@@ -92,8 +92,9 @@ function Bench.bhop(v0: number, hops: number, hz: number): (number, number)
 		v = Vector3.new(h.X, vy, h.Z)
 		local y = 0
 		repeat
+			local friction = Air.surfaceFriction(v.Y, false) -- montée lente : 0,25 en Source (CharacterMotor)
 			v += Vector3.new(0, Config.GRAVITY * 0.5 * dt, 0)
-			v = Air.step(v, perpendicular(v), Config.RUN_SPEED, 1, dt)
+			v = Air.step(v, perpendicular(v), Config.RUN_SPEED, friction, dt)
 			y += v.Y * dt
 			dist += Vector3.new(v.X, 0, v.Z).Magnitude * dt
 			v += Vector3.new(0, Config.GRAVITY * 0.5 * dt, 0)
@@ -146,6 +147,7 @@ end
 -- Cette méthode permet d'écrire le tableau des mesures pour les deux préréglages.
 local function report()
 	local lines = {}
+	-- Cette méthode permet d'ajouter une ligne du tableau, une colonne par préréglage joué tour à tour.
 	local function row(label, fmt, fn)
 		local cols = {}
 		for _, name in Presets.NAMES do

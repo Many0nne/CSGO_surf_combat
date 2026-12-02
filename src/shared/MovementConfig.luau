@@ -36,7 +36,7 @@ return {
 	STEPUP_HEIGHT        = 1.2,
 	SLOPE_FRICTION       = 0.1,   -- μ : friction proportionnelle à la force normale sur la pente
 	SURF_FRICTION        = 1,     -- surfaceFriction Source sur les rampes surf (réduit l'air accel latéral)
-	SURF_FRICTION_RISING = 1,     -- idem en montée sur la rampe (vitesse Y > 0) ; Source : 0,25 (MovementPresets)
+	SLOW_RISE_FRICTION   = 1,     -- surfaceFriction en l'air, montée lente (0 < Y ≤ NON_JUMP_VELOCITY) ; Source : 0,25
 	SURF_NORMAL_Y        = 0.7,   -- seuil unique marchable/surf (≈ cos 45.6°, comme sv_walkable_normal)
 	SURF_NORMAL_MIN      = 0.1,   -- borne basse surf : sous ce seuil (face quasi verticale ≥84°) = MUR, pas surf
 

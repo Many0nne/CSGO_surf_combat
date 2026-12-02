@@ -15,7 +15,8 @@ local ShotLinkRules = require(ServerScriptService.Server.ShotLinkRules)
 type Participant = Participants.Participant
 
 -- Distance maximale (studs) entre les racines du tireur et de la cible : portée du client, plus le chemin qu'une cible
--- peut avoir parcouru pendant le rembobinage (tous préréglages), la hauteur de la caméra et une marge (~2 317 studs).
+-- peut avoir parcouru pendant le rembobinage (préréglages de mouvement jouables, #643), la hauteur de la caméra et une
+-- marge (~2 256 studs, 2 317 dans Studio).
 local MAX_HITSCAN_RANGE = WeaponConfig.HITSCAN_RANGE
 	+ MovementGuard.MAX_SPEED_SERVER * PositionHistory.MAX_REWIND
 	+ CameraConfig.CAM_HEIGHT_STAND

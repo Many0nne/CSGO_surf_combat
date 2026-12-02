@@ -1,6 +1,7 @@
 -- Bascule du préréglage de mouvement en jeu (#643), Studio seulement : l'attribut joueur `MovementPreset` ("Actuel" ou
--- "Source", posé par le MCP en contexte serveur) ou la touche F2 (préréglage suivant) réécrivent MovementConfig sur ce
--- client (MovementPresets.apply), sans redémarrer ni réapparaître. Un bandeau rappelle le préréglage joué tant que ce
+-- "Source") ou la touche F2 (préréglage suivant) réécrivent MovementConfig sur ce client (MovementPresets.apply), sans
+-- redémarrer ni réapparaître. F2 pose l'attribut côté client (non répliqué) : le MCP le pose aussi en contexte Client,
+-- sinon une valeur déjà posée côté serveur ne se répliquerait plus après un F2. Un bandeau rappelle le préréglage joué tant que ce
 -- n'est pas celui par défaut. Serveur et bots restent sur Actuel ; l'anti-triche accepte les deux (MovementPresets.GUARD).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -68,8 +69,9 @@ function MovementPresetSwitch.init(localPlayer: Player)
 	end
 	player = localPlayer
 	player:GetAttributeChangedSignal(MovementPresets.ATTRIBUTE):Connect(onAttribute)
-	UserInputService.InputBegan:Connect(function(input, processed)
-		if processed or input.KeyCode ~= TOGGLE_KEY then
+	UserInputService.InputBegan:Connect(function(input)
+		-- `processed` ignoré : le moteur marque certaines touches F comme traitées sans action liée (docs/performance.md)
+		if input.KeyCode ~= TOGGLE_KEY or UserInputService:GetFocusedTextBox() then
 			return
 		end
 		-- Attribut posé côté client (non répliqué) : même chemin que le MCP, l'écouteur ci-dessus applique

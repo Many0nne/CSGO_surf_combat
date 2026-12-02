@@ -10,11 +10,13 @@ réglage actuel (qui reste par défaut) pour comparer en jeu.
   `MovementConfig` ; tout module qui lit `Config.X` au moment du calcul suit, sans redémarrer. Ne jamais copier une
   valeur de mouvement dans une locale au chargement (piège : `SlopeSystem` gardait `GRAVITY_VEC`).
 - Bascule en jeu, Studio seulement (`src/client/debug/MovementPresetSwitch.luau`) : **F2** fait défiler Actuel /
-  Source, ou attribut joueur `MovementPreset` (`"Actuel"`, `"Source"`) posé par le MCP en contexte serveur :
-  `game.Players:GetPlayers()[1]:SetAttribute("MovementPreset", "Source")`. Bandeau ambre en haut à gauche tant que
+  Source, ou attribut joueur `MovementPreset` (`"Actuel"`, `"Source"`) posé par le MCP **en contexte Client** (comme
+  F2 ; posé côté serveur, une valeur déjà posée ne se répliquerait plus après un F2) :
+  `game.Players.LocalPlayer:SetAttribute("MovementPreset", "Source")`. Bandeau ambre en haut à gauche tant que
   Source joue. Seul le client local bascule : serveur et bots restent sur Actuel.
 - Anti-triche : le serveur ne sait pas quel préréglage joue le client ; ses règles lisent `MovementPresets.GUARD`,
-  le plus permissif des préréglages (`docs/anticheat.md`, D1 « Préréglages de mouvement »).
+  le plus permissif des préréglages dans Studio, celui par défaut en jeu publié (`docs/anticheat.md`, D1
+  « Préréglages de mouvement »).
 - Mesures : `lune run tools/movement/preset_bench.luau` (physique pure, 64 et 128 Hz) et
   `Probe.presets("Huit")` de `tools/map/huit_probe.luau` (vrai `CharacterMotor` dans Studio).
 
@@ -37,7 +39,7 @@ Sources légales seulement : Source SDK 2013 (`ValveSoftware/source-sdk-2013`, c
 | `GROUND_ACCEL` | 12 | 5,5 | `sv_accelerate` 5.5 (cvarlist CS2 ; CS:GO tronque à 5, « old value is 5.6 ») ; Momentum surf : 5 |
 | `STOP_SPEED` | 2 | 9,6 | `sv_stopspeed` 80 (cvarlists CS:GO et CS2) ; Momentum surf : 75 |
 | `NON_JUMP_VELOCITY` | 19 | 16,8 | `NON_JUMP_VELOCITY` 140 (`gamemovement.cpp:3830`) ; Actuel : ancien `JUMP_VELOCITY × 0,5` |
-| `SURF_FRICTION_RISING` | 1 | 0,25 | `m_surfaceFriction = 0.25` en montée sur une pente non marchable (`gamemovement.cpp:3876` ; Momentum `mom_gamemovement.cpp:1746`) |
+| `SLOW_RISE_FRICTION` | 1 | 0,25 | `m_surfaceFriction = 0.25` en montée lente (0 < vz ≤ 140 u) sans sol marchable dessous, en l'air comme contre une rampe (`gamemovement.cpp:3834-3876` ; Momentum `mom_gamemovement.cpp:1746`) |
 
 Tableau de l'issue vérifié : toutes les valeurs « de mémoire » étaient justes. Momentum (mode Surf) garde les cvars
 CS:S (accélération 5, friction 4, arrêt 75) et un tick de 66,67 Hz (`GetIntervalPerTick` 0,015, `mom_system_gamemode.h:56`) ;
@@ -55,19 +57,22 @@ réel : 128 ticks (mesuré seulement, le jeu reste à 64 Hz), `sv_airaccelerate`
    demi-pas de gravité en plus du `StartGravity` (`CheckJumpButton`, `FinishGravity` ligne 2496, puis celui de
    `FullWalkMove`, ligne 2120) : 54,65 u de haut à 64 Hz, 55,83 à 128 (pas 57). Le jeu joue ce tick au sol
    (accélération au sol, pas de montée) et décolle au suivant. **Corrigé dans Source** par `JUMP_TICK_GRAVITY` 0,5
-   (vitesse de départ ôtée d'un demi-pas) : même trajectoire, un tick plus tard (hauteur 6,56 studs = 54,65 u à 64 Hz,
-   6,70 = 55,83 u à 128 Hz, test `MovementPresets.spec`). **Reste listé** : ce tick accélère au sol
+   (vitesse de départ ôtée d'un demi-pas, au sol comme au saut de coyote) : même trajectoire, un tick plus tard
+   (hauteur 6,56 studs = 54,65 u à 64 Hz, 6,70 = 55,83 u à 128 Hz, test `MovementPresets.spec`). **Reste listé** : ce tick accélère au sol
    (`GROUND_ACCEL` × 30) au lieu de l'air (plafond 3,6), et dure un tick de plus au sol (saut à 30 studs/s :
    0,766 s / 23,0 studs contre 0,750 s / 22,5 dans l'ordre de Source). Le corriger demande de jouer ce tick en l'air
    (machine d'état de `MovementController`) : pas isolable.
 3. **Fenêtre de bhop.** `BhopSystem` saute la friction pendant `BHOP_LAND_WINDOW` (0,1 s) après l'atterrissage ;
    Source ne la saute que si le saut part au premier tick au sol. Sans effet avec l'auto-bhop (défaut), qui saute au
    premier tick comme Source ; plus indulgent en bhop manuel. Non changé (le bhop actuel plaît).
-4. **Friction de surface en montée** (`m_surfaceFriction` 0,25, `gamemovement.cpp:3876`) : en montant sur une rampe de
-   surf, Source divise l'air strafe par 4. Absent du jeu (1 partout). **Corrigé dans Source**
-   (`SURF_FRICTION_RISING`, `CharacterMotor.airPhysics`). Approximation : Source teste la pente 2 u sous la boîte et la
-   vitesse avant le dernier demi-pas de gravité ; le jeu prend la rampe en contact (`surfNormal`) et la vitesse en
-   début de tick.
+4. **Friction de surface en montée lente** (`m_surfaceFriction` 0,25, `gamemovement.cpp:3876`) : quand la vitesse
+   verticale est entre 0 et `NON_JUMP_VELOCITY` (140 u) et qu'aucun sol marchable n'est sous le joueur (rien, ou une
+   rampe de surf), Source multiplie l'accélération en l'air du tick suivant par 0,25 (au-dessus de 140 u, la sonde de
+   sol n'est pas lancée et la friction reste 1). Absent du jeu (1 partout). **Corrigé dans Source**
+   (`SLOW_RISE_FRICTION`, `PhysicsStepAir.surfaceFriction`, `CharacterMotor.airPhysics`). Approximation : Source lit
+   la vitesse avant le dernier demi-pas de gravité, le jeu en début de tick. Effet nul à `sv_airaccelerate` 150 :
+   même × 0,25, le gain d'un tick (150 × 250 / 64 × 0,25 ≈ 146 u) dépasse le plafond de 30 u, qui seul compte ; il ne
+   joue qu'à faible accélération (12 en matchmaking).
 5. **Plafond horizontal sur la norme** (`PhysicsUtils.clampHorizontal`, 420) ; Source borne chaque axe (une
    diagonale peut atteindre 3500 × √2 u/s). Sans effet sous 420 studs/s ; non changé (limite de l'anti-triche).
 6. **Sol refusé en montée rapide** : le jeu prenait `JUMP_VELOCITY × 0,5` (19) ; Source `NON_JUMP_VELOCITY` 140 u

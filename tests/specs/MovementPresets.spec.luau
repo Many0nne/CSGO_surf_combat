@@ -55,6 +55,7 @@ return function(T, Loader)
 		T.it("l'air strafe suit la bascule sans recharger le module", function()
 			local _, Presets, Air = load()
 			local v = Vector3.new(100, 0, 0)
+			-- Cette méthode permet de lire le gain d'un tick d'air strafe perpendiculaire avec le préréglage joué.
 			local gain = function()
 				return Air.step(v, Vector3.zAxis, 30, 1, 1 / 64).Z
 			end
@@ -68,7 +69,8 @@ return function(T, Loader)
 			Presets.apply(Presets.SOURCE)
 			local s = Presets.SCALE
 			T.expectNear(Config.JUMP_VELOCITY ^ 2 / (2 * -Config.GRAVITY), 57 * s, 1e-3, "√(2 g h), h = 57 u")
-			-- ordre de CharacterMotor : tick du saut au sol, puis demi-pas, déplacement, demi-pas
+			-- Cette méthode permet de mesurer la hauteur d'un saut (unités Source) au tick hz dans l'ordre de CharacterMotor :
+			-- tick du saut au sol, puis demi-pas, déplacement, demi-pas.
 			local function height(hz: number): number
 				local dt = 1 / hz
 				local vy = Config.JUMP_VELOCITY + Config.GRAVITY * dt * Config.JUMP_TICK_GRAVITY
@@ -86,8 +88,15 @@ return function(T, Loader)
 			T.expectNear(height(128), 55.83, 0.02, "128 Hz")
 		end)
 
-		T.it("donne à l'anti-triche des limites qui couvrent les deux préréglages", function()
-			local Config, Presets = load()
+		T.it("donne à l'anti-triche, dans Studio, des limites qui couvrent les deux préréglages", function()
+			local studio = Loader.new({ RunService = {
+				IsStudio = function()
+					return true
+				end,
+			} })
+			local Config = studio:require("src/shared/MovementConfig")
+			local Presets = studio:require("src/shared/MovementPresets")
+			T.expectEqual(Presets.SWITCHABLE, true)
 			local guard = Presets.GUARD
 			local actuel = Presets.values(Presets.ACTUEL) :: any
 			local source = Presets.values(Presets.SOURCE) :: any
@@ -99,5 +108,34 @@ return function(T, Loader)
 			T.expectEqual(guard.JUMP_VELOCITY, math.max(actuel.JUMP_VELOCITY, source.JUMP_VELOCITY))
 			T.expectEqual(guard.MAX_FALL_SPEED, math.min(actuel.MAX_FALL_SPEED, source.MAX_FALL_SPEED))
 		end)
+
+		T.it("garde, hors Studio, les limites du seul préréglage par défaut", function()
+			local Config, Presets = load()
+			T.expectEqual(Presets.SWITCHABLE, false)
+			T.expectEqual(Presets.GUARD.MAX_SPEED_SERVER, Config.MAX_SPEED_SERVER)
+			T.expectEqual(Presets.GUARD.MAX_DELTA_POS, Config.MAX_DELTA_POS)
+			T.expectEqual(Presets.GUARD.GRAVITY, Config.GRAVITY)
+			T.expectEqual(Presets.GUARD.JUMP_VELOCITY, Config.JUMP_VELOCITY)
+			T.expectEqual(Presets.GUARD.MAX_FALL_SPEED, Config.MAX_FALL_SPEED)
+		end)
+
+		T.it(
+			"Source : air strafe divisé par 4 en montée lente, en l'air comme sur une rampe (CategorizePosition)",
+			function()
+				local Config, Presets, Air = load()
+				T.expectEqual(Air.surfaceFriction(10, false), 1, "Actuel : jamais réduit")
+				T.expectEqual(Air.surfaceFriction(10, true), Config.SURF_FRICTION)
+				Presets.apply(Presets.SOURCE)
+				T.expectEqual(Air.surfaceFriction(10, false), 0.25, "montée lente en l'air")
+				T.expectEqual(Air.surfaceFriction(10, true), 0.25, "montée lente sur une rampe")
+				T.expectEqual(
+					Air.surfaceFriction(Config.NON_JUMP_VELOCITY + 1, false),
+					1,
+					"montée rapide : pas de réduction"
+				)
+				T.expectEqual(Air.surfaceFriction(0, false), 1, "à l'apogée et en descente : pas de réduction")
+				T.expectEqual(Air.surfaceFriction(-20, true), Config.SURF_FRICTION)
+			end
+		)
 	end)
 end

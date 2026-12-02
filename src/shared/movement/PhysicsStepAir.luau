@@ -29,4 +29,15 @@ function PhysicsStepAir.step(
 	return velocity + wishdir * accelSpeed
 end
 
+-- Cette méthode permet de donner le facteur de surface (surfaceFriction Source) de l'air strafe d'un tick en l'air
+-- lorsqu'on connaît la vitesse verticale et le contact d'une rampe de surf : montée lente (0 < vy ≤
+-- NON_JUMP_VELOCITY), en l'air ou contre une rampe, SLOW_RISE_FRICTION (Source 0,25, CategorizePosition, #643) ;
+-- sinon SURF_FRICTION contre une rampe, 1 en l'air.
+function PhysicsStepAir.surfaceFriction(vy: number, onSurf: boolean): number
+	if vy > 0 and vy <= Config.NON_JUMP_VELOCITY then
+		return Config.SLOW_RISE_FRICTION
+	end
+	return if onSurf then Config.SURF_FRICTION else 1.0
+end
+
 return PhysicsStepAir

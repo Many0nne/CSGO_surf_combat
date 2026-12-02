@@ -3,7 +3,8 @@
 -- de CS:GO, à l'échelle du jeu : 0,12 stud par unité Source (RUN_SPEED 30 = 250 u/s, vitesse au couteau).
 -- Un préréglage se joue en réécrivant en place les clés de MovementConfig : tout module qui lit `Config.X` au moment
 -- du calcul suit la bascule, sans redémarrer. Seul le client bascule (MovementPresetSwitch, Studio) : serveur et bots
--- restent sur Actuel, et les limites de l'anti-triche prennent le plus permissif des préréglages (GUARD).
+-- restent sur Actuel ; dans Studio, les limites de l'anti-triche prennent le plus permissif des préréglages (GUARD),
+-- en jeu publié celles du seul préréglage par défaut.
 -- Valeurs sourcées (fichier et ligne) et mesures : docs/notes/2026-12-02-preset-source.md.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -37,7 +38,7 @@ local SOURCE = {
 	GROUND_ACCEL         = 5.5,              -- sv_accelerate CS:GO
 	STOP_SPEED           = 80 * S,           -- sv_stopspeed CS:GO : 9,6
 	NON_JUMP_VELOCITY    = 140 * S,          -- NON_JUMP_VELOCITY (CategorizePosition) : au-dessus, pas de sol : 16,8
-	SURF_FRICTION_RISING = 0.25,             -- m_surfaceFriction en montée contre une pente raide (CategorizePosition)
+	SLOW_RISE_FRICTION   = 0.25,             -- m_surfaceFriction, montée lente sans sol marchable (CategorizePosition)
 }
 
 -- Actuel : les mêmes clés lues dans MovementConfig au chargement, avant toute bascule (apply est dans ce module).
@@ -86,12 +87,26 @@ function MovementPresets.nextName(name: string): string
 	return MovementPresets.DEFAULT
 end
 
--- Cette méthode permet de prendre, parmi les préréglages, la valeur d'une clé qui rend l'anti-triche le plus
--- permissif (pick = math.max ou math.min).
+-- Cette méthode permet de savoir si un client peut changer de préréglage lorsque les limites de l'anti-triche sont
+-- calculées : Studio seulement (MovementPresetSwitch). Hors Roblox (tests Lune sans RunService simulé) : non.
+local function switchable(): boolean
+	local ok, studio = pcall(function()
+		return game:GetService("RunService"):IsStudio()
+	end)
+	return ok and studio == true
+end
+
+-- true dans Studio : un client peut y jouer un autre préréglage que celui par défaut.
+MovementPresets.SWITCHABLE = switchable()
+
+-- Cette méthode permet de prendre, parmi les préréglages qu'un client peut jouer (tous dans Studio, celui par défaut
+-- ailleurs), la valeur d'une clé qui rend l'anti-triche le plus permissif (pick = math.max ou math.min).
 local function extreme(key: string, pick: (number, number) -> number): number
-	local value = ACTUEL[key]
-	for _, preset in PRESETS do
-		value = pick(value, preset[key])
+	local value = PRESETS[MovementPresets.DEFAULT][key]
+	if MovementPresets.SWITCHABLE then
+		for _, preset in PRESETS do
+			value = pick(value, preset[key])
+		end
 	end
 	return value
 end
@@ -100,10 +115,10 @@ end
 local fastestFall = extreme("MAX_FALL_SPEED", math.max)
 local guardSpeed = math.ceil(math.sqrt(MovementConfig.MAX_HORIZONTAL_SPEED ^ 2 + fastestFall ^ 2)) + 10
 
--- Limites de l'anti-triche valables pour tous les préréglages (un client peut jouer Source sans que le serveur le
--- sache) : vitesse 3D (seau de distance, rembobinage des tirs) avec la chute la plus rapide, √(420² + 420²) + 10 = 604 ;
--- enveloppe de vol avec la gravité la plus faible, le saut le plus haut et la chute plafonnée la plus lente (une
--- trajectoire de chaque préréglage reste dessous).
+-- Limites de l'anti-triche valables pour tous les préréglages qu'un client peut jouer (dans Studio, Source sans que le
+-- serveur le sache) : vitesse 3D (seau de distance, rembobinage des tirs) avec la chute la plus rapide, en Studio
+-- √(420² + 420²) + 10 = 604, en jeu publié 450 comme MovementConfig ; enveloppe de vol avec la gravité la plus faible,
+-- le saut le plus haut et la chute plafonnée la plus lente (une trajectoire de chaque préréglage reste dessous).
 MovementPresets.GUARD = {
 	MAX_SPEED_SERVER = guardSpeed,
 	MAX_DELTA_POS = guardSpeed * 0.25, -- 0,25 s à MAX_SPEED_SERVER, pour la gigue (comme MovementConfig)

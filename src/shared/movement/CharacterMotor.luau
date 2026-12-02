@@ -202,17 +202,15 @@ end
 -- Cette méthode permet d'appliquer la physique en l'air lorsque le tick est en état air (hors échelle) : premier
 -- demi-pas de gravité, air accelerate Source (friction de surf sur une rampe), saut de coyote.
 function CharacterMotor.airPhysics(self: CharacterMotor, wishdir: Vector3, wishspeed: number, dt: number, jump: boolean)
-	-- AirAccelerate Source (velocity 3D, surfaceFriction selon contact rampe) ; en montée sur la rampe, Source la
-	-- réduit (CategorizePosition : 0,25 si la pente sous les pieds est trop raide et la vitesse Y positive, #643)
-	local surfFric = 1.0
-	if self.surfNormal then
-		surfFric = if self.velocity.Y > 0 then Config.SURF_FRICTION_RISING else Config.SURF_FRICTION
-	end
+	-- AirAccelerate Source (velocity 3D, surfaceFriction selon contact rampe et montée lente, #643)
+	local surfFric = PhysicsStepAir.surfaceFriction(self.velocity.Y, self.surfNormal ~= nil)
 	-- StartGravity : demi-pas avant déplacement (schéma leapfrog Source)
 	local velocity = self.velocity + Vector3.new(0, Config.GRAVITY * 0.5 * dt, 0)
 	velocity = PhysicsStepAir.step(velocity, wishdir, wishspeed, surfFric, dt)
 	if jump then
-		velocity = Vector3.new(velocity.X, Config.JUMP_VELOCITY, velocity.Z)
+		-- même correction du tick de saut qu'au sol (groundPhysics) : l'écart coyote / sol reste celui d'Actuel
+		local vy = Config.JUMP_VELOCITY + Config.GRAVITY * dt * Config.JUMP_TICK_GRAVITY
+		velocity = Vector3.new(velocity.X, vy, velocity.Z)
 		self.jumpLockout = CharacterMotor.JUMP_LOCKOUT
 		self.surfNormal = nil
 	end
