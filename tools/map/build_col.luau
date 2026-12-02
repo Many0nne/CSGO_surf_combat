@@ -26,8 +26,9 @@ local folder, ghost = MapBuild.folder, MapBuild.ghost
 local NAME = "Col"
 local OUT = "assets/rbx/Maps/" .. NAME .. ".rbxm"
 local OFFSET = Vector3.new(0, 0, 1400)
--- Échelle du plan (cotes ci-dessous écrites à 1) : agrandit positions, longueurs et hauteurs, pentes inchangées. Les
--- cabines, couverts et points d'apparition restent en vraie grandeur.
+-- Échelle des rampes (cotes ci-dessous écrites à 1) : agrandit les U, l'arête, les cascades et la place des sommets et
+-- des balcons, pentes inchangées. La cour (taille, hauteur, couverts, cabines, disques de ses lanceurs), la taille des
+-- plateformes et les cabines restent en vraie grandeur : à reprendre avant de changer SCALE.
 local SCALE = 1
 local G = 110 -- gravité du jeu (MovementConfig.GRAVITY)
 local FACET = 8 -- studs : longueur d'une facette des U le long de la crête (comme le Huit, #637)
@@ -39,18 +40,22 @@ local RIDGE_W = RIDGE_H / math.tan(math.rad(RIDGE_ANGLE)) -- demi-largeur au pie
 
 -- U verticaux (le U de surf_ski_2) : deux rampes droites en plan, le long de X (z = ±U_Z, x de -U_HALF à U_HALF), dont la
 -- crête descend du bord (U_RIM) au fond (U_BOTTOM) puis remonte : y = U_BOTTOM + (U_RIM - U_BOTTOM)·(x / U_HALF)²
--- (pente de la crête 54° aux bouts). On s'y laisse tomber et on fait des va-et-vient ; le portique du fond (U_SPEED)
+-- (pente de la crête 57° aux bouts). On s'y laisse tomber et on fait des va-et-vient ; le portique du fond (U_SPEED)
 -- rattrape les pertes sans jamais faire sortir du U : avec U_SPEED au fond on remonte à U_BOTTOM + U_SPEED² / 2g, sous
 -- U_RIM. Pistes rejetées (mesurées, docs/maps.md « Règles de construction ») : boucle à demi-tours de rayon 160 (à 57°,
 -- un virage ne tient qu'à v² = g·R·tan 57°, 161 studs/s ; à 300 le surfeur remonte la face et décolle), virages
 -- relevés à 78° (plis du raccord : accrocs, décollages), trous au milieu d'une rampe ou au sommet d'une courbe.
 local U_Z, U_HALF = 160 * SCALE, 300 * SCALE
-local U_BOTTOM, U_RIM = 70 * SCALE, 280 * SCALE
+local U_BOTTOM, U_RIM = 70 * SCALE, 300 * SCALE
 -- Cascades (ouest ; l'est par demi-tour) : { x0, x1, z, crête }
 local CASCADE = { { -235, -130, 30, 205 }, { -110, 0, 30, 165 } }
 -- Portiques au fond des U (vitesse cible, #642) : épaisseur 16 le long de la crête (un tick à 420 studs/s = 6,6 studs)
 local U_SPEED = 200
 local PORTAL_DEPTH, PORTAL_SIDE, PORTAL_ABOVE, PORTAL_BELOW = 16, 10, 10, 5
+-- Murs d'air des bouts des U (un mur au bout, un de chaque côté au-delà du bout) : écart au bout de la crête, épaisseur,
+-- hauteur au-dessus du bord, écart latéral au pied (studs). Écart de 5 : hors des rayons de RidgeCheck, tirés jusqu'à
+-- 8 studs au-dessus des faces du bout, penchées de 0,45 vers lui (3,6 studs au-delà du bout).
+local END_CLIP_GAP, END_CLIP_THICK, END_CLIP_ABOVE, END_CLIP_SIDE = 5, 2, 160, 6
 -- Plateformes (dessus) : cour, sommets (ouest ; est par demi-tour), balcons (nord ; sud par demi-tour)
 local COURT = { sx = 220, sz = 140, top = 50 }
 -- sommet ouest : au-dessus du sud de la 1re marche de la cascade (bord nord) et de la face intérieure du U sud (bord
@@ -78,6 +83,16 @@ local map = Instance.new("Model")
 map.Name = NAME
 map:SetAttribute("KillHeight", KILL_HEIGHT)
 map:SetAttribute("GeneratedBy", "build_col")
+-- cotes lues par la sonde tools/map/col_probe.luau (repère du plan, avant OFFSET)
+map:SetAttribute("OffsetZ", OFFSET.Z)
+map:SetAttribute("UZ", U_Z)
+map:SetAttribute("UHalf", U_HALF)
+map:SetAttribute("UBottom", U_BOTTOM)
+map:SetAttribute("URim", U_RIM)
+map:SetAttribute("RidgeAngle", RIDGE_ANGLE)
+map:SetAttribute("DeckX", DECK.x * SCALE)
+map:SetAttribute("DeckZ", DECK.z * SCALE)
+map:SetAttribute("DeckTop", DECK.top * SCALE)
 local geometry = folder(map, "Geometry")
 local F = {
 	floors = folder(geometry, "Floors"),
@@ -279,36 +294,61 @@ for _, s in { 1, -1 } do
 	end
 end
 
--- Portiques au fond des U -----------------------------------------------------------------------------------------
+-- Portiques au fond des U, murs d'air au-delà des bouts ------------------------------------------------------------
 
+-- Repère du portique : LookVector le long de la crête (+X), comme le Huit. MapRules.velocityAfter pousse dans ce sens
+-- un joueur presque à l'arrêt à l'horizontale (glissé droit au fond) : un repère aligné sur les axes du monde
+-- (LookVector -Z, en travers du U) l'envoyait dans le vide.
 for i, zs in { -1, 1 } do
 	local z = zs * U_Z
 	local half = RIDGE_W + PORTAL_SIDE
 	local y0, y1 = U_BOTTOM - RIDGE_H - PORTAL_BELOW, U_BOTTOM + PORTAL_ABOVE
-	local frame = CFrame.new(0, (y0 + y1) / 2, z)
+	local frame = CFrame.fromMatrix(Vector3.new(0, (y0 + y1) / 2, z), Vector3.new(0, 0, 1), UP, Vector3.new(-1, 0, 0))
 	local v = Instance.new("Part")
 	v.Name = "Portal" .. i
 	v.Anchored = true
 	ghost(v)
 	v.Transparency = 1
 	v.CastShadow = false
-	v.Size = Vector3.new(PORTAL_DEPTH, y1 - y0, 2 * half)
+	v.Size = Vector3.new(2 * half, y1 - y0, PORTAL_DEPTH)
 	v.CFrame = frame
 	v:SetAttribute("Kind", "Portal")
 	v:SetAttribute("TargetSpeed", U_SPEED)
 	v.Parent = F.boosts
 	local hgt = y1 - y0
-	for _, sz in { -1, 1 } do
-		piece(F.decor, "Part", frame * CFrame.new(0, 0, sz * (half - 1)), Vector3.new(1.5, hgt, 1.5), "boost", false)
+	for _, sx in { -1, 1 } do
+		piece(F.decor, "Part", frame * CFrame.new(sx * (half - 1), 0, 0), Vector3.new(1.5, hgt, 1.5), "boost", false)
 	end
 	piece(
 		F.decor,
 		"Part",
 		frame * CFrame.new(0, hgt / 2 - 0.75, 0),
-		Vector3.new(1.5, 1.5, 2 * half - 0.5),
+		Vector3.new(2 * half - 0.5, 1.5, 1.5),
 		"boost",
 		false
 	)
+	-- Murs d'air au-delà des deux bouts : le portique ne fait que relever la vitesse ; un joueur arrivé au fond à plus de
+	-- √(2g·(U_RIM - U_BOTTOM)) ≈ 215 studs/s (air strafe, élan) passerait le bord et tomberait. Il bute ici (vitesse
+	-- le long du U annulée) et retombe dans le U. Dans Clips : ils n'arrêtent pas les balles (MapGeometry).
+	for _, sx in { -1, 1 } do
+		local x0 = sx * (U_HALF + END_CLIP_GAP)
+		local x1 = x0 + sx * END_CLIP_THICK
+		local zw = RIDGE_W + END_CLIP_SIDE
+		local y0c, y1c = U_RIM - RIDGE_H, U_RIM + END_CLIP_ABOVE
+		-- mur du bout, puis un mur de chaque côté, du bout de la crête au mur du bout
+		for _, w in
+			{
+				{ x0, x1, z - zw - END_CLIP_THICK, z + zw + END_CLIP_THICK },
+				{ sx * U_HALF, x1, z - zw - END_CLIP_THICK, z - zw },
+				{ sx * U_HALF, x1, z + zw, z + zw + END_CLIP_THICK },
+			}
+		do
+			local wall = block(F.clips, w[1], w[2], y0c, y1c, w[3], w[4], "cap")
+			wall.Name = "EndClip"
+			wall.Transparency = 1
+			wall.CastShadow = false
+		end
+	end
 end
 
 -- Plateformes, cabines, lanceurs ------------------------------------------------------------------------------------

@@ -28,10 +28,14 @@ local RampSim = require(game:GetService("ServerScriptService").Server.bots.RampS
 local Probe = {}
 local DT = StepTiming.TICK
 local NAME = "Col"
--- plan de build_col.luau (SCALE 1)
-local OFFSET = Vector3.new(0, 0, 1400)
-local U_Z, U_HALF, U_BOTTOM, U_RIM = 160, 300, 70, 280
-local ANGLE = math.rad(57)
+-- cotes du plan lues sur la map (attributs posés par build_col.luau) : la sonde suit le générateur
+local PLAN = workspace.Maps:FindFirstChild(NAME)
+assert(PLAN and PLAN:GetAttribute("UHalf"), "map Col absente ou sans ses cotes (régénérer avec build_col.luau)")
+local OFFSET = Vector3.new(0, 0, PLAN:GetAttribute("OffsetZ"))
+local U_Z, U_HALF = PLAN:GetAttribute("UZ"), PLAN:GetAttribute("UHalf")
+local U_BOTTOM, U_RIM = PLAN:GetAttribute("UBottom"), PLAN:GetAttribute("URim")
+local ANGLE = math.rad(PLAN:GetAttribute("RidgeAngle"))
+local DECK_X, DECK_Z, DECK_TOP = PLAN:GetAttribute("DeckX"), PLAN:GetAttribute("DeckZ"), PLAN:GetAttribute("DeckTop")
 
 -- Cette méthode permet de donner la hauteur de crête d'un U à l'abscisse x.
 local function crestY(x)
@@ -361,9 +365,9 @@ end
 function Probe.decks()
 	local wm, map, boosts = world()
 	local lines = { NAME .. " : sorties des sommets (marche vers le bord)" }
-	for _, d in { { -215, 100, "ouest" }, { 215, -100, "est" } } do
+	for _, d in { { DECK_X, DECK_Z, "ouest" }, { -DECK_X, -DECK_Z, "est" } } do
 		for _, dir in { -1, 1 } do
-			local pos = OFFSET + Vector3.new(d[1] + 15, 255 + 2.4, d[2] + dir * 15)
+			local pos = OFFSET + Vector3.new(d[1] + 15, DECK_TOP + 2.4, d[2] + dir * 15)
 			local res = firstContact(wm, map, boosts, pos, Vector3.new(0, 0, dir * 30), 0.1)
 			table.insert(
 				lines,

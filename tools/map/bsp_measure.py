@@ -46,6 +46,7 @@ def parse_entities(text):
     return ents
 
 
+# Cette méthode permet de relever un .bsp et d'écrire le bilan JSON lorsqu'on étudie une map de référence.
 def main(path, out):
     data = open(path, "rb").read()
     version = struct.unpack_from("<i", data, 4)[0]
@@ -144,6 +145,7 @@ def main(path, out):
                 byv[key(p)].append(i)
         parent = {i: i for i in idx}
 
+        # Cette méthode permet de retrouver le représentant d'un groupe (union-find) lorsqu'on fusionne des faces voisines.
         def find(i):
             while parent[i] != i:
                 parent[i] = parent[parent[i]]
@@ -223,6 +225,7 @@ def main(path, out):
     floors.sort(key=lambda r: -r["area_u2"])
 
     # entités utiles
+    # Cette méthode permet de donner la boîte (unités Source) d'une brush entity lorsqu'on relève ses déclencheurs.
     def mbox(e):
         m = e.get("model", "")
         if not m.startswith("*"):

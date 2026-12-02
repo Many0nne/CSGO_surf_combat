@@ -695,8 +695,8 @@ plus et vont percuter une face de bout de trou plus loin (vérifié).
 Relevé du 02/12/2026, pour construire une map de surf combat sur les principes des classiques de CS sans en copier
 une. Mesures lues dans les `.bsp` publiés (GameBanana, Momentum Mod) par `tools/map/bsp_measure.py` (faces visibles
 du monde, entités ; aucune géométrie reprise) : `python -I tools/map/bsp_measure.py <map.bsp> <relevé.json>`. Échelle :
-0,12 stud par unité Source. Une « face » de surf = un côté de rampe entre 46 et 84° (une rampe en prisme compte deux
-faces). Longueurs et hauteurs des faces : médiane / 9e décile / max.
+0,12 stud par unité Source. Une « face » de surf = un côté de rampe dont la normale a une composante verticale entre
+0,08 et 0,7 (pente de 45,6 à 85,4°, filtre de `bsp_measure.py` ; une rampe en prisme compte deux faces). Longueurs et hauteurs des faces : médiane / 9e décile / max.
 
 | | surf_ski_2 | surf_greatriver | surf_10x_reloaded | surf_mesa | surf_kitsune | **Le Huit** |
 |---|---|---|---|---|---|---|
@@ -742,13 +742,14 @@ qui remontent de chaque sol. Grise : aucun habillage. Plan d'abord validé en bo
 Blender), puis changé en U après mesure (ci-dessous, « Pistes rejetées »), choix de l'utilisateur du 03/12/2026.
 
 - **Générateur** : `lune run tools/map/build_col.luau` (plugin Rojo déconnecté de ce serveur) écrit
-  `assets/rbx/Maps/Col.rbxm`, ~1 820 pièces, ~40 s. Plan en dur, cotes en tête du fichier ; `SCALE` agrandit tout le
-  plan (pentes inchangées, cabines et spawns en vraie grandeur). Map posée en `OFFSET` (0, 0, 1400) : à l'écart du
-  Huit (origine) en mode Edit.
+  `assets/rbx/Maps/Col.rbxm`, ~1 900 pièces, ~40 s. Plan en dur, cotes en tête du fichier ; `SCALE` agrandit les
+  rampes et la place des sommets et balcons, pas la cour ni les cabines (à reprendre avant de s'en servir). Cotes
+  utiles à la sonde posées en attributs de la map (`UHalf`, `URim`, `DeckX`…). Map posée en `OFFSET` (0, 0, 1400) : à
+  l'écart du Huit (origine) en mode Edit.
 - **Cotes** (repère du plan, X est, Z sud ; symétrie par demi-tour) : emprise ~650 × 500, vide (mort) sous y 0
   (`KillHeight` 0). Arête commune : 40 de haut, faces à 57°.
-  - U (nord z -160, sud z 160) : crête droite en plan de x -300 à 300, y = 70 + 210·(x / 300)² (bord y 280, fond y 70,
-    pente de crête 54° aux bouts), ~760 studs de crête, 95 facettes de 8 ; portique `TargetSpeed` 200 au fond.
+  - U (nord z -160, sud z 160) : crête droite en plan de x -300 à 300, y = 70 + 230·(x / 300)² (bord y 300, fond y 70,
+    pente de crête 57° aux bouts), ~790 studs de crête, 99 facettes de 8 ; portique `TargetSpeed` 200 au fond.
   - Cascades : par sommet, deux rampes droites dans l'axe (z 30 ouest, -30 est) : 105 de long (crête 205) puis 110
     (crête 165), trou de 20 ; les deux secondes marches passent côte à côte au-dessus de la cour, en sens opposés.
   - Sommets (apparition) : 40 × 50 à y 255 en (∓215, ±100), entre la 1re marche de la cascade (bord côté cour) et la
@@ -758,9 +759,17 @@ Blender), puis changé en U après mesure (ci-dessous, « Pistes rejetées »), 
   contre l'axe de l'arête), aucune pièce dessous. Les U sont en facettes (`Ridge.luau`, comme le Huit) : plis de moins
   de 2° en travers, dans le plan vertical. Dessous des facettes : plaque sous le plan des pieds (pas relevée dans
   l'arête comme sur le Huit).
-- **Contrôle** : `RidgeCheck` sur toutes les faces (cascades comprises) : 776 triangles, 0,000 stud, aucun trou.
+- **Contrôle** : `RidgeCheck` sur toutes les faces (cascades comprises) : 808 triangles, 0,000 stud, aucun trou.
   `verify_ramps` (`RampCheck`) ne s'applique pas : il ne mesure que des rampes en dalle (Dizzy, Radoub), comme pour le
   Huit.
+- **Murs d'air aux bouts des U** (`Geometry.Clips`, invisibles, n'arrêtent pas les balles) : un mur 5 studs au-delà de
+  chaque bout et un de chaque côté, du pied du bord à 160 au-dessus (plus près, ils entreraient dans les rayons de
+  `RidgeCheck`). Le portique ne fait que relever la vitesse ; un joueur trop rapide au fond passe le bord. Mesuré : à 230
+  studs/s au fond il reste dans le U (demi-tour à y 281) ; à 250 le mur le rattrape une fois, puis il tombe entre le
+  bout et le mur ; à 280 il part sur le côté. Ces vitesses ne s'atteignent qu'en gagnant à l'air strafe (portique à
+  200, chute depuis le bord : ~225).
+- **Portiques** : repère orienté le long de la crête (LookVector +X), comme le Huit : un joueur glissé droit au fond,
+  presque à l'arrêt à l'horizontale, est poussé le long du U et non en travers (dans le vide).
 - **Remontées** : sommets = on s'y laisse tomber (cascade ou U) ; cour : 4 lanceurs (face intérieure des deux U à
   x ∓150, vol 1,4 s ; face de la 1re marche des cascades, 1,9 s) ; balcons : un lanceur vers la face extérieure de
   leur U à x ∓200 (1,2 s). Vitesse calculée pour culminer 3 studs au-dessus du point visé.
@@ -775,12 +784,14 @@ normale penche le long de la pente du U).
 
 | Mesure | Résultat |
 |---|---|
-| Va-et-vient (lâché sans vitesse à x -260, 10 ou 6 sous la crête, U nord face intérieure, U sud face extérieure) | 200 studs/s à chaque passage au fond, demi-tour à y 237-242 (bord 280), ~2,9 s par traversée, stable sur 25 s, jamais de sortie |
-| Accrocs (2 U × 2 faces × 20 points, 1 s, 150 et 220 studs/s) | 80/80 et 80/80 sans accroc |
-| Lanceurs (sans appui en l'air) | les 6 touchent la face visée (cour → U 1,36 s, cour → cascades 1,89 s, balcons → U 1,19 s) |
-| Sortie des sommets (marche vers chaque bord) | 4/4 sur une face : 1re marche de la cascade (84 studs/s) ou face intérieure d'un U (92-129 studs/s) |
+| Va-et-vient (lâché sans vitesse à x -260, 10 sous la crête, U nord face intérieure, U sud face extérieure ; bord 300) | 200 studs/s à chaque passage au fond, demi-tour à y 235-238, ~2,9 s par traversée, stable sur 20 s, jamais de sortie |
+| Lancé au fond à 200 / 230 / 250 / 280 studs/s | reste dans le U / reste (demi-tour à y 281) / sort au 2e bout / sort au 1er bout |
+| Accrocs (2 U × 2 faces × 20 points, 1 s, 150 et 220 studs/s ; bord 280) | 80/80 et 80/80 sans accroc |
+| Lanceurs (sans appui en l'air) | les 6 touchent la face visée (cour → U 1,41 s, cour → cascades 1,89 s, balcons → U 1,28 s) |
+| Sortie des sommets (marche vers chaque bord) | 4/4 sur une face : 1re marche de la cascade (84 studs/s) ou face intérieure d'un U (87-129 studs/s) |
+| Portique, joueur tombé droit au fond (vitesse horizontale nulle) | poussé à 200 le long du U (+X) |
 
-Vitesse : ~215 studs/s au fond en partant du bord, sans perte ; 200 avec le portique. Pas 300 : un portique à 300 au
+Vitesse : ~225 studs/s au fond en partant du bord, sans perte ; 200 avec le portique. Pas 300 : un portique à 300 au
 fond ferait remonter de 409 studs et sortir du U par le bout. Plus de vitesse demanderait des U plus profonds.
 
 ### Pistes rejetées (mesurées)
