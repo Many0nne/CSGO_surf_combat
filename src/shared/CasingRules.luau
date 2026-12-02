@@ -10,7 +10,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
+local MovementPresets = require(ReplicatedStorage.Shared.MovementPresets)
 
 local CasingRules = {}
 
@@ -51,7 +51,8 @@ CasingRules.INSTANCE_NAME = "ShotCasing"
 -- Tir relayé : la vitesse du tireur se déduit du déplacement moyen de son arme 3P entre le tir et l'éjection
 -- (approximation : un tireur qui freine pendant ce délai donne une vitesse moyenne). Au-delà de la vitesse maximale
 -- d'un joueur (plus une marge, studs/s), c'est un saut (réapparition, téléportation) : la douille n'hérite de rien.
-CasingRules.MAX_INHERITED_SPEED = MovementConfig.MAX_SPEED_SERVER + 50
+-- Vitesse maximale de tous les préréglages de mouvement jouables (Source dans Studio, #643).
+CasingRules.MAX_INHERITED_SPEED = MovementPresets.GUARD.MAX_SPEED_SERVER + 50
 -- Tir relayé à plus de cette distance (studs) de notre caméra : pas de douille (quelques pixels, invisible).
 CasingRules.MAX_REMOTE_DISTANCE = 150
 

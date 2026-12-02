@@ -20,7 +20,7 @@ MovementPresets.SOURCE = "Source"
 MovementPresets.DEFAULT = MovementPresets.ACTUEL
 -- Ordre de la bascule (touche de debug) et noms acceptés par l'attribut joueur.
 MovementPresets.NAMES = { MovementPresets.ACTUEL, MovementPresets.SOURCE }
--- Attribut joueur qui choisit le préréglage du client (Studio : MCP en contexte serveur, ou la touche de debug).
+-- Attribut joueur qui choisit le préréglage du client (Studio : MCP en contexte Client, ou la touche de debug).
 MovementPresets.ATTRIBUTE = "MovementPreset"
 
 local S = MovementPresets.SCALE

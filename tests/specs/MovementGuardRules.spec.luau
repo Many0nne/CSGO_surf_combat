@@ -805,6 +805,7 @@ return function(T, Loader)
 		T.it("ne signale ni une chute de 300 studs ni un bhop d'un honnête en préréglage Source", function()
 			local tower = box(V(-30, 0, -10), V(0, 300, 10))
 			local geometry = geometryOf({ FLOOR, tower })
+			-- Cette méthode permet de donner la position d'un honnête qui tombe de la tour en préréglage Source à l'instant t.
 			local function fall(t: number): Vector3
 				local x = -15 + 30 * t
 				return V(x, if x <= 0 then 300 + STAND else math.max(STAND, sourceAir(300 + STAND, 0, t - 0.5)), 0)
@@ -812,6 +813,7 @@ return function(T, Loader)
 			-- saut Source : vitesse de départ ôtée d'un demi-pas (tick du saut), un tick au sol par rebond
 			local jump = source.JUMP_VELOCITY + source.GRAVITY * (1 / 64) * source.JUMP_TICK_GRAVITY
 			local hopTime = 2 * jump / -source.GRAVITY + 2 / 64
+			-- Cette méthode permet de donner la position d'un honnête en bhop Source à l'instant t (90 studs/s, rebonds réguliers).
 			local function bhop(t: number): Vector3
 				return V(90 * t, math.max(STAND, sourceAir(STAND, jump, t % hopTime)), 0)
 			end

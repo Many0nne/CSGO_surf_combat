@@ -47,8 +47,8 @@ end
 -- nom inconnu est signalé et ignoré.
 local function onAttribute()
 	local wanted = player:GetAttribute(MovementPresets.ATTRIBUTE)
-	local name = if type(wanted) == "string" then wanted else MovementPresets.DEFAULT
-	if not MovementPresets.apply(name) then
+	local name = if wanted == nil then MovementPresets.DEFAULT else tostring(wanted)
+	if (wanted ~= nil and type(wanted) ~= "string") or not MovementPresets.apply(name) then
 		warn(
 			string.format(
 				"[MovementPreset] préréglage inconnu : %s (attendus : %s)",
