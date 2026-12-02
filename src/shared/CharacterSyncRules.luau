@@ -6,8 +6,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MathRules = require(ReplicatedStorage.Shared.MathRules)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
--- Limites valables pour tous les préréglages de mouvement (#643) : le client peut jouer Source
-local Guard = require(ReplicatedStorage.Shared.MovementPresets).GUARD
+-- Limites des préréglages de mouvement (#643) : globales par défaut, élargies pour un joueur qui peut basculer
+local MovementPresets = require(ReplicatedStorage.Shared.MovementPresets)
 
 local CharacterSyncRules = {}
 
@@ -36,13 +36,15 @@ function CharacterSyncRules.isWellFormed(pos: any, yaw: any): boolean
 end
 
 -- Seau de distance d'un joueur (#172, docs/anticheat.md « D1 ») : `stored` = studs mis de côté (au plus MAX_DELTA_POS),
--- `lastAt` = heure serveur du dernier paquet jugé (accepté ou refusé).
-export type MoveBudget = { stored: number, lastAt: number }
+-- `lastAt` = heure serveur du dernier paquet jugé (accepté ou refusé), `maxSpeed` / `cap` = MAX_SPEED_SERVER et
+-- MAX_DELTA_POS du joueur (préréglages de mouvement qu'il peut jouer, #643).
+export type MoveBudget = { stored: number, lastAt: number, maxSpeed: number, cap: number }
 
 -- Cette méthode permet de créer le seau de distance d'un personnage lorsque le serveur commence à suivre sa position
--- (apparition) : plein, pour qu'un premier paquet tardif ne soit pas refusé.
-function CharacterSyncRules.newBudget(now: number): MoveBudget
-	return { stored = Guard.MAX_DELTA_POS, lastAt = now }
+-- (apparition) : plein, pour qu'un premier paquet tardif ne soit pas refusé ; limites globales sauf `limits` donné.
+function CharacterSyncRules.newBudget(now: number, limits: MovementPresets.Limits?): MoveBudget
+	local l = limits or MovementPresets.GUARD
+	return { stored = l.MAX_DELTA_POS, lastAt = now, maxSpeed = l.MAX_SPEED_SERVER, cap = l.MAX_DELTA_POS }
 end
 
 -- Cette méthode permet de décider si un déplacement annoncé est possible lorsque le serveur reçoit une position : le
@@ -51,14 +53,14 @@ end
 -- suivants. Un refus ne consomme rien, mais le temps écoulé est compté : se taire ou se faire refuser n'accumule pas.
 function CharacterSyncRules.tryMove(budget: MoveBudget, lastPos: Vector3, newPos: Vector3, now: number): boolean
 	local elapsed = math.clamp(now - budget.lastAt, 0, MovementConfig.MAX_SILENCE)
-	local allowance = budget.stored + Guard.MAX_SPEED_SERVER * elapsed
+	local allowance = budget.stored + budget.maxSpeed * elapsed
 	budget.lastAt = math.max(budget.lastAt, now)
 	local distance = (newPos - lastPos).Magnitude
 	local accepted = distance <= allowance
 	if accepted then
 		allowance -= distance
 	end
-	budget.stored = math.min(allowance, Guard.MAX_DELTA_POS)
+	budget.stored = math.min(allowance, budget.cap)
 	return accepted
 end
 

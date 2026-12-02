@@ -222,7 +222,7 @@ HighlightRecorder.init({ player = player, fpsCamera = FPSCamera, movement = Move
 -- Enregistreur des démos de l'écran Apprendre (#285) : attribut joueur `DebugClipRecorder` dans Studio, puis F7 (docs/ui.md).
 ClipRecorder.init({ player = player, fpsCamera = FPSCamera, movement = MovementController })
 
--- Préréglage de mouvement Actuel / Source (#643) : attribut joueur `MovementPreset` ou F2, dans Studio seulement.
+-- Préréglage de mouvement Actuel / Source (#643) : attribut joueur `MovementPreset` ou F2 (Studio, créateur du jeu publié).
 MovementPresetSwitch.init(player)
 
 -- Sonde de saccades : attribut joueur `FrameProbe` = true dans Studio (cf. docs/performance.md).

@@ -109,6 +109,20 @@ return function(T, Loader)
 			T.expectEqual(guard.MAX_FALL_SPEED, math.min(actuel.MAX_FALL_SPEED, source.MAX_FALL_SPEED))
 		end)
 
+		T.it("laisse basculer tout le monde dans Studio, seul le créateur en jeu publié", function()
+			local _, Presets = load()
+			T.expectEqual(Presets.canSwitch(true, 5, 9, true), true, "Studio")
+			T.expectEqual(Presets.canSwitch(false, 9, 9, true), true, "créateur du jeu publié")
+			T.expectEqual(Presets.canSwitch(false, 5, 9, true), false, "autre joueur")
+			T.expectEqual(
+				Presets.canSwitch(false, 9, 9, false),
+				false,
+				"jeu d'un groupe : id de groupe, pas d'un compte"
+			)
+			T.expectEqual(Presets.playerLimits(false), Presets.GUARD)
+			T.expectEqual(Presets.playerLimits(true).MAX_SPEED_SERVER, 604)
+		end)
+
 		T.it("garde, hors Studio, les limites du seul préréglage par défaut", function()
 			local Config, Presets = load()
 			T.expectEqual(Presets.SWITCHABLE, false)

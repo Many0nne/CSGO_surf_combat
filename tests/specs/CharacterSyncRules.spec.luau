@@ -316,8 +316,8 @@ return function(T, Loader)
 
 		-- Cette méthode permet de compter les refus d'un joueur en préréglage Source (420 studs/s horizontaux, chute à
 		-- 420, 10 s, gigue de 80 ms reproductible) devant les règles données.
-		local function sourceRefusals(rules): number
-			local budget = rules.newBudget(0)
+		local function sourceRefusals(rules, limits): number
+			local budget = rules.newBudget(0, limits)
 			local lastPos, refused, arrival, seed = Vector3.zero, 0, 0, 77
 			for i = 1, 200 do
 				local sentAt = i * rules.SEND_INTERVAL
@@ -341,6 +341,13 @@ return function(T, Loader)
 		T.it("en jeu publié (pas de bascule), garde la limite de 450 et corrige la même vitesse", function()
 			T.expectEqual(Loader.new():require("src/shared/MovementPresets").GUARD.MAX_SPEED_SERVER, 450)
 			T.expect(sourceRefusals(Rules) > 0, "au moins un refus")
+		end)
+
+		T.it("en jeu publié, ne corrige pas le joueur autorisé à basculer (créateur) : seau élargi", function()
+			local published = Loader.new():require("src/shared/MovementPresets")
+			T.expectEqual(published.playerLimits(true).MAX_SPEED_SERVER, 604)
+			T.expectEqual(sourceRefusals(Rules, published.playerLimits(true)), 0)
+			T.expect(sourceRefusals(Rules, published.playerLimits(false)) > 0, "les autres restent à 450")
 		end)
 	end)
 end

@@ -9,13 +9,13 @@ réglage actuel (qui reste par défaut) pour comparer en jeu.
 - Code : `src/shared/MovementPresets.luau`. `apply(nom)` réécrit en place les clés du préréglage dans
   `MovementConfig` ; tout module qui lit `Config.X` au moment du calcul suit, sans redémarrer. Ne jamais copier une
   valeur de mouvement dans une locale au chargement (piège : `SlopeSystem` gardait `GRAVITY_VEC`).
-- Bascule en jeu, Studio seulement (`src/client/debug/MovementPresetSwitch.luau`) : **F2** fait défiler Actuel /
+- Bascule en jeu, Studio ou créateur du jeu publié seulement (`src/client/debug/MovementPresetSwitch.luau`, autorisation
+  posée par le serveur, attribut `MovementPresetSwitchable` du `Player`) : **F2** fait défiler Actuel /
   Source, ou attribut joueur `MovementPreset` (`"Actuel"`, `"Source"`) posé par le MCP **en contexte Client** (comme
   F2 ; posé côté serveur, une valeur déjà posée ne se répliquerait plus après un F2) :
   `game.Players.LocalPlayer:SetAttribute("MovementPreset", "Source")`. Bandeau ambre en haut à gauche tant que
-  Source joue. Seul le client local bascule : serveur et bots restent sur Actuel. Le client ne bascule que si le
-  serveur couvre Source (attribut `MovementPresetSwitchable` de `ReplicatedStorage`, posé par `init.server.luau`) :
-  en Team Test, où le serveur n'est peut-être pas « Studio », la bascule est refusée avec un avertissement. F2 est
+  Source joue. Seul le client local bascule : serveur et bots restent sur Actuel. Pour les autres joueurs du jeu
+  publié, F2 ne fait rien. F2 est
   réservée à cette bascule dans Studio (aucune autre action n'y est liée).
 - Anti-triche : le serveur ne sait pas quel préréglage joue le client ; ses règles lisent `MovementPresets.GUARD`,
   le plus permissif des préréglages dans Studio, celui par défaut en jeu publié (`docs/anticheat.md`, D1

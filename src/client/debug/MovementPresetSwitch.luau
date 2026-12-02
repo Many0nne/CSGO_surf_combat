@@ -1,11 +1,12 @@
--- Bascule du préréglage de mouvement en jeu (#643), Studio seulement : l'attribut joueur `MovementPreset` ("Actuel" ou
+-- Bascule du préréglage de mouvement en jeu (#643), pour un joueur autorisé par le serveur (attribut
+-- `MovementPresetSwitchable` : Studio, ou créateur du jeu publié) : l'attribut joueur `MovementPreset` ("Actuel" ou
 -- "Source") ou la touche F2 (préréglage suivant) réécrivent MovementConfig sur ce client (MovementPresets.apply), sans
 -- redémarrer ni réapparaître. F2 pose l'attribut côté client (non répliqué) : le MCP le pose aussi en contexte Client,
--- sinon une valeur déjà posée côté serveur ne se répliquerait plus après un F2. Un bandeau rappelle le préréglage joué tant que ce
--- n'est pas celui par défaut. Serveur et bots restent sur Actuel ; l'anti-triche accepte les deux (MovementPresets.GUARD).
+-- sinon une valeur déjà posée côté serveur ne se répliquerait plus après un F2. Un bandeau rappelle le préréglage joué
+-- tant que ce n'est pas celui par défaut. Serveur et bots restent sur Actuel ; le seau de distance du joueur autorisé
+-- couvre les deux (MovementPresets.playerLimits). Pour les autres joueurs, F2 ne fait rien.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local MovementPresets = require(ReplicatedStorage.Shared.MovementPresets)
@@ -43,16 +44,19 @@ local function showBanner(name: string)
 	label.Text = string.format("MOUVEMENT %s · F2", string.upper(name))
 end
 
+-- Cette méthode permet de savoir si le serveur laisse ce joueur changer de préréglage lorsqu'il le demande.
+local function allowed(): boolean
+	return player:GetAttribute(MovementPresets.SWITCH_ATTRIBUTE) == true
+end
+
 -- Cette méthode permet de jouer le préréglage demandé par l'attribut joueur lorsqu'il change (nil : par défaut) ; un
 -- nom inconnu est signalé et ignoré.
 local function onAttribute()
 	local wanted = player:GetAttribute(MovementPresets.ATTRIBUTE)
 	local name = if wanted == nil then MovementPresets.DEFAULT else tostring(wanted)
 	-- Limites du serveur : un autre préréglage n'est joué que s'il le couvre (sinon corrections et journal)
-	if name ~= MovementPresets.DEFAULT and ReplicatedStorage:GetAttribute(MovementPresets.SWITCH_ATTRIBUTE) ~= true then
-		warn(
-			"[MovementPreset] le serveur ne couvre pas les autres préréglages (Team Test ?) : " .. name .. " ignoré"
-		)
+	if name ~= MovementPresets.DEFAULT and not allowed() then
+		warn("[MovementPreset] ce joueur ne peut pas changer de préréglage : " .. name .. " ignoré")
 		return
 	end
 	if (wanted ~= nil and type(wanted) ~= "string") or not MovementPresets.apply(name) then
@@ -69,16 +73,13 @@ local function onAttribute()
 	showBanner(name)
 end
 
--- Cette méthode permet de brancher la bascule lorsque le client démarre ; ne fait rien hors Studio.
+-- Cette méthode permet de brancher la bascule lorsque le client démarre (sans effet tant que le serveur ne l'autorise pas).
 function MovementPresetSwitch.init(localPlayer: Player)
-	if not RunService:IsStudio() then
-		return
-	end
 	player = localPlayer
 	player:GetAttributeChangedSignal(MovementPresets.ATTRIBUTE):Connect(onAttribute)
 	UserInputService.InputBegan:Connect(function(input)
 		-- `processed` ignoré : le moteur marque certaines touches F comme traitées sans action liée (docs/performance.md)
-		if input.KeyCode ~= TOGGLE_KEY or UserInputService:GetFocusedTextBox() then
+		if input.KeyCode ~= TOGGLE_KEY or UserInputService:GetFocusedTextBox() or not allowed() then
 			return
 		end
 		-- Attribut posé côté client (non répliqué) : même chemin que le MCP, l'écouteur ci-dessus applique

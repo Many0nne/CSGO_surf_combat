@@ -39,10 +39,6 @@ local Participants = require(script.Participants)
 local FeedbackService = require(script.FeedbackService)
 local ChatService = require(script.ChatService)
 local DebugPlaytest = require(script.DebugPlaytest)
-
--- Bascule des préréglages de mouvement (#643) : le client ne change de préréglage que si les limites de ce serveur le
--- couvrent (MovementPresets.GUARD) ; Studio seulement, pas forcément en Team Test.
-ReplicatedStorage:SetAttribute(MovementPresets.SWITCH_ATTRIBUTE, MovementPresets.SWITCHABLE)
 local KillZone = require(script.KillZone)
 local MapRotation = require(script.MapRotation)
 local CharacterSync = require(script.CharacterSync)
@@ -1057,6 +1053,11 @@ local function setupPlayer(player: Player)
 	-- Analytics (#527) : visite ouverte en premier (étape Arrivée), ancienneté connue une fois les stats chargées
 	Analytics.playerAdded(player)
 	Roles.setup(player)
+	-- Préréglages de mouvement (#643) : seul un joueur autorisé (Studio, créateur du jeu publié) peut basculer ; son
+	-- seau de distance couvre alors tous les préréglages (CharacterSync). Posé avant sa première position.
+	local ownedByUser = game.CreatorType == Enum.CreatorType.User
+	local canSwitch = MovementPresets.canSwitch(RunService:IsStudio(), player.UserId, game.CreatorId, ownedByUser)
+	player:SetAttribute(MovementPresets.SWITCH_ATTRIBUTE, canSwitch)
 	-- Après les rôles : l'inventaire d'un admin en dépend (#267)
 	InventoryStore.setup(player)
 	task.spawn(InventoryStore.load, player)

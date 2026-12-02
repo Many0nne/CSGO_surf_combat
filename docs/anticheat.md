@@ -698,9 +698,12 @@ surfeur, la règle de Source a été reprise :
   (`MAX_SPEED_SERVER` = ⌈√(420² + 420²)⌉ + 10 = 604 studs/s, `MAX_DELTA_POS` = 151, donc
   `Validator.MAX_HITSCAN_RANGE` ≈ 2 317, `ShotRelayRules.ORIGIN_MAX` ≈ 247, `takeoffVy` de D2 ≤ 642 ; enveloppe du vol
   avec la gravité la plus faible, 96, le saut le plus haut, 38, et la chute plafonnée la plus lente, 130) ; en jeu
-  publié, où aucun client ne peut basculer, les valeurs du seul préréglage par défaut (450, 112,5, enveloppe
-  d'Actuel : inchangé). Si le préréglage par défaut change, `GUARD` suit tout seul ; si la bascule sort de Studio,
-  `SWITCHABLE` doit suivre (sinon faux positifs). Conséquence : dans Studio, D1, D2 et la portée des tirs se vérifient
+  publié, les valeurs du seul préréglage par défaut (450, 112,5, enveloppe d'Actuel : inchangé). **Créateur du jeu
+  publié** : lui seul peut aussi basculer (pour comparer en ligne ; `MovementPresets.canSwitch` = `PerfRules.canUse`,
+  attribut `MovementPresetSwitchable` posé sur son `Player` par `init.server`) ; son seau de distance seul prend les
+  limites élargies (`MovementPresets.playerLimits`, `CharacterSync.budgetFor` : 604 / 151), les autres joueurs gardent
+  450. L'enveloppe du vol (journal seul) reste celle d'Actuel pour lui : en Source, quelques lignes `flight` à son nom
+  sont possibles et sans suite. Si le préréglage par défaut change, `GUARD` suit tout seul. Conséquence : dans Studio, D1, D2 et la portée des tirs se vérifient
   avec ces limites élargies (un paquet forgé à 520 studs/s y passe), même sans bascule. Douilles
   (`CasingRules.MAX_INHERITED_SPEED`) : même limite + 50. `MovementConfig.MAX_SPEED_SERVER` reste 450 pour ce qui ne juge
   pas un joueur (vitesses imposées des boosts, `MapRules.imposedVelocity` ; rampes des bots, `RampRules.accept`).
