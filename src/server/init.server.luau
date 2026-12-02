@@ -18,6 +18,7 @@ local PerfRules = require(Shared:WaitForChild("PerfRules"))
 local ParticipantRules = require(Shared:WaitForChild("ParticipantRules"))
 local CollisionGroups = require(Shared:WaitForChild("CollisionGroups"))
 local AnalyticsRules = require(Shared:WaitForChild("AnalyticsRules"))
+local MovementPresets = require(Shared:WaitForChild("MovementPresets"))
 
 local SpawnManager = require(script.SpawnManager)
 local SpawnProtection = require(script.SpawnProtection)
@@ -38,6 +39,10 @@ local Participants = require(script.Participants)
 local FeedbackService = require(script.FeedbackService)
 local ChatService = require(script.ChatService)
 local DebugPlaytest = require(script.DebugPlaytest)
+
+-- Bascule des préréglages de mouvement (#643) : le client ne change de préréglage que si les limites de ce serveur le
+-- couvrent (MovementPresets.GUARD) ; Studio seulement, pas forcément en Team Test.
+ReplicatedStorage:SetAttribute(MovementPresets.SWITCH_ATTRIBUTE, MovementPresets.SWITCHABLE)
 local KillZone = require(script.KillZone)
 local MapRotation = require(script.MapRotation)
 local CharacterSync = require(script.CharacterSync)

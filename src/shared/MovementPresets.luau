@@ -98,6 +98,9 @@ end
 
 -- true dans Studio : un client peut y jouer un autre préréglage que celui par défaut.
 MovementPresets.SWITCHABLE = switchable()
+-- Attribut de ReplicatedStorage posé par le serveur (SWITCHABLE du serveur) : le client ne bascule que s'il est vrai,
+-- sinon ses mouvements Source seraient corrigés (Team Test : client dans Studio, serveur peut-être pas).
+MovementPresets.SWITCH_ATTRIBUTE = "MovementPresetSwitchable"
 
 -- Cette méthode permet de prendre, parmi les préréglages qu'un client peut jouer (tous dans Studio, celui par défaut
 -- ailleurs), la valeur d'une clé qui rend l'anti-triche le plus permissif (pick = math.max ou math.min).

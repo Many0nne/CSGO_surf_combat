@@ -48,6 +48,13 @@ end
 local function onAttribute()
 	local wanted = player:GetAttribute(MovementPresets.ATTRIBUTE)
 	local name = if wanted == nil then MovementPresets.DEFAULT else tostring(wanted)
+	-- Limites du serveur : un autre préréglage n'est joué que s'il le couvre (sinon corrections et journal)
+	if name ~= MovementPresets.DEFAULT and ReplicatedStorage:GetAttribute(MovementPresets.SWITCH_ATTRIBUTE) ~= true then
+		warn(
+			"[MovementPreset] le serveur ne couvre pas les autres préréglages (Team Test ?) : " .. name .. " ignoré"
+		)
+		return
+	end
 	if (wanted ~= nil and type(wanted) ~= "string") or not MovementPresets.apply(name) then
 		warn(
 			string.format(

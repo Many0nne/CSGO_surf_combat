@@ -39,9 +39,8 @@ function Bench.strafe(v0: number, seconds: number, hz: number): number
 	return Vector3.new(v.X, 0, v.Z).Magnitude
 end
 
--- Cette méthode permet de jouer un saut sur sol plat dans l'ordre de CharacterMotor (tick du saut au sol, puis ticks
--- en l'air : demi-pas de gravité, déplacement, demi-pas, chute plafonnée) ; renvoie hauteur (studs), durée en l'air
--- (s) et distance (studs) à vitesse horizontale `vx` sans appui.
+-- Cette méthode permet de mesurer hauteur, durée en l'air et distance d'un saut sans appui à `vx` lorsqu'on rejoue
+-- l'ordre de CharacterMotor sur sol plat (tick du saut au sol, puis demi-pas, déplacement, demi-pas).
 function Bench.jump(vx: number, hz: number): (number, number, number)
 	local dt = 1 / hz
 	local y, x = 0, vx * dt -- tick du saut : déplacement au sol

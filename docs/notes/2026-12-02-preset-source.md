@@ -13,7 +13,10 @@ réglage actuel (qui reste par défaut) pour comparer en jeu.
   Source, ou attribut joueur `MovementPreset` (`"Actuel"`, `"Source"`) posé par le MCP **en contexte Client** (comme
   F2 ; posé côté serveur, une valeur déjà posée ne se répliquerait plus après un F2) :
   `game.Players.LocalPlayer:SetAttribute("MovementPreset", "Source")`. Bandeau ambre en haut à gauche tant que
-  Source joue. Seul le client local bascule : serveur et bots restent sur Actuel.
+  Source joue. Seul le client local bascule : serveur et bots restent sur Actuel. Le client ne bascule que si le
+  serveur couvre Source (attribut `MovementPresetSwitchable` de `ReplicatedStorage`, posé par `init.server.luau`) :
+  en Team Test, où le serveur n'est peut-être pas « Studio », la bascule est refusée avec un avertissement. F2 est
+  réservée à cette bascule dans Studio (aucune autre action n'y est liée).
 - Anti-triche : le serveur ne sait pas quel préréglage joue le client ; ses règles lisent `MovementPresets.GUARD`,
   le plus permissif des préréglages dans Studio, celui par défaut en jeu publié (`docs/anticheat.md`, D1
   « Préréglages de mouvement »).
@@ -69,8 +72,10 @@ réel : 128 ticks (mesuré seulement, le jeu reste à 64 Hz), `sv_airaccelerate`
    verticale est entre 0 et `NON_JUMP_VELOCITY` (140 u) et qu'aucun sol marchable n'est sous le joueur (rien, ou une
    rampe de surf), Source multiplie l'accélération en l'air du tick suivant par 0,25 (au-dessus de 140 u, la sonde de
    sol n'est pas lancée et la friction reste 1). Absent du jeu (1 partout). **Corrigé dans Source**
-   (`SLOW_RISE_FRICTION`, `PhysicsStepAir.surfaceFriction`, `CharacterMotor.airPhysics`). Approximation : Source lit
-   la vitesse avant le dernier demi-pas de gravité, le jeu en début de tick. Effet nul à `sv_airaccelerate` 150 :
+   (`SLOW_RISE_FRICTION`, `PhysicsStepAir.surfaceFriction`, `CharacterMotor.airPhysics`). Approximations : Source lit
+   la vitesse avant le dernier demi-pas de gravité, le jeu en début de tick ; Source exige qu'aucun sol marchable ne
+   soit sous le joueur, le jeu l'applique à tout tick en l'air (un tick en l'air au-dessus d'un sol marchable n'arrive
+   qu'au départ d'un saut, pendant `JUMP_LOCKOUT`, à plus de 21 studs/s : hors de la plage). Effet nul à `sv_airaccelerate` 150 :
    même × 0,25, le gain d'un tick (150 × 250 / 64 × 0,25 ≈ 146 u) dépasse le plafond de 30 u, qui seul compte ; il ne
    joue qu'à faible accélération (12 en matchmaking).
 5. **Plafond horizontal sur la norme** (`PhysicsUtils.clampHorizontal`, 420) ; Source borne chaque axe (une
