@@ -53,9 +53,8 @@ end
 
 export type LiftOutcome = "clear" | "face" | "edge" | "blocked"
 
--- Cette méthode permet de classer le balayage relevé d'une jointure : "clear" (rien touché), "face" (touche plus loin
--- une vraie face, ex. la facette suivante pliée : traitement Source), "edge" (touche plus loin une autre fausse normale
--- d'arête, liftedSuspect : on avance avec la normale de la face), "blocked" (même distance : vrai obstacle).
+-- Cette méthode permet de classer le balayage relevé d'une jointure lorsqu'on veut passer au-dessus d'une arête :
+-- "clear" rien touché, "face" vraie face plus loin, "edge" autre arête plus loin, "blocked" vrai obstacle.
 function SurfSeam.liftOutcome(hitDist: number, liftedDist: number?, liftedSuspect: boolean): LiftOutcome
 	if liftedDist == nil then
 		return "clear"

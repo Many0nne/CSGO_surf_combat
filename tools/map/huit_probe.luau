@@ -593,9 +593,8 @@ function Probe.launchers(mapName, steer)
 	return table.concat(lines, "\n")
 end
 
--- Cette méthode permet de mesurer l'énergie (½v² + g·h) sur un demi-tour du Huit entre les deux trous (t 1,36 → 4,34,
--- sens +t), surfeur posé à `v0` sur la face `sgn` qui tient sa hauteur, sans boost (critère d'origine de #637 : sans
--- perte, l'énergie reste constante, aux appuis près).
+-- Cette méthode permet de mesurer l'énergie (½v² + g·h) d'un surfeur posé à `v0` sur la face `sgn`, lorsqu'il suit le
+-- Huit entre les deux trous (t 1,36 → 4,34), sans boost : sans perte, elle reste constante (#637).
 function Probe.energy(mapName, v0, sgn)
 	local wm = world(mapName)
 	local t0, t1 = 1.36, 4.34
@@ -677,10 +676,8 @@ function Probe.compare(mapName)
 	end)
 end
 
--- Cette méthode permet de vérifier que le passage des jointures ne change rien ailleurs : `n` points tirés au hasard
--- (graine fixe) sur les surfaces d'une map ; sur une rampe de surf, un surfeur posé à 250 studs/s le long de la pente ;
--- sur un sol, un sauteur lancé à 250 studs/s à l'horizontale (murs, rebords, bhop). 0,5 s sans appui, joué avant
--- puis après : nombre d'essais identiques, accrocs, essais plus lents après qu'avant.
+-- Cette méthode permet de vérifier que le passage des jointures ne change rien ailleurs, lorsqu'on rejoue avant/après
+-- `n` essais de 0,5 s tirés sur une map (surfeur sur les rampes, sauteur à 250 studs/s sur les sols).
 function Probe.regress(mapName, n)
 	local wm, map = world(mapName)
 	local cf, size = map:GetBoundingBox()
