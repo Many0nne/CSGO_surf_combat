@@ -51,6 +51,16 @@ function SurfSeam.faceUnder(faceNormal: Vector3?, blockNormal: Vector3): boolean
 	return SurfSeam.isSurf(faceNormal) and blockNormal:Dot(faceNormal) < SurfSeam.ALIGNED_COS
 end
 
+-- Cette méthode permet de donner la direction du mouvement ramenée dans le plan de la face (unitaire), lorsqu'on
+-- cherche un vrai mur devant une jointure ; nil si le mouvement est perpendiculaire à la face.
+function SurfSeam.alongFace(moveDir: Vector3, faceNormal: Vector3): Vector3?
+	local along = moveDir - faceNormal * moveDir:Dot(faceNormal)
+	if along.Magnitude < 1e-3 then
+		return nil
+	end
+	return along.Unit
+end
+
 export type LiftOutcome = "clear" | "face" | "edge" | "blocked"
 
 -- Cette méthode permet de classer le balayage relevé d'une jointure lorsqu'on veut passer au-dessus d'une arête :

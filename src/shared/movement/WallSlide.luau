@@ -32,6 +32,8 @@ local SNAP_MAX = 1.0 -- decalage max (en rayons) qu'un snap peut appliquer
 local LEAVE_SPEED = 0 -- au-dela de cette vitesse SORTANTE, on ne recolle pas (saut/ejection)
 local SEAM_AHEAD = 0.25 -- (studs) le rayon de verification d'une jointure lit la face un peu au-dela du point touche
 local SEAM_PROBE = 1.0 -- (studs) le rayon part de cette hauteur au-dessus du point touche et descend d'autant dessous
+local SEAM_CLEAR = 0.1 -- (studs) hauteur au-dessus de la face du rayon qui cherche un vrai mur devant une jointure
+local SEAM_BACK = 0.5 -- (studs) ce rayon part d'autant en arriere du point touche
 
 -- Sonde de pénétration unique pour tous les personnages d'un même monde (#139) : elle est replacée juste avant chaque
 -- requête, et chaque instance l'exclut de ses propres OverlapParams. Une sonde par monde (Workspace, et WorldModel
@@ -62,7 +64,7 @@ end
 local WallSlide = {}
 WallSlide.__index = WallSlide
 -- Passage des jointures de surf (#637). Toujours vrai en jeu ; la sonde tools/map/huit_probe.luau le coupe le temps
--- d'une mesure « avant » (comparaison dans la même session Studio).
+-- d'une mesure « avant », sur sa copie du module seulement : ne jamais le changer sur ReplicatedStorage.Shared.movement.
 WallSlide.seamFix = true
 
 export type WallSlide = typeof(setmetatable(
@@ -213,6 +215,18 @@ local function passSeam(
 		return nil, nil, nil, false
 	end
 	local face = faceN :: Vector3
+	-- Rien ne dépasse de la face devant le contact : un rayon fin tiré le long de la face, juste au-dessus d'elle, passe
+	-- au-dessus d'une arête de pièce jointive (dans le plan) mais touche un vrai mur (ex. au bout haut d'une rampe, où
+	-- le relevé s'éloigne du mur et le ferait passer pour une arête).
+	local along = SurfSeam.alongFace(moveDir, face)
+	if along then
+		local from = hit.Position + face * SEAM_CLEAR - along * SEAM_BACK
+		local wall = self.world:Raycast(from, along * (SEAM_BACK + SEAM_PROBE), self.castParams)
+		if wall and not SurfSeam.faceMatches(wall.Normal, face) then
+			dbg("seam refused (wall ahead)", "blockN=", blockN, "wallN=", wall.Normal)
+			return nil, nil, nil, false
+		end
+	end
 	-- Premier relevé qui passe (rien, ou une vraie face plus loin) ; à défaut, le plus bas qui avance encore jusqu'à
 	-- une autre fausse normale d'arête (on la traitera avec la normale de la face).
 	local edgeLifted: Vector3?, edgeAgain: RaycastResult? = nil, nil
@@ -459,7 +473,7 @@ function WallSlide.resolve(
 	dt: number,
 	lastSurfNormal: Vector3?,
 	crouchInfo: { rootToTop: number, rootToBottom: number, radius: number, centerOffset: number }
-): (Vector3, Vector3, Vector3?)
+): (Vector3, Vector3, Vector3?, boolean)
 	local radius = crouchInfo.radius - 0.05
 	local rtb, rtt = crouchInfo.rootToBottom, crouchInfo.rootToTop
 	local inVel = velocity -- vitesse d'entree (pour restaurer l'horizontale apres un step-up)

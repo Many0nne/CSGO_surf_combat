@@ -396,6 +396,59 @@ function Probe.control()
 	return table.concat(out, "\n")
 end
 
+-- Cette méthode permet de vérifier qu'un vrai mur au bout haut d'une rampe arrête toujours le surfeur, lorsqu'il
+-- monte dedans (dalle unique puis facettes, avant/après) : hauteur atteinte et vitesse finale doivent rester égales.
+function Probe.wallTop()
+	local out = {}
+	local a = math.rad(57)
+	local H, W = 40, 40 / math.tan(a)
+	local n = Vector3.new(0, math.cos(a), math.sin(a))
+	local up = Vector3.new(0, math.sin(a), -math.cos(a)) -- vers le haut de la pente (vers z = 0)
+	for _, kind in { "slab", "facets" } do
+		local row = {}
+		for _, on in { false, true } do
+			WallSlide.seamFix = on
+			local wm = Instance.new("WorldModel")
+			wm.Name = "HuitProbeWorld"
+			wm.Parent = game:GetService("ServerStorage")
+			if kind == "slab" then
+				local p = Instance.new("Part")
+				p.Anchored = true
+				p.Size = Vector3.new(200, 0.6, H / math.sin(a))
+				p.CFrame = CFrame.fromMatrix(Vector3.new(100, -H / 2, W / 2) - n * 0.3, Vector3.new(1, 0, 0), n)
+				p.Parent = wm
+			else
+				for i = 0, 24 do
+					local c0, c1 = Vector3.new(i * 8, 0, 0), Vector3.new(i * 8 + 8, 0, 0)
+					local s0, s1 = c0 + Vector3.new(0, -H, W), c1 + Vector3.new(0, -H, W)
+					wedgesOfTri(c0, c1, s0, n, 0.6, wm)
+					wedgesOfTri(c1, s1, s0, n, 0.6, wm)
+				end
+			end
+			local wall = Instance.new("Part") -- mur vertical au bout haut, face vers la rampe (+Z)
+			wall.Anchored = true
+			wall.Size = Vector3.new(200, 30, 2)
+			wall.CFrame = CFrame.new(100, 5, -1)
+			wall.Parent = wm
+			local ray = wm:Raycast(Vector3.new(60, 5, 25), Vector3.new(0, -50, -50))
+			local nn = ray.Normal
+			local sup = 0.95 * (math.abs(nn.X) + math.abs(nn.Z)) + 2.4 * math.abs(nn.Y)
+			local s = surfer(wm, ray.Position + nn * (sup + 0.02), Vector3.new(120, 0, 0) + up * 150, true)
+			local maxY = -math.huge
+			for _ = 1, 48 do
+				tick(s, NO_INPUT, {})
+				maxY = math.max(maxY, s.motor.cframe.Position.Y)
+			end
+			local v = s.motor.velocity
+			table.insert(row, string.format("%s y max %.2f, vitesse finale %.0f (vers le mur %.1f)", if on then "après" else "avant", maxY, v.Magnitude, -v.Z))
+			wm:Destroy()
+		end
+		WallSlide.seamFix = true
+		table.insert(out, string.format("mur en haut, %s : %s", kind, table.concat(row, " | ")))
+	end
+	return table.concat(out, "\n")
+end
+
 -- Repères du tour (sens +t depuis le bout ouest t = π) : paramètre déroulé et nom
 local MARKS = {
 	{ math.pi + 0.05, "départ du bout ouest" },
