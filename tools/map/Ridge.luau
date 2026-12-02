@@ -6,7 +6,8 @@
 -- qui partagent leurs sommets (aucune marche entre deux facettes : les sommets sont communs), chaque triangle posé en
 -- deux WedgePart minces (épaisseur THICK, vers l'intérieur de l'arête). Une dalle mince épaissie vers l'intérieur ne
 -- dépasse jamais de la surface de sa voisine aux jointures en travers (pli de quelques degrés), seulement à la crête
--- (angle de 66°) : sur moins de 0,45 × THICK de la crête, mesuré par RidgeCheck avec une marge.
+-- (angle de 66°) : biseau jusqu'à 0,41 × THICK au-dessus de l'autre face, sur 1,1 × THICK le long de la pente (cf.
+-- RidgeCheck.EDGE).
 -- Arithmétique pure sur des Vector3 / CFrame (Lune ou moteur) ; testé : tests/specs/Ridge.spec.luau.
 
 local roblox = if Vector3 then nil else require("@lune/roblox")

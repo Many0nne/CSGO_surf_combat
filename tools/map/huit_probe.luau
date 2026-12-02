@@ -5,7 +5,8 @@
 -- À coller dans execute_luau (MCP Studio, mode Edit, plugin Rojo connecté au worktree), suivi d'un appel, par ex. :
 --   <ce fichier>  return Probe.freePath("Huit", 250)    -- distance avant accroc aux arêtes, 2 faces × 26 points
 --   <ce fichier>  return Probe.control()               -- témoin : dalle unique contre facettes planes
---   <ce fichier>  return Probe.loop("Huit", "W")          -- tour complet depuis le perchoir ouest
+--   <ce fichier>  task.spawn(function() print(Probe.loop("Huit")) end)  -- tour depuis le perchoir ouest (long :
+--                 lancé en tâche, résultat lu par get_console_output, cf. CLAUDE.md « Appels MCP courts »)
 --   <ce fichier>  return Probe.launchers("Huit", true)    -- lanceurs, avec réorientation en l'air (air strafe)
 -- Chaque appel dure quelques secondes de calcul (pas d'attente) et rend son bilan en texte. Rien n'est laissé dans la
 -- place : la copie est détruite à la fin.
@@ -76,8 +77,15 @@ end
 -- Cette méthode permet de copier une map de Workspace.Maps dans un WorldModel hors du Workspace lorsqu'une mesure
 -- commence ; renvoie le monde, la map copiée et ses boosts.
 local function world(mapName)
-	local src = workspace:WaitForChild("Maps"):FindFirstChild(mapName)
+	local maps = workspace:FindFirstChild("Maps")
+	local src = maps and maps:FindFirstChild(mapName)
 	assert(src, "map absente de Workspace.Maps : " .. mapName)
+	-- copie laissée par un appel interrompu (erreur) : retirée, rien ne doit rester dans la place
+	for _, old in game:GetService("ServerStorage"):GetChildren() do
+		if old.Name == "HuitProbeWorld" then
+			old:Destroy()
+		end
+	end
 	local wm = Instance.new("WorldModel")
 	wm.Name = "HuitProbeWorld"
 	wm.Parent = game:GetService("ServerStorage")
@@ -323,6 +331,7 @@ function Probe.control()
 	local out = {}
 	for _, kind in { "slab", "facets" } do
 		local wm = Instance.new("WorldModel")
+		wm.Name = "HuitProbeWorld" -- retiré par world() s'il reste après une erreur
 		wm.Parent = game:GetService("ServerStorage")
 		local a = math.rad(57)
 		local H, W = 40, 40 / math.tan(a)
@@ -344,6 +353,9 @@ function Probe.control()
 		local catches, travel, surfTicks = 0, 0, 0
 		for k = 0, 9 do
 			local ray = wm:Raycast(Vector3.new(20 + k * 3.3, 5, 30), Vector3.new(0, -50, -50))
+			if not ray then
+				continue
+			end
 			local nn = ray.Normal
 			local sup = 0.95 * (math.abs(nn.X) + math.abs(nn.Z)) + 2.4 * math.abs(nn.Y)
 			local s = surfer(wm, ray.Position + nn * (sup + 0.02), Vector3.new(250, 0, 0), true)
@@ -387,13 +399,12 @@ local MARKS = {
 	{ TAU + math.pi, "bout ouest (tour complet)" },
 }
 
--- Cette méthode permet de faire un tour complet depuis un perchoir (W ou E) : le surfeur sort du perchoir à la course
--- vers l'arête, se laisse tomber, puis tient sa hauteur (`depth` studs sous la crête, 10 par défaut) ; relève la
+-- Cette méthode permet de faire un tour complet depuis le perchoir ouest (repères MARKS, sens +t) : le surfeur sort du
+-- perchoir à la course vers l'arête, se laisse tomber, puis tient sa hauteur (`depth` studs sous la crête, 10 par défaut) ; relève la
 -- vitesse aux repères, les boosts, les décrochages et la fin (mort, arrêt, tour fini).
-function Probe.loop(mapName, which, depth)
-	which = which or "W"
+function Probe.loop(mapName, depth)
 	local wm, map, boosts = world(mapName)
-	local sx = if which == "W" then -1 else 1
+	local sx = -1
 	local start = Vector3.new(sx * 688, 360 + 2.4, 0)
 	local s = surfer(wm, start, Vector3.new(-sx * 30, 0, 0), false)
 	local hold = holder(depth or 10, false)
@@ -411,15 +422,10 @@ function Probe.loop(mapName, which, depth)
 		return hold(st, grounded)
 	end
 	local lines = {
-		string.format(
-			"%s : tour depuis le perchoir %s, surfeur à %d studs sous la crête",
-			mapName,
-			which,
-			depth or 10
-		),
+		string.format("%s : tour depuis le perchoir ouest, surfeur à %d studs sous la crête", mapName, depth or 10),
 	}
-	local mi, startT, offT = 1, nil, 0
-	local air, lastAirLog = 0, 0
+	local mi, startT = 1, nil
+	local air = 0
 	local maxH = 0
 	for _ = 1, 64 * 60 do
 		local fired = tick(s, ctrl, boosts)
@@ -433,7 +439,6 @@ function Probe.loop(mapName, which, depth)
 				lines,
 				string.format("  contact à t %.3f (%.1f s), y %.0f, %.0f studs/s", s.t, s.time, pos.Y, h)
 			)
-			offT = if which == "W" then 0 else -math.pi
 		end
 		if fired then
 			local bh = Vector3.new(fired.before.X, 0, fired.before.Z).Magnitude
@@ -467,7 +472,7 @@ function Probe.loop(mapName, which, depth)
 					)
 				end
 			end
-			local tt = s.tUn + offT
+			local tt = s.tUn
 			while mi <= #MARKS and tt >= MARKS[mi][1] do
 				table.insert(
 					lines,

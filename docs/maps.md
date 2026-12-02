@@ -590,7 +590,8 @@ accrocs aux arêtes entre pièces (ci-dessous) ; le test en jeu, avec un vrai jo
 - **Générateur** : `lune run tools/map/build_huit.luau` (plugin Rojo déconnecté de ce serveur) écrit
   `assets/rbx/Maps/Huit.rbxm`, ~4 850 pièces, ~2 min (dont 1,7 million de rayons de `RidgeCheck`). Plan en dur, outils
   communs `MapBuild.luau`. Variables d'environnement pour les mesures : `HUIT_FACET` (longueur des facettes, 8 par
-  défaut), `HUIT_NAME` (nom de la map et du fichier : une variante `HuitF16` se pose à côté, ne pas la committer).
+  défaut), `HUIT_NAME` (nom de la map et du fichier : une variante `HuitF16` se pose à côté, au même endroit ; ignorée
+  par git, Rojo la synchronise et la rotation l'ajoute dans Studio : la supprimer après la mesure).
 - **Repère** : celui de la maquette, map à l'origine (Dizzy en X 2000, Radoub en X -2400..-1100). Crête : t de 0 à 2π,
   x = 650 cos t, z = 760 sin t cos t, y = 245 + 85 cos 2t + 45 sin t ; bout est t = 0, croisement haut π/2, bout ouest
   π, croisement bas 3π/2. Le sens +t est celui « des descentes » (trous dans les descentes). Boucle de 4 387 studs (la

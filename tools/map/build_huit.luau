@@ -209,13 +209,16 @@ local function ridgeSection(s0, s1)
 			end
 		end
 		-- dessous : plaque plate cachée dans l'arête (relevée de 0,2 et rentrée de 2 studs : ne perce aucune face)
+		-- dépasse de 0,5 de chaque côté pour fermer les jointures, sauf au bout du tronçon (face de bout, trou)
 		local ma, mb = (A.l + A.r) / 2, (B.l + B.r) / 2
 		local along = mb - ma
 		local z = along.Unit
 		local x = up:Cross(z).Unit
 		local y = z:Cross(x)
-		local cf = CFrame.fromMatrix((ma + mb) / 2 + y * 0.7, x, y, z)
-		piece(F.ramps, "Part", cf, Vector3.new(2 * (RIDGE_W - 2), 1, along.Magnitude + 1), "under")
+		local ext0 = if k == 0 then 0 else 0.5
+		local ext1 = if k == n - 1 then 0 else 0.5
+		local cf = CFrame.fromMatrix((ma + mb) / 2 + y * 0.7 + z * ((ext1 - ext0) / 2), x, y, z)
+		piece(F.ramps, "Part", cf, Vector3.new(2 * (RIDGE_W - 2), 1, along.Magnitude + ext0 + ext1), "under")
 	end
 	-- faces de bout : la matière va du côté où elle ne dépasse pas de la facette voisine (pli de moins de 90° : vers
 	-- le trou)
@@ -391,7 +394,8 @@ end
 -- Arène centrale (y 20, 170 × 120) sous les croisements, couverts bas, deux cabines, deux lanceurs
 local ARENA_Y = 20
 platform(0, 0, 170, 120, ARENA_Y)
-for _, c in { { -40, 30, 16, 10 }, { 30, -35, 18, 8 }, { -10, -10, 10, 12 }, { 55, 25, 8, 14 }, { -60, -30, 10, 8 } } do
+-- couverts écartés des portes des cabines (14 studs devant chacune, porte de 6 de large)
+for _, c in { { -40, 30, 16, 10 }, { 30, -35, 18, 8 }, { -10, -10, 10, 12 }, { 55, 8, 8, 14 }, { -48, -30, 10, 8 } } do
 	block(F.walls, c[1], c[1] + c[3], ARENA_Y, ARENA_Y + 8, c[2], c[2] + c[4], "cover")
 end
 cabin("ArèneOuest", -62, ARENA_Y, -40, 0)
@@ -420,7 +424,7 @@ end
 -- vers l'arête comme sur la maquette : les deux portes face à face se voyaient d'un bout à l'autre, au-dessus de tout.
 -- Écart à la maquette : perchoirs rapprochés de 25 studs (centre en x ±710, bord à ±680, pied de l'arête à ±676). Au
 -- centre ±735 (bord ±705), un joueur qui marche hors du bord (30 studs/s) tombait 3,5 studs au-dessus du pied de la
--- face, à -119 studs/s : il glissait hors de l'arête. Ici il arrive ~8 studs sous la crête.
+-- face, à -119 studs/s : il glissait hors de l'arête. Ici il touche l'arête 4 studs sous la crête (mesuré, huit_probe).
 local PERCH_Y = 360
 local PERCH_X = 710
 for _, s in { -1, 1 } do
@@ -479,7 +483,7 @@ local function lossless(v0, t0, t1, marks)
 			local before = math.sqrt(math.max(0, 2 * (E - G * y)))
 			local d = crestDeriv(t).Unit
 			local horiz = before * math.sqrt(d.X * d.X + d.Z * d.Z)
-			local after = math.sqrt((math.min(420, horiz + BOOST)) ^ 2 + (before * d.Y) ^ 2)
+			local after = math.sqrt((math.max(horiz, math.min(420, horiz + BOOST))) ^ 2 + (before * d.Y) ^ 2)
 			E = after * after / 2 + G * y
 			table.insert(out, string.format("    boost (t %.3f, y %.0f) : %.0f → %.0f", t, y, before, after))
 			nextBoost += 1
