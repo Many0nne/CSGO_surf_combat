@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plans de surf</title>
+<style>
+:root {
+  --txt: var(--foreground, #eee7dc); --mut: var(--muted-foreground, #a59d93); --bd: var(--border, #34364a);
+  --cardc: var(--card, #1c1e2c); --acc: #e8873a;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; color: var(--txt); font: 15px/1.55 var(--font-sans, "Segoe UI", system-ui, sans-serif); }
+.tabs { display: flex; gap: 8px; margin: 0 0 10px; flex-wrap: wrap; }
+button { font: inherit; font-size: 13px; color: var(--txt); background: var(--secondary, #262838); border: 1px solid var(--bd); border-radius: 8px; padding: 5px 11px; cursor: pointer; }
+button:hover { border-color: var(--acc); }
+button.on { background: var(--acc); border-color: var(--acc); color: #1a1208; font-weight: 600; }
+.tabs button { font-size: 15px; padding: 7px 14px; }
+#view { position: relative; height: 480px; border-radius: 10px; overflow: hidden; background: #1d1f45; }
+#view canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.lb { position: absolute; transform: translate(-50%, -100%); font: 600 11px "Segoe UI", sans-serif; color: #f6efe4; background: rgba(14,15,24,.72); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+.lb.sp { background: rgba(30,105,66,.88); }
+.lb.bo { background: rgba(20,110,140,.9); }
+#hint { position: absolute; left: 8px; bottom: 6px; font-size: 11px; color: #e8e0d4; opacity: .75; pointer-events: none; }
+#speed { position: absolute; right: 12px; bottom: 10px; font: 700 26px "Segoe UI", sans-serif; color: #f6efe4; text-shadow: 0 1px 3px #000; pointer-events: none; text-align: right; }
+#speed small { display: block; font-size: 10px; font-weight: 600; opacity: .75; }
+#err { position: absolute; inset: 0; display: grid; place-items: center; color: #eee; padding: 20px; text-align: center; }
+.bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; align-items: center; }
+.bar .sep { width: 1px; height: 22px; background: var(--bd); margin: 0 4px; }
+button.ride { border-color: var(--acc); color: var(--acc); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--mut); margin: 4px 0 16px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 5px; }
+.card { background: var(--cardc); border: 1px solid var(--bd); border-radius: var(--radius, 10px); padding: 16px; margin-bottom: 16px; }
+.card h2 { margin: 0 0 4px; font-size: 21px; }
+.card h3 { margin: 14px 0 4px; font-size: 15px; color: var(--acc); }
+.card p { margin: 6px 0; }
+.card ul { margin: 4px 0; padding-left: 18px; }
+.card li { margin: 3px 0; }
+.tag { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--acc); border: 1px solid var(--acc); border-radius: 99px; padding: 1px 9px; margin-left: 8px; vertical-align: 3px; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 2px; }
+.stats div { border: 1px solid var(--bd); border-radius: 8px; padding: 3px 10px; font-size: 12px; color: var(--mut); }
+.stats b { display: block; font-size: 14px; color: var(--txt); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 7px 8px; border-bottom: 1px solid var(--bd); }
+th { color: var(--mut); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+td:first-child { color: var(--mut); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="tabs" id="tabs">
+  <button data-plan="A" class="on">A · Le Huit</button>
+  <button data-plan="B">B · La Spirale</button>
+  <button data-plan="C">C · Les Tresses</button>
+</div>
+<div id="view">
+  <div id="labels"></div>
+  <div id="hint">Glisser : tourner · Molette : zoom · Clic droit : déplacer</div>
+  <div id="speed" hidden></div>
+  <div id="err" hidden>La maquette 3D n'a pas pu se charger (three.js via jsdelivr). Le texte ci-dessous reste valable.</div>
+</div>
+<div class="bar" id="bar"></div>
+<div class="legend">
+  <span><i style="background:#e3873c"></i>Rampe de surf (arête, 57° des deux côtés)</span>
+  <span><i style="background:#7fe0ff;border-radius:50%"></i>Portique de boost (+60 U/S)</span>
+  <span><i style="background:#c9d4ff"></i>Lanceur / geyser</span>
+  <span><i style="background:#8b867f"></i>Plateforme</span>
+  <span><i style="background:#6fd39a;border-radius:50%"></i>Zone d'apparition</span>
+  <span>Trous dans une rampe : saut obligatoire</span>
+</div>
+
+<!-- ================= TEXTE A ================= -->
+<section id="txtA">
+  <div class="card">
+    <h2>A · Le Huit<span class="tag">Ma recommandation</span></h2>
+    <p>Une seule rampe en forme de huit, longue d'environ 3 500 studs et fermée sur elle-même, suspendue au-dessus du vide. Elle monte jusqu'à y 330 aux deux bouts et plonge en se croisant deux fois au centre, une fois à y 205 et une fois à y 115 (90 studs d'écart entre les deux passages).</p>
+    <h3>Surf</h3>
+    <ul>
+      <li><b>Montagnes russes</b> : on prend de la vitesse en plongeant vers le centre et on la reperd en remontant vers les bouts. Sans perte aux jointures, on passe d'environ 150 U/S en haut à environ 265 U/S au croisement bas, et un portique de boost à chaque croisement pousse au-delà de 300 (calculé).</li>
+      <li><b>Deux trous</b> d'environ 85 studs, dans les descentes, juste avant les croisements : il faut arriver vite et bien placé, sinon on tombe.</li>
+      <li>Le circuit se prend dans les deux sens. Dans un sens les descentes sont plus longues, dans l'autre ce sont les montées.</li>
+    </ul>
+    <h3>Combat</h3>
+    <ul>
+      <li><b>Les croisements</b> sont les points chauds : deux surfeurs passent l'un au-dessus de l'autre à 300 U/S.</li>
+      <li><b>Îles des boucles</b> (y 170, au centre de chaque boucle) : on s'y pose en sautant depuis la rampe pour tirer, puis on se relaisse tomber sur la rampe.</li>
+      <li><b>Arène centrale</b> (y 20, sous les croisements) : le seul vrai sol, avec des couverts, et deux lanceurs qui renvoient sur la rampe.</li>
+    </ul>
+    <h3>Apparitions</h3>
+    <p>6 cabines : les perchoirs des deux bouts (y 360, on se laisse tomber sur la rampe), les deux îles et deux cabines de l'arène.</p>
+    <div class="stats"><div>Emprise<b>1 550 × 800</b></div><div>Rampe<b>~3 500 en boucle</b></div><div>Hauteurs<b>arène 20 · croisements 115/205 · bouts 330</b></div><div>Tour complet<b>~17 s (calculé)</b></div></div>
+  </div>
+</section>
+
+<!-- ================= TEXTE B ================= -->
+<section id="txtB" hidden>
+  <div class="card">
+    <h2>B · La Spirale<span class="tag">La plus spectaculaire</span></h2>
+    <p>Une tour de 520 studs au centre. Une rampe descend autour d'elle en 2 tours et demi, de y 470 à y 90, s'écarte en passant un portique de boost, puis remonte sur un anneau extérieur plus large (rayon 520) jusqu'à y 340.</p>
+    <h3>Surf</h3>
+    <ul>
+      <li><b>Spirale intérieure</b> : une longue descente qui tourne toujours dans le même sens. On arrive en bas vers 300 U/S, puis le boost pousse jusqu'au plafond de 420.</li>
+      <li><b>Anneau extérieur qui monte</b> : il convertit la vitesse en hauteur. On arrive en haut vers 260 U/S, sur un perchoir avec un geyser qui renvoie au sommet de la tour.</li>
+      <li><b>Saut de transfert</b> : 270 studs entre la spirale et l'anneau. Il faut environ 300 U/S, et on reste 0,9 s en l'air (calculé). Trois trous en plus sur le parcours.</li>
+    </ul>
+    <h3>Combat</h3>
+    <ul>
+      <li>On voit toute la spirale depuis l'anneau, et l'inverse : des tirs en travers du vide, d'un étage à l'autre.</li>
+      <li>Sommet de la tour (y 520) : le perchoir dominant, avec une seule entrée (le geyser) et une seule sortie (la spirale).</li>
+      <li>Au pied de la tour, une couronne au sol (y 20) avec des lanceurs.</li>
+    </ul>
+    <h3>Apparitions</h3>
+    <p>6 cabines : le sommet de la tour, les trois perchoirs extérieurs (y 300 à 330) et deux sur la couronne au sol.</p>
+    <div class="stats"><div>Emprise<b>1 400 × 1 400</b></div><div>Rampe<b>~5 500 d'un tenant</b></div><div>Hauteurs<b>sol 20 · anneau 60→340 · tour 520</b></div></div>
+  </div>
+</section>
+
+<!-- ================= TEXTE C ================= -->
+<section id="txtC" hidden>
+  <div class="card">
+    <h2>C · Les Tresses<span class="tag">Le plus lisible</span></h2>
+    <p>Deux perchoirs face à face, à 1 440 studs l'un de l'autre et à y 360. Quatre rampes en S les relient :</p>
+    <ul>
+      <li><b>Les deux rampes du milieu</b> partent du perchoir ouest, plongent et se croisent au centre (à y 120 et à y 200), puis remontent pour finir sur le perchoir est, comme un tremplin.</li>
+      <li><b>Les deux rampes extérieures</b> font le retour par les côtés, en frôlant le vide à y 70, avec un portique de boost au point le plus bas.</li>
+    </ul>
+    <h3>Surf</h3>
+    <ul>
+      <li>Chaque rampe est une descente suivie d'une remontée : on arrive sur le perchoir d'en face avec ce qu'on a gardé de sa vitesse. Trop lent, on retombe sous le perchoir.</li>
+      <li>Un trou par rampe, et une sortie en tremplin au bout de chaque rampe.</li>
+    </ul>
+    <h3>Combat</h3>
+    <ul>
+      <li>Deux camps naturels (les perchoirs), et un échange permanent par les rampes : ça peut servir plus tard à un mode par équipes.</li>
+      <li>Un îlot au centre (y 20), avec des lanceurs, sous le croisement.</li>
+    </ul>
+    <h3>Apparitions</h3>
+    <p>6 cabines : 2 sur chaque perchoir et 2 sur l'îlot.</p>
+    <div class="stats"><div>Emprise<b>1 600 × 1 000</b></div><div>Rampes<b>4 × ~1 600</b></div><div>Hauteurs<b>îlot 20 · retour 70 · croisement 120/200 · perchoirs 360</b></div></div>
+  </div>
+</section>
+
+<div class="card">
+  <h2>Ce qui vaut pour les trois</h2>
+  <ul>
+    <li><b>Les vitesses sont calculées, pas mesurées</b>. Elles supposent qu'on ne perd rien dans les virages. Aujourd'hui, une rampe courbe faite en segments perd environ 14 % de son énergie à chaque demi-tour (mesuré sur l'ancienne Arène). Il faut d'abord corriger ça dans le mouvement (issue #637), puis mesurer en jeu.</li>
+    <li><b>Le vide est mortel</b>, comme la mer de Radoub. Les rampes sont des arêtes surfables des deux côtés, comme sur les maps classiques.</li>
+    <li><b>Les apparitions se font en cabine</b> : en plein ciel, tout le monde se voit, donc les cabines évitent de faire apparaître un joueur sous le nez d'un autre.</li>
+    <li><b>L'habillage n'est pas encore choisi</b> : îles flottantes, structures métalliques, ciel du crépuscule… On le choisira une fois le plan retenu.</li>
+  </ul>
+  <h2 style="margin-top:14px">A, B ou C</h2>
+  <table>
+    <tr><th></th><th>A · Le Huit</th><th>B · La Spirale</th><th>C · Les Tresses</th></tr>
+    <tr><td>Surf</td><td>Une boucle sans fin, faite de montées et de descentes.</td><td>Une grande descente, puis une grande remontée.</td><td>Des allers-retours d'un perchoir à l'autre.</td></tr>
+    <tr><td>Rencontres</td><td>Deux croisements au centre.</td><td>Des tirs d'un étage à l'autre.</td><td>Un croisement au centre, et les deux perchoirs.</td></tr>
+    <tr><td>Difficulté</td><td>Moyenne à élevée : on progresse tour après tour.</td><td>La plus élevée : transferts de 270 studs.</td><td>Moyenne : chaque rampe est courte.</td></tr>
+    <tr><td>Construction</td><td>Une seule courbe à régler.</td><td>Que des virages : elle dépend le plus de #637.</td><td>Quatre courbes, des virages plus doux.</td></tr>
+  </table>
+  <p style="margin-top:12px"><b>Mon avis :</b> A. C'est le plus proche de l'esprit surf combat : on ne quitte presque jamais la rampe, la vitesse monte et descend en rythme, et les deux croisements créent des combats sans qu'on ait à les chercher. B a l'image la plus forte, mais elle est peut-être trop dure pour une map en rotation. C est plus sage.</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function () {
+  "use strict";
+  const view = document.getElementById("view");
+  if (typeof THREE === "undefined" || !THREE.OrbitControls) { document.getElementById("err").hidden = false; wireTextTabs(); return; }
+
+  const C = { surf: "#e3873c", surfDk: "#7a4426", plat: "#8b867f", platDk: "#5f5b57", hut: "#9b5a46", roof: "#565a66",
+    dark: "#23242c", rock: "#6f5f52", tower: "#7d7a86", metal: "#8a949e", mount: "#3b3552" };
+  const G = 110, H = 40, ANG = 57 * Math.PI / 180, W = H / Math.tan(ANG), BOOST = 60, VMAX = 420;
+
+  // ---------- rendu ----------
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  view.insertBefore(renderer.domElement, view.firstChild);
+  const scene = new THREE.Scene();
+  const skyCv = document.createElement("canvas"); skyCv.width = 2; skyCv.height = 256;
+  const sg = skyCv.getContext("2d"); const grad = sg.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, "#1b1d44"); grad.addColorStop(0.5, "#5f5384"); grad.addColorStop(0.82, "#d9926f"); grad.addColorStop(1, "#f2b98a");
+  sg.fillStyle = grad; sg.fillRect(0, 0, 2, 256);
+  scene.background = new THREE.CanvasTexture(skyCv);
+  scene.fog = new THREE.Fog(0xb08592, 1400, 4200);
+  const camera = new THREE.PerspectiveCamera(60, 1, 1, 9000);
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.dampingFactor = 0.12; controls.maxPolarAngle = Math.PI * 0.62;
+  scene.add(new THREE.HemisphereLight(0x9c9ed4, 0x4a3a32, 0.85));
+  const sun = new THREE.DirectionalLight(0xffc49a, 0.95);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0015; sun.shadow.normalBias = 1.5;
+  Object.assign(sun.shadow.camera, { left: -900, right: 900, top: 900, bottom: -900, near: 10, far: 4000 });
+  scene.add(sun); scene.add(sun.target);
+  const SUN_DIR = new THREE.Vector3(-0.85, 0.42, -0.3).normalize();
+  sun.position.copy(SUN_DIR).multiplyScalar(1800);
+
+  // mer de nuages commune (le vide, mortel)
+  const cloudGeo = new THREE.PlaneGeometry(9000, 9000); cloudGeo.rotateX(-Math.PI / 2); cloudGeo.translate(0, -160, 0);
+  scene.add(new THREE.Mesh(cloudGeo, new THREE.MeshLambertMaterial({ color: 0xc79a9e, transparent: true, opacity: 0.85 })));
+
+  // ---------- outils ----------
+  const EDGE = new THREE.LineBasicMaterial({ color: 0x14141c, transparent: true, opacity: 0.3 });
+  const CREST = new THREE.LineBasicMaterial({ color: 0xffd9a8 });
+  const cache = {};
+  let grp = null, labels = null;
+  // Cette méthode permet de créer un matériau mat lorsque la couleur n'est pas encore en cache.
+  function mat(color) { return cache[color] || (cache[color] = new THREE.MeshLambertMaterial({ color: color, side: THREE.DoubleSide })); }
+  // Cette méthode permet de poser un bloc aligné sur les axes (avec arêtes) dans le plan en cours de construction.
+  function box(x0, x1, y0, y1, z0, z1, color, o) {
+    o = o || {};
+    const geo = new THREE.BoxGeometry(Math.abs(x1 - x0), y1 - y0, Math.abs(z1 - z0));
+    geo.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    const m = new THREE.Mesh(geo, o.mat || mat(color)); m.castShadow = o.cast !== false; m.receiveShadow = true; grp.add(m);
+    if (o.edges !== false) grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), EDGE));
+    return m;
+  }
+  // Cette méthode permet de poser un cylindre vertical lorsqu'on a son centre et ses hauteurs.
+  function cyl(x, z, r, y0, y1, color, o) {
+    const geo = new THREE.CylinderGeometry(r, r, y1 - y0, 32); geo.translate(x, (y0 + y1) / 2, z);
+    const m = new THREE.Mesh(geo, (o && o.mat) || mat(color)); m.castShadow = !(o && o.cast === false); m.receiveShadow = true; grp.add(m); return m;
+  }
+  // Cette méthode permet de poser une plateforme flottante (dalle et socle rocheux en cône) lorsqu'on a son centre, sa taille et sa hauteur.
+  function platform(x, z, sx, sz, y, name) {
+    box(x - sx / 2, x + sx / 2, y - 4, y, z - sz / 2, z + sz / 2, C.plat);
+    const r = Math.max(sx, sz) * 0.55, cone = new THREE.ConeGeometry(r, r * 1.2, 7); cone.rotateX(Math.PI); cone.translate(x, y - 4 - r * 0.6, z);
+    const m = new THREE.Mesh(cone, mat(C.rock)); m.castShadow = true; grp.add(m);
+    if (name) labels.push({ p: [x, y + 26, z], t: name });
+  }
+  // Cette méthode permet de poser une cabine d'apparition (et son étiquette) sur une plateforme.
+  function hut(n, name, x, y, z, rot) {
+    const g = new THREE.Group();
+    const b = new THREE.Mesh(new THREE.BoxGeometry(18, 12, 12), mat(C.hut)); b.position.y = 6; b.castShadow = true; g.add(b);
+    const r = new THREE.Mesh(new THREE.BoxGeometry(20, 1.5, 14), mat(C.roof)); r.position.y = 12.7; g.add(r);
+    const d = new THREE.Mesh(new THREE.BoxGeometry(6, 8, 0.6), mat(C.dark)); d.position.set(0, 4, 6.1); g.add(d);
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 0.3, 20), new THREE.MeshBasicMaterial({ color: 0x6fd39a })); s.position.set(0, 0.3, 0); g.add(s);
+    g.position.set(x, y, z); g.rotation.y = rot || 0; grp.add(g);
+    labels.push({ p: [x, y + 20, z], t: n + " · " + name, sp: true });
+  }
+  // Cette méthode permet de poser un lanceur (disque et colonne transparente) lorsqu'une plateforme renvoie vers la rampe.
+  function launcher(x, y, z, h) {
+    cyl(x, z, 6, y, y + 0.8, C.metal);
+    cyl(x, z, 4.5, y, y + h, null, { mat: new THREE.MeshBasicMaterial({ color: 0xc9d4ff, transparent: true, opacity: 0.28, depthWrite: false }), cast: false });
+  }
+  const PORTAL = new THREE.MeshBasicMaterial({ color: 0x7fe0ff, transparent: true, opacity: 0.85 });
+  // Cette méthode permet de poser un portique de boost à cheval sur la rampe, au paramètre u de la courbe.
+  function portal(curve, u) {
+    const p = curve.getPoint(u), t = curve.getTangent(u);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(W + 10, 2.2, 8, 40), PORTAL);
+    ring.position.set(p.x, p.y - H / 2 + 4, p.z); ring.lookAt(p.x + t.x, p.y - H / 2 + 4 + t.y, p.z + t.z); grp.add(ring);
+    labels.push({ p: [p.x, p.y + 22, p.z], t: "Boost +60", bo: true });
+  }
+  // Cette méthode permet d'extruder une arête de surf (triangle à 57° des deux côtés) le long d'une courbe 3D, entre deux paramètres.
+  function ridge(curve, u0, u1) {
+    const n = Math.max(8, Math.ceil(curve.getLength() * (u1 - u0) / 8));
+    const pos = [], crest = [];
+    for (let i = 0; i <= n; i++) {
+      const u = u0 + (u1 - u0) * i / n, c = curve.getPoint(u), t = curve.getTangent(u);
+      const nx = -t.z, nz = t.x, l = Math.hypot(nx, nz) || 1;
+      pos.push([c.x, c.y, c.z, c.x + nx / l * W, c.y - H, c.z + nz / l * W, c.x - nx / l * W, c.y - H, c.z - nz / l * W]);
+      crest.push(new THREE.Vector3(c.x, c.y + 0.4, c.z));
+    }
+    const sv = [], bv = [];
+    for (let i = 0; i < n; i++) {
+      const a = pos[i], b = pos[i + 1];
+      const A = [a[0], a[1], a[2]], AL = [a[3], a[4], a[5]], AR = [a[6], a[7], a[8]];
+      const B = [b[0], b[1], b[2]], BL = [b[3], b[4], b[5]], BR = [b[6], b[7], b[8]];
+      sv.push(...A, ...AL, ...B, ...AL, ...BL, ...B, ...A, ...B, ...AR, ...AR, ...B, ...BR);
+      bv.push(...AL, ...AR, ...BL, ...AR, ...BR, ...BL);
+    }
+    [[sv, C.surf], [bv, C.surfDk]].forEach(pair => {
+      const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pair[0], 3)); geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, mat(pair[1])); m.castShadow = true; m.receiveShadow = true; grp.add(m);
+    });
+    grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(crest), CREST));
+  }
+  // Cette méthode permet de construire une rampe complète (tronçons séparés par des trous) et de la garder pour les trajets.
+  function ramp(points, closed, gaps) {
+    const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(p[0], p[1], p[2])), closed, "catmullrom", 0.5);
+    let u = 0; const g2 = (gaps || []).slice().sort((a, b) => a[0] - b[0]);
+    g2.forEach(gp => { ridge(curve, u, gp[0]); u = gp[1]; });
+    ridge(curve, u, 1);
+    curve.gaps = g2;
+    return curve;
+  }
+  // Cette méthode permet de poser un personnage de 5 studs comme repère d'échelle.
+  function figure(x, y, z) {
+    const m = mat("#ffaa6e");
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 3.4, 10), m); b.position.set(x, y + 1.9, z); grp.add(b);
+    const h = new THREE.Mesh(new THREE.SphereGeometry(0.75, 10, 8), m); h.position.set(x, y + 4.3, z); grp.add(h);
+  }
+  // Cette méthode permet de poser des reliefs lointains autour d'un plan lorsqu'il faut fermer l'horizon.
+  function horizon(r) {
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * Math.PI * 2 + 0.3, d = r * (1 + 0.25 * Math.sin(i * 2.3)), h = 260 + 160 * Math.cos(i * 1.7);
+      const geo = new THREE.ConeGeometry(320, h + 160, 6); geo.translate(Math.cos(a) * d, -160 + (h + 160) / 2, Math.sin(a) * d);
+      grp.add(new THREE.Mesh(geo, mat(C.mount)));
+    }
+  }
+  // Cette méthode permet d'ouvrir un plan (groupe et étiquettes) avant d'y poser des pièces.
+  function begin() { grp = new THREE.Group(); labels = []; scene.add(grp); }
+
+  // ---------- Plan A : le Huit ----------
+  // Cette méthode permet de construire le Huit : une boucle fermée en lemniscate, deux croisements, arène centrale, îles et perchoirs.
+  function buildA() {
+    begin(); horizon(2300);
+    const pts = [];
+    for (let i = 0; i < 32; i++) {
+      const t = i / 32 * Math.PI * 2;
+      pts.push([650 * Math.cos(t), 245 + 85 * Math.cos(2 * t) + 45 * Math.sin(t), 760 * Math.sin(t) * Math.cos(t)]);
+    }
+    const loop = ramp(pts, true, [[0.19, 0.215], [0.69, 0.715]]);
+    portal(loop, 0.25); portal(loop, 0.75);
+    // arène centrale, lanceurs
+    platform(0, 0, 170, 120, 20, "Arène · y 20");
+    [[-40, 30, 16, 10], [30, -35, 18, 8], [-10, -10, 10, 12], [55, 25, 8, 14], [-60, -30, 10, 8]].forEach(c => box(c[0], c[0] + c[2], 20, 28, c[1], c[1] + c[3], C.platDk));
+    launcher(-70, 20, 40, 180); launcher(70, 20, -40, 180);
+    hut(5, "Arène ouest", -62, 20, -40, 0); hut(6, "Arène est", 62, 20, 42, Math.PI);
+    // îles des boucles
+    platform(-390, 0, 80, 60, 170, "Île ouest · y 170"); hut(3, "Île ouest", -390, 170, 0, Math.PI / 2);
+    platform(390, 0, 80, 60, 170, "Île est · y 170"); hut(4, "Île est", 390, 170, 0, -Math.PI / 2);
+    // perchoirs des bouts
+    platform(-735, 0, 60, 70, 360, null); hut(1, "Perchoir ouest", -742, 360, 0, Math.PI / 2);
+    platform(735, 0, 60, 70, 360, null); hut(2, "Perchoir est", 742, 360, 0, -Math.PI / 2);
+    figure(-712, 360, 20);
+    labels.push({ p: [0, 232, 0], t: "Croisement haut · y 205" }, { p: [0, 92, 30], t: "Croisement bas · y 115" },
+      { p: [650, 352, 0], t: "Bout est · y 330" }, { p: [-650, 352, 0], t: "Bout ouest · y 330" });
+    [0.2025, 0.7025].forEach(u => { const p = loop.getPoint(u); labels.push({ p: [p.x, p.y + 30, p.z], t: "Trou · ~85" }); });
+    return { g: grp, L: labels, curve: loop, ride: { u0: 0, u1: 1, v0: 150, boosts: [0.25, 0.75] },
+      presets: [
+        { n: "Vue d'ensemble", pos: [-300, 900, 1250], tgt: [0, 150, 0] },
+        { n: "Depuis un perchoir", pos: [-748, 372, 6], tgt: [0, 150, 0] },
+        { n: "Croisements", pos: [160, 160, 260], tgt: [0, 150, 0] },
+        { n: "Depuis l'arène", pos: [40, 30, 50], tgt: [0, 200, 0] },
+        { n: "Vue de dessus", pos: [0, 1900, 2], tgt: [0, 0, 0] }
+      ], rideLabel: "Faire un tour du huit" };
+  }
+
+  // ---------- Plan B : la Spirale ----------
+  // Cette méthode permet de construire la Spirale : tour centrale, hélice descendante, transition, anneau montant et perchoirs.
+  function buildB() {
+    begin(); horizon(2400);
+    cyl(0, 0, 50, -160, 516, C.tower); cyl(0, 0, 75, 516, 520, C.plat);
+    hut(1, "Sommet de la tour", 0, 520, 0, 0); labels.push({ p: [0, 560, 0], t: "Tour · y 520" });
+    const pts = [], step = Math.PI / 12;
+    for (let th = 0; th <= 8 * Math.PI + 1e-6; th += step) {
+      let r, y;
+      if (th <= 5 * Math.PI) { r = 250; y = 470 - 380 * th / (5 * Math.PI); }
+      else if (th <= 5.5 * Math.PI) { const k = (th - 5 * Math.PI) / (0.5 * Math.PI), e = k * k * (3 - 2 * k); r = 250 + 270 * e; y = 90 - 30 * e; }
+      else { r = 520; y = 60 + 280 * (th - 5.5 * Math.PI) / (2.5 * Math.PI); }
+      pts.push([r * Math.cos(th), y, r * Math.sin(th)]);
+    }
+    const sp = ramp(pts, false, [[0.25, 0.262], [0.45, 0.462], [0.85, 0.86]]);
+    portal(sp, 0.656);
+    // couronne au sol
+    const ring = new THREE.RingGeometry(80, 170, 48); ring.rotateX(-Math.PI / 2); ring.translate(0, 20, 0);
+    const rm = new THREE.Mesh(ring, mat(C.plat)); rm.receiveShadow = true; grp.add(rm);
+    cyl(0, 0, 170, -60, 16, C.rock);
+    launcher(125, 20, 0, 200); launcher(-125, 20, 0, 200);
+    hut(5, "Couronne nord", 0, 20, -125, 0); hut(6, "Couronne sud", 0, 20, 125, Math.PI);
+    labels.push({ p: [0, 40, 150], t: "Couronne · y 20" });
+    // perchoirs extérieurs (le premier au bout de l'anneau, avec un geyser vers la tour)
+    platform(640, 0, 70, 60, 330, "Perchoir du geyser · y 330"); hut(2, "Perchoir est", 660, 330, 18, -Math.PI / 2);
+    launcher(625, 330, -10, 220);
+    [[2 * Math.PI / 3, 3], [4 * Math.PI / 3, 4]].forEach(a => {
+      const x = 650 * Math.cos(a[0]), z = 650 * Math.sin(a[0]);
+      platform(x, z, 60, 60, 300, null); hut(a[1], "Perchoir " + (a[1] === 3 ? "sud-ouest" : "nord-ouest"), x, 300, z, 0);
+    });
+    figure(20, 520, 30);
+    labels.push({ p: [250, 494, 0], t: "Spirale · départ y 470" }, { p: [-250, 120, 0], t: "Bas de la spirale · y 90" },
+      { p: [0, 380, 520], t: "Anneau qui monte" });
+    [0.256, 0.456, 0.855].forEach(u => { const p = sp.getPoint(u); labels.push({ p: [p.x, p.y + 30, p.z], t: "Trou" }); });
+    return { g: grp, L: labels, curve: sp, ride: { u0: 0, u1: 1, v0: 120, boosts: [0.656] },
+      presets: [
+        { n: "Vue d'ensemble", pos: [1100, 800, 1100], tgt: [0, 220, 0] },
+        { n: "Depuis la tour", pos: [10, 534, 40], tgt: [300, 200, 300] },
+        { n: "Depuis l'anneau", pos: [700, 360, 60], tgt: [0, 250, 0] },
+        { n: "Depuis la couronne", pos: [0, 30, 140], tgt: [0, 300, -250] },
+        { n: "Vue de dessus", pos: [0, 2200, 2], tgt: [0, 0, 0] }
+      ], rideLabel: "Descendre la spirale, remonter l'anneau" };
+  }
+
+  // ---------- Plan C : les Tresses ----------
+  // Cette méthode permet de construire les Tresses : deux perchoirs, deux rampes croisées au centre, deux retours par les côtés.
+  function buildC() {
+    begin(); horizon(2400);
+    platform(-740, 0, 120, 180, 360, "Perchoir ouest · y 360"); platform(740, 0, 120, 180, 360, "Perchoir est · y 360");
+    hut(1, "Perchoir ouest nord", -760, 360, -55, Math.PI / 2); hut(2, "Perchoir ouest sud", -760, 360, 55, Math.PI / 2);
+    hut(3, "Perchoir est nord", 760, 360, -55, -Math.PI / 2); hut(4, "Perchoir est sud", 760, 360, 55, -Math.PI / 2);
+    const r1 = ramp([[-680, 350, -40], [-480, 270, -240], [-220, 160, -210], [0, 120, 0], [220, 160, 210], [480, 270, 240], [665, 345, 40]], false, [[0.62, 0.66]]);
+    const r2 = ramp([[-680, 350, 40], [-480, 290, 240], [-220, 220, 210], [0, 200, 0], [220, 220, -210], [480, 290, -240], [665, 345, -40]], false, [[0.30, 0.34]]);
+    const r3 = ramp([[700, 345, -100], [600, 260, -340], [300, 110, -500], [0, 70, -520], [-300, 110, -500], [-600, 260, -340], [-700, 345, -100]], false, [[0.70, 0.73]]);
+    const r4 = ramp([[700, 345, 100], [600, 260, 340], [300, 110, 500], [0, 70, 520], [-300, 110, 500], [-600, 260, 340], [-700, 345, 100]], false, [[0.27, 0.30]]);
+    portal(r3, 0.5); portal(r4, 0.5);
+    platform(0, 0, 110, 110, 20, "Îlot · y 20");
+    [[-30, 20, 14, 10], [20, -30, 12, 12], [-5, -5, 10, 10]].forEach(c => box(c[0], c[0] + c[2], 20, 28, c[1], c[1] + c[3], C.platDk));
+    launcher(-40, 20, -40, 200); launcher(40, 20, 40, 200);
+    hut(5, "Îlot nord", 30, 20, -35, 0); hut(6, "Îlot sud", -30, 20, 35, Math.PI);
+    figure(-700, 360, 0);
+    labels.push({ p: [0, 228, 0], t: "Croisement · y 120 / 200" }, { p: [0, 96, -520], t: "Retour nord · y 70" }, { p: [0, 96, 520], t: "Retour sud · y 70" });
+    [[r1, 0.64], [r2, 0.32], [r3, 0.715], [r4, 0.285]].forEach(a => { const p = a[0].getPoint(a[1]); labels.push({ p: [p.x, p.y + 30, p.z], t: "Trou" }); });
+    return { g: grp, L: labels, curve: r1, ride: { u0: 0, u1: 1, v0: 120, boosts: [] },
+      presets: [
+        { n: "Vue d'ensemble", pos: [-200, 900, 1300], tgt: [0, 150, 0] },
+        { n: "Depuis le perchoir ouest", pos: [-790, 374, 0], tgt: [200, 150, 0] },
+        { n: "Croisement", pos: [180, 170, -200], tgt: [0, 150, 0] },
+        { n: "Depuis l'îlot", pos: [10, 30, 50], tgt: [0, 200, -300] },
+        { n: "Vue de dessus", pos: [0, 2100, 2], tgt: [0, 0, 0] }
+      ], rideLabel: "Rampe du milieu, d'ouest en est" };
+  }
+
+  const PLANS = { A: buildA(), B: buildB(), C: buildC() };
+
+  // ---------- trajets : vitesse calculée sans perte (énergie ½v² + g·h, boosts, plafond 420) ----------
+  // Cette méthode permet de précalculer le trajet d'un surfeur (positions, vitesses, temps) le long de la rampe d'un plan.
+  function prepRide(P) {
+    const r = P.ride, c = P.curve, n = 600, s = [];
+    const off = (u) => {
+      const p = c.getPoint(u), t = c.getTangent(u), nx = -t.z, nz = t.x, l = Math.hypot(nx, nz) || 1;
+      return new THREE.Vector3(p.x + nx / l * W * 0.4, p.y - H * 0.4 + 4.5, p.z + nz / l * W * 0.4);
+    };
+    let v = r.v0, E = v * v / 2 + G * c.getPoint(r.u0).y, time = 0, prev = off(r.u0), bi = 0;
+    const boosts = r.boosts.slice().sort();
+    for (let i = 0; i <= n; i++) {
+      const u = r.u0 + (r.u1 - r.u0) * i / n, p = off(u), y = c.getPoint(u).y;
+      while (bi < boosts.length && boosts[bi] <= u) { v = Math.min(VMAX, Math.sqrt(Math.max(0, 2 * (E - G * y))) + BOOST); E = v * v / 2 + G * y; bi++; }
+      v = Math.min(VMAX, Math.sqrt(Math.max(30 * 30, 2 * (E - G * y))));
+      if (v >= VMAX) E = v * v / 2 + G * y;
+      if (i > 0) time += p.distanceTo(prev) / v;
+      s.push({ p: p, u: u, v: v, t: time }); prev = p;
+    }
+    r.samples = s; r.dur = time;
+  }
+  Object.keys(PLANS).forEach(k => prepRide(PLANS[k]));
+
+  const labelsEl = document.getElementById("labels"), speedEl = document.getElementById("speed");
+  Object.keys(PLANS).forEach(k => PLANS[k].L.forEach(l => {
+    const d = document.createElement("div"); d.className = "lb" + (l.sp ? " sp" : "") + (l.bo ? " bo" : ""); d.textContent = l.t;
+    l.el = d; l.v = new THREE.Vector3(l.p[0], l.p[1], l.p[2]); labelsEl.appendChild(d);
+  }));
+
+  let cur = "A", anim = null, showLabels = true;
+  const bar = document.getElementById("bar");
+  // Cette méthode permet de déplacer la caméra en douceur vers un point de vue lorsqu'on clique sur un bouton.
+  function goTo(pos, tgt, dur) {
+    const p0 = camera.position.clone(), t0 = controls.target.clone(), p1 = new THREE.Vector3().fromArray(pos), t1 = new THREE.Vector3().fromArray(tgt);
+    speedEl.hidden = true;
+    anim = { start: performance.now(), dur: dur, fn: u => { const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; return { pos: p0.clone().lerp(p1, e), look: t0.clone().lerp(t1, e) }; } };
+  }
+  // Cette méthode permet de faire suivre le trajet du plan courant à la caméra, en affichant la vitesse calculée.
+  function ride() {
+    const r = PLANS[cur].ride, s = r.samples;
+    speedEl.hidden = false;
+    anim = { start: performance.now(), dur: r.dur * 1000, ride: true, fn: u => {
+      const t = u * r.dur; let i = 1; while (i < s.length - 1 && s[i].t < t) i++;
+      const a = s[i - 1], b = s[i], k = b.t > a.t ? (t - a.t) / (b.t - a.t) : 0;
+      const pos = a.p.clone().lerp(b.p, k), j = Math.min(s.length - 1, i + 8), look = s[j].p.clone();
+      if (j === i) look.add(b.p.clone().sub(a.p).multiplyScalar(10));
+      look.y -= 4;
+      speedEl.innerHTML = Math.round(a.v + (b.v - a.v) * k) + " U/S<small>calculé, sans perte</small>";
+      return { pos: pos, look: look };
+    } };
+  }
+  // Cette méthode permet de construire la barre de boutons du plan courant lorsqu'on change d'onglet.
+  function buildBar() {
+    bar.innerHTML = "";
+    const P = PLANS[cur];
+    P.presets.forEach(pr => { const b = document.createElement("button"); b.textContent = pr.n; b.onclick = () => goTo(pr.pos, pr.tgt, 900); bar.appendChild(b); });
+    const s = document.createElement("span"); s.className = "sep"; bar.appendChild(s);
+    const r = document.createElement("button"); r.className = "ride"; r.textContent = "▶ " + P.rideLabel + " (" + P.ride.dur.toFixed(0) + " s)"; r.onclick = ride; bar.appendChild(r);
+    const l = document.createElement("button"); l.textContent = "Noms"; l.className = showLabels ? "on" : "";
+    l.onclick = () => { showLabels = !showLabels; l.className = showLabels ? "on" : ""; }; bar.appendChild(l);
+  }
+  // Cette méthode permet d'afficher un plan (maquette, boutons, texte) lorsqu'on clique sur son onglet.
+  function setPlan(k) {
+    cur = k;
+    Object.keys(PLANS).forEach(j => { PLANS[j].g.visible = j === k; PLANS[j].L.forEach(l => { l.el.style.display = "none"; }); });
+    ["A", "B", "C"].forEach(j => { document.getElementById("txt" + j).hidden = j !== k; });
+    document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.plan === k));
+    const pr = PLANS[k].presets[0];
+    camera.position.fromArray(pr.pos); controls.target.fromArray(pr.tgt); anim = null; speedEl.hidden = true;
+    buildBar();
+  }
+  document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => setPlan(b.dataset.plan)));
+
+  // Cette méthode permet d'ajuster le rendu à la taille du cadre lorsqu'il change.
+  function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(view); else window.addEventListener("resize", resize);
+  resize();
+
+  const tmp = new THREE.Vector3();
+  // Cette méthode permet de placer les étiquettes à l'écran lorsqu'une image est rendue.
+  function updateLabels() {
+    const w = view.clientWidth, h = view.clientHeight, hide = anim && anim.ride;
+    PLANS[cur].L.forEach(l => {
+      tmp.copy(l.v).project(camera);
+      const vis = showLabels && !hide && tmp.z < 1 && tmp.z > -1 && Math.abs(tmp.x) < 1.05 && Math.abs(tmp.y) < 1.05;
+      l.el.style.display = vis ? "block" : "none";
+      if (vis) { l.el.style.left = ((tmp.x + 1) / 2 * w) + "px"; l.el.style.top = ((1 - tmp.y) / 2 * h) + "px"; }
+    });
+  }
+  // Cette méthode permet de faire tourner la boucle de rendu (animation de caméra ou contrôle à la souris).
+  function loop(now) {
+    requestAnimationFrame(loop);
+    if (anim) {
+      const u = Math.min(1, (now - anim.start) / anim.dur), r = anim.fn(u);
+      camera.position.copy(r.pos); camera.lookAt(r.look);
+      if (u >= 1) { controls.target.copy(r.look); anim = null; }
+    } else controls.update();
+    renderer.render(scene, camera);
+    updateLabels();
+  }
+  renderer.domElement.addEventListener("pointerdown", () => { if (anim) { controls.target.copy(camera.position.clone().add(camera.getWorldDirection(tmp).multiplyScalar(60))); anim = null; } });
+  setPlan("A");
+  requestAnimationFrame(loop);
+
+  // Cette méthode permet de garder les onglets du texte fonctionnels lorsque three.js n'a pas pu se charger.
+  function wireTextTabs() {
+    document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => {
+      ["A", "B", "C"].forEach(j => { document.getElementById("txt" + j).hidden = b.dataset.plan !== j; });
+      document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
+    }));
+  }
+})();
+</script>
+</body>
+</html>
