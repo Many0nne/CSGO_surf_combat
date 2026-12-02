@@ -45,10 +45,10 @@ local RIDGE_W = RIDGE_H / math.tan(math.rad(RIDGE_ANGLE)) -- demi-largeur au pie
 -- paramétrée par point de passage, pas par longueur) alors que son texte et le brief disent ~85 studs : 85 retenu.
 local GAP_U = { 0.2025, 0.7025 }
 local GAP_LEN = 85
--- Portiques de boost aux croisements (u 0,25 et 0,75) : vitesse ajoutée, épaisseur le long de la crête (14 studs au
+-- Portiques de boost aux croisements (u 0,25 et 0,75) : vitesse cible (#642), épaisseur le long de la crête (14 studs au
 -- moins : un tick à 420 studs/s fait 6,6 studs, cf. docs/maps.md « Ce que le code attend de la map »).
 local BOOST_U = { 0.25, 0.75 }
-local BOOST = 60
+local TARGET_SPEED = 300 -- studs/s horizontaux visés par le portique (valeur du compteur), sans effet au-dessus
 local PORTAL_DEPTH = 16
 local PORTAL_SIDE = 10 -- studs au-delà du pied de l'arête, de chaque côté
 local PORTAL_ABOVE, PORTAL_BELOW = 10, 5 -- studs au-dessus de la crête, sous le pied
@@ -275,7 +275,7 @@ for i, u in BOOST_U do
 	v.Size = Vector3.new(2 * half, y1 - y0, PORTAL_DEPTH)
 	v.CFrame = frame
 	v:SetAttribute("Kind", "Portal")
-	v:SetAttribute("Boost", BOOST)
+	v:SetAttribute("TargetSpeed", TARGET_SPEED)
 	v.Parent = F.boosts
 	-- repère visible : deux montants et une traverse, sans collision
 	local hgt = y1 - y0
@@ -483,7 +483,7 @@ local function lossless(v0, t0, t1, marks)
 			local before = math.sqrt(math.max(0, 2 * (E - G * y)))
 			local d = crestDeriv(t).Unit
 			local horiz = before * math.sqrt(d.X * d.X + d.Z * d.Z)
-			local after = math.sqrt((math.max(horiz, math.min(420, horiz + BOOST))) ^ 2 + (before * d.Y) ^ 2)
+			local after = math.sqrt((math.max(horiz, math.min(420, TARGET_SPEED))) ^ 2 + (before * d.Y) ^ 2)
 			E = after * after / 2 + G * y
 			table.insert(out, string.format("    boost (t %.3f, y %.0f) : %.0f → %.0f", t, y, before, after))
 			nextBoost += 1

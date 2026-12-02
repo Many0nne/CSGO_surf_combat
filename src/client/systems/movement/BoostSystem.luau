@@ -70,7 +70,7 @@ function BoostSystem.check(pos: Vector3, velocity: Vector3, now: number): (Vecto
 					b.kind,
 					velocity,
 					part:GetAttribute(MapRules.VELOCITY_ATTRIBUTE),
-					part:GetAttribute(MapRules.BOOST_ATTRIBUTE),
+					part:GetAttribute(MapRules.TARGET_SPEED_ATTRIBUTE),
 					part.CFrame.LookVector,
 					Config.MAX_HORIZONTAL_SPEED
 				)

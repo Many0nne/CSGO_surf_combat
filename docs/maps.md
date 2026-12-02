@@ -608,7 +608,7 @@ entre pièces (ci-dessous) sont corrigés dans le mouvement par #637.
   0,66 le long de la pente pour 0,6 d'épaisseur) : un petit biseau marchable qui longe la crête. Écarté de la mesure.
 - **Trous** : 85 studs de crête, centrés sur ceux de la maquette (u 0,2025 et 0,7025). Écart : les bornes de la maquette
   ([0,19 ; 0,215], [0,69 ; 0,715]) font ~139 studs, son texte dit ~85.
-- **Portiques** : `Kind = Portal`, `Boost = 60` aux croisements, 72 studs de large (pied + 10), de 5 sous le pied à 10
+- **Portiques** : `Kind = Portal`, `TargetSpeed = 300` (studs/s horizontaux, amène le joueur à 300 s'il est en dessous, ne change rien au-dessus, #642) aux croisements, 72 studs de large (pied + 10), de 5 sous le pied à 10
   au-dessus de la crête, 16 d'épaisseur ; repère visible sans collision (deux montants, une traverse).
 - **Plateformes** : arène (y 20, 170 × 120, couverts de 8 de haut, deux cabines, deux lanceurs), îles (±390, 0, y 170,
   cabine et un lanceur chacune), perchoirs (±710, 0, y 360). Écarts : perchoirs rapprochés de 25 studs (au bord de la
@@ -757,7 +757,8 @@ Rojo gère `Workspace.Maps` : un objet posé à la main dans une map est supprim
   `verify_place`) où l'on meurt, ex. la mer de Radoub. Le serveur (`KillZone`) les relève au démarrage et teste la
   position de la racine de chaque position acceptée (`MapRules.isInKillVolume`), en plus de `KillHeight`.
 - `Maps.Map.Boosts` : volumes invisibles (`CanCollide`, `CanQuery`, `CanTouch` faux), attribut `Kind` :
-  `Geyser` / `Launcher` avec `Velocity` (Vector3 imposé), `Portal` avec `Boost` (studs/s ajoutés), `Cooldown`
+  `Geyser` / `Launcher` avec `Velocity` (Vector3 imposé), `Portal` avec `TargetSpeed` (studs/s horizontaux visés : amené à cette vitesse s'il est en dessous, inchangé au-dessus ;
+  verticale intacte ; plafonné à 420), `Cooldown`
   optionnel. Le client teste sa position dans la boîte (marge `CHAR_RADIUS`) à chaque frame : un portique doit être
   assez épais (14 studs) pour ne pas être traversé entre deux ticks (64 Hz) au plafond horizontal de 420 studs/s.
   Les vitesses imposées (geyser, lanceur) sont ramenées sans avertissement à `MAX_SPEED_SERVER` (450

@@ -151,7 +151,7 @@ local function tick(s, ctrl, boosts)
 				b.kind,
 				m.velocity,
 				b.part:GetAttribute("Velocity"),
-				b.part:GetAttribute("Boost"),
+				b.part:GetAttribute("TargetSpeed"),
 				b.part.CFrame.LookVector,
 				Config.MAX_HORIZONTAL_SPEED
 			)

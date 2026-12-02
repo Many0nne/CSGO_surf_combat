@@ -608,7 +608,7 @@ juger les positions reçues.
 strafe, pas d'une limite fixe : une borne de vitesse seule ne peut pas être serrée. Depuis #212, le client plafonne donc
 sa vitesse comme Source, et le serveur se place juste au-dessus (voir « Plafond du client et limite du serveur » en
 D1). S'y ajoutent les boosts de la map (`Maps.Map.Boosts`, geysers et lanceurs à vitesse imposée, portiques qui
-ajoutent `Boost` studs/s, `docs/maps.md:251-254`), détectés et appliqués par le client seul (commentaire d'en-tête de
+amènent à `TargetSpeed` studs/s, `docs/maps.md:251-254`), détectés et appliqués par le client seul (commentaire d'en-tête de
 `src/client/systems/movement/BoostSystem.luau`) : une parade qui juge la vitesse ou la gravité doit les connaître
 (règles pures dans `src/shared/MapRules.luau`, réutilisables par le serveur). Un geyser ou un lanceur impose sa vitesse
 (`Velocity`), ramenée à `MAX_SPEED_SERVER` (450 studs/s, norme 3D) au plus (`MapRules.imposedVelocity`, #212 ; le
