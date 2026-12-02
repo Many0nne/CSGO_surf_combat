@@ -16,9 +16,30 @@ return function(T, Loader)
 			for key, value in Presets.values(Presets.ACTUEL) :: any do
 				T.expectEqual(Config[key], value, key)
 			end
+			-- choix de l'utilisateur (#643) : Source avec un air strafe relevé à 4,5
+			local source = Presets.values(Presets.SOURCE) :: any
+			for key, value in source do
+				if key ~= "AIR_SPEED_CAP" then
+					T.expectNear(Config[key], value, 1e-4, key .. " comme Source")
+				end
+			end
+			T.expectEqual(Config.AIR_SPEED_CAP, 4.5)
+			T.expectEqual(Config.MAX_SPEED_SERVER, 604, "limite dérivée de la chute à 420")
+		end)
+
+		T.it("garde le réglage d'avant #643 (Ancien) pour revenir en arrière", function()
+			local Config, Presets = load()
+			T.expectEqual(Presets.apply(Presets.ANCIEN), true)
 			T.expectEqual(Config.GRAVITY, -110)
 			T.expectEqual(Config.MAX_FALL_SPEED, 130)
-			T.expectEqual(Config.MAX_SPEED_SERVER, 450, "limite de MovementConfig inchangée")
+			T.expectEqual(Config.AIR_SPEED_CAP, 6)
+			T.expectEqual(Config.JUMP_VELOCITY, 38)
+			T.expectEqual(Config.FRICTION, 8)
+			T.expectEqual(Config.GROUND_ACCEL, 12)
+			T.expectEqual(Config.STOP_SPEED, 2)
+			T.expectEqual(Config.NON_JUMP_VELOCITY, 19)
+			T.expectEqual(Config.JUMP_TICK_GRAVITY, 0)
+			T.expectEqual(Config.SLOW_RISE_FRICTION, 1)
 		end)
 
 		T.it("bascule sur Source puis revient exactement sur Actuel", function()
@@ -41,14 +62,15 @@ return function(T, Loader)
 			local Config, Presets = load()
 			T.expectEqual(Presets.apply("Quake"), false)
 			T.expectEqual(Presets.active(), Presets.ACTUEL)
-			T.expectEqual(Config.GRAVITY, -110)
+			T.expectEqual(Config.GRAVITY, -96)
 			T.expectEqual(Presets.values("Quake"), nil)
 		end)
 
 		T.it("fait défiler les préréglages (touche de debug)", function()
 			local _, Presets = load()
 			T.expectEqual(Presets.nextName(Presets.ACTUEL), Presets.SOURCE)
-			T.expectEqual(Presets.nextName(Presets.SOURCE), Presets.ACTUEL)
+			T.expectEqual(Presets.nextName(Presets.SOURCE), Presets.ANCIEN)
+			T.expectEqual(Presets.nextName(Presets.ANCIEN), Presets.ACTUEL)
 			T.expectEqual(Presets.nextName("inconnu"), Presets.DEFAULT)
 		end)
 
@@ -59,9 +81,11 @@ return function(T, Loader)
 			local gain = function()
 				return Air.step(v, Vector3.zAxis, 30, 1, 1 / 64).Z
 			end
-			T.expectNear(gain(), 6, 1e-9, "Actuel : plafond 6")
+			T.expectNear(gain(), 4.5, 1e-6, "Actuel : plafond 4,5")
 			Presets.apply(Presets.SOURCE)
 			T.expectNear(gain(), 3.6, 1e-6, "Source : plafond 30 u × 0,12")
+			Presets.apply(Presets.ANCIEN)
+			T.expectNear(gain(), 6, 1e-6, "Ancien : plafond 6")
 		end)
 
 		T.it("Source : saut de 57 u en théorie, 54,65 u à 64 Hz comme CS:GO (tick du saut compris)", function()
@@ -88,7 +112,7 @@ return function(T, Loader)
 			T.expectNear(height(128), 55.83, 0.02, "128 Hz")
 		end)
 
-		T.it("donne à l'anti-triche, dans Studio, des limites qui couvrent les deux préréglages", function()
+		T.it("donne à l'anti-triche, dans Studio, des limites qui couvrent tous les préréglages", function()
 			local studio = Loader.new({ RunService = {
 				IsStudio = function()
 					return true
@@ -98,15 +122,19 @@ return function(T, Loader)
 			local Presets = studio:require("src/shared/MovementPresets")
 			T.expectEqual(Presets.SWITCHABLE, true)
 			local guard = Presets.GUARD
-			local actuel = Presets.values(Presets.ACTUEL) :: any
-			local source = Presets.values(Presets.SOURCE) :: any
-			local fastest = math.sqrt(Config.MAX_HORIZONTAL_SPEED ^ 2 + source.MAX_FALL_SPEED ^ 2)
-			T.expect(guard.MAX_SPEED_SERVER >= fastest, "chute Source à 420 couverte")
+			local gravity, jump, fall, fastestFall = -math.huge, -math.huge, math.huge, 0
+			for _, name in Presets.NAMES do
+				local p = Presets.values(name) :: any
+				gravity, jump = math.max(gravity, p.GRAVITY), math.max(jump, p.JUMP_VELOCITY)
+				fall, fastestFall = math.min(fall, p.MAX_FALL_SPEED), math.max(fastestFall, p.MAX_FALL_SPEED)
+			end
+			local fastest = math.sqrt(Config.MAX_HORIZONTAL_SPEED ^ 2 + fastestFall ^ 2)
+			T.expect(guard.MAX_SPEED_SERVER >= fastest, "chute à 420 couverte")
 			T.expectEqual(guard.MAX_SPEED_SERVER, 604)
 			T.expectNear(guard.MAX_DELTA_POS, guard.MAX_SPEED_SERVER * 0.25, 1e-9)
-			T.expectEqual(guard.GRAVITY, math.max(actuel.GRAVITY, source.GRAVITY), "gravité la plus faible")
-			T.expectEqual(guard.JUMP_VELOCITY, math.max(actuel.JUMP_VELOCITY, source.JUMP_VELOCITY))
-			T.expectEqual(guard.MAX_FALL_SPEED, math.min(actuel.MAX_FALL_SPEED, source.MAX_FALL_SPEED))
+			T.expectEqual(guard.GRAVITY, gravity, "gravité la plus faible")
+			T.expectEqual(guard.JUMP_VELOCITY, jump, "saut le plus haut (Ancien, 38)")
+			T.expectEqual(guard.MAX_FALL_SPEED, fall, "chute plafonnée la plus lente (Ancien, 130)")
 		end)
 
 		T.it("laisse basculer tout le monde dans Studio, seul le créateur en jeu publié", function()
@@ -137,7 +165,8 @@ return function(T, Loader)
 			"Source : air strafe divisé par 4 en montée lente, en l'air comme sur une rampe (CategorizePosition)",
 			function()
 				local Config, Presets, Air = load()
-				T.expectEqual(Air.surfaceFriction(10, false), 1, "Actuel : jamais réduit")
+				Presets.apply(Presets.ANCIEN)
+				T.expectEqual(Air.surfaceFriction(10, false), 1, "Ancien : jamais réduit")
 				T.expectEqual(Air.surfaceFriction(10, true), Config.SURF_FRICTION)
 				Presets.apply(Presets.SOURCE)
 				T.expectEqual(Air.surfaceFriction(10, false), 0.25, "montée lente en l'air")

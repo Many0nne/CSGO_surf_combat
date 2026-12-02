@@ -174,7 +174,8 @@ function BotRules.airStrafe(
 	local err = BotRules.signedAngle(velDir, desired)
 	local side = if err >= 0 then 1 else -1
 	local angle
-	if excess < 0 then
+	-- sous la vitesse voulue d'au moins 1e-3 : un virage sans gain laisse la norme à quelques 1e-6 près (flottants)
+	if excess < -1e-3 then
 		local limit = math.min(wishspeed, MovementConfig.AIR_SPEED_CAP)
 		local window = math.deg(math.asin(math.min(1, limit / speed)))
 		angle = BotRules.optimalStrafeAngle(speed, wishspeed, dt) + math.clamp(noise, -1, 1) * window

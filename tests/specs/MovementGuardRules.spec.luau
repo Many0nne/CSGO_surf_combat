@@ -493,11 +493,12 @@ return function(T, Loader)
 			function()
 				-- Ancienne règle (temps d'arrivée seul) : résumés du 15/11/2026, « vol : 0.8 à 2.1 studs au-dessus de la
 				-- trajectoire balistique », 1 à 54 par session, ping de 5 ou 85 ms
+				-- Saccade de 0,5 s à 2 s depuis #643 (gravité 96, chute à 420) : à 1,5 s, plus de dépassement
 				local geometry = geometryOf({ FLOOR, tower })
 				local saved = Rules.FLIGHT_LOST_MAX
 				Rules.FLIGHT_LOST_MAX = 0
 				local ok, err = pcall(function()
-					local list = clientPackets(towerFall, 6, { hitch = 0.5, hitchAt = 1.5 })
+					local list = clientPackets(towerFall, 6, { hitch = 0.5, hitchAt = 2.0 })
 					local verdicts = replay(list, geometry, towerFall(0))
 					T.expectEqual(#verdicts, 1, describe(verdicts))
 					local excess = tonumber(string.match(verdicts[1].detail, "vol : ([%d%.]+) studs"))

@@ -1,6 +1,8 @@
--- Préréglages de mouvement (#643) : « Actuel » (MovementConfig tel qu'écrit, par défaut) et « Source », aligné sur
--- ce qui est écrit dans Source SDK 2013 (src/game/shared/gamemovement.cpp) et sur les valeurs par défaut des cvars
--- de CS:GO, à l'échelle du jeu : 0,12 stud par unité Source (RUN_SPEED 30 = 250 u/s, vitesse au couteau).
+-- Préréglages de mouvement (#643) : « Actuel » (MovementConfig tel qu'écrit, par défaut : Source avec un air strafe
+-- relevé, choix de l'utilisateur), « Source », aligné sur ce qui est écrit dans Source SDK 2013
+-- (src/game/shared/gamemovement.cpp) et sur les valeurs par défaut des cvars de CS:GO, à l'échelle du jeu : 0,12 stud
+-- par unité Source (RUN_SPEED 30 = 250 u/s, vitesse au couteau), et « Ancien », le réglage d'avant #643 (retour
+-- arrière).
 -- Un préréglage se joue en réécrivant en place les clés de MovementConfig : tout module qui lit `Config.X` au moment
 -- du calcul suit la bascule, sans redémarrer. Seul le client bascule (MovementPresetSwitch : Studio, ou créateur du
 -- jeu publié) : serveur et bots restent sur Actuel. L'anti-triche prend le plus permissif des préréglages dans Studio
@@ -18,9 +20,10 @@ local MovementPresets = {}
 MovementPresets.SCALE = 0.12
 MovementPresets.ACTUEL = "Actuel"
 MovementPresets.SOURCE = "Source"
+MovementPresets.ANCIEN = "Ancien"
 MovementPresets.DEFAULT = MovementPresets.ACTUEL
 -- Ordre de la bascule (touche de debug) et noms acceptés par l'attribut joueur.
-MovementPresets.NAMES = { MovementPresets.ACTUEL, MovementPresets.SOURCE }
+MovementPresets.NAMES = { MovementPresets.ACTUEL, MovementPresets.SOURCE, MovementPresets.ANCIEN }
 -- Attribut joueur qui choisit le préréglage du client (Studio : MCP en contexte Client, ou la touche de debug).
 MovementPresets.ATTRIBUTE = "MovementPreset"
 
@@ -42,13 +45,30 @@ local SOURCE = {
 	SLOW_RISE_FRICTION   = 0.25,             -- m_surfaceFriction, montée lente sans sol marchable (CategorizePosition)
 }
 
+-- Ancien : réglage d'avant #643 (air strafe plus fort, gravité plus forte, chute plafonnée à 130, sol plus vif).
+-- stylua: ignore
+local ANCIEN = {
+	GRAVITY              = -110,
+	MAX_FALL_SPEED       = 130,
+	AIR_SPEED_CAP        = 6,
+	AIR_ACCEL            = 150,
+	JUMP_VELOCITY        = 38,
+	JUMP_TICK_GRAVITY    = 0,
+	FRICTION             = 8,
+	GROUND_ACCEL         = 12,
+	STOP_SPEED           = 2,
+	NON_JUMP_VELOCITY    = 19,
+	SLOW_RISE_FRICTION   = 1,
+}
+
 -- Actuel : les mêmes clés lues dans MovementConfig au chargement, avant toute bascule (apply est dans ce module).
 local ACTUEL = {}
 for key in SOURCE do
 	ACTUEL[key] = (MovementConfig :: any)[key]
 end
 
-local PRESETS = { [MovementPresets.ACTUEL] = ACTUEL, [MovementPresets.SOURCE] = SOURCE }
+local PRESETS =
+	{ [MovementPresets.ACTUEL] = ACTUEL, [MovementPresets.SOURCE] = SOURCE, [MovementPresets.ANCIEN] = ANCIEN }
 local active = MovementPresets.DEFAULT
 
 -- Cette méthode permet de lire les valeurs d'un préréglage (copie) lorsqu'un test ou une mesure les compare ; nil si

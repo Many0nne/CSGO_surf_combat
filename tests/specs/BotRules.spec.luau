@@ -4,7 +4,9 @@ return function(T, Loader)
 	local Config = Loader.new():require("src/shared/BotConfig")
 
 	local function near(a: number, b: number, msg: string?)
-		T.expectEqual(math.abs(a - b) < 1e-6, true, (msg or "") .. " : " .. tostring(a) .. " ≠ " .. tostring(b))
+		-- Vector3 en simple précision : 1e-6 relatif
+		local tol = 1e-6 * math.max(1, math.abs(b))
+		T.expectEqual(math.abs(a - b) < tol, true, (msg or "") .. " : " .. tostring(a) .. " ≠ " .. tostring(b))
 	end
 
 	T.describe("BotRules.outfitForName (#521, #547)", function()
@@ -129,9 +131,15 @@ return function(T, Loader)
 			local v, worst = simulate(desired * run, desired, math.huge, 0)
 			T.expectEqual(v.Magnitude > run * 1.4, true, "vitesse gagnée : " .. v.Magnitude)
 			T.expectEqual(worst < 15, true, "cap tenu à 15° près : " .. worst)
-			-- Six sauts enchaînés (environ 1 600 de |v|² gagnés par saut) : la vitesse approche 100
-			local fast = simulate(desired * run, desired, math.huge, 0, 6 * math.floor(Rules.airTime() / dt))
-			T.expectEqual(fast.Magnitude > 90, true, "6 sauts : " .. fast.Magnitude)
+			-- Six sauts enchaînés : au mieux AIR_SPEED_CAP² de |v|² gagné par tick (strafe perpendiculaire), 90 % au moins
+			local ticks = 6 * math.floor(Rules.airTime() / dt)
+			local best = math.sqrt(run ^ 2 + ticks * Movement.AIR_SPEED_CAP ^ 2)
+			local fast = simulate(desired * run, desired, math.huge, 0, ticks)
+			T.expectEqual(
+				fast.Magnitude > 0.9 * best,
+				true,
+				string.format("6 sauts : %.1f (au mieux %.1f)", fast.Magnitude, best)
+			)
 		end)
 
 		T.it("tient la vitesse visée et corrige le cap sans accélérer", function()
