@@ -253,8 +253,8 @@ local function checkMap(map)
 				fail("Maps." .. map.Name .. ".Boosts." .. boost.Name .. " sans attribut Velocity (Vector3)")
 			end
 		elseif kind == "Portal" then
-			if type(boost:GetAttribute("Boost")) ~= "number" then
-				fail("Maps." .. map.Name .. ".Boosts." .. boost.Name .. " sans attribut Boost")
+			if type(boost:GetAttribute("TargetSpeed")) ~= "number" then
+				fail("Maps." .. map.Name .. ".Boosts." .. boost.Name .. " sans attribut TargetSpeed")
 			end
 		else
 			fail("Maps." .. map.Name .. ".Boosts." .. boost.Name .. string.format(" : Kind %q inconnu", tostring(kind)))

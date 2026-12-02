@@ -11,7 +11,7 @@ local MapRules = {}
 MapRules.BOOSTS_FOLDER = "Boosts"
 MapRules.KIND_ATTRIBUTE = "Kind" -- "Geyser" | "Launcher" | "Portal"
 MapRules.VELOCITY_ATTRIBUTE = "Velocity" -- Geyser, Launcher : vitesse imposée (Vector3, studs/s)
-MapRules.BOOST_ATTRIBUTE = "Boost" -- Portal : vitesse ajoutée dans le sens du mouvement (studs/s)
+MapRules.TARGET_SPEED_ATTRIBUTE = "TargetSpeed" -- Portal : vitesse horizontale visée (studs/s, = compteur de vitesse)
 MapRules.COOLDOWN_ATTRIBUTE = "Cooldown" -- secondes avant de pouvoir reprendre le même boost
 
 -- Attribut de Maps.Map : sous cette hauteur, le joueur est tombé de l'île et meurt
@@ -43,21 +43,22 @@ function MapRules.imposedVelocity(setVelocity: Vector3): Vector3
 end
 
 -- Cette méthode permet de calculer la vitesse après un boost lorsqu'un joueur le déclenche :
--- Geyser et Launcher imposent leur vitesse (norme bornée par imposedVelocity), Portal ajoute `boost` à la vitesse
--- horizontale (sens du mouvement, ou `forward` si le joueur est presque à l'arrêt), plafonnée à maxSpeed
--- (MAX_HORIZONTAL_SPEED). nil si le boost est mal configuré.
+-- Geyser et Launcher imposent leur vitesse (norme bornée par imposedVelocity), Portal amène la vitesse horizontale à
+-- `targetSpeed` si elle est en dessous (sens du mouvement, ou `forward` si le joueur est presque à l'arrêt) et ne
+-- change rien au-dessus ; la cible est plafonnée à maxSpeed (MAX_HORIZONTAL_SPEED). nil si le boost est mal configuré.
 function MapRules.velocityAfter(
 	kind: string,
 	velocity: Vector3,
 	setVelocity: Vector3?,
-	boost: number?,
+	targetSpeed: number?,
 	forward: Vector3,
 	maxSpeed: number
 ): Vector3?
 	if kind == "Geyser" or kind == "Launcher" then
 		return if typeof(setVelocity) == "Vector3" then MapRules.imposedVelocity(setVelocity) else nil
 	end
-	if kind ~= "Portal" or type(boost) ~= "number" then
+	-- cible absente, non numérique, NaN ou négative (l'infini est ramené à maxSpeed) : boost mal configuré
+	if kind ~= "Portal" or type(targetSpeed) ~= "number" or targetSpeed ~= targetSpeed or targetSpeed < 0 then
 		return nil
 	end
 	local flat = Vector3.new(velocity.X, 0, velocity.Z)
@@ -66,7 +67,7 @@ function MapRules.velocityAfter(
 		return nil
 	end
 	dir = dir.Unit
-	local speed = math.max(flat.Magnitude, math.min(flat.Magnitude + boost, maxSpeed))
+	local speed = math.max(flat.Magnitude, math.min(targetSpeed, maxSpeed))
 	return Vector3.new(dir.X * speed, velocity.Y, dir.Z * speed)
 end
 
