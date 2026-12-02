@@ -57,7 +57,8 @@ function MapRules.velocityAfter(
 	if kind == "Geyser" or kind == "Launcher" then
 		return if typeof(setVelocity) == "Vector3" then MapRules.imposedVelocity(setVelocity) else nil
 	end
-	if kind ~= "Portal" or type(targetSpeed) ~= "number" then
+	-- cible absente, non numérique, NaN ou négative (l'infini est ramené à maxSpeed) : boost mal configuré
+	if kind ~= "Portal" or type(targetSpeed) ~= "number" or targetSpeed ~= targetSpeed or targetSpeed < 0 then
 		return nil
 	end
 	local flat = Vector3.new(velocity.X, 0, velocity.Z)

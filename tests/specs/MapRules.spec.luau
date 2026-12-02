@@ -70,6 +70,8 @@ return function(T, Loader)
 
 		T.it("ignore un boost mal configuré", function()
 			T.expectEqual(MapRules.velocityAfter("Portal", Vector3.zero, nil, nil, fwd, 300), nil)
+			T.expectEqual(MapRules.velocityAfter("Portal", Vector3.new(0, 0, 50), nil, 0 / 0, fwd, 420), nil)
+			T.expectEqual(MapRules.velocityAfter("Portal", Vector3.new(0, 0, 50), nil, -5, fwd, 420), nil)
 			T.expectEqual(MapRules.velocityAfter("Inconnu", Vector3.zero, Vector3.one, 10, fwd, 300), nil)
 		end)
 	end)

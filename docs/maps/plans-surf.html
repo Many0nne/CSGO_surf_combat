@@ -63,7 +63,7 @@ td:first-child { color: var(--mut); white-space: nowrap; }
 <div class="bar" id="bar"></div>
 <div class="legend">
   <span><i style="background:#e3873c"></i>Rampe de surf (arête, 57° des deux côtés)</span>
-  <span><i style="background:#7fe0ff;border-radius:50%"></i>Portique de boost (+60 U/S)</span>
+  <span><i style="background:#7fe0ff;border-radius:50%"></i>Portique de boost (amène à 300 U/S)</span>
   <span><i style="background:#c9d4ff"></i>Lanceur / geyser</span>
   <span><i style="background:#8b867f"></i>Plateforme</span>
   <span><i style="background:#6fd39a;border-radius:50%"></i>Zone d'apparition</span>
@@ -170,7 +170,7 @@ td:first-child { color: var(--mut); white-space: nowrap; }
 
   const C = { surf: "#e3873c", surfDk: "#7a4426", plat: "#8b867f", platDk: "#5f5b57", hut: "#9b5a46", roof: "#565a66",
     dark: "#23242c", rock: "#6f5f52", tower: "#7d7a86", metal: "#8a949e", mount: "#3b3552" };
-  const G = 110, H = 40, ANG = 57 * Math.PI / 180, W = H / Math.tan(ANG), BOOST = 60, VMAX = 420;
+  const G = 110, H = 40, ANG = 57 * Math.PI / 180, W = H / Math.tan(ANG), TARGET = 300, VMAX = 420;
 
   // ---------- rendu ----------
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -248,7 +248,7 @@ td:first-child { color: var(--mut); white-space: nowrap; }
     const p = curve.getPoint(u), t = curve.getTangent(u);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(W + 10, 2.2, 8, 40), PORTAL);
     ring.position.set(p.x, p.y - H / 2 + 4, p.z); ring.lookAt(p.x + t.x, p.y - H / 2 + 4 + t.y, p.z + t.z); grp.add(ring);
-    labels.push({ p: [p.x, p.y + 22, p.z], t: "Boost +60", bo: true });
+    labels.push({ p: [p.x, p.y + 22, p.z], t: "Boost → 300", bo: true });
   }
   // Cette méthode permet d'extruder une arête de surf (triangle à 57° des deux côtés) le long d'une courbe 3D, entre deux paramètres.
   function ridge(curve, u0, u1) {
@@ -423,7 +423,7 @@ td:first-child { color: var(--mut); white-space: nowrap; }
     const boosts = r.boosts.slice().sort();
     for (let i = 0; i <= n; i++) {
       const u = r.u0 + (r.u1 - r.u0) * i / n, p = off(u), y = c.getPoint(u).y;
-      while (bi < boosts.length && boosts[bi] <= u) { v = Math.min(VMAX, Math.sqrt(Math.max(0, 2 * (E - G * y))) + BOOST); E = v * v / 2 + G * y; bi++; }
+      while (bi < boosts.length && boosts[bi] <= u) { v = Math.max(Math.sqrt(Math.max(0, 2 * (E - G * y))), Math.min(VMAX, TARGET)); E = v * v / 2 + G * y; bi++; }
       v = Math.min(VMAX, Math.sqrt(Math.max(30 * 30, 2 * (E - G * y))));
       if (v >= VMAX) E = v * v / 2 + G * y;
       if (i > 0) time += p.distanceTo(prev) / v;
