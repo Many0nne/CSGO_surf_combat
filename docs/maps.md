@@ -10,8 +10,9 @@ Les maps précédentes (l'Arène et la ville ensablée) ont été retirées : le
 Chaque map est un `.rbxm` de `assets/rbx/Maps`, toutes synchronisées par Rojo dans `Workspace.Maps` (on les édite là
 dans Studio). En jeu :
 
-- **Ordre** : `GameConfig.MAP_ROTATION` (`Dizzy`, `Radoub`, `Huit`), une map par round, ordre fixe (choix de
-  l'utilisateur, pris à deux maps : pas de vote). Une map présente mais absente de la liste passe après les autres ; une
+- **Ordre** : `GameConfig.MAP_ROTATION`, une map par round, ordre fixe (choix de l'utilisateur, pris à deux maps :
+  pas de vote). Depuis #636 : `Huit`, `Dizzy`, `Radoub`, le Huit en tête **le temps de son test en ligne** (chaque
+  serveur ouvre dessus) ; ensuite `Dizzy`, `Radoub`, `Huit`. Une map présente mais absente de la liste passe après les autres ; une
   map de la liste absente est sautée (`MapSelection.nextInRotation`, testée).
 - **Au démarrage** (`MapRotation.init`, appelé par `init.server` avant les premières apparitions) : la première map reste
   dans `Workspace.Maps`, les autres sont rangées dans `ReplicatedStorage.MapStore` (`MapSelection.setup`). Attributs de
@@ -583,8 +584,8 @@ Pièges :
 Map de surf combat choisie sur la maquette `docs/maps/plans-surf.html` (onglet A, `buildA`) : une seule rampe-arête
 fermée en huit au-dessus du vide, surfable des deux côtés, qui monte aux deux bouts (y 330) et plonge en se croisant au
 centre (y 205 puis y 115, 90 studs d'écart). Grise : aucun habillage, la direction artistique vient après le surf.
-**État (02/12/2026) : non surfable avec le mouvement actuel** (accrocs aux arêtes entre pièces, ci-dessous) ; jouée en
-rotation, mais le surf attend #637.
+**État (02/12/2026) : publiée pour un test en ligne par l'utilisateur, en tête de rotation.** La sonde mesure des
+accrocs aux arêtes entre pièces (ci-dessous) ; le test en jeu, avec un vrai joueur, décide de #637.
 
 - **Générateur** : `lune run tools/map/build_huit.luau` (plugin Rojo déconnecté de ce serveur) écrit
   `assets/rbx/Maps/Huit.rbxm`, ~4 850 pièces, ~2 min (dont 1,7 million de rayons de `RidgeCheck`). Plan en dur, outils
