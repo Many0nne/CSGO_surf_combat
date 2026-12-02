@@ -1,8 +1,8 @@
 # Maps
 
 Référence pour modifier une map ou en construire une autre. Maps du jeu, jouées tour à tour (une par round, #594) :
-**Dizzy** (réplique de ar_dizzy), **Radoub** (map inventée, #593, habillée en #596) et **Le Huit** (surf combat,
-#636, version grise).
+**Dizzy** (réplique de ar_dizzy), **Radoub** (map inventée, #593, habillée en #596), **Le Huit** (surf combat,
+#636, version grise) et **Le Col** (surf combat sur les principes des classiques, deux U verticaux, #646, version grise).
 Les maps précédentes (l'Arène et la ville ensablée) ont été retirées : leurs leçons sont dans « Maps retirées ».
 
 ## Choisir la map jouée (rotation, #594)
@@ -11,8 +11,8 @@ Chaque map est un `.rbxm` de `assets/rbx/Maps`, toutes synchronisées par Rojo d
 dans Studio). En jeu :
 
 - **Ordre** : `GameConfig.MAP_ROTATION`, une map par round, ordre fixe (choix de l'utilisateur, pris à deux maps :
-  pas de vote). Depuis #636 : `Huit`, `Dizzy`, `Radoub`, le Huit en tête **le temps de son test en ligne** (chaque
-  serveur ouvre dessus) ; ensuite `Dizzy`, `Radoub`, `Huit`. Une map présente mais absente de la liste passe après les autres ; une
+  pas de vote). Depuis #646 : `Col`, `Huit`, `Dizzy`, `Radoub`, le Col en tête **le temps de son test en ligne** (chaque
+  serveur ouvre dessus) ; le Huit reste jusqu'à la validation du Col. Une map présente mais absente de la liste passe après les autres ; une
   map de la liste absente est sautée (`MapSelection.nextInRotation`, testée).
 - **Au démarrage** (`MapRotation.init`, appelé par `init.server` avant les premières apparitions) : la première map reste
   dans `Workspace.Maps`, les autres sont rangées dans `ReplicatedStorage.MapStore` (`MapSelection.setup`). Attributs de
@@ -733,6 +733,67 @@ téléportées) ne sert pas de modèle ; on n'en retient que les cotes de rampes
    de combat, plateformes à des hauteurs différentes qui se voient.
 7. **Boosts modestes** au départ des rampes (150 à 240 studs/s), ascenseurs rapides (120 à 480).
 
+## Le Col (#646, version grise)
+
+Map de surf combat construite sur les principes relevés dans « Maps de surf de référence » (ci-dessus), plan à nous :
+deux U verticaux face à face qu'on surfe en va-et-vient (le U de surf_ski_2), deux cascades de rampes droites qui
+descendent des sommets et passent au-dessus de la cour en sens opposés (greatriver), une cour de combat, des lanceurs
+qui remontent de chaque sol. Grise : aucun habillage. Plan d'abord validé en boucle (droites et demi-tours, planches
+Blender), puis changé en U après mesure (ci-dessous, « Pistes rejetées »), choix de l'utilisateur du 03/12/2026.
+
+- **Générateur** : `lune run tools/map/build_col.luau` (plugin Rojo déconnecté de ce serveur) écrit
+  `assets/rbx/Maps/Col.rbxm`, ~1 820 pièces, ~40 s. Plan en dur, cotes en tête du fichier ; `SCALE` agrandit tout le
+  plan (pentes inchangées, cabines et spawns en vraie grandeur). Map posée en `OFFSET` (0, 0, 1400) : à l'écart du
+  Huit (origine) en mode Edit.
+- **Cotes** (repère du plan, X est, Z sud ; symétrie par demi-tour) : emprise ~650 × 500, vide (mort) sous y 0
+  (`KillHeight` 0). Arête commune : 40 de haut, faces à 57°.
+  - U (nord z -160, sud z 160) : crête droite en plan de x -300 à 300, y = 70 + 210·(x / 300)² (bord y 280, fond y 70,
+    pente de crête 54° aux bouts), ~760 studs de crête, 95 facettes de 8 ; portique `TargetSpeed` 200 au fond.
+  - Cascades : par sommet, deux rampes droites dans l'axe (z 30 ouest, -30 est) : 105 de long (crête 205) puis 110
+    (crête 165), trou de 20 ; les deux secondes marches passent côte à côte au-dessus de la cour, en sens opposés.
+  - Sommets (apparition) : 40 × 50 à y 255 en (∓215, ±100), entre la 1re marche de la cascade (bord côté cour) et la
+    face intérieure d'un U (bord opposé) ; cour 220 × 140 à y 50 (couverts le long des bords, bande centrale libre de
+    80 × 220 pour le bhop) ; balcons 90 × 40 à y 110 derrière les U.
+- **Rampes** : chaque face d'une rampe droite (cascades) est **un seul `WedgePart` plein** (côté haut au +Z local
+  contre l'axe de l'arête), aucune pièce dessous. Les U sont en facettes (`Ridge.luau`, comme le Huit) : plis de moins
+  de 2° en travers, dans le plan vertical. Dessous des facettes : plaque sous le plan des pieds (pas relevée dans
+  l'arête comme sur le Huit).
+- **Contrôle** : `RidgeCheck` sur toutes les faces (cascades comprises) : 776 triangles, 0,000 stud, aucun trou.
+  `verify_ramps` (`RampCheck`) ne s'applique pas : il ne mesure que des rampes en dalle (Dizzy, Radoub), comme pour le
+  Huit.
+- **Remontées** : sommets = on s'y laisse tomber (cascade ou U) ; cour : 4 lanceurs (face intérieure des deux U à
+  x ∓150, vol 1,4 s ; face de la 1re marche des cascades, 1,9 s) ; balcons : un lanceur vers la face extérieure de
+  leur U à x ∓200 (1,2 s). Vitesse calculée pour culminer 3 studs au-dessus du point visé.
+- **Points d'apparition** : 6 cabines fermées de 3 points (2 sommets, 2 cour, 2 balcons), 135 paires, 0 vue ; pieds
+  à 0,764 du sol. Playtest : le serveur ouvre sur le Col, apparition dans une cabine de la cour.
+
+### Mesures (03/12/2026, Studio, sonde `tools/map/col_probe.luau`)
+
+Mouvement du jeu sur une copie de la map (même méthode que `huit_probe.luau`), surfeur qui tient sa hauteur en
+appuyant vers la rampe **en travers du U seulement** (un appui qui suit la normale de la face la retient en amont : la
+normale penche le long de la pente du U).
+
+| Mesure | Résultat |
+|---|---|
+| Va-et-vient (lâché sans vitesse à x -260, 10 ou 6 sous la crête, U nord face intérieure, U sud face extérieure) | 200 studs/s à chaque passage au fond, demi-tour à y 237-242 (bord 280), ~2,9 s par traversée, stable sur 25 s, jamais de sortie |
+| Accrocs (2 U × 2 faces × 20 points, 1 s, 150 et 220 studs/s) | 80/80 et 80/80 sans accroc |
+| Lanceurs (sans appui en l'air) | les 6 touchent la face visée (cour → U 1,36 s, cour → cascades 1,89 s, balcons → U 1,19 s) |
+| Sortie des sommets (marche vers chaque bord) | 4/4 sur une face : 1re marche de la cascade (84 studs/s) ou face intérieure d'un U (92-129 studs/s) |
+
+Vitesse : ~215 studs/s au fond en partant du bord, sans perte ; 200 avec le portique. Pas 300 : un portique à 300 au
+fond ferait remonter de 409 studs et sortir du U par le bout. Plus de vitesse demanderait des U plus profonds.
+
+### Pistes rejetées (mesurées)
+
+- **Boucle à demi-tours de rayon 160** (plan validé en premier) : le surfeur remonte la face intérieure de chaque
+  virage et décolle (cf. « Règles de construction », virage de surf : rayon minimal).
+- **Virages relevés** (face intérieure à 78°, raccord de 32 studs) : 19/32 passages de raccord sans accroc, décollage à
+  l'entrée et à la sortie. Une plaque de dessous relevée dans l'arête perçait la face à 78° (+1,26 stud).
+- **Trous** au milieu d'une droite (chute contre la face de bout suivante) et au sommet d'une courbe (vol droit pendant
+  que la rampe tourne).
+- **Piège de mesure** : `MapRules` chargé par `require` depuis `ReplicatedStorage.Shared` dans `execute_luau` gardait la
+  version d'avant #642 (le portique ajoutait 120 studs/s) ; la sonde charge tout `Shared` depuis une copie fraîche.
+
 ## Maps retirées (leçons)
 
 L'Arène (#71, anneau de dunes surfables face à face façon surf_japan, au-dessus du vide) et, avant elle, la ville
@@ -825,6 +886,18 @@ Rojo gère `Workspace.Maps` : un objet posé à la main dans une map est supprim
   le sens de la pente. Piste rejetée : une tour penchée sur sa longueur (sommet en l'air) n'offre que sa largeur
   (~30 studs) dans le sens du surf. Une tour tombée se pose à l'horizontale, roulée sur son axe : une face à ~55°
   (surf, arêtes ambrées), la face voisine à ~35° (on y monte à pied).
+- **Virage de surf : rayon minimal** (#646, mesuré) : sur la face intérieure d'une rampe courbe, la seule force vers le
+  centre est la réaction de la face ; le virage ne se tient qu'à v² = g·R·tan(pente). Avec les faces à 57° et la
+  gravité du jeu (110), R ≈ v² / 170 : **530 studs à 300 studs/s**, 340 à 240, 150 à 160. Plus vite, le surfeur remonte
+  la face jusqu'à la crête et décolle ; sur la face extérieure, aucun virage ne tient (il faut se réorienter en l'air).
+  C'est ce qui rend le Huit si grand, et c'est pourquoi les maps classiques n'ont pas de virage à pleine vitesse sur
+  une rampe (changement de direction en l'air entre deux rampes, ou U verticaux). Essais rejetés sur le Col : demi-tours
+  de rayon 160 à 57° (décollage dans chaque virage) ; relevés à 78° raccordés aux droites sur 32 studs (plis en travers
+  du raccord : 19/32 passages sans accroc, décollage à l'entrée et à la sortie). Un profil convexe (bosse) fait aussi
+  décoller quand v² × courbure du profil dépasse g.
+- **Trou entre deux rampes** : sur un plat (crêtes à la même hauteur), le surfeur tombe pendant le vol (un demi-stud
+  sur 30 studs à 300 studs/s) et bute contre la face de bout de la rampe suivante ; la rampe d'arrivée doit être plus
+  basse de quelques studs (le trou n'est alors franchissable que dans un sens) ou le départ doit monter.
 - **Talus** : `WedgePart` dont le côté haut est le +Z local (vérifié par raycast).
 - **Murs invisibles** : `CanQuery` doit rester vrai. Le mouvement est fait maison et détecte les collisions par
   raycast : un mur ignoré par les requêtes ne bloque pas le joueur.
