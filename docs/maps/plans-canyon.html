@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Le Canyon</title>
+<style>
+:root {
+  --txt: var(--foreground, #eee7dc); --mut: var(--muted-foreground, #a59d93); --bd: var(--border, #34364a);
+  --cardc: var(--card, #1c1e2c); --acc: #e8873a;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; color: var(--txt); font: 15px/1.55 var(--font-sans, "Segoe UI", system-ui, sans-serif); }
+button { font: inherit; font-size: 13px; color: var(--txt); background: var(--secondary, #262838); border: 1px solid var(--bd); border-radius: 8px; padding: 5px 11px; cursor: pointer; }
+button:hover { border-color: var(--acc); }
+button.on { background: var(--acc); border-color: var(--acc); color: #1a1208; font-weight: 600; }
+#view { position: relative; height: 480px; border-radius: 10px; overflow: hidden; background: #1d1f45; }
+#view canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.lb { position: absolute; transform: translate(-50%, -100%); font: 600 11px "Segoe UI", sans-serif; color: #f6efe4; background: rgba(14,15,24,.72); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+.lb.sp { background: rgba(30,105,66,.88); }
+#hint { position: absolute; left: 8px; bottom: 6px; font-size: 11px; color: #e8e0d4; opacity: .75; pointer-events: none; }
+#err { position: absolute; inset: 0; display: grid; place-items: center; color: #eee; padding: 20px; text-align: center; }
+.bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; align-items: center; }
+.bar .sep { width: 1px; height: 22px; background: var(--bd); margin: 0 4px; }
+button.ride { border-color: var(--acc); color: var(--acc); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--mut); margin: 4px 0 16px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 5px; }
+.card { background: var(--cardc); border: 1px solid var(--bd); border-radius: var(--radius, 10px); padding: 16px; margin-bottom: 16px; }
+.card h2 { margin: 0 0 4px; font-size: 21px; }
+.card h3 { margin: 14px 0 4px; font-size: 15px; color: var(--acc); }
+.card p { margin: 6px 0; }
+.card ul { margin: 4px 0; padding-left: 18px; }
+.card li { margin: 3px 0; }
+.tag { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--acc); border: 1px solid var(--acc); border-radius: 99px; padding: 1px 9px; margin-left: 8px; vertical-align: 3px; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 2px; }
+.stats div { border: 1px solid var(--bd); border-radius: 8px; padding: 3px 10px; font-size: 12px; color: var(--mut); }
+.stats b { display: block; font-size: 14px; color: var(--txt); }
+.new { border-left: 3px solid var(--acc); padding-left: 10px; }
+</style>
+</head>
+<body>
+<div id="view">
+  <div id="labels"></div>
+  <div id="hint">Glisser : tourner · Molette : zoom · Clic droit : déplacer</div>
+  <div id="err" hidden>La maquette 3D n'a pas pu se charger (three.js via jsdelivr). Le texte ci-dessous reste valable.</div>
+</div>
+<div class="bar" id="bar"></div>
+<div class="legend">
+  <span><i style="background:#e3873c"></i>Rampe de surf (57°)</span>
+  <span><i style="background:#8a4c39"></i>Roche</span>
+  <span><i style="background:#a8775a"></i>Corniche (on y marche)</span>
+  <span><i style="background:#9b5a46"></i>Bâtiment</span>
+  <span><i style="background:#2b5677"></i>Rivière (mort)</span>
+  <span><i style="background:#d8b13a"></i>Échelle</span>
+  <span><i style="background:#7fe0ff"></i>Geyser</span>
+  <span><i style="background:#6fd39a;border-radius:50%"></i>Zone d'apparition (avec un joueur de 5 studs)</span>
+</div>
+
+<div class="card">
+  <h2>Le Canyon<span class="tag">Surf exigeant</span></h2>
+  <p>Une gorge de roche rouge, longue de 760 studs, au fond de laquelle coule une rivière : y tomber, c'est mourir. Les deux falaises se font face à 130 studs l'une de l'autre et portent chacune <b>deux étages de rampes droites</b>. On se bat d'une rive à l'autre, en surfant. Une vieille mine abandonnée occupe le haut des deux rives. À l'ouest, la gorge débouche sur le vide, face au soleil couchant.</p>
+
+  <h3>Surf : deux étages, deux niveaux de risque</h3>
+  <ul>
+    <li><b>Rampe haute</b> (57°, de la rive à y 104 jusqu'à la corniche à y 54) : 2 × 330 studs sur chaque falaise, coupés au milieu par la culée du pont. Si on décroche, on tombe sur la corniche : <b>c'est l'étage où l'on apprend</b>. Un tronçon se parcourt en 2,4 s à 140 studs/s.</li>
+    <li><b>Rampe basse</b> (57°, de la corniche jusqu'à 6 studs au-dessus de l'eau) : 3 tronçons par falaise, séparés par des <b>trous de 40 studs</b> au-dessus de la rivière, décalés d'une falaise à l'autre. Trop lent, ou trop bas sur la rampe, on tombe dans l'eau. <b>C'est l'étage qui demande de la maîtrise</b>, et c'est aussi le plus proche de l'adversaire d'en face.</li>
+    <li><b>Saut d'une rive à l'autre</b> : environ 95 studs entre les deux rampes basses. Il faut environ 200 studs/s (calculé, non mesuré). C'est la seule façon de changer de rive sans passer par le pont.</li>
+    <li><b>Les deux aiguilles</b> : des colonnes de roche au milieu de la rivière, avec un sommet plat de 34 × 26 à y 66. C'est plus haut que la corniche et trop loin pour sauter à pied : <b>on ne peut y arriver qu'en s'envolant depuis la rampe haute</b> (au moins 150 studs/s vers la rivière, calculé). Ce sont des postes de tir qui voient tout, mais sans issue autre que la chute sur une rampe basse.</li>
+  </ul>
+
+  <h3>Combat, étage par étage</h3>
+  <ul>
+    <li><b>Rives</b> (y 104) : le carreau de la mine. Sur chaque rive : un entrepôt à l'ouest, la salle du treuil et son chevalement à l'est, un château d'eau, des wagonnets et des caisses comme couverts. On domine tout, mais on est vu de la rive d'en face.</li>
+    <li><b>Corniches</b> (y 54) : une banquette de 30 studs de large au pied de la rampe haute, avec une voie de wagonnets, des wagonnets renversés et des éboulis. C'est le seul endroit à couvert de la rive d'en face, mais on y voit mal les surfeurs du dessus.</li>
+    <li><b>Pont</b> (y 104) : un pont à treillis au milieu, de rive à rive, posé sur deux piles dans la rivière. Le seul passage à pied d'une rive à l'autre, entièrement à découvert.</li>
+  </ul>
+
+  <h3>Circulation</h3>
+  <p>Pour descendre : on se laisse glisser sur les rampes. Pour remonter de la corniche à la rive : l'escalier dans la culée du pont (au milieu de chaque falaise), une échelle à un bout et un geyser à l'autre bout (en sens inverse sur l'autre rive). Pour changer de rive : le pont, le saut d'une rive à l'autre, ou une aiguille en passant.</p>
+
+  <h3>Apparitions</h3>
+  <p>6 zones, à l'intérieur : les entrepôts nord et sud (1, 2), les salles du treuil nord et sud (3, 4), et les galeries dans les culées, au niveau de la corniche (5, 6). Toutes à plus de 200 studs les unes des autres.</p>
+
+  <h3>Ce que j'ai tranché seul (dis-moi si ça ne va pas)</h3>
+  <div class="new">
+    <p><b>Bout ouest ouvert sur le vide.</b> Le soleil du jeu est presque à l'horizon, à l'ouest-nord-ouest : un mur au bout ouest mettrait toute la gorge à l'ombre (le problème de Radoub). La gorge est donc alignée sur le soleil et s'ouvre à l'ouest sur une chute d'eau. Conséquence : en surfant vers l'ouest, on peut sortir de la rampe dans le vide. Le bout est est fermé par la falaise (la rivière sort d'une grotte).</p>
+    <p><b>Mine abandonnée</b> comme habillage : roche rouge, bois, tôle. L'habillage n'est qu'esquissé ici. On le détaillera après validation du plan, comme pour Radoub.</p>
+    <p><b>Rien à changer dans le code</b> : la rivière utilise les volumes de mort, et les échelles et les geysers existent déjà. Les bots ne sont pas traités, comme convenu.</p>
+  </div>
+
+  <h3>À tester en jeu</h3>
+  <ul>
+    <li>Les trous de 40 studs : trop faciles ou infranchissables à la vitesse réelle ?</li>
+    <li>Le saut d'une rive à l'autre et l'envol vers les aiguilles (vitesses calculées, pas encore mesurées).</li>
+    <li>La taille de la map : 760 × 440 studs jouables, entre Dizzy et Radoub.</li>
+  </ul>
+
+  <div class="stats">
+    <div>Emprise<b>760 × 440</b></div>
+    <div>Rampe haute<b>2 × 2 × 330</b></div>
+    <div>Rampe basse<b>2 × 3 tronçons, trous de 40</b></div>
+    <div>Hauteurs<b>rivière 0 · corniche 54 · aiguilles 66 · rives 104</b></div>
+    <div>Zones<b>6</b></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function () {
+  "use strict";
+  const view = document.getElementById("view");
+  if (typeof THREE === "undefined" || !THREE.OrbitControls) { document.getElementById("err").hidden = false; return; }
+
+  const C = {
+    rock: "#8a4c39", rockDk: "#6e3b2d", ledge: "#a8775a", mesa: "#5a3a44", floor: "#4a3a33",
+    surf: "#e3873c", brick: "#9b5a46", brickDk: "#6f3d30", roof: "#565a66", metal: "#8a949e", metalDk: "#5d6670",
+    wood: "#9a7650", woodDk: "#6d5238", dark: "#23242c", yellow: "#d8b13a", water: "#2b5677", spill: "#d6ecf6", sea: "#3b4f78"
+  };
+
+  // ---------- rendu ----------
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  view.insertBefore(renderer.domElement, view.firstChild);
+
+  const scene = new THREE.Scene();
+  const skyCv = document.createElement("canvas"); skyCv.width = 2; skyCv.height = 256;
+  const sg = skyCv.getContext("2d"); const grad = sg.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, "#1b1d44"); grad.addColorStop(0.5, "#5f5384"); grad.addColorStop(0.82, "#d9926f"); grad.addColorStop(1, "#f2b98a");
+  sg.fillStyle = grad; sg.fillRect(0, 0, 2, 256);
+  scene.background = new THREE.CanvasTexture(skyCv);
+  scene.fog = new THREE.Fog(0xb08592, 900, 3200);
+
+  const camera = new THREE.PerspectiveCamera(60, 1, 1, 8000);
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.dampingFactor = 0.12; controls.maxPolarAngle = Math.PI * 0.6;
+
+  scene.add(new THREE.HemisphereLight(0x9c9ed4, 0x4a3a32, 0.8));
+  const sun = new THREE.DirectionalLight(0xffc49a, 1.0);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0015; sun.shadow.normalBias = 1.2;
+  Object.assign(sun.shadow.camera, { left: -520, right: 520, top: 520, bottom: -520, near: 10, far: 2600 });
+  scene.add(sun); scene.add(sun.target);
+  // Soleil bas à l'ouest-nord-ouest, dans l'axe de la gorge (relevé à 1,4° dans le jeu ; un peu relevé ici pour la lisibilité).
+  const SUN_DIR = new THREE.Vector3(-0.92, 0.32, -0.2).normalize();
+  const CENTER = new THREE.Vector3(380, 0, 260);
+  sun.target.position.copy(CENTER); sun.position.copy(CENTER).addScaledVector(SUN_DIR, 1200);
+
+  // ---------- outils de géométrie ----------
+  const EDGE = new THREE.LineBasicMaterial({ color: 0x14141c, transparent: true, opacity: 0.28 });
+  const cache = {};
+  const g = new THREE.Group(), L = [];
+  scene.add(g);
+
+  // Cette méthode permet de créer un matériau mat lorsque la couleur n'est pas encore en cache.
+  function mkMat(color) { return new THREE.MeshLambertMaterial({ color: color, side: THREE.DoubleSide }); }
+  // Cette méthode permet d'ajouter une pièce (et ses arêtes) à la maquette lorsque sa géométrie est prête.
+  function add(geo, color, o) {
+    o = o || {};
+    const m = o.mat || cache[color] || (cache[color] = mkMat(color));
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.castShadow = o.cast !== false; mesh.receiveShadow = true;
+    g.add(mesh);
+    if (o.edges !== false) g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), EDGE));
+    return mesh;
+  }
+  // Cette méthode permet de poser un bloc aligné sur les axes lorsqu'on connaît ses bornes (dans n'importe quel ordre).
+  function box(x0, x1, y0, y1, z0, z1, color, o) {
+    const a = Math.min(x0, x1), b = Math.max(x0, x1), c = Math.min(z0, z1), d = Math.max(z0, z1);
+    const geo = new THREE.BoxGeometry(b - a, y1 - y0, d - c);
+    geo.translate((a + b) / 2, (y0 + y1) / 2, (c + d) / 2);
+    return add(geo, color, o);
+  }
+  // Cette méthode permet d'extruder un profil (z, y) le long de X lorsqu'une pièce a une section constante (rampe, corniche).
+  function prismX(pts, x0, x1, color, o) {
+    const s = new THREE.Shape(pts.map(p => new THREE.Vector2(-p[0], p[1])));
+    const geo = new THREE.ExtrudeGeometry(s, { depth: Math.abs(x1 - x0), bevelEnabled: false });
+    geo.rotateY(Math.PI / 2); geo.translate(Math.min(x0, x1), 0, 0);
+    return add(geo, color, o);
+  }
+  // Cette méthode permet d'extruder un profil (x, y) le long de Z lorsqu'un toit a son faîtage dans l'axe Z.
+  function prismZ(pts, z0, z1, color, o) {
+    const s = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1])));
+    const geo = new THREE.ExtrudeGeometry(s, { depth: Math.abs(z1 - z0), bevelEnabled: false });
+    geo.translate(0, 0, Math.min(z0, z1));
+    return add(geo, color, o);
+  }
+  // Cette méthode permet de poser un cylindre vertical lorsqu'on a son centre au sol et ses hauteurs.
+  function cylV(x, z, r, y0, y1, color, o) {
+    const geo = new THREE.CylinderGeometry(r, r, y1 - y0, 20);
+    geo.translate(x, (y0 + y1) / 2, z);
+    return add(geo, color, Object.assign({ edges: false }, o));
+  }
+  // Cette méthode permet de poser un relief lointain (mesa tronquée) lorsqu'il faut fermer l'horizon.
+  function mesa(x, z, r, h, y0) {
+    const geo = new THREE.CylinderGeometry(r * 0.8, r, h, 7); geo.translate(x, y0 + h / 2, z);
+    return add(geo, C.mesa, { edges: false, cast: false });
+  }
+  const WATER = new THREE.MeshPhongMaterial({ color: C.water, shininess: 90, specular: 0x8a6650, transparent: true, opacity: 0.93 });
+  const SEA = new THREE.MeshPhongMaterial({ color: C.sea, shininess: 60, specular: 0x8a6650 });
+  // Cette méthode permet de poser une nappe d'eau horizontale lorsqu'on connaît son emprise et son niveau.
+  function water(x0, x1, z0, z1, y, mat) {
+    const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0); geo.rotateX(-Math.PI / 2);
+    geo.translate((x0 + x1) / 2, y, (z0 + z1) / 2);
+    return add(geo, null, { mat: mat || WATER, edges: false, cast: false });
+  }
+  // Cette méthode permet de plaquer une fine couche orange sur une pente (z, y) étendue en X, côté air, lorsqu'on marque une rampe de surf.
+  function slopeSkin(zt, yt, zb, yb, x0, x1, color) {
+    const dz = zb - zt, dy = yb - yt, len = Math.hypot(dz, dy);
+    let nz = dy / len, ny = -dz / len;
+    if (ny < 0) { nz = -nz; ny = -ny; }
+    const t = 0.35;
+    return prismX([[zt, yt], [zb, yb], [zb + nz * t, yb + ny * t], [zt + nz * t, yt + ny * t]], x0, x1, color, { cast: false });
+  }
+  const SPILL = new THREE.MeshLambertMaterial({ color: C.spill, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+  const GEYSER = new THREE.MeshBasicMaterial({ color: 0x7fe0ff, transparent: true, opacity: 0.35, depthWrite: false });
+  const XRAY = new THREE.MeshLambertMaterial({ color: C.rock, side: THREE.DoubleSide });
+  const SPAWN = new THREE.MeshBasicMaterial({ color: 0x6fd39a });
+  const BEAM = new THREE.MeshBasicMaterial({ color: 0x6fd39a, transparent: true, opacity: 0.4, depthWrite: false });
+
+  // Cette méthode permet de poser un personnage de 5 studs lorsqu'il faut un repère d'échelle.
+  function figure(x, y, z, color) {
+    const m = new THREE.MeshLambertMaterial({ color: color });
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 3.4, 10), m); b.position.set(x, y + 1.9, z); b.castShadow = true; g.add(b);
+    const h = new THREE.Mesh(new THREE.SphereGeometry(0.75, 10, 8), m); h.position.set(x, y + 4.3, z); h.castShadow = true; g.add(h);
+  }
+  // Cette méthode permet de marquer une zone d'apparition (disque, faisceau, joueur, étiquette) lorsqu'on construit le plan.
+  function spawn(n, name, x, y, z) {
+    const d = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 0.3, 24), SPAWN); d.position.set(x, y + 0.2, z); g.add(d);
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 70, 8), BEAM); b.position.set(x, y + 35, z); g.add(b);
+    figure(x + 2, y, z, 0x6fd39a);
+    L.push({ p: [x, y + 12, z], t: n + " · " + name, sp: true });
+  }
+
+  // Symétries : M = miroir nord/sud (z → 520 − z), P = demi-tour autour du centre (x → 760 − x, z → 520 − z).
+  const mz = z => 520 - z, px = x => 760 - x;
+  // Cette méthode permet de poser un bloc côté nord et son double côté sud (miroir ou demi-tour) lorsque les deux rives se répondent.
+  function box2(x0, x1, y0, y1, z0, z1, color, mode, o) {
+    box(x0, x1, y0, y1, z0, z1, color, o);
+    if (mode === "P") box(px(x0), px(x1), y0, y1, mz(z0), mz(z1), color, o);
+    else box(x0, x1, y0, y1, mz(z0), mz(z1), color, o);
+  }
+
+  // ---------- Le Canyon (repère : X ouest → est, Z nord → sud, rivière centrée sur z 260) ----------
+  // Cette méthode permet de construire la maquette du Canyon (gorge, rampes, aiguilles, pont, mine) lorsqu'on charge la page.
+  function build() {
+    // socle, vide à l'ouest, mer en contrebas, mesas
+    box(0, 800, -220, -30, 20, 500, C.rockDk, { cast: false, edges: false });
+    water(-3200, 0, -1800, 2400, -220, SEA);
+    water(0, 3200, -2400, 20, -220, SEA); water(0, 3200, 500, 2600, -220, SEA);
+    [[-900, -900, 260, 140], [-1300, 900, 320, 170], [1300, -700, 300, 260], [1400, 1100, 360, 240], [2000, 200, 420, 300], [-1700, -100, 200, 110]]
+      .forEach(m => mesa(m[0], m[1], m[2], m[3], -220));
+    // rives (y 104) : terre-plein au-delà de la zone jouable
+    box(0, 800, -30, 104, 20, 136, C.rock);
+    box(0, 800, -30, 104, 384, 500, C.rock);
+    // lit et rivière (mort), chute d'eau à l'ouest
+    box(0, 800, -30, -10, 168, 352, C.floor, { edges: false });
+    water(-6, 760, 168, 352, 0);
+    box(-3, 0, -220, 0, 236, 284, null, { mat: SPILL, edges: false, cast: false });
+    // falaise est : ferme la gorge, la rivière sort d'une grotte
+    box(745, 800, -30, 140, 136, 384, C.rock);
+    box(744.4, 745, -10, 34, 236, 284, C.dark, { edges: false });
+    // corniches (y 54), de la rampe haute au bord du vide
+    box2(0, 745, -30, 54, 168, 198, C.ledge, "M");
+    // rampe basse : 3 tronçons, trous de 40 décalés d'une rive à l'autre (demi-tour)
+    const lowN = [[0, 280], [320, 520], [560, 745]];
+    lowN.forEach(s => {
+      prismX([[230, -30], [230, 6], [198, 54], [198, -30]], s[0], s[1], C.rock);
+      slopeSkin(198, 54, 230, 6, s[0], s[1], C.surf);
+      prismX([[290, -30], [290, 6], [322, 54], [322, -30]], px(s[1]), px(s[0]), C.rock);
+      slopeSkin(322, 54, 290, 6, px(s[1]), px(s[0]), C.surf);
+    });
+    // rampe haute : 2 tronçons par rive, coupés par la culée du pont ; bouts pleins (échelle, geyser)
+    [[25, 355], [405, 735]].forEach(s => {
+      prismX([[168, 54], [136, 104], [136, 54]], s[0], s[1], C.rock);
+      slopeSkin(136, 104, 168, 54, s[0], s[1], C.surf);
+      prismX([[352, 54], [384, 104], [384, 54]], s[0], s[1], C.rock);
+      slopeSkin(384, 104, 352, 54, s[0], s[1], C.surf);
+    });
+    box2(0, 25, 54, 104, 136, 168, C.rock, "M");
+    box2(735, 745, 54, 104, 136, 168, C.rock, "M");
+    // culées du pont (galerie et escalier à l'intérieur, en transparence)
+    box(355, 405, 54, 104, 136, 168, null, { mat: XRAY });
+    box(355, 405, 54, 104, 352, 384, null, { mat: XRAY });
+    box2(372, 388, 54, 66, 168, 168.6, C.dark, "M", { edges: false });
+    // échelle (nord : bout ouest ; sud : bout est) et geyser (l'inverse)
+    box(8, 16, 54, 108, 168, 168.8, C.yellow, { edges: false }); box(px(16), px(8), 54, 108, mz(168.8), mz(168), C.yellow, { edges: false });
+    cylV(715, 183, 5, 54, 114, null, { mat: GEYSER, cast: false }); cylV(px(715), mz(183), 5, 54, 114, null, { mat: GEYSER, cast: false });
+    cylV(715, 183, 6, 54, 54.6, C.metalDk); cylV(px(715), mz(183), 6, 54, 54.6, C.metalDk);
+    // aiguilles (sommet y 66), un rocher de couvert sur chacune
+    [[175, 209], [551, 585]].forEach(s => {
+      box(s[0], s[1], -30, 66, 247, 273, C.rock);
+      box(s[0] + 11, s[0] + 22, 66, 70, 255, 264, C.rockDk);
+    });
+    // pont à treillis (y 104) et ses deux piles
+    box(370, 390, 101, 104, 136, 384, C.wood);
+    box(370, 371, 104, 110, 136, 384, C.metal, { edges: false }); box(389, 390, 104, 110, 136, 384, C.metal, { edges: false });
+    [245, 275].forEach(z => box(374, 386, -10, 101, z - 5, z + 5, C.metalDk));
+    for (let z = 140; z < 384; z += 24) { box(370, 371, 104, 110, z, z + 1, C.metal, { edges: false }); box(389, 390, 104, 110, z, z + 1, C.metal, { edges: false }); }
+    // corniches : voie de wagonnets, wagonnets, éboulis
+    box2(10, 735, 54, 54.5, 180, 181, C.metalDk, "M", { edges: false, cast: false });
+    box2(10, 735, 54, 54.5, 185, 186, C.metalDk, "M", { edges: false, cast: false });
+    [[120, 178], [470, 178], [640, 178]].forEach(p => box2(p[0], p[0] + 10, 55, 61, p[1], p[1] + 9, C.woodDk, "P"));
+    [[230, 171, 14, 7], [300, 186, 10, 5], [560, 172, 12, 8], [80, 189, 9, 5]].forEach(r => box2(r[0], r[0] + r[2], 54, 54 + r[3], r[1], r[1] + 8, C.rockDk, "P"));
+    // rives : la mine (miroir nord/sud, chevalements à l'est pour ne pas couper le soleil)
+    box2(120, 200, 104, 128, 60, 110, C.brick, "M");
+    [[60, 110]].forEach(() => {
+      prismX([[58, 128], [85, 138], [112, 128]], 118, 202, C.roof);
+      prismX([[mz(58), 128], [mz(85), 138], [mz(112), 128]], 118, 202, C.roof);
+    });
+    box2(150, 170, 104, 120, 110, 110.6, C.dark, "M", { edges: false });
+    box2(560, 610, 104, 124, 62, 104, C.brickDk, "M");
+    box2(558, 612, 124, 126, 60, 106, C.roof, "M");
+    box2(575, 590, 104, 118, 104, 104.6, C.dark, "M", { edges: false });
+    [[622, 72], [638, 72], [622, 88], [638, 88]].forEach(p => { cylV(p[0], p[1], 1.2, 104, 170, C.metal); cylV(p[0], mz(p[1]), 1.2, 104, 170, C.metal); });
+    box2(620, 640, 168, 172, 70, 90, C.metalDk, "M");
+    [80, 440].forEach(z => {
+      const w = new THREE.CylinderGeometry(7, 7, 1.5, 24); w.rotateZ(Math.PI / 2); w.translate(630, 176, z); add(w, C.metal, { edges: false });
+    });
+    box2(362, 398, 104, 122, 112, 136, C.brick, "M");
+    box2(360, 400, 122, 124, 110, 138, C.roof, "M");
+    [[300, 70]].forEach(p => {
+      [[-5, -5], [5, -5], [-5, 5], [5, 5]].forEach(d => { cylV(p[0] + d[0], p[1] + d[1], 0.8, 104, 134, C.woodDk); cylV(p[0] + d[0], mz(p[1] + d[1]), 0.8, 104, 134, C.woodDk); });
+      cylV(p[0], p[1], 9, 134, 148, C.wood); cylV(p[0], mz(p[1]), 9, 134, 148, C.wood);
+    });
+    [[240, 118, 12, 6], [470, 112, 8, 8], [680, 120, 14, 6], [60, 116, 10, 7], [430, 70, 16, 6]].forEach(c => box2(c[0], c[0] + c[2], 104, 104 + c[3], c[1], c[1] + 8, C.wood, "M"));
+    // repère d'échelle sur la rampe basse nord
+    figure(150, 30, 230 - (30 - 6) * 32 / 48 + 0.4, 0xffaa6e);
+
+    L.push({ p: [190, 112, 140], t: "Rive nord · y 104" }, { p: [190, 112, 380], t: "Rive sud · y 104" },
+      { p: [260, 86, 152], t: "Rampe haute · 57°" }, { p: [100, 40, 214], t: "Rampe basse · 57°" },
+      { p: [300, 40, 214], t: "Trou · 40" }, { p: [540, 40, 214], t: "Trou · 40" },
+      { p: [220, 62, 183], t: "Corniche · y 54" }, { p: [192, 76, 260], t: "Aiguille · y 66" }, { p: [568, 76, 260], t: "Aiguille · y 66" },
+      { p: [380, 116, 260], t: "Pont · y 104" }, { p: [460, 8, 260], t: "Rivière · mort" }, { p: [-20, -40, 260], t: "Chute · vide" },
+      { p: [12, 112, 170], t: "Échelle" }, { p: [715, 120, 183], t: "Geyser" },
+      { p: [160, 142, 85], t: "Entrepôt" }, { p: [600, 182, 80], t: "Chevalement" }, { p: [300, 154, 70], t: "Château d'eau" });
+    spawn(1, "Entrepôt nord", 140, 104, 85);
+    spawn(2, "Entrepôt sud", 140, 104, mz(85));
+    spawn(3, "Treuil nord", 585, 104, 83);
+    spawn(4, "Treuil sud", 585, 104, mz(83));
+    spawn(5, "Galerie nord", 380, 54, 152);
+    spawn(6, "Galerie sud", 380, 54, mz(152));
+  }
+  build();
+
+  // ---------- trajets de surf ----------
+  // Cette méthode permet de donner la position de l'œil d'un surfeur sur la rampe basse nord, à l'abscisse x et à la hauteur de pente ys.
+  const lowN = (x, ys, up) => [x, ys + 4.5 + (up || 0), 230 - (ys - 6) * 32 / 48 + 1.5];
+  // Cette méthode permet de donner la position de l'œil d'un surfeur sur la rampe haute nord.
+  const highN = (x, ys, up) => [x, ys + 4.5 + (up || 0), 168 - (ys - 54) * 32 / 50 + 1.5];
+  // Cette méthode permet de donner la position de l'œil d'un surfeur sur la rampe basse sud.
+  const lowS = (x, ys, up) => [x, ys + 4.5 + (up || 0), 290 + (ys - 6) * 32 / 48 - 1.5];
+  const RIDES = [
+    { n: "Rampe basse : sauter les trous", speed: 170, pts: [
+      lowN(25, 46), lowN(150, 42), lowN(270, 38), lowN(300, 38, 5), lowN(330, 35), lowN(420, 33), lowN(510, 31),
+      lowN(540, 31, 5), lowN(570, 28), lowN(660, 25), lowN(735, 22)] },
+    { n: "Rampe haute → aiguille → rive d'en face", speed: 160, pts: [
+      highN(30, 98), highN(80, 94), highN(130, 90), highN(158, 88, 3), [178, 88, 205], [192, 70.5, 256], [204, 70.5, 262],
+      [222, 64, 280], lowS(250, 38), lowS(330, 35), lowS(430, 32)] }
+  ];
+  RIDES.forEach(r => {
+    r.curve = new THREE.CatmullRomCurve3(r.pts.map(p => new THREE.Vector3(p[0], p[1], p[2])), false, "centripetal");
+    r.dur = r.curve.getLength() / r.speed;
+  });
+
+  const labelsEl = document.getElementById("labels");
+  L.forEach(l => { const d = document.createElement("div"); d.className = "lb" + (l.sp ? " sp" : ""); d.textContent = l.t; l.el = d; l.v = new THREE.Vector3(l.p[0], l.p[1], l.p[2]); labelsEl.appendChild(d); });
+
+  let anim = null, showLabels = true, xrayOn = false;
+  const bar = document.getElementById("bar");
+  const PRESETS = [
+    { n: "Vue d'ensemble", pos: [-230, 360, 420], tgt: [400, 20, 260] },
+    { n: "Vue de dessus", pos: [380, 900, 262], tgt: [380, 0, 260] },
+    { n: "Depuis la chute", pos: [-90, 70, 262], tgt: [400, 40, 260] },
+    { n: "Depuis la rive nord", pos: [150, 112, 130], tgt: [420, 50, 380] },
+    { n: "Sur la corniche", pos: [40, 60, 183], tgt: [420, 50, 196] },
+    { n: "Sur l'aiguille", pos: [192, 72, 262], tgt: [420, 60, 150] },
+    { n: "Depuis le pont", pos: [380, 110, 262], tgt: [80, 40, 262] }
+  ];
+
+  // Cette méthode permet de déplacer la caméra en douceur vers un point de vue lorsqu'on clique sur un bouton.
+  function goTo(pos, tgt, dur) {
+    const p0 = camera.position.clone(), t0 = controls.target.clone(), p1 = new THREE.Vector3().fromArray(pos), t1 = new THREE.Vector3().fromArray(tgt);
+    anim = { start: performance.now(), dur: dur, fn: u => { const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; return { pos: p0.clone().lerp(p1, e), look: t0.clone().lerp(t1, e) }; } };
+  }
+  // Cette méthode permet de faire suivre un trajet de surf à la caméra, en regardant devant soi, lorsqu'on clique sur un bouton de trajet.
+  function ride(r) {
+    anim = { start: performance.now(), dur: r.dur * 1000, fn: u => {
+      const pos = r.curve.getPointAt(u), tan = r.curve.getTangentAt(Math.min(u, 0.999));
+      const look = pos.clone().addScaledVector(tan, 60); look.y -= 6;
+      return { pos: pos, look: look };
+    } };
+  }
+  // Cette méthode permet de rendre les culées transparentes lorsqu'on bascule « Voir à travers » (galeries d'apparition).
+  function applyXray() { XRAY.transparent = xrayOn; XRAY.opacity = xrayOn ? 0.2 : 1; XRAY.depthWrite = !xrayOn; XRAY.needsUpdate = true; }
+  // Cette méthode permet de construire la barre de boutons (points de vue, trajets, options) lorsqu'on charge la page.
+  function buildBar() {
+    PRESETS.forEach(pr => { const b = document.createElement("button"); b.textContent = pr.n; b.onclick = () => goTo(pr.pos, pr.tgt, 900); bar.appendChild(b); });
+    const s = document.createElement("span"); s.className = "sep"; bar.appendChild(s);
+    RIDES.forEach(r => { const b = document.createElement("button"); b.className = "ride"; b.textContent = "▶ " + r.n; b.onclick = () => ride(r); bar.appendChild(b); });
+    const x = document.createElement("button"); x.textContent = "Voir à travers";
+    x.onclick = () => { xrayOn = !xrayOn; x.className = xrayOn ? "on" : ""; applyXray(); }; bar.appendChild(x);
+    const l = document.createElement("button"); l.textContent = "Noms"; l.className = "on";
+    l.onclick = () => { showLabels = !showLabels; l.className = showLabels ? "on" : ""; }; bar.appendChild(l);
+  }
+  buildBar();
+  camera.position.fromArray(PRESETS[0].pos); controls.target.fromArray(PRESETS[0].tgt);
+
+  // Cette méthode permet d'ajuster le rendu à la taille du cadre lorsqu'il change.
+  function resize() {
+    const w = view.clientWidth, h = view.clientHeight;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(view); else window.addEventListener("resize", resize);
+  resize();
+
+  const tmp = new THREE.Vector3();
+  // Cette méthode permet de placer les étiquettes à l'écran lorsqu'une image est rendue.
+  function updateLabels() {
+    const w = view.clientWidth, h = view.clientHeight;
+    L.forEach(l => {
+      tmp.copy(l.v).project(camera);
+      const vis = showLabels && tmp.z < 1 && tmp.z > -1 && Math.abs(tmp.x) < 1.05 && Math.abs(tmp.y) < 1.05;
+      l.el.style.display = vis ? "block" : "none";
+      if (vis) { l.el.style.left = ((tmp.x + 1) / 2 * w) + "px"; l.el.style.top = ((1 - tmp.y) / 2 * h) + "px"; }
+    });
+  }
+  // Cette méthode permet de faire tourner la boucle de rendu (animation de caméra ou contrôle à la souris).
+  function loop(now) {
+    requestAnimationFrame(loop);
+    if (anim) {
+      const u = Math.min(1, (now - anim.start) / anim.dur), r = anim.fn(u);
+      camera.position.copy(r.pos); camera.lookAt(r.look);
+      if (u >= 1) { controls.target.copy(r.look); anim = null; }
+    } else controls.update();
+    renderer.render(scene, camera);
+    updateLabels();
+  }
+  renderer.domElement.addEventListener("pointerdown", () => { if (anim) { controls.target.copy(camera.position.clone().add(camera.getWorldDirection(tmp).multiplyScalar(60))); anim = null; } });
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
