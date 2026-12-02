@@ -1,6 +1,9 @@
 return function(T, Loader)
 	local Rules = Loader.new():require("src/shared/MovementGuardRules")
 	local Config = Loader.new():require("src/shared/MovementConfig")
+	-- Trajectoires honnêtes les plus hautes que l'enveloppe doit accepter, tous préréglages de mouvement (#643) :
+	-- gravité la plus faible, saut le plus haut, chute plafonnée la plus lente (MovementPresets.GUARD)
+	local Guard = Loader.new():require("src/shared/MovementPresets").GUARD
 	local StepTiming = Loader.new():require("src/shared/StepTiming")
 
 	local V = Vector3.new
@@ -181,21 +184,21 @@ return function(T, Loader)
 		local y, vy = y0, vy0
 		local steps = math.floor(t / dt)
 		for _ = 1, steps do
-			vy += Config.GRAVITY * 0.5 * dt
+			vy += Guard.GRAVITY * 0.5 * dt
 			y += vy * dt
-			vy += Config.GRAVITY * 0.5 * dt
-			vy = math.max(vy, -Config.MAX_FALL_SPEED)
+			vy += Guard.GRAVITY * 0.5 * dt
+			vy = math.max(vy, -Guard.MAX_FALL_SPEED)
 		end
 		return y + vy * (t - steps * dt)
 	end
 
 	local FLOOR = box(V(-2000, -10, -2000), V(2000, 0, 2000))
-	local HOP = 2 * Config.JUMP_VELOCITY / -Config.GRAVITY -- durée d'un saut (s)
+	local HOP = 2 * Guard.JUMP_VELOCITY / -Guard.GRAVITY -- durée d'un saut (s)
 
 	-- Cette méthode permet de calculer la hauteur du centre pendant un saut lancé depuis le sol lorsqu'un test enchaîne
 	-- des sauts : arc exact de JUMP_VELOCITY sous GRAVITY.
 	local function hop(tau: number): number
-		return STAND + Config.JUMP_VELOCITY * tau + 0.5 * Config.GRAVITY * tau * tau
+		return STAND + Guard.JUMP_VELOCITY * tau + 0.5 * Guard.GRAVITY * tau * tau
 	end
 
 	T.describe("MovementGuardRules.crossesWall (noclip)", function()
@@ -491,12 +494,13 @@ return function(T, Loader)
 			"rejoue le faux positif des résumés : la même saccade signalée sans trous pardonnés (#382)",
 			function()
 				-- Ancienne règle (temps d'arrivée seul) : résumés du 15/11/2026, « vol : 0.8 à 2.1 studs au-dessus de la
-				-- trajectoire balistique », 1 à 54 par session, ping de 5 ou 85 ms
+				-- trajectoire balistique », 1 à 54 par session, ping de 5 ou 85 ms. Saccade de 0,6 s à 1 s depuis #643 :
+				-- l'enveloppe prend la gravité la plus faible des préréglages, une saccade de 0,5 s n'y dépasse plus
 				local geometry = geometryOf({ FLOOR, tower })
 				local saved = Rules.FLIGHT_LOST_MAX
 				Rules.FLIGHT_LOST_MAX = 0
 				local ok, err = pcall(function()
-					local list = clientPackets(towerFall, 6, { hitch = 0.5, hitchAt = 1.5 })
+					local list = clientPackets(towerFall, 6, { hitch = 0.6, hitchAt = 1.0 })
 					local verdicts = replay(list, geometry, towerFall(0))
 					T.expectEqual(#verdicts, 1, describe(verdicts))
 					local excess = tonumber(string.match(verdicts[1].detail, "vol : ([%d%.]+) studs"))
@@ -757,7 +761,7 @@ return function(T, Loader)
 			local lastPos = V(0, 50, 0)
 			for i = 1, 10 do
 				local t = i * INTERVAL
-				local pos = V(30 * t, if i == 1 then 50 else freeFall(50, Config.JUMP_VELOCITY, t - INTERVAL), 0)
+				local pos = V(30 * t, if i == 1 then 50 else freeFall(50, Guard.JUMP_VELOCITY, t - INTERVAL), 0)
 				Rules.judge(guard, lastPos, pos, t, geometryOf({}))
 				lastPos = pos
 			end

@@ -24,18 +24,21 @@ return {
 	FRICTION               = 8.0,
 	STOP_SPEED             = 2,
 
-	-- Saut / Gravité
-	JUMP_VELOCITY    = 38,
-	GRAVITY          = -110,            -- arc ~6.6 studs (38²/220), trajectoire plus nerveuse
-	MAX_FALL_SPEED   = MAX_FALL_SPEED,  -- 130 hors surf, cf. plus haut
+	-- Saut / Gravité (préréglage Source à côté, basculable en jeu : MovementPresets, #643)
+	JUMP_VELOCITY     = 38,
+	GRAVITY           = -110,            -- arc ~6.6 studs (38²/220), trajectoire plus nerveuse
+	MAX_FALL_SPEED    = MAX_FALL_SPEED,  -- 130 hors surf, cf. plus haut
+	NON_JUMP_VELOCITY = 19,              -- montée (studs/s) au-dessus de laquelle aucun sol n'est pris (départ de rampe)
+	JUMP_TICK_GRAVITY = 0,               -- part du tick de saut ôtée en gravité au départ (Source : 0,5, MovementPresets)
 
 	-- Pentes
-	SLOPE_ANGLE_MAX = 45,
-	STEPUP_HEIGHT   = 1.2,
-	SLOPE_FRICTION  = 0.1,   -- μ : friction proportionnelle à la force normale sur la pente
-	SURF_FRICTION   = 1,   -- surfaceFriction Source sur les rampes surf (réduit l'air accel latéral)
-	SURF_NORMAL_Y   = 0.7,   -- seuil unique marchable/surf (≈ cos 45.6°, comme sv_walkable_normal)
-	SURF_NORMAL_MIN = 0.1,   -- borne basse surf : sous ce seuil (face quasi verticale ≥84°) = MUR, pas surf
+	SLOPE_ANGLE_MAX      = 45,
+	STEPUP_HEIGHT        = 1.2,
+	SLOPE_FRICTION       = 0.1,   -- μ : friction proportionnelle à la force normale sur la pente
+	SURF_FRICTION        = 1,     -- surfaceFriction Source sur les rampes surf (réduit l'air accel latéral)
+	SURF_FRICTION_RISING = 1,     -- idem en montée sur la rampe (vitesse Y > 0) ; Source : 0,25 (MovementPresets)
+	SURF_NORMAL_Y        = 0.7,   -- seuil unique marchable/surf (≈ cos 45.6°, comme sv_walkable_normal)
+	SURF_NORMAL_MIN      = 0.1,   -- borne basse surf : sous ce seuil (face quasi verticale ≥84°) = MUR, pas surf
 
 	-- Échelles (volumes Maps.Map.Ladders, LadderRules) : grimpe façon Source
 	LADDER_CLIMB_SPEED = 20,    -- MAX_CLIMB_SPEED Source (200/250 × RUN_SPEED ≈ 24), un peu plus lent

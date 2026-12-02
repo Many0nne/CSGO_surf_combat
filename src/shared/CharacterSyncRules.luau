@@ -6,6 +6,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MathRules = require(ReplicatedStorage.Shared.MathRules)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
+-- Limites valables pour tous les préréglages de mouvement (#643) : le client peut jouer Source
+local Guard = require(ReplicatedStorage.Shared.MovementPresets).GUARD
 
 local CharacterSyncRules = {}
 
@@ -40,7 +42,7 @@ export type MoveBudget = { stored: number, lastAt: number }
 -- Cette méthode permet de créer le seau de distance d'un personnage lorsque le serveur commence à suivre sa position
 -- (apparition) : plein, pour qu'un premier paquet tardif ne soit pas refusé.
 function CharacterSyncRules.newBudget(now: number): MoveBudget
-	return { stored = MovementConfig.MAX_DELTA_POS, lastAt = now }
+	return { stored = Guard.MAX_DELTA_POS, lastAt = now }
 end
 
 -- Cette méthode permet de décider si un déplacement annoncé est possible lorsque le serveur reçoit une position : le
@@ -49,14 +51,14 @@ end
 -- suivants. Un refus ne consomme rien, mais le temps écoulé est compté : se taire ou se faire refuser n'accumule pas.
 function CharacterSyncRules.tryMove(budget: MoveBudget, lastPos: Vector3, newPos: Vector3, now: number): boolean
 	local elapsed = math.clamp(now - budget.lastAt, 0, MovementConfig.MAX_SILENCE)
-	local allowance = budget.stored + MovementConfig.MAX_SPEED_SERVER * elapsed
+	local allowance = budget.stored + Guard.MAX_SPEED_SERVER * elapsed
 	budget.lastAt = math.max(budget.lastAt, now)
 	local distance = (newPos - lastPos).Magnitude
 	local accepted = distance <= allowance
 	if accepted then
 		allowance -= distance
 	end
-	budget.stored = math.min(allowance, MovementConfig.MAX_DELTA_POS)
+	budget.stored = math.min(allowance, Guard.MAX_DELTA_POS)
 	return accepted
 end
 

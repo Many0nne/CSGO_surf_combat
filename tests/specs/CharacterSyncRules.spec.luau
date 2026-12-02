@@ -1,6 +1,7 @@
 return function(T, Loader)
 	local Rules = Loader.new():require("src/shared/CharacterSyncRules")
 	local MovementConfig = Loader.new():require("src/shared/MovementConfig")
+	local Presets = Loader.new():require("src/shared/MovementPresets")
 
 	T.describe("CharacterSyncRules.isWellFormed", function()
 		T.it("accepte un Vector3 et un angle finis", function()
@@ -17,8 +18,9 @@ return function(T, Loader)
 	end)
 
 	T.describe("CharacterSyncRules.tryMove (seau de distance, #172)", function()
-		local maxSpeed = MovementConfig.MAX_SPEED_SERVER
-		local cap = MovementConfig.MAX_DELTA_POS
+		-- Limites de tous les préréglages de mouvement (#643) : le client peut jouer Source
+		local maxSpeed = Presets.GUARD.MAX_SPEED_SERVER
+		local cap = Presets.GUARD.MAX_DELTA_POS
 		local interval = Rules.SEND_INTERVAL
 
 		-- Cette méthode permet de rejouer une suite de paquets (heure d'arrivée serveur, position annoncée) lorsqu'un
@@ -45,12 +47,19 @@ return function(T, Loader)
 			return seed / 2147483648
 		end
 
-		T.it("dérive la limite du serveur des plafonds du client (#212)", function()
-			local fastest = math.sqrt(MovementConfig.MAX_HORIZONTAL_SPEED ^ 2 + MovementConfig.MAX_FALL_SPEED ^ 2)
-			T.expect(maxSpeed >= fastest, "MAX_SPEED_SERVER couvre le plafond horizontal et la chute plafonnée")
-			T.expect(maxSpeed <= fastest + 20, "sans élargir plus que la marge")
-			T.expectNear(cap, maxSpeed * 0.25, 1e-6)
-		end)
+		T.it(
+			"dérive la limite du serveur des plafonds du client, chute la plus rapide des préréglages (#212, #643)",
+			function()
+				local fall = math.max(
+					(Presets.values(Presets.ACTUEL) :: any).MAX_FALL_SPEED,
+					(Presets.values(Presets.SOURCE) :: any).MAX_FALL_SPEED
+				)
+				local fastest = math.sqrt(MovementConfig.MAX_HORIZONTAL_SPEED ^ 2 + fall ^ 2)
+				T.expect(maxSpeed >= fastest, "MAX_SPEED_SERVER couvre le plafond horizontal et la chute plafonnée")
+				T.expect(maxSpeed <= fastest + 20, "sans élargir plus que la marge")
+				T.expectNear(cap, maxSpeed * 0.25, 1e-6)
+			end
+		)
 
 		T.it(
 			"accepte 420 studs/s horizontaux et une chute à MAX_FALL_SPEED, gigue 80 ms, pendant 10 s (#212)",
@@ -69,11 +78,27 @@ return function(T, Loader)
 			end
 		)
 
-		T.it("corrige un déplacement soutenu nettement au-dessus (520 studs/s horizontaux et chute)", function()
+		T.it(
+			"accepte un joueur en préréglage Source : 420 studs/s horizontaux et chute à 420, gigue 80 ms (#643)",
+			function()
+				local fall = (Presets.values(Presets.SOURCE) :: any).MAX_FALL_SPEED
+				local packets = {}
+				local arrival = 0
+				for i = 1, 200 do
+					local sentAt = i * interval
+					arrival = math.max(arrival, sentAt + noise() * 0.08)
+					local pos = Vector3.new(MovementConfig.MAX_HORIZONTAL_SPEED * sentAt, -fall * sentAt, 0)
+					table.insert(packets, { t = arrival, pos = pos })
+				end
+				T.expectEqual((replay(packets)), 0)
+			end
+		)
+
+		T.it("corrige un déplacement soutenu nettement au-dessus (700 studs/s horizontaux et chute)", function()
 			local packets = {}
 			for i = 1, 40 do
 				local sentAt = i * interval
-				local pos = Vector3.new(520 * sentAt, -MovementConfig.MAX_FALL_SPEED * sentAt, 0)
+				local pos = Vector3.new(700 * sentAt, -MovementConfig.MAX_FALL_SPEED * sentAt, 0)
 				table.insert(packets, { t = sentAt, pos = pos })
 			end
 			T.expect((replay(packets)) > 0, "au moins un paquet refusé en 2 s")

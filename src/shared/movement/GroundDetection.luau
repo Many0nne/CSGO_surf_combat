@@ -129,8 +129,8 @@ function GroundDetection.getGroundInfo(
 		normal = centerRay.Normal
 	end
 
-	-- Garde "montée rapide" : on ne grounde pas si on monte vite (départ de rampe surf).
-	if velocityY and velocityY > Config.JUMP_VELOCITY * 0.5 then
+	-- Garde "montée rapide" : on ne grounde pas si on monte vite (départ de rampe surf ; NON_JUMP_VELOCITY Source).
+	if velocityY and velocityY > Config.NON_JUMP_VELOCITY then
 		return GROUND_MISS
 	end
 

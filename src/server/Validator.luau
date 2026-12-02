@@ -2,7 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local HitZones = require(ReplicatedStorage.Shared.HitZones)
-local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
+local MovementGuard = require(ReplicatedStorage.Shared.MovementPresets).GUARD -- tous préréglages de mouvement (#643)
 local CameraConfig = require(ReplicatedStorage.Shared.CameraConfig)
 local CharacterSyncRules = require(ReplicatedStorage.Shared.CharacterSyncRules)
 local MathRules = require(ReplicatedStorage.Shared.MathRules)
@@ -15,9 +15,9 @@ local ShotLinkRules = require(ServerScriptService.Server.ShotLinkRules)
 type Participant = Participants.Participant
 
 -- Distance maximale (studs) entre les racines du tireur et de la cible : portée du client, plus le chemin qu'une cible
--- peut avoir parcouru pendant le rembobinage, la hauteur de la caméra et une marge (~2 256 studs).
+-- peut avoir parcouru pendant le rembobinage (tous préréglages), la hauteur de la caméra et une marge (~2 317 studs).
 local MAX_HITSCAN_RANGE = WeaponConfig.HITSCAN_RANGE
-	+ MovementConfig.MAX_SPEED_SERVER * PositionHistory.MAX_REWIND
+	+ MovementGuard.MAX_SPEED_SERVER * PositionHistory.MAX_REWIND
 	+ CameraConfig.CAM_HEIGHT_STAND
 	+ 25
 -- Portée entre racines des tirs de bots, inchangée par #174 (ils visent à 240 studs au plus, BotConfig) : leur rayon

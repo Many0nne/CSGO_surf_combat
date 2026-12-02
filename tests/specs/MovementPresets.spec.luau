@@ -1,0 +1,103 @@
+return function(T, Loader)
+	-- Contexte propre à chaque test : MovementPresets réécrit MovementConfig en place
+	local function load()
+		local loader = Loader.new()
+		local Config = loader:require("src/shared/MovementConfig")
+		local Presets = loader:require("src/shared/MovementPresets")
+		local Air = loader:require("src/shared/movement/PhysicsStepAir")
+		return Config, Presets, Air
+	end
+
+	T.describe("MovementPresets (#643)", function()
+		T.it("joue Actuel par défaut, avec les valeurs de MovementConfig", function()
+			local Config, Presets = load()
+			T.expectEqual(Presets.active(), Presets.ACTUEL)
+			T.expectEqual(Presets.DEFAULT, Presets.ACTUEL)
+			for key, value in Presets.values(Presets.ACTUEL) :: any do
+				T.expectEqual(Config[key], value, key)
+			end
+			T.expectEqual(Config.GRAVITY, -110)
+			T.expectEqual(Config.MAX_FALL_SPEED, 130)
+			T.expectEqual(Config.MAX_SPEED_SERVER, 450, "limite de MovementConfig inchangée")
+		end)
+
+		T.it("bascule sur Source puis revient exactement sur Actuel", function()
+			local Config, Presets = load()
+			local before = table.clone(Config)
+			T.expectEqual(Presets.apply(Presets.SOURCE), true)
+			T.expectEqual(Presets.active(), Presets.SOURCE)
+			T.expectNear(Config.GRAVITY, -96, 1e-9)
+			T.expectNear(Config.MAX_FALL_SPEED, 420, 1e-9)
+			T.expectNear(Config.AIR_SPEED_CAP, 3.6, 1e-9)
+			T.expectNear(Config.STOP_SPEED, 9.6, 1e-9)
+			T.expectEqual(Config.RUN_SPEED, before.RUN_SPEED, "hors préréglage : inchangé")
+			T.expectEqual(Presets.apply(Presets.ACTUEL), true)
+			for key, value in before do
+				T.expectEqual(Config[key], value, key)
+			end
+		end)
+
+		T.it("refuse un nom inconnu sans rien changer", function()
+			local Config, Presets = load()
+			T.expectEqual(Presets.apply("Quake"), false)
+			T.expectEqual(Presets.active(), Presets.ACTUEL)
+			T.expectEqual(Config.GRAVITY, -110)
+			T.expectEqual(Presets.values("Quake"), nil)
+		end)
+
+		T.it("fait défiler les préréglages (touche de debug)", function()
+			local _, Presets = load()
+			T.expectEqual(Presets.nextName(Presets.ACTUEL), Presets.SOURCE)
+			T.expectEqual(Presets.nextName(Presets.SOURCE), Presets.ACTUEL)
+			T.expectEqual(Presets.nextName("inconnu"), Presets.DEFAULT)
+		end)
+
+		T.it("l'air strafe suit la bascule sans recharger le module", function()
+			local _, Presets, Air = load()
+			local v = Vector3.new(100, 0, 0)
+			local gain = function()
+				return Air.step(v, Vector3.zAxis, 30, 1, 1 / 64).Z
+			end
+			T.expectNear(gain(), 6, 1e-9, "Actuel : plafond 6")
+			Presets.apply(Presets.SOURCE)
+			T.expectNear(gain(), 3.6, 1e-6, "Source : plafond 30 u × 0,12")
+		end)
+
+		T.it("Source : saut de 57 u en théorie, 54,65 u à 64 Hz comme CS:GO (tick du saut compris)", function()
+			local Config, Presets = load()
+			Presets.apply(Presets.SOURCE)
+			local s = Presets.SCALE
+			T.expectNear(Config.JUMP_VELOCITY ^ 2 / (2 * -Config.GRAVITY), 57 * s, 1e-3, "√(2 g h), h = 57 u")
+			-- ordre de CharacterMotor : tick du saut au sol, puis demi-pas, déplacement, demi-pas
+			local function height(hz: number): number
+				local dt = 1 / hz
+				local vy = Config.JUMP_VELOCITY + Config.GRAVITY * dt * Config.JUMP_TICK_GRAVITY
+				local y, top = 0, 0
+				repeat
+					vy += Config.GRAVITY * 0.5 * dt
+					y += vy * dt
+					vy += Config.GRAVITY * 0.5 * dt
+					top = math.max(top, y)
+				until y <= 0
+				return top / s
+			end
+			-- repères publics : 54,65 u à 64 ticks, 55,83 u à 128 (simulateur de longjump CS:GO, sv_jump_impulse)
+			T.expectNear(height(64), 54.65, 0.02, "64 Hz")
+			T.expectNear(height(128), 55.83, 0.02, "128 Hz")
+		end)
+
+		T.it("donne à l'anti-triche des limites qui couvrent les deux préréglages", function()
+			local Config, Presets = load()
+			local guard = Presets.GUARD
+			local actuel = Presets.values(Presets.ACTUEL) :: any
+			local source = Presets.values(Presets.SOURCE) :: any
+			local fastest = math.sqrt(Config.MAX_HORIZONTAL_SPEED ^ 2 + source.MAX_FALL_SPEED ^ 2)
+			T.expect(guard.MAX_SPEED_SERVER >= fastest, "chute Source à 420 couverte")
+			T.expectEqual(guard.MAX_SPEED_SERVER, 604)
+			T.expectNear(guard.MAX_DELTA_POS, guard.MAX_SPEED_SERVER * 0.25, 1e-9)
+			T.expectEqual(guard.GRAVITY, math.max(actuel.GRAVITY, source.GRAVITY), "gravité la plus faible")
+			T.expectEqual(guard.JUMP_VELOCITY, math.max(actuel.JUMP_VELOCITY, source.JUMP_VELOCITY))
+			T.expectEqual(guard.MAX_FALL_SPEED, math.min(actuel.MAX_FALL_SPEED, source.MAX_FALL_SPEED))
+		end)
+	end)
+end

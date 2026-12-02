@@ -2,8 +2,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.MovementConfig)
 local PhysicsUtils = require(ReplicatedStorage.Shared.PhysicsUtils)
 
-local GRAVITY_VEC = Vector3.new(0, Config.GRAVITY, 0)
-
 local SlopeSystem = {}
 
 -- Projette wishdir sur le plan de la pente (pentes douces ≤ 45°).
@@ -20,9 +18,10 @@ function SlopeSystem.slideStep(velocity: Vector3, surfaceNormal: Vector3, dt: nu
 	-- 1. Projeter la velocity sur le plan de la pente (élimine la dérive perpendiculaire)
 	velocity = PhysicsUtils.projectOnPlane(velocity, surfaceNormal)
 
-	-- 2. Décomposer la gravité
-	local g_parallel = PhysicsUtils.projectOnPlane(GRAVITY_VEC, surfaceNormal)
-	local g_perp = GRAVITY_VEC - g_parallel -- composante dans la normale → force normale
+	-- 2. Décomposer la gravité (lue à chaque appel : elle suit le préréglage de mouvement, #643)
+	local gravityVec = Vector3.new(0, Config.GRAVITY, 0)
+	local g_parallel = PhysicsUtils.projectOnPlane(gravityVec, surfaceNormal)
+	local g_perp = gravityVec - g_parallel -- composante dans la normale → force normale
 
 	-- 3. Friction proportionnelle à la force normale (s'oppose au mouvement dans les deux sens)
 	local speed = velocity.Magnitude
