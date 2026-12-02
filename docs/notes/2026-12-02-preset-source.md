@@ -120,4 +120,17 @@ revanche plus de vitesse dès qu'on tombe de haut sur une rampe (+26 studs/s au 
 c'est la piste la plus probable de la « perte de vitesse en l'air » ressentie en surf. Hauteur de saut : Actuel
 (38²/220) tombe déjà sur celle de CS:GO à 64 ticks.
 
-En jeu (sonde `Probe.presets("Huit")`, vrai `CharacterMotor`) : voir la PR de #643.
+En jeu (Studio, 02/12/2026, vrai `CharacterMotor` sur une copie de la map, sonde `huit_probe.luau`) :
+
+| Mesure | Actuel | Source |
+|---|---|---|
+| Chute de 20 studs sur rampe 57° à 100 studs/s : contact / après 1 s (`Probe.rampDrop`) | 115 / 179 | 113 / 166 |
+| Chute de 60 studs | 140 / 214 | 135 / 197 |
+| Chute de 150 studs | 149 / 225 | 175 / 244 |
+| Huit, surf auto depuis t 1,36 à 150 studs/s, face +1 / −1 (`Probe.energy`) : vitesse quand le pilote quitte la rampe | 185 / 177 | 178 / 175 |
+| Idem à 250 studs/s | 273 / 255 | 268 / 265 |
+
+La sonde en jeu confirme le banc hors jeu à 1 stud/s près. Tour complet (`Probe.loop`) : impossible avec les deux
+préréglages, le surfeur automatique reste bloqué au bout ouest (déjà le cas depuis #636, cf. `docs/maps.md`) ; le
+demi-tour d'énergie le remplace. Sur le Huit, piloté sans air strafe, les deux préréglages se valent (±7 studs/s) :
+l'écart ressenti vient des chutes (gravité, plafond de chute) et de l'air strafe (plafond 3,6 contre 6).
