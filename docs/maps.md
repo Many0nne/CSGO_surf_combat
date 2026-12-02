@@ -690,6 +690,49 @@ plus et vont percuter une face de bout de trou plus loin (vérifié).
   fraîche du dossier `movement`, et les modules du mouvement se requièrent entre eux par `script.Parent` (un chemin
   absolu `ReplicatedStorage.Shared.movement.X` reprendrait la version en cache).
 
+## Maps de surf de référence (#646)
+
+Relevé du 02/12/2026, pour construire une map de surf combat sur les principes des classiques de CS sans en copier
+une. Mesures lues dans les `.bsp` publiés (GameBanana, Momentum Mod) par `tools/map/bsp_measure.py` (faces visibles
+du monde, entités ; aucune géométrie reprise) : `python -I tools/map/bsp_measure.py <map.bsp> <relevé.json>`. Échelle :
+0,12 stud par unité Source. Une « face » de surf = un côté de rampe entre 46 et 84° (une rampe en prisme compte deux
+faces). Longueurs et hauteurs des faces : médiane / 9e décile / max.
+
+| | surf_ski_2 | surf_greatriver | surf_10x_reloaded | surf_mesa | surf_kitsune | **Le Huit** |
+|---|---|---|---|---|---|---|
+| Type | arène | arène en couloir | arène ouverte | linéaire (étapes) | linéaire (8 étapes) | boucle unique |
+| Emprise (studs) | 840 × 845 | 180 × 810 | ~1 900 × 1 450 (centre), 2 670 × 2 450 | 3 870 × 3 730 | 3 750 × 3 760 | 1 350 × 810 |
+| Dénivelé jouable | ~400 | ~500 | ~900 | ~2 900 | ~3 100 | 75 → 360 |
+| Faces de surf | 32 | 33 | 94 | 115 | 211 | 2 (une arête) |
+| Longueur des faces | 98 / 197 / 596 | 128 / 164 / 198 | 164 / 353 / 729 | 92 / 503 / 1 488 | 126 / 694 / 1 540 | 4 387 d'un tenant |
+| Hauteur des faces | 42 / 60 / 215 | 64 / 160 / 190 | 116 / 209 / 469 | 63 / 152 / 576 | 58 / 205 / 235 | 40 |
+| Angle (médiane, 10-90 %) | 53° (50-59) | 58° (55-67) | 59° (51-74) | 65° (51-77) | 52° (50-75) | 57° |
+| Plateformes | tour de spawn ~205 au-dessus du sol bas, bâtiment central, tour est, sol bas marchable | plateforme de spawn centrale, tour haute, paliers | tour de spawn (y 386), pyramide centrale, plateformes de snipers | salles de début d'étape | salle de spawn, une salle par étape | arène, 2 îles, 2 perchoirs |
+| Boosts | pushes horizontaux 144-180 studs/s au départ des rampes ; ascenseurs verticaux 144-480 | pushes faibles 26-66 (relance sur les plats), ascenseur 120 | pushes 48-300, ascenseurs 180 | un push de 420 | pushes de départ 210-240 | 2 portiques (300), 6 lanceurs |
+| Une descente à 300 studs/s | ~1 000 studs, ~3,5 s | ~700 studs, ~2,3 s | ~1 800 studs, ~6 s | parcours de plusieurs minutes | idem | un tour : 4 387 studs, 14,6 s |
+| Remonter après une chute | ascenseurs et téléporteurs depuis le sol bas ; eau (sous le sol) → prison | eau → téléport en haut | sol → prison ; téléporteurs vers la tour | téléport au début de l'étape | idem | lanceurs (arène, îles) ; sous l'arène : rien |
+| Lignes de vue | U central vu de partout, tours face à face (~470) | rampes doublées côte à côte : duels à moins de 60 studs | champ ouvert, tirs à longue distance | couloirs fermés : peu de combat | idem | arêtes éloignées, peu de croisements |
+
+Les maps les plus jouées en « surf combat » sont de deux familles : des **arènes** (ski_2, greatriver, 10x) faites pour
+ça, et des **parcours linéaires** (mesa, kitsune) joués aussi en combat mais dont le plan (couloirs fermés, étapes
+téléportées) ne sert pas de modèle ; on n'en retient que les cotes de rampes.
+
+**Principes communs retenus :**
+1. **Compact** : une arène de combat tient dans 800-850 studs de côté (ski_2), un couloir peut faire 180 de large
+   (greatriver) ; au-delà (10x), c'est un champ de tir à distance. Le Huit (1 350 × 810, 4 387 studs de boucle) est à
+   l'échelle d'un parcours linéaire, pas d'une arène.
+2. **Rampes courtes et nombreuses** : faces de 100 à 160 studs en médiane, rarement plus de 350 ; une seule rampe
+   signature longue par map (le U de ski_2, ~600 studs, 207 de haut). Pentes de 53 à 59°, faces de 40 à 120 de haut.
+3. **Le cycle** : apparition en hauteur, descente en surf de 2 à 6 s, combat, puis remontée. Le jeu ne tourne pas sur
+   une boucle à parcourir, il tourne sur des descentes courtes et des remontées rapides.
+4. **Une remontée partout** : chaque sol bas a un ascenseur (push vertical) ou un téléporteur ; une chute dans le
+   fond renvoie en haut ou en prison (chez nous : mort, #636, donc les sols doivent tous avoir leur remontée).
+5. **Des trous plutôt que des jointures** : les rampes sont des pièces séparées par des vols courts ; une courbe est
+   faite de blocs droits écartés (arcs de 10x, blocs de ~70 studs), une descente de paliers décalés (greatriver).
+6. **Combat croisé** : rampes doublées ou parallèles parcourues en sens opposés, rampes qui passent au-dessus d'un sol
+   de combat, plateformes à des hauteurs différentes qui se voient.
+7. **Boosts modestes** au départ des rampes (150 à 240 studs/s), ascenseurs rapides (120 à 480).
+
 ## Maps retirées (leçons)
 
 L'Arène (#71, anneau de dunes surfables face à face façon surf_japan, au-dessus du vide) et, avant elle, la ville
