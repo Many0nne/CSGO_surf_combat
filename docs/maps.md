@@ -584,8 +584,8 @@ Pièges :
 Map de surf combat choisie sur la maquette `docs/maps/plans-surf.html` (onglet A, `buildA`) : une seule rampe-arête
 fermée en huit au-dessus du vide, surfable des deux côtés, qui monte aux deux bouts (y 330) et plonge en se croisant au
 centre (y 205 puis y 115, 90 studs d'écart). Grise : aucun habillage, la direction artistique vient après le surf.
-**État (02/12/2026) : publiée pour un test en ligne par l'utilisateur, en tête de rotation.** La sonde mesure des
-accrocs aux arêtes entre pièces (ci-dessous) ; le test en jeu, avec un vrai joueur, décide de #637.
+**État (02/12/2026) : publiée pour un test en ligne par l'utilisateur, en tête de rotation.** Les accrocs aux arêtes
+entre pièces (ci-dessous) sont corrigés dans le mouvement par #637.
 
 - **Générateur** : `lune run tools/map/build_huit.luau` (plugin Rojo déconnecté de ce serveur) écrit
   `assets/rbx/Maps/Huit.rbxm`, ~4 850 pièces, ~2 min (dont 1,7 million de rayons de `RidgeCheck`). Plan en dur, outils
@@ -651,8 +651,44 @@ les axes, `slideOnce`) touche l'arête de la pièce suivante et Roblox rend la n
 (ex. (0,94 ; 0,33 ; 0,00), composante nulle le long d'une arête de la boîte) au lieu de celle de la face. La correction
 « d'arête » de `slideOnce` ne vaut que pour une face marchable (Y ≥ 0,7) : en surf (Y 0,54), la vitesse est clippée
 contre cette fausse normale. Ce ne sont pas les plis : une surface plane faite de plusieurs pièces accroche autant. La
-longueur des facettes n'y change rien, et aucune construction en pièces séparées n'y échappe : à corriger dans le
-mouvement (#637).
+longueur des facettes n'y change rien, et aucune construction en pièces séparées n'y échappe : corrigé dans le
+mouvement par #637 (ci-dessous).
+
+**Correctif #637** (`WallSlide.passSeam`, règles pures dans `movement/SurfSeam.luau`, testées) : quand le `Blockcast`
+rend une normale non marchable qui n'est pas celle de la rampe en cours (ou qu'aucune rampe n'est en cours :
+atterrissage), un rayon fin lit la face sous le contact ; si c'est une rampe de surf qui prolonge la rampe (pli < 20°),
+le même balayage est relancé 0,1 / 0,3 / 0,6 stud au-dessus de la face. Libre ou touché plus loin : c'était une arête,
+on passe au-dessus avec la normale de la face ; touché à la même distance : vrai obstacle, traitement Source inchangé.
+Même vérification au recollage (`resolve`) et dans `commitMove`. Mesures avant/après dans la même session
+(`Probe.compare("Huit")`, interrupteur `WallSlide.seamFix`), 02/12/2026 :
+
+| Mesure | Avant | Après |
+|---|---|---|
+| Témoin dalle unique (250 studs/s, 10 essais) | 0 accroc sur 1 257 studs | 0 accroc sur 1 257 studs |
+| Témoin facettes planes de 8 studs | 90 accrocs sur 154 studs | 0 accroc sur 1 257 studs |
+| Huit, 150 studs/s (52 essais d'1 s) | 11 sans accroc, médiane 9 studs, perte 37 % | 51 sans accroc (le dernier : bord du trou 2) |
+| Huit, 250 studs/s | 15 sans accroc, médiane 11 studs, perte 34 % | 52 sans accroc (101 studs parcourus en médiane) |
+| Énergie ½v² + g·h, 250 studs/s depuis t 1,36, face +1 / −1 | −37 % / −45 % de ½v0² en 1,1 s | −1,8 % / −6,9 % en 3,7 s, 0 accroc |
+
+L'essai d'énergie s'arrête quand le surfeur automatique quitte la rampe (t ≈ 2,4, après le croisement haut, à
+255-273 studs/s) : son pilotage ne tient pas la courbe, le demi-tour complet n'est pas mesuré. Non-régression
+(`Probe.regress`, 150 points tirés sur la map, avant/après) : Dizzy et Radoub, sols (bhop, murs) 272/272 essais
+identiques, surf 27/28 identiques, aucun plus lent ; Huit, 6 essais finissent plus lents parce qu'ils ne décrochent
+plus et vont percuter une face de bout de trou plus loin (vérifié).
+
+- **Relevé non recollé de force** : après un relevé, le joueur reste jusqu'au tick suivant 0,1 stud au-dessus de la
+  face (témoin en facettes ; 0,35 au plus sur le Huit). Le recoller dans le même tick (essai de revue) clippait la
+  vitesse aux plis convexes : 46/52 essais sans accroc au lieu de 51/52 à 150 studs/s. Rejeté.
+- **Coût** : 0,11 à 0,14 ms par tick de mouvement sur le Huit avec le correctif, 0,08 à 0,12 sans (Studio, sonde).
+- **Mur au bout haut d'une rampe** : le relevé s'éloigne du mur, qui passait pour une arête (2e revue). Un rayon tiré
+  le long de la face, 0,1 stud au-dessus, refuse le passage s'il touche un vrai mur. `Probe.wallTop()` : le surfeur
+  s'arrête contre le mur avant comme après (vitesse vers le mur 0), dalle unique identique.
+
+- **Piège de mesure, cache de `require` de Studio** : dans `execute_luau` (et la barre de commande), un module déjà
+  requis garde son ancien code même après une synchro Rojo. Les premières mesures « après » de #637 tournaient avec
+  l'ancien `WallSlide` et donnaient les chiffres « avant ». `huit_probe.luau` charge donc le mouvement depuis une copie
+  fraîche du dossier `movement`, et les modules du mouvement se requièrent entre eux par `script.Parent` (un chemin
+  absolu `ReplicatedStorage.Shared.movement.X` reprendrait la version en cache).
 
 ## Maps retirées (leçons)
 
@@ -791,9 +827,10 @@ Rojo gère `Workspace.Maps` : un objet posé à la main dans une map est supprim
     tranches de collision en mesh (CollisionFidelity Hull, de 36 à 144 : le surfeur s'arrête dans tous les cas ;
     l'enveloppe flotte ~0,6 stud au-dessus de la vraie surface). Seule la correction du mouvement supprime la perte.
   - **Cause mesurée sur le Huit (#636)** : le `Blockcast` du personnage touche l'arête de la pièce suivante et rend la
-    normale d'un contact arête contre arête, que `WallSlide` prend pour la face (cf. « Le Huit », mesures). Même une
-    surface plane faite de plusieurs pièces accroche : **une rampe de surf doit être d'une seule pièce** tant que #637
-    n'est pas corrigé.
+    normale d'un contact arête contre arête, que `WallSlide` prenait pour la face (cf. « Le Huit », mesures). Corrigé
+    par #637 : une rampe faite de pièces jointives se surfe comme une dalle unique (0 accroc sur le témoin en
+    facettes). **Règle** : toute normale de `Blockcast` qui sert à clipper une vitesse en surf se vérifie par un rayon
+    fin sur la face (`SurfSeam`) ; un nouveau balayage du mouvement (step-up, recollage, sonde) suit la même règle.
 - **Muret plus bas que le centre du corps** (bord de Dizzy derrière les extracteurs, 3,6 studs) : la sonde de sol (sphère
   partie du centre du corps) accrochait son arête, prise pour un sol trop pentu, et le joueur passait en l'air à chaque
   frame, collé au muret au lieu de le longer. Un contact plus haut que `STEPUP_HEIGHT` au-dessus des pieds est ignoré et

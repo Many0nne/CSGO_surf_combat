@@ -11,6 +11,7 @@
 local CollisionGroups = require(game:GetService("ReplicatedStorage").Shared.CollisionGroups)
 local Config = require(game:GetService("ReplicatedStorage").Shared.MovementConfig)
 local PhysicsUtils = require(game:GetService("ReplicatedStorage").Shared.PhysicsUtils)
+local SurfSeam = require(script.Parent.SurfSeam)
 local function dbg(...)
 	if Config.MOVE_DEBUG then
 		print("[WS]", ...)
@@ -29,6 +30,10 @@ local SNAP_OUT = 0.6 -- distance (en rayons) au-dessus de la surface d'ou l'on s
 local SNAP_IN = 1.4 -- distance (en rayons) vers la surface
 local SNAP_MAX = 1.0 -- decalage max (en rayons) qu'un snap peut appliquer
 local LEAVE_SPEED = 0 -- au-dela de cette vitesse SORTANTE, on ne recolle pas (saut/ejection)
+local SEAM_AHEAD = 0.25 -- (studs) le rayon de verification d'une jointure lit la face un peu au-dela du point touche
+local SEAM_PROBE = 1.0 -- (studs) le rayon part de cette hauteur au-dessus du point touche et descend d'autant dessous
+local SEAM_CLEAR = 0.1 -- (studs) hauteur au-dessus de la face du rayon qui cherche un vrai mur devant une jointure
+local SEAM_BACK = 0.5 -- (studs) ce rayon part d'autant en arriere du point touche
 
 -- Sonde de pénétration unique pour tous les personnages d'un même monde (#139) : elle est replacée juste avant chaque
 -- requête, et chaque instance l'exclut de ses propres OverlapParams. Une sonde par monde (Workspace, et WorldModel
@@ -58,6 +63,9 @@ end
 
 local WallSlide = {}
 WallSlide.__index = WallSlide
+-- Passage des jointures de surf (#637). Toujours vrai en jeu ; la sonde tools/map/huit_probe.luau le coupe le temps
+-- d'une mesure « avant », sur sa copie du module seulement : ne jamais le changer sur ReplicatedStorage.Shared.movement.
+WallSlide.seamFix = true
 
 export type WallSlide = typeof(setmetatable(
 	{} :: { castParams: RaycastParams, penOP: OverlapParams, world: WorldRoot, penProbe: BasePart },
@@ -124,6 +132,128 @@ local function clipVelocity(vel: Vector3, normal: Vector3, overbounce: number): 
 	return out
 end
 
+-- Cette méthode permet de lire par un rayon fin (le long de -ref) la vraie face sous un contact de Blockcast,
+-- lorsqu'on soupçonne une fausse normale d'arête ; rend sa normale si `accept` la retient.
+local function seamFace(
+	self: WallSlide,
+	hit: RaycastResult,
+	ref: Vector3,
+	ahead: Vector3,
+	center: Vector3,
+	reach: number,
+	accept: (Vector3) -> boolean
+): Vector3?
+	-- au point touché un peu en avant, au point même, puis sous le centre de la boîte
+	local down = -ref * (SEAM_PROBE * 2)
+	local starts = {
+		hit.Position + ahead * SEAM_AHEAD + ref * SEAM_PROBE,
+		hit.Position + ref * SEAM_PROBE,
+	}
+	for _, from in starts do
+		local ray = self.world:Raycast(from, down, self.castParams)
+		if ray and accept(ray.Normal) then
+			return ray.Normal
+		end
+	end
+	local ray = self.world:Raycast(center, -ref * reach, self.castParams)
+	if ray and accept(ray.Normal) then
+		return ray.Normal
+	end
+	return nil
+end
+
+-- Cette méthode permet de donner la distance du centre de la boîte à sa face la plus basse le long de -n, plus une
+-- marge (portée du rayon de secours de seamFace).
+local function boxReach(n: Vector3, radius: number, rtb: number, rtt: number): number
+	return radius * (math.abs(n.X) + math.abs(n.Z)) + (rtt + rtb) * 0.5 * math.abs(n.Y) + SEAM_PROBE
+end
+
+-- Cette méthode permet de dire si un contact de Blockcast est l'arête d'une pièce jointive d'une rampe de surf (#637),
+-- lorsque sa normale n'est pas celle de la rampe en cours ; rend face, position relevée, contact relevé et arête ou non.
+local function passSeam(
+	self: WallSlide,
+	pos: Vector3,
+	moveVec: Vector3,
+	hit: RaycastResult,
+	radius: number,
+	rtb: number,
+	rtt: number,
+	surfRef: Vector3?
+): (Vector3?, Vector3?, RaycastResult?, boolean)
+	-- 1. Normale suspecte : non marchable, et pas celle de la rampe en cours. 2. Face lue sous le contact (seamFace),
+	-- qui prolonge la rampe en cours, ou à l'atterrissage une rampe de surf sous la normale rendue. 3. Même balayage
+	-- relevé au-dessus de la face (SurfSeam.LIFTS) : libre ou touché plus loin, c'était une arête ; touché à la même
+	-- distance, vrai obstacle (traitement Source inchangé). Rendu : la normale de la face, la position relevée, le
+	-- contact relevé (nil : voie libre) et s'il faut lui prêter la normale de la face (autre arête plus loin).
+	local blockN = hit.Normal
+	if not WallSlide.seamFix or blockN.Y >= SURF_THRESHOLD then
+		return nil, nil, nil, false
+	end
+	local onRamp = surfRef ~= nil and SurfSeam.isSurf(surfRef)
+	if onRamp and not SurfSeam.suspect(blockN, surfRef) then
+		return nil, nil, nil, false -- la face même de la rampe en cours : cas courant, rien à vérifier
+	end
+	local moveDir = moveVec.Unit
+	local center = pos + Vector3.new(0, (rtt - rtb) * 0.5, 0) + moveDir * hit.Distance
+	local faceN: Vector3? = nil
+	if onRamp then
+		local ref = surfRef :: Vector3
+		faceN = seamFace(self, hit, ref, moveDir, center, boxReach(ref, radius, rtb, rtt), function(n)
+			return SurfSeam.faceMatches(n, ref)
+		end)
+	end
+	if not faceN then
+		-- Pas de rampe en cours (atterrissage) ou une autre : la face lue sous le contact, le long de la normale
+		-- rendue, sert de référence si c'est une rampe de surf. Aussi pour une normale de mur : la fausse normale d'une
+		-- arête peut être quasi horizontale (mesuré : (-1 ; 0,01 ; 0,02)) ; un vrai mur reste refusé (« blocked »).
+		faceN = seamFace(self, hit, blockN, moveDir, center, boxReach(blockN, radius, rtb, rtt), function(n)
+			return SurfSeam.faceUnder(n, blockN)
+		end)
+	end
+	if not faceN then
+		dbg("seam refused (no face)", "blockN=", hit.Normal, "surfRef=", surfRef)
+		return nil, nil, nil, false
+	end
+	local face = faceN :: Vector3
+	-- Rien ne dépasse de la face devant le contact : un rayon fin tiré le long de la face, juste au-dessus d'elle, passe
+	-- au-dessus d'une arête de pièce jointive (dans le plan) mais touche un vrai mur (ex. au bout haut d'une rampe, où
+	-- le relevé s'éloigne du mur et le ferait passer pour une arête).
+	local along = SurfSeam.alongFace(moveDir, face)
+	if along then
+		local from = hit.Position + face * SEAM_CLEAR - along * SEAM_BACK
+		local wall = self.world:Raycast(from, along * (SEAM_BACK + SEAM_PROBE), self.castParams)
+		if wall and not SurfSeam.faceMatches(wall.Normal, face) then
+			dbg("seam refused (wall ahead)", "blockN=", blockN, "wallN=", wall.Normal)
+			return nil, nil, nil, false
+		end
+	end
+	-- Premier relevé qui passe (rien, ou une vraie face plus loin) ; à défaut, le plus bas qui avance encore jusqu'à
+	-- une autre fausse normale d'arête (on la traitera avec la normale de la face).
+	local edgeLifted: Vector3?, edgeAgain: RaycastResult? = nil, nil
+	for _, lift in SurfSeam.LIFTS do
+		local lifted = pos + face * lift
+		if penInfoRaw(self, lifted, radius - 0.05, rtb, rtt) then
+			continue
+		end
+		local again = hullCast(self, lifted, radius, rtb, rtt, moveVec)
+		-- Autre normale suspecte plus loin : traitée comme une arête (on avance jusqu'à elle avec la normale de la face).
+		-- Si c'est en fait un vrai mur, le joueur s'y arrête et le bump suivant le trouve « blocked » : clip Source.
+		local againEdge = again ~= nil and SurfSeam.suspect(again.Normal, face)
+		local outcome = SurfSeam.liftOutcome(hit.Distance, again and again.Distance, againEdge)
+		dbg("seam lift", "blockN=", hit.Normal, "faceN=", faceN, "lift=", lift, "outcome=", outcome)
+		if outcome == "clear" or outcome == "face" then
+			return faceN, lifted, again, false
+		elseif outcome == "edge" and not edgeLifted then
+			edgeLifted, edgeAgain = lifted, again
+		end
+	end
+	if edgeLifted then
+		return faceN, edgeLifted, edgeAgain, true
+	end
+	dbg("seam refused (still blocked)", "blockN=", hit.Normal, "faceN=", faceN, "dist=", hit.Distance)
+	return nil, nil, nil, false
+end
+
 -- Step-up AERIEN : equivalent de StepupSystem (sol) pour l'etat airborne. En bhop, un rebord
 -- quasi vertical (mur, PAS une rampe surf) a la jointure haut-de-rampe / element tue toute la
 -- vitesse horizontale (ClipVelocity contre une normale Y~0) -> "coup de mur". Au sol on enjambe
@@ -165,7 +295,8 @@ local function airStepUp(
 	return PhysicsUtils.airStepOffset(down.Position.Y - footY, up, 0.05)
 end
 
--- Collide-and-slide d'UN sous-pas. Renvoie (velocity, displacement, surfNormal?).
+-- Collide-and-slide d'UN sous-pas. Renvoie (velocity, displacement, surfNormal?). surfRef : normale de la rampe
+-- de surf en cours (jointures entre pièces, passSeam).
 local function slideOnce(
 	self: WallSlide,
 	origin: Vector3,
@@ -173,7 +304,8 @@ local function slideOnce(
 	dt: number,
 	radius: number,
 	rtb: number,
-	rtt: number
+	rtt: number,
+	surfRef: Vector3?
 ): (Vector3, Vector3, Vector3?)
 	local primal = velocity
 	local origVel = velocity
@@ -194,7 +326,28 @@ local function slideOnce(
 		end
 
 		local hit = hullCast(self, pos, radius, rtb, rtt, moveVec)
+		-- Jointure de surf (#637) : l'arête de la pièce suivante d'une rampe en facettes rend une fausse normale. Si
+		-- c'en est une, on passe au-dessus (balayage relevé) au lieu de clipper la vitesse contre elle.
+		local seamN: Vector3? = nil
+		local edgeN: Vector3? = nil -- normale prêtée au contact relevé quand c'est encore une arête (plus loin)
+		if hit then
+			local faceN, lifted, again, edgeAgain = passSeam(self, pos, moveVec, hit, radius, rtb, rtt, surfRef)
+			if faceN and lifted then
+				disp += lifted - pos
+				pos = lifted
+				hit = again
+				seamN = faceN
+				surfRef = faceN
+				if edgeAgain then
+					edgeN = faceN
+				end
+			end
+		end
 		if not hit then
+			if seamN then
+				velocity = SurfSeam.slideOnFace(velocity, seamN)
+				found = seamN
+			end
 			disp += moveVec
 			break
 		end
@@ -208,8 +361,8 @@ local function slideOnce(
 		-- marchable. Un rayon fin le long du mouvement lit la vraie face : si elle est marchable,
 		-- on glisse le long de la rampe (preserve la vitesse) au lieu de clipper contre un faux
 		-- mur (ce qui tuait le bhop a la jointure). Vrais murs et surf (nY 0.3-0.7) inchanges.
-		local hitNormal = hit.Normal
-		if hitNormal.Y < SURF_THRESHOLD then
+		local hitNormal = edgeN or hit.Normal
+		if not edgeN and hitNormal.Y < SURF_THRESHOLD then
 			-- Rayon fin depuis le centre du joueur jusqu'a la face (le hit.Position du Blockcast
 			-- est sur la boite balayee, decale d'un rayon ; on vise donc hit.Distance + radius).
 			local probe = self.world:Raycast(pos, moveDir * (hit.Distance + radius + 0.5), self.castParams)
@@ -366,7 +519,7 @@ function WallSlide.resolve(
 		if velocity.Magnitude < 1e-5 then
 			break
 		end
-		local v, disp, n = slideOnce(self, origin, velocity, subDt, radius, rtb, rtt)
+		local v, disp, n = slideOnce(self, origin, velocity, subDt, radius, rtb, rtt, surfRef)
 		velocity = v
 		origin += disp
 		totalDisp += disp
@@ -381,6 +534,8 @@ function WallSlide.resolve(
 	-- 2. Snap de surface : recoller la capsule a la rampe courbe.
 	--    On sonde DEPUIS L'EXTERIEUR (origin + n*SNAP_OUT) vers la surface : ainsi le cast ne
 	--    demarre jamais a l'interieur d'une part (sinon Roblox renvoie nil et on traverse).
+	--    Un relevé de jointure (#637) n'est pas recollé de force : le recollage clipperait la vitesse aux plis convexes
+	--    (mesuré : 46/52 essais sans accroc au lieu de 51/52 à 150 studs/s) ; l'écart, 0,1 à 0,35 stud, dure un tick.
 	if surfRef and velocity:Dot(surfRef) < LEAVE_SPEED then
 		local n = surfRef
 		local outDist = radius * SNAP_OUT
@@ -388,6 +543,20 @@ function WallSlide.resolve(
 		local snapPos = origin + n * outDist
 		local hit = hullCast(self, snapPos, radius, rtb, rtt, -n * inDist)
 		if hit and hit.Normal.Y < SURF_THRESHOLD then
+			-- Le recollage peut lui aussi tomber sur l'arête d'une pièce jointive (#637) : la normale vient alors de la
+			-- face lue par un rayon fin (la distance du Blockcast, elle, reste juste).
+			local snapN = hit.Normal
+			if WallSlide.seamFix and SurfSeam.suspect(snapN, n) then
+				local vDir = PhysicsUtils.safeNormalize(PhysicsUtils.projectOnPlane(velocity, n))
+				local center = snapPos + Vector3.new(0, (rtt - rtb) * 0.5, 0) - n * hit.Distance
+				local faceN = seamFace(self, hit, n, vDir, center, boxReach(n, radius, rtb, rtt), function(f)
+					return SurfSeam.faceMatches(f, n)
+				end)
+				dbg("resolve snap seam", "blockN=", snapN, "faceN=", faceN or "nil")
+				if faceN then
+					snapN = faceN
+				end
+			end
 			-- shift le long de n pour reposer a SKIN de la surface (recolle des deux cotes)
 			local shiftAmt = outDist - hit.Distance + SKIN
 			if math.abs(shiftAmt) <= radius * SNAP_MAX then
@@ -399,14 +568,14 @@ function WallSlide.resolve(
 					"shiftAmt=",
 					shiftAmt,
 					"hitN=",
-					hit.Normal,
+					snapN,
 					"velBefore=",
 					velocity.Magnitude,
 					"velAfter=",
-					clipVelocity(velocity, hit.Normal, 1.0).Magnitude
+					clipVelocity(velocity, snapN, 1.0).Magnitude
 				)
-				velocity = clipVelocity(velocity, hit.Normal, 1.0)
-				foundNormal = hit.Normal
+				velocity = clipVelocity(velocity, snapN, 1.0)
+				foundNormal = snapN
 			end
 		end
 	end
@@ -442,7 +611,8 @@ function WallSlide.commitMove(
 	fromSafe: Vector3,
 	candidate: Vector3,
 	velocity: Vector3,
-	crouchInfo: { rootToTop: number, rootToBottom: number, radius: number }
+	crouchInfo: { rootToTop: number, rootToBottom: number, radius: number },
+	surfRef: Vector3?
 ): (Vector3, Vector3)
 	local r = crouchInfo.radius - 0.05
 	local rtb, rtt = crouchInfo.rootToBottom, crouchInfo.rootToTop
@@ -452,7 +622,13 @@ function WallSlide.commitMove(
 	end
 	local dir = delta.Unit
 
-	local hit = hullCast(self, fromSafe, r, rtb, rtt, delta)
+	local hit: RaycastResult? = hullCast(self, fromSafe, r, rtb, rtt, delta)
+	-- Jointure de surf (#637) : l'arête d'une pièce jointive de la rampe n'est pas un obstacle. Le candidat vient de
+	-- resolve, qui a déjà traité les vrais obstacles : traité comme sans contact (gardé, ou éjecté s'il pénètre).
+	if hit and passSeam(self, fromSafe, delta, hit, r, rtb, rtt, surfRef) then
+		dbg("commitMove seam", "blockN=", hit.Normal)
+		hit = nil
+	end
 	if not hit then
 		-- Le hull n'a rien touche sur tout le trajet → aucun obstacle frontal reel.
 		if penInfoRaw(self, candidate, r - 0.05, rtb, rtt) then
