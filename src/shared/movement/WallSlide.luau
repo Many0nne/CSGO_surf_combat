@@ -32,7 +32,6 @@ local SNAP_MAX = 1.0 -- decalage max (en rayons) qu'un snap peut appliquer
 local LEAVE_SPEED = 0 -- au-dela de cette vitesse SORTANTE, on ne recolle pas (saut/ejection)
 local SEAM_AHEAD = 0.25 -- (studs) le rayon de verification d'une jointure lit la face un peu au-dela du point touche
 local SEAM_PROBE = 1.0 -- (studs) le rayon part de cette hauteur au-dessus du point touche et descend d'autant dessous
-local SEAM_LEAVE_SPEED = 10 -- (studs/s) apres un releve de jointure, on recolle tant que la vitesse sortante reste sous ce seuil
 
 -- Sonde de pénétration unique pour tous les personnages d'un même monde (#139) : elle est replacée juste avant chaque
 -- requête, et chaque instance l'exclut de ses propres OverlapParams. Une sonde par monde (Workspace, et WorldModel
@@ -193,8 +192,7 @@ local function passSeam(
 		return nil, nil, nil, false -- la face même de la rampe en cours : cas courant, rien à vérifier
 	end
 	local moveDir = moveVec.Unit
-	local centerY = Vector3.new(0, (rtt - rtb) * 0.5, 0)
-	local center = pos + centerY + moveDir * hit.Distance
+	local center = pos + Vector3.new(0, (rtt - rtb) * 0.5, 0) + moveDir * hit.Distance
 	local faceN: Vector3? = nil
 	if onRamp then
 		local ref = surfRef :: Vector3
@@ -202,9 +200,10 @@ local function passSeam(
 			return SurfSeam.faceMatches(n, ref)
 		end)
 	end
-	if not faceN and blockN.Y >= Config.SURF_NORMAL_MIN then
+	if not faceN then
 		-- Pas de rampe en cours (atterrissage) ou une autre : la face lue sous le contact, le long de la normale
-		-- rendue, sert de référence si c'est une rampe de surf. Jamais pour un mur (Y < SURF_NORMAL_MIN, bhop).
+		-- rendue, sert de référence si c'est une rampe de surf. Aussi pour une normale de mur : la fausse normale d'une
+		-- arête peut être quasi horizontale (mesuré : (-1 ; 0,01 ; 0,02)) ; un vrai mur reste refusé (« blocked »).
 		faceN = seamFace(self, hit, blockN, moveDir, center, boxReach(blockN, radius, rtb, rtt), function(n)
 			return SurfSeam.faceUnder(n, blockN)
 		end)
@@ -223,21 +222,9 @@ local function passSeam(
 			continue
 		end
 		local again = hullCast(self, lifted, radius, rtb, rtt, moveVec)
-		-- une autre arête seulement si la face sous ce contact prolonge encore la rampe (sinon : vrai obstacle plus loin)
-		local againEdge = again ~= nil
-			and SurfSeam.suspect(again.Normal, face)
-			and seamFace(
-					self,
-					again,
-					face,
-					moveDir,
-					lifted + centerY + moveDir * again.Distance,
-					boxReach(face, radius, rtb, rtt),
-					function(n)
-						return SurfSeam.faceMatches(n, face)
-					end
-				)
-				~= nil
+		-- Autre normale suspecte plus loin : traitée comme une arête (on avance jusqu'à elle avec la normale de la face).
+		-- Si c'est en fait un vrai mur, le joueur s'y arrête et le bump suivant le trouve « blocked » : clip Source.
+		local againEdge = again ~= nil and SurfSeam.suspect(again.Normal, face)
 		local outcome = SurfSeam.liftOutcome(hit.Distance, again and again.Distance, againEdge)
 		dbg("seam lift", "blockN=", hit.Normal, "faceN=", faceN, "lift=", lift, "outcome=", outcome)
 		if outcome == "clear" or outcome == "face" then
@@ -294,8 +281,8 @@ local function airStepUp(
 	return PhysicsUtils.airStepOffset(down.Position.Y - footY, up, 0.05)
 end
 
--- Collide-and-slide d'UN sous-pas. Renvoie (velocity, displacement, surfNormal?, relevé à une jointure ?). surfRef :
--- normale de la rampe de surf en cours (jointures entre pièces, passSeam).
+-- Collide-and-slide d'UN sous-pas. Renvoie (velocity, displacement, surfNormal?). surfRef : normale de la rampe
+-- de surf en cours (jointures entre pièces, passSeam).
 local function slideOnce(
 	self: WallSlide,
 	origin: Vector3,
@@ -305,8 +292,7 @@ local function slideOnce(
 	rtb: number,
 	rtt: number,
 	surfRef: Vector3?
-): (Vector3, Vector3, Vector3?, boolean)
-	local seamLifted = false
+): (Vector3, Vector3, Vector3?)
 	local primal = velocity
 	local origVel = velocity
 	local disp = Vector3.zero
@@ -338,7 +324,6 @@ local function slideOnce(
 				hit = again
 				seamN = faceN
 				surfRef = faceN
-				seamLifted = true
 				if edgeAgain then
 					edgeN = faceN
 				end
@@ -464,7 +449,7 @@ local function slideOnce(
 		)
 	end
 
-	return velocity, disp, found, seamLifted
+	return velocity, disp, found
 end
 
 function WallSlide.resolve(
@@ -474,7 +459,7 @@ function WallSlide.resolve(
 	dt: number,
 	lastSurfNormal: Vector3?,
 	crouchInfo: { rootToTop: number, rootToBottom: number, radius: number, centerOffset: number }
-): (Vector3, Vector3, Vector3?, boolean)
+): (Vector3, Vector3, Vector3?)
 	local radius = crouchInfo.radius - 0.05
 	local rtb, rtt = crouchInfo.rootToBottom, crouchInfo.rootToTop
 	local inVel = velocity -- vitesse d'entree (pour restaurer l'horizontale apres un step-up)
@@ -515,14 +500,12 @@ function WallSlide.resolve(
 	local totalDisp = Vector3.zero
 	local foundNormal: Vector3? = nil
 	local surfRef: Vector3? = lastSurfNormal
-	local seamLifted = false -- relevé au-dessus d'une jointure (#637) : à reposer sur la rampe par le recollage
 
 	for _ = 1, nSub do
 		if velocity.Magnitude < 1e-5 then
 			break
 		end
-		local v, disp, n, lifted = slideOnce(self, origin, velocity, subDt, radius, rtb, rtt, surfRef)
-		seamLifted = seamLifted or lifted
+		local v, disp, n = slideOnce(self, origin, velocity, subDt, radius, rtb, rtt, surfRef)
 		velocity = v
 		origin += disp
 		totalDisp += disp
@@ -537,10 +520,9 @@ function WallSlide.resolve(
 	-- 2. Snap de surface : recoller la capsule a la rampe courbe.
 	--    On sonde DEPUIS L'EXTERIEUR (origin + n*SNAP_OUT) vers la surface : ainsi le cast ne
 	--    demarre jamais a l'interieur d'une part (sinon Roblox renvoie nil et on traverse).
-	--    Après un relevé de jointure, on recolle aussi avec une petite vitesse sortante (pli convexe entre facettes) :
-	--    sans quoi le joueur flotterait de la hauteur du relevé jusqu'au tick suivant.
-	local leave = if seamLifted then SEAM_LEAVE_SPEED else LEAVE_SPEED
-	if surfRef and velocity:Dot(surfRef) < leave then
+	--    Un relevé de jointure (#637) n'est pas recollé de force : le recollage clipperait la vitesse aux plis convexes
+	--    (mesuré : 46/52 essais sans accroc au lieu de 51/52 à 150 studs/s) ; l'écart, 0,1 à 0,35 stud, dure un tick.
+	if surfRef and velocity:Dot(surfRef) < LEAVE_SPEED then
 		local n = surfRef
 		local outDist = radius * SNAP_OUT
 		local inDist = radius * (SNAP_OUT + SNAP_IN)

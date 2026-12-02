@@ -676,6 +676,11 @@ L'essai d'énergie s'arrête quand le surfeur automatique quitte la rampe (t ≈
 identiques, surf 27/28 identiques, aucun plus lent ; Huit, 6 essais finissent plus lents parce qu'ils ne décrochent
 plus et vont percuter une face de bout de trou plus loin (vérifié).
 
+- **Relevé non recollé de force** : après un relevé, le joueur reste jusqu'au tick suivant 0,1 stud au-dessus de la
+  face (témoin en facettes ; 0,35 au plus sur le Huit). Le recoller dans le même tick (essai de revue) clippait la
+  vitesse aux plis convexes : 46/52 essais sans accroc au lieu de 51/52 à 150 studs/s. Rejeté.
+- **Coût** : 0,11 à 0,14 ms par tick de mouvement sur le Huit avec le correctif, 0,08 à 0,12 sans (Studio, sonde).
+
 - **Piège de mesure, cache de `require` de Studio** : dans `execute_luau` (et la barre de commande), un module déjà
   requis garde son ancien code même après une synchro Rojo. Les premières mesures « après » de #637 tournaient avec
   l'ancien `WallSlide` et donnaient les chiffres « avant ». `huit_probe.luau` charge donc le mouvement depuis une copie
