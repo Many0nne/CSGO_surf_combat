@@ -116,7 +116,11 @@ end
 
 -- Plus haute chute plafonnée (Source : 420) : la vitesse 3D la plus rapide d'un honnête en dépend.
 local fastestFall = extreme("MAX_FALL_SPEED", math.max)
-local guardSpeed = math.ceil(math.sqrt(MovementConfig.MAX_HORIZONTAL_SPEED ^ 2 + fastestFall ^ 2)) + 10
+-- Jamais sous la limite de MovementConfig (même formule) : en jeu publié, c'est elle, à l'identique
+local guardSpeed = math.max(
+	MovementConfig.MAX_SPEED_SERVER,
+	math.ceil(math.sqrt(MovementConfig.MAX_HORIZONTAL_SPEED ^ 2 + fastestFall ^ 2)) + 10
+)
 
 -- Limites de l'anti-triche valables pour tous les préréglages qu'un client peut jouer (dans Studio, Source sans que le
 -- serveur le sache) : vitesse 3D (seau de distance, rembobinage des tirs) avec la chute la plus rapide, en Studio

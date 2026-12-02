@@ -114,7 +114,7 @@ Hors jeu (`lune run tools/movement/preset_bench.luau`, 02/12/2026) : physique pu
 | Chute de 150 studs | 149 / 225 | 175 / 244 |
 
 Lecture : l'air strafe gagne v² au rythme de `tick × cap²` (gain d'un tick perpendiculaire : v² + cap²). Avec un
-plafond de 3,6 au lieu de 6, Source en gagne 2,8 fois moins (1,7 fois moins à 128 Hz qu'Actuel à 64) : le bhop et
+plafond de 3,6 au lieu de 6, Source en gagne 2,8 fois moins (et encore 1,4 fois moins à 128 Hz qu'Actuel à 64 Hz) : le bhop et
 l'air strafe d'Actuel sont nettement plus généreux. La gravité plus faible et la chute à 420 de Source donnent en
 revanche plus de vitesse dès qu'on tombe de haut sur une rampe (+26 studs/s au contact pour 150 studs de chute) :
 c'est la piste la plus probable de la « perte de vitesse en l'air » ressentie en surf. Hauteur de saut : Actuel
