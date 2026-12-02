@@ -680,6 +680,9 @@ plus et vont percuter une face de bout de trou plus loin (vérifié).
   face (témoin en facettes ; 0,35 au plus sur le Huit). Le recoller dans le même tick (essai de revue) clippait la
   vitesse aux plis convexes : 46/52 essais sans accroc au lieu de 51/52 à 150 studs/s. Rejeté.
 - **Coût** : 0,11 à 0,14 ms par tick de mouvement sur le Huit avec le correctif, 0,08 à 0,12 sans (Studio, sonde).
+- **Mur au bout haut d'une rampe** : le relevé s'éloigne du mur, qui passait pour une arête (2e revue). Un rayon tiré
+  le long de la face, 0,1 stud au-dessus, refuse le passage s'il touche un vrai mur. `Probe.wallTop()` : le surfeur
+  s'arrête contre le mur avant comme après (vitesse vers le mur 0), dalle unique identique.
 
 - **Piège de mesure, cache de `require` de Studio** : dans `execute_luau` (et la barre de commande), un module déjà
   requis garde son ancien code même après une synchro Rojo. Les premières mesures « après » de #637 tournaient avec
