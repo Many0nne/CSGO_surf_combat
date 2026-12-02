@@ -17,6 +17,7 @@ local CharacterDimensions = require(script.Parent.CharacterDimensions)
 local GroundDetection = require(script.Parent.GroundDetection)
 local StepupSystem = require(script.Parent.StepupSystem)
 local WallSlide = require(script.Parent.WallSlide)
+local SurfSeam = require(script.Parent.SurfSeam)
 local HeadCollisionResolver = require(script.Parent.HeadCollisionResolver)
 local SlopeSystem = require(script.Parent.SlopeSystem)
 local PhysicsStepGround = require(script.Parent.PhysicsStepGround)
@@ -298,7 +299,9 @@ local function moveAirborne(self: CharacterMotor, dt: number, ci: CrouchInfo, ta
 		-- Rebord enjambé en l'air : commitMove re-clipperait la face verticale, on l'évite.
 		candidate = self.wallSlide:ejectUp(candidate, self.lastSafePos, ci)
 	else
-		candidate, velocity = self.wallSlide:commitMove(self.lastSafePos, candidate, velocity, ci)
+		-- rampe de surf en cours pour reconnaître ses jointures (#637) : celle de ce tick, sinon celle du précédent
+		local surfRef = if hitNormal and SurfSeam.isSurf(hitNormal) then hitNormal else self.surfNormal
+		candidate, velocity = self.wallSlide:commitMove(self.lastSafePos, candidate, velocity, ci, surfRef)
 	end
 	if Config.MOVE_DEBUG then
 		local sCommit = PhysicsUtils.getXZ(velocity).Magnitude

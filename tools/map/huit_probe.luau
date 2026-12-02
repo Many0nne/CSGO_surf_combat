@@ -8,11 +8,16 @@
 --   <ce fichier>  task.spawn(function() print(Probe.loop("Huit")) end)  -- tour depuis le perchoir ouest (long :
 --                 lancé en tâche, résultat lu par get_console_output, cf. CLAUDE.md « Appels MCP courts »)
 --   <ce fichier>  return Probe.launchers("Huit", true)    -- lanceurs, avec réorientation en l'air (air strafe)
+-- Jointures de surf (#637) : chaque mesure se joue avec le passage des jointures coupé (« avant ») puis actif
+-- (« après », WallSlide.seamFix), dans la même session ; lancées en tâche, résultat lu par get_console_output :
+--   <ce fichier>  task.spawn(function() print(Probe.compare("Huit")) end)  -- témoins, accrocs 150/250, énergie
+--   <ce fichier>  task.spawn(function() print(Probe.regress("Dizzy", 120)) end)  -- non-régression d'une autre map
 -- Chaque appel dure quelques secondes de calcul (pas d'attente) et rend son bilan en texte. Rien n'est laissé dans la
 -- place : la copie est détruite à la fin.
 
 local RS = game:GetService("ReplicatedStorage")
 local CharacterMotor = require(RS.Shared.movement.CharacterMotor)
+local WallSlide = require(RS.Shared.movement.WallSlide)
 local Config = require(RS.Shared.MovementConfig)
 local MapRules = require(RS.Shared.MapRules)
 local PhysicsUtils = require(RS.Shared.PhysicsUtils)
@@ -578,6 +583,191 @@ function Probe.launchers(mapName, steer)
 		end
 	end
 	wm:Destroy()
+	return table.concat(lines, "\n")
+end
+
+-- Cette méthode permet de mesurer l'énergie (½v² + g·h) sur un demi-tour du Huit entre les deux trous (t 1,36 → 4,34,
+-- sens +t), surfeur posé à `v0` sur la face `sgn` qui tient sa hauteur, sans boost (critère d'origine de #637 : sans
+-- perte, l'énergie reste constante, aux appuis près).
+function Probe.energy(mapName, v0, sgn)
+	local wm = world(mapName)
+	local t0, t1 = 1.36, 4.34
+	local s = placed(wm, t0, sgn, v0)
+	if not s then
+		wm:Destroy()
+		return string.format("%s, énergie face %d : placement impossible", mapName, sgn)
+	end
+	local hold = holder(12, false)
+	local e0, ke0 = energy(s), v0 * v0 / 2
+	local prev, catches, air = v0, 0, 0
+	local result = "temps écoulé"
+	for _ = 1, 64 * 30 do
+		tick(s, hold, {})
+		local v = s.motor.velocity.Magnitude
+		if prev > 1 and (prev - v) / prev > 0.05 then
+			catches += 1
+		end
+		prev = v
+		air = if s.motor.surfNormal then 0 else air + 1
+		if s.tUn >= t1 then
+			result = "arrivé"
+			break
+		elseif s.motor.cframe.Position.Y < 0 then
+			result = "chute"
+			break
+		elseif v < 5 then
+			result = "arrêt"
+			break
+		elseif air > 64 then
+			result = "quitte la rampe"
+			break
+		end
+	end
+	local e1 = energy(s)
+	wm:Destroy()
+	return string.format(
+		"%s, énergie face %+d, %d studs/s : %s à t %.2f en %.1f s ; ΔE/g %+.1f studs (%+.1f %% de ½v0²) ; %d accrocs ; vitesse finale %.0f ; appui %d/%d ticks",
+		mapName,
+		sgn,
+		v0,
+		result,
+		s.t,
+		s.time,
+		(e1 - e0) / G,
+		(e1 - e0) / ke0 * 100,
+		catches,
+		s.motor.velocity.Magnitude,
+		s.inputTicks,
+		math.floor(s.time / DT + 0.5)
+	)
+end
+
+-- Cette méthode permet de jouer `fn` avec le passage des jointures coupé (« avant ») puis actif (« après ») ; le
+-- réglage revient toujours à actif, même après une erreur.
+local function beforeAfter(fn)
+	local out = {}
+	for _, on in { false, true } do
+		WallSlide.seamFix = on
+		local ok, res = pcall(fn)
+		WallSlide.seamFix = true
+		table.insert(out, (if on then "== APRÈS\n" else "== AVANT\n") .. tostring(if ok then res else "ERREUR " .. res))
+	end
+	return table.concat(out, "\n")
+end
+
+-- Cette méthode permet de jouer toutes les mesures de #637 avant/après : témoins dalle unique et facettes planes,
+-- distance avant accroc à 150 et 250 studs/s, énergie sur un demi-tour (deux faces).
+function Probe.compare(mapName)
+	return beforeAfter(function()
+		local out = { Probe.control() }
+		for _, v0 in { 150, 250 } do
+			table.insert(out, Probe.freePath(mapName, v0))
+		end
+		for _, sgn in { 1, -1 } do
+			table.insert(out, Probe.energy(mapName, 250, sgn))
+		end
+		return table.concat(out, "\n")
+	end)
+end
+
+-- Cette méthode permet de vérifier que le passage des jointures ne change rien ailleurs : `n` points tirés au hasard
+-- (graine fixe) sur les surfaces d'une map ; sur une rampe de surf, un surfeur posé à 250 studs/s le long de la pente ;
+-- sur un sol, un sauteur lancé à 250 studs/s à l'horizontale (murs, rebords, bhop). 0,5 s sans appui, joué avant
+-- puis après : nombre d'essais identiques, accrocs, essais plus lents après qu'avant.
+function Probe.regress(mapName, n)
+	local wm, map = world(mapName)
+	local cf, size = map:GetBoundingBox()
+	local rng = Random.new(637)
+	local pts, tries = {}, 0
+	while #pts < n and tries < n * 50 do
+		tries += 1
+		local top = cf.Position
+			+ Vector3.new((rng:NextNumber() - 0.5) * size.X, size.Y / 2 + 5, (rng:NextNumber() - 0.5) * size.Z)
+		local ray = wm:Raycast(top, Vector3.new(0, -size.Y - 10, 0))
+		if ray and ray.Instance.CanCollide and ray.Normal.Y >= Config.SURF_NORMAL_MIN then
+			local nn = ray.Normal
+			local surf = nn.Y < Config.SURF_NORMAL_Y
+			local pos, vel
+			if surf then
+				local sup = 0.95 * (math.abs(nn.X) + math.abs(nn.Z)) + 2.4 * math.abs(nn.Y)
+				pos = ray.Position + nn * (sup + 0.02)
+				vel = Vector3.yAxis:Cross(nn).Unit * (if rng:NextNumber() < 0.5 then 250 else -250)
+			else
+				local a = rng:NextNumber() * TAU
+				pos = ray.Position + Vector3.new(0, 2.4 + 0.5, 0)
+				vel = Vector3.new(math.cos(a) * 250, 30, math.sin(a) * 250)
+			end
+			table.insert(pts, { pos = pos, vel = vel, surf = surf })
+		end
+	end
+	-- Cette méthode permet de jouer un essai (0,5 s sans appui) et de rendre sa position, sa vitesse et ses accrocs.
+	local function run(p)
+		local s = surfer(wm, p.pos, p.vel, true)
+		local prev, catches = p.vel.Magnitude, 0
+		for _ = 1, 32 do
+			tick(s, NO_INPUT, {})
+			local v = s.motor.velocity.Magnitude
+			if prev > 1 and (prev - v) / prev > 0.05 then
+				catches += 1
+			end
+			prev = v
+		end
+		return s.motor.cframe.Position, s.motor.velocity.Magnitude, catches
+	end
+	local stats = { surf = { 0, 0, 0, 0, 0 }, sol = { 0, 0, 0, 0, 0 } } -- essais, identiques, accrocs avant/après, plus lents
+	local worse = {}
+	for _, p in pts do
+		WallSlide.seamFix = false
+		local okA, posA, vA, cA = pcall(run, p)
+		WallSlide.seamFix = true
+		local okB, posB, vB, cB = pcall(run, p)
+		if okA and okB then
+			local st = stats[if p.surf then "surf" else "sol"]
+			st[1] += 1
+			if (posA - posB).Magnitude < 0.05 and math.abs(vA - vB) < 0.5 then
+				st[2] += 1
+			end
+			st[3] += cA
+			st[4] += cB
+			if vB < vA * 0.99 - 0.5 then
+				st[5] += 1
+				if #worse < 8 then
+					table.insert(
+						worse,
+						string.format(
+							"  plus lent après : %s (%.0f, %.0f, %.0f) %.0f → %.0f studs/s",
+							if p.surf then "surf" else "sol",
+							p.pos.X,
+							p.pos.Y,
+							p.pos.Z,
+							vA,
+							vB
+						)
+					)
+				end
+			end
+		end
+	end
+	wm:Destroy()
+	local lines = { string.format("%s : %d points (graine 637), 0,5 s sans appui, avant/après", mapName, #pts) }
+	for _, k in { "surf", "sol" } do
+		local st = stats[k]
+		table.insert(
+			lines,
+			string.format(
+				"  %-4s : %d essais, %d identiques, accrocs %d → %d, %d plus lents après",
+				k,
+				st[1],
+				st[2],
+				st[3],
+				st[4],
+				st[5]
+			)
+		)
+	end
+	for _, w in worse do
+		table.insert(lines, w)
+	end
 	return table.concat(lines, "\n")
 end
 
