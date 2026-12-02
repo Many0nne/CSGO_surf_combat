@@ -1,7 +1,8 @@
 # Maps
 
 Référence pour modifier une map ou en construire une autre. Maps du jeu, jouées tour à tour (une par round, #594) :
-**Dizzy** (réplique de ar_dizzy) et **Radoub** (map inventée, #593, habillée en #596).
+**Dizzy** (réplique de ar_dizzy), **Radoub** (map inventée, #593, habillée en #596) et **Le Huit** (surf combat,
+#636, version grise).
 Les maps précédentes (l'Arène et la ville ensablée) ont été retirées : leurs leçons sont dans « Maps retirées ».
 
 ## Choisir la map jouée (rotation, #594)
@@ -9,8 +10,8 @@ Les maps précédentes (l'Arène et la ville ensablée) ont été retirées : le
 Chaque map est un `.rbxm` de `assets/rbx/Maps`, toutes synchronisées par Rojo dans `Workspace.Maps` (on les édite là
 dans Studio). En jeu :
 
-- **Ordre** : `GameConfig.MAP_ROTATION` (`Dizzy`, `Radoub`), une map par round, ordre fixe (choix de l'utilisateur :
-  pas de vote tant qu'il n'y a que deux maps). Une map présente mais absente de la liste passe après les autres ; une
+- **Ordre** : `GameConfig.MAP_ROTATION` (`Dizzy`, `Radoub`, `Huit`), une map par round, ordre fixe (choix de
+  l'utilisateur, pris à deux maps : pas de vote). Une map présente mais absente de la liste passe après les autres ; une
   map de la liste absente est sautée (`MapSelection.nextInRotation`, testée).
 - **Au démarrage** (`MapRotation.init`, appelé par `init.server` avant les premières apparitions) : la première map reste
   dans `Workspace.Maps`, les autres sont rangées dans `ReplicatedStorage.MapStore` (`MapSelection.setup`). Attributs de
@@ -577,6 +578,80 @@ Pièges :
   partie entre les pieds des flancs, z 196-264), sinon `RampCheck` le compterait comme un rebord.
 - **Planche** : `python -I tools/map/radoub_views.py <vues.json> [noms]` écrit les vues de jeu (quai, fond, poupe, étrave, portique, intérieurs…) dans le repère du plan, converties dans le monde, pour `render_dizzy.py`.
 
+## Le Huit (#636, version grise)
+
+Map de surf combat choisie sur la maquette `docs/maps/plans-surf.html` (onglet A, `buildA`) : une seule rampe-arête
+fermée en huit au-dessus du vide, surfable des deux côtés, qui monte aux deux bouts (y 330) et plonge en se croisant au
+centre (y 205 puis y 115, 90 studs d'écart). Grise : aucun habillage, la direction artistique vient après le surf.
+**État (02/12/2026) : non surfable avec le mouvement actuel** (accrocs aux arêtes entre pièces, ci-dessous) ; jouée en
+rotation, mais le surf attend #637.
+
+- **Générateur** : `lune run tools/map/build_huit.luau` (plugin Rojo déconnecté de ce serveur) écrit
+  `assets/rbx/Maps/Huit.rbxm`, ~4 850 pièces, ~2 min (dont 1,7 million de rayons de `RidgeCheck`). Plan en dur, outils
+  communs `MapBuild.luau`. Variables d'environnement pour les mesures : `HUIT_FACET` (longueur des facettes, 8 par
+  défaut), `HUIT_NAME` (nom de la map et du fichier : une variante `HuitF16` se pose à côté, ne pas la committer).
+- **Repère** : celui de la maquette, map à l'origine (Dizzy en X 2000, Radoub en X -2400..-1100). Crête : t de 0 à 2π,
+  x = 650 cos t, z = 760 sin t cos t, y = 245 + 85 cos 2t + 45 sin t ; bout est t = 0, croisement haut π/2, bout ouest
+  π, croisement bas 3π/2. Le sens +t est celui « des descentes » (trous dans les descentes). Boucle de 4 387 studs (la
+  maquette annonçait ~3 500 : sa CatmullRom est paramétrée par point de passage).
+- **Arête** (`tools/map/Ridge.luau`, testé) : section en triangle, deux faces à 57°, 40 de haut (26 de demi-largeur),
+  perpendiculaire horizontale à la tangente. Surface = maillage de triangles qui partagent leurs sommets (deux par
+  facette et par face), chaque triangle posé en deux `WedgePart` de 0,6 d'épaisseur vers l'intérieur ; dessous fermé
+  par une plaque cachée par tronçon ; faces de bout aux trous, dont la matière va du côté où elle ne dépasse pas.
+- **Contrôle** (`tools/map/RidgeCheck.luau`, testé) : l'équivalent de `RampCheck` pour une rampe faite de facettes
+  (`RampCheck` suppose une grande dalle plane). Rayons le long de la normale de chaque triangle, jusqu'à 0,05 stud des
+  jointures, en collision et en rendu ; la génération s'arrête au moindre rebord, creux ou trou. État : 2 112 facettes,
+  0,000 stud, aucun trou (variantes 4 et 16 studs aussi).
+- **Biseau de crête** : à la crête (angle de 66°), la tranche de chaque face dépasse de l'autre (jusqu'à 0,24 stud, sur
+  0,66 le long de la pente pour 0,6 d'épaisseur) : un petit biseau marchable qui longe la crête. Écarté de la mesure.
+- **Trous** : 85 studs de crête, centrés sur ceux de la maquette (u 0,2025 et 0,7025). Écart : les bornes de la maquette
+  ([0,19 ; 0,215], [0,69 ; 0,715]) font ~139 studs, son texte dit ~85.
+- **Portiques** : `Kind = Portal`, `Boost = 60` aux croisements, 72 studs de large (pied + 10), de 5 sous le pied à 10
+  au-dessus de la crête, 16 d'épaisseur ; repère visible sans collision (deux montants, une traverse).
+- **Plateformes** : arène (y 20, 170 × 120, couverts de 8 de haut, deux cabines, deux lanceurs), îles (±390, 0, y 170,
+  cabine et un lanceur chacune), perchoirs (±710, 0, y 360). Écarts : perchoirs rapprochés de 25 studs (au bord de la
+  maquette, un joueur qui marche hors du bord arrivait 3,5 studs au-dessus du pied de la face à -119 studs/s : il
+  glissait hors de l'arête ; ici, contact mesuré 4 studs sous la crête) ; porte des cabines de perchoir sur le côté
+  (vers l'arête, les deux portes se voyaient d'un bout à l'autre) ; un lanceur par île (sans lui, une île est un
+  cul-de-sac : l'arête est ~300 studs plus loin et plus haut).
+- **Lanceurs** : vitesse calculée par le générateur pour culminer 3 studs au-dessus d'un point de la face tournée vers
+  eux, 6 studs sous la crête (réception douce). Mesurés (sans appui en l'air) : arène ouest et est, îles ouest et est
+  touchent l'arête 1,7 à 2 studs sous la crête, à 179, 192, 94 et 78 studs/s le long de la crête. Depuis l'intérieur
+  d'une boucle on arrive forcément en travers (67° pour les îles) : il faut réorienter sa vitesse en l'air.
+- **Mort** : `KillHeight` 0 (sous l'arène, plus bas sol de la map ; plus bas pied d'arête y 75). Vérifié en jeu :
+  marcher hors d'une île → `Mort [chute]`.
+- **Points d'apparition** : 6 cabines fermées de 3 points (`Team` FFA, `Zone` = cabine), 135 paires, 0 vue ; pieds à
+  0,764 du sol.
+- **Bots** : plan calculé sur une copie en 1,9 s (13 298 cases, 1 175 gardées, 0 rampe : les facettes font moins de
+  `RAMP_MIN_AREA`), aucune erreur. Ils se battent dans la composante du premier point d'apparition.
+
+### Mesures du surf (02/12/2026, Studio)
+
+Sonde `tools/map/huit_probe.luau` (à coller dans `execute_luau`, mode Edit) : le mouvement du jeu (`CharacterMotor`,
+ticks de 64 Hz, boosts comme `BoostSystem`) piloté par un surfeur automatique sur une copie de la map dans un
+`WorldModel`. Un **accroc** = un tick qui perd plus de 5 % de vitesse.
+
+| Surface | Distance avant le 1er accroc (médiane, 52 essais) | Perte par accroc |
+|---|---|---|
+| Facettes de 4 studs, à 150 / 250 studs/s | 7 / 15 studs | 39 / 38 % |
+| Facettes de 8 studs | 9 / 11 studs | 37 / 34 % |
+| Facettes de 16 studs | 60 / 12 studs | 34 / 30 % |
+| Témoin : rampe droite, dalle d'un seul tenant (250, 10 essais) | aucun accroc sur 1 257 studs | — |
+| Témoin : même rampe droite plane, coupée en facettes de 8 en coins (aucun pli) | 90 accrocs sur 154 studs | — |
+
+Sans perte, le tour se ferait ainsi (sens +t, 150 studs/s au bout est, calcul du générateur) : 224 avant le croisement
+haut, 284 après le boost, 230 au bout ouest, 317 → 377 au croisement bas, 307 au bout est ; trous franchis à 215 et
+309. Mesuré : depuis le perchoir ouest, contact 4 studs sous la crête à 32 studs/s, puis le surfeur reste entre 1 et
+3 studs/s pendant 24 s (les accrocs mangent ce que la pente lui donne) ; tour complet impossible, non mesuré.
+
+**Cause** (trace `MOVE_DEBUG` de `WallSlide`) : en surf, le balayage du personnage (`Blockcast` d'une boîte alignée sur
+les axes, `slideOnce`) touche l'arête de la pièce suivante et Roblox rend la normale d'un contact arête contre arête
+(ex. (0,94 ; 0,33 ; 0,00), composante nulle le long d'une arête de la boîte) au lieu de celle de la face. La correction
+« d'arête » de `slideOnce` ne vaut que pour une face marchable (Y ≥ 0,7) : en surf (Y 0,54), la vitesse est clippée
+contre cette fausse normale. Ce ne sont pas les plis : une surface plane faite de plusieurs pièces accroche autant. La
+longueur des facettes n'y change rien, et aucune construction en pièces séparées n'y échappe : à corriger dans le
+mouvement (#637).
+
 ## Maps retirées (leçons)
 
 L'Arène (#71, anneau de dunes surfables face à face façon surf_japan, au-dessus du vide) et, avant elle, la ville
@@ -709,9 +784,11 @@ Rojo gère `Workspace.Maps` : un objet posé à la main dans une map est supprim
   segments de collision invisibles ; un recouvrement coplanaire entre mesh et rampe droite scintille.
   - **Pistes rejetées sans toucher au mouvement** : plus de segments (72 : instable, de -5 % à l'arrêt ; 144 : -90 %),
     tranches de collision en mesh (CollisionFidelity Hull, de 36 à 144 : le surfeur s'arrête dans tous les cas ;
-    l'enveloppe flotte ~0,6 stud au-dessus de la vraie surface). Cause probable : collé à la pente, le balayage du
-    personnage démarre souvent dans une pièce (que Roblox ignore alors) et touche la face de jointure de la voisine,
-    prise pour un mur. Seule la correction du mouvement supprime la perte.
+    l'enveloppe flotte ~0,6 stud au-dessus de la vraie surface). Seule la correction du mouvement supprime la perte.
+  - **Cause mesurée sur le Huit (#636)** : le `Blockcast` du personnage touche l'arête de la pièce suivante et rend la
+    normale d'un contact arête contre arête, que `WallSlide` prend pour la face (cf. « Le Huit », mesures). Même une
+    surface plane faite de plusieurs pièces accroche : **une rampe de surf doit être d'une seule pièce** tant que #637
+    n'est pas corrigé.
 - **Muret plus bas que le centre du corps** (bord de Dizzy derrière les extracteurs, 3,6 studs) : la sonde de sol (sphère
   partie du centre du corps) accrochait son arête, prise pour un sol trop pentu, et le joueur passait en l'air à chaque
   frame, collé au muret au lieu de le longer. Un contact plus haut que `STEPUP_HEIGHT` au-dessus des pieds est ignoré et

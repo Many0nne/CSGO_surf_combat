@@ -3,7 +3,8 @@
 -- boosts comme BoostSystem) piloté par un surfeur automatique, sur une copie de la map rangée dans un WorldModel
 -- (comme les plans des bots, #605 : deux variantes de facettes posées au même endroit ne se gênent pas).
 -- À coller dans execute_luau (MCP Studio, mode Edit, plugin Rojo connecté au worktree), suivi d'un appel, par ex. :
---   <ce fichier>  return Probe.joints("Huit")            -- perte aux jointures, sans appui, 2 faces × 26 points
+--   <ce fichier>  return Probe.freePath("Huit", 250)    -- distance avant accroc aux arêtes, 2 faces × 26 points
+--   <ce fichier>  return Probe.control()               -- témoin : dalle unique contre facettes planes
 --   <ce fichier>  return Probe.loop("Huit", "W")          -- tour complet depuis le perchoir ouest
 --   <ce fichier>  return Probe.launchers("Huit", true)    -- lanceurs, avec réorientation en l'air (air strafe)
 -- Chaque appel dure quelques secondes de calcul (pas d'attente) et rend son bilan en texte. Rien n'est laissé dans la
@@ -211,97 +212,164 @@ local NO_INPUT = function()
 	return Vector3.zero, 0
 end
 
--- Cette méthode permet de mesurer la perte d'énergie aux jointures des facettes, sans appui : surfeur lancé le long de
--- la crête à `v0` (250 par défaut), 9 studs sous la crête sur chaque face, en 26 points de la boucle ; énergie relevée
--- quand il est collé à la rampe depuis 4 ticks, puis 0,5 s plus tard. Rend une ligne par point et la moyenne.
-function Probe.joints(mapName, v0)
-	v0 = v0 or 250
-	local wm, map, _ = world(mapName)
-	local lines = {
-		string.format(
-			"%s (facettes %s), v0 %d, sans appui, 0,5 s par essai",
-			mapName,
-			tostring(map:GetAttribute("Facet")),
-			v0
-		),
-	}
-	local total, count, worstDrop = 0, 0, 0
+-- Cette méthode permet de poser un surfeur collé à une face (boîte à 0,02 stud, vitesse dans le plan de la face, le
+-- long de la crête) au paramètre t, sur la face `sgn` (+1 ou -1), 9 studs sous la crête.
+local function placed(wm, t, sgn, v0)
+	local c, d = crest(t), deriv(t)
+	local side = Vector3.new(-d.Z, 0, d.X).Unit * sgn
+	local a = math.rad(57)
+	local onFace = c + side * (9 * math.cos(a)) - Vector3.new(0, 9 * math.sin(a), 0)
+	local ray = wm:Raycast(onFace + side * 5 + Vector3.new(0, 5, 0), -(side * 5 + Vector3.new(0, 5, 0)) * 2)
+	if not ray then
+		return nil
+	end
+	local nn = ray.Normal
+	local sup = 0.95 * (math.abs(nn.X) + math.abs(nn.Z)) + 2.4 * math.abs(nn.Y)
+	local dir = (d.Unit - nn * d.Unit:Dot(nn)).Unit
+	local s = surfer(wm, ray.Position + nn * (sup + 0.02), dir * v0, true)
+	s.t, s.tUn = t, t
+	return s
+end
+
+-- Cette méthode permet de mesurer la distance parcourue avant le premier accroc (tick qui perd plus de 5 % de
+-- vitesse) : surfeur posé sur la face (placed) qui tient sa hauteur, 2 faces × 26 points de la boucle. Rend la
+-- médiane, le minimum, le nombre d'essais sans accroc et la perte moyenne par accroc (mesures de #637).
+function Probe.freePath(mapName, v0)
+	local wm = world(mapName)
+	local hold = holder(12, false)
+	local paths, drops, clean, n = {}, {}, 0, 0
 	for k = 0, 25 do
-		local t = (k + 0.5) / 26 * TAU
 		for _, sgn in { 1, -1 } do
-			local c = crest(t)
-			local d = deriv(t)
-			local side = Vector3.new(-d.Z, 0, d.X).Unit * sgn
-			local a = math.rad(57)
-			local onFace = c + side * (9 * math.cos(a)) - Vector3.new(0, 9 * math.sin(a), 0)
-			local n = (side * math.sin(a) + Vector3.new(0, math.cos(a), 0)).Unit
-			local s = surfer(wm, onFace + n * 3 + Vector3.new(0, 1.5, 0), d.Unit * v0, true)
-			s.t = t
-			s.tUn = t
-			local stuck, e0, x0, ticks, maxStep = 0, nil, nil, 0, 0
-			local prevH = nil
-			for _ = 1, 200 do
-				tick(s, NO_INPUT, {})
-				local h = speeds(s)
-				if prevH and prevH > 1 then
-					maxStep = math.max(maxStep, (prevH - h) / prevH)
-				end
-				prevH = h
-				if s.motor.surfNormal then
-					stuck += 1
-				else
-					stuck = 0
-					if e0 then
+			local s = placed(wm, (k + 0.5) / 26 * TAU, sgn, v0)
+			if s then
+				local last, prev, travel, caught = s.motor.cframe.Position, v0, 0, false
+				for _ = 1, 64 do
+					tick(s, hold, {})
+					local pos = s.motor.cframe.Position
+					travel += (pos - last).Magnitude
+					last = pos
+					local v = s.motor.velocity.Magnitude
+					if (prev - v) / prev > 0.05 then
+						caught = true
+						table.insert(drops, (prev - v) / prev)
+						break
+					end
+					prev = v
+					if not s.motor.surfNormal and travel > 20 then
 						break
 					end
 				end
-				if not e0 and stuck >= 4 then
-					e0, x0, maxStep = energy(s), s.motor.cframe.Position, 0
-				elseif e0 then
-					ticks += 1
-					if ticks >= 32 then
-						break
-					end
+				n += 1
+				table.insert(paths, travel)
+				if not caught then
+					clean += 1
 				end
-			end
-			if e0 and ticks >= 32 then
-				local e1 = energy(s)
-				local travel = (s.motor.cframe.Position - x0).Magnitude
-				local kin = e0 - G * x0.Y
-				local rel = (e1 - e0) / kin * 100
-				local per100 = rel / travel * 100
-				total += per100
-				count += 1
-				worstDrop = math.max(worstDrop, maxStep)
-				table.insert(
-					lines,
-					string.format(
-						"  t %.2f face %+d y %3.0f : énergie %+.2f %% sur %.0f studs (%+.2f %%/100 studs), pire tick -%.2f %%",
-						t,
-						sgn,
-						c.Y,
-						rel,
-						travel,
-						per100,
-						maxStep * 100
-					)
-				)
-			else
-				table.insert(lines, string.format("  t %.2f face %+d : décroché (%d ticks collé)", t, sgn, ticks))
 			end
 		end
 	end
-	table.insert(
-		lines,
-		string.format(
-			"moyenne %+.3f %% d'énergie cinétique / 100 studs sur %d essais, pire tick -%.2f %%",
-			total / math.max(count, 1),
-			count,
-			worstDrop * 100
-		)
-	)
 	wm:Destroy()
-	return table.concat(lines, "\n")
+	table.sort(paths)
+	local sum = 0
+	for _, x in drops do
+		sum += x
+	end
+	return string.format(
+		"%s, %d studs/s : avant accroc médiane %.0f studs (min %.0f), %d/%d essais sans accroc, perte par accroc %.0f %%",
+		mapName,
+		v0,
+		paths[math.ceil(#paths / 2)],
+		paths[1],
+		clean,
+		n,
+		if #drops > 0 then sum / #drops * 100 else 0
+	)
+end
+
+-- Cette méthode permet de poser les coins d'un triangle (même découpe que Ridge.triangleWedges) dans un monde de
+-- témoin.
+local function wedgesOfTri(a, b, c, n, thick, parent)
+	local pts = { a, b, c }
+	local best, bi = -1, 1
+	for i = 1, 3 do
+		local dd = (pts[i % 3 + 1] - pts[i]).Magnitude
+		if dd > best then
+			best, bi = dd, i
+		end
+	end
+	local p, q, r = pts[bi], pts[bi % 3 + 1], pts[(bi + 1) % 3 + 1]
+	local u = (q - p).Unit
+	local foot = p + u * (r - p):Dot(u)
+	local rf = r - foot
+	local h = rf.Magnitude
+	local y = rf / h
+	for _, x in { p, q } do
+		local fx = x - foot
+		local len = fx.Magnitude
+		if len > 0.002 then
+			local z = -fx / len
+			local w = Instance.new("WedgePart")
+			w.Anchored = true
+			w.Size = Vector3.new(thick, h, len)
+			w.CFrame = CFrame.fromMatrix(foot + rf / 2 + fx / 2 - n * (thick / 2), y:Cross(z), y, z)
+			w.Parent = parent
+		end
+	end
+end
+
+-- Cette méthode permet de comparer, sur une rampe droite à 57° de 600 studs le long de X, une dalle d'un seul tenant
+-- (« slab ») et la même surface plane coupée en facettes de 8 studs en coins (« facets », aucun pli) : accrocs sur
+-- 10 essais de 0,5 s à 250 studs/s sans appui. Montre que l'accroc vient des arêtes entre pièces, pas des plis.
+function Probe.control()
+	local out = {}
+	for _, kind in { "slab", "facets" } do
+		local wm = Instance.new("WorldModel")
+		wm.Parent = game:GetService("ServerStorage")
+		local a = math.rad(57)
+		local H, W = 40, 40 / math.tan(a)
+		local n = Vector3.new(0, math.cos(a), math.sin(a))
+		if kind == "slab" then
+			local p = Instance.new("Part")
+			p.Anchored = true
+			p.Size = Vector3.new(600, 0.6, H / math.sin(a))
+			p.CFrame = CFrame.fromMatrix(Vector3.new(300, -H / 2, W / 2) - n * 0.3, Vector3.new(1, 0, 0), n)
+			p.Parent = wm
+		else
+			for i = 0, 74 do
+				local c0, c1 = Vector3.new(i * 8, 0, 0), Vector3.new(i * 8 + 8, 0, 0)
+				local s0, s1 = c0 + Vector3.new(0, -H, W), c1 + Vector3.new(0, -H, W)
+				wedgesOfTri(c0, c1, s0, n, 0.6, wm)
+				wedgesOfTri(c1, s1, s0, n, 0.6, wm)
+			end
+		end
+		local catches, travel, surfTicks = 0, 0, 0
+		for k = 0, 9 do
+			local ray = wm:Raycast(Vector3.new(20 + k * 3.3, 5, 30), Vector3.new(0, -50, -50))
+			local nn = ray.Normal
+			local sup = 0.95 * (math.abs(nn.X) + math.abs(nn.Z)) + 2.4 * math.abs(nn.Y)
+			local s = surfer(wm, ray.Position + nn * (sup + 0.02), Vector3.new(250, 0, 0), true)
+			local prev, last = 250, s.motor.cframe.Position
+			for _ = 1, 32 do
+				tick(s, NO_INPUT, {})
+				local pos = s.motor.cframe.Position
+				travel += (pos - last).Magnitude
+				last = pos
+				local v = s.motor.velocity.Magnitude
+				if (prev - v) / prev > 0.05 then
+					catches += 1
+				end
+				if s.motor.surfNormal then
+					surfTicks += 1
+				end
+				prev = v
+			end
+		end
+		table.insert(
+			out,
+			string.format("%-6s : %d accrocs sur %.0f studs, %d/320 ticks en surf", kind, catches, travel, surfTicks)
+		)
+		wm:Destroy()
+	end
+	return table.concat(out, "\n")
 end
 
 -- Repères du tour (sens +t depuis le bout ouest t = π) : paramètre déroulé et nom
