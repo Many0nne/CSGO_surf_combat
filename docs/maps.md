@@ -594,7 +594,10 @@ le code attend de la map ») ; le lancement depuis le soleil a été retiré par
   bosses en calottes de sphère font trop « Roblox ». Le relief en Terrain suit exactement la surface visible (un mesh
   Blender aurait une collision approchée). Le sable ne doit jamais dépasser de la surface d'une rampe.
 - **Pistes de plan gardées de côté** : « La Digue » et « L'Échangeur », maquettes dans
-  `docs/maps/plans-arene-digue-echangeur.html`.
+  `docs/maps/plans-arene-digue-echangeur.html`. « Le Canyon » (#634, 02/12/2026) : gorge à rivière mortelle, deux
+  étages de rampes droites face à face, aiguilles accessibles seulement en surf, maquette dans
+  `docs/maps/plans-canyon.html`. Jugée bonne mais trop proche des maps à rampes droites : l'utilisateur voulait pour la
+  map surf des rampes courbes qui montent et descendent, du temps en l'air et de la vitesse (300 studs/s et plus).
 
 ## Matières (MaterialVariant)
 
