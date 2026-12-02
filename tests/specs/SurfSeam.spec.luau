@@ -42,12 +42,36 @@ return function(T, Loader)
 		end)
 
 		T.it(
-			"cleared : l'arête est passée si le balayage relevé ne touche rien ou touche nettement plus loin",
+			"faceUnder : à l'atterrissage, une rampe sous une normale d'arête (axe nul, mesurée sur le Huit)",
 			function()
-				T.expect(SurfSeam.cleared(0, nil), "voie libre")
-				T.expect(SurfSeam.cleared(0.01, 2.5), "touche plus loin (facette suivante pliée)")
-				T.expect(not SurfSeam.cleared(0.4, 0.42), "vrai mur : même distance")
-				T.expect(not SurfSeam.cleared(0.4, 0.2), "plus près")
+				local landingEdge = Vector3.new(0, 0.52, 0.85).Unit
+				local face = Vector3.new(-0.64, 0.54, 0.54).Unit
+				T.expect(SurfSeam.faceUnder(face, landingEdge), "arête au-dessus d'une rampe")
+			end
+		)
+
+		T.it("faceUnder : refuse la face elle-même, un mur, un sol et l'absence de face", function()
+			T.expect(not SurfSeam.faceUnder(FACE, FACE), "contact franc sur la rampe : normale déjà juste")
+			T.expect(not SurfSeam.faceUnder(WALL, EDGE), "mur sous le contact")
+			T.expect(not SurfSeam.faceUnder(FLOOR, EDGE), "sol : correction d'arête marchable existante")
+			T.expect(not SurfSeam.faceUnder(nil, EDGE), "rayon sans contact")
+		end)
+
+		T.it("liftOutcome : balayage relevé libre, ou vraie face plus loin (facette suivante pliée)", function()
+			T.expectEqual(SurfSeam.liftOutcome(0, nil, false), "clear")
+			T.expectEqual(SurfSeam.liftOutcome(0.01, 2.5, false), "face")
+		end)
+
+		T.it("liftOutcome : encore une fausse normale d'arête plus loin (mesuré sur le Huit : 0 → 0,17)", function()
+			T.expectEqual(SurfSeam.liftOutcome(0, 0.17, true), "edge")
+		end)
+
+		T.it(
+			"liftOutcome : vrai obstacle touché à la même distance ou plus près, même avec une normale suspecte",
+			function()
+				T.expectEqual(SurfSeam.liftOutcome(0.4, 0.42, false), "blocked")
+				T.expectEqual(SurfSeam.liftOutcome(0.4, 0.42, true), "blocked")
+				T.expectEqual(SurfSeam.liftOutcome(0.4, 0.2, true), "blocked")
 			end
 		)
 

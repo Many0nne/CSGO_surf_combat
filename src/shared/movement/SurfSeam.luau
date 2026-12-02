@@ -5,9 +5,9 @@
 -- perdait ~35 % d'un coup tous les ~10 studs. Règles pures du choix de normale ; les requêtes sont dans WallSlide :
 --   1. normale du Blockcast éloignée de la rampe en cours (suspect) ;
 --   2. un rayon fin vers la rampe, au point touché, lit la vraie face : surfable et presque parallèle (faceMatches) ;
---   3. le même balayage relevé de quelques centièmes au-dessus de la face ne touche plus rien ou touche plus loin
---      (cleared) : c'était l'arête d'une pièce jointive, pas un obstacle. Un vrai mur reste touché à la même distance
---      et garde le traitement Source (clip).
+--   3. le même balayage relevé de quelques dixièmes au-dessus de la face ne touche plus rien ou touche plus loin
+--      (liftOutcome) : c'était l'arête d'une pièce jointive, pas un obstacle. Un vrai mur reste touché à la même
+--      distance et garde le traitement Source (clip).
 
 local Config = require(game:GetService("ReplicatedStorage").Shared.MovementConfig)
 
@@ -18,7 +18,7 @@ SurfSeam.ALIGNED_COS = 0.999
 -- Pli maximal entre deux pièces d'une même rampe (20°) ; au-delà, c'est une autre rampe : traitement Source.
 SurfSeam.MAX_FOLD_COS = math.cos(math.rad(20))
 -- Hauteurs (studs, le long de la normale de la face) dont on relève le balayage pour passer au-dessus de l'arête.
-SurfSeam.LIFTS = { 0.1, 0.3 }
+SurfSeam.LIFTS = { 0.1, 0.3, 0.6 }
 -- Un balayage relevé qui touche au moins aussi loin + cette marge n'est plus bloqué par l'arête.
 SurfSeam.CLEAR_MARGIN = 0.05
 
@@ -42,10 +42,28 @@ function SurfSeam.faceMatches(faceNormal: Vector3?, surfRef: Vector3?): boolean
 	return SurfSeam.isSurf(faceNormal) and faceNormal:Dot(surfRef) >= SurfSeam.MAX_FOLD_COS
 end
 
--- Cette méthode permet de dire si le balayage relevé a dépassé l'arête : rien touché (liftedDist nil), ou touché
--- nettement plus loin que le balayage d'origine.
-function SurfSeam.cleared(hitDist: number, liftedDist: number?): boolean
-	return liftedDist == nil or liftedDist > hitDist + SurfSeam.CLEAR_MARGIN
+-- Cette méthode permet de dire, sans rampe en cours (atterrissage) ou quand elle ne correspond pas, si la face lue sous
+-- un contact est une rampe de surf dont le Blockcast a rendu une autre normale (celle d'une arête).
+function SurfSeam.faceUnder(faceNormal: Vector3?, blockNormal: Vector3): boolean
+	if not faceNormal then
+		return false
+	end
+	return SurfSeam.isSurf(faceNormal) and blockNormal:Dot(faceNormal) < SurfSeam.ALIGNED_COS
+end
+
+export type LiftOutcome = "clear" | "face" | "edge" | "blocked"
+
+-- Cette méthode permet de classer le balayage relevé d'une jointure : "clear" (rien touché), "face" (touche plus loin
+-- une vraie face, ex. la facette suivante pliée : traitement Source), "edge" (touche plus loin une autre fausse normale
+-- d'arête, liftedSuspect : on avance avec la normale de la face), "blocked" (même distance : vrai obstacle).
+function SurfSeam.liftOutcome(hitDist: number, liftedDist: number?, liftedSuspect: boolean): LiftOutcome
+	if liftedDist == nil then
+		return "clear"
+	end
+	if liftedDist <= hitDist + SurfSeam.CLEAR_MARGIN then
+		return "blocked"
+	end
+	return if liftedSuspect then "edge" else "face"
 end
 
 -- Cette méthode permet de donner la vitesse sur la face suivante d'une jointure : clippée (ClipVelocity Source) si elle

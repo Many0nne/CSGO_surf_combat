@@ -16,8 +16,15 @@
 -- place : la copie est détruite à la fin.
 
 local RS = game:GetService("ReplicatedStorage")
-local CharacterMotor = require(RS.Shared.movement.CharacterMotor)
-local WallSlide = require(RS.Shared.movement.WallSlide)
+-- Mouvement chargé depuis une copie fraîche de son dossier : le cache de require de Studio (MCP, barre de commande)
+-- garde sinon la version d'un appel précédent, même après une synchro Rojo, et la mesure « après » tourne avec
+-- l'ancien code (#637). La copie est retirée dès les modules chargés.
+local movementCopy = RS.Shared.movement:Clone()
+movementCopy.Name = "HuitProbeMovement"
+movementCopy.Parent = game:GetService("ServerStorage")
+local CharacterMotor = require(movementCopy.CharacterMotor)
+local WallSlide = require(movementCopy.WallSlide)
+movementCopy:Destroy()
 local Config = require(RS.Shared.MovementConfig)
 local MapRules = require(RS.Shared.MapRules)
 local PhysicsUtils = require(RS.Shared.PhysicsUtils)
