@@ -18,6 +18,7 @@ local PerfRules = require(Shared:WaitForChild("PerfRules"))
 local ParticipantRules = require(Shared:WaitForChild("ParticipantRules"))
 local CollisionGroups = require(Shared:WaitForChild("CollisionGroups"))
 local AnalyticsRules = require(Shared:WaitForChild("AnalyticsRules"))
+local MovementPresets = require(Shared:WaitForChild("MovementPresets"))
 
 local SpawnManager = require(script.SpawnManager)
 local SpawnProtection = require(script.SpawnProtection)
@@ -1052,6 +1053,11 @@ local function setupPlayer(player: Player)
 	-- Analytics (#527) : visite ouverte en premier (étape Arrivée), ancienneté connue une fois les stats chargées
 	Analytics.playerAdded(player)
 	Roles.setup(player)
+	-- Préréglages de mouvement (#643) : seul un joueur autorisé (Studio, créateur du jeu publié) peut basculer ; son
+	-- seau de distance couvre alors tous les préréglages (CharacterSync). Posé avant sa première position.
+	local ownedByUser = game.CreatorType == Enum.CreatorType.User
+	local canSwitch = MovementPresets.canSwitch(RunService:IsStudio(), player.UserId, game.CreatorId, ownedByUser)
+	player:SetAttribute(MovementPresets.SWITCH_ATTRIBUTE, canSwitch)
 	-- Après les rôles : l'inventaire d'un admin en dépend (#267)
 	InventoryStore.setup(player)
 	task.spawn(InventoryStore.load, player)

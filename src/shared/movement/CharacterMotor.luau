@@ -186,7 +186,10 @@ function CharacterMotor.groundPhysics(
 	end
 	local velocity = PhysicsUtils.setXZ(self.velocity, velXZ)
 	if jump then
-		velocity = Vector3.new(velocity.X, Config.JUMP_VELOCITY, velocity.Z)
+		-- Source joue déjà le tick du saut en l'air, gravité comprise (54,65 u de haut à 64 Hz au lieu de 57) ; ici il
+		-- reste au sol : JUMP_TICK_GRAVITY retire au départ ce qu'il manque pour la même trajectoire, un tick plus tard
+		local vy = Config.JUMP_VELOCITY + Config.GRAVITY * dt * Config.JUMP_TICK_GRAVITY
+		velocity = Vector3.new(velocity.X, vy, velocity.Z)
 		self.jumpLockout = CharacterMotor.JUMP_LOCKOUT
 		self.state = crouching and MovementState.CROUCHING or MovementState.AIRBORNE
 	else
@@ -199,13 +202,15 @@ end
 -- Cette méthode permet d'appliquer la physique en l'air lorsque le tick est en état air (hors échelle) : premier
 -- demi-pas de gravité, air accelerate Source (friction de surf sur une rampe), saut de coyote.
 function CharacterMotor.airPhysics(self: CharacterMotor, wishdir: Vector3, wishspeed: number, dt: number, jump: boolean)
+	-- AirAccelerate Source (velocity 3D, surfaceFriction selon contact rampe et montée lente, #643)
+	local surfFric = PhysicsStepAir.surfaceFriction(self.velocity.Y, self.surfNormal ~= nil)
 	-- StartGravity : demi-pas avant déplacement (schéma leapfrog Source)
 	local velocity = self.velocity + Vector3.new(0, Config.GRAVITY * 0.5 * dt, 0)
-	-- AirAccelerate Source (velocity 3D, surfaceFriction selon contact rampe)
-	local surfFric = self.surfNormal and Config.SURF_FRICTION or 1.0
 	velocity = PhysicsStepAir.step(velocity, wishdir, wishspeed, surfFric, dt)
 	if jump then
-		velocity = Vector3.new(velocity.X, Config.JUMP_VELOCITY, velocity.Z)
+		-- même correction du tick de saut qu'au sol (groundPhysics) : l'écart coyote / sol reste celui d'Actuel
+		local vy = Config.JUMP_VELOCITY + Config.GRAVITY * dt * Config.JUMP_TICK_GRAVITY
+		velocity = Vector3.new(velocity.X, vy, velocity.Z)
 		self.jumpLockout = CharacterMotor.JUMP_LOCKOUT
 		self.surfNormal = nil
 	end

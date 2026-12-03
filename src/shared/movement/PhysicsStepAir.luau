@@ -29,4 +29,14 @@ function PhysicsStepAir.step(
 	return velocity + wishdir * accelSpeed
 end
 
+-- Cette méthode permet de donner le facteur de surface de l'air strafe (SURF_FRICTION sur rampe, 1 en l'air) lorsque la
+-- montée est lente (0 < vy ≤ NON_JUMP_VELOCITY) : au plus SLOW_RISE_FRICTION (Source 0,25, #643).
+function PhysicsStepAir.surfaceFriction(vy: number, onSurf: boolean): number
+	local friction = if onSurf then Config.SURF_FRICTION else 1.0
+	if vy > 0 and vy <= Config.NON_JUMP_VELOCITY then
+		return math.min(friction, Config.SLOW_RISE_FRICTION)
+	end
+	return friction
+end
+
 return PhysicsStepAir

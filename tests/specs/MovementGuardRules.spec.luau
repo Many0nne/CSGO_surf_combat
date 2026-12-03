@@ -146,7 +146,8 @@ return function(T, Loader)
 
 	-- Cette méthode permet de rejouer des paquets devant les règles comme CharacterSync lorsqu'un test simule une
 	-- partie : une violation en mode bloquant garde lastPos (paquet refusé), sinon la position est appliquée.
-	local function replay(list, geometry, start: Vector3)
+	local function replay(list, geometry, start: Vector3, rules: any?)
+		local Rules = rules or Rules -- règles d'un autre contexte (Studio, préréglages de mouvement, #643)
 		local guard = Rules.newGuard(0, start)
 		local lastPos = start
 		local verdicts = {}
@@ -492,11 +493,12 @@ return function(T, Loader)
 			function()
 				-- Ancienne règle (temps d'arrivée seul) : résumés du 15/11/2026, « vol : 0.8 à 2.1 studs au-dessus de la
 				-- trajectoire balistique », 1 à 54 par session, ping de 5 ou 85 ms
+				-- Saccade de 0,5 s à 2 s depuis #643 (gravité 96, chute à 420) : à 1,5 s, plus de dépassement
 				local geometry = geometryOf({ FLOOR, tower })
 				local saved = Rules.FLIGHT_LOST_MAX
 				Rules.FLIGHT_LOST_MAX = 0
 				local ok, err = pcall(function()
-					local list = clientPackets(towerFall, 6, { hitch = 0.5, hitchAt = 1.5 })
+					local list = clientPackets(towerFall, 6, { hitch = 0.5, hitchAt = 2.0 })
 					local verdicts = replay(list, geometry, towerFall(0))
 					T.expectEqual(#verdicts, 1, describe(verdicts))
 					local excess = tonumber(string.match(verdicts[1].detail, "vol : ([%d%.]+) studs"))
@@ -775,6 +777,63 @@ return function(T, Loader)
 			T.expect(overlaps, "la plateforme d'en face doit être dans la zone")
 			T.expect(cf.Position.Y - size.Y / 2 <= 0, "la zone descend jusqu'à la hauteur de mort")
 			T.expect(cf.Position.Y + size.Y / 2 >= lastPos.Y, "la zone couvre la dernière position")
+		end)
+	end)
+	T.describe("MovementGuardRules dans Studio, préréglage Source (#643)", function()
+		-- Studio : un client peut jouer Source (MovementPresetSwitch), l'enveloppe couvre les deux préréglages
+		local studio = Loader.new({ RunService = {
+			IsStudio = function()
+				return true
+			end,
+		} })
+		local StudioRules = studio:require("src/shared/MovementGuardRules")
+		local Presets = studio:require("src/shared/MovementPresets")
+		local source = Presets.values(Presets.SOURCE) :: any
+
+		-- Cette méthode permet de rejouer, tick par tick comme CharacterMotor avec les valeurs Source, la hauteur du
+		-- centre d'un joueur en l'air partie de (y0, vy0) lorsqu'un test simule un honnête en préréglage Source.
+		local function sourceAir(y0: number, vy0: number, t: number): number
+			local dt = 1 / 64
+			local y, vy = y0, vy0
+			for _ = 1, math.floor(t / dt) do
+				vy += source.GRAVITY * 0.5 * dt
+				y += vy * dt
+				vy = math.max(vy + source.GRAVITY * 0.5 * dt, -source.MAX_FALL_SPEED)
+			end
+			return y
+		end
+
+		T.it("ne signale ni une chute de 300 studs ni un bhop d'un honnête en préréglage Source", function()
+			local tower = box(V(-30, 0, -10), V(0, 300, 10))
+			local geometry = geometryOf({ FLOOR, tower })
+			-- Cette méthode permet de donner la position d'un honnête qui tombe de la tour en préréglage Source à l'instant t.
+			local function fall(t: number): Vector3
+				local x = -15 + 30 * t
+				return V(x, if x <= 0 then 300 + STAND else math.max(STAND, sourceAir(300 + STAND, 0, t - 0.5)), 0)
+			end
+			-- saut Source : vitesse de départ ôtée d'un demi-pas (tick du saut), un tick au sol par rebond
+			local jump = source.JUMP_VELOCITY + source.GRAVITY * (1 / 64) * source.JUMP_TICK_GRAVITY
+			local hopTime = 2 * jump / -source.GRAVITY + 2 / 64
+			-- Cette méthode permet de donner la position d'un honnête en bhop Source à l'instant t (90 studs/s, rebonds réguliers).
+			local function bhop(t: number): Vector3
+				return V(90 * t, math.max(STAND, sourceAir(STAND, jump, t % hopTime)), 0)
+			end
+			for _, path in { fall, bhop } do
+				local verdicts = replay(packets(path, 6, 0.08), geometry, path(0), StudioRules)
+				T.expectEqual(#verdicts, 0, describe(verdicts))
+			end
+		end)
+
+		T.it("hors Studio, l'enveloppe reste celle du préréglage par défaut", function()
+			local published = Loader.new():require("src/shared/MovementPresets")
+			T.expectEqual(published.GUARD.GRAVITY, Config.GRAVITY)
+			T.expectEqual(published.GUARD.MAX_FALL_SPEED, Config.MAX_FALL_SPEED)
+			T.expectEqual(published.GUARD.JUMP_VELOCITY, Config.JUMP_VELOCITY)
+			T.expectEqual(
+				Presets.GUARD.GRAVITY,
+				math.max(Config.GRAVITY, source.GRAVITY),
+				"Studio : gravité la plus faible"
+			)
 		end)
 	end)
 end

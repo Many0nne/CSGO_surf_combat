@@ -69,11 +69,11 @@ return function(T, Loader)
 			end
 		)
 
-		T.it("corrige un déplacement soutenu nettement au-dessus (520 studs/s horizontaux et chute)", function()
+		T.it("corrige un déplacement soutenu nettement au-dessus (650 studs/s horizontaux et chute à 420)", function()
 			local packets = {}
 			for i = 1, 40 do
 				local sentAt = i * interval
-				local pos = Vector3.new(520 * sentAt, -MovementConfig.MAX_FALL_SPEED * sentAt, 0)
+				local pos = Vector3.new(650 * sentAt, -MovementConfig.MAX_FALL_SPEED * sentAt, 0)
 				table.insert(packets, { t = sentAt, pos = pos })
 			end
 			T.expect((replay(packets)) > 0, "au moins un paquet refusé en 2 s")
@@ -303,5 +303,40 @@ return function(T, Loader)
 			chars[#chars], positions[#positions], yaws[#yaws] = nil, nil, nil
 			T.expectEqual(Rules.batchSize(chars, positions, yaws, 1), Rules.BOT_BATCH_MAX)
 		end)
+	end)
+	T.describe("CharacterSyncRules.tryMove et préréglages de mouvement (#643)", function()
+		local Presets = Loader.new():require("src/shared/MovementPresets")
+
+		-- Cette méthode permet de compter les refus d'un joueur qui chute à `fall` en allant à 420 studs/s horizontaux
+		-- (10 s, gigue de 80 ms reproductible) devant le seau donné.
+		local function refusals(limits, fall: number): number
+			local budget = Rules.newBudget(0, limits)
+			local lastPos, refused, arrival, seed = Vector3.zero, 0, 0, 77
+			for i = 1, 200 do
+				local sentAt = i * Rules.SEND_INTERVAL
+				seed = (seed * 1103515245 + 12345) % 2147483648
+				arrival = math.max(arrival, sentAt + seed / 2147483648 * 0.08)
+				local pos = Vector3.new(MovementConfig.MAX_HORIZONTAL_SPEED * sentAt, -fall * sentAt, 0)
+				if Rules.tryMove(budget, lastPos, pos, arrival) then
+					lastPos = pos
+				else
+					refused += 1
+				end
+			end
+			return refused
+		end
+
+		T.it(
+			"couvre la chute la plus rapide de chaque préréglage, pour tous et pour le joueur qui bascule",
+			function()
+				for _, name in Presets.NAMES do
+					local fall = (Presets.values(name) :: any).MAX_FALL_SPEED
+					T.expectEqual(refusals(Presets.playerLimits(true), fall), 0, name .. ", joueur qui bascule")
+				end
+				local default = (Presets.values(Presets.DEFAULT) :: any).MAX_FALL_SPEED
+				T.expectEqual(refusals(nil, default), 0, "préréglage par défaut, tout joueur")
+				T.expectEqual(Presets.GUARD.MAX_SPEED_SERVER, 604)
+			end
+		)
 	end)
 end

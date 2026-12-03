@@ -9,6 +9,7 @@ local PlayerSettings = require(ReplicatedStorage.Shared.PlayerSettings)
 local PerfMarkers = require(ReplicatedStorage.Shared.PerfMarkers)
 
 local MovementController = require(script.systems.movement.MovementController)
+local MovementPresetSwitch = require(script.debug.MovementPresetSwitch)
 local CharacterSync = require(script.systems.network.CharacterSync)
 local ViewmodelSystem = require(script.systems.weapon.ViewmodelSystem)
 local WeaponSystem = require(script.systems.weapon.WeaponSystem)
@@ -220,6 +221,9 @@ HighlightRecorder.init({ player = player, fpsCamera = FPSCamera, movement = Move
 
 -- Enregistreur des démos de l'écran Apprendre (#285) : attribut joueur `DebugClipRecorder` dans Studio, puis F7 (docs/ui.md).
 ClipRecorder.init({ player = player, fpsCamera = FPSCamera, movement = MovementController })
+
+-- Préréglage de mouvement Actuel / Source (#643) : attribut joueur `MovementPreset` ou F2 (Studio, créateur du jeu publié).
+MovementPresetSwitch.init(player)
 
 -- Sonde de saccades : attribut joueur `FrameProbe` = true dans Studio (cf. docs/performance.md).
 FrameProbe.init({ player = player, fpsCamera = FPSCamera, movement = MovementController })

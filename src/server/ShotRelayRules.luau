@@ -9,7 +9,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
-local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
+local MovementGuard = require(ReplicatedStorage.Shared.MovementPresets).GUARD -- tous préréglages de mouvement (#643)
 local PositionHistory = require(ReplicatedStorage.Shared.PositionHistory)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local ShotRules = require(ServerScriptService.Server.ShotRules)
@@ -19,9 +19,10 @@ local ShotRelayRules = {}
 -- Tolérance (s) sur la cadence de l'arme : la même que celle des touches (Validator), gigue entre deux paquets.
 ShotRelayRules.CADENCE_TOLERANCE = ShotRules.CADENCE_TOLERANCE
 -- Origine relayée : à moins de cette distance (studs) de la racine du tireur vue par le serveur. Le client est en
--- avance de sa latence : base de l'origine des tirs + MAX_SPEED_SERVER × rembobinage maximal (5 + 450 × 0,4 = 185).
+-- avance de sa latence : base de l'origine des tirs + MAX_SPEED_SERVER × rembobinage maximal (5 + 604 × 0,4 ≈ 247,
+-- chute à 420 depuis #643).
 -- Large exprès : un tir honnête n'est jamais écarté, une origine forgée à l'autre bout de la map l'est.
-ShotRelayRules.ORIGIN_MAX = ShotRules.ORIGIN_BASE + MovementConfig.MAX_SPEED_SERVER * PositionHistory.MAX_REWIND
+ShotRelayRules.ORIGIN_MAX = ShotRules.ORIGIN_BASE + MovementGuard.MAX_SPEED_SERVER * PositionHistory.MAX_REWIND
 
 -- Dernier tir relayé par tireur (clé : participant, faible pour qu'un bot retiré ne reste pas en mémoire) et par arme.
 export type State = { last: { [any]: { [string]: number } } }

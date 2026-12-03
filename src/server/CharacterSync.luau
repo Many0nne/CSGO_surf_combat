@@ -21,6 +21,7 @@ local LadderRules = require(ReplicatedStorage.Shared.LadderRules)
 local MapRules = require(ReplicatedStorage.Shared.MapRules)
 local MapSelection = require(ReplicatedStorage.Shared.MapSelection)
 local MovementGuardRules = require(ReplicatedStorage.Shared.MovementGuardRules)
+local MovementPresets = require(ReplicatedStorage.Shared.MovementPresets)
 local Participants = require(ServerScriptService.Server.Participants)
 local PerfMarkers = require(ReplicatedStorage.Shared.PerfMarkers)
 local PositionHistory = require(ReplicatedStorage.Shared.PositionHistory)
@@ -178,6 +179,13 @@ local function recordPosition(char: Model, pos: Vector3, yaw: number, crouching:
 	PerfMarkers.record("srv historique", os.clock() - startedAt)
 end
 
+-- Cette méthode permet de créer le seau de distance d'un joueur lorsque sa piste (re)part : limites élargies s'il peut
+-- changer de préréglage de mouvement (#643, attribut posé à son arrivée par init.server), globales sinon.
+local function budgetFor(player: Player, now: number): CharacterSyncRules.MoveBudget
+	local canSwitch = player:GetAttribute(MovementPresets.SWITCH_ATTRIBUTE) == true
+	return CharacterSyncRules.newBudget(now, MovementPresets.playerLimits(canSwitch))
+end
+
 -- Cette méthode permet de (re)partir de la position serveur de la racine lorsqu'un paquet arrive pour un personnage
 -- neuf (spawn, réapparition) : c'est le point posé par SpawnManager, seule référence sûre.
 local function trackFor(player: Player, char: Model, root: BasePart, now: number): Track
@@ -186,7 +194,7 @@ local function trackFor(player: Player, char: Model, root: BasePart, now: number
 		track = {
 			char = char,
 			lastPos = root.Position,
-			budget = CharacterSyncRules.newBudget(now),
+			budget = budgetFor(player, now),
 			requiredAck = 0,
 			acked = true,
 			correctedAt = -math.huge,
@@ -257,7 +265,7 @@ function CharacterSync.teleport(player: Player, pos: Vector3): boolean
 	local track = trackFor(player, char, root, now)
 	root.CFrame = CFrame.new(pos) * root.CFrame.Rotation
 	track.lastPos = pos
-	track.budget = CharacterSyncRules.newBudget(now)
+	track.budget = budgetFor(player, now)
 	track.guard = MovementGuardRules.newGuard(now, pos)
 	requireCorrection(player, track, now)
 	return true

@@ -23,8 +23,8 @@ envoyant des données plausibles. Là, on ne peut que détecter statistiquement,
 | Domaine | Validation actuelle | Où |
 |---|---|---|
 | Mêlée | Cible = autre participant vivant, arme de mêlée réellement en main, distance des racines ≤ 10 studs, dégâts et cadence lus dans `WeaponConfig` selon le type d'attaque (cadence d'un coup qui touche, `HitFireDelay` : le serveur ne voit que ceux-là, #404), backstab recalculé sur les positions serveur (#47) ; pour un joueur, durée d'equip (#175, voir T2), instant du coup borné par le ping (#214, journal seul), orientation et ligne de vue vers la cible rembobinée à cet instant, pose comprise (#176, #213, journal seul, voir M1) | `src/server/Validator.luau` (`authorizeMelee`), `src/server/ShotRules.luau` |
-| Tir | Cible valide (vivante), arme à distance en main, partie touchée appartenant à la cible, distance des racines ≤ `Validator.MAX_HITSCAN_RANGE` (~2 256 studs ; bots : 250), cadence `FireDelay` à 0,15 s près, dégâts calculés par le serveur selon la zone ; pour un joueur, forme, instant du tir borné par le ping (#214, journal seul), origine, visée sur la cible rembobinée dans sa pose (cap, accroupi, #213), portée et ligne de vue (#174, voir T1), durée d'equip et chargeur (#175, voir T2 ; l'equip vaut aussi pour la mêlée), touche rattachée à son `ShotFired` par `shotTime` (#216, journal seul) | `src/server/Validator.luau` (`authorizeHitscan`, `validateShot`), `src/server/ShotRules.luau`, `src/server/ShotLinkRules.luau` |
-| Position | Forme (Vector3 et angle finis, coordonnées ≤ 1e5, accroupi booléen), personnage vivant, seau de distance (450 studs/s soutenus, client plafonné à 420 horizontaux, silence plafonné), refus journalisé et corrigé (#172) ; noclip et vol journalisés (#177, journal seul), joueur silencieux au-dessus du vide déclaré tombé | `src/server/CharacterSync.luau` (`refuse`, `judgeGuard`, `onClientPosition`), `src/shared/CharacterSyncRules.luau` (`tryMove`), `src/shared/MovementGuardRules.luau` |
+| Tir | Cible valide (vivante), arme à distance en main, partie touchée appartenant à la cible, distance des racines ≤ `Validator.MAX_HITSCAN_RANGE` (~2 317 studs depuis #643, 2 256 avant ; bots : 250), cadence `FireDelay` à 0,15 s près, dégâts calculés par le serveur selon la zone ; pour un joueur, forme, instant du tir borné par le ping (#214, journal seul), origine, visée sur la cible rembobinée dans sa pose (cap, accroupi, #213), portée et ligne de vue (#174, voir T1), durée d'equip et chargeur (#175, voir T2 ; l'equip vaut aussi pour la mêlée), touche rattachée à son `ShotFired` par `shotTime` (#216, journal seul) | `src/server/Validator.luau` (`authorizeHitscan`, `validateShot`), `src/server/ShotRules.luau`, `src/server/ShotLinkRules.luau` |
+| Position | Forme (Vector3 et angle finis, coordonnées ≤ 1e5, accroupi booléen), personnage vivant, seau de distance (604 studs/s soutenus depuis #643, 450 avant ; client plafonné à 420 horizontaux et 420 en chute, silence plafonné), refus journalisé et corrigé (#172) ; noclip et vol journalisés (#177, journal seul), joueur silencieux au-dessus du vide déclaré tombé | `src/server/CharacterSync.luau` (`refuse`, `judgeGuard`, `onClientPosition`), `src/shared/CharacterSyncRules.luau` (`tryMove`), `src/shared/MovementGuardRules.luau` |
 | Réglages | Réglages entièrement assainis par `PlayerSettings.sanitize`, une écriture DataStore au plus toutes les 10 s | `src/server/SettingsStore.luau` (`onSaveSettings`) |
 | Feedback | Type `string`, longueur 10 à 500, délai de 60 s après un envoi réussi, 5 envois par semaine (DataStore) | `src/server/FeedbackService.luau` (`init`, `COOLDOWN`, `consumeWeeklyQuota`) |
 | Inventaire (#267) | Le serveur seul donne les Tools : `StarterPack` vide, sac rempli des seuls Tools possédés (inventaire par défaut, sauvegardé, admin) à chaque apparition ; un Tool non possédé arrivé en main est journalisé (`Inventory`, faible) et retiré, sans equip ni modèle 3P ; une arme en main non possédée ne tire (touche, relais `ShotFired`), ne frappe ni ne recharge (`weaponInHand`, joueurs et bots). L'attribut `OwnedItems` du Player est informatif, jamais relu. Équipement (#280) : le sac ne reçoit que l'arme de chaque emplacement (SNIPER, COUTEAU) ; `EquipItem` refusé hors du menu (personnage vivant), avant le chargement, pour un item non possédé, une arme d'un autre emplacement ou le skin d'une autre arme (ces derniers journalisés, `Inventory`, faible) ; un choix enregistré qui n'est plus possédé est remplacé par l'équipement par défaut. L'attribut `EquippedItems` est informatif, jamais relu | `src/server/InventoryStore.luau` (`ownsTool`, `syncTools`, `equip`), `src/shared/InventoryRules.luau` (`equip`, `resolveEquipped`), `trackWeapon3P` de `src/server/init.server.luau`, `Validator.setOwnership` |
@@ -48,7 +48,7 @@ Impact : ce que gagne le tricheur et ce que subissent les autres. Coût : serveu
 | # | Menace | Impact aujourd'hui | Coût de la parade | Priorité |
 |---|---|---|---|---|
 | T1 | Tir sans viser, à travers les murs, hitbox agrandie (« silent aim ») | **Critique** : un tir accepté par cible à 250 studs, 1 par 1,455 s, tête choisie (460 dégâts) | Faible serveur, moyen en complexité | P1 |
-| D1 | Vitesse et téléportation | Fermé (#172, #212) : 450 studs/s soutenus au plus, saut borné à 337,5 studs après un silence, refus corrigé | Faible | Fait |
+| D1 | Vitesse et téléportation | Fermé (#172, #212, #643) : 604 studs/s soutenus au plus, saut borné à 453 studs après un silence, refus corrigé | Faible | Fait |
 | M1 | Coup de couteau dans toutes les directions (« kill aura ») | Détecté (#176, journal seul) : coup hors du cap ou à travers un mur journalisé ; **élevé** tant qu'il n'est pas en `block` | Faible | P2 |
 | R1 | Remotes sans débit ni garde (respawn, feedback) | Fermé (#170, #171) : garde commune, délai de réapparition et feedback limité en mémoire | Faible | Fait |
 | T2 | Munitions et durée d'equip | Fermé (#175, #215) : touche refusée pendant l'equip ; chaque tir, touché ou manqué, compté : 6e tir refusé sans rechargement | Faible | Fait |
@@ -347,7 +347,7 @@ les lignes `[CheatLog]`). `DebugPlaytest` AWP : PASS 9/9.
 
 La portée du serveur est celle du client : `WeaponConfig.HITSCAN_RANGE` = 2 048 studs, tirée par `HitscanSystem` et
 vérifiée par le contrôle `distance` (+ 10 studs). L'ancienne borne de 250 studs entre racines, qui refusait sans retour
-un tir légitime lointain, devient pour les joueurs `Validator.MAX_HITSCAN_RANGE` ≈ 2 256 studs (portée +
+un tir légitime lointain, devient pour les joueurs `Validator.MAX_HITSCAN_RANGE` ≈ 2 317 studs (2 256 avant #643) (portée +
 `MAX_SPEED_SERVER` × `MAX_REWIND`, chemin possible de la cible pendant le rembobinage, + hauteur de caméra + 25 de
 marge, calculé depuis ces constantes). Un échec `origin` ou `lineOfSight` au-delà de 250 studs reste refusé pendant la
 mesure (`LOG_ONLY_RANGE`, voir plus haut). Les bots gardent 250 studs (`BOT_HITSCAN_RANGE`, tirs inchangés) : ils
@@ -465,7 +465,7 @@ posé sur la parole du client, sans cadence. `AimStats` rattachait une touche au
   d'attente, elle est orpheline (journal), et son `ShotFired` tardif n'est pas recompté (test « HitscanDamage avant son
   `ShotFired` »). Ne vaut pas pour un `UnreliableRemoteEvent` ni une `RemoteFunction`.
 - **Pourquoi `log`.** Un `ShotFired` honnête peut être écarté par le relais (cadence à 0,15 s près, deux tirs groupés
-  par une coupure réseau ; origine à plus de 185 studs) : sa touche devient orpheline. Elle reste appliquée et comptée
+  par une coupure réseau ; origine à plus de 247 studs) : sa touche devient orpheline. Elle reste appliquée et comptée
   dans le chargeur, et `AimStats` l'exclut du taux de touches. Passer en `block` (procédure de T1) après lecture des
   résumés `CheatLog` : aucune violation `shotLink` chez les joueurs honnêtes.
 - **Recul 3P.** Posé par `relayShot` (`WeaponThirdPerson.setAction(char, "Shoot")`) pour tout tir accepté, joueur ou
@@ -611,7 +611,7 @@ D1). S'y ajoutent les boosts de la map (`Maps.Map.Boosts`, geysers et lanceurs �
 amènent à `TargetSpeed` studs/s, `docs/maps.md:251-254`), détectés et appliqués par le client seul (commentaire d'en-tête de
 `src/client/systems/movement/BoostSystem.luau`) : une parade qui juge la vitesse ou la gravité doit les connaître
 (règles pures dans `src/shared/MapRules.luau`, réutilisables par le serveur). Un geyser ou un lanceur impose sa vitesse
-(`Velocity`), ramenée à `MAX_SPEED_SERVER` (450 studs/s, norme 3D) au plus (`MapRules.imposedVelocity`, #212 ; le
+(`Velocity`), ramenée à `MAX_SPEED_SERVER` (604 studs/s depuis #643, norme 3D) au plus (`MapRules.imposedVelocity`, #212 ; le
 lancement depuis le soleil, borné de même, a été retiré par #288), sans
 avertissement, puis le client plafonne l'horizontale à 420 : une map ne peut pas, par erreur, faire refuser un joueur
 par le seau de D1. Un lanceur réglé au-delà (ou à plus de 420 horizontaux) n'atteint plus son point de chute calculé.
@@ -640,10 +640,11 @@ cible rend le kill aura (M1) praticable sur toute la map.
    `CharacterSyncRules.tryMove` : chaque paquet a pour budget `stored + MAX_SPEED_SERVER × min(écoulé, MAX_SILENCE)`,
    `écoulé` = temps depuis le paquet précédent jugé (accepté **ou refusé**). Un déplacement accepté consomme son budget,
    le reste est gardé dans `stored`, plafonné à `MAX_DELTA_POS`. Un refus ne consomme rien, mais son temps est compté :
-   se taire ou se faire refuser n'accumule rien. Constantes (`src/shared/MovementConfig.luau`) :
-   `MAX_SPEED_SERVER` = 450 studs/s, `MAX_DELTA_POS` = 112,5 studs (0,25 s mises de côté, pour la gigue et les paquets
-   groupés), `MAX_SILENCE` = 0,5 s (valeurs de #212, voir plus bas ; 300 et 75 avant). Bornes : 450 studs/s soutenus
-   quel que soit le débit d'envoi, saut d'un paquet ≤ 112,5 + 225 = 337,5 studs après n'importe quel silence. Le délai minimal de 0,025 s entre deux paquets a été retiré :
+   se taire ou se faire refuser n'accumule rien. Constantes (`MovementPresets.GUARD`, `src/shared/MovementPresets.luau`,
+   depuis #643 ; `MovementConfig` avant) : `MAX_SPEED_SERVER` = 604 studs/s, `MAX_DELTA_POS` = 151 studs (0,25 s mises
+   de côté, pour la gigue et les paquets groupés), `MAX_SILENCE` = 0,5 s (valeurs de #212, voir plus bas ; 300 et 75
+   avant ; 450 et 112,5 de #212 à #643, cf. « Préréglages de mouvement »). Bornes : 604 studs/s soutenus quel que
+   soit le débit d'envoi, saut d'un paquet ≤ 151 + 302 = 453 studs après n'importe quel silence. Le délai minimal de 0,025 s entre deux paquets a été retiré :
    des paquets groupés passent tous, chacun consomme le seau, le débit reste borné par la garde commune (40/s).
 2. **Refus** : journalisé `CheatLog` (`Movement`, gravité moyenne : un vrai lag peut en produire un), puis **correction**
    : le serveur envoie au client, par le remote fiable `MovementCorrection`, `(personnage, dernière position acceptée,
@@ -690,6 +691,19 @@ surfeur, la règle de Source a été reprise :
   vitesses imposées (`MapRules.imposedVelocity`) aucun → 450 (norme 3D ; l'horizontale
   repasse ensuite à 420 au tick suivant). Les portiques (`MapRules.velocityAfter`) plafonnent à
   `MAX_HORIZONTAL_SPEED` (420) au lieu de 300.
+- **Préréglages de mouvement (#643).** Réglage par défaut aligné sur Source (choix de l'utilisateur) : chute
+  plafonnée à 420 au lieu de 130, gravité 96, saut 36,24. `MAX_SPEED_SERVER` (dérivé dans `MovementConfig`) passe donc
+  à ⌈√(420² + 420²)⌉ + 10 = 604 studs/s et `MAX_DELTA_POS` à 151 pour tous : un honnête qui chute à 420 en allant à
+  420 ne doit pas être corrigé. Consommateurs : `Validator.MAX_HITSCAN_RANGE` ≈ 2 317, `ShotRelayRules.ORIGIN_MAX` ≈
+  247, `takeoffVy` de D2 ≤ 640, `MapRules.imposedVelocity` 604 (boosts des maps tous sous 300 : sans effet), douilles
+  (`CasingRules.MAX_INHERITED_SPEED`) 654. Un tricheur gagne 34 % de vitesse soutenue (450 → 604) : prix d'une chute
+  réaliste. Bascule F2 entre Actuel, Source et Ancien (réglage d'avant, chute 130, gravité 110, saut 38) : Studio, ou
+  créateur du jeu publié seul (`MovementPresets.canSwitch` = `PerfRules.canUse`, attribut `MovementPresetSwitchable`
+  posé sur son `Player` par `init.server`). Les règles lisent `MovementPresets.GUARD` (préréglage par défaut ; dans
+  Studio, le plus permissif de tous : gravité la plus faible, saut le plus haut, chute plafonnée la plus lente) ; le
+  seau du joueur qui peut basculer prend `playerLimits(true)` (`CharacterSync.budgetFor`, même 604 aujourd'hui).
+  L'enveloppe du vol (journal seul) reste celle du défaut pour le créateur : en Ancien, quelques lignes `flight` à son
+  nom sont possibles et sans suite.
 
 **Pièges.** Une correction ne doit **jamais** remplir le seau : un tricheur qui enchaîne refus et numéro forgé
 gagnerait un seau plein à chaque cycle (40 cycles/s). Le numéro de correction est croissant sur toute la session du
@@ -702,7 +716,8 @@ fait D2 (#177, `judgeGuard`) ; `refuse` repart aussi l'enveloppe du vol de la po
 **Bots.** Non concernés : leurs positions viennent du serveur (`relayBot`), qui ne passe pas par le seau.
 
 **Vérifié.** Tests `tests/specs/CharacterSyncRules.spec.luau` (limite dérivée des plafonds du client, 420 studs/s
-horizontaux et chute à `MAX_FALL_SPEED` avec 80 ms de gigue acceptés, 520 studs/s corrigés, 300 studs/s soutenus, surf
+horizontaux et chute à `MAX_FALL_SPEED` avec 80 ms de gigue acceptés, 520 studs/s corrigés ; chute à 420 du
+préréglage Source acceptée dans Studio et corrigée en jeu publié, #643 ; 300 studs/s soutenus, surf
 à 220 studs/s avec 80 ms de gigue, paquets groupés, rafale à 40 Hz, tricheur borné à 20 et 40 Hz, silences, suite de refus, reprise après
 correction). En jeu (Studio, latence nulle) : bhop sans refus ; un paquet forgé de 400 studs pendant une course est
 refusé une fois, journalisé, corrigé, et la course reprend sans seconde correction. #212 (Studio) : un lanceur
@@ -710,7 +725,7 @@ temporaire imposant 600 studs/s donne au plus 420 horizontaux et 426 en 3D vus p
 correction ; bhop sans refus. Reste à observer en jeu publié :
 surf rapide avec un vrai ping (journal `Movement` des joueurs honnêtes).
 
-**Impact.** Ramène le tricheur à 450 studs/s au plus et supprime la téléportation, qui est l'aide principale du kill
+**Impact.** Ramène le tricheur à 604 studs/s au plus (450 de #212 à #643) et supprime la téléportation, qui est l'aide principale du kill
 aura et de l'ESP actif.
 
 ### D2. Vol et noclip (fait en journal seul, #177)
@@ -886,7 +901,7 @@ commune (débit et types, voir R1) ; la colonne « Validation actuelle » décri
 | `CharacterSync` (non fiable) | C→S puis S→C | `pos, yaw, ack, crouching` (relais : `char, pos, yaw, stamp`) | Forme, débit 40 Hz (garde), seau de distance et silence plafonné, refus corrigé (D1, `CharacterSync.luau`, `onClientPosition`) ; noclip et vol au journal, vide (D2, #177) | Noclip et vol en mode bloquant après mesure (D2) |
 | `MovementCorrection` | S→C | `char, pos, seq` | — | — |
 | `WeaponAction` | C→S | `action` | Valeur `Shoot`/`Reload`, outil en main, 0,05 s mini (`init.server.luau`) ; `Reload` démarre le rechargement suivi par le serveur avant ces filtres (T2, #175) ; `Shoot` ignoré pour une arme à distance (#215 : recul 3P posé par le relais de `ShotFired`) | `Shoot` du couteau non lié à la cadence : pose 3P seulement (un coup manqué n'a pas d'autre remote) |
-| `ShotFired` | C→S puis S→C | `origin, direction, shotTime` ; relais : `char, weaponName, origin, direction` | Garde (5/s, `shotTime` nombre fini), tireur vivant, arme à distance prête (`Validator.isReadyToFire` : equip, chargeur), forme, origine à `ORIGIN_MAX` (185 studs) de la racine, cadence `FireDelay` à 0,15 s près (`ShotRelayRules`, #156) ; accepté : compté dans le chargeur et inscrit au registre des tirs (`Validator.noteShotFired`, #215, #216), recul 3P posé ; refus non journalisé | `shotTime` non borné par le ping (celui de la touche l'est, #214) |
+| `ShotFired` | C→S puis S→C | `origin, direction, shotTime` ; relais : `char, weaponName, origin, direction` | Garde (5/s, `shotTime` nombre fini), tireur vivant, arme à distance prête (`Validator.isReadyToFire` : equip, chargeur), forme, origine à `ORIGIN_MAX` (247 studs depuis #643) de la racine, cadence `FireDelay` à 0,15 s près (`ShotRelayRules`, #156) ; accepté : compté dans le chargeur et inscrit au registre des tirs (`Validator.noteShotFired`, #215, #216), recul 3P posé ; refus non journalisé | `shotTime` non borné par le ping (celui de la touche l'est, #214) |
 | `RequestSpawn` | C→S | aucun | `SpawnRules.request` : spawn en vol, personnage en place, bannière de fin, mort depuis moins de `RESPAWN_DELAY` en round actif (`SpawnManager.init`, handler de `RequestSpawn`) | Rien (R1 fermé, #171) |
 | `LeaveRound` | C→S | aucun | Retour au menu (#157) : `RoundManager.withdraw` (score de la manche effacé, coups en attente du joueur oubliés, disparition du personnage non comptée), puis `SpawnManager.withdraw` (personnage détruit, plus de réapparition, prochain `RequestSpawn` accepté sans `RESPAWN_DELAY`) (handler de `leaveRoundRmt` dans `init.server.luau`, `SpawnManager.withdraw`). Touché depuis moins de `GameConfig.LEAVE_DEATH_WINDOW` (5 s) : le départ compte comme une mort, kill au dernier attaquant (#217, `LeaveRules.countsAsDeath`) | Fuite d'une mort imminente fermée (#217) tant que le coup date de moins de 5 s ; un joueur au bord du vide sans coup reçu peut toujours éviter sa chute. Réapparaître plus tôt reste possible : il perd à chaque fois tout son score de la manche, comme un joueur qui quitte le jeu |
 | `Party` (#523) | C→S puis S→C | `action, id` (`open`, `close`, `launch`, `leave`, `follow` ; id de l'ami pour `follow`, 0 sinon) ; S→C : `go`, `joined` ou statut | Garde (6/s, rafale 20 ; action connue, nombre fini), `PartyRules.readRequest` (id entier non nul pour `follow`). Aucun droit en jeu : `close` ne sort de la partie qu'un joueur sans personnage ni apparition en vol ; `launch` d'un hôte ne fait que prévenir les membres du lobby (`go`), chacun entre par `RequestSpawn` comme avant. `follow` : amitié vérifiée (`IsFriendsWithAsync`, sauf Studio), un seul départ en vol par joueur (`busy`), serveur de l'ami lu par `GetPlayerPlaceInstanceAsync` (même place). Arrivée : `GetJoinData` (données de lancement ou de téléportation, falsifiables) acceptée seulement si l'ami est sur le serveur et ami du joueur (`PartyService`) | Rien : le pire cas est d'apparaître dans le groupe d'un ami |
@@ -1000,7 +1015,7 @@ par `ShotFired(origin, direction, shotTime)` (#216 pour `shotTime`) (`HitscanSys
 arrivent dans l'ordre) ; les bots par `BotArsenal` (`onFire`, avant leur raycast). `relayShot` (`init.server.luau`)
 vérifie tireur vivant, arme à distance en main prête (`Validator.isReadyToFire` : equip et chargeur de T2, en lecture
 seule, sans journal), puis `ShotRelayRules.admit` : forme (Vector3 bornés, direction unitaire), origine à moins de
-`ORIGIN_MAX` (5 + 450 × 0,4 = 185 studs) de la racine serveur, cadence `FireDelay` à `CADENCE_TOLERANCE` (0,15 s) près,
+`ORIGIN_MAX` (5 + 604 × 0,4 ≈ 247 studs depuis #643) de la racine serveur, cadence `FireDelay` à `CADENCE_TOLERANCE` (0,15 s) près,
 propre au relais (un tir refusé ne la relance pas, elle ne touche pas celle des touches). Accepté : relayé par
 `FireClient` à tous les joueurs sauf le tireur (`ShotRelayRules.recipients`), et entendu par les bots
 (`BotManager.hearShot`, joueurs seulement : ceux des bots passent par `BotBrain`). Pas de journal sur un refus : un tir

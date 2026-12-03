@@ -14,6 +14,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MapRules = require(ReplicatedStorage.Shared.MapRules)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
+-- Enveloppe valable pour tous les préréglages de mouvement (#643) : le client peut jouer Source sans que le serveur le
+-- sache (gravité la plus faible, saut le plus haut, chute plafonnée la plus lente, vitesse 3D la plus haute).
+local Guard = require(ReplicatedStorage.Shared.MovementPresets).GUARD
 local StepTiming = require(ReplicatedStorage.Shared.StepTiming)
 
 local MovementGuardRules = {}
@@ -74,9 +77,9 @@ MovementGuardRules.VOID_SILENCE = 2
 -- Marge horizontale (studs) de la zone où chercher un sol sous un joueur silencieux.
 MovementGuardRules.VOID_PROBE_MARGIN = 6
 
-local GRAVITY = -MovementConfig.GRAVITY -- intensité (positive)
+local GRAVITY = -Guard.GRAVITY -- intensité (positive)
 local SEND_INTERVAL = 1 / MovementConfig.NET_SYNC_RATE
-local MAX_FALL = MovementConfig.MAX_FALL_SPEED
+local MAX_FALL = Guard.MAX_FALL_SPEED
 
 -- Pièce de la map vue par les règles : un Part ou une table équivalente (tests).
 export type Box = { CFrame: CFrame, Size: Vector3 }
@@ -237,7 +240,7 @@ function MovementGuardRules.restart(flight: Flight, now: number, y: number)
 	flight.anchorAt = now
 	flight.anchorClock = flight.clock
 	flight.anchorY = y
-	flight.anchorVy = MovementConfig.JUMP_VELOCITY
+	flight.anchorVy = Guard.JUMP_VELOCITY
 	flight.lastAt = now
 	flight.lastY = y
 	flight.boostVy = 0
@@ -252,8 +255,8 @@ end
 local function takeoffVy(flight: Flight, y: number): number
 	local rise = math.max(0, y - flight.lastY) / MovementGuardRules.MIN_PACKET_INTERVAL
 	local imposed = flight.boostVy
-	local cap = math.max(MovementConfig.MAX_SPEED_SERVER, imposed) + MovementConfig.JUMP_VELOCITY
-	return math.min(math.max(rise, imposed) + MovementConfig.JUMP_VELOCITY, cap)
+	local cap = math.max(Guard.MAX_SPEED_SERVER, imposed) + Guard.JUMP_VELOCITY
+	return math.min(math.max(rise, imposed) + Guard.JUMP_VELOCITY, cap)
 end
 
 -- Cette méthode permet de majorer la vitesse verticale actuelle d'un joueur en chute libre lorsque sa hauteur a varié
