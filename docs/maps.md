@@ -12,7 +12,7 @@ Chaque map est un `.rbxm` de `assets/rbx/Maps`, toutes synchronisées par Rojo d
 dans Studio). En jeu :
 
 - **Ordre** : `GameConfig.MAP_ROTATION`, une map par round, ordre fixe (choix de l'utilisateur, pris à deux maps :
-  pas de vote). Depuis #649 : `Dizzy`, `Radoub`, `Ski2`. Une map présente mais absente de la liste passe après les autres ; une
+  pas de vote). Depuis #649 : `Ski2`, `Dizzy`, `Radoub` (Ski2 ouvre le serveur, pour être testée en ligne). Une map présente mais absente de la liste passe après les autres ; une
   map de la liste absente est sautée (`MapSelection.nextInRotation`, testée).
 - **Au démarrage** (`MapRotation.init`, appelé par `init.server` avant les premières apparitions) : la première map reste
   dans `Workspace.Maps`, les autres sont rangées dans `ReplicatedStorage.MapStore` (`MapSelection.setup`). Attributs de
@@ -583,8 +583,8 @@ Pièges :
 
 Réplique de **surf_ski_2**, l'arène de surf combat la plus jouée de CS (cf. « Maps de surf de référence » plus bas) :
 géométrie recopiée depuis la collision de la map, habillage à nous (ici : maquette grise). Choix de l'utilisateur du
-03/12/2026, qui remplace le « plan à nous sans géométrie reprise » de l'issue #649. Jouée en rotation après Dizzy et
-Radoub.
+03/12/2026, qui remplace le « plan à nous sans géométrie reprise » de l'issue #649. Première de la rotation (elle ouvre le
+serveur), devant Dizzy et Radoub : l'utilisateur la teste en ligne, Studio ne le permettant pas.
 
 - **Échelle** : 0,12 stud par unité Source, **uniforme** (`SU` d'`extract_ski2.py`) : les pentes de l'original sont
   gardées telles quelles (53° médian, dans la plage surfable 46-84° de `MovementConfig`). Une échelle non uniforme
