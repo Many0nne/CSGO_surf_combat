@@ -63,7 +63,7 @@ end
 
 local WallSlide = {}
 WallSlide.__index = WallSlide
--- Passage des jointures de surf (#637). Toujours vrai en jeu ; la sonde tools/map/huit_probe.luau le coupe le temps
+-- Passage des jointures de surf (#637). Toujours vrai en jeu ; la sonde du Huit (huit_probe.luau, retirée en #649) le coupait le temps
 -- d'une mesure « avant », sur sa copie du module seulement : ne jamais le changer sur ReplicatedStorage.Shared.movement.
 WallSlide.seamFix = true
 
