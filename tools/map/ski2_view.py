@@ -1,4 +1,4 @@
-"""Écrit le modèle three.js de surf_ski_2 (docs/maps/ski2.html) à partir du relevé des brushes.
+"""Écrit le modèle three.js de Ski2 (docs/maps/ski2.html) à partir du relevé des brushes.
 
     python -I tools/map/ski2_view.py tools/map/ski2_brushes.json docs/maps/ski2.html
 
@@ -8,9 +8,12 @@ brush du .bsp d'origine.
 """
 
 import json
+import re
 import sys
 
 TEMPLATE_MARK = "/*__DATA__*/null"
+# Préfixe « maps/<nom de la map>/ » que le compilateur Source ajoute aux matières recopiées dans le .bsp.
+MAP_PREFIX = re.compile(r"^maps/[^/]+/")
 
 
 # Cette méthode permet d'alléger le relevé pour la page : sommets arrondis au centième, champs inutiles écartés.
@@ -25,7 +28,7 @@ def slim(data):
             "name": (b["entity"] or {}).get("targetname"),
             "speed": (b["entity"] or {}).get("maxspeed"),
             "v": [[round(c, 2) for c in p] for p in b["verts"]],
-            "f": [[f["v"], [round(c, 3) for c in f["n"]], f["m"]] for f in b["faces"]],
+            "f": [[f["v"], [round(c, 3) for c in f["n"]], MAP_PREFIX.sub("", f["m"])] for f in b["faces"]],
             "surf": b["surf"],
             "slope": b["surfSlope"],
         })
