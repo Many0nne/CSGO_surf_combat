@@ -85,7 +85,8 @@ function Bench.bhop(v0: number, hops: number, hz: number): (number, number)
 	local dist = 0
 	for _ = 1, hops do
 		-- tick au sol : accélération sans friction (BhopSystem.skipFriction), saut
-		local h = Utils.accelerate(Vector3.new(v.X, 0, v.Z), perpendicular(v), Config.RUN_SPEED, Config.GROUND_ACCEL, dt)
+		local h =
+			Utils.accelerate(Vector3.new(v.X, 0, v.Z), perpendicular(v), Config.RUN_SPEED, Config.GROUND_ACCEL, dt)
 		dist += h.Magnitude * dt
 		local vy = Config.JUMP_VELOCITY + Config.GRAVITY * dt * Config.JUMP_TICK_GRAVITY
 		v = Vector3.new(h.X, vy, h.Z)
@@ -180,10 +181,14 @@ local function report()
 		return string.format("%.0f / %.0f", v, d)
 	end)
 	for _, h in { 20, 60, 150 } do
-		row(string.format("Chute de %d studs sur rampe 57°, à 100 studs/s : contact / après 1 s", h), "%s", function()
-			local c, after = Bench.rampDrop(h, 57, 100, 1, 64)
-			return string.format("%.0f / %.0f", c, after)
-		end)
+		row(
+			string.format("Chute de %d studs sur rampe 57°, à 100 studs/s : contact / après 1 s", h),
+			"%s",
+			function()
+				local c, after = Bench.rampDrop(h, 57, 100, 1, 64)
+				return string.format("%.0f / %.0f", c, after)
+			end
+		)
 	end
 	local sh, sa, sd = Bench.jumpSource(30, 64)
 	local sh128 = Bench.jumpSource(0, 128)
