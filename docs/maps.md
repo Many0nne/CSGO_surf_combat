@@ -1,8 +1,8 @@
 # Maps
 
 Référence pour modifier une map ou en construire une autre. Maps du jeu, jouées tour à tour (une par round, #594) :
-**Dizzy** (réplique de ar_dizzy) et **Radoub** (map inventée, #593, habillée en #596) ; **Ski2** (réplique de
-surf_ski_2, #649) est relevée, pas encore construite. Les maps de surf **Le Huit**
+**Dizzy** (réplique de ar_dizzy) et **Radoub** (map inventée, #593, habillée en #596) ; **Ski2** (#649) est
+relevée, pas encore construite. Les maps de surf **Le Huit**
 (#636) et **Le Col** (#646) ont été retirées par #649 (sections gardées plus bas pour leurs mesures) ; avant elles,
 l'Arène et la ville ensablée : leurs leçons sont dans « Maps retirées ».
 
@@ -579,10 +579,10 @@ Pièges :
   partie entre les pieds des flancs, z 196-264), sinon `RampCheck` le compterait comme un rebord.
 - **Planche** : `python -I tools/map/radoub_views.py <vues.json> [noms]` écrit les vues de jeu (quai, fond, poupe, étrave, portique, intérieurs…) dans le repère du plan, converties dans le monde, pour `render_dizzy.py`.
 
-## Ski2 (#649, réplique de surf_ski_2 : à reconstruire)
+## Ski2 (#649, à reconstruire)
 
-Objectif (choix de l'utilisateur du 03/12/2026) : **recopier surf_ski_2 de CS:GO**, l'arène de surf combat la plus
-jouée, comme Dizzy l'est de ar_dizzy : géométrie de l'original, adaptée à nos règles, habillage à nous. État : la
+Objectif (choix de l'utilisateur du 03/12/2026) : **recopier une arène de surf combat classique**, map
+communautaire du moteur Source, comme Dizzy l'est de ar_dizzy : géométrie de l'original, adaptée à nos règles, habillage à nous. État : la
 géométrie de référence est relevée et vérifiée (modèle three.js ci-dessous) ; **la map Roblox reste à construire**. La
 première version (PR #652, avant ce relevé) a été retirée : voir « Piste rejetée ».
 
@@ -598,11 +598,10 @@ première version (PR #652, avant ce relevé) a été retirée : voir « Piste r
   normale sortante `n`, matière `m`), `surf` (indices des faces surfables), `surfSlope`. Plus `entities`
   (apparitions, téléporteurs et leurs arrivées, `trigger_push`, `func_rotating`…, avec boîtes `min`/`max`) et `box`.
 
-Chaîne (sources hors dépôt, propriété de leurs auteurs, dépôt public) : `worktrees/.archive/ski2_go/csgo/maps/
-surf_ski_2_GO.bsp` (« surf_ski_2_GO *FINAL* », GameBanana 79140, `.bsp` Source v21) ; la version CS:S
-(`worktrees/.archive/ski2_css/surf_ski_2_source.bsp`, GameBanana 122956) sert de contrôle.
+Chaîne (sources hors dépôt dans `worktrees/.archive/`, propriété de leurs auteurs, dépôt public) : le `.bsp` Source
+v21 de la map ; une version antérieure (`.bsp` v20) sert de contrôle.
 
-1. `python -I tools/map/ski2_brushes.py ../.archive/ski2_go/csgo/maps/surf_ski_2_GO.bsp tools/map/ski2_brushes.json`
+1. `python -I tools/map/ski2_brushes.py <map.bsp> tools/map/ski2_brushes.json`
    (~1 s) : lit les lumps `brushes`/`brushsides`/`planes` (un solide = intersection des demi-espaces de ses côtés,
    côtés de biseau écartés), rattache chaque brush à son entité par l'arbre BSP du modèle, lit les matières
    (texinfo → texdata → table des noms) et les entités.
@@ -610,17 +609,17 @@ surf_ski_2_GO.bsp` (« surf_ski_2_GO *FINAL* », GameBanana 79140, `.bsp` Source
    `tools/map/ski2_view.template.html` (données incluses ; `--embed` : variante de hauteur fixe pour un cadre).
 3. Contrôle visuel : `blender -b --factory-startup --python tools/map/ski2_render.py -- tools/map/ski2_brushes.json
    tools/map/ski2_views.json <dossier>` (Workbench, secondes). `css_tour` reprend la pose `cl_showpos` d'une capture
-   CS:S publiée (`pos -3021.26 1707.83 -1243.91`, `ang 5.07 -62.31`, 90° horizontal en 4:3 = 73,74° vertical) ;
-   `vol_csgo` cadre comme la vue aérienne de la page GameBanana 79140 ; `dessus` est orthographique.
+   publiée de la version de contrôle (`pos -3021.26 1707.83 -1243.91`, `ang 5.07 -62.31`, 90° horizontal en 4:3 = 73,74° vertical) ;
+   `vol_csgo` cadre comme la vue aérienne de la page de téléchargement ; `dessus` est orthographique.
 
-Vérifié le 03/12/2026 : le relevé de la **version CS:S** rendu sous la pose de sa capture la reproduit au pixel près
+Vérifié le 03/12/2026 : le relevé de la **version de contrôle** rendu sous la pose de sa capture la reproduit au pixel près
 (tour, porte, pilier, rails en T, prisme montant, courbe, sol à rebord) : la lecture des brushes et le repère sont
-justes. La version CS:GO rendue sous le même angle diffère là où le porteur a modifié la map (courbe du haut cassée en
-deux, un bloc de plus en haut à droite), et sa vue aérienne correspond à celle de la page GameBanana (salle
+justes. La version relevée (v21) rendue sous le même angle diffère là où le porteur a modifié la map (courbe du haut cassée en
+deux, un bloc de plus en haut à droite), et sa vue aérienne correspond à celle de la page de téléchargement (salle
 d'apparition et petite salle devant, haute tour et sa rampe, grand C, tour centrale, longs rails, dalles flottantes).
 Les deux versions partagent le même repère à une dizaine d'unités près.
 
-### Cotes (version CS:GO, 0,12 stud par unité Source)
+### Cotes (version v21, 0,12 stud par unité Source)
 
 - **Échelle uniforme** 0,12 stud par unité Source (échelle du relevé #646) : les pentes de l'original sont gardées.
   Boîte de ciel (intérieur) : **996 × 916 studs, 546 de haut**.
@@ -665,7 +664,7 @@ Construire **depuis `ski2_brushes.json`, brush par brush**, jamais depuis une co
 
 ### Piste rejetée : relever la collision maillée du port CS2 (première version, 03/12/2026)
 
-La première version partait du port CS2 de la map (ModDB, `surf_ski_2.vpk`) : collision `world_physics` relevée face
+La première version partait d'un port CS2 de la map (`.vpk`) : collision `world_physics` relevée face
 par face par la machinerie de `extract_dizzy.py`, puis générée en 5 525 pièces. Jugée **injouable** en ligne par
 l'utilisateur : blocs imbriqués dans les rampes, murs dans les rampes, éléments parasites partout. Cause : cette
 collision n'est pas faite des solides du mappeur mais d'un maillage recousu par le portage (705 morceaux, dont 130 non
@@ -678,7 +677,7 @@ Le port CS2 avait aussi perdu les 10 `trigger_push` et ajouté une boîte de mur
 
 ## Le Huit (#636, retiré)
 
-**Retirée par #649** (03/12/2026, l'utilisateur voulait une arène dans l'esprit de surf_ski) : générateur, sonde et
+**Retirée par #649** (03/12/2026, l'utilisateur voulait une arène de surf combat classique) : générateur, sonde et
 `.rbxm` sont dans l'historique git (PR #647 et avant). Section gardée pour ses mesures et ses pistes rejetées.
 
 Map de surf combat choisie sur la maquette `docs/maps/plans-surf.html` (onglet A, `buildA`) : une seule rampe-arête
@@ -793,38 +792,38 @@ plus et vont percuter une face de bout de trou plus loin (vérifié).
 ## Maps de surf de référence (#646)
 
 Relevé du 02/12/2026, pour construire une map de surf combat sur les principes des classiques de CS sans en copier
-une. Mesures lues dans les `.bsp` publiés (CS:S de GameBanana pour ski_2, greatriver et kitsune, v19-v20 ; CS:GO de
+une. Mesures lues dans les `.bsp` publiés (CS:S de GameBanana pour greatriver et kitsune, v19-v20 ; CS:GO de
 GameBanana pour 10x_reloaded, v21 ; mesa de Momentum Mod, v20 compressé ; le v25 de Momentum n'est pas lu) par
 `tools/map/bsp_measure.py` (faces visibles
 du monde, entités ; aucune géométrie reprise) : `python -I tools/map/bsp_measure.py <map.bsp> <relevé.json>`. Échelle :
 0,12 stud par unité Source. Une « face » de surf = un côté de rampe dont la normale a une composante verticale entre
 0,08 et 0,7 (pente de 45,6 à 85,4°, filtre de `bsp_measure.py` ; une rampe en prisme compte deux faces). Longueurs et hauteurs des faces : médiane / 9e décile / max.
 
-| | surf_ski_2 | surf_greatriver | surf_10x_reloaded | surf_mesa | surf_kitsune | **Le Huit** |
-|---|---|---|---|---|---|---|
-| Type | arène | arène en couloir | arène ouverte | linéaire (étapes) | linéaire (8 étapes) | boucle unique |
-| Emprise (studs) | 840 × 845 | 180 × 810 | ~1 900 × 1 450 (centre), 2 670 × 2 450 | 3 870 × 3 730 | 3 750 × 3 760 | 1 350 × 810 |
-| Dénivelé jouable | ~400 | ~500 | ~900 | ~2 900 | ~3 100 | 75 → 360 |
-| Faces de surf | 32 | 33 | 94 | 115 | 211 | 2 (une arête) |
-| Longueur des faces | 98 / 197 / 596 | 128 / 164 / 198 | 164 / 353 / 729 | 92 / 503 / 1 488 | 126 / 694 / 1 540 | 4 387 d'un tenant |
-| Hauteur des faces | 42 / 60 / 215 | 64 / 160 / 190 | 116 / 209 / 469 | 63 / 152 / 576 | 58 / 205 / 235 | 40 |
-| Angle (médiane, 10-90 %) | 53° (50-59) | 58° (55-67) | 59° (51-74) | 65° (51-77) | 52° (50-75) | 57° |
-| Plateformes | tour de spawn ~205 au-dessus du sol bas, bâtiment central, tour est, sol bas marchable | plateforme de spawn centrale, tour haute, paliers | tour de spawn (y 386), pyramide centrale, plateformes de snipers | salles de début d'étape | salle de spawn, une salle par étape | arène, 2 îles, 2 perchoirs |
-| Boosts | pushes horizontaux 144-180 studs/s au départ des rampes ; ascenseurs verticaux 144-480 | pushes faibles 26-66 (relance sur les plats), ascenseur 120 | pushes 48-300, ascenseurs 180 | un push de 420 | pushes de départ 210-240 | 2 portiques (300), 6 lanceurs |
-| Une descente à 300 studs/s | ~1 000 studs, ~3,5 s | ~700 studs, ~2,3 s | ~1 800 studs, ~6 s | parcours de plusieurs minutes | idem | un tour : 4 387 studs, 14,6 s |
-| Remonter après une chute | ascenseurs et téléporteurs depuis le sol bas ; eau (sous le sol) → prison | eau → téléport en haut | sol → prison ; téléporteurs vers la tour | téléport au début de l'étape | idem | lanceurs (arène, îles) ; sous l'arène : rien |
-| Lignes de vue | U central vu de partout, tours face à face (~470) | rampes doublées côte à côte : duels à moins de 60 studs | champ ouvert, tirs à longue distance | couloirs fermés : peu de combat | idem | arêtes éloignées, peu de croisements |
+| | surf_greatriver | surf_10x_reloaded | surf_mesa | surf_kitsune | **Le Huit** |
+|---|---|---|---|---|---|
+| Type | arène en couloir | arène ouverte | linéaire (étapes) | linéaire (8 étapes) | boucle unique |
+| Emprise (studs) | 180 × 810 | ~1 900 × 1 450 (centre), 2 670 × 2 450 | 3 870 × 3 730 | 3 750 × 3 760 | 1 350 × 810 |
+| Dénivelé jouable | ~500 | ~900 | ~2 900 | ~3 100 | 75 → 360 |
+| Faces de surf | 33 | 94 | 115 | 211 | 2 (une arête) |
+| Longueur des faces | 128 / 164 / 198 | 164 / 353 / 729 | 92 / 503 / 1 488 | 126 / 694 / 1 540 | 4 387 d'un tenant |
+| Hauteur des faces | 64 / 160 / 190 | 116 / 209 / 469 | 63 / 152 / 576 | 58 / 205 / 235 | 40 |
+| Angle (médiane, 10-90 %) | 58° (55-67) | 59° (51-74) | 65° (51-77) | 52° (50-75) | 57° |
+| Plateformes | plateforme de spawn centrale, tour haute, paliers | tour de spawn (y 386), pyramide centrale, plateformes de snipers | salles de début d'étape | salle de spawn, une salle par étape | arène, 2 îles, 2 perchoirs |
+| Boosts | pushes faibles 26-66 (relance sur les plats), ascenseur 120 | pushes 48-300, ascenseurs 180 | un push de 420 | pushes de départ 210-240 | 2 portiques (300), 6 lanceurs |
+| Une descente à 300 studs/s | ~700 studs, ~2,3 s | ~1 800 studs, ~6 s | parcours de plusieurs minutes | idem | un tour : 4 387 studs, 14,6 s |
+| Remonter après une chute | eau → téléport en haut | sol → prison ; téléporteurs vers la tour | téléport au début de l'étape | idem | lanceurs (arène, îles) ; sous l'arène : rien |
+| Lignes de vue | rampes doublées côte à côte : duels à moins de 60 studs | champ ouvert, tirs à longue distance | couloirs fermés : peu de combat | idem | arêtes éloignées, peu de croisements |
 
-Les maps les plus jouées en « surf combat » sont de deux familles : des **arènes** (ski_2, greatriver, 10x) faites pour
+Les maps les plus jouées en « surf combat » sont de deux familles : des **arènes** (greatriver, 10x) faites pour
 ça, et des **parcours linéaires** (mesa, kitsune) joués aussi en combat mais dont le plan (couloirs fermés, étapes
 téléportées) ne sert pas de modèle ; on n'en retient que les cotes de rampes.
 
 **Principes communs retenus :**
-1. **Compact** : une arène de combat tient dans 800-850 studs de côté (ski_2), un couloir peut faire 180 de large
+1. **Compact** : une arène de combat tient dans 800-850 studs de côté, un couloir peut faire 180 de large
    (greatriver) ; au-delà (10x), c'est un champ de tir à distance. Le Huit (1 350 × 810, 4 387 studs de boucle) est à
    l'échelle d'un parcours linéaire, pas d'une arène.
 2. **Rampes courtes et nombreuses** : faces de 100 à 160 studs en médiane, rarement plus de 350 ; une seule rampe
-   signature longue par map (le U de ski_2, ~600 studs, 207 de haut). Pentes de 53 à 59°, faces de 40 à 120 de haut.
+   signature longue par map (un U de ~600 studs, 207 de haut). Pentes de 53 à 59°, faces de 40 à 120 de haut.
 3. **Le cycle** : apparition en hauteur, descente en surf de 2 à 6 s, combat, puis remontée. Le jeu ne tourne pas sur
    une boucle à parcourir, il tourne sur des descentes courtes et des remontées rapides.
 4. **Une remontée partout** : chaque sol bas a un ascenseur (push vertical) ou un téléporteur ; une chute dans le
@@ -837,11 +836,11 @@ téléportées) ne sert pas de modèle ; on n'en retient que les cotes de rampes
 
 ## Le Col (#646, retiré)
 
-**Retirée par #649** (03/12/2026, l'utilisateur voulait une arène dans l'esprit de surf_ski) : générateur, sonde et
+**Retirée par #649** (03/12/2026, l'utilisateur voulait une arène de surf combat classique) : générateur, sonde et
 `.rbxm` sont dans l'historique git (PR #647 et avant). Section gardée pour ses mesures et ses pistes rejetées.
 
 Map de surf combat construite sur les principes relevés dans « Maps de surf de référence » (ci-dessus), plan à nous :
-deux U verticaux face à face qu'on surfe en va-et-vient (le U de surf_ski_2), deux cascades de rampes droites qui
+deux U verticaux face à face qu'on surfe en va-et-vient, deux cascades de rampes droites qui
 descendent des sommets et passent au-dessus de la cour en sens opposés (greatriver), une cour de combat, des lanceurs
 qui remontent de chaque sol. Grise : aucun habillage. Plan d'abord validé en boucle (droites et demi-tours, planches
 Blender), puis changé en U après mesure (ci-dessous, « Pistes rejetées »), choix de l'utilisateur du 03/12/2026.
