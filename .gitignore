@@ -29,5 +29,3 @@ __pycache__/
 # Modèles des miniatures (#524), régénérés par tools/promo/fetch_character.py et tools/preview/fetch_viewmodel.py
 /.promo/
 
-# Variantes de mesure du Huit (HUIT_NAME, #636) : synchronisées par Rojo le temps d'une mesure, jamais versionnées
-assets/rbx/Maps/HuitF*.rbxm

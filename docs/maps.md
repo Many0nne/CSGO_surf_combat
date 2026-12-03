@@ -1,9 +1,9 @@
 # Maps
 
 Référence pour modifier une map ou en construire une autre. Maps du jeu, jouées tour à tour (une par round, #594) :
-**Dizzy** (réplique de ar_dizzy), **Radoub** (map inventée, #593, habillée en #596), **Le Huit** (surf combat,
-#636, version grise) et **Le Col** (surf combat sur les principes des classiques, deux U verticaux, #646, version grise).
-Les maps précédentes (l'Arène et la ville ensablée) ont été retirées : leurs leçons sont dans « Maps retirées ».
+**Dizzy** (réplique de ar_dizzy) et **Radoub** (map inventée, #593, habillée en #596). Les maps de surf **Le Huit**
+(#636) et **Le Col** (#646) ont été retirées par #649 (sections gardées plus bas pour leurs mesures) ; avant elles,
+l'Arène et la ville ensablée : leurs leçons sont dans « Maps retirées ».
 
 ## Choisir la map jouée (rotation, #594)
 
@@ -11,8 +11,7 @@ Chaque map est un `.rbxm` de `assets/rbx/Maps`, toutes synchronisées par Rojo d
 dans Studio). En jeu :
 
 - **Ordre** : `GameConfig.MAP_ROTATION`, une map par round, ordre fixe (choix de l'utilisateur, pris à deux maps :
-  pas de vote). Depuis #646 : `Col`, `Huit`, `Dizzy`, `Radoub`, le Col en tête **le temps de son test en ligne** (chaque
-  serveur ouvre dessus) ; le Huit reste jusqu'à la validation du Col. Une map présente mais absente de la liste passe après les autres ; une
+  pas de vote). Depuis #649 : `Dizzy`, `Radoub`. Une map présente mais absente de la liste passe après les autres ; une
   map de la liste absente est sautée (`MapSelection.nextInRotation`, testée).
 - **Au démarrage** (`MapRotation.init`, appelé par `init.server` avant les premières apparitions) : la première map reste
   dans `Workspace.Maps`, les autres sont rangées dans `ReplicatedStorage.MapStore` (`MapSelection.setup`). Attributs de
@@ -579,7 +578,10 @@ Pièges :
   partie entre les pieds des flancs, z 196-264), sinon `RampCheck` le compterait comme un rebord.
 - **Planche** : `python -I tools/map/radoub_views.py <vues.json> [noms]` écrit les vues de jeu (quai, fond, poupe, étrave, portique, intérieurs…) dans le repère du plan, converties dans le monde, pour `render_dizzy.py`.
 
-## Le Huit (#636, version grise)
+## Le Huit (#636, retiré)
+
+**Retirée par #649** (03/12/2026, l'utilisateur voulait une arène dans l'esprit de surf_ski) : générateur, sonde et
+`.rbxm` sont dans l'historique git (PR #647 et avant). Section gardée pour ses mesures et ses pistes rejetées.
 
 Map de surf combat choisie sur la maquette `docs/maps/plans-surf.html` (onglet A, `buildA`) : une seule rampe-arête
 fermée en huit au-dessus du vide, surfable des deux côtés, qui monte aux deux bouts (y 330) et plonge en se croisant au
@@ -735,7 +737,10 @@ téléportées) ne sert pas de modèle ; on n'en retient que les cotes de rampes
    de combat, plateformes à des hauteurs différentes qui se voient.
 7. **Boosts modestes** au départ des rampes (150 à 240 studs/s), ascenseurs rapides (120 à 480).
 
-## Le Col (#646, version grise)
+## Le Col (#646, retiré)
+
+**Retirée par #649** (03/12/2026, l'utilisateur voulait une arène dans l'esprit de surf_ski) : générateur, sonde et
+`.rbxm` sont dans l'historique git (PR #647 et avant). Section gardée pour ses mesures et ses pistes rejetées.
 
 Map de surf combat construite sur les principes relevés dans « Maps de surf de référence » (ci-dessus), plan à nous :
 deux U verticaux face à face qu'on surfe en va-et-vient (le U de surf_ski_2), deux cascades de rampes droites qui
