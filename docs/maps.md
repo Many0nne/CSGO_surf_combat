@@ -1,8 +1,8 @@
 # Maps
 
 Référence pour modifier une map ou en construire une autre. Maps du jeu, jouées tour à tour (une par round, #594) :
-**Dizzy** (réplique de ar_dizzy) et **Radoub** (map inventée, #593, habillée en #596) ; **Ski2** (#649) est
-relevée, pas encore construite. Les maps de surf **Le Huit**
+**Dizzy** (réplique de ar_dizzy) et **Radoub** (map inventée, #593, habillée en #596) ; **Ski2** (#649,
+maquette grise, ouvre la rotation). Les maps de surf **Le Huit**
 (#636) et **Le Col** (#646) ont été retirées par #649 (sections gardées plus bas pour leurs mesures) ; avant elles,
 l'Arène et la ville ensablée : leurs leçons sont dans « Maps retirées ».
 
@@ -12,7 +12,7 @@ Chaque map est un `.rbxm` de `assets/rbx/Maps`, toutes synchronisées par Rojo d
 dans Studio). En jeu :
 
 - **Ordre** : `GameConfig.MAP_ROTATION`, une map par round, ordre fixe (choix de l'utilisateur, pris à deux maps :
-  pas de vote). Depuis #649 : `Dizzy`, `Radoub`. Une map présente mais absente de la liste passe après les autres ; une
+  pas de vote). Depuis #649 : `Ski2`, `Dizzy`, `Radoub`. Une map présente mais absente de la liste passe après les autres ; une
   map de la liste absente est sautée (`MapSelection.nextInRotation`, testée).
 - **Au démarrage** (`MapRotation.init`, appelé par `init.server` avant les premières apparitions) : la première map reste
   dans `Workspace.Maps`, les autres sont rangées dans `ReplicatedStorage.MapStore` (`MapSelection.setup`). Attributs de
@@ -579,11 +579,12 @@ Pièges :
   partie entre les pieds des flancs, z 196-264), sinon `RampCheck` le compterait comme un rebord.
 - **Planche** : `python -I tools/map/radoub_views.py <vues.json> [noms]` écrit les vues de jeu (quai, fond, poupe, étrave, portique, intérieurs…) dans le repère du plan, converties dans le monde, pour `render_dizzy.py`.
 
-## Ski2 (#649, à reconstruire)
+## Ski2 (#649, maquette grise)
 
 Objectif (choix de l'utilisateur du 03/12/2026) : **recopier une arène de surf combat classique**, map
 communautaire du moteur Source, comme Dizzy l'est de ar_dizzy : géométrie de l'original, adaptée à nos règles, habillage à nous. État : la
-géométrie de référence est relevée et vérifiée (modèle three.js ci-dessous) ; **la map Roblox reste à construire**. La
+géométrie de référence est relevée et vérifiée (modèle three.js ci-dessous) ; la map Roblox en est générée (maquette
+grise, « Construction dans Roblox »), l'habillage reste à faire. La
 première version (PR #652, avant ce relevé) a été retirée : voir « Piste rejetée ».
 
 ### Modèle de référence
@@ -642,25 +643,64 @@ Les deux versions partagent le même repère à une dizaine d'unités près.
 - **Téléporteurs** : 36 (33 dans l'arène), dont le fond de la boîte (Y 0) qui envoie en prison, et 32 arrivées.
 - **Hors de la boîte de ciel** : prison et salles secrètes (60 brushes).
 
-### Reconstruction dans Roblox (à faire)
+### Construction dans Roblox (#649, 03/12/2026)
 
-Construire **depuis `ski2_brushes.json`, brush par brush**, jamais depuis une collision maillée :
+Générateur : `lune run tools/map/build_ski2.luau` (sans Studio, plugin Rojo déconnecté de ce serveur, ~3 s) lit
+`tools/map/ski2_brushes.json` et écrit `assets/rbx/Maps/Ski2.rbxm` : 1 624 brushes → 8 338 pièces, posées à l'origine
+(Dizzy en X 2000, Radoub en X -2000). Maquette grise : une teinte par type de face (surf bleu-gris, sol béton, mur
+clair) ; les pièces de surf portent l'attribut `Form` (`box`, `prism`, `shell`) lu par la sonde.
 
-- Boîtes → une `Part` ; prismes → `WedgePart` par triangle de la section (exact, plein, sans recouvrement). Comparer
-  ensuite le rendu Roblox à `docs/maps/ski2.html` et aux rendus `tools/map/ski2_render.py`, au même cadrage.
-- Segments courbes (les 278 « autres ») : la décision de méthode reste à prendre et à mesurer avant de généraliser,
-  sur un seul rail courbe : soit une coque par brush (chaque face plane du brush en `WedgePart`, comme les dalles de
-  Dizzy mais **brush par brush**, donc sans pièces imbriquées), soit un `MeshPart` par brush convexe
-  (`CollisionFidelity` = `Hull`, exact pour un solide convexe ; demande de publier les maillages). Mesurer un passage
-  en surf sur le rail courbe (perte de vitesse aux jointures, cf. #637) avant de généraliser.
-- Garder : solides de l'arène (y compris les petits), échelles (`Ladders`), apparitions (`GroundSpawns`, pieds posés au
-  sol par rayon). Écarter : boîte de ciel, déclencheurs, eau décorative, salles hors arène.
-- Adapter à nos règles (décision de l'utilisateur, suite dans #651) : le fond tue (`KillHeight`) au lieu d'envoyer en
-  prison ; l'ascenseur et les pushes deviennent des `Boosts` (`Geyser`, `Launcher`) à régler en mesurant ; rampes
-  tournantes figées dans leur position d'origine ; pas de téléporteurs, de prison, de salles secrètes ni de pickups
-  d'armes pour l'instant. Tout sol atteignable doit avoir une remontée (règle des maps de surf).
-- Vérifier avant de montrer : `verify_place`, `SpawnSight`, et un passage en surf mesuré sur chaque type de rail
-  (droit, prisme, courbe), valeurs dans la PR.
+**Conversion brush par brush, sans pièce imbriquée :**
+- **Boîte** (prisme à section rectangle) → une `Part` (982).
+- **Prisme droit** (deux faces opposées, toutes les autres perpendiculaires) → section découpée en éventail, chaque
+  triangle en un ou deux `WedgePart` (`Ridge.triangleWedges`), exact et plein (401). Presque tous les rails droits.
+- **Autre solide convexe** (troncs et segments biseautés des rails courbes, 253) → **coque** : chaque face en
+  triangles, chaque triangle en `WedgePart` de 0,6 stud vers l'intérieur (au plus 45 % du solide dessous). Méthode
+  retenue pour les courbes : pas de maillage à publier, et depuis #637 une surface faite de facettes jointives se surfe
+  comme une dalle (mesures ci-dessous). Piste non essayée : `MeshPart` en `Hull` par brush (maillages à publier).
+- Écartés : boîte de ciel, déclencheurs, eau, salles hors arène, et les 12 brushes « tournants » de l'arène (pivots
+  invisibles de 1,4 stud au-dessus des pads, pas des rampes). Faux murs (`func_illusionary`, et le `func_brush` 1757
+  posé sur le push du puits nord) : visibles, sans collision (dossier `Fake`). Échelles : volume `Ladders` devant le
+  mur (côté libre trouvé en testant les solides) et repère jaune sans collision (`LadderMarks`). `Geometry.Clips` vide
+  (lu par le code, aucun mur d'air dans l'original).
+
+**Adapté aux règles du jeu :**
+- **Fond** : `KillHeight` 16 (racine), soit les pieds dans les anciens téléporteurs vers la prison (Y 0 à 12,7) ; plus
+  bas sol marchable : 18,6 (puits nord, ses quatre échelles remontent à 236).
+- **Pushes** → `Launcher` dans le sens et à la vitesse d'origine (vitesse Source × 0,12), volume épaissi à 6 studs
+  (un push de 0,6 stud serait traversé entre deux ticks). Un push Source s'ajoute à la vitesse tant qu'on est dedans ;
+  un lanceur l'impose une fois : un joueur plus rapide est ramené à la vitesse du push. Non mesuré en situation de jeu.
+- **Ascenseur** (push vertical continu de 120 studs/s sur 383 studs) → `Geyser` au pied qui monte les pieds à
+  `LIFT_APEX` (426, sous le plafond du puits à 433,4 tête comprise) + lanceur `LiftExit` au sommet (0, 15, 60) par
+  l'ouverture +Z sur le palier (418). Sans lui, un geyser ne laisse qu'une demi-seconde au sommet : le contrôle en
+  l'air ne suffit pas pour sortir, on retombe au pied (mesuré).
+- **Pads de téléport** (plateforme ouest, Y 92 au fond de fosses de 12 studs : on y tombe depuis les rampes) →
+  lanceurs vers le toit de la salle d'apparition ou le sommet de la tour nord (`PADS`). Arc calculé depuis le bord de
+  la fosse ; dégagement vérifié contre les brushes et les volumes de push. Trois pads (`twoStage`) dont l'arc direct
+  touchait le pilier du complexe d'apparition ou traversait un push quand on tombe à 10 studs du centre : geyser
+  vertical dans la fosse puis second lanceur au-dessus du pad (pieds 292 à 302).
+- **Apparitions** : les 64 de l'original, pieds posés sur le sol par rayon, zones T et CT (deux cellules de la salle
+  séparées par un pilier, ouvertes sur la map) ; `SpawnSight` : 1 024 paires, 0 visible.
+- Pas de téléporteurs, de prison (la boîte reste au-dessus de la salle d'apparition, inaccessible), de salles secrètes
+  ni de pickups d'armes (suite : #651).
+
+**Mesures (03/12/2026, Studio, `tools/map/ski2_probe.luau`)** :
+- Surf, 300 studs/s le long de la face, sans appui, jusqu'à la sortie de la rampe : prismes (rails droits) 12 essais,
+  898 studs surfés, 2 accrocs ; coques (rails courbes) 12 essais, 1 197 studs, 1 accroc ; perte d'énergie médiane
+  nulle. Seules 14 pièces de surf sont des boîtes : aucune touchée par le tirage.
+- Pads : 30 chutes sur 30 posées (chaque pad, centre et quatre coins de la fosse), en 2,8 à 4,8 s.
+- Ascenseur : du pied au palier du haut en 2,95 s.
+- Non mesuré : les pushes en situation (joueur qui les traverse en surfant), un tour complet de la map.
+
+**Pièges :**
+- **Sonde qui fige Studio** : un tick du mouvement coûte plusieurs dizaines de ms sur 8 400 pièces ; 40 passages par
+  forme sans `task.wait` ont figé Studio plus de 25 min (il a fallu tuer le processus). La sonde cède la main tous les
+  16 ticks et entre deux essais : la lancer en tâche et lire `get_console_output`.
+- **Tester un lanceur depuis le bon point** : lâcher le joueur au centre du volume part 9 studs plus bas qu'en jeu
+  (on entre dans le volume en tombant dans la fosse) et fausse l'arc. Lâcher au-dessus de la fosse, depuis plusieurs
+  points.
+- **Ne pas masquer une map synchronisée par Rojo** (la déplacer hors de `Workspace.Maps` pour une capture) : Rojo
+  suit ces instances.
 
 ### Piste rejetée : relever la collision maillée du port CS2 (première version, 03/12/2026)
 
