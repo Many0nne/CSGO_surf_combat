@@ -772,7 +772,7 @@ Blender), puis changé en U après mesure (ci-dessous, « Pistes rejetées »), 
   rattrapent une fois, puis le joueur tombe dans la fente.
 - **Portiques** : repère orienté le long de la crête (LookVector +X), comme le Huit : un joueur glissé droit au fond,
   presque à l'arrêt à l'horizontale, est poussé le long du U et non en travers (dans le vide).
-- **Remontées** : sommets = on s'y laisse tomber (cascade ou U) ; cour : 4 lanceurs (face intérieure des deux U à
+- **Remontées** : les sommets ne s'atteignent qu'en y apparaissant (on s'y laisse tomber sur une cascade ou un U) ; cour : 4 lanceurs (face intérieure des deux U à
   x ∓150, vol 1,4 s ; bout de la 1re marche des cascades côté cour, 2,7 s, trajectoire haute qui culmine 40 au-dessus
   et retombe sur la face, disque dans la bande des couverts, hors de la bande libre et de l'axe des portes ; rasante,
   elle accrochait le coin de la 2e marche, et vers le milieu de la marche elle passait sous la face) ; balcons : un lanceur vers la face extérieure de

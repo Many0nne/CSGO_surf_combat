@@ -163,9 +163,8 @@ local function placed(wm, zs, inner, x, down, vx)
 	return surfer(wm, ray.Position + nn * (sup + 0.02), dir * vx, true)
 end
 
--- Cette méthode permet de mesurer un va-et-vient : surfeur lâché sans vitesse sur la face d'un U (zs), près du bord
--- ouest (x -260), qui tient sa hauteur ; relève la vitesse à chaque passage au fond, le point haut de chaque demi-tour,
--- les sorties de rampe et la fin (chute, sortie par un bout).
+-- Cette méthode permet de mesurer un va-et-vient lorsqu'on lâche un surfeur sans vitesse près du bord ouest d'un U :
+-- vitesse à chaque passage au fond, point haut de chaque demi-tour, sorties de rampe, chute ou sortie par un bout.
 function Probe.swing(zs, innerFlag, seconds)
 	local wm, _, boosts = world()
 	local inner = innerFlag ~= 0
@@ -247,9 +246,8 @@ function Probe.swing(zs, innerFlag, seconds)
 	return table.concat(lines, "\n")
 end
 
--- Cette méthode permet de mesurer la distance parcourue avant le premier accroc (tick qui perd plus de 5 % de
--- vitesse sur la rampe) : surfeur posé sur chaque face des deux U en 20 points, vitesse v0 le long du U (un sens sur
--- deux), 1 s au plus.
+-- Cette méthode permet de compter les accrocs (tick qui perd plus de 5 % de vitesse sur la rampe) lorsqu'on pose un
+-- surfeur à v0 sur chaque face des deux U en 20 points (un sens sur deux), 1 s au plus.
 function Probe.freePath(v0)
 	local wm = world()
 	local hold = holder(12)
