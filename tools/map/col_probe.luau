@@ -31,7 +31,7 @@ local NAME = "Col"
 -- cotes du plan lues sur la map (attributs posés par build_col.luau) : la sonde suit le générateur
 local PLAN = workspace.Maps:FindFirstChild(NAME)
 assert(PLAN and PLAN:GetAttribute("UHalf"), "map Col absente ou sans ses cotes (régénérer avec build_col.luau)")
-local OFFSET = Vector3.new(0, 0, PLAN:GetAttribute("OffsetZ"))
+local OFFSET = PLAN:GetAttribute("Offset")
 local U_Z, U_HALF = PLAN:GetAttribute("UZ"), PLAN:GetAttribute("UHalf")
 local U_BOTTOM, U_RIM = PLAN:GetAttribute("UBottom"), PLAN:GetAttribute("URim")
 local ANGLE = math.rad(PLAN:GetAttribute("RidgeAngle"))
@@ -129,9 +129,8 @@ local function hspeed(st)
 	return math.sqrt(v.X * v.X + v.Z * v.Z)
 end
 
--- Surfeur qui tient sa hauteur sur un U : appuie vers la rampe (en travers du U seulement, comme un joueur qui tient la
--- touche vers la rampe : la normale penche le long de la pente du U, l'appui la suivant le retenait en amont) tant
--- qu'il est plus de `depth` studs sous la crête.
+-- Cette méthode permet de piloter un surfeur qui tient sa hauteur lorsqu'il est plus de `depth` studs sous la crête :
+-- appui vers la rampe en travers du U seulement (l'appui le long de la normale le retenait en amont).
 local function holder(depth)
 	return function(st, grounded)
 		local m = st.motor
@@ -171,6 +170,10 @@ function Probe.swing(zs, innerFlag, seconds)
 	local wm, _, boosts = world()
 	local inner = innerFlag ~= 0
 	local st = placed(wm, zs, inner, -260, 10, 0)
+	if not st then
+		wm:Destroy()
+		return "pose impossible : aucun rayon ne touche la face (cotes de la map changées ?)"
+	end
 	local hold = holder(10)
 	local lines = {
 		string.format(

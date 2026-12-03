@@ -743,7 +743,8 @@ Blender), puis changé en U après mesure (ci-dessous, « Pistes rejetées »), 
 
 - **Générateur** : `lune run tools/map/build_col.luau` (plugin Rojo déconnecté de ce serveur) écrit
   `assets/rbx/Maps/Col.rbxm`, ~1 900 pièces, ~40 s. Plan en dur, cotes en tête du fichier ; `SCALE` agrandit les
-  rampes et la place des sommets et balcons, pas la cour ni les cabines (à reprendre avant de s'en servir). Cotes
+  rampes et la place des sommets et balcons, pas la cour ni les cabines : verrouillé à 1 (assert) tant que ce n'est pas
+  repris. Cotes
   utiles à la sonde posées en attributs de la map (`UHalf`, `URim`, `DeckX`…). Map posée en `OFFSET` (0, 0, 1400) : à
   l'écart du Huit (origine) en mode Edit.
 - **Cotes** (repère du plan, X est, Z sud ; symétrie par demi-tour) : emprise ~650 × 500, vide (mort) sous y 0
@@ -762,17 +763,17 @@ Blender), puis changé en U après mesure (ci-dessous, « Pistes rejetées »), 
 - **Contrôle** : `RidgeCheck` sur toutes les faces (cascades comprises) : 808 triangles, 0,000 stud, aucun trou.
   `verify_ramps` (`RampCheck`) ne s'applique pas : il ne mesure que des rampes en dalle (Dizzy, Radoub), comme pour le
   Huit.
-- **Murs d'air aux bouts des U** (`Geometry.Clips`, invisibles, n'arrêtent pas les balles) : un mur 5 studs au-delà de
-  chaque bout et un de chaque côté, du pied du bord à 160 au-dessus (plus près, ils entreraient dans les rayons de
-  `RidgeCheck`). Le portique ne fait que relever la vitesse ; un joueur trop rapide au fond passe le bord. Mesuré : à 230
-  studs/s au fond il reste dans le U (demi-tour à y 281) ; à 250 le mur le rattrape une fois, puis il tombe entre le
-  bout et le mur ; à 280 il part sur le côté. Ces vitesses ne s'atteignent qu'en gagnant à l'air strafe (portique à
-  200, chute depuis le bord : ~225).
+- **Limite de vitesse des U** : le portique ne fait que relever la vitesse ; un joueur arrivé au fond à plus de ~230
+  studs/s (gagnés à l'air strafe : portique à 200, chute depuis le bord ~225) passe le bord et tombe. Mesuré : 230 →
+  reste dans le U (demi-tour à y 281), 250 et 280 → sortie. Piste rejetée : murs d'air au-delà des bouts (5 studs, plus
+  près ils entrent dans les rayons de `RidgeCheck`) : ils rattrapent une fois, puis le joueur tombe dans la fente.
 - **Portiques** : repère orienté le long de la crête (LookVector +X), comme le Huit : un joueur glissé droit au fond,
   presque à l'arrêt à l'horizontale, est poussé le long du U et non en travers (dans le vide).
 - **Remontées** : sommets = on s'y laisse tomber (cascade ou U) ; cour : 4 lanceurs (face intérieure des deux U à
-  x ∓150, vol 1,4 s ; face de la 1re marche des cascades, 1,9 s) ; balcons : un lanceur vers la face extérieure de
-  leur U à x ∓200 (1,2 s). Vitesse calculée pour culminer 3 studs au-dessus du point visé.
+  x ∓150, vol 1,4 s ; bout de la 1re marche des cascades côté cour, 2,7 s, trajectoire haute qui culmine 40 au-dessus
+  et retombe sur la face, disque dans la bande des couverts, hors de la bande libre et de l'axe des portes ; rasante,
+  elle accrochait le coin de la 2e marche, et vers le milieu de la marche elle passait sous la face) ; balcons : un lanceur vers la face extérieure de
+  leur U à x ∓200 (1,2 s). Vitesse calculée pour culminer 3 studs (40 pour les cascades) au-dessus du point visé.
 - **Points d'apparition** : 6 cabines fermées de 3 points (2 sommets, 2 cour, 2 balcons), 135 paires, 0 vue ; pieds
   à 0,764 du sol. Playtest : le serveur ouvre sur le Col, apparition dans une cabine de la cour.
 
@@ -785,9 +786,9 @@ normale penche le long de la pente du U).
 | Mesure | Résultat |
 |---|---|
 | Va-et-vient (lâché sans vitesse à x -260, 10 sous la crête, U nord face intérieure, U sud face extérieure ; bord 300) | 200 studs/s à chaque passage au fond, demi-tour à y 235-238, ~2,9 s par traversée, stable sur 20 s, jamais de sortie |
-| Lancé au fond à 200 / 230 / 250 / 280 studs/s | reste dans le U / reste (demi-tour à y 281) / sort au 2e bout / sort au 1er bout |
+| Lancé au fond à 200 / 230 / 250 / 280 studs/s | reste dans le U / reste (demi-tour à y 281) / sort (avec les murs d'air rejetés : rattrapé une fois, sorti au 2e bout) / sort au 1er bout |
 | Accrocs (2 U × 2 faces × 20 points, 1 s, 150 et 220 studs/s ; bord 280) | 80/80 et 80/80 sans accroc |
-| Lanceurs (sans appui en l'air) | les 6 touchent la face visée (cour → U 1,41 s, cour → cascades 1,89 s, balcons → U 1,28 s) |
+| Lanceurs (sans appui en l'air) | les 6 touchent la face visée (cour → U 1,41 s, cour → cascades 2,72 s, balcons → U 1,28 s) |
 | Sortie des sommets (marche vers chaque bord) | 4/4 sur une face : 1re marche de la cascade (84 studs/s) ou face intérieure d'un U (87-129 studs/s) |
 | Portique, joueur tombé droit au fond (vitesse horizontale nulle) | poussé à 200 le long du U (+X) |
 

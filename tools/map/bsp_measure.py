@@ -50,6 +50,8 @@ def parse_entities(text):
 def main(path, out):
     data = open(path, "rb").read()
     version = struct.unpack_from("<i", data, 4)[0]
+    if data[:4] != b"VBSP" or version not in (19, 20, 21):
+        sys.exit("format non pris en charge (%r v%d) : seuls les .bsp Source v19 à v21 sont lus" % (data[:4], version))
     lumps = [struct.unpack_from("<iiii", data, 8 + 16 * i) for i in range(64)]
     L = lambda i: read_lump(data, lumps, i)
 

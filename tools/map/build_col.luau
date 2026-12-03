@@ -30,6 +30,7 @@ local OFFSET = Vector3.new(0, 0, 1400)
 -- des balcons, pentes inchangées. La cour (taille, hauteur, couverts, cabines, disques de ses lanceurs), la taille des
 -- plateformes et les cabines restent en vraie grandeur : à reprendre avant de changer SCALE.
 local SCALE = 1
+assert(SCALE == 1, "SCALE ≠ 1 : la cour, les cabines et les lanceurs ne suivent pas encore (cf. commentaire)")
 local G = 110 -- gravité du jeu (MovementConfig.GRAVITY)
 local FACET = 8 -- studs : longueur d'une facette des U le long de la crête (comme le Huit, #637)
 
@@ -42,7 +43,9 @@ local RIDGE_W = RIDGE_H / math.tan(math.rad(RIDGE_ANGLE)) -- demi-largeur au pie
 -- crête descend du bord (U_RIM) au fond (U_BOTTOM) puis remonte : y = U_BOTTOM + (U_RIM - U_BOTTOM)·(x / U_HALF)²
 -- (pente de la crête 57° aux bouts). On s'y laisse tomber et on fait des va-et-vient ; le portique du fond (U_SPEED)
 -- rattrape les pertes sans jamais faire sortir du U : avec U_SPEED au fond on remonte à U_BOTTOM + U_SPEED² / 2g, sous
--- U_RIM. Pistes rejetées (mesurées, docs/maps.md « Règles de construction ») : boucle à demi-tours de rayon 160 (à 57°,
+-- U_RIM. Le portique ne fait que relever la vitesse : au-delà de ~230 studs/s au fond (gagnés à l'air strafe ; la chute
+-- depuis le bord en donne ~225), on passe le bord et on tombe (mesuré). Piste rejetée : murs d'air au-delà des bouts
+-- (à 5 studs, hors des rayons de RidgeCheck) : ils rattrapent une fois, puis le joueur tombe dans la fente. Pistes rejetées (mesurées, docs/maps.md « Règles de construction ») : boucle à demi-tours de rayon 160 (à 57°,
 -- un virage ne tient qu'à v² = g·R·tan 57°, 161 studs/s ; à 300 le surfeur remonte la face et décolle), virages
 -- relevés à 78° (plis du raccord : accrocs, décollages), trous au milieu d'une rampe ou au sommet d'une courbe.
 local U_Z, U_HALF = 160 * SCALE, 300 * SCALE
@@ -52,10 +55,6 @@ local CASCADE = { { -235, -130, 30, 205 }, { -110, 0, 30, 165 } }
 -- Portiques au fond des U (vitesse cible, #642) : épaisseur 16 le long de la crête (un tick à 420 studs/s = 6,6 studs)
 local U_SPEED = 200
 local PORTAL_DEPTH, PORTAL_SIDE, PORTAL_ABOVE, PORTAL_BELOW = 16, 10, 10, 5
--- Murs d'air des bouts des U (un mur au bout, un de chaque côté au-delà du bout) : écart au bout de la crête, épaisseur,
--- hauteur au-dessus du bord, écart latéral au pied (studs). Écart de 5 : hors des rayons de RidgeCheck, tirés jusqu'à
--- 8 studs au-dessus des faces du bout, penchées de 0,45 vers lui (3,6 studs au-delà du bout).
-local END_CLIP_GAP, END_CLIP_THICK, END_CLIP_ABOVE, END_CLIP_SIDE = 5, 2, 160, 6
 -- Plateformes (dessus) : cour, sommets (ouest ; est par demi-tour), balcons (nord ; sud par demi-tour)
 local COURT = { sx = 220, sz = 140, top = 50 }
 -- sommet ouest : au-dessus du sud de la 1re marche de la cascade (bord nord) et de la face intérieure du U sud (bord
@@ -84,7 +83,7 @@ map.Name = NAME
 map:SetAttribute("KillHeight", KILL_HEIGHT)
 map:SetAttribute("GeneratedBy", "build_col")
 -- cotes lues par la sonde tools/map/col_probe.luau (repère du plan, avant OFFSET)
-map:SetAttribute("OffsetZ", OFFSET.Z)
+map:SetAttribute("Offset", OFFSET)
 map:SetAttribute("UZ", U_Z)
 map:SetAttribute("UHalf", U_HALF)
 map:SetAttribute("UBottom", U_BOTTOM)
@@ -294,7 +293,7 @@ for _, s in { 1, -1 } do
 	end
 end
 
--- Portiques au fond des U, murs d'air au-delà des bouts ------------------------------------------------------------
+-- Portiques au fond des U ----------------------------------------------------------------------------------------
 
 -- Repère du portique : LookVector le long de la crête (+X), comme le Huit. MapRules.velocityAfter pousse dans ce sens
 -- un joueur presque à l'arrêt à l'horizontale (glissé droit au fond) : un repère aligné sur les axes du monde
@@ -327,28 +326,6 @@ for i, zs in { -1, 1 } do
 		"boost",
 		false
 	)
-	-- Murs d'air au-delà des deux bouts : le portique ne fait que relever la vitesse ; un joueur arrivé au fond à plus de
-	-- √(2g·(U_RIM - U_BOTTOM)) ≈ 215 studs/s (air strafe, élan) passerait le bord et tomberait. Il bute ici (vitesse
-	-- le long du U annulée) et retombe dans le U. Dans Clips : ils n'arrêtent pas les balles (MapGeometry).
-	for _, sx in { -1, 1 } do
-		local x0 = sx * (U_HALF + END_CLIP_GAP)
-		local x1 = x0 + sx * END_CLIP_THICK
-		local zw = RIDGE_W + END_CLIP_SIDE
-		local y0c, y1c = U_RIM - RIDGE_H, U_RIM + END_CLIP_ABOVE
-		-- mur du bout, puis un mur de chaque côté, du bout de la crête au mur du bout
-		for _, w in
-			{
-				{ x0, x1, z - zw - END_CLIP_THICK, z + zw + END_CLIP_THICK },
-				{ sx * U_HALF, x1, z - zw - END_CLIP_THICK, z - zw },
-				{ sx * U_HALF, x1, z + zw, z + zw + END_CLIP_THICK },
-			}
-		do
-			local wall = block(F.clips, w[1], w[2], y0c, y1c, w[3], w[4], "cap")
-			wall.Name = "EndClip"
-			wall.Transparency = 1
-			wall.CastShadow = false
-		end
-	end
 end
 
 -- Plateformes, cabines, lanceurs ------------------------------------------------------------------------------------
@@ -413,10 +390,11 @@ local function facePoint(x, crestY, zLine, down, sign)
 end
 
 local launchers = {}
-local DROP = 3 -- studs : le lanceur culmine juste au-dessus du point visé (réception douce)
+local DROP = 3 -- studs : par défaut, le lanceur culmine juste au-dessus du point visé (réception douce)
 -- Cette méthode permet de poser un lanceur (disque sans collision, volume Launcher) qui envoie le joueur sur `target`
--- (point d'une face, repère du plan) par une trajectoire balistique qui culmine DROP studs au-dessus.
-local function launcher(name, x, top, z, target)
+-- (point d'une face, repère du plan) par une trajectoire balistique qui culmine `drop` (DROP) studs au-dessus.
+local function launcher(name, x, top, z, target, drop)
+	drop = drop or DROP
 	local pad = piece(
 		F.decor,
 		"Part",
@@ -429,8 +407,8 @@ local function launcher(name, x, top, z, target)
 	local root = Vector3.new(x, top + SPAWN_FEET, z)
 	local tgt = target + Vector3.new(0, SPAWN_FEET, 0)
 	local dy = tgt.Y - root.Y
-	local vy = math.sqrt(2 * G * (dy + DROP))
-	local time = vy / G + math.sqrt(2 * DROP / G)
+	local vy = math.sqrt(2 * G * (dy + drop))
+	local time = vy / G + math.sqrt(2 * drop / G)
 	local flat = Vector3.new(tgt.X - x, 0, tgt.Z - z)
 	local velocity = flat.Unit * (flat.Magnitude / time) + Vector3.new(0, vy, 0)
 	local v = Instance.new("Part")
@@ -482,8 +460,8 @@ for _, s in { 1, -1 } do
 	)
 end
 
--- Lanceurs de la cour : vers la face intérieure des deux U (à mi-hauteur), et vers la face nord / sud de la 1re marche
--- des cascades (on remonte presque au sommet)
+-- Lanceurs de la cour : vers la face intérieure des deux U (à mi-hauteur), et vers la face de la 1re marche des
+-- cascades tournée vers la cour (on remonte presque au sommet)
 for _, s in { 1, -1 } do
 	launcher(
 		if s > 0 then "LauncherCourN" else "LauncherCourS",
@@ -492,13 +470,18 @@ for _, s in { 1, -1 } do
 		-48 * s,
 		facePoint(-150 * s * SCALE, uCrestY(-150 * s * SCALE), -U_Z * s, 8, s)
 	)
+	-- disque au bord de la cour, dans la bande des couverts (z ±62) : hors de la bande libre, de l'axe des portes des
+	-- cabines et de l'emprise de la 2e marche (pieds à z ±56). Visée : bout de la 1re marche côté cour (x ∓145), avec
+	-- une trajectoire haute (culmine 40 au-dessus, on retombe sur la face) : plus loin (x ∓200), elle passait sous la
+	-- face et cognait son dessous ; rasante, elle accrochait le coin de la 2e marche (mesuré).
 	local c = CASCADE[1]
 	launcher(
 		if s > 0 then "LauncherCourCascadeO" else "LauncherCourCascadeE",
 		-100 * s,
 		COURT.top,
-		-20 * s,
-		facePoint(-200 * s * SCALE, c[4] * SCALE, c[3] * s * SCALE, 8, -s)
+		62 * s,
+		facePoint(-145 * s * SCALE, c[4] * SCALE, c[3] * s * SCALE, 8, s), -- face tournée vers le disque
+		40
 	)
 end
 
