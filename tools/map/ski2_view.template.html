@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ski2 – modèle de référence</title>
+<style>
+:root {
+  --bg: #12131c; --panel: #1b1d2a; --txt: #ece6dc; --mut: #9d978f; --bd: #33364a; --acc: #e8873a;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--txt); font: 13px/1.45 "Segoe UI", system-ui, sans-serif; }
+#app { display: flex; height: 100%; }
+#side { width: 290px; flex: none; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--bd); padding: 12px 14px; }
+#view { position: relative; flex: 1; min-width: 0; }
+#view canvas { display: block; width: 100%; height: 100%; }
+h1 { font-size: 16px; margin: 0 0 4px; }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--mut); margin: 16px 0 6px; }
+p { margin: 0 0 8px; color: var(--mut); }
+label { display: flex; align-items: center; gap: 7px; padding: 2px 0; cursor: pointer; }
+label .sw { width: 12px; height: 12px; border-radius: 3px; flex: none; border: 1px solid rgba(255,255,255,.25); }
+label .n { margin-left: auto; color: var(--mut); font-variant-numeric: tabular-nums; }
+.row { display: flex; gap: 6px; flex-wrap: wrap; }
+button { font: inherit; color: var(--txt); background: #262838; border: 1px solid var(--bd); border-radius: 6px; padding: 4px 9px; cursor: pointer; }
+button:hover { border-color: var(--acc); }
+#info { white-space: pre-wrap; font: 12px/1.45 ui-monospace, Consolas, monospace; background: #151622; border: 1px solid var(--bd); border-radius: 6px; padding: 8px; min-height: 60px; }
+#hud { position: absolute; left: 10px; bottom: 8px; font: 12px ui-monospace, Consolas, monospace; color: #cfc8bd; background: rgba(10,10,16,.6); padding: 3px 7px; border-radius: 4px; pointer-events: none; }
+#labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.lb { position: absolute; transform: translate(-50%, -100%); font: 600 11px "Segoe UI", sans-serif; color: #fff; background: rgba(14,15,24,.75); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+@media (max-width: 720px) { #app { flex-direction: column; } #side { width: 100%; height: 42%; border-right: 0; border-bottom: 1px solid var(--bd); } }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <h1>Ski2 — modèle de référence</h1>
+    <p>Brushes de <b>surf_ski_2_GO.bsp</b> (CS:GO), un solide par élément du mappeur. Studs Roblox (0,12 stud par unité Source, pentes d'origine). Y = 0 au fond de la boîte de ciel.</p>
+    <h2>Vues</h2>
+    <div class="row">
+      <button data-view="persp">3D</button><button data-view="top">Dessus</button><button data-view="south">Sud</button><button data-view="east">Est</button><button data-view="spawn">Apparition</button>
+    </div>
+    <h2>Calques</h2>
+    <div id="layers"></div>
+    <h2>Couleur des solides</h2>
+    <label><input type="radio" name="tint" value="kind" checked> Par type de face (surf, sol, mur)</label>
+    <label><input type="radio" name="tint" value="height"> Par hauteur</label>
+    <h2>Sélection</h2>
+    <p>Clic sur un solide : son identifiant, son rôle, sa taille, sa matière.</p>
+    <div id="info">—</div>
+    <h2>Mesures</h2>
+    <div id="stats"></div>
+  </aside>
+  <div id="view"><div id="labels"></div><div id="hud"></div></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const DATA = /*__DATA__*/null;
+const SURF = 0x5b84c4, FLOOR = 0xb9b2a6, WALL = 0x8d8a85, CEIL = 0x5e5c59;
+
+// rôle d'affichage de chaque brush
+function layerOf(b) {
+  if (b.where === "outside") return b.role === "sky" ? "sky" : "outside";
+  if (b.role === "solid") {
+    const sz = size(b);
+    return Math.max(sz[0], sz[1], sz[2]) < 3 ? "tiny" : "solid";
+  }
+  if (b.role === "trigger") {
+    if (b.cls === "trigger_push") return "push";
+    if (b.cls === "trigger_teleport") return "teleport";
+    return "trigger";
+  }
+  return b.role; // ladder, rotating, entity, illusionary, water
+}
+function size(b) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const p of b.v) for (let t = 0; t < 3; t++) { lo[t] = Math.min(lo[t], p[t]); hi[t] = Math.max(hi[t], p[t]); }
+  return [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
+}
+
+const LAYERS = {
+  solid:      { name: "Solides de l'arène", color: FLOOR, on: true, kind: "solid" },
+  tiny:       { name: "Petits solides (< 3 studs)", color: 0xd04848, on: true, kind: "solid" },
+  ladder:     { name: "Échelles", color: 0x52c46a, on: true, kind: "glass", opacity: 0.55 },
+  rotating:   { name: "Rampes tournantes (func_rotating)", color: 0xf0c419, on: true, kind: "solid" },
+  entity:     { name: "Entités solides (func_brush, boutons, porte)", color: 0x7a5fd0, on: true, kind: "solid" },
+  illusionary:{ name: "Décor traversable (func_illusionary)", color: 0x9b8bd8, on: false, kind: "glass", opacity: 0.4 },
+  water:      { name: "Eau", color: 0x3c8fd8, on: true, kind: "glass", opacity: 0.35 },
+  push:       { name: "Boosts (trigger_push)", color: 0x2fd4d4, on: true, kind: "wire" },
+  teleport:   { name: "Téléporteurs", color: 0xe24fd0, on: false, kind: "wire" },
+  trigger:    { name: "Autres déclencheurs", color: 0xe05555, on: false, kind: "wire" },
+  outside:    { name: "Hors arène (prison, salles secrètes)", color: 0x777777, on: false, kind: "solid" },
+  sky:        { name: "Boîte de ciel", color: 0x8fb3ff, on: true, kind: "box" },
+  spawns:     { name: "Apparitions T / CT", color: 0x6fd39a, on: true, kind: "points" },
+  labels:     { name: "Étiquettes", color: 0xffffff, on: true, kind: "labels" },
+};
+
+const view = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1d2036);
+const camera = new THREE.PerspectiveCamera(60, 1, 1, 8000);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x3a3328, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 0.75);
+sun.position.set(-500, 900, 350);
+scene.add(sun);
+
+const box = DATA.box;
+const C = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
+
+// géométrie fusionnée par calque ; chaque triangle garde l'indice de son brush pour la sélection
+const groups = {}, pickMeshes = [], triOwner = new Map();
+function heightColor(y) {
+  const t = Math.min(1, Math.max(0, (y - box.min[1]) / (box.max[1] - box.min[1])));
+  return new THREE.Color().setHSL(0.62 - 0.55 * t, 0.55, 0.38 + 0.25 * t);
+}
+function faceColor(layer, n, b, fi, y) {
+  if (layer !== "solid" && layer !== "tiny") return new THREE.Color(LAYERS[layer].color);
+  if (layer === "tiny") return new THREE.Color(LAYERS.tiny.color);
+  if (tint === "height") return heightColor(y);
+  if (b.surf.includes(fi)) return new THREE.Color(SURF);
+  if (n[1] > 0.7) return new THREE.Color(FLOOR);
+  if (n[1] < -0.7) return new THREE.Color(CEIL);
+  return new THREE.Color(WALL);
+}
+let tint = "kind";
+const counts = {};
+function build() {
+  for (const k in groups) { scene.remove(groups[k]); }
+  pickMeshes.length = 0; triOwner.clear();
+  const per = {};
+  DATA.brushes.forEach((b, bi) => {
+    const L = layerOf(b);
+    counts[L] = (counts[L] || 0) + 1;
+    (per[L] = per[L] || []).push(bi);
+  });
+  for (const L in per) {
+    const spec = LAYERS[L]; if (!spec) continue;
+    const g = new THREE.Group(); g.visible = spec.on; groups[L] = g; scene.add(g);
+    if (spec.kind === "box") {
+      const s = [box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]];
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(...s)), new THREE.LineBasicMaterial({ color: spec.color, transparent: true, opacity: .5 }));
+      e.position.set(...C); g.add(e); continue;
+    }
+    const pos = [], col = [], owner = [];
+    const edgePos = [];
+    for (const bi of per[L]) {
+      const b = DATA.brushes[bi];
+      b.f.forEach(([idx, n], fi) => {
+        const yMid = idx.reduce((a, i) => a + b.v[i][1], 0) / idx.length;
+        const c = faceColor(L, n, b, fi, yMid);
+        for (let k = 1; k + 1 < idx.length; k++) {
+          for (const i of [idx[0], idx[k], idx[k + 1]]) { pos.push(...b.v[i]); col.push(c.r, c.g, c.b); }
+          owner.push(bi);
+        }
+        for (let k = 0; k < idx.length; k++) { edgePos.push(...b.v[idx[k]], ...b.v[idx[(k + 1) % idx.length]]); }
+      });
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    if (spec.kind === "wire") {
+      const eg = new THREE.BufferGeometry(); eg.setAttribute("position", new THREE.Float32BufferAttribute(edgePos, 3));
+      g.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: spec.color })));
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: .12, depthWrite: false, side: THREE.DoubleSide }));
+      g.add(m);
+    } else {
+      const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: spec.kind === "glass", opacity: spec.opacity || 1, depthWrite: spec.kind !== "glass" });
+      const m = new THREE.Mesh(geo, mat);
+      g.add(m);
+      const eg = new THREE.BufferGeometry(); eg.setAttribute("position", new THREE.Float32BufferAttribute(edgePos, 3));
+      g.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: .28 })));
+      if (spec.kind !== "glass") { pickMeshes.push(m); triOwner.set(m, owner); }
+    }
+  }
+  // apparitions
+  const sp = new THREE.Group(); sp.visible = LAYERS.spawns.on; groups.spawns = sp; scene.add(sp);
+  for (const e of DATA.entities) {
+    if (!e.classname.startsWith("info_player_")) continue;
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 5, 8), new THREE.MeshBasicMaterial({ color: e.classname.endsWith("counterterrorist") ? 0x4fc3f7 : 0x6fd39a }));
+    m.position.set(e.pos[0], e.pos[1] + 2.5, e.pos[2]); sp.add(m);
+  }
+}
+
+// étiquettes : zones repérables du plan
+const labelsEl = document.getElementById("labels");
+const LABELS = [];
+function addLabel(text, p) { const d = document.createElement("div"); d.className = "lb"; d.textContent = text; labelsEl.appendChild(d); LABELS.push({ d, p: new THREE.Vector3(...p) }); }
+function placeLabels() {
+  const w = view.clientWidth, h = view.clientHeight;
+  for (const l of LABELS) {
+    const v = l.p.clone().project(camera);
+    const ok = LAYERS.labels.on && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+    l.d.style.display = ok ? "block" : "none";
+    if (ok) { l.d.style.left = ((v.x + 1) / 2 * w) + "px"; l.d.style.top = ((1 - v.y) / 2 * h) + "px"; }
+  }
+}
+
+// panneau des calques
+function buildPanel() {
+  const host = document.getElementById("layers"); host.innerHTML = "";
+  for (const k in LAYERS) {
+    const s = LAYERS[k];
+    const n = k === "spawns" ? DATA.entities.filter(e => e.classname.startsWith("info_player_")).length : (k === "labels" || k === "sky" ? "" : (counts[k] || 0));
+    if (n === 0) continue;
+    const lab = document.createElement("label");
+    lab.innerHTML = `<input type="checkbox" ${s.on ? "checked" : ""}><span class="sw" style="background:#${s.color.toString(16).padStart(6, "0")}"></span>${s.name}<span class="n">${n}</span>`;
+    lab.querySelector("input").onchange = ev => { s.on = ev.target.checked; if (groups[k]) groups[k].visible = s.on; };
+    host.appendChild(lab);
+  }
+}
+
+// mesures affichées
+function buildStats() {
+  const solids = DATA.brushes.filter(b => b.where === "arena" && b.role === "solid");
+  const surf = solids.filter(b => b.surf.length);
+  const slopes = surf.map(b => b.slope).sort((a, b) => a - b);
+  const med = slopes[Math.floor(slopes.length / 2)];
+  const s = [box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]].map(v => v.toFixed(0));
+  const sp = DATA.entities.filter(e => e.classname.startsWith("info_player_"));
+  document.getElementById("stats").innerHTML =
+    `Boîte de ciel : ${s[0]} × ${s[2]} studs, ${s[1]} de haut<br>` +
+    `Solides de l'arène : ${solids.length} (dont ${surf.length} avec une face de surf)<br>` +
+    `Pente de surf médiane : ${med}°<br>` +
+    `Apparitions : ${sp.length}, à Y ≈ ${sp.length ? sp[0].pos[1].toFixed(0) : "?"}`;
+}
+
+// sélection
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+let selBox = null, downAt = null;
+renderer.domElement.addEventListener("pointerdown", e => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerup", e => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hits = ray.intersectObjects(pickMeshes.filter(m => m.parent.visible), false);
+  if (!hits.length) return;
+  const h = hits[0], b = DATA.brushes[triOwner.get(h.object)[h.faceIndex]];
+  const sz = size(b).map(v => v.toFixed(1));
+  const mats = [...new Set(b.f.map(f => f[2]).filter(m => m && m !== "tools/toolsinvisibleladder"))];
+  document.getElementById("info").textContent =
+    `brush ${b.id}  (${layerOf(b)}${b.cls ? ", " + b.cls : ""}${b.name ? " " + b.name : ""})\n` +
+    `taille ${sz.join(" × ")} studs, ${b.f.length} faces\n` +
+    `point ${h.point.toArray().map(v => v.toFixed(1)).join(", ")}\n` +
+    (b.surf.length ? `surf : ${b.surf.length} face(s), pente ${b.slope}°\n` : "") +
+    (b.speed ? `vitesse ${b.speed}\n` : "") +
+    `matières : ${mats.join(", ") || "—"}`;
+  if (selBox) scene.remove(selBox);
+  const pts = b.v.map(p => new THREE.Vector3(...p));
+  const bb = new THREE.Box3().setFromPoints(pts);
+  selBox = new THREE.Box3Helper(bb, 0xffe066); scene.add(selBox);
+});
+
+// vues
+function setView(kind) {
+  const span = Math.max(box.max[0] - box.min[0], box.max[2] - box.min[2]);
+  controls.target.set(C[0], C[1] * 0.75, C[2]);
+  if (kind === "top") camera.position.set(C[0], C[1] + span * 1.25, C[2] + 0.01);
+  else if (kind === "south") camera.position.set(C[0], C[1], C[2] + span * 1.2);
+  else if (kind === "east") camera.position.set(C[0] + span * 1.2, C[1], C[2]);
+  else if (kind === "spawn") {
+    const sp = DATA.entities.find(e => e.classname === "info_player_terrorist");
+    camera.position.set(sp.pos[0], sp.pos[1] + 6.5, sp.pos[2]);
+    controls.target.set(sp.pos[0], sp.pos[1] + 6.5, sp.pos[2] - 40);
+  } else camera.position.set(C[0] - span * 0.75, C[1] + span * 0.6, C[2] + span * 0.75);
+  controls.update();
+}
+document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => setView(b.dataset.view));
+document.querySelectorAll("input[name=tint]").forEach(r => r.onchange = () => { tint = r.value; build(); });
+
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+window.addEventListener("resize", resize);
+const hud = document.getElementById("hud");
+function loop() {
+  controls.update(); renderer.render(scene, camera); placeLabels();
+  const p = camera.position; hud.textContent = `caméra ${p.x.toFixed(0)}, ${p.y.toFixed(0)}, ${p.z.toFixed(0)}`;
+  requestAnimationFrame(loop);
+}
+
+build(); buildPanel(); buildStats();
+const spawnT = DATA.entities.find(e => e.classname === "info_player_terrorist");
+if (spawnT) addLabel("Apparitions", [spawnT.pos[0], spawnT.pos[1] + 14, spawnT.pos[2]]);
+for (const e of DATA.entities) if (e.classname === "trigger_push" && e.min) {
+  const dir = (e.pushdir || "").split(" ").map(Number);
+  addLabel(dir[0] === -90 ? "Ascenseur" : "Boost", [(e.min[0] + e.max[0]) / 2, e.max[1] + 4, (e.min[2] + e.max[2]) / 2]);
+}
+resize(); setView("persp"); loop();
+</script>
+</body>
+</html>

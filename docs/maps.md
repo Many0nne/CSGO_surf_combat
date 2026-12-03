@@ -1,8 +1,8 @@
 # Maps
 
 Référence pour modifier une map ou en construire une autre. Maps du jeu, jouées tour à tour (une par round, #594) :
-**Dizzy** (réplique de ar_dizzy), **Radoub** (map inventée, #593, habillée en #596) et **Ski2** (réplique de
-surf_ski_2, #649, maquette grise). Les maps de surf **Le Huit**
+**Dizzy** (réplique de ar_dizzy) et **Radoub** (map inventée, #593, habillée en #596) ; **Ski2** (réplique de
+surf_ski_2, #649) est relevée, pas encore construite. Les maps de surf **Le Huit**
 (#636) et **Le Col** (#646) ont été retirées par #649 (sections gardées plus bas pour leurs mesures) ; avant elles,
 l'Arène et la ville ensablée : leurs leçons sont dans « Maps retirées ».
 
@@ -12,7 +12,7 @@ Chaque map est un `.rbxm` de `assets/rbx/Maps`, toutes synchronisées par Rojo d
 dans Studio). En jeu :
 
 - **Ordre** : `GameConfig.MAP_ROTATION`, une map par round, ordre fixe (choix de l'utilisateur, pris à deux maps :
-  pas de vote). Depuis #649 : `Ski2`, `Dizzy`, `Radoub` (Ski2 ouvre le serveur, pour être testée en ligne). Une map présente mais absente de la liste passe après les autres ; une
+  pas de vote). Depuis #649 : `Dizzy`, `Radoub`. Une map présente mais absente de la liste passe après les autres ; une
   map de la liste absente est sautée (`MapSelection.nextInRotation`, testée).
 - **Au démarrage** (`MapRotation.init`, appelé par `init.server` avant les premières apparitions) : la première map reste
   dans `Workspace.Maps`, les autres sont rangées dans `ReplicatedStorage.MapStore` (`MapSelection.setup`). Attributs de
@@ -579,90 +579,102 @@ Pièges :
   partie entre les pieds des flancs, z 196-264), sinon `RampCheck` le compterait comme un rebord.
 - **Planche** : `python -I tools/map/radoub_views.py <vues.json> [noms]` écrit les vues de jeu (quai, fond, poupe, étrave, portique, intérieurs…) dans le repère du plan, converties dans le monde, pour `render_dizzy.py`.
 
-## Ski2 (#649, réplique de surf_ski_2)
+## Ski2 (#649, réplique de surf_ski_2 : à reconstruire)
 
-Réplique de **surf_ski_2**, l'arène de surf combat la plus jouée de CS (cf. « Maps de surf de référence » plus bas) :
-géométrie recopiée depuis la collision de la map, habillage à nous (ici : maquette grise). Choix de l'utilisateur du
-03/12/2026, qui remplace le « plan à nous sans géométrie reprise » de l'issue #649. Première de la rotation (elle ouvre le
-serveur), devant Dizzy et Radoub : l'utilisateur la teste en ligne, Studio ne le permettant pas.
+Objectif (choix de l'utilisateur du 03/12/2026) : **recopier surf_ski_2 de CS:GO**, l'arène de surf combat la plus
+jouée, comme Dizzy l'est de ar_dizzy : géométrie de l'original, adaptée à nos règles, habillage à nous. État : la
+géométrie de référence est relevée et vérifiée (modèle three.js ci-dessous) ; **la map Roblox reste à construire**. La
+première version (PR #652, avant ce relevé) a été retirée : voir « Piste rejetée ».
 
-- **Échelle** : 0,12 stud par unité Source, **uniforme** (`SU` d'`extract_ski2.py`) : les pentes de l'original sont
-  gardées telles quelles (53° médian, dans la plage surfable 46-84° de `MovementConfig`). Une échelle non uniforme
-  comme celle de Dizzy (10 studs/m en plan, 7 en hauteur) changerait l'angle de chaque rampe, donc tout le surf.
-  L'arène fait **934 × 1 013 studs** pour 550 de haut, dans les 800-850 studs d'une arène de combat relevés sur les
-  classiques ; à l'échelle de Dizzy elle ferait 1 950 × 2 100 (un champ de tir).
-- **Repère** : Y = 0 au fond de la boîte du jeu (le vide où l'on tombe), tout le jeu est au-dessus ; apparitions à
-  Y 230, sommet des rampes à Y 515, plafond de la boîte à 550. `KillHeight` = 6 : la chute tue là où l'original
-  envoyait en prison. Map posée en `OFFSET` (0, 0, 2000), à l'écart de Dizzy (2000, 0, 0) et de Radoub (-2000, 0, 0).
-- **Boîte du jeu** : l'original enferme l'arène dans un `passbullets_playerclip` (un mur d'air qui laisse passer les
-  balles) : il est gardé tel quel dans `Geometry.Clips`, invisible. C'est lui qui définit l'emprise : tout bloc dont le
-  centre tombe hors de cette boîte n'est pas construit (voir « Écarts assumés »).
-- **Échelles** : les 7 brushes `physics_ladder` de l'original deviennent des volumes `Ladders` (4 échelles de 225 studs
-  qui remontent du sol bas ouest jusqu'à Y 237, 3 courtes). Seule remontée de l'original gardée telle quelle.
-- **Apparitions** : les 64 `info_player_*` de l'original (32 T, 32 CT), dans leurs deux salles du bâtiment central.
-  Pieds posés au sol par un rayon tiré au relevé (7e champ d'une apparition), pas par la hauteur de l'entité source
-  qui flotte de 3 studs et pas toujours de la même. Contrôle : 0 paire visible sur 1 024 testées (`SpawnSight`), pieds
-  à 0,794 stud du sol (`verify_place`).
+### Modèle de référence
 
-### Relevé et génération
+- **`docs/maps/ski2.html`** : modèle three.js autonome (ouvrir dans un navigateur). Un solide par brush de l'original,
+  calques (solides, petits solides < 3 studs, échelles, rampes tournantes, entités, eau, boosts, téléporteurs, salles
+  hors arène, boîte de ciel, apparitions), vues (3D, dessus, sud, est, œil d'une apparition), couleur par type de
+  face (surf en bleu) ou par hauteur, **clic sur un solide** : identifiant, rôle, taille, pente, matières.
+- **`tools/map/ski2_brushes.json`** : le relevé, source unique de la reconstruction. Studs, repère Roblox, Y = 0 au fond
+  de la boîte de ciel, X et Z centrés sur elle. Par brush : `id`, `role` (`solid`, `ladder`, `rotating`, `entity`,
+  `illusionary`, `water`, `trigger`, `sky`), `where` (`arena` ou `outside`), `verts`, `faces` (indices dans l'ordre,
+  normale sortante `n`, matière `m`), `surf` (indices des faces surfables), `surfSlope`. Plus `entities`
+  (apparitions, téléporteurs et leurs arrivées, `trigger_push`, `func_rotating`…, avec boîtes `min`/`max`) et `box`.
 
-Sources hors dépôt (propriété de Valve, dépôt public) : `worktrees/.archive/surf_ski_2.1/surf_ski_2.vpk`, le port CS2
-de la map publié sur ModDB (`surf_ski_2.1.zip`, addon 250629), lui-même décompilé de `surf_ski_2_GO`. Le dépôt ne
-contient que des cotes et des pièces, ni maillage ni texture de Valve.
+Chaîne (sources hors dépôt, propriété de leurs auteurs, dépôt public) : `worktrees/.archive/ski2_go/csgo/maps/
+surf_ski_2_GO.bsp` (« surf_ski_2_GO *FINAL* », GameBanana 79140, `.bsp` Source v21) ; la version CS:S
+(`worktrees/.archive/ski2_css/surf_ski_2_source.bsp`, GameBanana 122956) sert de contrôle.
 
-1. Extraire (une fois) avec Source 2 Viewer (`worktrees/.tools/vrf/Source2Viewer-CLI.exe`) dans
-   `worktrees/.tools/ski2_out` : `-f maps/surf_ski_2/world_physics.vphys_c --gltf_export_format glb -d`. Contrairement
-   à Dizzy, la collision du monde est un `.vphys_c` (pas de `.vmdl_c`) et elle sort en `world_physics.glb`.
-2. Relever les entités : `python -I tools/map/ski2_ents.py <vpk> <Source2Viewer-CLI.exe> tools/map/ski2_ents.json`.
-   Les clés du lump d'entités Source 2 sont des **hachages MurmurHash2 (graine 0x31415926)**, pas des noms : le script
-   compare aux hachages des clés connues (`classname`, `origin`, `angles`, `target`…) et lit le dump texte de la CLI.
-3. Relever le plan : `blender -b --factory-startup --python tools/map/extract_ski2.py -- ../.tools/ski2_out
-   tools/map/ski2_ents.json tools/map/ski2_layout.json` (~2 min). Le script **réutilise `extract_dizzy.py`** (une dalle
-   par face plane, deux `WedgePart` par triangle sinon, boîte par bloc de décor) en changeant ses réglages : échelle,
-   `Z0`, objets écartés. Ne pas éditer `ski2_layout.json` à la main.
-4. Vérifier : `blender -b --factory-startup --python tools/map/verify_ski2.py -- ../.tools/ski2_out
-   tools/map/ski2_layout.json` (~6 min) : 437 046 rayons tirés dans la collision d'origine et dans les pièces relevées.
-   État au relevé : **0 groupe de trous, 0 groupe de surplus** (554 et 446 rayons isolés, rasants, sous le seuil de
-   groupe).
-5. Générer : `lune run tools/map/build_ski2.luau` (plugin Rojo déconnecté de ce serveur) écrit
-   `assets/rbx/Maps/Ski2.rbxm` : 5 525 pièces, 7 échelles, 64 apparitions. Puis `rojo build` et
-   `lune run tools/rbxm/verify_place.luau`.
+1. `python -I tools/map/ski2_brushes.py ../.archive/ski2_go/csgo/maps/surf_ski_2_GO.bsp tools/map/ski2_brushes.json`
+   (~1 s) : lit les lumps `brushes`/`brushsides`/`planes` (un solide = intersection des demi-espaces de ses côtés,
+   côtés de biseau écartés), rattache chaque brush à son entité par l'arbre BSP du modèle, lit les matières
+   (texinfo → texdata → table des noms) et les entités.
+2. `python -I tools/map/ski2_view.py tools/map/ski2_brushes.json docs/maps/ski2.html` : régénère la page depuis
+   `tools/map/ski2_view.template.html` (données incluses ; `--embed` : variante de hauteur fixe pour un cadre).
+3. Contrôle visuel : `blender -b --factory-startup --python tools/map/ski2_render.py -- tools/map/ski2_brushes.json
+   tools/map/ski2_views.json <dossier>` (Workbench, secondes). `css_tour` reprend la pose `cl_showpos` d'une capture
+   CS:S publiée (`pos -3021.26 1707.83 -1243.91`, `ang 5.07 -62.31`, 90° horizontal en 4:3 = 73,74° vertical) ;
+   `vol_csgo` cadre comme la vue aérienne de la page GameBanana 79140 ; `dessus` est orthographique.
 
-Vue de dessus et cotes de l'original : `blender -b --factory-startup --python tools/map/ski2_survey.py --
-../.tools/ski2_out tools/map/ski2_survey.json <dossier de vues> tools/map/ski2_ents.json` (plan en couleurs de hauteur,
-rampes teintées, entités marquées ; `ski2_survey.json` garde les cotes).
+Vérifié le 03/12/2026 : le relevé de la **version CS:S** rendu sous la pose de sa capture la reproduit au pixel près
+(tour, porte, pilier, rails en T, prisme montant, courbe, sol à rebord) : la lecture des brushes et le repère sont
+justes. La version CS:GO rendue sous le même angle diffère là où le porteur a modifié la map (courbe du haut cassée en
+deux, un bloc de plus en haut à droite), et sa vue aérienne correspond à celle de la page GameBanana (salle
+d'apparition et petite salle devant, haute tour et sa rampe, grand C, tour centrale, longs rails, dalles flottantes).
+Les deux versions partagent le même repère à une dizaine d'unités près.
 
-### Écarts assumés avec l'original
+### Cotes (version CS:GO, 0,12 stud par unité Source)
 
-L'utilisateur a choisi (03/12/2026) d'adapter d'abord à nos règles, et de rapprocher la map de l'original plus tard
-(issue de suite) :
+- **Échelle uniforme** 0,12 stud par unité Source (échelle du relevé #646) : les pentes de l'original sont gardées.
+  Boîte de ciel (intérieur) : **996 × 916 studs, 546 de haut**.
+- **Solides de l'arène** : 1 575 brushes, dont 527 portent une face de surf (pente arrondie à 5° : 50° pour 180 d'entre eux,
+  55 à 85° pour les autres ; 23 sont à 85°, au-delà des 84° surfables du jeu) et 231 font moins de 3 studs dans toutes leurs dimensions (lettres « T1 T2 J CT » de la
+  salle d'apparition, bandes du drapeau de la tour, rebords : du décor, pas des parasites). Plus bas solide à Y −5.
+- **Formes** (solides, échelles, rampes tournantes, entités de l'arène) : 990 **boîtes** (une `Part` chacune, toute
+  orientation) ; 27 prismes à section en triangle rectangle (une `WedgePart`) ; 24 prismes à section triangle
+  quelconque (deux `WedgePart`, coupe par la hauteur) ; 325 prismes droits à section polygonale (4 à 12 côtés : la
+  section se découpe en triangles, chaque triangle en une ou deux `WedgePart`, exact) ; **278 « autres »** (troncs,
+  segments biseautés) dont **250 portent une face de surf** : ce sont les segments des rails courbes (U, quarts de
+  cercle, grand C). Aucun ne se traduit en une seule pièce Roblox.
+- **Apparitions** : 64 (32 T, 32 CT) à Y 230,5, dans la salle d'apparition (cellules « T1 T2 J CT »).
+- **Échelles** : 7 brushes `ladder` (dont la haute échelle de la tour de l'ascenseur).
+- **Boosts** (`trigger_push`, 10, tous dans l'arène ; vitesse Source × 0,12) : 1 **ascenseur** vertical (pushdir
+  `-90 0 0`, 120 studs/s, colonne de 383 studs dans la haute tour, centre (439, 236, -30)) ; 9 pushes horizontaux de
+  96 à 240 studs/s (`pushdir` « tangage lacet roulis » Source : direction Source (cos lacet cos tangage, sin lacet cos
+  tangage, −sin tangage), puis repère Roblox (x, z, −y)). Le port CS2 de la map les avait perdus.
+- **Rampes tournantes** (`func_rotating`) : 12 dans l'arène (6 à 360 °/s, 6 à 540 °/s), 4 dans la prison.
+- **Téléporteurs** : 36 (33 dans l'arène), dont le fond de la boîte (Y 0) qui envoie en prison, et 32 arrivées.
+- **Hors de la boîte de ciel** : prison et salles secrètes (60 brushes).
 
-| Original | Chez nous |
-|---|---|
-| Chute dans le vide → prison (20 `trigger_teleport` sur le fond) | Mort (`KillHeight` 6), comme Radoub et Le Huit |
-| Prison (salle de surf avec ses rampes tournantes et ses téléporteurs de sortie) | Pas construite |
-| 2 salles secrètes (`marioroom`, `secret_room`), hors de la boîte du jeu | Pas construites |
-| 36 `trigger_teleport` + 32 arrivées (remontées, sortie de prison) | Rien : les échelles sont la seule remontée |
-| 16 `func_rotating` (rampes tournantes, 360 et 540 °/s) | Figées dans leur position d'origine (notre surf n'a jamais été mesuré sur une pièce mobile) |
-| 14 `game_player_equip` (pickups d'armes), 2 `func_buyzone`, soin | Rien : l'inventaire du jeu décide de l'armement |
-| Textures, décor, ciel | Maquette grise, une teinte par rôle de face |
+### Reconstruction dans Roblox (à faire)
 
-### Pièges
+Construire **depuis `ski2_brushes.json`, brush par brush**, jamais depuis une collision maillée :
 
-- **`RampCheck` ne s'applique pas** (comme au Huit et au Col) : il mesure une rampe en dalle d'un seul plan avec sa
-  peau d'acier (Dizzy, Radoub). Les rampes de ski_2 sont des rails en prisme (deux faces de surf, un dessous) et il les
-  groupe avec le plafond posé 8 studs au-dessus, d'où des « dépassements » de 8 studs qui ne sont pas des rebords. La
-  continuité des faces est garantie par le relevé (une dalle par face plane) et contrôlée par `verify_ski2.py`.
-- **Le relevé n'est pas reproductible au bloc près** : `extract_dizzy.py` parcourt des ensembles de sommets `bmesh`
-  (ordre dépendant de l'exécution), ce qui change le découpage en rectangles. Deux relevés de la même collision
-  donnent entre 5 500 et 5 900 pièces, toutes vérifiées sans trou. C'est `ski2_layout.json` qui fait foi : le
-  régénérer ne donne pas le même fichier.
-- **`extract_dizzy.py` et `verify_dizzy.py` se lancent tout seuls** quand la ligne de commande porte `--` : les
-  importer depuis un autre script demande de vider `sys.argv` le temps de l'import.
-- **Sols bas sans remontée** : deux plateformes basses (vers (-7, 40, 334) et (50, 75, -358) dans le repère du plan)
-  sont loin des échelles ; dans l'original on en sortait par téléporteur. À regarder en jeu : si on y reste coincé, y
-  poser un lanceur (`Boosts`, `Kind` = `Launcher`).
-- **Bots** : aucun plan de navigation n'a encore été mesuré sur Ski2 (`NavPlan` le construit au premier round).
+- Boîtes → une `Part` ; prismes → `WedgePart` par triangle de la section (exact, plein, sans recouvrement). Comparer
+  ensuite le rendu Roblox à `docs/maps/ski2.html` et aux rendus `tools/map/ski2_render.py`, au même cadrage.
+- Segments courbes (les 278 « autres ») : la décision de méthode reste à prendre et à mesurer avant de généraliser,
+  sur un seul rail courbe : soit une coque par brush (chaque face plane du brush en `WedgePart`, comme les dalles de
+  Dizzy mais **brush par brush**, donc sans pièces imbriquées), soit un `MeshPart` par brush convexe
+  (`CollisionFidelity` = `Hull`, exact pour un solide convexe ; demande de publier les maillages). Mesurer un passage
+  en surf sur le rail courbe (perte de vitesse aux jointures, cf. #637) avant de généraliser.
+- Garder : solides de l'arène (y compris les petits), échelles (`Ladders`), apparitions (`GroundSpawns`, pieds posés au
+  sol par rayon). Écarter : boîte de ciel, déclencheurs, eau décorative, salles hors arène.
+- Adapter à nos règles (décision de l'utilisateur, suite dans #651) : le fond tue (`KillHeight`) au lieu d'envoyer en
+  prison ; l'ascenseur et les pushes deviennent des `Boosts` (`Geyser`, `Launcher`) à régler en mesurant ; rampes
+  tournantes figées dans leur position d'origine ; pas de téléporteurs, de prison, de salles secrètes ni de pickups
+  d'armes pour l'instant. Tout sol atteignable doit avoir une remontée (règle des maps de surf).
+- Vérifier avant de montrer : `verify_place`, `SpawnSight`, et un passage en surf mesuré sur chaque type de rail
+  (droit, prisme, courbe), valeurs dans la PR.
+
+### Piste rejetée : relever la collision maillée du port CS2 (première version, 03/12/2026)
+
+La première version partait du port CS2 de la map (ModDB, `surf_ski_2.vpk`) : collision `world_physics` relevée face
+par face par la machinerie de `extract_dizzy.py`, puis générée en 5 525 pièces. Jugée **injouable** en ligne par
+l'utilisateur : blocs imbriqués dans les rampes, murs dans les rampes, éléments parasites partout. Cause : cette
+collision n'est pas faite des solides du mappeur mais d'un maillage recousu par le portage (705 morceaux, dont 130 non
+convexes et 149 ouverts ; seuls 76 portent une face de surf). Les règles de Dizzy (bloc de décor réduit à sa boîte
+orientée s'il la remplit à 60 %, dalles épaissies vers un intérieur mal défini) y fabriquent des blocs dans les rails.
+La vérification par rayons (437 046 rayons, aucun trou) ne le voyait pas : elle compare le premier impact vu de
+l'extérieur, pas ce qui dépasse à l'intérieur d'une rampe ni ce qui gêne le surf. Leçon : partir des brushes d'un
+`.bsp` Source quand la map en a un, et juger une map de surf sur un passage en surf, pas sur une mesure de couverture.
+Le port CS2 avait aussi perdu les 10 `trigger_push` et ajouté une boîte de murs d'air autour de l'arène.
 
 ## Le Huit (#636, retiré)
 
