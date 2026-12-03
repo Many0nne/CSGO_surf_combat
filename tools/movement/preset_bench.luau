@@ -4,7 +4,7 @@
 --   lune run tools/movement/preset_bench.luau
 -- Physique pure du jeu (PhysicsStepAir, PhysicsStepGround, PhysicsUtils, valeurs de MovementConfig réécrites par
 -- MovementPresets.apply), rejouée dans l'ordre des ticks de CharacterMotor en vol libre (sans collision : sol plat en
--- y = 0, rampe = plan infini). Les mesures sur la vraie map (Huit, rampe réelle) sont dans tools/map/huit_probe.luau.
+-- y = 0, rampe = plan infini). Les mesures sur la vraie map (Huit, rampe réelle) étaient faites par huit_probe.luau (retiré en #649).
 -- Colonne « CS:GO » : même calcul dans l'ordre de gamemovement.cpp (Source SDK 2013) avec les cvars CS:GO, comme repère.
 
 local Vector3 = require("@lune/roblox").Vector3
