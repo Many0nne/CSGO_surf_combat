@@ -1,7 +1,8 @@
 # Maps
 
 Référence pour modifier une map ou en construire une autre. Maps du jeu, jouées tour à tour (une par round, #594) :
-**Dizzy** (réplique de ar_dizzy) et **Radoub** (map inventée, #593, habillée en #596). Les maps de surf **Le Huit**
+**Dizzy** (réplique de ar_dizzy), **Radoub** (map inventée, #593, habillée en #596) et **Ski2** (réplique de
+surf_ski_2, #649, maquette grise). Les maps de surf **Le Huit**
 (#636) et **Le Col** (#646) ont été retirées par #649 (sections gardées plus bas pour leurs mesures) ; avant elles,
 l'Arène et la ville ensablée : leurs leçons sont dans « Maps retirées ».
 
@@ -11,7 +12,7 @@ Chaque map est un `.rbxm` de `assets/rbx/Maps`, toutes synchronisées par Rojo d
 dans Studio). En jeu :
 
 - **Ordre** : `GameConfig.MAP_ROTATION`, une map par round, ordre fixe (choix de l'utilisateur, pris à deux maps :
-  pas de vote). Depuis #649 : `Dizzy`, `Radoub`. Une map présente mais absente de la liste passe après les autres ; une
+  pas de vote). Depuis #649 : `Dizzy`, `Radoub`, `Ski2`. Une map présente mais absente de la liste passe après les autres ; une
   map de la liste absente est sautée (`MapSelection.nextInRotation`, testée).
 - **Au démarrage** (`MapRotation.init`, appelé par `init.server` avant les premières apparitions) : la première map reste
   dans `Workspace.Maps`, les autres sont rangées dans `ReplicatedStorage.MapStore` (`MapSelection.setup`). Attributs de
@@ -577,6 +578,91 @@ Pièges :
 - **Décor près des flancs** : rien en saillie sur le bateau-porte au-dessus des pentes de surf (raidisseurs limités à la
   partie entre les pieds des flancs, z 196-264), sinon `RampCheck` le compterait comme un rebord.
 - **Planche** : `python -I tools/map/radoub_views.py <vues.json> [noms]` écrit les vues de jeu (quai, fond, poupe, étrave, portique, intérieurs…) dans le repère du plan, converties dans le monde, pour `render_dizzy.py`.
+
+## Ski2 (#649, réplique de surf_ski_2)
+
+Réplique de **surf_ski_2**, l'arène de surf combat la plus jouée de CS (cf. « Maps de surf de référence » plus bas) :
+géométrie recopiée depuis la collision de la map, habillage à nous (ici : maquette grise). Choix de l'utilisateur du
+03/12/2026, qui remplace le « plan à nous sans géométrie reprise » de l'issue #649. Jouée en rotation après Dizzy et
+Radoub.
+
+- **Échelle** : 0,12 stud par unité Source, **uniforme** (`SU` d'`extract_ski2.py`) : les pentes de l'original sont
+  gardées telles quelles (53° médian, dans la plage surfable 46-84° de `MovementConfig`). Une échelle non uniforme
+  comme celle de Dizzy (10 studs/m en plan, 7 en hauteur) changerait l'angle de chaque rampe, donc tout le surf.
+  L'arène fait **934 × 1 013 studs** pour 550 de haut, dans les 800-850 studs d'une arène de combat relevés sur les
+  classiques ; à l'échelle de Dizzy elle ferait 1 950 × 2 100 (un champ de tir).
+- **Repère** : Y = 0 au fond de la boîte du jeu (le vide où l'on tombe), tout le jeu est au-dessus ; apparitions à
+  Y 230, sommet des rampes à Y 515, plafond de la boîte à 550. `KillHeight` = 6 : la chute tue là où l'original
+  envoyait en prison. Map posée en `OFFSET` (0, 0, 2000), à l'écart de Dizzy (2000, 0, 0) et de Radoub (-2000, 0, 0).
+- **Boîte du jeu** : l'original enferme l'arène dans un `passbullets_playerclip` (un mur d'air qui laisse passer les
+  balles) : il est gardé tel quel dans `Geometry.Clips`, invisible. C'est lui qui définit l'emprise : tout bloc dont le
+  centre tombe hors de cette boîte n'est pas construit (voir « Écarts assumés »).
+- **Échelles** : les 7 brushes `physics_ladder` de l'original deviennent des volumes `Ladders` (4 échelles de 225 studs
+  qui remontent du sol bas ouest jusqu'à Y 237, 3 courtes). Seule remontée de l'original gardée telle quelle.
+- **Apparitions** : les 64 `info_player_*` de l'original (32 T, 32 CT), dans leurs deux salles du bâtiment central.
+  Pieds posés au sol par un rayon tiré au relevé (7e champ d'une apparition), pas par la hauteur de l'entité source
+  qui flotte de 3 studs et pas toujours de la même. Contrôle : 0 paire visible sur 1 024 testées (`SpawnSight`), pieds
+  à 0,794 stud du sol (`verify_place`).
+
+### Relevé et génération
+
+Sources hors dépôt (propriété de Valve, dépôt public) : `worktrees/.archive/surf_ski_2.1/surf_ski_2.vpk`, le port CS2
+de la map publié sur ModDB (`surf_ski_2.1.zip`, addon 250629), lui-même décompilé de `surf_ski_2_GO`. Le dépôt ne
+contient que des cotes et des pièces, ni maillage ni texture de Valve.
+
+1. Extraire (une fois) avec Source 2 Viewer (`worktrees/.tools/vrf/Source2Viewer-CLI.exe`) dans
+   `worktrees/.tools/ski2_out` : `-f maps/surf_ski_2/world_physics.vphys_c --gltf_export_format glb -d`. Contrairement
+   à Dizzy, la collision du monde est un `.vphys_c` (pas de `.vmdl_c`) et elle sort en `world_physics.glb`.
+2. Relever les entités : `python -I tools/map/ski2_ents.py <vpk> <Source2Viewer-CLI.exe> tools/map/ski2_ents.json`.
+   Les clés du lump d'entités Source 2 sont des **hachages MurmurHash2 (graine 0x31415926)**, pas des noms : le script
+   compare aux hachages des clés connues (`classname`, `origin`, `angles`, `target`…) et lit le dump texte de la CLI.
+3. Relever le plan : `blender -b --factory-startup --python tools/map/extract_ski2.py -- ../.tools/ski2_out
+   tools/map/ski2_ents.json tools/map/ski2_layout.json` (~2 min). Le script **réutilise `extract_dizzy.py`** (une dalle
+   par face plane, deux `WedgePart` par triangle sinon, boîte par bloc de décor) en changeant ses réglages : échelle,
+   `Z0`, objets écartés. Ne pas éditer `ski2_layout.json` à la main.
+4. Vérifier : `blender -b --factory-startup --python tools/map/verify_ski2.py -- ../.tools/ski2_out
+   tools/map/ski2_layout.json` (~6 min) : 437 046 rayons tirés dans la collision d'origine et dans les pièces relevées.
+   État au relevé : **0 groupe de trous, 0 groupe de surplus** (554 et 446 rayons isolés, rasants, sous le seuil de
+   groupe).
+5. Générer : `lune run tools/map/build_ski2.luau` (plugin Rojo déconnecté de ce serveur) écrit
+   `assets/rbx/Maps/Ski2.rbxm` : 5 525 pièces, 7 échelles, 64 apparitions. Puis `rojo build` et
+   `lune run tools/rbxm/verify_place.luau`.
+
+Vue de dessus et cotes de l'original : `blender -b --factory-startup --python tools/map/ski2_survey.py --
+../.tools/ski2_out tools/map/ski2_survey.json <dossier de vues> tools/map/ski2_ents.json` (plan en couleurs de hauteur,
+rampes teintées, entités marquées ; `ski2_survey.json` garde les cotes).
+
+### Écarts assumés avec l'original
+
+L'utilisateur a choisi (03/12/2026) d'adapter d'abord à nos règles, et de rapprocher la map de l'original plus tard
+(issue de suite) :
+
+| Original | Chez nous |
+|---|---|
+| Chute dans le vide → prison (20 `trigger_teleport` sur le fond) | Mort (`KillHeight` 6), comme Radoub et Le Huit |
+| Prison (salle de surf avec ses rampes tournantes et ses téléporteurs de sortie) | Pas construite |
+| 2 salles secrètes (`marioroom`, `secret_room`), hors de la boîte du jeu | Pas construites |
+| 36 `trigger_teleport` + 32 arrivées (remontées, sortie de prison) | Rien : les échelles sont la seule remontée |
+| 16 `func_rotating` (rampes tournantes, 360 et 540 °/s) | Figées dans leur position d'origine (notre surf n'a jamais été mesuré sur une pièce mobile) |
+| 14 `game_player_equip` (pickups d'armes), 2 `func_buyzone`, soin | Rien : l'inventaire du jeu décide de l'armement |
+| Textures, décor, ciel | Maquette grise, une teinte par rôle de face |
+
+### Pièges
+
+- **`RampCheck` ne s'applique pas** (comme au Huit et au Col) : il mesure une rampe en dalle d'un seul plan avec sa
+  peau d'acier (Dizzy, Radoub). Les rampes de ski_2 sont des rails en prisme (deux faces de surf, un dessous) et il les
+  groupe avec le plafond posé 8 studs au-dessus, d'où des « dépassements » de 8 studs qui ne sont pas des rebords. La
+  continuité des faces est garantie par le relevé (une dalle par face plane) et contrôlée par `verify_ski2.py`.
+- **Le relevé n'est pas reproductible au bloc près** : `extract_dizzy.py` parcourt des ensembles de sommets `bmesh`
+  (ordre dépendant de l'exécution), ce qui change le découpage en rectangles. Deux relevés de la même collision
+  donnent entre 5 500 et 5 900 pièces, toutes vérifiées sans trou. C'est `ski2_layout.json` qui fait foi : le
+  régénérer ne donne pas le même fichier.
+- **`extract_dizzy.py` et `verify_dizzy.py` se lancent tout seuls** quand la ligne de commande porte `--` : les
+  importer depuis un autre script demande de vider `sys.argv` le temps de l'import.
+- **Sols bas sans remontée** : deux plateformes basses (vers (-7, 40, 334) et (50, 75, -358) dans le repère du plan)
+  sont loin des échelles ; dans l'original on en sortait par téléporteur. À regarder en jeu : si on y reste coincé, y
+  poser un lanceur (`Boosts`, `Kind` = `Launcher`).
+- **Bots** : aucun plan de navigation n'a encore été mesuré sur Ski2 (`NavPlan` le construit au premier round).
 
 ## Le Huit (#636, retiré)
 

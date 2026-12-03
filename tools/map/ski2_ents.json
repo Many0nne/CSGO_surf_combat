@@ -1,0 +1,4104 @@
+{
+ "counts": {
+  "game_player_equip": 14,
+  "worldspawn": 1,
+  "light_omni": 28,
+  "infodecal": 11,
+  "logic_auto": 1,
+  "func_brush": 3,
+  "info_teleport_destination": 32,
+  "trigger_teleport": 36,
+  "ambient_generic": 1,
+  "prop_dynamic_override": 8,
+  "game_weapon_manager": 8,
+  "point_template": 8,
+  "trigger_multiple": 8,
+  "env_hudhint": 1,
+  "env_sun": 1,
+  "water_lod_control": 2,
+  "func_buyzone": 2,
+  "trigger_hurt": 1,
+  "info_player_terrorist": 32,
+  "info_player_counterterrorist": 32,
+  "prop_physics": 2,
+  "func_illusionary": 4,
+  "filter_damage_type": 1,
+  "env_spritetrail": 24,
+  "func_rotating": 16,
+  "env_cubemap": 18,
+  "env_sky": 1,
+  "env_soundscape": 1,
+  "light_environment": 2,
+  "point_prefab": 1
+ },
+ "entities": {
+  "game_player_equip": [
+   {
+    "spawnflags": "5",
+    "targetname": "[PR#]ssg08_equip1",
+    "classname": "game_player_equip",
+    "origin": "-4110.599609 -461.857025 -2812.000000",
+    "angles": "-0.000000 0.000000 0.000000",
+    "hammeruniqueid": "480",
+    "studs": [
+     -493.3,
+     -55.4,
+     -337.4
+    ]
+   },
+   {
+    "spawnflags": "5",
+    "targetname": "[PR#]ssg08_equip1",
+    "classname": "game_player_equip",
+    "origin": "-3748.154785 -456.588013 -2812.000000",
+    "angles": "-0.000000 0.000000 0.000000",
+    "hammeruniqueid": "486",
+    "studs": [
+     -449.8,
+     -54.8,
+     -337.4
+    ]
+   },
+   {
+    "spawnflags": "5",
+    "targetname": "[PR#]ssg08_equip1",
+    "classname": "game_player_equip",
+    "origin": "0.000000 0.000000 -40.000000",
+    "angles": "-0.000000 0.000000 0.000000",
+    "hammeruniqueid": "492",
+    "studs": [
+     0.0,
+     0.0,
+     -4.8
+    ]
+   },
+   {
+    "spawnflags": "5",
+    "targetname": "[PR#]ssg08_equip1",
+    "classname": "game_player_equip",
+    "origin": "-362.444946 -5.269012 -40.000000",
+    "angles": "-0.000000 0.000000 0.000000",
+    "hammeruniqueid": "480",
+    "studs": [
+     -43.5,
+     -0.6,
+     -4.8
+    ]
+   },
+   {
+    "spawnflags": "5",
+    "targetname": "[PR#]ssg08_equip1",
+    "classname": "game_player_equip",
+    "origin": "0.000000 0.000000 -40.000000",
+    "angles": "-0.000000 0.000000 0.000000",
+    "hammeruniqueid": "486",
+    "studs": [
+     0.0,
+     0.0,
+     -4.8
+    ]
+   },
+   {
+    "spawnflags": "5",
+    "targetname": "[PR#]ssg08_equip1",
+    "classname": "game_player_equip",
+    "origin": "3748.154785 456.588013 2732.000000",
+    "angles": "-0.000000 0.000000 0.000000",
+    "hammeruniqueid": "492",
+    "studs": [
+     449.8,
+     54.8,
+     327.8
+    ]
+   },
+   {
+    "spawnflags": "5",
+    "targetname": "[PR#]ssg08_equip1",
+    "classname": "game_player_equip",
+    "origin": "0.000000 0.000000 -40.000000",
+    "angles": "-0.000000 0.000000 0.000000",
+    "hammeruniqueid": "480",
+    "studs": [
+     0.0,
+     0.0,
+     -4.8
+    ]
+   },
+   {
+    "spawnflags": "5",
+    "targetname": "[PR#]ssg08_equip1",
+    "classname": "game_player_equip",
+    "origin": "362.444946 5.269012 -40.000000",
+    "angles": "-0.000000 0.000000 0.000000",
+    "hammeruniqueid": "486",
+    "studs": [
+     43.5,
+     0.6,
+     -4.8
+    ]
+   },
+   {
+    "spawnflags": "5",
+    "targetname": "[PR#]ssg08_equip1",
+    "classname": "game_player_equip",
+    "origin": "4110.599609 461.857025 2732.000000",
+    "angles": "-0.000000 0.000000 0.000000",
+    "hammeruniqueid": "492",
+    "studs": [
+     493.3,
+     55.4,
+     327.8
+    ]
+   },
+   {
+    "spawnflags": "5",
+    "targetname": "[PR#]sawedoff_equip1",
+    "classname": "game_player_equip",
+    "origin": "0.000000 0.000000 -40.000000",
+    "angles": "-0.000000 0.000000 0.000000",
+    "hammeruniqueid": "456",
+    "studs": [
+     0.0,
+     0.0,
+     -4.8
+    ]
+   },
+   {
+    "spawnflags": "5",
+    "targetname": "[PR#]p90_equip1",
+    "classname": "game_player_equip",
+    "origin": "0.000000 0.000000 -40.000000",
+    "angles": "-0.000000 0.000000 0.000000",
+    "hammeruniqueid": "447",
+    "studs": [
+     0.0,
+     0.0,
+     -4.8
+    ]
+   },
+   {
+    "spawnflags": "5",
+    "targetname": "[PR#]galilar_equip1",
+    "classname": "game_player_equip",
+    "origin": "0.000000 0.000000 -40.000000",
+    "angles": "-0.000000 0.000000 0.000000",
+    "hammeruniqueid": "503",
+    "studs": [
+     0.0,
+     0.0,
+     -4.8
+    ]
+   },
+   {
+    "spawnflags": "5",
+    "targetname": "[PR#]famas_equip1",
+    "classname": "game_player_equip",
+    "origin": "0.000000 0.000000 -40.000000",
+    "angles": "-0.000000 0.000000 0.000000",
+    "hammeruniqueid": "498",
+    "studs": [
+     0.0,
+     0.0,
+     -4.8
+    ]
+   },
+   {
+    "spawnflags": "5",
+    "targetname": "[PR#]awp_equip1",
+    "classname": "game_player_equip",
+    "origin": "0.000000 0.000000 -40.000000",
+    "angles": "-0.000000 0.000000 0.000000",
+    "hammeruniqueid": "510",
+    "studs": [
+     0.0,
+     0.0,
+     -4.8
+    ]
+   }
+  ],
+  "worldspawn": [
+   {
+    "classname": "worldspawn",
+    "origin": "0.000000 0.000000 0.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "1",
+    "studs": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   }
+  ],
+  "light_omni": [
+   {
+    "classname": "light_omni",
+    "origin": "-5616.240234 -2956.100098 2079.909912",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "304",
+    "studs": [
+     -673.9,
+     -354.7,
+     249.6
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "-5658.850098 -3205.419922 2089.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "305",
+    "studs": [
+     -679.1,
+     -384.7,
+     250.7
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.040039 711.000000 -1670.500000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "321",
+    "studs": [
+     334.0,
+     85.3,
+     -200.5
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.000000 711.000000 -1500.640015",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "322",
+    "studs": [
+     334.0,
+     85.3,
+     -180.1
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.000000 711.000000 -1341.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "323",
+    "studs": [
+     334.0,
+     85.3,
+     -160.9
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.040039 711.000000 -1173.670044",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "324",
+    "studs": [
+     334.0,
+     85.3,
+     -140.8
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.000000 711.000000 -1003.799988",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "325",
+    "studs": [
+     334.0,
+     85.3,
+     -120.5
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.000000 711.000000 -844.169006",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "326",
+    "studs": [
+     334.0,
+     85.3,
+     -101.3
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.040039 711.000000 -152.501999",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "327",
+    "studs": [
+     334.0,
+     85.3,
+     -18.3
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.000000 711.000000 17.366600",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "328",
+    "studs": [
+     334.0,
+     85.3,
+     2.1
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.000000 711.000000 177.001999",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "329",
+    "studs": [
+     334.0,
+     85.3,
+     21.2
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.040039 711.000000 -649.333008",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "330",
+    "studs": [
+     334.0,
+     85.3,
+     -77.9
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.000000 711.000000 -479.464996",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "331",
+    "studs": [
+     334.0,
+     85.3,
+     -57.5
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.000000 711.000000 -319.829010",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "332",
+    "studs": [
+     334.0,
+     85.3,
+     -38.4
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.040039 711.000000 865.068970",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "333",
+    "studs": [
+     334.0,
+     85.3,
+     103.8
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.000000 711.000000 1034.939941",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "334",
+    "studs": [
+     334.0,
+     85.3,
+     124.2
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.000000 711.000000 1194.569946",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "335",
+    "studs": [
+     334.0,
+     85.3,
+     143.3
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.040039 711.000000 368.238007",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "336",
+    "studs": [
+     334.0,
+     85.3,
+     44.2
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.000000 711.000000 538.106995",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "337",
+    "studs": [
+     334.0,
+     85.3,
+     64.6
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "2783.000000 711.000000 697.742004",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "338",
+    "studs": [
+     334.0,
+     85.3,
+     83.7
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "-5908.890137 -2912.340088 2089.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "565",
+    "studs": [
+     -709.1,
+     -349.5,
+     250.7
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "-5597.000000 -2493.000000 2070.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "655",
+    "studs": [
+     -671.6,
+     -299.2,
+     248.4
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "-5239.000000 -3189.000000 2073.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "656",
+    "studs": [
+     -628.7,
+     -382.7,
+     248.8
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "-5111.000000 -3189.000000 2088.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "657",
+    "studs": [
+     -613.3,
+     -382.7,
+     250.6
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "-6043.000000 -2713.000000 2088.060059",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "658",
+    "studs": [
+     -725.2,
+     -325.6,
+     250.6
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "-1156.000000 -1452.000000 -524.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "659",
+    "studs": [
+     -138.7,
+     -174.2,
+     -62.9
+    ]
+   },
+   {
+    "classname": "light_omni",
+    "origin": "-855.000000 -1452.000000 -524.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "660",
+    "studs": [
+     -102.6,
+     -174.2,
+     -62.9
+    ]
+   },
+   {
+    "spawnflags": "0",
+    "classname": "light_omni",
+    "origin": "-1023.000000 -1431.000000 -232.957993",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "661",
+    "studs": [
+     -122.8,
+     -171.7,
+     -28.0
+    ]
+   }
+  ],
+  "infodecal": [
+   {
+    "classname": "infodecal",
+    "origin": "-5647.290039 -2789.000000 2006.010010",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "306",
+    "studs": [
+     -677.7,
+     -334.7,
+     240.7
+    ]
+   },
+   {
+    "classname": "infodecal",
+    "origin": "-5743.000000 -3082.840088 1940.439941",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "307",
+    "studs": [
+     -689.2,
+     -369.9,
+     232.9
+    ]
+   },
+   {
+    "classname": "infodecal",
+    "origin": "-5455.399902 -3269.000000 1943.640015",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "309",
+    "studs": [
+     -654.6,
+     -392.3,
+     233.2
+    ]
+   },
+   {
+    "classname": "infodecal",
+    "origin": "-5673.209961 -3269.000000 2002.869995",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "310",
+    "studs": [
+     -680.8,
+     -392.3,
+     240.3
+    ]
+   },
+   {
+    "classname": "infodecal",
+    "origin": "-5743.000000 -2951.899902 2029.589966",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "311",
+    "studs": [
+     -689.2,
+     -354.2,
+     243.6
+    ]
+   },
+   {
+    "classname": "infodecal",
+    "origin": "-5477.910156 -3269.000000 2024.829956",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "312",
+    "studs": [
+     -657.3,
+     -392.3,
+     243.0
+    ]
+   },
+   {
+    "classname": "infodecal",
+    "origin": "-5424.990234 -3269.000000 2030.369995",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "315",
+    "studs": [
+     -651.0,
+     -392.3,
+     243.6
+    ]
+   },
+   {
+    "classname": "infodecal",
+    "origin": "-1402.140015 2600.469971 112.656998",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "316",
+    "studs": [
+     -168.3,
+     312.1,
+     13.5
+    ]
+   },
+   {
+    "classname": "infodecal",
+    "origin": "-2861.500000 980.520996 -39.225399",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "317",
+    "studs": [
+     -343.4,
+     117.7,
+     -4.7
+    ]
+   },
+   {
+    "classname": "infodecal",
+    "origin": "863.427979 1996.579956 -1560.760010",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "318",
+    "studs": [
+     103.6,
+     239.6,
+     -187.3
+    ]
+   },
+   {
+    "classname": "infodecal",
+    "origin": "-3053.409912 -2936.610107 -1189.079956",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "319",
+    "studs": [
+     -366.4,
+     -352.4,
+     -142.7
+    ]
+   }
+  ],
+  "logic_auto": [
+   {
+    "spawnflags": "01000000",
+    "classname": "logic_auto",
+    "origin": "-2916.969971 2557.080078 1357.500000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "320",
+    "studs": [
+     -350.0,
+     306.8,
+     162.9
+    ]
+   }
+  ],
+  "func_brush": [
+   {
+    "spawnflags": "02000000",
+    "startdisabled": "01",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "targetname": "[PR#]locked uzrasas",
+    "classname": "func_brush",
+    "origin": "-997.000000 2307.000000 473.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "339",
+    "model": "maps\\surf_ski_2\\entities\\locked uzrasas_339.vmdl",
+    "studs": [
+     -119.6,
+     276.8,
+     56.8
+    ]
+   },
+   {
+    "spawnflags": "02000000",
+    "startdisabled": "01",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "targetname": "[PR#]juoda",
+    "classname": "func_brush",
+    "origin": "-1021.000000 -1754.829956 85.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "512",
+    "model": "maps\\surf_ski_2\\entities\\juoda_512.vmdl",
+    "studs": [
+     -122.5,
+     -210.6,
+     10.2
+    ]
+   },
+   {
+    "spawnflags": "02000000",
+    "startdisabled": "00",
+    "renderamt": "3200000000000000",
+    "rendermode": "0",
+    "classname": "func_brush",
+    "origin": "-1017.500000 -1632.000000 -943.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "641",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_641.vmdl",
+    "studs": [
+     -122.1,
+     -195.8,
+     -113.2
+    ]
+   }
+  ],
+  "info_teleport_destination": [
+   {
+    "targetname": "[PR#]jailed13",
+    "classname": "info_teleport_destination",
+    "origin": "-869.577026 2558.159912 355.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "381",
+    "studs": [
+     -104.3,
+     307.0,
+     42.6
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed12",
+    "classname": "info_teleport_destination",
+    "origin": "-867.593018 2481.699951 355.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "382",
+    "studs": [
+     -104.1,
+     297.8,
+     42.6
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed20",
+    "classname": "info_teleport_destination",
+    "origin": "-864.000000 2410.000000 355.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "383",
+    "studs": [
+     -103.7,
+     289.2,
+     42.6
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed8",
+    "classname": "info_teleport_destination",
+    "origin": "-946.770020 2422.620117 355.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "384",
+    "studs": [
+     -113.6,
+     290.7,
+     42.6
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed17",
+    "classname": "info_teleport_destination",
+    "origin": "-998.000000 2444.750000 357.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "421",
+    "studs": [
+     -119.8,
+     293.4,
+     42.8
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed18",
+    "classname": "info_teleport_destination",
+    "origin": "-906.073975 2446.679932 357.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "422",
+    "studs": [
+     -108.7,
+     293.6,
+     42.8
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed19",
+    "classname": "info_teleport_destination",
+    "origin": "-814.283997 2448.610107 357.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "423",
+    "studs": [
+     -97.7,
+     293.8,
+     42.8
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed14",
+    "classname": "info_teleport_destination",
+    "origin": "-810.429993 2573.840088 356.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "432",
+    "studs": [
+     -97.3,
+     308.9,
+     42.7
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed15",
+    "classname": "info_teleport_destination",
+    "origin": "-901.419006 2571.719971 356.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "433",
+    "studs": [
+     -108.2,
+     308.6,
+     42.7
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed16",
+    "classname": "info_teleport_destination",
+    "origin": "-997.934021 2567.179932 356.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "434",
+    "studs": [
+     -119.8,
+     308.1,
+     42.7
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed9",
+    "classname": "info_teleport_destination",
+    "origin": "-998.572998 2498.620117 356.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "435",
+    "studs": [
+     -119.8,
+     299.8,
+     42.7
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed10",
+    "classname": "info_teleport_destination",
+    "origin": "-901.791992 2498.810059 356.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "436",
+    "studs": [
+     -108.2,
+     299.9,
+     42.7
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed11",
+    "classname": "info_teleport_destination",
+    "origin": "-820.471985 2496.300049 356.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "437",
+    "studs": [
+     -98.5,
+     299.6,
+     42.7
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed3",
+    "classname": "info_teleport_destination",
+    "origin": "-1257.959961 2378.719971 356.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "438",
+    "studs": [
+     -151.0,
+     285.4,
+     42.7
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed4",
+    "classname": "info_teleport_destination",
+    "origin": "-1178.640015 2376.290039 356.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "439",
+    "studs": [
+     -141.4,
+     285.2,
+     42.7
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed5",
+    "classname": "info_teleport_destination",
+    "origin": "-1082.030029 2376.280029 356.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "440",
+    "studs": [
+     -129.8,
+     285.2,
+     42.7
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed6",
+    "classname": "info_teleport_destination",
+    "origin": "-984.552002 2376.280029 356.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "441",
+    "studs": [
+     -118.1,
+     285.2,
+     42.7
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed7",
+    "classname": "info_teleport_destination",
+    "origin": "-883.317017 2376.280029 356.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "442",
+    "studs": [
+     -106.0,
+     285.2,
+     42.7
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed1",
+    "classname": "info_teleport_destination",
+    "origin": "-1257.750000 2542.540039 356.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "443",
+    "studs": [
+     -150.9,
+     305.1,
+     42.7
+    ]
+   },
+   {
+    "targetname": "[PR#]jailed2",
+    "classname": "info_teleport_destination",
+    "origin": "-1234.420044 2452.189941 356.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "444",
+    "studs": [
+     -148.1,
+     294.3,
+     42.7
+    ]
+   },
+   {
+    "targetname": "[PR#]secret_mario",
+    "classname": "info_teleport_destination",
+    "origin": "2533.000000 161.000000 2283.000000",
+    "angles": "0.000000 180.000000 0.000000",
+    "hammeruniqueid": "459",
+    "studs": [
+     304.0,
+     19.3,
+     274.0
+    ]
+   },
+   {
+    "targetname": "[PR#]weapon_room",
+    "classname": "info_teleport_destination",
+    "origin": "-834.000000 -1305.170044 -320.000000",
+    "angles": "0.000000 181.000000 0.000000",
+    "hammeruniqueid": "505",
+    "studs": [
+     -100.1,
+     -156.6,
+     -38.4
+    ]
+   },
+   {
+    "targetname": "[PR#]marioroom",
+    "classname": "info_teleport_destination",
+    "origin": "-5555.000000 -2387.679932 1967.000000",
+    "angles": "0.000000 180.000000 0.000000",
+    "hammeruniqueid": "515",
+    "studs": [
+     -666.6,
+     -286.5,
+     236.0
+    ]
+   },
+   {
+    "targetname": "[PR#]marioroom",
+    "classname": "info_teleport_destination",
+    "origin": "-5538.000000 -2487.830078 1969.000000",
+    "angles": "0.000000 180.000000 0.000000",
+    "hammeruniqueid": "520",
+    "studs": [
+     -664.6,
+     -298.5,
+     236.3
+    ]
+   },
+   {
+    "targetname": "[PR#]marioroom",
+    "classname": "info_teleport_destination",
+    "origin": "-5539.109863 -2557.100098 1969.000000",
+    "angles": "0.000000 180.000000 0.000000",
+    "hammeruniqueid": "521",
+    "studs": [
+     -664.7,
+     -306.9,
+     236.3
+    ]
+   },
+   {
+    "targetname": "[PR#]tspawn",
+    "classname": "info_teleport_destination",
+    "origin": "-1080.000000 3012.959961 -142.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "528",
+    "studs": [
+     -129.6,
+     361.6,
+     -17.0
+    ]
+   },
+   {
+    "targetname": "[PR#]ctspawn",
+    "classname": "info_teleport_destination",
+    "origin": "-934.099976 3010.020020 -142.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "529",
+    "studs": [
+     -112.1,
+     361.2,
+     -17.0
+    ]
+   },
+   {
+    "targetname": "[PR#]weapon_room",
+    "classname": "info_teleport_destination",
+    "origin": "-1205.000000 -1304.000000 -323.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "620",
+    "studs": [
+     -144.6,
+     -156.5,
+     -38.8
+    ]
+   },
+   {
+    "targetname": "[PR#]jail_button",
+    "classname": "info_teleport_destination",
+    "origin": "-997.000000 2636.000000 599.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "627",
+    "studs": [
+     -119.6,
+     316.3,
+     71.9
+    ]
+   },
+   {
+    "targetname": "[PR#]top1",
+    "classname": "info_teleport_destination",
+    "origin": "-998.000000 3138.000000 -129.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "632",
+    "studs": [
+     -119.8,
+     376.6,
+     -15.5
+    ]
+   },
+   {
+    "targetname": "[PR#]top2",
+    "classname": "info_teleport_destination",
+    "origin": "-1026.000000 -1432.000000 -35.000000",
+    "angles": "0.000000 90.500000 0.000000",
+    "hammeruniqueid": "633",
+    "studs": [
+     -123.1,
+     -171.8,
+     -4.2
+    ]
+   },
+   {
+    "targetname": "[PR#]jail_exit",
+    "classname": "info_teleport_destination",
+    "origin": "-1007.000000 2259.000000 2282.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "636",
+    "studs": [
+     -120.8,
+     271.1,
+     273.8
+    ]
+   }
+  ],
+  "trigger_teleport": [
+   {
+    "target": "[PR#]jailed1",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-4495.000000 3525.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "389",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_389.vmdl",
+    "studs": [
+     -539.4,
+     423.0,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed2",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-4495.000000 1833.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "391",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_391.vmdl",
+    "studs": [
+     -539.4,
+     220.0,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed3",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-4495.000000 -292.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "393",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_393.vmdl",
+    "studs": [
+     -539.4,
+     -35.0,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed4",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-4495.000000 -2420.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "395",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_395.vmdl",
+    "studs": [
+     -539.4,
+     -290.4,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed5",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-3037.000000 -2420.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "397",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_397.vmdl",
+    "studs": [
+     -364.4,
+     -290.4,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed6",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-3037.000000 -292.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "399",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_399.vmdl",
+    "studs": [
+     -364.4,
+     -35.0,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed7",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-3037.000000 1833.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "401",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_401.vmdl",
+    "studs": [
+     -364.4,
+     220.0,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed8",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-3037.000000 3525.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "403",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_403.vmdl",
+    "studs": [
+     -364.4,
+     423.0,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed9",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-1328.000000 3525.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "405",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_405.vmdl",
+    "studs": [
+     -159.4,
+     423.0,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed10",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-1328.000000 1833.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "407",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_407.vmdl",
+    "studs": [
+     -159.4,
+     220.0,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed11",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-1328.000000 -292.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "409",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_409.vmdl",
+    "studs": [
+     -159.4,
+     -35.0,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed12",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-1328.000000 -2420.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "411",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_411.vmdl",
+    "studs": [
+     -159.4,
+     -290.4,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed13",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "270.000000 3525.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "413",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_413.vmdl",
+    "studs": [
+     32.4,
+     423.0,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed14",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "270.000000 1833.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "415",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_415.vmdl",
+    "studs": [
+     32.4,
+     220.0,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed15",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "270.000000 -292.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "417",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_417.vmdl",
+    "studs": [
+     32.4,
+     -35.0,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed16",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "270.000000 -2420.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "419",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_419.vmdl",
+    "studs": [
+     32.4,
+     -290.4,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed17",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "2167.000000 3525.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "424",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_424.vmdl",
+    "studs": [
+     260.0,
+     423.0,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed18",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "2167.000000 1833.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "426",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_426.vmdl",
+    "studs": [
+     260.0,
+     220.0,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed19",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "2167.000000 -292.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "428",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_428.vmdl",
+    "studs": [
+     260.0,
+     -35.0,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]jailed20",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "2167.000000 -2420.000000 -2113.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "430",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_430.vmdl",
+    "studs": [
+     260.0,
+     -290.4,
+     -253.6
+    ]
+   },
+   {
+    "target": "[PR#]weapon_room",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-2521.000000 2724.500000 -1324.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "530",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_530.vmdl",
+    "studs": [
+     -302.5,
+     326.9,
+     -158.9
+    ]
+   },
+   {
+    "target": "[PR#]tspawn",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-3289.000000 2364.000000 -1324.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "566",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_566.vmdl",
+    "studs": [
+     -394.7,
+     283.7,
+     -158.9
+    ]
+   },
+   {
+    "target": "[PR#]ctspawn",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-3007.000000 2364.000000 -1324.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "568",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_568.vmdl",
+    "studs": [
+     -360.8,
+     283.7,
+     -158.9
+    ]
+   },
+   {
+    "target": "[PR#]jail_button",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-3571.000000 2364.000000 -1324.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "570",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_570.vmdl",
+    "studs": [
+     -428.5,
+     283.7,
+     -158.9
+    ]
+   },
+   {
+    "target": "[PR#]top1",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-3571.000000 2140.000000 -1324.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "572",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_572.vmdl",
+    "studs": [
+     -428.5,
+     256.8,
+     -158.9
+    ]
+   },
+   {
+    "target": "[PR#]top2",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-3571.000000 1916.000000 -1324.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "574",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_574.vmdl",
+    "studs": [
+     -428.5,
+     229.9,
+     -158.9
+    ]
+   },
+   {
+    "target": "[PR#]weapon_room",
+    "spawnflags": "01000000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-2521.000000 2724.500000 -1402.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "618",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_618.vmdl",
+    "studs": [
+     -302.5,
+     326.9,
+     -168.2
+    ]
+   },
+   {
+    "target": "[PR#]ctspawn",
+    "spawnflags": "01000000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-3007.000000 2364.000000 -1402.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "621",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_621.vmdl",
+    "studs": [
+     -360.8,
+     283.7,
+     -168.2
+    ]
+   },
+   {
+    "target": "[PR#]tspawn",
+    "spawnflags": "01000000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-3289.000000 2364.000000 -1402.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "623",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_623.vmdl",
+    "studs": [
+     -394.7,
+     283.7,
+     -168.2
+    ]
+   },
+   {
+    "target": "[PR#]jail_button",
+    "spawnflags": "01000000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-3571.000000 2364.000000 -1402.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "625",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_625.vmdl",
+    "studs": [
+     -428.5,
+     283.7,
+     -168.2
+    ]
+   },
+   {
+    "target": "[PR#]top1",
+    "spawnflags": "01000000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-3571.000000 2140.000000 -1402.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "628",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_628.vmdl",
+    "studs": [
+     -428.5,
+     256.8,
+     -168.2
+    ]
+   },
+   {
+    "target": "[PR#]top2",
+    "spawnflags": "01000000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-3571.000000 1916.000000 -1402.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "630",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_630.vmdl",
+    "studs": [
+     -428.5,
+     229.9,
+     -168.2
+    ]
+   },
+   {
+    "target": "[PR#]marioroom",
+    "spawnflags": "01000000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "3188.500000 3488.000000 43.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "634",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_634.vmdl",
+    "studs": [
+     382.6,
+     418.6,
+     5.2
+    ]
+   },
+   {
+    "target": "[PR#]jail_exit",
+    "spawnflags": "01000000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-5140.000000 -3194.000000 1985.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "637",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_637.vmdl",
+    "studs": [
+     -616.8,
+     -383.3,
+     238.2
+    ]
+   },
+   {
+    "target": "[PR#]secret_room",
+    "spawnflags": "01000000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-5999.000000 -3432.000000 1941.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "643",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_643.vmdl",
+    "studs": [
+     -719.9,
+     -411.8,
+     232.9
+    ]
+   },
+   {
+    "target": "[PR#]secret_mario",
+    "spawnflags": "01000000",
+    "startdisabled": "00",
+    "classname": "trigger_teleport",
+    "origin": "-6031.000000 -2725.000000 1987.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "719",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_719.vmdl",
+    "studs": [
+     -723.7,
+     -327.0,
+     238.4
+    ]
+   }
+  ],
+  "ambient_generic": [
+   {
+    "spawnflags": "31000000",
+    "radius": "1250",
+    "message": "sounds/surf/its me.vsnd",
+    "targetname": "[PR#]itsme",
+    "classname": "ambient_generic",
+    "origin": "-2955.389893 2550.570068 1358.069946",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "445",
+    "studs": [
+     -354.6,
+     306.1,
+     163.0
+    ]
+   }
+  ],
+  "prop_dynamic_override": [
+   {
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "spawnflags": "00000000",
+    "model": "models/weapons/w_smg_p90.vmdl",
+    "classname": "prop_dynamic_override",
+    "origin": "-1014.000000 -1568.000000 -399.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "446",
+    "studs": [
+     -121.7,
+     -188.2,
+     -47.9
+    ]
+   },
+   {
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "spawnflags": "00000000",
+    "model": "models/weapons/w_shot_sawedoff.vmdl",
+    "classname": "prop_dynamic_override",
+    "origin": "-2994.899902 2661.540039 1370.689941",
+    "angles": "0.000000 180.000000 0.000000",
+    "hammeruniqueid": "457",
+    "studs": [
+     -359.4,
+     319.4,
+     164.5
+    ]
+   },
+   {
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "spawnflags": "00000000",
+    "model": "models/weapons/w_snip_ssg08.vmdl",
+    "classname": "prop_dynamic_override",
+    "origin": "-1171.219971 277.743988 -1421.000000",
+    "angles": "0.000000 180.000000 0.000000",
+    "hammeruniqueid": "479",
+    "studs": [
+     -140.5,
+     33.3,
+     -170.5
+    ]
+   },
+   {
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "spawnflags": "00000000",
+    "model": "models/weapons/w_snip_ssg08.vmdl",
+    "classname": "prop_dynamic_override",
+    "origin": "-808.775024 283.013000 -1421.000000",
+    "angles": "0.000000 180.000000 0.000000",
+    "hammeruniqueid": "485",
+    "studs": [
+     -97.1,
+     34.0,
+     -170.5
+    ]
+   },
+   {
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "spawnflags": "00000000",
+    "model": "models/weapons/w_snip_ssg08.vmdl",
+    "classname": "prop_dynamic_override",
+    "origin": "2939.379883 739.601013 1351.000000",
+    "angles": "0.000000 180.000000 0.000000",
+    "hammeruniqueid": "491",
+    "studs": [
+     352.7,
+     88.8,
+     162.1
+    ]
+   },
+   {
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "spawnflags": "00000000",
+    "model": "models/weapons/w_rif_famas.vmdl",
+    "classname": "prop_dynamic_override",
+    "origin": "-855.000000 -1568.000000 -399.000000",
+    "angles": "0.000000 180.000000 0.000000",
+    "hammeruniqueid": "495",
+    "studs": [
+     -102.6,
+     -188.2,
+     -47.9
+    ]
+   },
+   {
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "spawnflags": "00000000",
+    "model": "models/weapons/w_rif_galilar.vmdl",
+    "classname": "prop_dynamic_override",
+    "origin": "-1177.000000 -1568.000000 -399.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "504",
+    "studs": [
+     -141.2,
+     -188.2,
+     -47.9
+    ]
+   },
+   {
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "spawnflags": "00000000",
+    "model": "models/weapons/w_snip_awp.vmdl",
+    "classname": "prop_dynamic_override",
+    "origin": "1042.810059 -1679.650024 -420.000000",
+    "angles": "0.000000 180.000000 0.000000",
+    "hammeruniqueid": "511",
+    "studs": [
+     125.1,
+     -201.6,
+     -50.4
+    ]
+   }
+  ],
+  "game_weapon_manager": [
+   {
+    "classname": "game_weapon_manager",
+    "origin": "-1014.000000 -1536.000000 -423.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "448",
+    "studs": [
+     -121.7,
+     -184.3,
+     -50.8
+    ]
+   },
+   {
+    "classname": "game_weapon_manager",
+    "origin": "-2994.899902 2629.540039 1346.689941",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "452",
+    "studs": [
+     -359.4,
+     315.5,
+     161.6
+    ]
+   },
+   {
+    "classname": "game_weapon_manager",
+    "origin": "-1171.219971 245.744003 -1445.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "475",
+    "studs": [
+     -140.5,
+     29.5,
+     -173.4
+    ]
+   },
+   {
+    "classname": "game_weapon_manager",
+    "origin": "-808.775024 251.013000 -1445.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "481",
+    "studs": [
+     -97.1,
+     30.1,
+     -173.4
+    ]
+   },
+   {
+    "classname": "game_weapon_manager",
+    "origin": "2939.379883 707.601013 1327.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "487",
+    "studs": [
+     352.7,
+     84.9,
+     159.2
+    ]
+   },
+   {
+    "classname": "game_weapon_manager",
+    "origin": "-855.000000 -1600.000000 -423.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "496",
+    "studs": [
+     -102.6,
+     -192.0,
+     -50.8
+    ]
+   },
+   {
+    "classname": "game_weapon_manager",
+    "origin": "-1177.000000 -1600.000000 -423.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "501",
+    "studs": [
+     -141.2,
+     -192.0,
+     -50.8
+    ]
+   },
+   {
+    "classname": "game_weapon_manager",
+    "origin": "1042.810059 -1711.650024 -444.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "506",
+    "studs": [
+     125.1,
+     -205.4,
+     -53.3
+    ]
+   }
+  ],
+  "point_template": [
+   {
+    "spawnflags": "02000000",
+    "targetname": "[PR#]p90_equip_template1",
+    "classname": "point_template",
+    "origin": "-1014.000000 -1568.000000 -359.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "449",
+    "studs": [
+     -121.7,
+     -188.2,
+     -43.1
+    ]
+   },
+   {
+    "spawnflags": "02000000",
+    "targetname": "[PR#]sawedoff_equip_template1",
+    "classname": "point_template",
+    "origin": "-2994.899902 2661.540039 1410.689941",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "455",
+    "studs": [
+     -359.4,
+     319.4,
+     169.3
+    ]
+   },
+   {
+    "spawnflags": "02000000",
+    "targetname": "[PR#]ssg08_equip_template1",
+    "classname": "point_template",
+    "origin": "-1171.219971 277.743988 -1381.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "478",
+    "studs": [
+     -140.5,
+     33.3,
+     -165.7
+    ]
+   },
+   {
+    "spawnflags": "02000000",
+    "targetname": "[PR#]ssg08_equip_template1",
+    "classname": "point_template",
+    "origin": "-808.775024 283.013000 -1381.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "484",
+    "studs": [
+     -97.1,
+     34.0,
+     -165.7
+    ]
+   },
+   {
+    "spawnflags": "02000000",
+    "targetname": "[PR#]ssg08_equip_template1",
+    "classname": "point_template",
+    "origin": "2939.379883 739.601013 1391.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "490",
+    "studs": [
+     352.7,
+     88.8,
+     166.9
+    ]
+   },
+   {
+    "spawnflags": "02000000",
+    "targetname": "[PR#]famas_equip_template1",
+    "classname": "point_template",
+    "origin": "-855.000000 -1568.000000 -359.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "497",
+    "studs": [
+     -102.6,
+     -188.2,
+     -43.1
+    ]
+   },
+   {
+    "spawnflags": "02000000",
+    "targetname": "[PR#]galilar_equip_template1",
+    "classname": "point_template",
+    "origin": "-1177.000000 -1568.000000 -359.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "502",
+    "studs": [
+     -141.2,
+     -188.2,
+     -43.1
+    ]
+   },
+   {
+    "spawnflags": "02000000",
+    "targetname": "[PR#]awp_equip_template1",
+    "classname": "point_template",
+    "origin": "1042.810059 -1679.650024 -380.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "509",
+    "studs": [
+     125.1,
+     -201.6,
+     -45.6
+    ]
+   }
+  ],
+  "trigger_multiple": [
+   {
+    "wait": "0100000000000000",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_multiple",
+    "origin": "-1014.010010 -1568.000000 -399.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "450",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_450.vmdl",
+    "studs": [
+     -121.7,
+     -188.2,
+     -47.9
+    ]
+   },
+   {
+    "wait": "0100000000000000",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_multiple",
+    "origin": "-2994.899902 2661.540039 1370.689941",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "453",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_453.vmdl",
+    "studs": [
+     -359.4,
+     319.4,
+     164.5
+    ]
+   },
+   {
+    "wait": "0100000000000000",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_multiple",
+    "origin": "-1171.219971 277.739990 -1421.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "476",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_476.vmdl",
+    "studs": [
+     -140.5,
+     33.3,
+     -170.5
+    ]
+   },
+   {
+    "wait": "0100000000000000",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_multiple",
+    "origin": "-808.780029 283.010010 -1421.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "482",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_482.vmdl",
+    "studs": [
+     -97.1,
+     34.0,
+     -170.5
+    ]
+   },
+   {
+    "wait": "0100000000000000",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_multiple",
+    "origin": "2939.379883 739.599976 1351.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "488",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_488.vmdl",
+    "studs": [
+     352.7,
+     88.8,
+     162.1
+    ]
+   },
+   {
+    "wait": "0100000000000000",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_multiple",
+    "origin": "-855.000000 -1568.000000 -399.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "493",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_493.vmdl",
+    "studs": [
+     -102.6,
+     -188.2,
+     -47.9
+    ]
+   },
+   {
+    "wait": "0100000000000000",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_multiple",
+    "origin": "-1177.000000 -1568.010010 -399.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "499",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_499.vmdl",
+    "studs": [
+     -141.2,
+     -188.2,
+     -47.9
+    ]
+   },
+   {
+    "wait": "0100000000000000",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "trigger_multiple",
+    "origin": "1042.819946 -1679.650024 -420.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "507",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_507.vmdl",
+    "studs": [
+     125.1,
+     -201.6,
+     -50.4
+    ]
+   }
+  ],
+  "env_hudhint": [
+   {
+    "message": "Jail has been locked!",
+    "targetname": "[PR#]jail zinute",
+    "classname": "env_hudhint",
+    "origin": "-3043.189941 2568.739990 1356.479980",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "458",
+    "studs": [
+     -365.2,
+     308.2,
+     162.8
+    ]
+   }
+  ],
+  "env_sun": [
+   {
+    "classname": "env_sun",
+    "origin": "-985.955994 -1354.709961 -186.000000",
+    "angles": "60.000000 43.000000 0.000000",
+    "hammeruniqueid": "471",
+    "studs": [
+     -118.3,
+     -162.6,
+     -22.3
+    ]
+   }
+  ],
+  "water_lod_control": [
+   {
+    "targetname": "[PR#]water_controller",
+    "classname": "water_lod_control",
+    "origin": "-1044.199951 -1352.979980 -186.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "472",
+    "studs": [
+     -125.3,
+     -162.4,
+     -22.3
+    ]
+   },
+   {
+    "classname": "water_lod_control",
+    "origin": "0.000000 0.000000 0.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "721",
+    "studs": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   }
+  ],
+  "func_buyzone": [
+   {
+    "teamnum": "2",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "func_buyzone",
+    "origin": "0.000000 0.000000 0.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "516",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_516.vmdl",
+    "studs": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "teamnum": "3",
+    "spawnflags": "01100000",
+    "startdisabled": "00",
+    "classname": "func_buyzone",
+    "origin": "0.000000 0.000000 0.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "518",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_518.vmdl",
+    "studs": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   }
+  ],
+  "trigger_hurt": [
+   {
+    "damagetype": "0",
+    "damage": "ceffffffffffffff",
+    "spawnflags": "01100000",
+    "startdisabled": "01",
+    "targetname": "[PR#]health",
+    "classname": "trigger_hurt",
+    "origin": "-1018.500000 -1724.000000 141.500000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "525",
+    "model": "maps\\surf_ski_2\\entities\\health_525.vmdl",
+    "studs": [
+     -122.2,
+     -206.9,
+     17.0
+    ]
+   }
+  ],
+  "info_player_terrorist": [
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1269.000000 2706.000000 -245.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "533",
+    "studs": [
+     -152.3,
+     324.7,
+     -29.4
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1205.000000 2706.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "534",
+    "studs": [
+     -144.6,
+     324.7,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1141.000000 2706.000000 -245.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "535",
+    "studs": [
+     -136.9,
+     324.7,
+     -29.4
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1077.000000 2706.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "536",
+    "studs": [
+     -129.2,
+     324.7,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1077.000000 2743.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "537",
+    "studs": [
+     -129.2,
+     329.2,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1141.000000 2743.000000 -245.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "538",
+    "studs": [
+     -136.9,
+     329.2,
+     -29.4
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1205.000000 2743.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "539",
+    "studs": [
+     -144.6,
+     329.2,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1269.000000 2743.000000 -245.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "540",
+    "studs": [
+     -152.3,
+     329.2,
+     -29.4
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1269.000000 2778.000000 -245.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "541",
+    "studs": [
+     -152.3,
+     333.4,
+     -29.4
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1269.000000 2815.000000 -245.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "542",
+    "studs": [
+     -152.3,
+     337.8,
+     -29.4
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1269.000000 2855.000000 -245.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "543",
+    "studs": [
+     -152.3,
+     342.6,
+     -29.4
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1269.000000 2890.000000 -245.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "544",
+    "studs": [
+     -152.3,
+     346.8,
+     -29.4
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1269.000000 2927.000000 -245.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "545",
+    "studs": [
+     -152.3,
+     351.2,
+     -29.4
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1269.000000 2967.000000 -245.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "546",
+    "studs": [
+     -152.3,
+     356.0,
+     -29.4
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1205.000000 2967.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "547",
+    "studs": [
+     -144.6,
+     356.0,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1205.000000 2927.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "548",
+    "studs": [
+     -144.6,
+     351.2,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1205.000000 2890.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "549",
+    "studs": [
+     -144.6,
+     346.8,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1205.000000 2855.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "550",
+    "studs": [
+     -144.6,
+     342.6,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1205.000000 2815.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "551",
+    "studs": [
+     -144.6,
+     337.8,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1205.000000 2778.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "552",
+    "studs": [
+     -144.6,
+     333.4,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1141.000000 2778.000000 -245.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "553",
+    "studs": [
+     -136.9,
+     333.4,
+     -29.4
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1077.000000 2778.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "554",
+    "studs": [
+     -129.2,
+     333.4,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1077.000000 2815.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "555",
+    "studs": [
+     -129.2,
+     337.8,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1141.000000 2815.000000 -245.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "556",
+    "studs": [
+     -136.9,
+     337.8,
+     -29.4
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1141.000000 2855.000000 -245.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "557",
+    "studs": [
+     -136.9,
+     342.6,
+     -29.4
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1077.000000 2855.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "558",
+    "studs": [
+     -129.2,
+     342.6,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1077.000000 2890.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "559",
+    "studs": [
+     -129.2,
+     346.8,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1141.000000 2890.000000 -245.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "560",
+    "studs": [
+     -136.9,
+     346.8,
+     -29.4
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1141.000000 2927.000000 -245.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "561",
+    "studs": [
+     -136.9,
+     351.2,
+     -29.4
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1077.000000 2927.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "562",
+    "studs": [
+     -129.2,
+     351.2,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1077.000000 2967.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "563",
+    "studs": [
+     -129.2,
+     356.0,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_terrorist",
+    "origin": "-1141.000000 2967.000000 -245.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "564",
+    "studs": [
+     -136.9,
+     356.0,
+     -29.4
+    ]
+   }
+  ],
+  "info_player_counterterrorist": [
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-928.000000 2710.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "576",
+    "studs": [
+     -111.4,
+     325.2,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-928.000000 2747.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "577",
+    "studs": [
+     -111.4,
+     329.6,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-928.000000 2782.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "578",
+    "studs": [
+     -111.4,
+     333.8,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-928.000000 2819.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "579",
+    "studs": [
+     -111.4,
+     338.3,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-928.000000 2894.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "580",
+    "studs": [
+     -111.4,
+     347.3,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-928.000000 2931.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "581",
+    "studs": [
+     -111.4,
+     351.7,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-928.000000 2971.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "582",
+    "studs": [
+     -111.4,
+     356.5,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-928.000000 2859.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "583",
+    "studs": [
+     -111.4,
+     343.1,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-864.000000 2971.000000 -243.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "584",
+    "studs": [
+     -103.7,
+     356.5,
+     -29.2
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-864.000000 2931.000000 -243.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "585",
+    "studs": [
+     -103.7,
+     351.7,
+     -29.2
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-864.000000 2894.000000 -243.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "586",
+    "studs": [
+     -103.7,
+     347.3,
+     -29.2
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-800.000000 2971.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "587",
+    "studs": [
+     -96.0,
+     356.5,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-800.000000 2931.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "588",
+    "studs": [
+     -96.0,
+     351.7,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-800.000000 2894.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "589",
+    "studs": [
+     -96.0,
+     347.3,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-800.000000 2859.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "590",
+    "studs": [
+     -96.0,
+     343.1,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-736.000000 2859.000000 -243.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "591",
+    "studs": [
+     -88.3,
+     343.1,
+     -29.2
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-736.000000 2894.000000 -243.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "592",
+    "studs": [
+     -88.3,
+     347.3,
+     -29.2
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-736.000000 2931.000000 -243.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "593",
+    "studs": [
+     -88.3,
+     351.7,
+     -29.2
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-736.000000 2971.000000 -243.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "594",
+    "studs": [
+     -88.3,
+     356.5,
+     -29.2
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-800.000000 2819.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "595",
+    "studs": [
+     -96.0,
+     338.3,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-736.000000 2819.000000 -243.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "596",
+    "studs": [
+     -88.3,
+     338.3,
+     -29.2
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-736.000000 2782.000000 -243.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "597",
+    "studs": [
+     -88.3,
+     333.8,
+     -29.2
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-736.000000 2747.000000 -243.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "598",
+    "studs": [
+     -88.3,
+     329.6,
+     -29.2
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-736.000000 2710.000000 -243.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "599",
+    "studs": [
+     -88.3,
+     325.2,
+     -29.2
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-800.000000 2710.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "600",
+    "studs": [
+     -96.0,
+     325.2,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-800.000000 2747.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "601",
+    "studs": [
+     -96.0,
+     329.6,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-800.000000 2782.000000 -244.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "602",
+    "studs": [
+     -96.0,
+     333.8,
+     -29.3
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-864.000000 2819.000000 -243.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "603",
+    "studs": [
+     -103.7,
+     338.3,
+     -29.2
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-864.000000 2782.000000 -243.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "604",
+    "studs": [
+     -103.7,
+     333.8,
+     -29.2
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-864.000000 2747.000000 -243.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "605",
+    "studs": [
+     -103.7,
+     329.6,
+     -29.2
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-864.000000 2710.000000 -243.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "606",
+    "studs": [
+     -103.7,
+     325.2,
+     -29.2
+    ]
+   },
+   {
+    "spawnflags": "00000000",
+    "startdisabled": "00",
+    "classname": "info_player_counterterrorist",
+    "origin": "-864.000000 2859.000000 -243.000000",
+    "angles": "0.000000 270.000000 0.000000",
+    "hammeruniqueid": "607",
+    "studs": [
+     -103.7,
+     343.1,
+     -29.2
+    ]
+   }
+  ],
+  "prop_physics": [
+   {
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "damagetype": "0",
+    "physdamagescale": 0.10000000149011612,
+    "spawnflags": "01000000",
+    "model": "models/props/cs_office/file_cabinet1_group.vmdl",
+    "classname": "prop_physics",
+    "origin": "-5729.000000 -3010.000000 1919.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "639",
+    "studs": [
+     -687.5,
+     -361.2,
+     230.3
+    ]
+   },
+   {
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "damagetype": "0",
+    "physdamagescale": 0.10000000149011612,
+    "spawnflags": "01000000",
+    "model": "models/props/cs_office/trash_can.vmdl",
+    "classname": "prop_physics",
+    "origin": "-5734.000000 -2964.000000 1919.000000",
+    "angles": "0.000000 90.000000 0.000000",
+    "hammeruniqueid": "640",
+    "studs": [
+     -688.1,
+     -355.7,
+     230.3
+    ]
+   }
+  ],
+  "func_illusionary": [
+   {
+    "rendermode": "0",
+    "renderamt": "255",
+    "classname": "func_illusionary",
+    "origin": "-664.000000 -1633.000000 -1108.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "647",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_647.vmdl",
+    "studs": [
+     -79.7,
+     -196.0,
+     -133.0
+    ]
+   },
+   {
+    "rendermode": "0",
+    "renderamt": "255",
+    "classname": "func_illusionary",
+    "origin": "-664.000000 -1255.000000 -1108.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "649",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_649.vmdl",
+    "studs": [
+     -79.7,
+     -150.6,
+     -133.0
+    ]
+   },
+   {
+    "rendermode": "0",
+    "renderamt": "255",
+    "classname": "func_illusionary",
+    "origin": "-1365.500000 -1255.000000 -1108.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "651",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_651.vmdl",
+    "studs": [
+     -163.9,
+     -150.6,
+     -133.0
+    ]
+   },
+   {
+    "rendermode": "0",
+    "renderamt": "255",
+    "classname": "func_illusionary",
+    "origin": "-1365.500000 -1633.000000 -1108.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "653",
+    "model": "maps\\surf_ski_2\\entities\\unnamed_653.vmdl",
+    "studs": [
+     -163.9,
+     -196.0,
+     -133.0
+    ]
+   }
+  ],
+  "filter_damage_type": [
+   {
+    "damagetype": "32",
+    "targetname": "[PR#]removefalldmg",
+    "classname": "filter_damage_type",
+    "origin": "-3144.000000 1874.000000 -1077.750000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "662",
+    "studs": [
+     -377.3,
+     224.9,
+     -129.3
+    ]
+   }
+  ],
+  "env_spritetrail": [
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating5",
+    "classname": "env_spritetrail",
+    "origin": "-3592.000000 1902.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "663",
+    "studs": [
+     -431.0,
+     228.2,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating5",
+    "classname": "env_spritetrail",
+    "origin": "-3608.000000 1932.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "664",
+    "studs": [
+     -433.0,
+     231.8,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating5",
+    "classname": "env_spritetrail",
+    "origin": "-3573.000000 1943.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "665",
+    "studs": [
+     -428.8,
+     233.2,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating7",
+    "classname": "env_spritetrail",
+    "origin": "-3591.000000 2125.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "670",
+    "studs": [
+     -430.9,
+     255.0,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating7",
+    "classname": "env_spritetrail",
+    "origin": "-3545.000000 2144.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "671",
+    "studs": [
+     -425.4,
+     257.3,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating7",
+    "classname": "env_spritetrail",
+    "origin": "-3591.000000 2160.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "672",
+    "studs": [
+     -430.9,
+     259.2,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating9",
+    "classname": "env_spritetrail",
+    "origin": "-3547.000000 2341.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "677",
+    "studs": [
+     -425.6,
+     280.9,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating9",
+    "classname": "env_spritetrail",
+    "origin": "-3590.000000 2377.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "678",
+    "studs": [
+     -430.8,
+     285.2,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating9",
+    "classname": "env_spritetrail",
+    "origin": "-3595.000000 2343.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "679",
+    "studs": [
+     -431.4,
+     281.2,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating11",
+    "classname": "env_spritetrail",
+    "origin": "-3272.000000 2384.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "684",
+    "studs": [
+     -392.6,
+     286.1,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating11",
+    "classname": "env_spritetrail",
+    "origin": "-3321.000000 2392.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "685",
+    "studs": [
+     -398.5,
+     287.0,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating11",
+    "classname": "env_spritetrail",
+    "origin": "-3319.000000 2360.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "686",
+    "studs": [
+     -398.3,
+     283.2,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating13",
+    "classname": "env_spritetrail",
+    "origin": "-2989.000000 2347.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "691",
+    "studs": [
+     -358.7,
+     281.6,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating13",
+    "classname": "env_spritetrail",
+    "origin": "-3033.000000 2388.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "692",
+    "studs": [
+     -364.0,
+     286.6,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating13",
+    "classname": "env_spritetrail",
+    "origin": "-2988.000000 2388.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "693",
+    "studs": [
+     -358.6,
+     286.6,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating15",
+    "classname": "env_spritetrail",
+    "origin": "-2537.000000 2748.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "698",
+    "studs": [
+     -304.4,
+     329.8,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating15",
+    "classname": "env_spritetrail",
+    "origin": "-2529.000000 2700.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "699",
+    "studs": [
+     -303.5,
+     324.0,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating15",
+    "classname": "env_spritetrail",
+    "origin": "-2499.000000 2724.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "700",
+    "studs": [
+     -299.9,
+     326.9,
+     -162.6
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating17",
+    "classname": "env_spritetrail",
+    "origin": "-5178.000000 -3194.000000 1969.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "705",
+    "studs": [
+     -621.4,
+     -383.3,
+     236.3
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating17",
+    "classname": "env_spritetrail",
+    "origin": "-5194.000000 -3194.000000 1969.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "706",
+    "studs": [
+     -623.3,
+     -383.3,
+     236.3
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating17",
+    "classname": "env_spritetrail",
+    "origin": "-5146.000000 -3162.000000 1969.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "707",
+    "studs": [
+     -617.5,
+     -379.4,
+     236.3
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating3",
+    "classname": "env_spritetrail",
+    "origin": "-6047.000000 -2741.000000 1969.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "712",
+    "studs": [
+     -725.6,
+     -328.9,
+     236.3
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating3",
+    "classname": "env_spritetrail",
+    "origin": "-6063.000000 -2741.000000 1969.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "713",
+    "studs": [
+     -727.6,
+     -328.9,
+     236.3
+    ]
+   },
+   {
+    "rendermode": "5",
+    "renderamt": "255",
+    "parentname": "rotating3",
+    "classname": "env_spritetrail",
+    "origin": "-6015.000000 -2709.000000 1969.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "714",
+    "studs": [
+     -721.8,
+     -325.1,
+     236.3
+    ]
+   }
+  ],
+  "func_rotating": [
+   {
+    "spawnflags": "41020000",
+    "volume": "0a00000000000000",
+    "fanfriction": "0000000000000000",
+    "maxspeed": "6801000000000000",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "parentname": "[PR#]rotating6",
+    "targetname": "[PR#]rotating5",
+    "classname": "func_rotating",
+    "origin": "-3571.010010 1919.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "666",
+    "model": "maps\\surf_ski_2\\entities\\rotating5_666.vmdl",
+    "studs": [
+     -428.5,
+     230.3,
+     -162.6
+    ]
+   },
+   {
+    "spawnflags": "45020000",
+    "volume": "0a00000000000000",
+    "fanfriction": "0000000000000000",
+    "maxspeed": "1c02000000000000",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "targetname": "[PR#]rotating6",
+    "classname": "func_rotating",
+    "origin": "-3570.000000 1919.000000 -1354.900024",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "668",
+    "model": "maps\\surf_ski_2\\entities\\rotating6_668.vmdl",
+    "studs": [
+     -428.4,
+     230.3,
+     -162.6
+    ]
+   },
+   {
+    "spawnflags": "41020000",
+    "volume": "0a00000000000000",
+    "fanfriction": "0000000000000000",
+    "maxspeed": "6801000000000000",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "parentname": "[PR#]rotating8",
+    "targetname": "[PR#]rotating7",
+    "classname": "func_rotating",
+    "origin": "-3571.010010 2140.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "673",
+    "model": "maps\\surf_ski_2\\entities\\rotating7_673.vmdl",
+    "studs": [
+     -428.5,
+     256.8,
+     -162.6
+    ]
+   },
+   {
+    "spawnflags": "45020000",
+    "volume": "0a00000000000000",
+    "fanfriction": "0000000000000000",
+    "maxspeed": "1c02000000000000",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "targetname": "[PR#]rotating8",
+    "classname": "func_rotating",
+    "origin": "-3570.000000 2140.000000 -1354.900024",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "675",
+    "model": "maps\\surf_ski_2\\entities\\rotating8_675.vmdl",
+    "studs": [
+     -428.4,
+     256.8,
+     -162.6
+    ]
+   },
+   {
+    "spawnflags": "41020000",
+    "volume": "0a00000000000000",
+    "fanfriction": "0000000000000000",
+    "maxspeed": "6801000000000000",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "parentname": "[PR#]rotating10",
+    "targetname": "[PR#]rotating9",
+    "classname": "func_rotating",
+    "origin": "-3570.010010 2364.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "680",
+    "model": "maps\\surf_ski_2\\entities\\rotating9_680.vmdl",
+    "studs": [
+     -428.4,
+     283.7,
+     -162.6
+    ]
+   },
+   {
+    "spawnflags": "45020000",
+    "volume": "0a00000000000000",
+    "fanfriction": "0000000000000000",
+    "maxspeed": "1c02000000000000",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "targetname": "[PR#]rotating10",
+    "classname": "func_rotating",
+    "origin": "-3571.000000 2364.000000 -1354.900024",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "682",
+    "model": "maps\\surf_ski_2\\entities\\rotating10_682.vmdl",
+    "studs": [
+     -428.5,
+     283.7,
+     -162.6
+    ]
+   },
+   {
+    "spawnflags": "41020000",
+    "volume": "0a00000000000000",
+    "fanfriction": "0000000000000000",
+    "maxspeed": "6801000000000000",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "parentname": "[PR#]rotating12",
+    "targetname": "[PR#]rotating11",
+    "classname": "func_rotating",
+    "origin": "-3288.010010 2364.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "687",
+    "model": "maps\\surf_ski_2\\entities\\rotating11_687.vmdl",
+    "studs": [
+     -394.6,
+     283.7,
+     -162.6
+    ]
+   },
+   {
+    "spawnflags": "45020000",
+    "volume": "0a00000000000000",
+    "fanfriction": "0000000000000000",
+    "maxspeed": "1c02000000000000",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "targetname": "[PR#]rotating12",
+    "classname": "func_rotating",
+    "origin": "-3289.000000 2364.000000 -1354.900024",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "689",
+    "model": "maps\\surf_ski_2\\entities\\rotating12_689.vmdl",
+    "studs": [
+     -394.7,
+     283.7,
+     -162.6
+    ]
+   },
+   {
+    "spawnflags": "41020000",
+    "volume": "0a00000000000000",
+    "fanfriction": "0000000000000000",
+    "maxspeed": "6801000000000000",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "parentname": "[PR#]rotating14",
+    "targetname": "[PR#]rotating13",
+    "classname": "func_rotating",
+    "origin": "-3007.010010 2364.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "694",
+    "model": "maps\\surf_ski_2\\entities\\rotating13_694.vmdl",
+    "studs": [
+     -360.8,
+     283.7,
+     -162.6
+    ]
+   },
+   {
+    "spawnflags": "45020000",
+    "volume": "0a00000000000000",
+    "fanfriction": "0000000000000000",
+    "maxspeed": "1c02000000000000",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "targetname": "[PR#]rotating14",
+    "classname": "func_rotating",
+    "origin": "-3006.000000 2364.000000 -1354.900024",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "696",
+    "model": "maps\\surf_ski_2\\entities\\rotating14_696.vmdl",
+    "studs": [
+     -360.7,
+     283.7,
+     -162.6
+    ]
+   },
+   {
+    "spawnflags": "41020000",
+    "volume": "0a00000000000000",
+    "fanfriction": "0000000000000000",
+    "maxspeed": "6801000000000000",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "parentname": "[PR#]rotating16",
+    "targetname": "[PR#]rotating15",
+    "classname": "func_rotating",
+    "origin": "-2521.010010 2724.000000 -1355.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "701",
+    "model": "maps\\surf_ski_2\\entities\\rotating15_701.vmdl",
+    "studs": [
+     -302.5,
+     326.9,
+     -162.6
+    ]
+   },
+   {
+    "spawnflags": "45020000",
+    "volume": "0a00000000000000",
+    "fanfriction": "0000000000000000",
+    "maxspeed": "1c02000000000000",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "targetname": "[PR#]rotating16",
+    "classname": "func_rotating",
+    "origin": "-2520.000000 2724.000000 -1354.900024",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "703",
+    "model": "maps\\surf_ski_2\\entities\\rotating16_703.vmdl",
+    "studs": [
+     -302.4,
+     326.9,
+     -162.6
+    ]
+   },
+   {
+    "spawnflags": "41020000",
+    "volume": "0a00000000000000",
+    "fanfriction": "0000000000000000",
+    "maxspeed": "6801000000000000",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "parentname": "[PR#]rotating18",
+    "targetname": "[PR#]rotating17",
+    "classname": "func_rotating",
+    "origin": "-5146.000000 -3194.000000 1969.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "708",
+    "model": "maps\\surf_ski_2\\entities\\rotating17_708.vmdl",
+    "studs": [
+     -617.5,
+     -383.3,
+     236.3
+    ]
+   },
+   {
+    "spawnflags": "45020000",
+    "volume": "0a00000000000000",
+    "fanfriction": "0000000000000000",
+    "maxspeed": "1c02000000000000",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "targetname": "[PR#]rotating18",
+    "classname": "func_rotating",
+    "origin": "-5145.000000 -3194.000000 1969.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "710",
+    "model": "maps\\surf_ski_2\\entities\\rotating18_710.vmdl",
+    "studs": [
+     -617.4,
+     -383.3,
+     236.3
+    ]
+   },
+   {
+    "spawnflags": "41020000",
+    "volume": "0a00000000000000",
+    "fanfriction": "0000000000000000",
+    "maxspeed": "6801000000000000",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "parentname": "[PR#]rotating4",
+    "targetname": "[PR#]rotating3",
+    "classname": "func_rotating",
+    "origin": "-6015.000000 -2741.000000 1969.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "715",
+    "model": "maps\\surf_ski_2\\entities\\rotating3_715.vmdl",
+    "studs": [
+     -721.8,
+     -328.9,
+     236.3
+    ]
+   },
+   {
+    "spawnflags": "45020000",
+    "volume": "0a00000000000000",
+    "fanfriction": "0000000000000000",
+    "maxspeed": "1c02000000000000",
+    "renderamt": "ff00000000000000",
+    "rendermode": "0",
+    "targetname": "[PR#]rotating4",
+    "classname": "func_rotating",
+    "origin": "-6015.000000 -2741.000000 1969.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "717",
+    "model": "maps\\surf_ski_2\\entities\\rotating4_717.vmdl",
+    "studs": [
+     -721.8,
+     -328.9,
+     236.3
+    ]
+   }
+  ],
+  "env_cubemap": [
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "-1171.000000 277.000000 -1381.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3451",
+    "studs": [
+     -140.5,
+     33.2,
+     -165.7
+    ]
+   },
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "-808.000000 283.000000 -1381.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3452",
+    "studs": [
+     -97.0,
+     34.0,
+     -165.7
+    ]
+   },
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "2939.000000 739.000000 1391.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3453",
+    "studs": [
+     352.7,
+     88.7,
+     166.9
+    ]
+   },
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "1042.000000 -1679.000000 -381.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3454",
+    "studs": [
+     125.0,
+     -201.5,
+     -45.7
+    ]
+   },
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "-1007.000000 603.000000 2328.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3455",
+    "studs": [
+     -120.8,
+     72.4,
+     279.4
+    ]
+   },
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "-1007.000000 -70.000000 -910.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3456",
+    "studs": [
+     -120.8,
+     -8.4,
+     -109.2
+    ]
+   },
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "-1023.000000 -1430.000000 -1.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3457",
+    "studs": [
+     -122.8,
+     -171.6,
+     -0.1
+    ]
+   },
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "1022.000000 -1696.000000 162.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3458",
+    "studs": [
+     122.6,
+     -203.5,
+     19.4
+    ]
+   },
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "2792.000000 148.000000 -1468.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3459",
+    "studs": [
+     335.0,
+     17.8,
+     -176.2
+    ]
+   },
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "2784.000000 627.000000 -334.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3460",
+    "studs": [
+     334.1,
+     75.2,
+     -40.1
+    ]
+   },
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "1008.000000 1464.000000 -254.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3461",
+    "studs": [
+     121.0,
+     175.7,
+     -30.5
+    ]
+   },
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "2805.000000 272.000000 1508.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3462",
+    "studs": [
+     336.6,
+     32.6,
+     181.0
+    ]
+   },
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "-999.000000 2906.000000 847.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3463",
+    "studs": [
+     -119.9,
+     348.7,
+     101.6
+    ]
+   },
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "-3144.000000 1874.000000 -913.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3464",
+    "studs": [
+     -377.3,
+     224.9,
+     -109.6
+    ]
+   },
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "-2983.000000 -534.000000 -412.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3465",
+    "studs": [
+     -358.0,
+     -64.1,
+     -49.4
+    ]
+   },
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "-1023.000000 -1430.000000 -344.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3466",
+    "studs": [
+     -122.8,
+     -171.6,
+     -41.3
+    ]
+   },
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "-5504.000000 -2922.000000 2033.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3467",
+    "studs": [
+     -660.5,
+     -350.6,
+     244.0
+    ]
+   },
+   {
+    "startdisabled": "00",
+    "classname": "env_cubemap",
+    "origin": "-5906.000000 -2893.000000 2060.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3468",
+    "studs": [
+     -708.7,
+     -347.2,
+     247.2
+    ]
+   }
+  ],
+  "env_sky": [
+   {
+    "startdisabled": "00",
+    "targetname": "[PR#]default_sky",
+    "classname": "env_sky",
+    "origin": "0.000000 0.000000 0.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3469",
+    "studs": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   }
+  ],
+  "env_soundscape": [
+   {
+    "radius": "cd1a000000000000",
+    "startdisabled": "00",
+    "classname": "env_soundscape",
+    "origin": "-1513.036499 448.000000 256.000000",
+    "angles": "0.000000 0.000000 0.000000",
+    "hammeruniqueid": "3483",
+    "studs": [
+     -181.6,
+     53.8,
+     30.7
+    ]
+   }
+  ],
+  "light_environment": [
+   {
+    "classname": "light_environment",
+    "origin": "-1009.960022 -1354.709961 -186.000000",
+    "angles": "60.000000 43.000000 0.000000",
+    "hammeruniqueid": "470",
+    "studs": [
+     -121.2,
+     -162.6,
+     -22.3
+    ]
+   },
+   {
+    "classname": "light_environment",
+    "origin": "-1029.562378 -1337.289917 -161.353088",
+    "angles": "60.000004 43.000000 0.000000",
+    "hammeruniqueid": "3484",
+    "studs": [
+     -123.5,
+     -160.5,
+     -19.4
+    ]
+   }
+  ],
+  "point_prefab": [
+   {
+    "classname": "point_prefab",
+    "origin": "-1024.000000 -1465.457397 -194.000000",
+    "angles": "0.000000 225.000000 0.000000",
+    "hammeruniqueid": "3486",
+    "studs": [
+     -122.9,
+     -175.9,
+     -23.3
+    ]
+   }
+  ]
+ }
+}
