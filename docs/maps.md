@@ -693,7 +693,9 @@ plus et vont percuter une face de bout de trou plus loin (vérifié).
 ## Maps de surf de référence (#646)
 
 Relevé du 02/12/2026, pour construire une map de surf combat sur les principes des classiques de CS sans en copier
-une. Mesures lues dans les `.bsp` publiés (GameBanana, Momentum Mod) par `tools/map/bsp_measure.py` (faces visibles
+une. Mesures lues dans les `.bsp` publiés (CS:S de GameBanana pour ski_2, greatriver et kitsune, v19-v20 ; CS:GO de
+GameBanana pour 10x_reloaded, v21 ; mesa de Momentum Mod, v20 compressé ; le v25 de Momentum n'est pas lu) par
+`tools/map/bsp_measure.py` (faces visibles
 du monde, entités ; aucune géométrie reprise) : `python -I tools/map/bsp_measure.py <map.bsp> <relevé.json>`. Échelle :
 0,12 stud par unité Source. Une « face » de surf = un côté de rampe dont la normale a une composante verticale entre
 0,08 et 0,7 (pente de 45,6 à 85,4°, filtre de `bsp_measure.py` ; une rampe en prisme compte deux faces). Longueurs et hauteurs des faces : médiane / 9e décile / max.
@@ -742,31 +744,32 @@ qui remontent de chaque sol. Grise : aucun habillage. Plan d'abord validé en bo
 Blender), puis changé en U après mesure (ci-dessous, « Pistes rejetées »), choix de l'utilisateur du 03/12/2026.
 
 - **Générateur** : `lune run tools/map/build_col.luau` (plugin Rojo déconnecté de ce serveur) écrit
-  `assets/rbx/Maps/Col.rbxm`, ~1 900 pièces, ~40 s. Plan en dur, cotes en tête du fichier ; `SCALE` agrandit les
+  `assets/rbx/Maps/Col.rbxm`, ~2 100 pièces, ~45 s. Plan en dur, cotes en tête du fichier ; `SCALE` agrandit les
   rampes et la place des sommets et balcons, pas la cour ni les cabines : verrouillé à 1 (assert) tant que ce n'est pas
   repris. Cotes
   utiles à la sonde posées en attributs de la map (`UHalf`, `URim`, `DeckX`…). Map posée en `OFFSET` (0, 0, 1400) : à
   l'écart du Huit (origine) en mode Edit.
 - **Cotes** (repère du plan, X est, Z sud ; symétrie par demi-tour) : emprise ~650 × 500, vide (mort) sous y 0
   (`KillHeight` 0). Arête commune : 40 de haut, faces à 57°.
-  - U (nord z -160, sud z 160) : crête droite en plan de x -300 à 300, y = 70 + 230·(x / 300)² (bord y 300, fond y 70,
-    pente de crête 57° aux bouts), ~790 studs de crête, 99 facettes de 8 ; portique `TargetSpeed` 200 au fond.
+  - U (nord z -160, sud z 160) : crête droite en plan de x -300 à 300, y = 70 + 290·(x / 300)² (bord y 360, fond y 70,
+    pente de crête 63° aux bouts) ; portique `TargetSpeed` 200 au fond.
   - Cascades : par sommet, deux rampes droites dans l'axe (z 30 ouest, -30 est) : 105 de long (crête 205) puis 110
     (crête 165), trou de 20 ; les deux secondes marches passent côte à côte au-dessus de la cour, en sens opposés.
   - Sommets (apparition) : 40 × 50 à y 255 en (∓215, ±100), entre la 1re marche de la cascade (bord côté cour) et la
-    face intérieure d'un U (bord opposé) ; cour 220 × 140 à y 50 (couverts le long des bords, bande centrale libre de
-    80 × 220 pour le bhop) ; balcons 90 × 40 à y 110 derrière les U.
+    face intérieure d'un U (bord opposé) ; cour 220 × 140 à y 50 (couverts le long des bords, bande centrale libre z -40..40
+    sur 220 de long pour le bhop ; cabines, disques des lanceurs et couverts entre z ±42 et ±70) ; balcons 90 × 40 à y 110 derrière les U.
 - **Rampes** : chaque face d'une rampe droite (cascades) est **un seul `WedgePart` plein** (côté haut au +Z local
   contre l'axe de l'arête), aucune pièce dessous. Les U sont en facettes (`Ridge.luau`, comme le Huit) : plis de moins
-  de 2° en travers, dans le plan vertical. Dessous des facettes : plaque sous le plan des pieds (pas relevée dans
-  l'arête comme sur le Huit).
-- **Contrôle** : `RidgeCheck` sur toutes les faces (cascades comprises) : 808 triangles, 0,000 stud, aucun trou.
+  de 2° en travers, dans le plan vertical ; dessous fermé par une plaque relevée dans l'arête, comme le Huit.
+- **Contrôle** : `RidgeCheck` sur toutes les faces (cascades comprises) : 896 triangles, 0,000 stud, aucun trou.
   `verify_ramps` (`RampCheck`) ne s'applique pas : il ne mesure que des rampes en dalle (Dizzy, Radoub), comme pour le
   Huit.
-- **Limite de vitesse des U** : le portique ne fait que relever la vitesse ; un joueur arrivé au fond à plus de ~230
-  studs/s (gagnés à l'air strafe : portique à 200, chute depuis le bord ~225) passe le bord et tombe. Mesuré : 230 →
-  reste dans le U (demi-tour à y 281), 250 et 280 → sortie. Piste rejetée : murs d'air au-delà des bouts (5 studs, plus
-  près ils entrent dans les rayons de `RidgeCheck`) : ils rattrapent une fois, puis le joueur tombe dans la fente.
+- **Limite de vitesse des U** : le portique ne fait que relever la vitesse ; un joueur arrivé au fond à plus de
+  √(2g·290) ≈ 252 studs/s passe le bord et tombe. Bord à 360, plus haut que tout point de départ (sommets 255) : la
+  chute depuis un sommet donne ~200 au fond, il faut gagner ~50 studs/s à l'air strafe pour sortir (avec un bord à 300,
+  ~25 suffisaient : revue de code). Mesuré : lancé au fond à 200, 230, 250, 270 → reste dans le U ; 290 → sort.
+  Piste rejetée : murs d'air au-delà des bouts (à 5 studs, plus près ils entrent dans les rayons de `RidgeCheck`) : ils
+  rattrapent une fois, puis le joueur tombe dans la fente.
 - **Portiques** : repère orienté le long de la crête (LookVector +X), comme le Huit : un joueur glissé droit au fond,
   presque à l'arrêt à l'horizontale, est poussé le long du U et non en travers (dans le vide).
 - **Remontées** : sommets = on s'y laisse tomber (cascade ou U) ; cour : 4 lanceurs (face intérieure des deux U à
@@ -785,14 +788,15 @@ normale penche le long de la pente du U).
 
 | Mesure | Résultat |
 |---|---|
-| Va-et-vient (lâché sans vitesse à x -260, 10 sous la crête, U nord face intérieure, U sud face extérieure ; bord 300) | 200 studs/s à chaque passage au fond, demi-tour à y 235-238, ~2,9 s par traversée, stable sur 20 s, jamais de sortie |
-| Lancé au fond à 200 / 230 / 250 / 280 studs/s | reste dans le U / reste (demi-tour à y 281) / sort (avec les murs d'air rejetés : rattrapé une fois, sorti au 2e bout) / sort au 1er bout |
-| Accrocs (2 U × 2 faces × 20 points, 1 s, 150 et 220 studs/s ; bord 280) | 80/80 et 80/80 sans accroc |
-| Lanceurs (sans appui en l'air) | les 6 touchent la face visée (cour → U 1,41 s, cour → cascades 2,72 s, balcons → U 1,28 s) |
-| Sortie des sommets (marche vers chaque bord) | 4/4 sur une face : 1re marche de la cascade (84 studs/s) ou face intérieure d'un U (87-129 studs/s) |
+| Va-et-vient (lâché sans vitesse à x -260, 10 sous la crête, U nord face intérieure, U sud face extérieure) | au fond 217, 211, 207 puis 200 studs/s (portique), demi-tours à y 280, 280, 267, 256 ; stable sur 20 s, jamais de sortie |
+| Lancé au fond à 200 / 230 / 250 / 270 / 290 studs/s | reste dans le U (demi-tours à y 236, 279, 315, 352) / sort au 1er bout à 290 |
+| Traversée réelle sans portique (lâché à x -250 ou -150) | énergie -3,3 à -4,6 % par traversée ; aucune perte de plus de 5 % en un tick au-dessus de 35 studs/s (seulement au demi-tour, décélération normale) |
+| Accrocs, essais courts posés sur la face (`freePath`, 2 U × 2 faces × 20 points) | 29/80 à 150 et 44/80 à 220 sans perte > 5 % : pertes aux tout premiers ticks après la pose (vitesse posée le long de la face sur une pente de U), absentes des traversées réelles ; à reprendre si un joueur signale un accroc |
+| Lanceurs (sans appui en l'air) | les 6 touchent la face visée (cour → U 1,52 s, cour → cascades 2,72 s, balcons → U 1,48 s) |
+| Sortie des sommets (marche vers chaque bord) | 4/4 sur une face : 1re marche de la cascade (84 studs/s) ou face intérieure d'un U (67-93 studs/s) |
 | Portique, joueur tombé droit au fond (vitesse horizontale nulle) | poussé à 200 le long du U (+X) |
 
-Vitesse : ~225 studs/s au fond en partant du bord, sans perte ; 200 avec le portique. Pas 300 : un portique à 300 au
+Vitesse : ~253 studs/s au fond en partant du bord, sans perte ; ~200 en partant d'un sommet ; 200 avec le portique. Pas 300 : un portique à 300 au
 fond ferait remonter de 409 studs et sortir du U par le bout. Plus de vitesse demanderait des U plus profonds.
 
 ### Pistes rejetées (mesurées)

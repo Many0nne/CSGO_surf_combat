@@ -95,10 +95,18 @@ def main(path, out):
     for mi, cls in model_class.items():
         if cls in ("func_brush", "func_wall", "func_detail", "func_illusionary_solid", "func_breakable", "func_physbox"):
             solid_models.add(mi)
-    solid_faces = set()
+    # décalage (origin) de chaque brush entity : ses faces sont stockées dans son repère
+    model_origin = {}
+    for e in ents:
+        m = e.get("model", "")
+        if m.startswith("*") and "origin" in e:
+            model_origin[int(m[1:])] = [float(c) for c in e["origin"].split()]
+    solid_faces = {}
     for mi in solid_models:
         if mi < len(models):
-            solid_faces.update(range(models[mi][10], models[mi][10] + models[mi][11]))
+            o = model_origin.get(mi, [0.0, 0.0, 0.0])
+            for fi in range(models[mi][10], models[mi][10] + models[mi][11]):
+                solid_faces[fi] = o
 
     polys = []
     for fi, (pn, side, fe, ne, ti, disp) in enumerate(faces):
@@ -115,7 +123,8 @@ def main(path, out):
         for k in range(fe, fe + ne):
             se = surfedges[k]
             v = edges[se][0] if se >= 0 else edges[-se][1]
-            pts.append(verts[v])
+            o = solid_faces[fi]
+            pts.append((verts[v][0] + o[0], verts[v][1] + o[1], verts[v][2] + o[2]))
         if len(pts) < 3:
             continue
         # aire par produit vectoriel

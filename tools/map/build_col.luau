@@ -41,15 +41,16 @@ local RIDGE_W = RIDGE_H / math.tan(math.rad(RIDGE_ANGLE)) -- demi-largeur au pie
 
 -- U verticaux (le U de surf_ski_2) : deux rampes droites en plan, le long de X (z = ±U_Z, x de -U_HALF à U_HALF), dont la
 -- crête descend du bord (U_RIM) au fond (U_BOTTOM) puis remonte : y = U_BOTTOM + (U_RIM - U_BOTTOM)·(x / U_HALF)²
--- (pente de la crête 57° aux bouts). On s'y laisse tomber et on fait des va-et-vient ; le portique du fond (U_SPEED)
+-- (pente de la crête 63° aux bouts). On s'y laisse tomber et on fait des va-et-vient ; le portique du fond (U_SPEED)
 -- rattrape les pertes sans jamais faire sortir du U : avec U_SPEED au fond on remonte à U_BOTTOM + U_SPEED² / 2g, sous
--- U_RIM. Le portique ne fait que relever la vitesse : au-delà de ~230 studs/s au fond (gagnés à l'air strafe ; la chute
--- depuis le bord en donne ~225), on passe le bord et on tombe (mesuré). Piste rejetée : murs d'air au-delà des bouts
+-- U_RIM. Le portique ne fait que relever la vitesse : au-delà de √(2g·(U_RIM - U_BOTTOM)) ≈ 252 studs/s au fond, on passe
+-- le bord et on tombe. Bord haut (360, plus haut que tout point de départ : sommets 255) : la chute depuis un sommet
+-- donne ~200 au fond, il faut gagner ~50 studs/s à l'air strafe pour sortir (avec un bord à 300 : ~25, mesuré). Piste rejetée : murs d'air au-delà des bouts
 -- (à 5 studs, hors des rayons de RidgeCheck) : ils rattrapent une fois, puis le joueur tombe dans la fente. Pistes rejetées (mesurées, docs/maps.md « Règles de construction ») : boucle à demi-tours de rayon 160 (à 57°,
 -- un virage ne tient qu'à v² = g·R·tan 57°, 161 studs/s ; à 300 le surfeur remonte la face et décolle), virages
 -- relevés à 78° (plis du raccord : accrocs, décollages), trous au milieu d'une rampe ou au sommet d'une courbe.
 local U_Z, U_HALF = 160 * SCALE, 300 * SCALE
-local U_BOTTOM, U_RIM = 70 * SCALE, 300 * SCALE
+local U_BOTTOM, U_RIM = 70 * SCALE, 360 * SCALE
 -- Cascades (ouest ; l'est par demi-tour) : { x0, x1, z, crête }
 local CASCADE = { { -235, -130, 30, 205 }, { -110, 0, 30, 165 } }
 -- Portiques au fond des U (vitesse cible, #642) : épaisseur 16 le long de la crête (un tick à 420 studs/s = 6,6 studs)
@@ -160,9 +161,8 @@ local function noteFace(Ac, Bc, sa, sb, n1, n2, freeA, freeB)
 	table.insert(surfTriangles, { a = Bc, b = sb, c = sa, n = n2, free = { freeB, true, false }, crest = { Ac, Bc } })
 end
 
--- Cette méthode permet de poser une rampe droite d'un seul tenant : deux WedgePart pleins (un par face, côté haut au
--- +Z local contre l'axe de l'arête), crête horizontale de `a` à `b` (Vector3, même y). freeA / freeB : bout libre
--- (trou) ou jointure avec une bosse.
+-- Cette méthode permet de poser une rampe droite d'un seul tenant (un WedgePart plein par face, côté haut au +Z local
+-- contre l'axe) lorsque sa crête va de `a` à `b` à hauteur constante ; freeA / freeB : bout libre ou jointure.
 local function straightRamp(name, a, b, freeA, freeB)
 	local along = b - a
 	local len = along.Magnitude
@@ -225,8 +225,8 @@ local function curvedRamp(name, crestAt, deriv, t0, t1, capA, capB)
 				table.insert(edgeN[n], n2)
 			end
 		end
-		-- dessous : plaque plate sous le plan des pieds (rentrée de 2 studs), qui dépasse de 0,5 aux jointures internes
-		-- pour les fermer
+		-- dessous : plaque plate cachée dans l'arête (relevée de 0,7 et rentrée de 2 studs, comme le Huit), qui dépasse de
+		-- 0,5 aux jointures internes pour les fermer
 		local ma, mb = (A.l + A.r) / 2, (B.l + B.r) / 2
 		local along = mb - ma
 		local z = along.Unit
@@ -234,10 +234,8 @@ local function curvedRamp(name, crestAt, deriv, t0, t1, capA, capB)
 		local y = z:Cross(x)
 		local ext0 = if k == 0 then 0 else 0.5
 		local ext1 = if k == n - 1 then 0 else 0.5
-		-- largeur : la plus étroite des deux sections (pieds dissymétriques dans un virage relevé), moins 2 de chaque côté
-		local width = math.min((A.l - A.r).Magnitude, (B.l - B.r).Magnitude) - 4
-		local cf = CFrame.fromMatrix((ma + mb) / 2 - y * 0.6 + z * ((ext1 - ext0) / 2), x, y, z)
-		piece(F.ramps, "Part", cf, Vector3.new(width, 1, along.Magnitude + ext0 + ext1), "under")
+		local cf = CFrame.fromMatrix((ma + mb) / 2 + y * 0.7 + z * ((ext1 - ext0) / 2), x, y, z)
+		piece(F.ramps, "Part", cf, Vector3.new(2 * (RIDGE_W - 2), 1, along.Magnitude + ext0 + ext1), "under")
 	end
 	-- faces de bout aux trous : la matière va du côté où elle ne dépasse pas des facettes voisines
 	for _, e in { { 0, -1, capA }, { n, 1, capB } } do
@@ -435,13 +433,13 @@ end
 cabin("CourOuest", -96, COURT.top, -50, 0)
 cabin("CourEst", 96, COURT.top, 50, math.pi)
 
--- Sommets (apparition en hauteur) : on se laisse tomber sur la 1re marche de la cascade ou sur la face intérieure de la
--- droite.
+-- Sommets (apparition en hauteur) : on se laisse tomber sur la 1re marche de la cascade ou sur la face intérieure du U
+-- (sud pour le sommet ouest, nord pour l'est).
 for _, s in { 1, -1 } do
 	local x, z = DECK.x * s * SCALE, DECK.z * s * SCALE
 	platform(x, z, DECK.sx, DECK.sz, DECK.top * SCALE, 6, 16)
 	-- cabine au bord sud (ouest ; nord à l'est), porte vers la cascade : on en sort vers le bord de la cascade ou, en la
-	-- contournant (11 studs de chaque côté), vers le bord de la droite
+	-- contournant (11 studs de chaque côté), vers le bord du U
 	cabin(if s > 0 then "SommetOuest" else "SommetEst", x, DECK.top * SCALE, z + s * 12, if s > 0 then math.pi else 0)
 end
 
