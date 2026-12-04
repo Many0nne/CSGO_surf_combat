@@ -27,6 +27,28 @@ return function(T, Loader)
 			T.expect(not SurfSeam.suspect(EDGE, FLOOR), "référence marchable : correction d'arête existante")
 		end)
 
+		-- Face de Ski2 sous la couture où le Blockcast a rendu la normale marchable (0 ; 0,73 ; -0,68) (#667)
+		local SKI2 = Vector3.new(0.781, 0.625, 0).Unit
+
+		T.it(
+			"edgeInSurf : couture (même plan devant) et pli concave de quelques degrés : arête à passer",
+			function()
+				T.expect(SurfSeam.edgeInSurf(SKI2, SKI2), "couture entre pièces à fleur")
+				T.expect(SurfSeam.edgeInSurf(SKI2, yaw(SKI2, 11.7)), "pli de 11,7°")
+			end
+		)
+
+		T.it("edgeInSurf : vrai sol, crête et bord de rampe gardent le traitement Source", function()
+			T.expect(not SurfSeam.edgeInSurf(FLOOR, FLOOR), "sol sous le contact")
+			local lip = Vector3.new(-0.05, 0.92, 0.39).Unit
+			T.expect(not SurfSeam.edgeInSurf(lip, SKI2), "lèvre marchable")
+			-- crête de la première rampe : flancs (∓0,78 ; 0,58 ; 0,24), la face devant est l'autre flanc
+			local left, right = Vector3.new(-0.78, 0.58, 0.24).Unit, Vector3.new(0.78, 0.58, 0.24).Unit
+			T.expect(not SurfSeam.edgeInSurf(left, right), "crête")
+			T.expect(not SurfSeam.edgeInSurf(SKI2, nil), "bord de rampe : rien devant")
+			T.expect(not SurfSeam.edgeInSurf(nil, SKI2), "rien sous le contact")
+		end)
+
 		T.it("faceMatches : une face qui prolonge la rampe (même plan ou pli de quelques degrés)", function()
 			T.expect(SurfSeam.faceMatches(FACE, FACE), "même plan")
 			T.expect(SurfSeam.faceMatches(yaw(FACE, 8), FACE), "pli de 8°")

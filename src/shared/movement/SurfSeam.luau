@@ -33,6 +33,12 @@ function SurfSeam.suspect(blockNormal: Vector3, surfRef: Vector3?): boolean
 	return surfRef ~= nil and SurfSeam.isSurf(surfRef) and blockNormal:Dot(surfRef) < SurfSeam.ALIGNED_COS
 end
 
+-- Cette méthode permet de dire si un contact à normale marchable est une arête au milieu d'une rampe de surf (#667)
+-- lorsque les faces lues sous le contact et devant lui sont deux rampes de surf à moins de 20° (sinon sol ou crête).
+function SurfSeam.edgeInSurf(underN: Vector3?, aheadN: Vector3?): boolean
+	return underN ~= nil and SurfSeam.isSurf(underN) and SurfSeam.faceMatches(aheadN, underN)
+end
+
 -- Cette méthode permet de dire si la face lue par le rayon fin prolonge la rampe en cours (surfable, pli de moins de
 -- 20°).
 function SurfSeam.faceMatches(faceNormal: Vector3?, surfRef: Vector3?): boolean

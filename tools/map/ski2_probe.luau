@@ -6,6 +6,12 @@
 --   <ce fichier>  task.spawn(function() print(Probe.boosts("Ski2")) end)   -- chaque boost : où l'on retombe
 --   <ce fichier>  task.spawn(function() print(Probe.firstRamps("Ski2")) end)  -- les deux premières rampes (#657)
 --   <ce fichier>  task.spawn(function() print(Probe.portal("Ski2")) end)  -- passage de la tour du milieu (#657)
+--   <table JOINTS>  <ce fichier>  task.spawn(function() _G.Ski2Out = Probe.joints("Ski2", JOINTS, 250, 0) end)  -- creux arrondis (#663)
+--   <table JOINTS>  <ce fichier>  task.spawn(function() _G.Ski2Out = Probe.crest("Ski2", JOINTS[24], 28, 130, 230, true) end)
+--     -- première rampe, touche de côté tenue : pertes de plus de 3 studs/s et prises de sol (#667)
+-- Table JOINTS : `lune run tools/map/ski2_smooth_stats.luau --lua <fichier>` au commit e3ce9c45 (branche de #663,
+-- 46 creux ; le 24e est le creux (-29, 165, -215) de la première rampe). Dernier argument `true` (joints, crest) :
+-- contacts des Blockcast du tick fautif, pour lire la normale qui rabote la vitesse.
 -- Sur la map de 21 000 pièces, get_console_output peut ne plus répondre (journal trop long) : ranger le bilan dans
 -- _G (ex. `_G.Ski2Out = Probe.firstRamps("Ski2")` dans la tâche) et le relire par un execute_luau suivant.
 -- Les mesures cèdent la main à Studio entre deux essais (task.wait) : les lancer en tâche et lire le bilan par
@@ -15,8 +21,9 @@
 
 local RS = game:GetService("ReplicatedStorage")
 -- Mouvement chargé depuis une copie fraîche de son dossier (le cache de require de Studio garderait sinon la version
--- d'un appel précédent, cf. huit_probe dans l'historique, #637).
-local movementCopy = RS.Shared.movement:Clone()
+-- d'un appel précédent, cf. huit_probe dans l'historique, #637). `_G.Ski2ProbeMovement` (un autre dossier movement,
+-- ex. une copie de celui de main rangée dans ServerStorage) mesure une autre version dans la même session (#667).
+local movementCopy = (_G.Ski2ProbeMovement or RS.Shared.movement):Clone()
 movementCopy.Name = "Ski2ProbeMovement"
 movementCopy.Parent = game:GetService("ServerStorage")
 local CharacterMotor = require(movementCopy.CharacterMotor)
@@ -71,8 +78,56 @@ local function surfer(wm, pos, vel, airborne)
 	return { motor = motor, ci = motor:standInfo(), time = 0 }
 end
 
+-- Cette méthode permet de noter les contacts des Blockcast du glissement (WallSlide) d'un joueur simulé lorsqu'on
+-- cherche la normale qui rabote la vitesse (#667) : `s.log` reçoit une ligne par contact, à vider à chaque tick.
+local function traceContacts(s, wm)
+	s.log = {}
+	local proxy = {}
+	-- Cette méthode permet de balayer la boîte du joueur dans le monde lorsqu'on veut noter chaque contact rendu.
+	function proxy.Blockcast(_, cf, size, dir, params)
+		local r = wm:Blockcast(cf, size, dir, params)
+		if r then
+			local n = r.Normal
+			table.insert(
+				s.log,
+				string.format(
+					"n=(%.3f,%.3f,%.3f) dist=%.4f move=%.3f dir=(%.2f,%.2f,%.2f) %s@(%.1f,%.1f,%.1f)",
+					n.X,
+					n.Y,
+					n.Z,
+					r.Distance,
+					dir.Magnitude,
+					dir.Unit.X,
+					dir.Unit.Y,
+					dir.Unit.Z,
+					r.Instance.ClassName,
+					r.Position.X,
+					r.Position.Y,
+					r.Position.Z
+				)
+			)
+		end
+		return r
+	end
+	-- Cette méthode permet de tirer un rayon dans le monde lorsque le glissement en demande un (sans trace).
+	function proxy.Raycast(_, ...)
+		return wm:Raycast(...)
+	end
+	-- Cette méthode permet de balayer une sphère dans le monde lorsque le glissement en demande une (sans trace).
+	function proxy.Spherecast(_, ...)
+		return wm:Spherecast(...)
+	end
+	-- Cette méthode permet de lister les pièces qui chevauchent la sonde de pénétration lorsque le glissement teste une
+	-- position (sans trace).
+	function proxy.GetPartsInPart(_, ...)
+		return wm:GetPartsInPart(...)
+	end
+	s.motor.wallSlide.world = proxy
+end
+
 -- Cette méthode permet de jouer un tick du mouvement avec l'intention donnée par `ctrl(s, grounded)` (direction,
--- vitesse voulue), puis les boosts de la map ; renvoie le boost déclenché (nom) et si le joueur est au sol.
+-- vitesse voulue), puis les boosts de la map ; renvoie le boost déclenché (nom), si le joueur est au sol et le sol
+-- détecté au début du tick (GroundInfo : pente, normale).
 local function tick(s, ctrl, boosts)
 	local m = s.motor
 	local gnd = m:beginTick(DT)
@@ -108,7 +163,7 @@ local function tick(s, ctrl, boosts)
 		end
 	end
 	m:endTick(grounded)
-	return fired, grounded
+	return fired, grounded, gnd
 end
 
 -- Surfeur : appuie vers la rampe (touche de strafe vers la face), comme un joueur qui tient sa ligne.
@@ -258,7 +313,10 @@ function Probe.boosts(mapName)
 	local wm, map, boosts = world(mapName)
 	local off = map:GetAttribute("SourceOffset") or Vector3.zero
 	local lines = {
-		string.format("%s : boosts (joueur lâché au centre du volume, sans appui ; coordonnées du relevé)", mapName),
+		string.format(
+			"%s : boosts (joueur lâché au centre du volume, sans appui ; coordonnées du relevé)",
+			mapName
+		),
 	}
 	for _, b in boosts do
 		task.wait()
@@ -316,7 +374,8 @@ end
 -- Cette méthode permet de donner l'énergie d'un joueur (½v² + g·(h − KillHeight), par unité de masse, positive) lorsqu'on
 -- mesure une perte : monter une pente ralentit sans perte d'énergie, un accroc en fait perdre.
 local function energy(m, floor)
-	return 0.5 * m.velocity.Magnitude ^ 2 + Config.GRAVITY * (m.cframe.Position.Y - floor)
+	-- MovementConfig.GRAVITY est négatif : on prend sa valeur absolue (avant #663 le signe était faux)
+	return 0.5 * m.velocity.Magnitude ^ 2 + math.abs(Config.GRAVITY) * (m.cframe.Position.Y - floor)
 end
 
 -- Cette méthode permet de mesurer des passages sur une rampe nommée (#657) : départs sur une grille de points (x, z du
@@ -475,7 +534,8 @@ function Probe.portal(mapName)
 				if f and gate.last == s.time then
 					fired = true
 				end
-				local inside = MapRules.contains(gate.part.CFrame, gate.part.Size, s.motor.cframe.Position, Config.CHAR_RADIUS)
+				local inside =
+					MapRules.contains(gate.part.CFrame, gate.part.Size, s.motor.cframe.Position, Config.CHAR_RADIUS)
 				if fired and not inside and not after then
 					after = flat(s.motor.velocity)
 				end
@@ -492,7 +552,13 @@ function Probe.portal(mapName)
 					before,
 					if after then string.format("%.0f studs/s", after) else "non déclenché",
 					if landed
-						then string.format("posé ou sur une rampe en (%.0f, %.0f, %.0f) relevé après %.2f s", landed.X, landed.Y, landed.Z, s.time)
+						then string.format(
+							"posé ou sur une rampe en (%.0f, %.0f, %.0f) relevé après %.2f s",
+							landed.X,
+							landed.Y,
+							landed.Z,
+							s.time
+						)
 						else "toujours en l'air à 4 s"
 				)
 			)
@@ -503,6 +569,321 @@ function Probe.portal(mapName)
 	end
 	wm:Destroy()
 	return table.concat(lines, "\n")
+end
+
+-- Cette méthode permet de mesurer des passages sur chaque creux arrondi (#663) : `joints` est la table écrite par
+-- `lune run tools/map/ski2_smooth_stats.luau --lua <fichier>` (à coller avant l'appel). Départ posé par rayon sur une
+-- face, à 1,7 fois la longueur de l'arc (30 studs au plus), vitesse `speed` tangente vers le pli (`skew` : 0 en travers,
+-- ±1 en biais), sans appui, 40 ticks. Un accroc = un tick qui perd plus de 1 % de l'énergie cinétique de départ
+-- (énergie ½v² + g·h, g positif : MovementConfig.GRAVITY est négatif). Rend passages, passages sans accroc, accrocs,
+-- pire tick (médiane, maximum), perte totale médiane, vitesse de sortie médiane, issues et les cinq pires passages.
+-- Classement (#667) : passages dont le pire tick perd plus de 12 % (« coutures ») ou de 1 à 12 % (« plis »), et ticks de
+-- chaque tranche. `trace` : contacts des Blockcast du pire tick des cinq pires passages.
+function Probe.joints(mapName, joints, speed, skew, trace)
+	local wm, map = world(mapName)
+	local off = map:GetAttribute("SourceOffset") or Vector3.zero
+	local g = math.abs(Config.GRAVITY)
+	-- Cette méthode permet de donner l'énergie mécanique du joueur par unité de masse.
+	local function mech(m)
+		return 0.5 * m.velocity.Magnitude ^ 2 + g * m.cframe.Position.Y
+	end
+	local rows, states = {}, {}
+	local seamTicks, foldTicks = 0, 0
+	for ji, j in joints do
+		for dir = 1, 2 do
+			task.wait()
+			local n, w, d, w2 = j.na, j.wa, j.da, j.wb
+			if dir == 2 then
+				n, w, d, w2 = j.nb, j.wb, j.db, j.wa
+			end
+			local dist = math.min(1.7 * d, 30)
+			local u = n:Cross(w).Unit
+			local target = j.at + off + w * dist - u * (skew * dist * 0.6)
+			local row = {
+				ji = ji,
+				dir = dir,
+				t = j.t,
+				worst = 0,
+				total = 0,
+				mine = 0,
+				exit = 0,
+				state = "pas de surf au départ",
+				log = nil,
+			}
+			local ok, err = pcall(function()
+				local ray = wm:Raycast(target + n * 8, -n * 16)
+				if not ray or ray.Instance.Name ~= "surf" then
+					return
+				end
+				local hn = ray.Normal
+				local sup = 0.95 * (math.abs(hn.X) + math.abs(hn.Z)) + 2.4 * math.abs(hn.Y)
+				local heading = -w + u * (skew * 0.6)
+				heading = (heading - hn * heading:Dot(hn)).Unit
+				local s = surfer(wm, ray.Position + hn * (sup + 0.02), heading * speed, true)
+				if trace then
+					traceContacts(s, wm)
+				end
+				local k0 = 0.5 * speed * speed
+				local e0 = mech(s.motor)
+				local prev, airTicks = e0, 0
+				row.state = "fin du temps"
+				for i = 1, 40 do
+					if i % 16 == 0 then
+						task.wait()
+					end
+					local p0, v0 = s.motor.cframe.Position, s.motor.velocity
+					if s.log then
+						table.clear(s.log)
+					end
+					local _, grounded = tick(s, NO_INPUT, {})
+					local e = mech(s.motor)
+					local loss = (prev - e) / k0
+					if loss > 0.12 then
+						seamTicks += 1
+					elseif loss > 0.01 then
+						foldTicks += 1
+					end
+					if loss > 0.01 then
+						row.mine += 1
+					end
+					if loss * 100 > row.worst then
+						row.worst = loss * 100
+						if s.log then
+							local v1 = s.motor.velocity
+							row.log = string.format(
+								"tick %d en (%.2f, %.2f, %.2f) du relevé, v (%.1f, %.1f, %.1f) → (%.1f, %.1f, %.1f), surf %s\n          %s",
+								i,
+								p0.X - off.X,
+								p0.Y - off.Y,
+								p0.Z - off.Z,
+								v0.X,
+								v0.Y,
+								v0.Z,
+								v1.X,
+								v1.Y,
+								v1.Z,
+								tostring(s.motor.surfNormal),
+								table.concat(s.log, "\n          ")
+							)
+						end
+					end
+					prev = e
+					airTicks = if s.motor.surfNormal or grounded then 0 else airTicks + 1
+					if grounded then
+						row.state = "posé au sol"
+						break
+					elseif (s.motor.cframe.Position - (j.at + off)):Dot(w2) > 0.6 * dist then
+						row.state = "passe"
+						break
+					elseif airTicks > 16 then
+						row.state = "décolle"
+						break
+					end
+				end
+				row.total = (e0 - mech(s.motor)) / k0 * 100
+				row.exit = s.motor.velocity.Magnitude
+			end)
+			if not ok then
+				row.state = "erreur " .. tostring(err)
+			end
+			states[row.state] = (states[row.state] or 0) + 1
+			table.insert(rows, row)
+		end
+	end
+	wm:Destroy()
+	local worst, total, exits, clean, catches, seams, folds = {}, {}, {}, 0, 0, 0, 0
+	for _, r in rows do
+		table.insert(worst, r.worst)
+		table.insert(total, r.total)
+		table.insert(exits, r.exit)
+		catches += r.mine
+		if r.mine == 0 then
+			clean += 1
+		end
+		if r.worst > 12 then
+			seams += 1
+		elseif r.worst > 1 then
+			folds += 1
+		end
+	end
+	table.sort(rows, function(a, b)
+		return a.worst > b.worst
+	end)
+	local issues = {}
+	for k, v in states do
+		table.insert(issues, string.format("%s %d", k, v))
+	end
+	table.sort(issues)
+	local lines = {
+		string.format(
+			"%s, %d studs/s, biais %d : %d passages, %d sans accroc, %d accrocs, pire tick %.2f %% (médiane) et %.1f %% (maximum),"
+				.. " perte totale %.2f %% (médiane), sortie %.0f studs/s (médiane) ; %s",
+			mapName,
+			speed,
+			skew,
+			#rows,
+			clean,
+			catches,
+			median(worst),
+			if rows[1] then rows[1].worst else 0,
+			median(total),
+			median(exits),
+			table.concat(issues, ", ")
+		),
+		string.format(
+			"    passages : coutures (pire tick > 12 %%) %d, plis (1 à 12 %%) %d ; ticks : > 12 %% %d, 1 à 12 %% %d",
+			seams,
+			folds,
+			seamTicks,
+			foldTicks
+		),
+	}
+	for i = 1, math.min(5, #rows) do
+		local r = rows[i]
+		table.insert(
+			lines,
+			string.format(
+				"    pli %d (%.1f°) sens %d : pire tick %.1f %%, %d accroc(s), total %.1f %%, sortie %.0f, %s",
+				r.ji,
+				r.t,
+				r.dir,
+				r.worst,
+				r.mine,
+				r.total,
+				r.exit,
+				r.state
+			)
+		)
+		if r.log then
+			table.insert(lines, "        " .. r.log)
+		end
+	end
+	return table.concat(lines, "\n"), { seams = seams, folds = folds, seamTicks = seamTicks, foldTicks = foldTicks }
+end
+
+-- Cette méthode permet de rejouer la reproduction du commentaire de #667 lorsqu'on mesure la crête et les coutures de
+-- la première rampe : départ posé par rayon `startDist` studs au-dessus du creux `joint` (face a), vitesse `speed` le
+-- long du rail vers le creux, touche de côté tenue vers la rampe (perpendiculaire à la vitesse horizontale, côté fixé
+-- au départ), `ticks` ticks. Rend chaque perte de plus de 3 studs/s en un tick et chaque tick à l'état sol (pente lue).
+function Probe.crest(mapName, joint, startDist, speed, ticks, trace)
+	local wm, map = world(mapName)
+	local off = map:GetAttribute("SourceOffset") or Vector3.zero
+	local n, w = joint.na, joint.wa
+	local target = joint.at + off + w * startDist
+	local ray = wm:Raycast(target + n * 8, -n * 16)
+	if not ray then
+		wm:Destroy()
+		return "pas de face au départ"
+	end
+	local hn = ray.Normal
+	local sup = 0.95 * (math.abs(hn.X) + math.abs(hn.Z)) + 2.4 * math.abs(hn.Y)
+	local heading = (-w - hn * (-w):Dot(hn)).Unit
+	local s = surfer(wm, ray.Position + hn * (sup + 0.02), heading * speed, true)
+	if trace then
+		traceContacts(s, wm)
+	end
+	-- côté de la touche : celui qui pousse vers la face de départ (vers l'intérieur de la rampe)
+	local flatIn = Vector3.new(-hn.X, 0, -hn.Z).Unit
+	local h0 = Vector3.new(heading.X, 0, heading.Z).Unit
+	local side = if Vector3.new(-h0.Z, 0, h0.X):Dot(flatIn) >= 0 then 1 else -1
+	-- Cette méthode permet de tenir la touche de côté vers la rampe lorsqu'un tick demande l'intention du joueur
+	-- (perpendiculaire à la vitesse horizontale).
+	local function holdSide(st)
+		local v = st.motor.velocity
+		local h = Vector3.new(v.X, 0, v.Z)
+		if h.Magnitude < 1e-3 then
+			return Vector3.zero, 0
+		end
+		h = h.Unit
+		return Vector3.new(-h.Z, 0, h.X) * side, Config.RUN_SPEED
+	end
+	local lines = {
+		string.format(
+			"%s : creux (%.0f, %.0f, %.0f), départ %d studs au-dessus, %d studs/s, touche de côté tenue, %d ticks",
+			mapName,
+			joint.at.X,
+			joint.at.Y,
+			joint.at.Z,
+			startDist,
+			speed,
+			ticks
+		),
+	}
+	local drops, groundTicks = 0, 0
+	-- Cette méthode permet de nommer l'état du joueur (sol, surf, air) lorsqu'on relève une perte de vitesse.
+	local function state(m, grounded)
+		return if grounded then "sol" elseif m.surfNormal then "surf" else "air"
+	end
+	local prevState = "surf"
+	for i = 1, ticks do
+		if i % 16 == 0 then
+			task.wait()
+		end
+		local m = s.motor
+		local v0 = m.velocity.Magnitude
+		if s.log then
+			table.clear(s.log)
+		end
+		local _, grounded, gnd = tick(s, holdSide, {})
+		local v1 = m.velocity.Magnitude
+		local st = state(m, grounded)
+		local p = m.cframe.Position - off
+		if v0 - v1 > 3 then
+			drops += 1
+			table.insert(
+				lines,
+				string.format(
+					"  tick %d : %.0f → %.0f (%.1f) en (%.1f, %.1f, %.1f), %s → %s",
+					i,
+					v0,
+					v1,
+					v1 - v0,
+					p.X,
+					p.Y,
+					p.Z,
+					prevState,
+					st
+				)
+			)
+			if s.log and #s.log > 0 then
+				table.insert(lines, "      " .. table.concat(s.log, "\n      "))
+			end
+		end
+		if grounded then
+			groundTicks += 1
+			table.insert(
+				lines,
+				string.format(
+					"  tick %d : SOL en (%.1f, %.1f, %.1f), pente %.0f°, normale (%.2f, %.2f, %.2f), vitesse %.0f",
+					i,
+					p.X,
+					p.Y,
+					p.Z,
+					gnd.slopeAngle,
+					gnd.normal.X,
+					gnd.normal.Y,
+					gnd.normal.Z,
+					v1
+				)
+			)
+		end
+		prevState = st
+	end
+	local fin = s.motor.cframe.Position - off
+	table.insert(
+		lines,
+		string.format(
+			"  bilan : %d pertes de plus de 3 studs/s, %d ticks au sol, fin en (%.0f, %.0f, %.0f) à %.0f studs/s",
+			drops,
+			groundTicks,
+			fin.X,
+			fin.Y,
+			fin.Z,
+			s.motor.velocity.Magnitude
+		)
+	)
+	wm:Destroy()
+	return table.concat(lines, "\n"), { drops = drops, groundTicks = groundTicks }
 end
 
 return Probe

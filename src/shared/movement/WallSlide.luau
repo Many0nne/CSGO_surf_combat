@@ -12,6 +12,7 @@ local CollisionGroups = require(game:GetService("ReplicatedStorage").Shared.Coll
 local Config = require(game:GetService("ReplicatedStorage").Shared.MovementConfig)
 local PhysicsUtils = require(game:GetService("ReplicatedStorage").Shared.PhysicsUtils)
 local SurfSeam = require(script.Parent.SurfSeam)
+local SweepStop = require(script.Parent.SweepStop)
 local function dbg(...)
 	if Config.MOVE_DEBUG then
 		print("[WS]", ...)
@@ -186,14 +187,38 @@ local function passSeam(
 	-- distance, vrai obstacle (traitement Source inchangé). Rendu : la normale de la face, la position relevée, le
 	-- contact relevé (nil : voie libre) et s'il faut lui prêter la normale de la face (autre arête plus loin).
 	local blockN = hit.Normal
-	if not WallSlide.seamFix or blockN.Y >= SURF_THRESHOLD then
+	if not WallSlide.seamFix then
 		return nil, nil, nil, false
+	end
+	local moveDir = moveVec.Unit
+	if blockN.Y >= SURF_THRESHOLD then
+		-- Normale marchable (#667) : arête d'une pièce jointive ou d'un pli concave (mesuré : (0 ; 0,73 ; -0,68) sur une
+		-- face de normale (0,78 ; 0,63 ; 0)) si une rampe de surf est sous le contact et se prolonge juste devant (même plan
+		-- ou pli de moins de 20°). Sinon traitement Source : vrai sol, lèvre, ou crête (biseau marchable dans Source).
+		-- Face lue un peu en arrière du contact (au point même, le rayon tombe sur la tranche de la pièce suivante :
+		-- mesuré, normale (-0,49 ; 0,85 ; 0,21) d'une pièce « surf »), puis un peu devant, dans son plan.
+		local back = hit.Position - moveDir * SEAM_AHEAD + blockN * SEAM_PROBE
+		local under = self.world:Raycast(back, -blockN * (SEAM_PROBE * 2), self.castParams)
+		local underN = under and under.Normal
+		local aheadN: Vector3? = nil
+		-- sol ordinaire sous le contact : rejeté sans le second rayon
+		local along: Vector3? = nil
+		if underN and SurfSeam.isSurf(underN) then
+			along = SurfSeam.alongFace(moveDir, underN)
+		end
+		if underN and along then
+			local from = hit.Position + along * SEAM_AHEAD + underN * SEAM_PROBE
+			local ahead = self.world:Raycast(from, -underN * (SEAM_PROBE * 2), self.castParams)
+			aheadN = ahead and ahead.Normal
+		end
+		if not SurfSeam.edgeInSurf(underN, aheadN) then
+			return nil, nil, nil, false
+		end
 	end
 	local onRamp = surfRef ~= nil and SurfSeam.isSurf(surfRef)
 	if onRamp and not SurfSeam.suspect(blockN, surfRef) then
 		return nil, nil, nil, false -- la face même de la rampe en cours : cas courant, rien à vérifier
 	end
-	local moveDir = moveVec.Unit
 	local center = pos + Vector3.new(0, (rtt - rtb) * 0.5, 0) + moveDir * hit.Distance
 	local faceN: Vector3? = nil
 	if onRamp then
@@ -354,7 +379,6 @@ local function slideOnce(
 
 		local fullDist = moveVec.Magnitude
 		local moveDir = moveVec.Unit
-		local moved = math.max(0, hit.Distance - SKIN)
 
 		-- Correction d'ARETE : le Blockcast accroche souvent l'arete de la jointure plat->rampe
 		-- et renvoie une normale VERTICALE parasite (faux mur) alors que la vraie face est
@@ -384,16 +408,25 @@ local function slideOnce(
 			)
 		end
 
+		-- Arrêt à SKIN du plan touché le long de sa normale (DIST_EPSILON de Source, #667) : le long du mouvement, un
+		-- surfeur presque parallèle à la face s'en approchait à quelques dix-millièmes et accrochait les coutures. Comme
+		-- dans Source, le plan d'arrêt est celui de la clip ; quand la normale a été corrigée (fausse normale d'arête
+		-- remplacée par la face lue), on garde l'arrêt le long du mouvement : la clip contre la face ne rendrait pas la
+		-- vitesse parallèle à la fausse normale, et le même contact rasant bloquerait chaque rebond.
+		local moved = if hitNormal == hit.Normal
+			then SweepStop.distance(hit.Distance, moveDir, hitNormal, SKIN)
+			else math.max(0, hit.Distance - SKIN)
 		if moved > 1e-4 then
 			pos += moveDir * moved
 			disp += moveDir * moved
 			origVel = velocity
 			numplanes = 0
 			table.clear(planes)
+			-- temps consommé = distance réellement parcourue (time_left -= time_left * fraction de Source)
+			timeLeft -= timeLeft * (moved / fullDist)
 		end
 
 		found = hitNormal
-		timeLeft -= timeLeft * (hit.Distance / fullDist)
 
 		if numplanes >= MAX_CLIP_PLANES then
 			dbg("slideOnce ZERO maxClipPlanes", "bump=", _bump, "numplanes=", numplanes)
