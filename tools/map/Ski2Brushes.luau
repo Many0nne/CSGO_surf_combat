@@ -9,8 +9,11 @@ local serde = require("@lune/serde")
 local roblox = require("@lune/roblox")
 
 local Vector3 = roblox.Vector3
+local Ski2Smooth = require("./Ski2Smooth")
 
 local Ski2Brushes = {}
+
+Ski2Brushes.SMOOTH = true -- ajoute les arrondis de Ski2Smooth aux solides gardés (#663)
 
 Ski2Brushes.SRC = "tools/map/ski2_brushes.json"
 Ski2Brushes.TOUCH = 0.6 -- studs : deux brushes plus proches que ça sont jointifs (même rail)
@@ -304,6 +307,14 @@ function Ski2Brushes.kept(data)
 		end
 		return true
 	end)
+	if Ski2Brushes.SMOOTH then
+		-- arrondis des creux entre segments de surf (#663) : brushes ajoutés après le filtre des finitions
+		local extra, stats = Ski2Smooth.build(solids)
+		Ski2Brushes.smoothStats = stats
+		for _, b in extra do
+			table.insert(solids, b)
+		end
+	end
 	return solids, removedList
 end
 

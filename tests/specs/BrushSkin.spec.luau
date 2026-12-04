@@ -257,4 +257,56 @@ return function(T, Loader)
 			T.expect(r.buried > 0)
 		end)
 	end)
+	T.describe("BrushSkin.blocks", function()
+		local up = Vector3.new(0, 1, 0)
+
+		T.it("pose un rectangle en un seul bloc, sans couture", function()
+			local list = BrushSkin.blocks({
+				Vector3.new(0, 5, 0),
+				Vector3.new(40, 5, 0),
+				Vector3.new(40, 5, 6),
+				Vector3.new(0, 5, 6),
+			}, up, 0.6)
+			T.expectEqual(#list, 1)
+			T.expectEqual(list[1].class, "Part")
+			T.expectNear(list[1].size.X, 40, 1e-4)
+			T.expectNear(list[1].size.Y, 0.6, 1e-4)
+			T.expectNear(list[1].size.Z, 6, 1e-4)
+			-- dessus du bloc dans le plan de la facette, bloc dessous
+			T.expectNear(list[1].cframe.Position.Y, 5 - 0.3, 1e-4)
+			T.expectNear(list[1].cframe.UpVector.Y, 1, 1e-5)
+		end)
+
+		T.it("pose un trapèze en un bloc et des coins aux deux bouts", function()
+			-- bords parallèles de 40 (z = 0) et de 30 (z = 6, de x = 4 à x = 34) : bloc de x = 4 à x = 34
+			local list = BrushSkin.blocks({
+				Vector3.new(0, 5, 0),
+				Vector3.new(40, 5, 0),
+				Vector3.new(34, 5, 6),
+				Vector3.new(4, 5, 6),
+			}, up, 0.6)
+			local blocks, wedges = 0, 0
+			for _, w in list do
+				if w.class == "Part" then
+					blocks += 1
+					T.expectNear(w.size.X, 30, 1e-4)
+					T.expectNear(w.size.Z, 6, 1e-4)
+					T.expectNear(w.cframe.Position.X, 19, 1e-4)
+				else
+					wedges += 1
+				end
+			end
+			T.expectEqual(blocks, 1)
+			T.expect(wedges >= 2)
+		end)
+
+		T.it("pose un triangle en coins seulement", function()
+			local list =
+				BrushSkin.blocks({ Vector3.new(0, 5, 0), Vector3.new(10, 5, 0), Vector3.new(3, 5, 6) }, up, 0.6)
+			T.expect(#list >= 1)
+			for _, w in list do
+				T.expectEqual(w.class, "WedgePart")
+			end
+		end)
+	end)
 end

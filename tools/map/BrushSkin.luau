@@ -18,14 +18,21 @@
 
 local Ridge = require("./Ridge")
 
+local roblox = if Vector3 then nil else require("@lune/roblox")
+local V3 = if roblox then roblox.Vector3 else Vector3
+local CF = if roblox then roblox.CFrame else CFrame
+
 local BrushSkin = {}
 
 BrushSkin.THICK = 0.6 -- studs : épaisseur d'une facette (Ridge.THICK, plus que l'enfoncement du joueur)
 BrushSkin.STRIP_THICK = 0.03 -- studs : bande mince le long d'une arête vive (biseau ≤ STRIP_THICK au-dessus de la voisine)
 BrushSkin.STRIP_WIDTHS = { 0.05, 0.1, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0, 1.3, 1.7, 2.2, 3 } -- largeurs essayées
 BrushSkin.PARALLEL = 0.9995 -- cosinus : deux plans plus parallèles que ça sont confondus s'ils sont proches
+BrushSkin.STRICT_PARALLEL = 0.99999 -- idem pour un solide `strict` (0,26°) : ses faces rasantes ne sont pas confondues
 BrushSkin.COPLANAR = 0.05 -- studs : écart entre deux plans parallèles confondus
 BrushSkin.MIN_AREA = 1e-3 -- studs² : un morceau plus petit est écarté
+BrushSkin.BLOCK_MIN = 0.5 -- studs : longueur minimale de la partie rectangulaire d'une facette posée en bloc
+BrushSkin.BLOCK_EDGE = 1e-3 -- studs : écart de deux sommets d'un même bord
 BrushSkin.INSIDE_EPS = 0.01 -- studs : marge du test « point dans l'union »
 
 -- Cette méthode permet de calculer l'aire signée d'un polygone plan { {x, y} }.
@@ -96,22 +103,27 @@ end
 -- d) lorsqu'on cherche la partie de la face qui est dans ce brush ; nil si le brush ne recouvre pas la face, et les
 -- demi-plans { a, b, c } (a·x + b·y ≤ c) sinon. `ownerId` / `otherId` : identifiants des brushes de la face et du
 -- recouvrant (règle des faces confondues de même sens).
-function BrushSkin.halfPlanes(other, o, u, v, n, d, ownerId)
+function BrushSkin.halfPlanes(other, o, u, v, n, d, ownerId, strict)
 	local hps = {}
+	-- `strict` (ou other.strict) : solide ajouté dont une face rase exprès la face voisine (arrondi de Ski2Smooth, #663) ;
+	-- seuls des plans vraiment identiques y sont confondus, sinon la facette rasante serait écartée (trou)
+	local parallel = if strict or other.strict then BrushSkin.STRICT_PARALLEL else BrushSkin.PARALLEL
 	for _, pl in other.planes do
-		local cosn = pl.n:Dot(n)
+		-- normales du relevé arrondies à 5 décimales : on divise par leurs longueurs (sans quoi deux plans identiques
+		-- ne passent pas le seuil strict)
+		local cosn = pl.n:Dot(n) / (pl.n.Magnitude * n.Magnitude)
 		-- plans confondus : normales à moins de PARALLEL et distances à l'origine à moins de COPLANAR. Mesurer plutôt
 		-- l'écart d'un sommet de la face au plan de l'autre brush a été essayé (#657) : 147 trous et 24 fentes au lieu de
 		-- 27 et 10 sur Ski2 (normales du relevé arrondies) ; deux plans inclinés de plus de 0,05 stud sur la face mais
 		-- appariés par hasard n'existent pas dans ce relevé (vérifié), à revoir pour un autre
 		local gap = if cosn > 0 then math.abs(pl.d - d) else math.abs(pl.d + d)
-		if cosn > BrushSkin.PARALLEL and gap <= BrushSkin.COPLANAR then
+		if cosn > parallel and gap <= BrushSkin.COPLANAR then
 			-- même plan, même sens : la face d'un brush posé exactement (Part, prisme) reste, sinon celle du plus petit
 			-- identifiant (deux faces confondues scintilleraient)
 			if not (other.exact or other.id < ownerId) then
 				return nil
 			end
-		elseif cosn < -BrushSkin.PARALLEL and gap <= BrushSkin.COPLANAR then -- luacheck: ignore
+		elseif cosn < -parallel and gap <= BrushSkin.COPLANAR then -- luacheck: ignore
 			-- même plan, sens opposé : contact, toute la face est recouverte de ce côté
 		else
 			local a, b = pl.n:Dot(u), pl.n:Dot(v)
@@ -147,7 +159,7 @@ function BrushSkin.exposed(face, owner, others)
 	local pieces = { poly }
 	for _, other in others do
 		if other.id ~= owner.id then
-			local hps = BrushSkin.halfPlanes(other, o, u, v, face.n, d, owner.id)
+			local hps = BrushSkin.halfPlanes(other, o, u, v, face.n, d, owner.id, owner.strict)
 			if hps then
 				local nextPieces = {}
 				for _, piece in pieces do
@@ -252,6 +264,75 @@ function BrushSkin.wedges(pts, n, thick)
 			for _, w in Ridge.triangleWedges(a, b, c, n, thick) do
 				table.insert(out, w)
 			end
+		end
+	end
+	return out
+end
+
+-- Cette méthode permet de poser un polygone convexe (sommets Vector3, normale n) avec le moins de coutures possible : un
+-- bloc (Part) pour sa partie rectangulaire, entre ses deux bords parallèles à son plus long côté, et des coins pour ses
+-- bouts ; tout en coins (BrushSkin.wedges) s'il n'a pas deux bords parallèles assez longs. Renvoie des { class, cframe,
+-- size }. Pourquoi : deux coins d'une même facette ne sont jamais exactement à fleur (0,0002 à 0,0005 stud, précision
+-- des flottants) et le mouvement accroche parfois cette couture de biais (#663, mesuré : 20 à 50 % d'énergie perdue).
+function BrushSkin.blocks(pts, n, thick)
+	local m = #pts
+	local longest, at = 0, 1
+	for i = 1, m do
+		local l = (pts[i % m + 1] - pts[i]).Magnitude
+		if l > longest then
+			longest, at = l, i
+		end
+	end
+	local out = {}
+	-- Cette méthode permet d'ajouter les coins d'un polygone.
+	local function addWedges(p3)
+		for _, w in BrushSkin.wedges(p3, n, thick) do
+			table.insert(out, { class = "WedgePart", cframe = w.cframe, size = w.size })
+		end
+	end
+	local o = pts[at]
+	local e = pts[at % m + 1] - o
+	local x = e - n * e:Dot(n)
+	if x.Magnitude < 1e-6 then
+		addWedges(pts)
+		return out
+	end
+	x = x.Unit
+	local y = n:Cross(x).Unit
+	local poly = {}
+	local y0, y1 = math.huge, -math.huge
+	for i, p in pts do
+		local r = p - o
+		poly[i] = { r:Dot(x), r:Dot(y) }
+		y0, y1 = math.min(y0, poly[i][2]), math.max(y1, poly[i][2])
+	end
+	-- Cette méthode permet de donner l'étendue en x du polygone sur un de ses deux bords extrêmes en y.
+	local function span(yy)
+		local a, b = math.huge, -math.huge
+		for _, q in poly do
+			if math.abs(q[2] - yy) <= BrushSkin.BLOCK_EDGE then
+				a, b = math.min(a, q[1]), math.max(b, q[1])
+			end
+		end
+		return a, b
+	end
+	local a0, b0 = span(y0)
+	local a1, b1 = span(y1)
+	local xl, xr = math.max(a0, a1), math.min(b0, b1)
+	if xr - xl < BrushSkin.BLOCK_MIN or y1 - y0 < BrushSkin.BLOCK_EDGE * 4 then
+		addWedges(pts)
+		return out
+	end
+	local centre = o + x * ((xl + xr) / 2) + y * ((y0 + y1) / 2) - n * (thick / 2)
+	table.insert(out, { class = "Part", cframe = CF.fromMatrix(centre, x, n, x:Cross(n)), size = V3.new(xr - xl, thick, y1 - y0) })
+	for _, cut in { { 1, 0, xl }, { -1, 0, -xr } } do
+		local rest = clip(poly, cut[1], cut[2], cut[3])
+		if #rest >= 3 and math.abs(area(rest)) >= BrushSkin.MIN_AREA then
+			local p3 = {}
+			for _, q in rest do
+				table.insert(p3, o + x * q[1] + y * q[2])
+			end
+			addWedges(p3)
 		end
 	end
 	return out

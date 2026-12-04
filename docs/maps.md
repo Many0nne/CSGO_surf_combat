@@ -805,6 +805,108 @@ la face le long de la normale.
   le relire par un `execute_luau` suivant. Pour mesurer l'ancienne version, une copie de son `.rbxm` sous un autre nom
   dans `assets/rbx/Maps/` (posée avant de connecter Studio, jamais commitée) est servie par Rojo à côté de la nouvelle.
 
+### Rails courbes adoucis (#663, `tools/map/Ski2Smooth.luau`)
+
+Retour de l'utilisateur : on se cogne en descendant les rampes courbes. Deux causes, mesurées à la sonde
+(`Probe.joints`, ci-dessous) :
+- **les plis** : les courbes de l'original sont des segments plats de 20 à 80 studs (les sommets du relevé sont déjà en
+  studs, `scale` n'est qu'une métadonnée : un premier calcul qui la multipliait donnait des segments de 4 studs et un
+  diagnostic faux) dont les pentes s'enchaînent par pas de 4 à 19°. Traverser un creux coûte 1 à 11 % de l'énergie
+  cinétique en un tick ;
+- **les coutures** : deux pièces d'une même face plane ne sont jamais exactement à fleur (0,0002 à 0,0005 stud mesuré,
+  précision des flottants, la map étant posée en Z 3 600). La boîte du joueur accroche parfois cette arête de biais
+  (contact arête contre arête, la normale rendue n'est pas celle de la face) et perd 13 à 80 % de son énergie en un
+  tick, loin de tout pli. Ce défaut est celui du mouvement (hors périmètre de #663, cf. #667) ; côté map on ne peut
+  que réduire le nombre de coutures.
+
+**Creux arrondis.** `Ski2Brushes.kept` ajoute des solides convexes aux solides gardés (`Ski2Brushes.SMOOTH`), posés en
+peau comme les autres :
+1. Les plis sont cherchés sur la **surface de l'union** (morceaux à l'air des faces de surf, `BrushSkin.exposed`), pas
+   sur les brushes : arête commune à deux morceaux de plans différents (4 à 40°), creux si les deux faces se voient. Les
+   segments du relevé se recouvrent ou s'aboutent sans partager d'arête : comparer les brushes deux à deux fabriquait des
+   plis qui n'existent pas.
+2. Les plis d'une même **jointure** sont regroupés (brushes empilés d'un rail : corps, lèvre de crête, semelle, dont les
+   plans diffèrent de quelques centièmes) : un seul arc par jointure, porté par le plus long pli. Sans ça, chaque brush
+   recevait un arc de taille différente (marches entre eux).
+3. L'arc est une Bézier quadratique tangente aux deux faces, de la moitié de chaque segment au plus (deux arcs voisins
+   se rejoignent au milieu du segment), bornée à 1 stud d'écart à la surface d'origine (`MAX_DEV`), en cordes de 2°
+   (`STEP`). Chaque corde donne un solide : l'enveloppe convexe de la corde, du pli et d'un point enfoncé de 1,6 stud
+   sous le pli. Une lame (corde + pli seulement) donnait des facettes de 0,1 stud d'épaisseur au-dessus du vide.
+4. Chaque solide est coupé aux deux bouts du pli par les plans des brushes du rail qui y passent (crête, bord), **côté
+   par côté** : les deux segments n'ont ni la même crête ni le même bord, les couper par les deux à la fois creusait une
+   encoche sous la crête. Le bout se lit sur les sommets des faces, pas sur la droite calculée entre les deux plans
+   (imprécise de 0,1 à 0,9 stud quand le pli est faible). Un autre solide ne termine le pli que par une face presque
+   perpendiculaire (mur, sol) : la face oblique de l'autre branche d'un rail en Y, prolongée, coupait l'arrondi là où
+   cette branche n'existe pas.
+5. Quand les deux pentes d'un rail ont chacune leur arrondi, la crête commune est refermée par l'intersection des
+   solides prolongés des deux côtés (toutes les paires de cordes).
+
+**Raccord de l'arc aux faces d'origine** (réglé à la sonde, cf. `skin` de `build_ski2.luau`) : aucune arête ne doit
+dépasser, même de 0,01 stud. L'arc part 0,05 stud sous la face (`FEATHER_SINK`) et n'est découpé que par les autres
+arrondis ; la face d'origine n'est retirée que là où l'arc la dépasse de 0,06 stud (`ARC_MARGIN`). Essais rejetés :
+
+| Raccord | Résultat à la sonde |
+|---|---|
+| Arc posé à fleur, face retirée dessous | Ressaut de 0,016 stud à l'entrée de l'arc : 5 passages sur 92 éjectés à 150 studs/s |
+| Faces d'origine gardées entières sous l'arc, arc découpé au croisement | Bord de l'arc 0,009 stud au-dessus de la face : 15 accrocs sur 92 à 250 studs/s |
+| Idem, arc non découpé | 12 accrocs : les marches d'origine entre brushes empilés ressortent près de l'arc |
+
+**Peau en blocs** (`BrushSkin.blocks`, toute la map) : la partie rectangulaire de chaque facette est posée en une seule
+`Part`, les bouts en coins. Deux coins par rectangle laissaient une couture en diagonale au milieu de chaque face.
+
+**Outils** : `lune run tools/map/ski2_smooth_stats.luau [--plis] [--bouts] [--pli x y z] [--lua fichier]` (plis, bouts
+sans plan, détail d'un creux, table des creux pour la sonde) ; `ski2_at.luau x y z [rayon]` (pièces et solides autour
+d'un point du contrôle) ; `ski2_face.luau brush x y z` (quel solide retire un point d'une face). Tests :
+`tests/specs/Ski2Smooth.spec.luau`, `BrushSkin.blocks` dans `BrushSkin.spec.luau`.
+
+**Mesure (04/12/2026, Studio, `Probe.joints` de `ski2_probe.luau`)** : 46 jointures de 20 studs ou plus, un passage
+dans chaque sens, départ posé par rayon sur la face à 1,7 fois la longueur de l'arc (30 studs au plus), sans appui,
+40 ticks. Énergie ½v² + g·h rapportée à l'énergie cinétique de départ ; « pli » = pire tick entre 1 et 12 %,
+« couture » = plus de 12 %. Avant = `Ski2.rbxm` de #657.
+
+| Série (92 passages) | Plis avant → après | Coutures avant → après | Sans accroc avant → après |
+|---|---|---|---|
+| 250 studs/s, en travers du pli | 38 → 1 | 7 → 5 | 47 → 86 |
+| 150 studs/s, en travers | 44 → 1 | 3 → 1 | 45 → 90 |
+| 250 studs/s, en biais d'un côté | 29 → 3 | 14 → 9 | 49 → 80 |
+| 250 studs/s, en biais de l'autre | 32 → 1 | 8 → 12 | 52 → 79 |
+| Total (368) | 143 → 6 | 32 → 27 | 193 → 335 |
+
+Sur les plis de 9° et plus, en travers à 250 studs/s (peau en coins) : pire tick médian 4,6 % → 0,3 %, perte totale
+médiane 4,6 % → 1,0 %. Non mesuré : un joueur réel, les passages avec appui (strafe), le temps de frame.
+
+Contrôle par rayons (`ski2_check`, avant → après) : trous 27 → 1, rebords 23 → 45, pièces en travers 1 363 → 1 138,
+marches 198 → 203 (pire 0,55, inchangé), fentes 10 → 54. Les rebords en plus sont au pied du grand rail ouest et de la
+première rampe (semelles, jusqu'à 0,5 stud) ; les fentes en plus sont des faces internes des arrondis, enfouies sous
+les crêtes relevées (le contrôle des jointures ne teste pas si une face est recouverte). Pièces : 20 600 → 28 400
+(440 solides ajoutés ; 3 400 blocs de peau).
+
+**Restes** :
+- les **crêtes** ne sont pas adoucies (retirer de la matière demande de recouper les brushes) : 4 plis de 18,6° sur le
+  rail en (-269, 274, 30) du relevé, 7 de 5° sur la boucle (#668) ;
+- un creux de 15,5° laissé au sommet de l'ascenseur (889/891, face trop courte) et deux de 4,8° sur les semelles du
+  grand rail ouest, hors jointure ;
+- la crête relevée fait une pointe d'environ 1 stud à la fourche du rail en Y ;
+- les coutures entre faces de brushes empilés (corps, lèvre, semelle) restent : les fusionner demande d'unir des
+  polygones de plans voisins (#669).
+
+**Pièges :**
+- **Juger sur la sonde, série par série** : le contrôle par rayons ne voit ni un ressaut de 0,01 stud ni une couture ;
+  la première version de #663 (prismes posés pli par pli sur les brushes) affichait 2 101 trous et 1 679 fentes au
+  contrôle et a été montrée quand même : blocs décalés et trous visibles en jeu.
+- **Sonde : départ par rayon, sans appui.** Un départ calculé sur le plan d'origine tombe dans l'arrondi (surfeur
+  coincé) ; l'appui vers la rampe (`intoRamp`) fait remonter le surfeur jusqu'à la crête au lieu de traverser le pli.
+- **`MovementConfig.GRAVITY` est négatif (−96)** : l'énergie est ½v² + |g|·h. `energy` de `ski2_probe.luau` prenait
+  g avec son signe (corrigé ici) : les pertes d'énergie de #657 ci-dessus ont été calculées avec ce signe faux.
+- **Normales du relevé arrondies à 5 décimales** : elles ne sont pas de longueur 1. Un test de plans confondus au
+  cosinus près doit diviser par les longueurs (`BrushSkin.halfPlanes`), sinon deux plans identiques échouent à un seuil
+  strict et la face est retirée à tort (23 trous sur la crête de la première rampe).
+- **Facette rasante** : une facette d'arrondi fait moins de 1,8° avec la face voisine ; au seuil ordinaire de plans
+  confondus elle serait écartée. Les arrondis sont `strict` (seuil de 0,26°).
+- **Pli à onglet** : le point bas d'un solide d'arrondi est juste sur le plan commun aux deux brushes ; tester « dans
+  l'union » de part et d'autre du pli, sinon le solide retombe à 0,15 stud de fond.
+- **Ne pas réécrire `Ski2.rbxm` avec Studio connecté** : libérer Studio (`-ReleaseStudio`), générer, réserver à nouveau.
+
 ### Piste rejetée : relever la collision maillée du port CS2 (première version, 03/12/2026)
 
 La première version partait d'un port CS2 de la map (`.vpk`) : collision `world_physics` relevée face

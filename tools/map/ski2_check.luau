@@ -26,6 +26,9 @@ while i <= #args do
 		all = true
 	elseif args[i] == "--releve" then
 		source = true
+	elseif args[i] == "--sans-arrondis" then
+		-- compare la map au relevé d'origine : l'écart est la hauteur des arrondis de Ski2Smooth (#663)
+		Ski2Brushes.SMOOTH = false
 	elseif args[i] == "--rails" then
 		assert(args[i + 1], "usage : lune run tools/map/ski2_check.luau [map.rbxm] [--tous] [--releve] [--rails R1,R2]")
 		only = {}
@@ -111,8 +114,9 @@ print(
 	)
 )
 print(string.format("  trous : %d rayon(s) (%.2f %%)", r.holes, r.holes / math.max(1, r.samples) * 100))
-for _, p in r.holeAt do
-	print(string.format("    trou en (%.1f, %.1f, %.1f)", p.X, p.Y, p.Z))
+for i, p in r.holeAt do
+	local f = r.holeFace[i]
+	print(string.format("    trou en (%.1f, %.1f, %.1f), face du brush %s de normale (%.2f, %.2f, %.2f)", p.X, p.Y, p.Z, tostring(f.brush), f.n.X, f.n.Y, f.n.Z))
 end
 print(string.format("  rebords (contact au-dessus de la face ou pièce non surf en surface) : %d rayon(s)", r.raised))
 -- Cette méthode permet d'afficher les pièces responsables d'un défaut, de la pire à la moins grave (12 au plus).

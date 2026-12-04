@@ -6,6 +6,7 @@
 --   <ce fichier>  task.spawn(function() print(Probe.boosts("Ski2")) end)   -- chaque boost : où l'on retombe
 --   <ce fichier>  task.spawn(function() print(Probe.firstRamps("Ski2")) end)  -- les deux premières rampes (#657)
 --   <ce fichier>  task.spawn(function() print(Probe.portal("Ski2")) end)  -- passage de la tour du milieu (#657)
+--   <table JOINTS>  <ce fichier>  task.spawn(function() _G.Ski2Out = Probe.joints("Ski2", JOINTS, 250, 0) end)  -- creux arrondis (#663)
 -- Sur la map de 21 000 pièces, get_console_output peut ne plus répondre (journal trop long) : ranger le bilan dans
 -- _G (ex. `_G.Ski2Out = Probe.firstRamps("Ski2")` dans la tâche) et le relire par un execute_luau suivant.
 -- Les mesures cèdent la main à Studio entre deux essais (task.wait) : les lancer en tâche et lire le bilan par
@@ -316,7 +317,8 @@ end
 -- Cette méthode permet de donner l'énergie d'un joueur (½v² + g·(h − KillHeight), par unité de masse, positive) lorsqu'on
 -- mesure une perte : monter une pente ralentit sans perte d'énergie, un accroc en fait perdre.
 local function energy(m, floor)
-	return 0.5 * m.velocity.Magnitude ^ 2 + Config.GRAVITY * (m.cframe.Position.Y - floor)
+	-- MovementConfig.GRAVITY est négatif : on prend sa valeur absolue (avant #663 le signe était faux)
+	return 0.5 * m.velocity.Magnitude ^ 2 + math.abs(Config.GRAVITY) * (m.cframe.Position.Y - floor)
 end
 
 -- Cette méthode permet de mesurer des passages sur une rampe nommée (#657) : départs sur une grille de points (x, z du
@@ -502,6 +504,136 @@ function Probe.portal(mapName)
 		end
 	end
 	wm:Destroy()
+	return table.concat(lines, "\n")
+end
+
+-- Cette méthode permet de mesurer des passages sur chaque creux arrondi (#663) : `joints` est la table écrite par
+-- `lune run tools/map/ski2_smooth_stats.luau --lua <fichier>` (à coller avant l'appel). Départ posé par rayon sur une
+-- face, à 1,7 fois la longueur de l'arc (30 studs au plus), vitesse `speed` tangente vers le pli (`skew` : 0 en travers,
+-- ±1 en biais), sans appui, 40 ticks. Un accroc = un tick qui perd plus de 1 % de l'énergie cinétique de départ
+-- (énergie ½v² + g·h, g positif : MovementConfig.GRAVITY est négatif). Rend passages, passages sans accroc, accrocs,
+-- pire tick (médiane, maximum), perte totale médiane, vitesse de sortie médiane, issues et les cinq pires passages.
+function Probe.joints(mapName, joints, speed, skew)
+	local wm, map = world(mapName)
+	local off = map:GetAttribute("SourceOffset") or Vector3.zero
+	local g = math.abs(Config.GRAVITY)
+	-- Cette méthode permet de donner l'énergie mécanique du joueur par unité de masse.
+	local function mech(m)
+		return 0.5 * m.velocity.Magnitude ^ 2 + g * m.cframe.Position.Y
+	end
+	local rows, states = {}, {}
+	for ji, j in joints do
+		for dir = 1, 2 do
+			task.wait()
+			local n, w, d, w2 = j.na, j.wa, j.da, j.wb
+			if dir == 2 then
+				n, w, d, w2 = j.nb, j.wb, j.db, j.wa
+			end
+			local dist = math.min(1.7 * d, 30)
+			local u = n:Cross(w).Unit
+			local target = j.at + off + w * dist - u * (skew * dist * 0.6)
+			local row = { ji = ji, dir = dir, t = j.t, worst = 0, total = 0, mine = 0, exit = 0, state = "pas de surf au départ" }
+			local ok, err = pcall(function()
+				local ray = wm:Raycast(target + n * 8, -n * 16)
+				if not ray or ray.Instance.Name ~= "surf" then
+					return
+				end
+				local hn = ray.Normal
+				local sup = 0.95 * (math.abs(hn.X) + math.abs(hn.Z)) + 2.4 * math.abs(hn.Y)
+				local heading = -w + u * (skew * 0.6)
+				heading = (heading - hn * heading:Dot(hn)).Unit
+				local s = surfer(wm, ray.Position + hn * (sup + 0.02), heading * speed, true)
+				local k0 = 0.5 * speed * speed
+				local e0 = mech(s.motor)
+				local prev, airTicks = e0, 0
+				row.state = "fin du temps"
+				for i = 1, 40 do
+					if i % 16 == 0 then
+						task.wait()
+					end
+					local _, grounded = tick(s, NO_INPUT, {})
+					local e = mech(s.motor)
+					local loss = (prev - e) / k0
+					if loss > 0.01 then
+						row.mine += 1
+					end
+					row.worst = math.max(row.worst, loss * 100)
+					prev = e
+					airTicks = if s.motor.surfNormal or grounded then 0 else airTicks + 1
+					if grounded then
+						row.state = "posé au sol"
+						break
+					elseif (s.motor.cframe.Position - (j.at + off)):Dot(w2) > 0.6 * dist then
+						row.state = "passe"
+						break
+					elseif airTicks > 16 then
+						row.state = "décolle"
+						break
+					end
+				end
+				row.total = (e0 - mech(s.motor)) / k0 * 100
+				row.exit = s.motor.velocity.Magnitude
+			end)
+			if not ok then
+				row.state = "erreur " .. tostring(err)
+			end
+			states[row.state] = (states[row.state] or 0) + 1
+			table.insert(rows, row)
+		end
+	end
+	wm:Destroy()
+	local worst, total, exits, clean, catches = {}, {}, {}, 0, 0
+	for _, r in rows do
+		table.insert(worst, r.worst)
+		table.insert(total, r.total)
+		table.insert(exits, r.exit)
+		catches += r.mine
+		if r.mine == 0 then
+			clean += 1
+		end
+	end
+	table.sort(rows, function(a, b)
+		return a.worst > b.worst
+	end)
+	local issues = {}
+	for k, v in states do
+		table.insert(issues, string.format("%s %d", k, v))
+	end
+	table.sort(issues)
+	local lines = {
+		string.format(
+			"%s, %d studs/s, biais %d : %d passages, %d sans accroc, %d accrocs, pire tick %.2f %% (médiane) et %.1f %% (maximum),"
+				.. " perte totale %.2f %% (médiane), sortie %.0f studs/s (médiane) ; %s",
+			mapName,
+			speed,
+			skew,
+			#rows,
+			clean,
+			catches,
+			median(worst),
+			if rows[1] then rows[1].worst else 0,
+			median(total),
+			median(exits),
+			table.concat(issues, ", ")
+		),
+	}
+	for i = 1, math.min(5, #rows) do
+		local r = rows[i]
+		table.insert(
+			lines,
+			string.format(
+				"    pli %d (%.1f°) sens %d : pire tick %.1f %%, %d accroc(s), total %.1f %%, sortie %.0f, %s",
+				r.ji,
+				r.t,
+				r.dir,
+				r.worst,
+				r.mine,
+				r.total,
+				r.exit,
+				r.state
+			)
+		)
+	end
 	return table.concat(lines, "\n")
 end
 

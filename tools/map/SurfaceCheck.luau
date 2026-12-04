@@ -340,6 +340,7 @@ function SurfaceCheck.measure(faces, solids, boxes)
 		raised = 0,
 		buried = 0,
 		holeAt = {},
+		holeFace = {}, -- face de surf mesurée à chaque trou de holeAt
 		rebords = {},
 		enfouies = {},
 		perFace = {},
@@ -389,6 +390,7 @@ function SurfaceCheck.measure(faces, solids, boxes)
 							stats.holes += 1
 							if #report.holeAt < 8 then
 								table.insert(report.holeAt, p)
+								table.insert(report.holeFace, face)
 							end
 						elseif H - first[1] > TOL then
 							report.raised += 1

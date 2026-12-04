@@ -224,7 +224,9 @@ end
 -- la surface) ; répété jusqu'à ce que plus rien ne change.
 local skinned = {}
 for _, b in SOLIDS do
-	if not prismCap(b) then
+	-- un arrondi de Ski2Smooth (#663) est toujours posé en peau : il s'appuie sur les rails, ses faces enfouies ne
+	-- doivent pas être posées
+	if b.smooth or not prismCap(b) then
 		skinned[b] = true
 	end
 end
@@ -262,7 +264,7 @@ local function parents(kind)
 	return byKind[kind]
 end
 
-local stats = { box = 0, prism = 0, skin = 0, parts = 0, strips = 0 }
+local stats = { box = 0, prism = 0, skin = 0, parts = 0, strips = 0, blocks = 0 }
 
 -- Teinte des rails : un brush de surf, un brush à face oblique (ni horizontale ni verticale) qui touche un brush de
 -- surf (segments presque verticaux d'une boucle, au-delà des 84° surfables), ou un tronçon mince et court pris entre
@@ -370,16 +372,47 @@ local function exact(b)
 	end
 end
 
+local ARC_MARGIN = 0.06 -- studs : une face de surf d'origine n'est retirée que là où un arrondi la dépasse d'autant
+-- Cette méthode permet de donner les plans d'un arrondi dont la surface (faces `arc`) est abaissée d'ARC_MARGIN
+-- lorsqu'on retire d'une face de surf d'origine la partie qu'il recouvre.
+local function loweredPlanes(o)
+	if not o.lowered then
+		local out = {}
+		for i, pl in planesOf(o) do
+			out[i] = if o.faces[i].arc then { n = pl.n, d = pl.d - ARC_MARGIN } else pl
+		end
+		o.lowered = out
+	end
+	return o.lowered
+end
+
 -- Cette méthode permet de poser la peau d'un brush : chaque face réduite à sa partie à l'air (hors des autres solides),
 -- en facettes d'au plus 0,6 stud vers l'intérieur, bandes minces là où une facette épaisse sortirait de l'union.
 local function skin(b)
 	local look = if railBrush[b] then LOOK.rail else LOOK.structure
-	local me = { id = b.id, planes = planesOf(b) }
+	local me = { id = b.id, planes = planesOf(b), strict = b.smooth }
 	local lo, hi = Ski2Brushes.bounds(b)
-	local others = {}
+	-- Raccord d'un arrondi (#663) avec les faces de surf d'origine, réglé à la sonde (Probe.joints) : aucune arête ne doit
+	-- dépasser, même de 0,01 stud. La boîte du joueur accroche une arête saillante de biais (contact arête contre arête)
+	-- et perd 20 à 50 % de son énergie en un tick (mesuré).
+	-- - La surface d'un arrondi (faces `arc`) n'est découpée que par les autres arrondis : elle part 0,05 stud sous la
+	--   face d'origine et en émerge par un simple croisement. Découpée au croisement calculé, son bord dépassait de
+	--   0,009 stud (les plans du relevé ne sont pas exacts, les faces empilées d'un rail ne sont pas dans le même plan).
+	-- - Une face de surf d'origine n'est retirée sous un arrondi que là où l'arc la dépasse d'ARC_MARGIN : elle
+	--   continue un peu sous l'arc, son bord est caché dessous. Gardée entière sous l'arc, elle laissait dépasser les
+	--   petites marches d'origine entre brushes empilés ; retirée dès le croisement, son bord pouvait dépasser.
+	-- - Les autres faces d'origine (murs, dessus) sont retirées sous un arrondi comme sous tout solide.
+	local others, surfCover, smooths = {}, {}, {}
 	for _, o in near(lo - Vector3.one * 0.1, hi + Vector3.one * 0.1) do
 		if o ~= b then
-			table.insert(others, { id = o.id, planes = planesOf(o), exact = not skinned[o] })
+			local other = { id = o.id, planes = planesOf(o), exact = not skinned[o], strict = o.smooth }
+			table.insert(others, other)
+			if o.smooth then
+				table.insert(smooths, other)
+				table.insert(surfCover, { id = o.id, planes = loweredPlanes(o), exact = false, strict = true })
+			else
+				table.insert(surfCover, other)
+			end
 		end
 	end
 	for fi, f in b.faces do
@@ -397,15 +430,19 @@ local function skin(b)
 			local full = surfFace or n.Y > WALKABLE_Y
 			local thick = math.min(if full then BrushSkin.THICK else WALL_THICK, depth * 0.45)
 			local kind = kindOf(surfFace, n)
-			local pieces, o, u, v = BrushSkin.exposed({ pts = pts, n = n }, me, others)
+			local cover = if b.smooth then (if f.arc then smooths else others) elseif surfFace then surfCover else others
+			local pieces, o, u, v = BrushSkin.exposed({ pts = pts, n = n }, me, cover)
 			for _, poly in pieces do
 				for _, slab in BrushSkin.slabs(poly, o, u, v, n, thick, inUnion) do
 					if slab.thick < thick then
 						stats.strips += 1
 					end
-					for _, w in BrushSkin.wedges(slab.pts, n, slab.thick) do
-						piece("WedgePart", w.cframe, w.size, kind, look, parents(kind), "skin")
+					for _, w in BrushSkin.blocks(slab.pts, n, slab.thick) do
+						piece(w.class, w.cframe, w.size, kind, look, parents(kind), "skin")
 						stats.parts += 1
+						if w.class == "Part" then
+							stats.blocks += 1
+						end
 					end
 				end
 			end
@@ -874,14 +911,15 @@ end
 fs.writeFile(OUT, roblox.serializeModel({ map }))
 print(
 	string.format(
-		"Ski2 : %d brushes gardés (%d boîtes, %d prismes, %d en peau, %d bandes minces) -> %d pièces, %d échelles,"
-			.. " %d pushes, %d pads, %d spawns, KillHeight %d, décalage (%d, %d, %d) -> %s",
+		"Ski2 : %d brushes gardés (%d boîtes, %d prismes, %d en peau, %d bandes minces) -> %d pièces dont %d blocs de"
+			.. " peau, %d échelles, %d pushes, %d pads, %d spawns, KillHeight %d, décalage (%d, %d, %d) -> %s",
 		#SOLIDS,
 		stats.box,
 		stats.prism,
 		stats.skin,
 		stats.strips,
 		stats.parts,
+		stats.blocks,
 		ladderCount,
 		pushCount,
 		padCount,
