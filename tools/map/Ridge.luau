@@ -38,7 +38,11 @@ function Ridge.triangleWedges(a, b, c, n, thick)
 	local u = (q - p).Unit
 	local foot = p + u * (r - p):Dot(u)
 	local out = {}
+	-- hauteur redressée perpendiculaire au grand côté (#672) : calculée en float32 (Vector3), r − foot s'écarte de la
+	-- perpendiculaire de quelques 1e-4 rad sur un triangle long et étroit, et le coin, aux axes non orthogonaux, dérive de
+	-- plusieurs centièmes à son autre bout (272 studs de long sur Ski2)
 	local rf = r - foot
+	rf = rf - u * rf:Dot(u)
 	local h = rf.Magnitude
 	if h < Ridge.MIN_LEG then
 		return out

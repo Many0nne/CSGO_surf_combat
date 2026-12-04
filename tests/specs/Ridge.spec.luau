@@ -79,6 +79,38 @@ return function(T, Loader)
 			end
 			T.expectNear(tmin, 4.4, 1e-3)
 		end)
+
+		T.it(
+			"garde un coin droit sur un triangle long et étroit loin de l'origine (Vector3 en float32, #672)",
+			function()
+				-- bande de 272 × 0,07 au bas d'un rail de Ski2 : sans redresser la hauteur, l'autre bout dérivait de 0,035
+				local a = Vector3.new(18.06, 32.28, 369.5819)
+				local b = Vector3.new(18.06, 32.28, 369.5088)
+				local c = Vector3.new(290.50388, 32.28, 369.48422)
+				local up = Vector3.new(0, 1, 0)
+				local wedges = Ridge.triangleWedges(a, b, c, -up, 0.01)
+				for _, w in wedges do
+					T.expectNear(w.cframe.YVector:Dot(w.cframe.ZVector), 0, 1e-6, "axes Y et Z perpendiculaires")
+				end
+				local boxes = boxesOf(wedges)
+				-- le long de la bande, le triangle couvre z entre les côtés cb et ca : dedans touché, à 0,005 au-delà rien
+				for _, x in { 30, 60, 150, 250, 285 } do
+					local f = (290.50388 - x) / (290.50388 - 18.06)
+					local zLo = 369.48422 + (369.5088 - 369.48422) * f
+					local zHi = 369.48422 + (369.5819 - 369.48422) * f
+					local mid = Vector3.new(x, 32.28, (zLo + zHi) / 2)
+					T.expect(probe(boxes, mid + up * 0.005, up, 1) ~= nil, "touché au milieu de la bande en x = " .. x)
+					T.expect(
+						probe(boxes, Vector3.new(x, 32.28, zLo - 0.005), up, 1) == nil,
+						"rien au-delà de cb en x = " .. x
+					)
+					T.expect(
+						probe(boxes, Vector3.new(x, 32.28, zHi + 0.005), up, 1) == nil,
+						"rien au-delà de ca en x = " .. x
+					)
+				end
+			end
+		)
 	end)
 
 	T.describe("Ridge.arcTable / paramAt", function()

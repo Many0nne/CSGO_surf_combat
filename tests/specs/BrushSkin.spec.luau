@@ -99,6 +99,10 @@ return function(T, Loader)
 		local function inUnion(p)
 			return BrushSkin.inside(roof, p, BrushSkin.INSIDE_EPS)
 		end
+		-- Cette méthode permet de dire qu'aucun autre solide ne prolonge le toit.
+		local function noOthers()
+			return false
+		end
 		local face = {
 			n = nL,
 			pts = { Vector3.new(0, 0, -w), Vector3.new(20, 0, -w), Vector3.new(20, h, 0), Vector3.new(0, h, 0) },
@@ -107,7 +111,7 @@ return function(T, Loader)
 		T.it("pose une bande mince le long de la crête et aucune facette ne sort du toit", function()
 			local pieces, o, u, v = BrushSkin.exposed(face, roof, {})
 			T.expectEqual(#pieces, 1)
-			local slabs = BrushSkin.slabs(pieces[1], o, u, v, face.n, BrushSkin.THICK, inUnion)
+			local slabs = BrushSkin.slabs(pieces[1], o, u, v, face.n, BrushSkin.THICK, inUnion, planes, noOthers)
 			local thin, thick = 0, 0
 			for _, s in slabs do
 				if s.thick < BrushSkin.THICK then
@@ -130,8 +134,8 @@ return function(T, Loader)
 			local pieces, o, u, v = BrushSkin.exposed(face, roof, {})
 			local area = 0
 			local boxes = {}
-			for _, s in BrushSkin.slabs(pieces[1], o, u, v, face.n, BrushSkin.THICK, inUnion) do
-				for _, w2 in BrushSkin.wedges(s.pts, face.n, s.thick) do
+			for _, s in BrushSkin.slabs(pieces[1], o, u, v, face.n, BrushSkin.THICK, inUnion, planes, noOthers) do
+				for _, w2 in BrushSkin.slabWedges(s, face.n) do
 					local cf, sz = w2.cframe, w2.size
 					table.insert(boxes, {
 						px = cf.Position.X,
@@ -165,6 +169,164 @@ return function(T, Loader)
 			T.expect(r.samples > 100)
 			T.expectEqual(r.holes, 0)
 			T.expectEqual(r.raised, 0)
+		end)
+	end)
+
+	-- Cette méthode permet de construire un prisme droit de section `section` (sommets { x, y } dans le sens direct),
+	-- de z = 0 à z = len, au format de BrushSkin (plans et faces).
+	local function prismBrush(id, section, len)
+		local planes, faces = {}, {}
+		local m = #section
+		for i = 1, m do
+			local p, q = section[i], section[i % m + 1]
+			local dx, dy = q[1] - p[1], q[2] - p[2]
+			local l = math.sqrt(dx * dx + dy * dy)
+			local n = Vector3.new(dy / l, -dx / l, 0)
+			local a, b = Vector3.new(p[1], p[2], 0), Vector3.new(q[1], q[2], 0)
+			table.insert(planes, { n = n, d = n:Dot(a) })
+			table.insert(faces, { n = n, pts = { a, b, b + Vector3.new(0, 0, len), a + Vector3.new(0, 0, len) } })
+		end
+		for _, z in { 0, len } do
+			local n = Vector3.new(0, 0, if z == 0 then -1 else 1)
+			table.insert(planes, { n = n, d = n.Z * z })
+			local pts = {}
+			for i = 1, m do
+				local s = if z == 0 then section[m + 1 - i] else section[i]
+				table.insert(pts, Vector3.new(s[1], s[2], z))
+			end
+			table.insert(faces, { n = n, pts = pts })
+		end
+		return { id = id, planes = planes, faces = faces }
+	end
+
+	-- Cette méthode permet de donner les sommets des coins d'une facette (WedgePart : dessous entier, dos en +Z).
+	local function wedgeCorners(w)
+		local out = {}
+		local h = w.size / 2
+		for _, sx in { -1, 1 } do
+			for _, c in { { -1, -1 }, { -1, 1 }, { 1, 1 } } do
+				table.insert(out, w.cframe * Vector3.new(sx * h.X, c[1] * h.Y, c[2] * h.Z))
+			end
+		end
+		return out
+	end
+
+	-- Cette méthode permet de poser toutes les faces d'un brush en peau (surf épais, autres faces minces, comme
+	-- build_ski2) : renvoie les facettes de chaque face { face, slabs }.
+	local function skinOf(brush, others, inOthers)
+		local out = {}
+		-- Cette méthode permet de dire si un point est dans le brush ou l'un des voisins (marge `eps`).
+		local function inUnion(p, eps)
+			if BrushSkin.inside(brush, p, eps) then
+				return true
+			end
+			for _, o in others do
+				if BrushSkin.inside(o, p, eps) then
+					return true
+				end
+			end
+			return false
+		end
+		for fi, face in brush.faces do
+			local thick = if fi == brush.surf then BrushSkin.THICK else 0.1
+			local pieces, o, u, v = BrushSkin.exposed(face, brush, others)
+			local slabs = {}
+			for _, poly in pieces do
+				for _, s in BrushSkin.slabs(poly, o, u, v, face.n, thick, inUnion, brush.planes, inOthers) do
+					table.insert(slabs, s)
+				end
+			end
+			table.insert(out, { face = face, slabs = slabs })
+		end
+		return out
+	end
+
+	-- Cette méthode permet d'additionner l'aire couverte par des facettes (polygones Vector3 d'une même face).
+	local function slabArea(slabs)
+		local a = 0
+		for _, s in slabs do
+			for k = 2, #s.pts - 1 do
+				a += (s.pts[k] - s.pts[1]):Cross(s.pts[k + 1] - s.pts[1]).Magnitude / 2
+			end
+		end
+		return a
+	end
+
+	-- Cette méthode permet de calculer l'aire d'une face (polygone convexe Vector3).
+	local function faceArea(face)
+		return slabArea({ { pts = face.pts } })
+	end
+
+	T.describe("BrushSkin.slabs, arêtes vives (#672)", function()
+		-- lèvre de la première rampe de Ski2 (brush 774) : mur vertical (x = 0) et face de surf à 52°, crête de 38°
+		local lip = prismBrush(774, { { -2.99, 0 }, { 0, 0 }, { 0, 3.84 } }, 60)
+		lip.surf = 3 -- face de C à S
+
+		T.it("aucun coin (cœur, bande, cran) ne sort du brush le long de la crête et du pied", function()
+			local outside = 0
+			for _, f in
+				skinOf(lip, {}, function()
+					return false
+				end)
+			do
+				for _, s in f.slabs do
+					for _, w in BrushSkin.slabWedges(s, f.face.n) do
+						for _, p in wedgeCorners(w) do
+							if not BrushSkin.inside(lip, p, 0.003) then
+								outside += 1
+							end
+						end
+					end
+				end
+			end
+			T.expectEqual(outside, 0, "sommets de coins hors du brush")
+		end)
+
+		T.it("couvre chaque face jusqu'aux arêtes : les crans sont comblés", function()
+			local notches = 0
+			for _, f in
+				skinOf(lip, {}, function()
+					return false
+				end)
+			do
+				T.expectNear(slabArea(f.slabs), faceArea(f.face), 1e-3, "aire posée = aire de la face")
+				for _, s in f.slabs do
+					if s.notch then
+						notches += 1
+					end
+				end
+			end
+			T.expect(notches >= 2, "un cran de chaque côté de la crête")
+		end)
+
+		T.it("ne met pas en retrait une jointure où un voisin prolonge la face", function()
+			-- même rail coupé à y = 2 : corps en dessous, lèvre au-dessus, la face de surf continue de l'un à l'autre
+			local body = prismBrush(772, { { -3, 0 }, { 0, 0 }, { 0, 2 }, { -1.5, 2 } }, 60)
+			local top = prismBrush(774, { { -1.5, 2 }, { 0, 2 }, { 0, 4 } }, 60)
+			top.surf = 3
+			-- Cette méthode permet de dire si un point est dans le corps (seul voisin de la lèvre).
+			local function inBody(p, eps)
+				return BrushSkin.inside(body, p, eps)
+			end
+			-- Cette méthode permet de dire si des facettes ont un cran au pied de la lèvre (y = 2 ; la crête est à y = 4).
+			local function footNotch(slabs)
+				for _, s in slabs do
+					if s.notch and s.pts[1].Y < 3 then
+						return true
+					end
+				end
+				return false
+			end
+			local surf = skinOf(top, { body }, inBody)[3]
+			T.expectNear(slabArea(surf.slabs), faceArea(surf.face), 1e-3)
+			T.expect(not footNotch(surf.slabs), "pas de cran au pied de la lèvre (le corps la prolonge)")
+			-- sans le corps, le pied de la lèvre est une arête vive : cran
+			T.expect(
+				footNotch(skinOf(top, {}, function()
+					return false
+				end)[3].slabs),
+				"cran au pied d'une lèvre seule"
+			)
 		end)
 	end)
 

@@ -34,6 +34,7 @@ SurfaceCheck.SINK = 0.6 -- studs : profondeur sous la surface où aucune pièce 
 -- studs : les entrées plus profondes que SINK − SKIN_BACK sont le dos de la peau de surf elle-même (0,6 stud, ou moins
 -- sous un brush mince) : la pièce suivante commence là, comme derrière la peau de RampEdges
 SurfaceCheck.SKIN_BACK = 0.05
+SurfaceCheck.REACH = 0.35 -- studs : enfoncement du joueur à l'atterrissage (~0,33) ; une pièce enfouie plus bas ne se touche pas
 SurfaceCheck.COVER = 0.002 -- studs : un point décollé de ça et dans un autre solide est recouvert (surface ailleurs)
 SurfaceCheck.JOIN_GAP = 0.6 -- studs : écart maximal entre le plan prolongé d'une face et la face voisine d'une jointure
 -- studs : un point à JOIN_PROBE au-delà du bord, à au moins JOIN_IN à l'intérieur d'une autre face de surf (même sens),
@@ -327,7 +328,7 @@ local function blame(map, bi, h, at)
 end
 
 -- Cette méthode permet de mesurer les faces de surf `faces` contre les pièces `boxes`, le relevé étant `solids` ;
--- renvoie le bilan { samples, covered, holes, raised, buried, holeAt, rebords = {[boîte] = ...}, enfouies = {...},
+-- renvoie le bilan { samples, covered, holes, raised, buried, buriedShallow (à moins de REACH), holeAt, rebords = {[boîte] = ...}, enfouies = {...},
 -- joints = { samples, steps, gaps, worst, at }, perFace = { [indice de face] = { holes, raised, buried } } }.
 function SurfaceCheck.measure(faces, solids, boxes)
 	local query = fineIndex(boxes)
@@ -339,9 +340,11 @@ function SurfaceCheck.measure(faces, solids, boxes)
 		holes = 0,
 		raised = 0,
 		buried = 0,
+		buriedShallow = 0,
 		holeAt = {},
 		rebords = {},
 		enfouies = {},
+		enfouiesShallow = {},
 		perFace = {},
 		joints = { samples = 0, steps = 0, gaps = 0, worst = 0, at = {} },
 	}
@@ -429,6 +432,10 @@ function SurfaceCheck.measure(faces, solids, boxes)
 							if depth > TOL and depth < SINK and across and inSkin and not boxes[hit[3]].surf then
 								report.buried += 1
 								stats.buried += 1
+								if depth < SurfaceCheck.REACH then
+									report.buriedShallow += 1
+									blame(report.enfouiesShallow, hit[3], -depth, p)
+								end
 								blame(report.enfouies, hit[3], -depth, p)
 								break
 							end
