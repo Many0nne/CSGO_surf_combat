@@ -405,20 +405,24 @@ local function slideOnce(
 		end
 
 		-- Arrêt à SKIN du plan touché le long de sa normale (DIST_EPSILON de Source, #667) : le long du mouvement, un
-		-- surfeur presque parallèle à la face s'en approchait à quelques dix-millièmes et accrochait les coutures. Mesuré
-		-- contre le contact réel (hit.Normal), pas la normale corrigée qui sert à clipper.
-		local moved = SweepStop.distance(hit.Distance, moveDir, hit.Normal, SKIN)
+		-- surfeur presque parallèle à la face s'en approchait à quelques dix-millièmes et accrochait les coutures. Comme
+		-- dans Source, le plan d'arrêt est celui de la clip ; quand la normale a été corrigée (fausse normale d'arête
+		-- remplacée par la face lue), on garde l'arrêt le long du mouvement : la clip contre la face ne rendrait pas la
+		-- vitesse parallèle à la fausse normale, et le même contact rasant bloquerait chaque rebond.
+		local moved = if hitNormal == hit.Normal
+			then SweepStop.distance(hit.Distance, moveDir, hitNormal, SKIN)
+			else math.max(0, hit.Distance - SKIN)
 		if moved > 1e-4 then
 			pos += moveDir * moved
 			disp += moveDir * moved
 			origVel = velocity
 			numplanes = 0
 			table.clear(planes)
+			-- temps consommé = distance réellement parcourue (time_left -= time_left * fraction de Source)
+			timeLeft -= timeLeft * (moved / fullDist)
 		end
 
 		found = hitNormal
-		-- temps consommé = distance réellement parcourue (time_left -= time_left * fraction de Source)
-		timeLeft -= timeLeft * (moved / fullDist)
 
 		if numplanes >= MAX_CLIP_PLANES then
 			dbg("slideOnce ZERO maxClipPlanes", "bump=", _bump, "numplanes=", numplanes)

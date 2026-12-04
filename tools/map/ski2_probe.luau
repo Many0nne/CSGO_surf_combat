@@ -9,9 +9,9 @@
 --   <table JOINTS>  <ce fichier>  task.spawn(function() _G.Ski2Out = Probe.joints("Ski2", JOINTS, 250, 0) end)  -- creux arrondis (#663)
 --   <table JOINTS>  <ce fichier>  task.spawn(function() _G.Ski2Out = Probe.crest("Ski2", JOINTS[24], 28, 130, 230, true) end)
 --     -- première rampe, touche de côté tenue : pertes de plus de 3 studs/s et prises de sol (#667)
--- Table JOINTS : `lune run tools/map/ski2_smooth_stats.luau --lua <fichier>` sur la branche de #663 (46 creux ; le 24e
--- est le creux (-29, 165, -215) de la première rampe). Dernier argument `true` (joints, crest) : contacts des Blockcast
--- du tick fautif, pour lire la normale qui rabote la vitesse.
+-- Table JOINTS : `lune run tools/map/ski2_smooth_stats.luau --lua <fichier>` au commit e3ce9c45 (branche de #663,
+-- 46 creux ; le 24e est le creux (-29, 165, -215) de la première rampe). Dernier argument `true` (joints, crest) :
+-- contacts des Blockcast du tick fautif, pour lire la normale qui rabote la vitesse.
 -- Sur la map de 21 000 pièces, get_console_output peut ne plus répondre (journal trop long) : ranger le bilan dans
 -- _G (ex. `_G.Ski2Out = Probe.firstRamps("Ski2")` dans la tâche) et le relire par un execute_luau suivant.
 -- Les mesures cèdent la main à Studio entre deux essais (task.wait) : les lancer en tâche et lire le bilan par

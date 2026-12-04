@@ -809,7 +809,7 @@ la face le long de la normale.
 
 Retour de l'utilisateur : on se cogne en surfant Ski2, surtout sur la première rampe. Mesuré à la sonde
 (`Probe.joints` et `Probe.crest` de `ski2_probe.luau`, table des creux générée par `ski2_smooth_stats.luau --lua` de la
-branche #663), deux écarts suspects comparés au code de Source :
+branche #663, commit e3ce9c45), deux écarts suspects comparés au code de Source :
 
 **Coutures (corrigé).** Deux pièces d'une même face ne sont jamais à fleur (0,0002 à 0,0005 stud). Le balayage
 (`WallSlide`, sous-pas `slideOnce`) s'arrêtait à `SKIN` (0,015) du contact **le long du mouvement** : un surfeur presque
@@ -820,8 +820,11 @@ contre cette normale relançait le surfeur en l'air (13 à 81 % de l'énergie en
 `DIST_EPSILON` du plan **le long de sa normale** (`CM_ClipBoxToBrush` : `f = (d1 - DIST_EPSILON) / (d1 - d2)`, d1 et
 d2 mesurés le long de la normale) : un surfeur y reste à 1/32 d'unité au-dessus de la face et ne voit pas une marche
 plus basse. Correctifs :
-- `SweepStop.distance` dans `slideOnce` : même règle, marge `SKIN` le long de la normale du contact réel, et temps du
-  sous-pas consommé à proportion de la distance parcourue (`time_left -= time_left * fraction` de Source) ;
+- `SweepStop.distance` dans `slideOnce` : même règle, marge `SKIN` le long de la normale du plan de clip, et temps du
+  sous-pas consommé à proportion de la distance parcourue (`time_left -= time_left * fraction` de Source). Quand la
+  normale de clip a été corrigée (fausse normale d'arête remplacée par la face lue), l'arrêt reste le long du
+  mouvement : la clip ne rendrait pas la vitesse parallèle à la fausse normale et un contact rasant bloquerait chaque
+  rebond (point de revue, ajusté après la dernière mesure en Studio : non remesuré) ;
 - dans `passSeam`, une normale marchable passe par la vérification des jointures quand deux rayons fins lisent une rampe
   de surf sous le contact et juste devant (même plan ou pli de moins de 20°, `SurfSeam.edgeInSurf`) : couture ou pli
   concave. Un vrai sol, une lèvre ou une crête (la face devant plonge) gardent la clip de Source.

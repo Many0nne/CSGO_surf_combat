@@ -38,6 +38,9 @@ return function(T, Loader)
 		T.it("déjà plus près que la marge : on n'avance pas (fraction 0 de Source)", function()
 			local dir = Vector3.new(0.06, -0.08, 1).Unit
 			T.expectEqual(SweepStop.distance(0.0163, dir, FACE, SKIN), 0)
+			-- contact rasant dans un sous-pas (balayage de 0,5 stud au plus) : on reste où l'on est, la clip rend la
+			-- vitesse parallèle à la face et le rebond suivant ne la touche plus
+			T.expectEqual(SweepStop.distance(0.3, dir, FACE, SKIN), 0)
 		end)
 
 		T.it("mouvement qui longe ou quitte le plan : arrêt à la marge le long du mouvement", function()
