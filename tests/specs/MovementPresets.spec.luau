@@ -16,14 +16,14 @@ return function(T, Loader)
 			for key, value in Presets.values(Presets.ACTUEL) :: any do
 				T.expectEqual(Config[key], value, key)
 			end
-			-- choix de l'utilisateur (#643) : Source avec un air strafe relevé à 4,5
+			-- choix de l'utilisateur (#643) : Source avec un air strafe relevé à 5,5
 			local source = Presets.values(Presets.SOURCE) :: any
 			for key, value in source do
 				if key ~= "AIR_SPEED_CAP" then
 					T.expectNear(Config[key], value, 1e-4, key .. " comme Source")
 				end
 			end
-			T.expectEqual(Config.AIR_SPEED_CAP, 4.5)
+			T.expectEqual(Config.AIR_SPEED_CAP, 5.5)
 			T.expectEqual(Config.MAX_SPEED_SERVER, 604, "limite dérivée de la chute à 420")
 		end)
 
@@ -81,7 +81,7 @@ return function(T, Loader)
 			local gain = function()
 				return Air.step(v, Vector3.zAxis, 30, 1, 1 / 64).Z
 			end
-			T.expectNear(gain(), 4.5, 1e-6, "Actuel : plafond 4,5")
+			T.expectNear(gain(), 5.5, 1e-6, "Actuel : plafond 5,5")
 			Presets.apply(Presets.SOURCE)
 			T.expectNear(gain(), 3.6, 1e-6, "Source : plafond 30 u × 0,12")
 			Presets.apply(Presets.ANCIEN)

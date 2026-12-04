@@ -158,3 +158,9 @@ tous (sinon les joueurs honnêtes seraient corrigés, `docs/anticheat.md`) ; bot
 saut, air strafe) ; les lanceurs du Huit ont été visés avec une gravité de 110 (`tools/map/build_huit.luau`, `G`) et
 montent ~15 % plus haut à 96 : à revoir (issue à part, générateur hors de #643) ; boosts des maps tous sous 300 studs/s,
 le plafond des vitesses imposées (604) ne change rien.
+
+## Mise à jour du 04/12/2026 (#674, #673)
+
+Retour de l utilisateur : air strafe à remonter vers l ancien réglage, gravité inchangée. `AIR_SPEED_CAP` passe de 4,5 à **5,5** (Ancien : 6, Source : 3,6). Mesuré avec `lune run tools/movement/preset_bench.luau` (64 Hz) : air strafe 1 s depuis 30 studs/s 46,9 -> 53,3 studs/s (Ancien 56,6) ; 10 bhops parfaits depuis 30 studs/s 103 -> 124 studs/s (Ancien 132). Les bots lisent le même plafond (`BotRules`) et gagnent donc un peu plus de vitesse, sous `BHOP_MAX_SPEED` 100.
+
+Même jour, #673 : visée des bots adoucie pour les débutants (`BotConfig`) : `REACTION_TIME` 0,55 -> 0,8 s, `COMBAT_AIM_TIME` 0,3 -> 0,5 s, `COMBAT_TURN_RATE` 720 -> 450 °/s, `AIM_SPREAD` 2 -> 3,5 °, `AIM_SPREAD_SPEED` 0,05 -> 0,08, `AIM_SPREAD_MAX` 6 -> 9 °. Difficulté non mesurée en partie : à ajuster sur retour des joueurs.
