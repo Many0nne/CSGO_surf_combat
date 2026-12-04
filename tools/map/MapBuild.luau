@@ -85,6 +85,16 @@ function MapBuild.cullShadows(map)
 	return small, culled, #parts - culled
 end
 
+-- Cette méthode permet de bâtir un repère en `pos` dont le LookVector suit `look`, Y au plus près de la verticale.
+-- Remplace CFrame.lookAt, faux sous Lune pour une direction ±Z (LookVector retourné) et à la verticale (cf.
+-- docs/maps.md « Repères » ; même règle que DizzyDressing.aim).
+function MapBuild.aim(pos, look)
+	local z = -look.Unit
+	local up = if math.abs(z.Y) > 0.99 then roblox.Vector3.new(1, 0, 0) else roblox.Vector3.new(0, 1, 0)
+	local x = up:Cross(z).Unit
+	return roblox.CFrame.fromMatrix(pos, x, z:Cross(x), z)
+end
+
 -- Cette méthode permet de poser un point d'apparition au sol (pièce invisible sans collision, repère `cf`) lorsque le
 -- générateur remplit GroundSpawns.
 function MapBuild.spawnPoint(f, name, cf, team, zone)

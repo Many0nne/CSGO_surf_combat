@@ -584,7 +584,8 @@ Pièges :
 Objectif (choix de l'utilisateur du 03/12/2026) : **recopier une arène de surf combat classique**, map
 communautaire du moteur Source, comme Dizzy l'est de ar_dizzy : géométrie de l'original, adaptée à nos règles, habillage à nous. État : la
 géométrie de référence est relevée et vérifiée (modèle three.js ci-dessous) ; la map Roblox en est générée (maquette
-grise, « Construction dans Roblox »), l'habillage reste à faire. La
+grise, « Construction dans Roblox », finitions #657 : rampes reconstruites en peau de l'union, éléments hors parcours
+retirés, boosts visibles, échelles dessinées, map décalée), l'habillage reste à faire. La
 première version (PR #652, avant ce relevé) a été retirée : voir « Piste rejetée ».
 
 ### Modèle de référence
@@ -643,33 +644,67 @@ Les deux versions partagent le même repère à une dizaine d'unités près.
 - **Téléporteurs** : 36 (33 dans l'arène), dont le fond de la boîte (Y 0) qui envoie en prison, et 32 arrivées.
 - **Hors de la boîte de ciel** : prison et salles secrètes (60 brushes).
 
-### Construction dans Roblox (#649, 03/12/2026)
+### Construction dans Roblox (#649, finitions #657)
 
-Générateur : `lune run tools/map/build_ski2.luau` (sans Studio, plugin Rojo déconnecté de ce serveur, ~3 s) lit
-`tools/map/ski2_brushes.json` et écrit `assets/rbx/Maps/Ski2.rbxm` : 1 624 brushes → 8 338 pièces, posées à l'origine
-(Dizzy en X 2000, Radoub en X -2000). Maquette grise : une teinte par type de face (surf bleu-gris, sol béton, mur
-clair) ; les pièces de surf portent l'attribut `Form` (`box`, `prism`, `shell`) lu par la sonde.
+Générateur : `lune run tools/map/build_ski2.luau` (sans Studio, plugin Rojo déconnecté de ce serveur, ~10 s) lit
+`tools/map/ski2_brushes.json` et écrit `assets/rbx/Maps/Ski2.rbxm` : 834 brushes gardés → ~19 600 pièces, posées
+**décalées de (0, 0, 3 600)** (attribut `SourceOffset` de la map ; Radoub et sa mer s'étendent jusqu'en Z 2 768, Dizzy
+jusqu'en Z 1 240 : posée à l'origine (#649), Ski2 recouvrait la mer de Radoub en mode Edit et la dalle de sable du
+Terrain en jeu, cf. « Pièges »). Coordonnées du relevé = coordonnées de la map moins `SourceOffset`.
+Maquette grise : **les rails d'une teinte** (toutes les faces d'un brush de surf, plus les tronçons sans face de surf
+pris entre deux pièces de rail : segments presque verticaux d'une boucle), **la structure d'une autre** (béton gris),
+les boosts par leur visuel (`BoostFx`). Les pièces de surf portent l'attribut `Form` (`box`, `prism`, `skin`) lu par la
+sonde.
 
-**Conversion brush par brush, sans pièce imbriquée :**
-- **Boîte** (prisme à section rectangle) → une `Part` (982).
-- **Prisme droit** (deux faces opposées, toutes les autres perpendiculaires) → section découpée en éventail, chaque
-  triangle en un ou deux `WedgePart` (`Ridge.triangleWedges`), exact et plein (401). Presque tous les rails droits.
-- **Autre solide convexe** (troncs et segments biseautés des rails courbes, 253) → **coque** : chaque face en
-  triangles, chaque triangle en `WedgePart` de 0,6 stud vers l'intérieur (au plus 45 % du solide dessous). Méthode
-  retenue pour les courbes : pas de maillage à publier, et depuis #637 une surface faite de facettes jointives se surfe
-  comme une dalle (mesures ci-dessous). Piste non essayée : `MeshPart` en `Hull` par brush (maillages à publier).
+**Brushes gardés** (`Ski2Brushes.kept`, liste et raisons affichées à chaque génération) : solides de l'arène, moins
+- les finitions : moins de 3 studs dans toutes leurs dimensions (231), ou moins de 0,3 stud d'épaisseur et de 3 de large
+  (500 : **barreaux et montants des échelles d'origine, en solides**, traits des lettres « BONUS », « T1 T2 »…) ;
+  les plaques minces (parapets de la salle d'apparition, toits) restent ;
+- les éléments sans rôle chez nous : plateforme flottante du téléporteur secret (263-268, mur est, Y 262), rampe isolée
+  de l'angle nord-ouest (567-569), plaquettes de part et d'autre de la fin de la première rampe (968, 969), bloc posé
+  en travers de la crête au départ de la première rampe (269, dépassait de 7,5 studs : le « mur qui dépasse »),
+  inscription « locked » de la prison, boutons, croix de la machine à soins ;
+- le faux mur du passage de la tour du milieu (`func_brush` 1757) et les quatre bandes `func_illusionary` des faces de
+  la tour (devant les échelles) : plus de dossier `Fake`.
+La prison (boîte au-dessus de la salle d'apparition) reste : #651 pourra s'en servir.
+
+**Conversion :**
+- **Boîte** → une `Part` ; **prisme droit exact** → section découpée en éventail, chaque triangle en un ou deux
+  `WedgePart` (`Ridge.triangleWedges`). Exact veut dire : chaque sommet du chapeau, extrudé le long de sa normale,
+  retombe à moins de 0,01 stud d'un sommet de la face opposée (`PRISM_TOL`). La seule tolérance d'angle (`PERP`, 0,1°)
+  décalait l'autre bout des longs prismes de quelques centièmes (marches de 0,047 sur le rail du push sud-ouest).
+- **Autre solide** (troncs et segments biseautés des rails courbes, prismes non exacts, et tout prisme qui s'enfonce de
+  plus de 0,05 stud dans l'un d'eux) → **peau de l'union** (`tools/map/BrushSkin.luau`, testé) : chaque face n'est posée
+  que là où elle est à l'air, c'est-à-dire moins la partie qui est dans un autre solide gardé (découpe exacte en
+  polygones convexes ; deux faces confondues de même sens : celle du plus petit identifiant reste ; de sens opposé :
+  aucune). Facettes de 0,6 stud vers l'intérieur pour le surf et les dessus marchables, de 0,1 pour les murs et les
+  dessous (une facette épaisse de mur passerait sous la face de surf voisine). Le long d'une arête vive de l'union
+  (crête), une facette épaisse dépasserait en biseau au-dessus de la face voisine : le bord devient une bande de 0,03
+  stud, de la largeur qu'il faut pour que le dessous de la facette reste dans l'union (testé par points).
+- **Pourquoi l'union** (piste « coque par brush » de #649 rejetée) : les rails sont faits de brushes qui se chevauchent
+  (la première rampe : six tronçons de pentes différentes qui se recouvrent sur ~10 studs) ou se touchent. Posé brush
+  par brush, chaque coque gardait ses faces de bout et ses facettes recouvertes par le voisin, juste sous la surface ou
+  dépassant au-dessus : 40 706 rayons sur un rebord et 45 878 sur une pièce enfouie (contrôle ci-dessous, avant).
 - Écartés : boîte de ciel, déclencheurs, eau, salles hors arène, et les 12 brushes « tournants » de l'arène (pivots
-  invisibles de 1,4 stud au-dessus des pads, pas des rampes). Faux murs (`func_illusionary`, et le `func_brush` 1757
-  posé sur le push du puits nord) : visibles, sans collision (dossier `Fake`). Échelles : volume `Ladders` devant le
-  mur (côté libre trouvé en testant les solides) et repère jaune sans collision (`LadderMarks`). `Geometry.Clips` vide
-  (lu par le code, aucun mur d'air dans l'original).
+  invisibles de 1,4 stud au-dessus des pads, pas des rampes).
+- **Échelles** : volume `Ladders` devant le mur (côté libre trouvé en testant les solides, `LookVector` = normale
+  sortante), et une échelle dessinée dans `LadderDecor` (deux montants, barreaux tous les 1,2 stud, sans collision ni
+  requête, comme celles de Radoub). `Geometry.Clips` vide (lu par le code, aucun mur d'air dans l'original).
 
 **Adapté aux règles du jeu :**
 - **Fond** : `KillHeight` 16 (racine), soit les pieds dans les anciens téléporteurs vers la prison (Y 0 à 12,7) ; plus
   bas sol marchable : 18,6 (puits nord, ses quatre échelles remontent à 236).
 - **Pushes** → `Launcher` dans le sens et à la vitesse d'origine (vitesse Source × 0,12), volume épaissi à 6 studs
   (un push de 0,6 stud serait traversé entre deux ticks). Un push Source s'ajoute à la vitesse tant qu'on est dedans ;
-  un lanceur l'impose une fois : un joueur plus rapide est ramené à la vitesse du push. Non mesuré en situation de jeu.
+  un lanceur l'impose une fois : un joueur plus rapide est ramené à la vitesse du push (#656).
+- **Passage de la tour du milieu** (push de 96 studs/s vers +Z dans un portail de 54 × 116, recouvert dans l'original
+  d'un faux mur) → **portique** (`TowerPortal`, `Portal`, `TargetSpeed` 96, 14 studs d'épaisseur) : vitesse
+  horizontale amenée à 96 si elle est en dessous, gardée au-dessus, verticale intacte. 96 = le push d'origine, réglé
+  pour poser le joueur sur le rail en losange au nord : à 250, il passe au-dessus de tout et sort de l'arène (mesures).
+- **Visuels des boosts** (`BoostFx`, or lumineux sans collision ni requête, comme les boosts de l'ancienne Arène) :
+  chaque push et le portique ont un cadre sur leur face d'entrée, trois chevrons dans le sens de la poussée et un flux
+  de particules ; l'ascenseur et les geysers des pads, un anneau au sol et une colonne translucide ; les lanceurs, une
+  flèche de chevrons vers leur direction de départ. Plus de dalle verte sur les pads.
 - **Ascenseur** (push vertical continu de 120 studs/s sur 383 studs) → `Geyser` au pied qui monte les pieds à
   `LIFT_APEX` (426, sous le plafond du puits à 433,4 tête comprise) + lanceur `LiftExit` au sommet (0, 15, 60) par
   l'ouverture +Z sur le palier (418). Sans lui, un geyser ne laisse qu'une demi-seconde au sommet : le contrôle en
@@ -679,8 +714,9 @@ clair) ; les pièces de surf portent l'attribut `Form` (`box`, `prism`, `shell`)
   la fosse ; dégagement vérifié contre les brushes et les volumes de push. Trois pads (`twoStage`) dont l'arc direct
   touchait le pilier du complexe d'apparition ou traversait un push quand on tombe à 10 studs du centre : geyser
   vertical dans la fosse puis second lanceur au-dessus du pad (pieds 292 à 302).
-- **Apparitions** : les 64 de l'original, pieds posés sur le sol par rayon, zones T et CT (deux cellules de la salle
-  séparées par un pilier, ouvertes sur la map) ; `SpawnSight` : 1 024 paires, 0 visible.
+- **Apparitions** : les 64 de l'original, pieds posés sur le sol par rayon, regard vers +Z (lacet Source 270°), zones T
+  et CT (deux cellules de la salle séparées par un pilier, ouvertes sur la map) ; `SpawnSight` : 1 024 paires,
+  0 visible. `SpawnManager` ne lit que la position du point : le joueur apparaît toujours tourné vers −Z.
 - Pas de téléporteurs, de prison (la boîte reste au-dessus de la salle d'apparition, inaccessible), de salles secrètes
   ni de pickups d'armes (suite : #651).
 
@@ -692,6 +728,52 @@ clair) ; les pièces de surf portent l'attribut `Form` (`box`, `prism`, `shell`)
 - Ascenseur : du pied au palier du haut en 2,95 s.
 - Non mesuré : les pushes en situation (joueur qui les traverse en surfant), un tour complet de la map.
 
+**Contrôle des rampes sans Studio (#657)** : `lune run tools/map/ski2_check.luau [map.rbxm] [--tous] [--releve]
+[--rails R1,R2]` (~1 min 30, `tools/map/SurfaceCheck.luau`, testé) compare les pièces aux faces de surf du relevé, sur
+une grille de 0,5 stud (1,55 million de rayons) : trous et rebords (premier contact à plus de 0,05 stud de la face),
+pièce non surf entrée dans l'épaisseur de la peau de surf et qui s'arrête à moins de 1 stud dans le sens du surf (face
+en travers à moins de 0,6 stud sous la surface), marches et fentes aux jointures entre brushes (hauteur de part et
+d'autre du bord, droites prolongées). `--tous` : tous les solides (générateur de #649) ; `--releve` : les rayons dans
+les brushes eux-mêmes (ce que la source impose). Bilan global puis par rail (`R<plus petit identifiant>`).
+
+| Défauts (rayons ou mesures) | #649 (avant) | #657 (après) | Relevé lui-même |
+|---|---|---|---|
+| Trous | 143 | 27 | 0 |
+| Rebords | 31 139 | 23 | 23 |
+| Pièces en travers sous la surface | 32 101 | 1 363 | 0 |
+| Marches aux jointures (> 0,02) | 1 062 (pire 0,37) | 198 (pire 0,55) | 184 (pire 0,24) |
+| Fentes aux jointures | 74 | 10 | 0 |
+| Première rampe (R253) : rebords / en travers / marches | 3 811 / 3 717 / 85 | 5 / 0 / 33 | 5 / 0 / 30 |
+| Deuxième rampe (R767) : rebords / en travers / marches | 1 641 / 576 / 20 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+Restes : les 23 rebords et les 5 de la première rampe sont dans le relevé (départ de la rampe sous le bord du sol de la
+salle d'apparition, 1,2 stud de dégagement ; faces de bout presque verticales du grand rail ouest, marquées « surf »
+par leur pente) ; 1 075 des pièces en travers sont sous le grand rail ouest (R986), dont la plaque de base est si mince
+que son dessous passe 0,43 à 0,55 stud sous le biseau surfable de ses bords (hors de portée des 0,33 où l'on s'enfonce) ;
+les marches restantes sont celles du relevé (palier du sommet de l'ascenseur 0,24, crête de la première rampe 0,02 à
+0,03) ; les 27 trous sont des coutures de coins à Z ≈ 3 970 (flottants simples), le premier contact reste au niveau de
+la face le long de la normale.
+
+**Mesures (04/12/2026, Studio, sonde `Probe.firstRamps`, `Probe.surf`, `Probe.portal`)** : accroc = tick qui perd plus de
+2 % de l'énergie ½v² + g·(h − KillHeight) au contact d'une face de surf (monter une pente ralentit sans en perdre).
+- Première rampe, 14 passages vers le nord sur une grille des deux faces, 1,5 s : à 150 studs/s, **7 accrocs avant**
+  (vers z −65 à −53 : tronçons qui se chevauchent), pire perte d'énergie −125 % (arrêt net) → **0 accroc après**, pire
+  +0,1 % ; à 250 studs/s, **3 avant** (z −235, départ sous la salle : le bloc 269) → **0 après**, pire −0,2 %.
+- Deuxième rampe (face sud du rail en Y), 27 passages vers l'est et vers l'ouest à 150 studs/s : 0 accroc, énergie
+  −2,2 % et −2,5 % (médianes). La rampe fait face au surfeur qui sort de la première : y arriver de face à 100 studs/s
+  coupe la vitesse (pente de 53°, géométrie de l'original), ce n'est pas un rebord.
+- Tirage sur tous les rails (graine 649, 16 passages par forme, 250 studs/s, 3 s) : avant prismes 22 accrocs sur
+  912 studs, coques 8 sur 1 067 ; après prismes 45 sur 1 237, peau 13 sur 1 241. Les accrocs des prismes sont aux
+  raccords droite → courbe (dalle en travers près de l'apparition vers x −133, même départ : 28 accrocs avant comme
+  après ; rail sud vers x 300) : perte de vitesse des virages en segments (cf. « Pièges », mouvement), pas une marche.
+- Passage de la tour : avant (lanceur 96) : 0, 100 et 300 studs/s → 96, posé sur le rail en losange (z 354 à 359) ;
+  après (portique 96) : à l'arrêt 96, posé z 354 ; à 60 → 96, posé z 316 ; à 100 → 100, posé z 332 ; à 300 → 300 (plus
+  de ralentissement), passe au-dessus de tout et tombe hors de l'arène (plus de parois de ciel). À 250 (premier essai),
+  même chose depuis l'arrêt.
+- Échelles (playtest, W ou S vers le mur 1,5 s) : échelle du puits de la tour (±X) 29,2 studs ; échelle du toit de la
+  tour (±Z) 28,6 studs.
+- Non mesurable ici : le temps de frame (Studio en arrière-plan bridé à ~66 ms, identique map masquée ou non).
+
 **Pièges :**
 - **Sonde qui fige Studio** : un tick du mouvement coûte plusieurs dizaines de ms sur 8 400 pièces ; 40 passages par
   forme sans `task.wait` ont figé Studio plus de 25 min (il a fallu tuer le processus). La sonde cède la main tous les
@@ -701,6 +783,25 @@ clair) ; les pièces de surf portent l'attribut `Form` (`box`, `prism`, `shell`)
   points.
 - **Ne pas masquer une map synchronisée par Rojo** (la déplacer hors de `Workspace.Maps` pour une capture) : Rojo
   suit ces instances.
+- **`CFrame.lookAt` sous Lune** : faux pour une direction ±Z (`LookVector` retourné) et invalide à la verticale (la
+  pièce part à Y −1 000 000 dans Roblox). #649 l'utilisait : le push de la tour, les deux échelles ±Z (volume collé au
+  mauvais côté) et les apparitions en souffraient. `MapBuild.aim(pos, look)` partout (règle déjà notée pour Dizzy,
+  « Repères »).
+- **Map décalée et précision** : les normales du relevé ont 5 décimales ; un point reconstruit en coordonnées absolues
+  (Z 3 600) à partir d'elles s'écarte de la face de plusieurs dixièmes. Calculer dans le repère de la face (origine au
+  premier sommet, axes orthonormés), comme `BrushSkin.frame` et `SurfaceCheck`.
+- **Prisme « presque » droit** : la tolérance d'angle seule ne suffit pas, vérifier que le chapeau extrudé retombe sur
+  la face opposée (`PRISM_TOL`), sinon l'autre bout d'un long prisme dérive.
+- **Échelles d'origine en solides** : barreaux (0,24 × 0,48 × 7) et montants sont des brushes solides, en plus du brush
+  `ladder` ; ils doublaient l'échelle dessinée et accrochaient. Retirés avec les lettres (`Ski2Brushes.isSliver`).
+- **Plateforme marron sous la map** : du **Terrain** (sable, 540 × 364 studs, Y −2 à 14, centré sur l'origine), reste
+  de l'ancienne Arène (retirée par 999ed2db sans vider les voxels), sauvegardé dans la place, pas dans le dépôt.
+  Ski2 posée à l'origine était juste au-dessus ; décalée en Z 3 600, plus rien dessous. Le sable reste dans la place.
+- **Contrôle par rayons ≠ surf** : la sonde reste le juge (leçon de #649) ; le contrôle trouve les rebords, trous et
+  pièces enfouies, pas une pente qui fait face au surfeur ni la perte des virages en segments.
+- **Sonde sur 20 000 pièces** : `get_console_output` ne répond plus (journal trop long) ; ranger le bilan dans `_G` et
+  le relire par un `execute_luau` suivant. Pour mesurer l'ancienne version, une copie de son `.rbxm` sous un autre nom
+  dans `assets/rbx/Maps/` (posée avant de connecter Studio, jamais commitée) est servie par Rojo à côté de la nouvelle.
 
 ### Piste rejetée : relever la collision maillée du port CS2 (première version, 03/12/2026)
 
