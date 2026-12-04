@@ -657,11 +657,11 @@ local ROOT_ABOVE_FEET = 4.765 -- SpawnCheck.ROOT_TO_FEET : les volumes de boost 
 -- Passage sous la tour du milieu (push de 96 studs/s vers +Z dans un portail de 54 × 116) : portique de 14 studs
 -- d'épaisseur (traversé sans saut entre deux ticks à 420 studs/s) qui amène la vitesse horizontale à TOWER_SPEED si elle
 -- est en dessous et la garde au-dessus (MapRules.velocityAfter). Depuis #679, tous les autres pushes horizontaux sont
--- de ce type, à BOOST_SPEED (200 studs/s), dans le sens où va le joueur. TOWER_SPEED = la vitesse du push d'origine :
--- depuis l'arrêt, le joueur se pose sur le rail en losange 120 studs au nord ; à 200 ou 250, il passe au-dessus de tout
--- et sort de l'arène, sous la hauteur de mort (mesuré, docs/maps.md « Ski2 »).
+-- de ce type, à BOOST_SPEED (200 studs/s), dans le sens où va le joueur. TOWER_SPEED est plus bas : à 96 (push d'origine)
+-- le joueur se pose sur le rail en losange au nord ; à 200 ou 250, il passe au-dessus de tout et sort de l'arène, sous
+-- la hauteur de mort (mesuré, docs/maps.md « Ski2 »). 150 : choisi par l'utilisateur (#679), atterrissage mesuré.
 local TOWER_PUSH = Vector3.new(-17.3, 146.6, 238.6)
-local TOWER_SPEED = 96
+local TOWER_SPEED = 150
 local BOOST_SPEED = 200
 local TOWER_DEPTH = 14
 

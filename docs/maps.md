@@ -701,12 +701,13 @@ La prison (boîte au-dessus de la salle d'apparition) reste : #651 pourra s'en s
   est amené à 200 studs/s horizontaux dans le sens où il va déjà, gardé s'il est plus rapide, verticale intacte ; le
   boost se prend donc dans les deux sens. Avant #679 c'étaient des `Launcher` (direction et vitesse imposées, #656).
 - **Passage de la tour du milieu** (push de 96 studs/s vers +Z dans un portail de 54 × 116, recouvert dans l'original
-  d'un faux mur) → **portique** (`TowerPortal`, `Portal`, `TargetSpeed` 96, 14 studs d'épaisseur) : vitesse
-  horizontale amenée à 96 si elle est en dessous, gardée au-dessus, verticale intacte. **Exception à #679** : 96 = le
-  push d'origine, réglé pour poser le joueur sur le rail en losange au nord ; à 200, depuis l'arrêt ou à 100 studs/s
-  vers +Z, on passe au-dessus de tout et on tombe sous `KillHeight` (z 490 à 560, mesuré le 05/12/2026).
+  d'un faux mur) → **portique** (`TowerPortal`, `Portal`, `TargetSpeed` 150, 14 studs d'épaisseur) : vitesse
+  horizontale amenée à 150 si elle est en dessous, gardée au-dessus, verticale intacte. **Exception à #679** (150 au
+  lieu de 200, choix de l'utilisateur) : à 96 (le push d'origine) on se pose sur le rail en losange au nord ; à 200,
+  depuis l'arrêt ou à 100 studs/s vers +Z, on passe au-dessus de tout et on tombe sous `KillHeight` (z 490 à 560,
+  mesuré le 05/12/2026). **Atterrissage à 150 non mesuré.**
   Un portique pousse dans le sens où va déjà le joueur (`LookVector` seulement s'il est presque arrêté) : qui traverse
-  le passage vers le sud à moins de 96 studs/s repart vers le sud à 96 (non mesuré, `Probe.portal` ne teste que +Z).
+  le passage vers le sud à moins de 150 studs/s repart vers le sud à 150 (non mesuré, `Probe.portal` ne teste que +Z).
 - **Visuels des boosts** (`BoostFx`, or lumineux sans collision ni requête, comme les boosts de l'ancienne Arène) :
   chaque push et le portique ont un cadre sur leur face d'entrée et un flux de particules (plus de chevrons depuis
   #679 : ils se prennent dans les deux sens) ; l'ascenseur et les geysers des pads, un anneau au sol et une colonne translucide ; les lanceurs, une
