@@ -36,7 +36,7 @@ BrushSkin.COPLANAR = 0.05 -- studs : écart entre deux plans parallèles confond
 BrushSkin.MIN_AREA = 1e-3 -- studs² : un morceau plus petit est écarté
 BrushSkin.INSIDE_EPS = 0.01 -- studs : marge du test « point dans l'union »
 BrushSkin.EDGE_EPS = 0.002 -- studs : dépassement toléré d'une facette hors de son brush (arrondis du relevé)
-BrushSkin.EDGE_STEP = 0.5 -- studs : pas des points témoins d'une jointure (voisin qui prolonge la face)
+BrushSkin.EDGE_STEP = 0.1 -- studs : pas des points témoins d'une jointure (voisin qui prolonge la face)
 
 -- Cette méthode permet de calculer l'aire signée d'un polygone plan { {x, y} }.
 function BrushSkin.area(poly)
@@ -185,8 +185,8 @@ function BrushSkin.inside(b, p, eps)
 	return true
 end
 
--- Cette méthode permet de calculer les demi-plans { a, b, c, edge } (a·x + b·y ≤ c, repère de la face ; a·x + b·y = edge
--- sur l'arête) hors desquels une facette d'épaisseur `e` sortirait de son brush par une arête vive (#672).
+-- Cette méthode permet de calculer les demi-plans { a, b, c, edge, k } (a·x + b·y ≤ c, repère de la face ; a·x + b·y =
+-- edge sur l'arête ; c = edge − e·k) hors desquels une facette d'épaisseur `e` sortirait de son brush par une arête vive.
 -- Le dessous de la facette sous le point x de la face est x − e·n ; il sort du plan k du brush (`planes`, intérieur
 -- n_k·p ≤ d_k) quand n_k·x > d_k − e·|n_k·n|, pour un plan à angle aigu avec la face (n_k·n < 0). Un plan n'est retenu
 -- que si la partie qu'il coupe n'est pas dans un voisin (`inOthers(p, eps)` : jointure, le voisin prolonge la face),
@@ -206,11 +206,16 @@ function BrushSkin.edgeCuts(poly, o, u, v, n, e, planes, inOthers)
 		local lim = h[3] - e * h[4]
 		local exit = e * h[4] -- sortie hors du plan au bord de la face
 		-- partie coupée par ce plan seul : au-delà de sa limite, en deçà de celle des autres plans aigus
-		local region = clip(poly, -h[1], -h[2], -lim)
+		local beyondAll = clip(poly, -h[1], -h[2], -lim)
+		local region = beyondAll
 		for j, g in acute do
 			if j ~= i and #region >= 3 then
 				region = clip(region, g[1], g[2], g[3] - e * g[4])
 			end
+		end
+		-- face étroite entre deux arêtes vives : la partie propre à ce plan est vide, tester toute la partie coupée
+		if #region < 3 or math.abs(area(region)) < BrushSkin.MIN_AREA * 0.01 then
+			region = beyondAll
 		end
 		if exit > BrushSkin.EDGE_EPS and #region >= 3 and math.abs(area(region)) >= BrushSkin.MIN_AREA * 0.01 then
 			local covered = true
@@ -244,7 +249,7 @@ function BrushSkin.edgeCuts(poly, o, u, v, n, e, planes, inOthers)
 				end
 			end
 			if not covered then
-				table.insert(out, { h[1], h[2], lim, edge = h[3] })
+				table.insert(out, { h[1], h[2], lim, edge = h[3], k = h[4] })
 			end
 		end
 	end
@@ -295,8 +300,23 @@ function BrushSkin.slabs(poly, o, u, v, n, thick, inUnion, planes, inOthers)
 			end
 		end
 	end
-	for _, h in BrushSkin.edgeCuts(poly, o, u, v, n, thick, planes, inOthers) do
+	local strip = math.min(thick, BrushSkin.STRIP_THICK)
+	local stripCuts = BrushSkin.edgeCuts(poly, o, u, v, n, strip, planes, inOthers)
+	local thickCuts = BrushSkin.edgeCuts(poly, o, u, v, n, thick, planes, inOthers)
+	for _, h in thickCuts do
 		table.insert(coreCuts, h)
+	end
+	-- une arête découverte pour la bande l'est aussi pour le cœur (les deux passes testent des points différents)
+	for _, sc in stripCuts do
+		local found = false
+		for _, h in thickCuts do
+			if h.edge == sc.edge and h[1] == sc[1] and h[2] == sc[2] then
+				found = true
+			end
+		end
+		if not found then
+			table.insert(coreCuts, { sc[1], sc[2], sc.edge - thick * sc.k, edge = sc.edge, k = sc.k })
+		end
 	end
 	local core = poly
 	for _, h in coreCuts do
@@ -316,9 +336,7 @@ function BrushSkin.slabs(poly, o, u, v, n, thick, inUnion, planes, inOthers)
 	add(core, thick)
 	local insets = 0
 	if #coreCuts > 0 then
-		local strip = math.min(thick, BrushSkin.STRIP_THICK)
 		local band = poly
-		local stripCuts = BrushSkin.edgeCuts(poly, o, u, v, n, strip, planes, inOthers)
 		insets = #stripCuts
 		for _, h in stripCuts do
 			band = clip(band, h[1], h[2], h[3])

@@ -41,7 +41,11 @@ local outArg = table.find(process.args, "--out")
 if outArg then
 	OUT = assert(process.args[outArg + 1], "--out <fichier>")
 end
-assert(not DEBUG or outArg, "--debug écrit des attributs de mise au point : avec --out <fichier> (jamais la map versionnée)")
+assert(
+	not DEBUG or (outArg and OUT ~= "assets/rbx/Maps/Ski2.rbxm"),
+	"--debug écrit des attributs de mise au point : avec --out <fichier> (jamais la map versionnée)"
+)
+assert(string.sub(OUT, 1, 2) ~= "--", "--out <fichier> : chemin manquant")
 local OFFSET = Vector3.new(0, 0, 3600) -- studs : la map est posée là (Y inchangé : KillHeight absolu)
 local aim, folder, ghost, spawnPoint = MapBuild.aim, MapBuild.folder, MapBuild.ghost, MapBuild.spawnPoint
 local SPAWN_SKIN = MapBuild.SPAWN_SKIN

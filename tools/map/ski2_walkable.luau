@@ -133,26 +133,30 @@ end
 table.sort(list, function(u, v)
 	return u.count > v.count
 end)
-local over, overArea = {}, {}
-for _, e in list do
-	if (e.above or 0) > ABOVE then
-		local k = e.p.Parent.Name
-		over[k] = (over[k] or 0) + 1
-		overArea[k] = (overArea[k] or 0) + e.count * STEP * STEP
+-- Cette méthode permet de résumer par dossier les pièces que `keep(e)` retient (nombre et aire relevée).
+local function summary(keep)
+	local count, surface = {}, {}
+	for _, e in list do
+		if keep(e) then
+			local k = e.p.Parent.Name
+			count[k] = (count[k] or 0) + 1
+			surface[k] = (surface[k] or 0) + e.count * STEP * STEP
+		end
 	end
+	local parts = {}
+	for k, c in count do
+		table.insert(parts, string.format("%s %d (%.2f studs²)", k, c, surface[k]))
+	end
+	table.sort(parts)
+	return if #parts > 0 then table.concat(parts, ", ") else "aucune"
 end
-local parts = {}
-for k, c in over do
-	table.insert(parts, string.format("%s %d (%.2f studs²)", k, c, overArea[k]))
-end
-table.sort(parts)
-print(
-	string.format(
-		"pièces marchables au-dessus du relevé (> %g) : %s",
-		ABOVE,
-		if #parts > 0 then table.concat(parts, ", ") else "aucune"
-	)
-)
+print(string.format("pièces marchables au-dessus du relevé (> %g) : %s", ABOVE, summary(function(e)
+	return (e.above or 0) > ABOVE
+end)))
+-- débord : contact marchable sans aucun brush du relevé dessous (côté de pièce au-delà d'un bord)
+print(string.format("pièces marchables hors du relevé (débord) : %s", summary(function(e)
+	return e.above == nil
+end)))
 for _, e in list do
 	local s = e.p.Size
 	local id = e.p:GetAttribute("Brush")

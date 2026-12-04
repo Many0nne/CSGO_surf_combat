@@ -919,8 +919,9 @@ Deux autres écarts trouvés en route :
 **Règle (`BrushSkin.edgeCuts`, `slabs`, `notch`).** Le dessous d'une facette d'épaisseur e sous le point x de la face
 est x − e·n ; il sort du plan k du brush quand n_k·x > d_k − e·|n_k·n|, pour tout plan à angle aigu avec la face
 (n_k·n < 0). Chaque facette est découpée par ces demi-plans (exact, polygones convexes), sauf quand la partie coupée est
-dans un voisin qui prolonge la face (jointure, testée par points nettement hors du plan, en ignorant le brush lui-même :
-ses plans arrondis s'écartent de quelques millièmes de ses sommets). Cœur : largeur essayée comme avant (#657) **et**
+dans un voisin qui prolonge la face (jointure, testée par points nettement hors du plan, au pas de 0,1, à plusieurs
+profondeurs sur le côté de la facette, en ignorant le brush lui-même : ses plans arrondis s'écartent de quelques
+millièmes de ses sommets). Une arête découverte pour la bande l'est aussi pour le cœur. Cœur : largeur essayée comme avant (#657) **et**
 découpe exacte ; bande (0,01) : découpe exacte, donc en retrait de l'arête de 0,01·cotan(angle) ; le cran est comblé
 par un `WedgePart` posé le long de l'arête (section en triangle rectangle : la face, l'épaisseur de la bande et
 l'hypoténuse dans le plan voisin), aux axes pris de la face (un coin calculé depuis un triangle de quelques millièmes
@@ -933,7 +934,7 @@ pas de 0,25) :
 | Contacts marchables | Avant | Après |
 |---|---|---|
 | Pièces minces (`Walls`, `Ramps`) au-dessus du relevé (> 0,005) | 32 (lamelles 0,006 à 0,040) | 0 |
-| Pièces minces en débord, hors relevé (côté de bande au-delà d'une arête) | 19 | 0 |
+| Pièces en débord, hors relevé (côté de bande au-delà d'une arête) | 21 | 3 (bords de prismes exacts épais, `PRISM_TOL`) |
 | Première rampe : pièces au-dessus du relevé | 3 (2 lamelles de 64 studs, 0,036 et 0,040 ; un cœur, 0,035) | 0 |
 | Pièces épaisses au-dessus du relevé | 4 (dont un cœur de peau, brush 982, 0,035) | 3 (dessus de prismes exacts, 0,006 à 0,016, inchangés : `PRISM_TOL`) |
 
@@ -951,8 +952,8 @@ retirées), 3 plus bas de plusieurs studs (débords retirés au-dessus d'un vide
 | Rebords | 23 | 23 (ceux du relevé) |
 | Pièces en travers sous la surface (dont à moins de 0,35, l'enfoncement du joueur) | 1 363 (320) | 827 (322) |
 | Marches aux jointures (> 0,02) | 198 (pire 0,55) | 188 (pire 1,29) |
-| Fentes aux jointures | 10 | 6 |
-| Première rampe (R253) : rebords / en travers / marches / fentes | 5 / 0 / 33 / 1 | 5 / 0 / 30 / 1 |
+| Fentes aux jointures | 10 | 5 |
+| Première rampe (R253) : rebords / en travers / marches / fentes | 5 / 0 / 33 / 1 | 5 / 0 / 30 / 0 |
 
 Pire marche 1,29 (et 1,10, 0,84) : mesures de jointure faites depuis l'intérieur d'un solide ou au bord d'un rail ; la
 surface vue de l'extérieur y est identique dans les deux maps à 0,01 près (grille de 11 × 11 rayons au pas de 0,05,
@@ -981,7 +982,9 @@ poses restantes sont celles de la crête (comportement de Source, « Coutures et
 
 Passages au hasard (`Probe.surf`, graine 649, 16 par forme, 250 studs/s, appui vers la face, 3 s ; accroc = tick qui
 perd plus de 5 % de vitesse), mouvement actuel : prismes 1 → 2 accrocs (0,08 → 0,16 / 100 studs ; le nouveau, −5,6 %
-en (77, 95, 418), là où les pièces sont les mêmes dans les deux maps), peau 2 → 1 (0,14 → 0,07 / 100 studs).
+en (77, 95, 418), non expliqué : mêmes pièces au point à l'affichage, mais les prismes exacts sont reconstruits par le
+correctif de `Ridge`), peau 2 → 1 (0,14 → 0,07 / 100 studs). Pièces en travers à moins de 0,35 : 320 → 322, non
+localisé (les mêmes sols en tête de liste, quelques rayons de plus).
 Non mesuré : un vrai joueur en playtest (cf. avis de l'utilisateur), Dizzy et Radoub (non touchées).
 
 **Pièges :**
