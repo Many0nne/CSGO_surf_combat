@@ -134,6 +134,10 @@ local function checkReference(vm)
 	end
 end
 
+-- Viewmodels de banc d'essai (#664) : jamais donnés aux joueurs (aucun Tool ne les référence, contrôlé plus bas), donc
+-- jamais rendus à plat ; pas de pièce de référence de profil exigée.
+local TEST_VIEWMODELS = { ArmsTestRig = true }
+
 local viewModels = game.ReplicatedStorage:FindFirstChild("ViewModels")
 if not viewModels then
 	fail("ReplicatedStorage.ViewModels absent")
@@ -147,7 +151,11 @@ else
 			if not vm.PrimaryPart then
 				fail("viewmodel " .. name .. " sans PrimaryPart")
 			end
-			checkReference(vm)
+			if TEST_VIEWMODELS[name] then
+				print("ViewModels." .. name .. " : banc d'essai, sans Tool ni référence de profil")
+			else
+				checkReference(vm)
+			end
 		end
 	end
 	for name in WeaponProfile.REFERENCES do
@@ -176,6 +184,9 @@ for _, name in rbxmNames("assets/rbx/Tools") do
 	local vmName = tool:GetAttribute("ViewmodelName")
 	if type(vmName) ~= "string" or not (viewModels and viewModels:FindFirstChild(vmName)) then
 		fail(string.format("Tool %s : ViewmodelName=%s sans viewmodel correspondant", name, tostring(vmName)))
+	end
+	if TEST_VIEWMODELS[vmName] then
+		fail(string.format("Tool %s : ViewmodelName=%s est un banc d'essai, jamais donné aux joueurs", name, vmName))
 	end
 	-- même résolution que WeaponSystem/ViewmodelSystem : attribut WeaponName, sinon nom du Tool
 	local weaponName = tool:GetAttribute("WeaponName") or name

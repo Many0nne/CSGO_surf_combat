@@ -312,7 +312,8 @@ Si un clone reste dans `Workspace` après une erreur de rendu, supprimer `__Anim
   descente de l'Inspect s'arrêtent à la première tenue (0,15 s sous 1 stud/s), pas à l'arrêt complet : le CT monte encore
   lentement pendant qu'il tient le couteau.
 - **Regarder des images consécutives**, jamais des images espacées : 8 images réparties sur 1 s ne révèlent pas un saut.
-- **Vérifier que l'arme reste visible** : les bras R15 sont massifs (1,2 stud) et cachent ce qui passe derrière eux.
+- **Vérifier que l'arme reste visible** : les bras R15 sont massifs (1,2 stud) et cachent ce qui passe derrière eux
+  (bras fins : 0,7, voir « Bras fins »).
 - **En jeu, comparer des nombres** : figer la piste (`AdjustSpeed(0)`, `TimePosition`) et comparer les CFrames au JSON
   (écart attendu : moins de 0,01 stud). Le client ne peut pas envoyer de requêtes HTTP, et une capture minutée se décale.
 - Ces mesures prouvent que le rig joue bien ce qui est prévu, **pas que le mouvement est beau**. Seule la vidéo côte à
@@ -367,6 +368,66 @@ Repris du retour d'expérience de la M9 (`docs/notes/retex-viewmodel-m9.md`).
 - **Orientations :** ne pas deviner des angles d'Euler. Les calculer par ajustement numérique à partir de directions cibles (axe du couteau, sens du tranchant).
 - **Mêlée :** le coup est déclenché par le marqueur `Stab Sound` (`WeaponSystem`).
 - **Modèle 3e personne :** `WeaponThirdPerson` clone les pièces du viewmodel et a besoin d'une pièce `Handle`. Les CFrames en mode Edit des pièces de l'arme doivent donc être justes.
+
+## Bras fins (#664)
+
+Second rig de bras, fin, pour le futur sniper (#658) : un avant-bras droit et continu du bord de l'écran à la main, sans
+coude visible, main réduite à un cube, couleur peau. AWP, M9 et Ka-Bar gardent leurs bras R15 épais : leurs pistes sont
+calculées sur leurs C1 et joueraient faux sur d'autres proportions. Viewmodel de test : `ArmsTestRig` (fusil provisoire en
+blocs, sans Tool, jamais donné aux joueurs ni listé dans le catalogue). `verify_place.luau` le déclare banc d'essai
+(`TEST_VIEWMODELS`) : pas de pièce de référence de profil exigée, et échec si un Tool le référence.
+
+- **Source :** `tools/anim/ThinArms.luau` (cotes, résolution, contrôle, construction, pour Lune) et
+  `assets/arms_test_rig/build.luau`, qui écrit `assets/rbx/ViewModels/ArmsTestRig.rbxm`, `assets/arms_test_rig/rig.json`
+  (C0/C1 au format des `rig.json` d'arme, plus la taille de chaque pièce) et `poses.json` (par pose : CFrame de chaque
+  pièce dans l'espace caméra, au format de `studio_render.luau`, et Transform de chaque Motor6D). Le `.rbxm` se régénère,
+  il ne s'exporte pas depuis Studio : `lune run assets/arms_test_rig/build.luau` (`--check` : contrôle seul, rien
+  d'écrit), Studio déconnecté de ce serveur Rojo.
+- **Cotes (`ThinArms.SPEC`, studs) :** section carrée 0,7 ; épaule → coude 1,5 ; coude → poignet 2,9 ; main cube de 0,7
+  (même section : la main prolonge l'avant-bras et disparaît derrière l'arme) ; couleur `CharacterConfig.SKIN_COLOR`
+  (204, 142, 105), SmoothPlastic. Pivots d'épaule dans l'espace caméra : droite (1 ; -1,5 ; 0,9), gauche (-0,5 ; -1,5 ;
+  -0,2), hors de l'écran. Chaque segment déborde d'une demi-section au-delà du coude (pas de jour quand le bras plie) :
+  pièces de 1,85 et 3,25 de long.
+- **Pièces :** modèles `LeftArm`/`RightArm` (exclus du modèle 3P par `WeaponThirdPerson`), Parts `LeftUpperArm`,
+  `LeftLowerArm`, `LeftHand` et leurs équivalents droits : une pièce par segment, pour une manche future (couleur ou
+  matière par pièce). Ce sont des Parts, pas des MeshParts : les cartes de tenue que `CharacterAppearance.dressArms`
+  pose sur les bras à l'équipement n'y auraient aucun effet (à traiter avec les skins de personnage).
+- **Motor6D (noms R15) :** `<Côté>Shoulder` (FakeCamera → UpperArm : C0 = point d'épaule sans rotation, C1 =
+  UpperArm⁻¹·C0), `<Côté>Elbow` et `<Côté>Wrist` (pivot au coude ou au poignet, orienté comme l'avant-bras). Au repos
+  toutes les Transform sont l'identité ; le coude ne plie qu'autour de l'axe X de ses pièces, et une main tenue a une
+  Transform de poignet nulle. Arme : `FakeCamera` (PrimaryPart, sur la caméra) → `Joint` (pose de l'arme) → `Handle` →
+  autres pièces, comme l'AWP. Une pose = Transform `C0⁻¹·Part0⁻¹·Part1·C1` (`ThinArms.transform`).
+- **Coude invisible :** il reste une articulation, mais `ThinArms.check` refuse une pose dont un coin du bras (épaule →
+  coude) est à l'écran, ou dont l'allonge (épaule → poignet / longueur du bras) sort de [0,35 ; 0,9] : au-delà de 0,9,
+  bras tendu et à-coup (« Bras tendu = à-coup »). Le bras gauche part de plus près (épaule à z = -0,2) : un fusil long
+  met sa main gauche à 3 à 4 studs devant la caméra.
+- **Appliquer le rig à un nouveau viewmodel :** reprendre `assets/arms_test_rig/build.luau` : prises de chaque main dans
+  le repère de l'arme (`GRIP_RIGHT`, `GRIP_LEFT`), pose de l'arme au repos, `ThinArms.solve` par main, `ThinArms.check`,
+  puis `ThinArms.build`. Pour une piste, résoudre chaque image de la même façon et vérifier `check` sur toutes.
+- **Aperçu sans Studio :** `uv run tools/anim/preview_pose.py <rig.json> <poses.json> <pose> <sortie.png>` dessine les
+  pièces en boîtes au FOV du jeu (tri des faces approximatif) : pour régler cadrage et épaisseur avant le rendu Studio.
+- **Afficher le rig en playtest** (pas de Tool) : contexte Client, cloner `ViewModels.ArmsTestRig` dans la caméra et le
+  recaler par `BindToRenderStep` (`vm:PivotTo(cam.CFrame)`) ; une autre pose s'applique en posant à chaque image les
+  Transform de `poses.json`. Écart mesuré : 0,0002 stud entre le centre de chaque main et sa prise, 0 au poignet.
+- **Premier ajout du `.rbxm` :** à la première connexion de Studio après sa création, le Model est arrivé sans
+  `PrimaryPart` ; un Disconnect/Connect (`-ReleaseStudio` puis `-AcquireStudio`) l'a rétabli. Contrôler `PrimaryPart`
+  avant un playtest.
+- **Bras 3P :** non concernés. Le modèle 3P ne clone que les pièces de l'arme (`VIEWMODEL_EXCLUDE`) et les autres joueurs
+  voient les bras du personnage.
+
+**Mesure de la largeur apparente** (`uv run tools/anim/arm_width.py <image> <ax,ay> <bx,by> [tolérance] [annotée.png]`) :
+image 16:9 (capture Studio recadrée au centre, FOV 90° vertical), A au bord de l'écran et B au poignet sur l'axe de
+l'avant-bras ; à 35, 50 et 65 % de AB, longueur du segment de même couleur perpendiculaire à l'axe, médiane rapportée
+à la largeur de l'image. Une texture (tenue) ou un objet qui chevauche l'avant-bras arrête la coupe : peindre les bras
+en aplat sur le clone en jeu pour mesurer, et lire chaque coupe sur l'image annotée. Relevés du 2026-12-04 :
+
+| Bras | Largeur / écran |
+|---|---|
+| AWP actuelle, tenue (bras droit, bas de l'écran, bord droit en partie masqué par la crosse) | 0,19 (≥ 0,175) |
+| Rig fin, repos (bras gauche) | 0,093 |
+| Rig fin, épaulé (gauche / droit) | 0,086 / 0,089 |
+| Killstreak, AK au repos (vidéo, 52 s) | 0,120 |
+| Sniper Arena, AWP (`s_a.png`) | 0,098 |
 
 ## Pièges connus
 
