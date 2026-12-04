@@ -15,7 +15,7 @@
 --      sont tirés de part et d'autre du bord, tous le long de la normale moyenne : la hauteur doit être continue. Le
 --      saut entre les deux côtés (droites prolongées jusqu'au bord) est une marche ; un côté sans contact est une fente.
 -- Arithmétique pure (Vector3 de Lune ou du moteur pour les faces, nombres pour les rayons). Testé :
--- tests/specs/SurfaceCheck.spec.luau.
+-- tests/specs/BrushSkin.spec.luau (describe « SurfaceCheck.measure »).
 -- Face : { pts = { Vector3 } (polygone convexe), n = Vector3 (normale sortante unitaire), brush = identifiant }.
 -- Solide : { brush = identifiant, planes = { { n = Vector3, d = number } } } (intérieur : n·p ≤ d).
 -- Boîte : RampCheck.box plus `surf` (pièce de surf) et `label` (texte du bilan).
@@ -484,6 +484,7 @@ function SurfaceCheck.joints(faces, boxes, query, report, inSolid)
 			end
 		end
 	end
+	-- Cette méthode permet de trouver la face de surf d'un autre brush qui prolonge `fa` au point `q` (au-delà de son bord).
 	local function neighbour(fa, q)
 		local k = ((math.floor(q.X / cell) + 512) * 1024 + (math.floor(q.Y / cell) + 512)) * 1024
 			+ (math.floor(q.Z / cell) + 512)
@@ -537,6 +538,7 @@ function SurfaceCheck.joints(faces, boxes, query, report, inSolid)
 							table.insert(right, { -d, heightAt(boxes, query, e0 - w * d, nm) })
 						end
 						J.samples += 1
+						-- Cette méthode permet de prolonger jusqu'au bord la droite des deux premières hauteurs mesurées.
 						local function extrap(pts)
 							local p1, p2 = pts[1], pts[2]
 							if not p1[2] or not p2[2] then

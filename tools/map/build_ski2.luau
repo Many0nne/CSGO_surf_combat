@@ -373,7 +373,6 @@ end
 -- Cette méthode permet de poser la peau d'un brush : chaque face réduite à sa partie à l'air (hors des autres solides),
 -- en facettes d'au plus 0,6 stud vers l'intérieur, bandes minces là où une facette épaisse sortirait de l'union.
 local function skin(b)
-	local rail = #b.surf > 0
 	local look = if railBrush[b] then LOOK.rail else LOOK.structure
 	local me = { id = b.id, planes = planesOf(b) }
 	local lo, hi = Ski2Brushes.bounds(b)

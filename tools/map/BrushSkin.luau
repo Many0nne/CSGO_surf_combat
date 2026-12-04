@@ -99,12 +99,17 @@ function BrushSkin.halfPlanes(other, o, u, v, n, d, ownerId)
 	local hps = {}
 	for _, pl in other.planes do
 		local cosn = pl.n:Dot(n)
-		if cosn > BrushSkin.PARALLEL and math.abs(pl.d - d) <= BrushSkin.COPLANAR then
+		-- plans confondus : normales à moins de PARALLEL et distances à l'origine à moins de COPLANAR. Mesurer plutôt
+		-- l'écart d'un sommet de la face au plan de l'autre brush a été essayé (#657) : 147 trous et 24 fentes au lieu de
+		-- 27 et 10 sur Ski2 (normales du relevé arrondies) ; deux plans inclinés de plus de 0,05 stud sur la face mais
+		-- appariés par hasard n'existent pas dans ce relevé (vérifié), à revoir pour un autre
+		local gap = if cosn > 0 then math.abs(pl.d - d) else math.abs(pl.d + d)
+		if cosn > BrushSkin.PARALLEL and gap <= BrushSkin.COPLANAR then
 			-- même plan, même sens : la face du plus petit identifiant reste
 			if not (other.id < ownerId) then
 				return nil
 			end
-		elseif cosn < -BrushSkin.PARALLEL and math.abs(pl.d + d) <= BrushSkin.COPLANAR then -- luacheck: ignore
+		elseif cosn < -BrushSkin.PARALLEL and gap <= BrushSkin.COPLANAR then -- luacheck: ignore
 			-- même plan, sens opposé : contact, toute la face est recouverte de ce côté
 		else
 			local a, b = pl.n:Dot(u), pl.n:Dot(v)
@@ -172,6 +177,7 @@ end
 -- une bande mince le long de chaque bord où une facette épaisse sortirait de l'union (`inUnion(p)`). Renvoie une liste
 -- de { pts = { Vector3 }, thick }.
 function BrushSkin.slabs(poly, o, u, v, n, thick, inUnion)
+	-- Cette méthode permet de repasser un point (x, y) du plan de la face en coordonnées monde.
 	local function world(q)
 		return o + u * q[1] + v * q[2]
 	end

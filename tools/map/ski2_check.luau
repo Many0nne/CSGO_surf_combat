@@ -26,6 +26,7 @@ while i <= #args do
 	elseif args[i] == "--releve" then
 		source = true
 	elseif args[i] == "--rails" then
+		assert(args[i + 1], "usage : lune run tools/map/ski2_check.luau [map.rbxm] [--tous] [--releve] [--rails R1,R2]")
 		only = {}
 		for name in string.gmatch(args[i + 1], "[^,]+") do
 			only[name] = true

@@ -145,7 +145,8 @@ function Probe.surf(mapName, perForm)
 	local wm, map = world(mapName)
 	-- boîte du relevé (996 × 546 × 916, Y de 0 à 546), décalée comme la map : GetBoundingBox compterait les volumes et
 	-- visuels hors de l'arène
-	local cf = CFrame.new(Vector3.new(0, 273, 0) + (map:GetAttribute("SourceOffset") or Vector3.zero))
+	local offset = map:GetAttribute("SourceOffset") or Vector3.zero
+	local cf = CFrame.new(Vector3.new(0, 273, 0) + offset)
 	local size = Vector3.new(996, 546, 916)
 	local rng = Random.new(649)
 	-- formes : box, prism (exactes), shell (coque de #649), skin (peau de l'union, #657) ; la sonde mesure les deux
@@ -198,10 +199,10 @@ function Probe.surf(mapName, perForm)
 								table.insert(
 									worst,
 									string.format(
-										"    accroc (%.0f, %.0f, %.0f) %.0f → %.0f",
-										pos.X,
-										pos.Y,
-										pos.Z,
+										"    accroc (%.0f, %.0f, %.0f) relevé, %.0f → %.0f",
+										pos.X - offset.X,
+										pos.Y - offset.Y,
+										pos.Z - offset.Z,
 										prev,
 										v
 									)
@@ -254,8 +255,11 @@ end
 -- jusqu'à ce qu'il se pose (ou 10 s) ; rend le boost déclenché, la vitesse donnée, le plus haut point des pieds et le
 -- point d'arrivée.
 function Probe.boosts(mapName)
-	local wm, _, boosts = world(mapName)
-	local lines = { string.format("%s : boosts (joueur lâché au centre du volume, sans appui)", mapName) }
+	local wm, map, boosts = world(mapName)
+	local off = map:GetAttribute("SourceOffset") or Vector3.zero
+	local lines = {
+		string.format("%s : boosts (joueur lâché au centre du volume, sans appui ; coordonnées du relevé)", mapName),
+	}
 	for _, b in boosts do
 		task.wait()
 		for _, other in boosts do
@@ -284,7 +288,7 @@ function Probe.boosts(mapName)
 					break
 				end
 			end
-			local pos = landed or (s.motor.cframe.Position - Vector3.new(0, 4.765, 0))
+			local pos = (landed or (s.motor.cframe.Position - Vector3.new(0, 4.765, 0))) - off
 			table.insert(
 				lines,
 				string.format(
@@ -324,10 +328,10 @@ function Probe.ramp(mapName, label, starts, fromY, speed, sense, zone)
 	local wm, map = world(mapName)
 	local off = map:GetAttribute("SourceOffset") or Vector3.zero
 	local floor = map:GetAttribute("KillHeight") or 0
-	local runs, catches, dist, losses, firsts = 0, 0, 0, {}, {}
+	local runs, catches, dist, losses, firsts, errors = 0, 0, 0, {}, {}, {}
 	for _, st in starts do
 		task.wait()
-		pcall(function()
+		local ok, err = pcall(function()
 			local ray = wm:Raycast(Vector3.new(st[1], fromY, st[2]) + off, Vector3.new(0, -60, 0))
 			if not ray or ray.Instance.Name ~= "surf" then
 				return
@@ -373,11 +377,14 @@ function Probe.ramp(mapName, label, starts, fromY, speed, sense, zone)
 				table.insert(losses, (e1 - e0) / e0 * 100)
 			end
 		end)
+		if not ok then
+			table.insert(errors, tostring(err))
+		end
 	end
 	wm:Destroy()
 	table.sort(losses)
 	return string.format(
-		"  %s, %d studs/s : %d passages, %.0f studs au contact, %d accroc(s)%s, énergie %+.1f %% (médiane), %+.1f %% (pire)",
+		"  %s, %d studs/s : %d passages, %.0f studs au contact, %d accroc(s)%s, énergie %+.1f %% (médiane), %+.1f %% (pire)%s",
 		label,
 		speed,
 		runs,
@@ -385,14 +392,15 @@ function Probe.ramp(mapName, label, starts, fromY, speed, sense, zone)
 		catches,
 		if #firsts > 0 then " en " .. table.concat(firsts, ", ") else "",
 		losses[math.ceil(#losses / 2)] or 0,
-		losses[1] or 0
+		losses[1] or 0,
+		if #errors > 0 then string.format(" ; %d erreur(s), première : %s", #errors, errors[1]) else ""
 	)
 end
 
 -- Cette méthode permet de mesurer les deux premières rampes depuis la salle d'apparition (#657) : la rampe 1 (descente
 -- sous l'apparition, relevé x −41..10, z −271..5, faces ouest côté T et est côté CT) et la rampe 2 (face sud du rail en
--- Y, relevé x −67..34, z 19..56), puis l'arrivée sur la rampe 2 en vol depuis le bout de la rampe 1 (crête, ±8 studs,
--- 100 et 200 studs/s vers le nord) : vitesse au contact et 0,25 s après, énergie perdue au contact.
+-- Y, relevé x −67..34, z 19..56). L'arrivée en vol depuis le bout de la rampe 1 n'est pas mesurée ici : le départ
+-- simulé (crête de la rampe 1, vitesse imposée) donnait les mêmes valeurs quelle que soit la map (docs/maps.md « Ski2 »).
 function Probe.firstRamps(mapName)
 	local lines = { mapName .. " : deux premières rampes (appui vers la face, 1,5 s par passage)" }
 	local r1, r2 = {}, {}
@@ -413,50 +421,6 @@ function Probe.firstRamps(mapName)
 	for _, dir in { { "vers l'est", Vector3.new(1, 0, 0) }, { "vers l'ouest", Vector3.new(-1, 0, 0) } } do
 		table.insert(lines, Probe.ramp(mapName, "rampe 2 " .. dir[1], r2, 130, 150, dir[2], zone2))
 	end
-	local wm, map, boosts = world(mapName)
-	local off = map:GetAttribute("SourceOffset") or Vector3.zero
-	local floor = map:GetAttribute("KillHeight") or 0
-	for _, sp in { 100, 200 } do
-		for _, dx in { -8, 0, 8 } do
-			task.wait()
-			local s = surfer(wm, Vector3.new(-15.6 + dx, 121, 2) + off, Vector3.new(0, -10, sp), true)
-			local before, after, t0, e0, eHit = nil, nil, nil, nil, nil
-			local prev = sp
-			for i = 1, 160 do
-				if i % 8 == 0 then
-					task.wait()
-				end
-				local eBefore = energy(s.motor, floor)
-				tick(s, intoRamp, boosts)
-				local m = s.motor
-				local p = m.cframe.Position - off
-				if m.surfNormal and not t0 and p.X >= -67 and p.X <= 34 and p.Z >= 18 and p.Z <= 57 then
-					t0, before, e0, eHit = s.time, prev, eBefore, energy(m, floor)
-				end
-				if t0 and not after and s.time - t0 >= 0.25 then
-					after = m.velocity.Magnitude
-				end
-				prev = m.velocity.Magnitude
-			end
-			table.insert(
-				lines,
-				string.format(
-					"  arrivée sur la rampe 2 (crête %+d), %d studs/s : %s",
-					dx,
-					sp,
-					if t0
-						then string.format(
-							"%.0f studs/s au contact, %.0f 0,25 s après, énergie %+.1f %% au contact",
-							before,
-							after or 0,
-							(eHit - e0) / e0 * 100
-						)
-						else "rampe 2 pas touchée"
-				)
-			)
-		end
-	end
-	wm:Destroy()
 	return table.concat(lines, "\n")
 end
 
@@ -498,6 +462,7 @@ function Probe.portal(mapName)
 		local ok, err = pcall(function()
 			local start = if case[2] == 0 then center else center - dir * 40
 			local s = surfer(wm, start, dir * case[2], true)
+			-- Cette méthode permet de donner la vitesse horizontale d'un vecteur vitesse.
 			local flat = function(v)
 				return Vector3.new(v.X, 0, v.Z).Magnitude
 			end

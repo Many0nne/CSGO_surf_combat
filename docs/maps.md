@@ -701,6 +701,8 @@ La prison (boîte au-dessus de la salle d'apparition) reste : #651 pourra s'en s
   d'un faux mur) → **portique** (`TowerPortal`, `Portal`, `TargetSpeed` 96, 14 studs d'épaisseur) : vitesse
   horizontale amenée à 96 si elle est en dessous, gardée au-dessus, verticale intacte. 96 = le push d'origine, réglé
   pour poser le joueur sur le rail en losange au nord : à 250, il passe au-dessus de tout et sort de l'arène (mesures).
+  Un portique pousse dans le sens où va déjà le joueur (`LookVector` seulement s'il est presque arrêté) : qui traverse
+  le passage vers le sud à moins de 96 studs/s repart vers le sud à 96 (non mesuré, `Probe.portal` ne teste que +Z).
 - **Visuels des boosts** (`BoostFx`, or lumineux sans collision ni requête, comme les boosts de l'ancienne Arène) :
   chaque push et le portique ont un cadre sur leur face d'entrée, trois chevrons dans le sens de la poussée et un flux
   de particules ; l'ascenseur et les geysers des pads, un anneau au sol et une colonne translucide ; les lanceurs, une
