@@ -25,13 +25,14 @@ return function(T, Loader)
 		end)
 
 		T.it("surfeur presque parallèle à la face : il reste à la marge, plus haut qu'une couture (#667)", function()
-			-- mesuré : contact à 0,0163 stud, mouvement (0,06 ; -0,08 ; 1,00) sur une face de normale (0,78 ; 0,63 ; 0)
-			-- (la gravité d'un tick rapproche de la face : contact 5 studs plus loin le long du mouvement)
-			local dir = Vector3.new(0.06, -0.08, 1).Unit
-			local gap = clearance(5, dir, FACE)
-			T.expect(gap >= SKIN - 1e-6, "écart à la face " .. gap)
-			-- témoin : la marge prise le long du mouvement laisse moins que la couture de 0,0005 stud
-			local old = SKIN * -dir:Dot(FACE)
+			-- contact à 0,4 stud dans un sous-pas (balayage de 0,5 stud au plus), le surfeur descend vers la face
+			local dir = Vector3.new(0.06, -0.2, 1).Unit
+			local gap = clearance(0.4, dir, FACE)
+			T.expectNear(gap, SKIN, 1e-6)
+			-- témoin, mesuré : mouvement (0,06 ; -0,08 ; 1,00) sur une face de normale (0,78 ; 0,63 ; 0) ; la marge prise
+			-- le long du mouvement laisse moins que la couture de 0,0005 stud
+			local shallow = Vector3.new(0.06, -0.08, 1).Unit
+			local old = SKIN * -shallow:Dot(FACE)
 			T.expect(old < 0.0005, "avant : écart " .. old)
 		end)
 

@@ -201,7 +201,11 @@ local function passSeam(
 		local under = self.world:Raycast(back, -blockN * (SEAM_PROBE * 2), self.castParams)
 		local underN = under and under.Normal
 		local aheadN: Vector3? = nil
-		local along = underN and SurfSeam.alongFace(moveDir, underN)
+		-- sol ordinaire sous le contact : rejeté sans le second rayon
+		local along: Vector3? = nil
+		if underN and SurfSeam.isSurf(underN) then
+			along = SurfSeam.alongFace(moveDir, underN)
+		end
 		if underN and along then
 			local from = hit.Position + along * SEAM_AHEAD + underN * SEAM_PROBE
 			local ahead = self.world:Raycast(from, -underN * (SEAM_PROBE * 2), self.castParams)
