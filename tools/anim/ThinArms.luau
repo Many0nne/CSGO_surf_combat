@@ -1,8 +1,9 @@
 --!nolint
 -- Rig de bras fins des viewmodels (#664), pour Lune : deux bras R15 (épaule, coude, poignet en Motor6D) réduits à une
--- section carrée constante, la main à un petit cube, couleur peau, une pièce par segment (manche future = couleur ou
--- matière par pièce). Le coude reste une articulation, mais il est placé hors de l'écran dans les poses de tenue :
--- seul l'avant-bras se voit, droit, du bord de l'écran à la main. Cotes et méthode : docs/animations.md, « Bras fins ».
+-- section carrée constante aux arêtes arrondies, couleur peau, une pièce par segment (manche future = couleur ou matière
+-- par pièce). Pas de main visible : la pièce Hand reste (point de prise, noms R15) mais elle est invisible, et
+-- l'avant-bras s'arrête contre l'arme. Le coude reste une articulation, placée hors de l'écran dans les poses de tenue :
+-- seul l'avant-bras se voit, droit, du bord de l'écran à l'arme. Cotes et méthode : docs/animations.md, « Bras fins ».
 --
 -- Espace caméra (celui de FakeCamera) : X à droite, Y en haut, -Z devant. FOV 90° vertical, écran 16:9.
 
@@ -18,14 +19,18 @@ local ThinArms = {}
 
 -- stylua: ignore
 ThinArms.SPEC = {
-	WIDTH        = 0.7,                                 -- section carrée des bras (studs)
+	WIDTH        = 0.85,                                -- section carrée des bras (studs)
+	ROUND_RADIUS = 0.08,                                -- rayon d'arrondi des arêtes (mesh)
 	UPPER_LENGTH = 1.5,                                 -- épaule → coude
 	LOWER_LENGTH = 2.9,                                 -- coude → poignet
-	HAND_SIZE    = 0.7,                                 -- arête du cube de la main
+	HAND_SIZE    = 0.2,                                 -- pièce Hand invisible : point de prise au bout de l'avant-bras
 	COLOR        = Color3.fromRGB(204, 142, 105),       -- CharacterConfig.SKIN_COLOR
+	-- bloc aux arêtes arrondies, tools/anim/thin_arms_mesh.py : taille native = WIDTH × (LOWER_LENGTH + WIDTH / 2) ×
+	-- WIDTH, rayon ROUND_RADIUS ; changer ces cotes = republier le mesh (docs/animations.md, « Bras fins »)
+	MESH_SEGMENT = { id = "rbxassetid://88633203844413", size = Vector3.new(0.85, 3.325, 0.85) }, -- Model 116463897961356
 	SHOULDER     = {                                    -- pivots d'épaule, hors de l'écran (derrière et sous la caméra)
 		Right = Vector3.new(1.0, -1.5, 0.9),
-		Left  = Vector3.new(-0.5, -1.5, -0.2),
+		Left  = Vector3.new(-0.5, -1.7, -0.2),
 	},
 	POLE         = {                                    -- côté vers lequel plie le coude (vers le bas, en dehors)
 		Right = Vector3.new(0.7, -1, 0.3),
@@ -197,28 +202,40 @@ function ThinArms.apparentWidth(arm)
 	local axis = (px(mid + arm.lower.UpVector * 0.01) - px(mid)).Unit
 	local normal = Vector3.new(-axis.Y, axis.X, 0)
 	local lo, hi = math.huge, -math.huge
-	local half = s.WIDTH / 2
+	-- section carrée aux coins arrondis : chaque coin est un quart de cercle de rayon ROUND_RADIUS
+	local inner = s.WIDTH / 2 - s.ROUND_RADIUS
 	for _, sx in { -1, 1 } do
 		for _, sz in { -1, 1 } do
-			local corner = mid + arm.lower.RightVector * (sx * half) + arm.lower.LookVector * (sz * half)
-			local k = px(corner):Dot(normal)
-			lo, hi = math.min(lo, k), math.max(hi, k)
+			for k = 0, 8 do
+				local a = k / 8 * math.pi / 2
+				local ox = sx * (inner + s.ROUND_RADIUS * math.cos(a))
+				local oz = sz * (inner + s.ROUND_RADIUS * math.sin(a))
+				local p = px(mid + arm.lower.RightVector * ox + arm.lower.LookVector * oz):Dot(normal)
+				lo, hi = math.min(lo, p), math.max(hi, p)
+			end
 		end
 	end
 	local mu, mv = ThinArms.project(mid)
 	return (hi - lo) / SCREEN_WIDTH_PX, mu, mv
 end
 
--- Cette méthode permet de créer une pièce de bras (Part couleur peau, sans collision ni ombre) lorsqu'on construit le rig.
-local function armPart(name, size, cf, parent)
-	local part = Instance.new("Part")
+-- Cette méthode permet de créer une pièce de bras (couleur peau, sans collision ni ombre) lorsqu'on construit le rig :
+-- MeshPart arrondie étirée à `size` si `mesh` est donné, sinon Part invisible (la main).
+local function armPart(name, size, cf, parent, mesh)
+	local part
+	if mesh then
+		part = Instance.new("MeshPart")
+		part.MeshId = mesh.id
+		part.InitialSize = mesh.size
+	else
+		part = Instance.new("Part")
+		part.Transparency = 1
+	end
 	part.Name = name
 	part.Size = size
 	part.CFrame = cf
 	part.Color = ThinArms.SPEC.COLOR
 	part.Material = Enum.Material.SmoothPlastic
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
 	part.Anchored = false
 	part.CanCollide = false
 	part.CanQuery = false
@@ -246,17 +263,21 @@ end
 -- de la pose de repos sont résolus ; `origin` = CFrame monde de la caméra (celle de `fakeCamera`) dans le modèle.
 function ThinArms.build(model, fakeCamera, origin, arms)
 	local s = ThinArms.SPEC
+	local lowerSize = Vector3.new(s.WIDTH, s.LOWER_LENGTH + s.WIDTH / 2, s.WIDTH)
+	local handSize = Vector3.new(s.HAND_SIZE, s.HAND_SIZE, s.HAND_SIZE)
+	assert(
+		(lowerSize - s.MESH_SEGMENT.size).Magnitude < 1e-3,
+		"cotes différentes du mesh publié : relancer tools/anim/thin_arms_mesh.py, publier, mettre à jour MESH_SEGMENT"
+	)
 	for _, arm in arms do
 		local prefix = arm.side
 		local group = Instance.new("Model")
 		group.Name = prefix .. "Arm"
 		group.Parent = model
-		local upper =
-			armPart(prefix .. "UpperArm", Vector3.new(s.WIDTH, arm.upperLength, s.WIDTH), origin * arm.upper, group)
-		local lower =
-			armPart(prefix .. "LowerArm", Vector3.new(s.WIDTH, arm.lowerLength, s.WIDTH), origin * arm.lower, group)
-		local hand =
-			armPart(prefix .. "Hand", Vector3.new(s.HAND_SIZE, s.HAND_SIZE, s.HAND_SIZE), origin * arm.hand, group)
+		local upperSize = Vector3.new(s.WIDTH, arm.upperLength, s.WIDTH)
+		local upper = armPart(prefix .. "UpperArm", upperSize, origin * arm.upper, group, s.MESH_SEGMENT)
+		local lower = armPart(prefix .. "LowerArm", lowerSize, origin * arm.lower, group, s.MESH_SEGMENT)
+		local hand = armPart(prefix .. "Hand", handSize, origin * arm.hand, group, nil)
 		group.PrimaryPart = upper
 		local lowerRot = arm.lower - arm.lower.Position
 		ThinArms.motor(prefix .. "Shoulder", fakeCamera, upper, origin * CFrame.new(arm.shoulder))

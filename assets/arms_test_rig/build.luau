@@ -42,15 +42,27 @@ local GUN = {
 	{ "ScopeMountA", Vector3.new(0.08, 0.16, 0.12), Vector3.new(0, 0.18, -0.5), "Block",    SCOPE_COLOR },
 	{ "ScopeMountB", Vector3.new(0.08, 0.16, 0.12), Vector3.new(0, 0.18, 0.3),  "Block",    SCOPE_COLOR },
 }
--- Prises, dans le repère de l'arme : centre du cube de la main droite sur la poignée, gauche sous le garde-main
-local GRIP_RIGHT = Vector3.new(0, -0.36, 0.44)
-local GRIP_LEFT = Vector3.new(0, -0.33, -1.35)
+-- Prises, dans le repère de l'arme : point de contact sous l'arme (boîtier au-dessus de la poignée pour la droite,
+-- garde-main pour la gauche). La pièce Hand, invisible, y est centrée : l'avant-bras s'arrête juste dessous.
+local GRIP_RIGHT = Vector3.new(0, -0.14, 0.44)
+local GRIP_LEFT = Vector3.new(0, -0.16, -1.35)
+
+-- Point visé : le canon converge vers le centre de l'écran (réticule), à cette distance devant la caméra
+local AIM_DISTANCE = 40
+
+-- Cette méthode permet de poser l'arme (centre du boîtier en `position`, espace caméra) canon dirigé vers le réticule.
+-- Pas de CFrame.lookAt : celui de Lune 0.9 rend un LookVector opposé à la cible.
+local function aimed(position)
+	local look = (Vector3.new(0, 0, -AIM_DISTANCE) - position).Unit
+	local right = look:Cross(Vector3.yAxis).Unit
+	return CFrame.fromMatrix(position, right, right:Cross(look), -look)
+end
 
 -- Poses de l'arme dans l'espace caméra. « Repos » est la pose du rig (Transform identité) ; « Epaule » relève le fusil
--- comme un fusil à lunette qu'on épaule, mains aux mêmes prises.
+-- et le rapproche du centre, comme un fusil à lunette qu'on épaule, mains aux mêmes prises.
 local POSES = {
-	{ name = "Repos", gun = CFrame.new(1.2, -0.95, -1.9) * CFrame.Angles(math.rad(4), math.rad(16), 0) },
-	{ name = "Epaule", gun = CFrame.new(0.9, -0.58, -2.4) * CFrame.Angles(math.rad(5), math.rad(12), 0) },
+	{ name = "Repos", gun = aimed(Vector3.new(1.2, -0.95, -1.9)) },
+	{ name = "Epaule", gun = aimed(Vector3.new(0.8, -0.7, -2.2)) },
 }
 
 -- Cette méthode permet de résoudre les deux bras d'une pose lorsque la CFrame de l'arme (espace caméra) est donnée.
