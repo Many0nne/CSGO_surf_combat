@@ -204,6 +204,7 @@ function Ski2Brushes.groups(list)
 	for _, b in list do
 		parent[b.id] = b.id
 	end
+	-- Cette méthode permet de trouver le représentant du groupe d'un brush (union-find, chemins raccourcis).
 	local function find(x)
 		while parent[x] ~= x do
 			parent[x] = parent[parent[x]]

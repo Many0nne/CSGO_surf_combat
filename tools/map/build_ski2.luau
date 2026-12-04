@@ -379,7 +379,7 @@ local function skin(b)
 	local others = {}
 	for _, o in near(lo - Vector3.one * 0.1, hi + Vector3.one * 0.1) do
 		if o ~= b then
-			table.insert(others, { id = o.id, planes = planesOf(o) })
+			table.insert(others, { id = o.id, planes = planesOf(o), exact = not skinned[o] })
 		end
 	end
 	for fi, f in b.faces do

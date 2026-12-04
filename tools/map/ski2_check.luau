@@ -4,7 +4,8 @@
 -- Compare les pièces de la map générée aux faces de surf du relevé (tools/map/SurfaceCheck.luau) : faces pleines (trous,
 -- rebords), pièces enfouies à moins de 0,6 stud sous la surface, marches et fentes aux jointures entre brushes. Le
 -- relevé est lu comme le générateur le lit (Ski2Brushes.luau : mêmes brushes gardés, même décalage). Bilan global puis
--- par rail (brushes jointifs) ; code de sortie 1 s'il reste un défaut.
+-- par rail (brushes jointifs) ; code de sortie 1 s'il reste un défaut. La map de #657 en garde (dont une partie vient du
+-- relevé, cf. --releve) : comparer le bilan aux valeurs de docs/maps.md « Ski2 » plutôt qu'au code de sortie.
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")

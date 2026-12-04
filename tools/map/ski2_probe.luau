@@ -472,7 +472,7 @@ function Probe.portal(mapName)
 					task.wait()
 				end
 				local f, grounded = tick(s, NO_INPUT, boosts)
-				if f == gate.part.Name then
+				if f and gate.last == s.time then
 					fired = true
 				end
 				local inside = MapRules.contains(gate.part.CFrame, gate.part.Size, s.motor.cframe.Position, Config.CHAR_RADIUS)

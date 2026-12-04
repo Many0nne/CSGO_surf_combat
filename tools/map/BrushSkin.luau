@@ -13,7 +13,8 @@
 -- au-dessus de la face voisine ; le bord est alors une bande mince (STRIP_THICK), de la largeur qu'il faut pour que le
 -- dessous de la facette reste dans l'union (testé par points).
 -- Arithmétique pure sur des Vector3 (Lune ou moteur). Testé : tests/specs/BrushSkin.spec.luau.
--- Brush : { id, planes = { { n = Vector3, d } } (intérieur n·p ≤ d), faces = { { pts = { Vector3 }, n = Vector3 } } }.
+-- Brush : { id, planes = { { n = Vector3, d } } (intérieur n·p ≤ d), faces = { { pts = { Vector3 }, n = Vector3 } },
+-- exact = vrai s'il est posé en pièces exactes (sa face, toujours posée, l'emporte sur une face de peau confondue) }.
 
 local Ridge = require("./Ridge")
 
@@ -105,8 +106,9 @@ function BrushSkin.halfPlanes(other, o, u, v, n, d, ownerId)
 		-- appariés par hasard n'existent pas dans ce relevé (vérifié), à revoir pour un autre
 		local gap = if cosn > 0 then math.abs(pl.d - d) else math.abs(pl.d + d)
 		if cosn > BrushSkin.PARALLEL and gap <= BrushSkin.COPLANAR then
-			-- même plan, même sens : la face du plus petit identifiant reste
-			if not (other.id < ownerId) then
+			-- même plan, même sens : la face d'un brush posé exactement (Part, prisme) reste, sinon celle du plus petit
+			-- identifiant (deux faces confondues scintilleraient)
+			if not (other.exact or other.id < ownerId) then
 				return nil
 			end
 		elseif cosn < -BrushSkin.PARALLEL and gap <= BrushSkin.COPLANAR then -- luacheck: ignore
