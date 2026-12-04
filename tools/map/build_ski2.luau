@@ -1,6 +1,6 @@
 --!nocheck
 -- Générateur de Ski2 (#649, finitions #657), maquette grise, exécuté dans Lune sans Studio :
---   lune run tools/map/build_ski2.luau      (racine du worktree, plugin Rojo déconnecté de ce serveur)
+--   lune run tools/map/build_ski2.luau [--debug] [--out <fichier>]  (racine du worktree, Rojo déconnecté de ce serveur)
 -- Lit le relevé des brushes tools/map/ski2_brushes.json (tools/map/ski2_brushes.py, à ne pas éditer à la main) et
 -- écrit assets/rbx/Maps/Ski2.rbxm (Workspace.Maps.Ski2). Cf. docs/maps.md « Ski2 ».
 -- Conversion : boîte → Part, prisme droit → WedgePart par triangle de sa section (exact) ; autre solide convexe (troncs,
@@ -13,6 +13,7 @@
 -- l'emprise des autres maps : Radoub et sa mer jusqu'en Z 2 768, Dizzy jusqu'en Z 1 240), attribut SourceOffset.
 
 local fs = require("@lune/fs")
+local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 
 local BrushSkin = require("./BrushSkin")
@@ -33,6 +34,13 @@ local Vector2 = roblox.Vector2
 local Vector3 = roblox.Vector3
 
 local OUT = "assets/rbx/Maps/Ski2.rbxm"
+-- `--debug` : chaque facette de peau porte les attributs Brush et Face (identifiant et face du relevé), pour
+-- ski2_walkable ; `--out <fichier>` : écrit ailleurs (map de contrôle, jamais commitée)
+local DEBUG = table.find(process.args, "--debug") ~= nil
+local outArg = table.find(process.args, "--out")
+if outArg then
+	OUT = assert(process.args[outArg + 1], "--out <fichier>")
+end
 local OFFSET = Vector3.new(0, 0, 3600) -- studs : la map est posée là (Y inchangé : KillHeight absolu)
 local aim, folder, ghost, spawnPoint = MapBuild.aim, MapBuild.folder, MapBuild.ghost, MapBuild.spawnPoint
 local SPAWN_SKIN = MapBuild.SPAWN_SKIN
@@ -108,10 +116,10 @@ local function near(lo, hi)
 	end
 	return out
 end
--- Cette méthode permet de savoir si un point est dans l'union des solides gardés.
-local function inUnion(p)
+-- Cette méthode permet de savoir si un point est dans l'union des solides gardés autres que `except` (marge `eps`).
+local function inUnion(p, eps, except)
 	for _, b in grid[cellKey(math.floor(p.X / CELL), math.floor(p.Y / CELL), math.floor(p.Z / CELL))] or {} do
-		if BrushSkin.inside({ planes = planesOf(b) }, p, BrushSkin.INSIDE_EPS) then
+		if b ~= except and BrushSkin.inside({ planes = planesOf(b) }, p, eps) then
 			return true
 		end
 	end
@@ -262,7 +270,7 @@ local function parents(kind)
 	return byKind[kind]
 end
 
-local stats = { box = 0, prism = 0, skin = 0, parts = 0, strips = 0 }
+local stats = { box = 0, prism = 0, skin = 0, parts = 0, strips = 0, insets = 0 }
 
 -- Teinte des rails : un brush de surf, un brush à face oblique (ni horizontale ni verticale) qui touche un brush de
 -- surf (segments presque verticaux d'une boucle, au-delà des 84° surfables), ou un tronçon mince et court pris entre
@@ -348,7 +356,7 @@ local function exact(b)
 		center = center / 4 - n * (length / 2)
 		local x = e1.Unit
 		local z = x:Cross(n)
-		piece(
+		local p = piece(
 			"Part",
 			CFrame.fromMatrix(center, x, n, z),
 			Vector3.new(e1.Magnitude, length, e2.Magnitude),
@@ -357,12 +365,18 @@ local function exact(b)
 			parent,
 			"box"
 		)
+		if DEBUG then
+			p:SetAttribute("Brush", b.id)
+		end
 		stats.box += 1
 		stats.parts += 1
 	else
 		for k = 2, #pts - 1 do
 			for _, w in Ridge.triangleWedges(pts[1], pts[k], pts[k + 1], n, length) do
-				piece("WedgePart", w.cframe, w.size, kind, look, parent, "prism")
+				local p = piece("WedgePart", w.cframe, w.size, kind, look, parent, "prism")
+				if DEBUG then
+					p:SetAttribute("Brush", b.id)
+				end
 				stats.parts += 1
 			end
 		end
@@ -371,7 +385,8 @@ local function exact(b)
 end
 
 -- Cette méthode permet de poser la peau d'un brush : chaque face réduite à sa partie à l'air (hors des autres solides),
--- en facettes d'au plus 0,6 stud vers l'intérieur, bandes minces là où une facette épaisse sortirait de l'union.
+-- en facettes d'au plus 0,6 stud vers l'intérieur, bandes minces là où une facette épaisse sortirait de l'union, en
+-- retrait des arêtes vives (BrushSkin.slabs, #672).
 local function skin(b)
 	local look = if railBrush[b] then LOOK.rail else LOOK.structure
 	local me = { id = b.id, planes = planesOf(b) }
@@ -381,6 +396,10 @@ local function skin(b)
 		if o ~= b then
 			table.insert(others, { id = o.id, planes = planesOf(o), exact = not skinned[o] })
 		end
+	end
+	-- Cette méthode permet de savoir si un point est dans un autre solide gardé que ce brush.
+	local function inOthers(p, eps)
+		return inUnion(p, eps, b)
 	end
 	for fi, f in b.faces do
 		local n = v3(f.n)
@@ -399,12 +418,18 @@ local function skin(b)
 			local kind = kindOf(surfFace, n)
 			local pieces, o, u, v = BrushSkin.exposed({ pts = pts, n = n }, me, others)
 			for _, poly in pieces do
-				for _, slab in BrushSkin.slabs(poly, o, u, v, n, thick, inUnion) do
+				local slabs, insets = BrushSkin.slabs(poly, o, u, v, n, thick, inUnion, me.planes, inOthers)
+				stats.insets += insets
+				for _, slab in slabs do
 					if slab.thick < thick then
 						stats.strips += 1
 					end
-					for _, w in BrushSkin.wedges(slab.pts, n, slab.thick) do
-						piece("WedgePart", w.cframe, w.size, kind, look, parents(kind), "skin")
+					for _, w in BrushSkin.slabWedges(slab, n) do
+						local p = piece("WedgePart", w.cframe, w.size, kind, look, parents(kind), "skin")
+						if DEBUG then
+							p:SetAttribute("Brush", b.id)
+							p:SetAttribute("Face", fi)
+						end
 						stats.parts += 1
 					end
 				end
@@ -874,13 +899,15 @@ end
 fs.writeFile(OUT, roblox.serializeModel({ map }))
 print(
 	string.format(
-		"Ski2 : %d brushes gardés (%d boîtes, %d prismes, %d en peau, %d bandes minces) -> %d pièces, %d échelles,"
+		"Ski2 : %d brushes gardés (%d boîtes, %d prismes, %d en peau, %d bandes minces, %d arêtes vives en retrait)"
+				.. " -> %d pièces, %d échelles,"
 			.. " %d pushes, %d pads, %d spawns, KillHeight %d, décalage (%d, %d, %d) -> %s",
 		#SOLIDS,
 		stats.box,
 		stats.prism,
 		stats.skin,
 		stats.strips,
+		stats.insets,
 		stats.parts,
 		ladderCount,
 		pushCount,

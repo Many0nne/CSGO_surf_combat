@@ -144,8 +144,18 @@ local function worstParts(set)
 	return #list
 end
 local nRaised = worstParts(r.rebords)
-print(string.format("  pièces non surf à moins de %.1f stud sous la surface : %d rayon(s)", SurfaceCheck.SINK, r.buried))
+print(
+	string.format(
+		"  pièces non surf à moins de %.1f stud sous la surface : %d rayon(s), dont %d à moins de %.2f (enfoncement du joueur)",
+		SurfaceCheck.SINK,
+		r.buried,
+		r.buriedShallow,
+		SurfaceCheck.REACH
+	)
+)
 local nBuried = worstParts(r.enfouies)
+print(string.format("  dont à moins de %.2f :", SurfaceCheck.REACH))
+worstParts(r.enfouiesShallow)
 local J = r.joints
 print(
 	string.format(
