@@ -190,12 +190,24 @@ local function passSeam(
 	if not WallSlide.seamFix then
 		return nil, nil, nil, false
 	end
+	local moveDir = moveVec.Unit
 	if blockN.Y >= SURF_THRESHOLD then
-		-- Normale marchable (#667) : arête d'une pièce jointive ou d'un pli (mesuré : (0 ; 0,73 ; -0,68) sur une face de
-		-- normale (0,78 ; 0,63 ; 0)), sauf si une face la porte vraiment (sol, lèvre de crête) : traitement Source.
-		local under =
-			self.world:Raycast(hit.Position + blockN * SEAM_PROBE, -blockN * (SEAM_PROBE * 2), self.castParams)
-		if SurfSeam.isFaceNormal(blockN, under and under.Normal) then
+		-- Normale marchable (#667) : arête d'une pièce jointive ou d'un pli concave (mesuré : (0 ; 0,73 ; -0,68) sur une
+		-- face de normale (0,78 ; 0,63 ; 0)) si une rampe de surf est sous le contact et se prolonge juste devant (même plan
+		-- ou pli de moins de 20°). Sinon traitement Source : vrai sol, lèvre, ou crête (biseau marchable dans Source).
+		-- Face lue un peu en arrière du contact (au point même, le rayon tombe sur la tranche de la pièce suivante :
+		-- mesuré, normale (-0,49 ; 0,85 ; 0,21) d'une pièce « surf »), puis un peu devant, dans son plan.
+		local back = hit.Position - moveDir * SEAM_AHEAD + blockN * SEAM_PROBE
+		local under = self.world:Raycast(back, -blockN * (SEAM_PROBE * 2), self.castParams)
+		local underN = under and under.Normal
+		local aheadN: Vector3? = nil
+		local along = underN and SurfSeam.alongFace(moveDir, underN)
+		if underN and along then
+			local from = hit.Position + along * SEAM_AHEAD + underN * SEAM_PROBE
+			local ahead = self.world:Raycast(from, -underN * (SEAM_PROBE * 2), self.castParams)
+			aheadN = ahead and ahead.Normal
+		end
+		if not SurfSeam.edgeInSurf(underN, aheadN) then
 			return nil, nil, nil, false
 		end
 	end
@@ -203,7 +215,6 @@ local function passSeam(
 	if onRamp and not SurfSeam.suspect(blockN, surfRef) then
 		return nil, nil, nil, false -- la face même de la rampe en cours : cas courant, rien à vérifier
 	end
-	local moveDir = moveVec.Unit
 	local center = pos + Vector3.new(0, (rtt - rtb) * 0.5, 0) + moveDir * hit.Distance
 	local faceN: Vector3? = nil
 	if onRamp then
@@ -394,8 +405,9 @@ local function slideOnce(
 		end
 
 		-- Arrêt à SKIN du plan touché le long de sa normale (DIST_EPSILON de Source, #667) : le long du mouvement, un
-		-- surfeur presque parallèle à la face s'en approchait à quelques dix-millièmes et accrochait les coutures.
-		local moved = SweepStop.distance(hit.Distance, moveDir, hitNormal, SKIN)
+		-- surfeur presque parallèle à la face s'en approchait à quelques dix-millièmes et accrochait les coutures. Mesuré
+		-- contre le contact réel (hit.Normal), pas la normale corrigée qui sert à clipper.
+		local moved = SweepStop.distance(hit.Distance, moveDir, hit.Normal, SKIN)
 		if moved > 1e-4 then
 			pos += moveDir * moved
 			disp += moveDir * moved
@@ -405,7 +417,8 @@ local function slideOnce(
 		end
 
 		found = hitNormal
-		timeLeft -= timeLeft * (hit.Distance / fullDist)
+		-- temps consommé = distance réellement parcourue (time_left -= time_left * fraction de Source)
+		timeLeft -= timeLeft * (moved / fullDist)
 
 		if numplanes >= MAX_CLIP_PLANES then
 			dbg("slideOnce ZERO maxClipPlanes", "bump=", _bump, "numplanes=", numplanes)

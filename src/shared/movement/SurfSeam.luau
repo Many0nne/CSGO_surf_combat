@@ -33,10 +33,12 @@ function SurfSeam.suspect(blockNormal: Vector3, surfRef: Vector3?): boolean
 	return surfRef ~= nil and SurfSeam.isSurf(surfRef) and blockNormal:Dot(surfRef) < SurfSeam.ALIGNED_COS
 end
 
--- Cette méthode permet de dire si une normale de Blockcast est celle d'une vraie face (lue par un rayon fin sous le
--- contact) lorsqu'on se demande si elle vient d'un contact arête contre arête, qui ne porte la normale d'aucune face.
-function SurfSeam.isFaceNormal(blockNormal: Vector3, rayNormal: Vector3?): boolean
-	return rayNormal ~= nil and blockNormal:Dot(rayNormal) >= SurfSeam.ALIGNED_COS
+-- Cette méthode permet de dire si un contact de Blockcast à normale marchable est une arête au milieu d'une rampe de
+-- surf (couture ou pli concave, #667) lorsque deux rayons fins lisent la face sous le contact (underN) et juste devant
+-- (aheadN) : rampe de surf des deux côtés, même plan ou pli de moins de 20°. Un vrai sol, une lèvre ou une crête
+-- (la face devant plonge) gardent le traitement Source.
+function SurfSeam.edgeInSurf(underN: Vector3?, aheadN: Vector3?): boolean
+	return underN ~= nil and SurfSeam.isSurf(underN) and SurfSeam.faceMatches(aheadN, underN)
 end
 
 -- Cette méthode permet de dire si la face lue par le rayon fin prolonge la rampe en cours (surfable, pli de moins de

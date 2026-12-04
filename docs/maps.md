@@ -819,9 +819,12 @@ suivante. Le `Blockcast` rend alors une normale d'arête contre arête marchable
 contre cette normale relançait le surfeur en l'air (13 à 81 % de l'énergie en un tick). Source s'arrête à
 `DIST_EPSILON` du plan **le long de sa normale** (`CM_ClipBoxToBrush` : `f = (d1 - DIST_EPSILON) / (d1 - d2)`, d1 et
 d2 mesurés le long de la normale) : un surfeur y reste à 1/32 d'unité au-dessus de la face et ne voit pas une marche
-plus basse. Correctifs : `SweepStop.distance` (même règle, marge `SKIN` le long de la normale) et, dans `passSeam`,
-une normale marchable passe par la vérification des jointures sauf si un rayon fin trouve une face qui la porte vraiment
-(`SurfSeam.isFaceNormal` : sol, lèvre de crête).
+plus basse. Correctifs :
+- `SweepStop.distance` dans `slideOnce` : même règle, marge `SKIN` le long de la normale du contact réel, et temps du
+  sous-pas consommé à proportion de la distance parcourue (`time_left -= time_left * fraction` de Source) ;
+- dans `passSeam`, une normale marchable passe par la vérification des jointures quand deux rayons fins lisent une rampe
+  de surf sous le contact et juste devant (même plan ou pli de moins de 20°, `SurfSeam.edgeInSurf`) : couture ou pli
+  concave. Un vrai sol, une lèvre ou une crête (la face devant plonge) gardent la clip de Source.
 
 **Crête (pas de changement).** Dans Source, le joueur se pose sur l'arête d'une crête : le compilateur ajoute à chaque
 brush des plans de biseau (`AddBrushBevels`, `utils/vbsp/map.cpp` du SDK 2013 : plans axiaux et, pour chaque arête non
@@ -830,7 +833,7 @@ comme les autres faces (`CM_ClipBoxToBrush` de Quake 2, dont dérive le moteur d
 ignorent), et `CategorizePosition` (`game/shared/gamemovement.cpp`) pose le joueur dès que le plan touché a une normale
 Z ≥ 0,7 (`TryTouchGround`, puis `TryTouchGroundInQuadrants`). Sur la crête d'un rail, le biseau a la pente de la ligne
 de crête (16 à 39° sur la première rampe) : marchable. Chez nous, la sphère de `GroundDetection` touche la crête et rend
-une normale presque identique (mesuré : 23 à 29°, Y 0,88 à 0,92) : même prise de sol, même frottement, vitesse
+une normale du même ordre (mesuré : 23 à 45°, Y 0,71 à 0,92) : même prise de sol, même frottement, vitesse
 verticale annulée comme dans Source. Écart restant, dans l'autre sens : la boîte de Source se pose sur toute sa
 largeur au-dessus de la crête, notre sphère seulement près de son centre (non mesuré, déduit du code) ; l'aligner
 poserait le joueur plus souvent sur les crêtes.
@@ -842,39 +845,44 @@ l'énergie cinétique de départ, « pli » = de 1 à 12 %.
 | Série (92 passages) | Coutures avant → après | Plis avant → après | Sans accroc avant → après |
 |---|---|---|---|
 | 250 studs/s, en travers | 7 → 0 | 38 → 40 | 47 → 52 |
-| 150 studs/s, en travers | 3 → 0 | 44 → 42 | 45 → 50 |
-| 250 studs/s, biais +1 | 14 → 3 | 29 → 33 | 49 → 56 |
-| 250 studs/s, biais −1 | 8 → 3 | 32 → 34 | 52 → 55 |
-| Total (368) | 32 → 6 | 143 → 149 | 193 → 213 |
+| 150 studs/s, en travers | 3 → 0 | 44 → 44 | 45 → 48 |
+| 250 studs/s, biais +1 | 14 → 0 | 29 → 34 | 49 → 58 |
+| 250 studs/s, biais −1 | 8 → 0 | 32 → 34 | 52 → 58 |
+| Total (368) | 32 → 0 | 143 → 152 | 193 → 216 |
 
-Passage par passage : aucun passage net ou à pli n'a pris un pli de plus ; les 6 plis en plus sont d'anciennes
-coutures ramenées sous 12 % (20 coutures devenues plis, 7 devenues nettes, 14 plis devenus nets). Les 6 coutures
-restantes ne sont pas des coutures : la boîte touche de vraies faces marchables d'éclats de pièces (`floor` de
-0,002 stud d'épaisseur, `wall` de 0,03 × 0,0075) au bord bas de la première rampe (x 6,7 du relevé), un défaut de la map.
+Passage par passage : aucun passage net ou à pli n'a de pire tick plus mauvais ; les 9 plis en plus sont d'anciennes
+coutures ramenées sous 12 % (20 coutures devenues plis, 12 devenues nettes, 11 plis devenus nets). Pire tick maximal
+par série : 54, 38, 70 et 81 % → 11, 11, 8 et 8 %.
 
-`Probe.crest` (première rampe, départ 28 studs au-dessus du creux (-29, 165, -215), touche de côté tenue vers la rampe,
-230 ticks) :
+`Probe.crest` (première rampe, touche de côté tenue vers la rampe, 230 ticks). Reproduction du commentaire de #667
+(départ 28 studs au-dessus du creux (-29, 165, -215)) :
 
 | Départ | Pertes de plus de 3 studs/s avant → après | Ticks au sol avant → après |
 |---|---|---|
-| 130 studs/s | 2 (pose sur la crête, -13 et -12) → 2 (pose sur la crête, -14 et -12) | 2 → 2 |
-| 200 studs/s | 3 (deux arêtes de couture -23 et -8, une pose sur la face -15) → 1 (-82 : arrivée de face sur la deuxième rampe, plus loin, cf. #657) | 0 → 0 |
+| 130 studs/s | 2 (pose sur la crête, -13 et -12) → 4 (pose sur la crête, -14, -12, -11 et -10) | 2 → 4 |
+| 200 studs/s | 3 (deux arêtes de couture -23 et -8, une pose sur la face -15) → 2 (-89 deux fois : arrivée de face sur la deuxième rampe, plus loin, cf. #657) | 0 → 0 |
+
+Un seul départ dépend du hasard du point où l'on touche la crête : grille de 15 départs (130, 165 et 200 studs/s ;
+20 à 36 studs au-dessus du creux) : pertes de plus de 3 studs/s 56 → 41, ticks au sol 31 → 30, départs qui se posent
+sur la crête 12 → 10. Plus aucune perte d'arête de couture ; il reste les poses sur la crête (comportement de Source,
+ci-dessus) et l'arrivée de face sur la deuxième rampe.
 
 Non-régression (passages tirés au hasard sur toutes les faces de surf, graine 667, sans appui, 3 s ; accroc = tick qui
-perd plus de 2 %) : à 250 studs/s, Dizzy 4 → 2 accrocs (40 passages), Radoub 30 → 32 (34 passages, toutes des
-réceptions au sol en bas des flancs), Ski2 18 → 20 (40 passages, perte d'énergie médiane 4,3 % → 1,3 %) ; à 40 studs/s,
-Radoub identique, Dizzy 22 → 30 : tous au pied des grandes rampes, là où le surfeur bloqué contre le mur du bout tombe
-dans la fosse (les deux versions y glissent ou s'y posent au hasard du tick, l'énergie y varie de l'équivalent de 1 à 2 studs de
-hauteur). Non mesuré : un vrai joueur en playtest, le bhop en jeu (tests Lune du bhop et de l'air strafe inchangés).
+perd plus de 2 %) : à 250 studs/s, Dizzy 4 → 1 accroc (40 passages), Radoub 30 → 29 (34 passages, des réceptions au
+sol en bas des flancs), Ski2 18 → 19 (40 passages : un surfeur qui s'envolait se pose maintenant sur le sol de la salle
+d'apparition) ; à 40 studs/s, Dizzy 22 → 22 et Radoub 28 → 28. Non mesuré : un vrai joueur en playtest, le bhop en jeu
+(tests Lune du bhop et de l'air strafe inchangés).
 
 **Pièges :**
 - **Marge le long du mouvement** : une marge de balayage prise le long du déplacement ne protège rien quand le
-  déplacement est presque parallèle à la face. Toute nouvelle requête de déplacement s'arrête à `SKIN` le long de la
-  normale touchée (`SweepStop.distance`).
+  déplacement est presque parallèle à la face. Le balayage de `resolve` s'arrête à `SKIN` le long de la normale touchée
+  (`SweepStop.distance`) ; `commitMove`, qui ne fait que vérifier le déplacement depuis le dernier point sûr, garde
+  l'ancienne marge.
 - **Normale marchable ≠ sol** : un `Blockcast` contre une arête rend des normales marchables qui ne sont celles d'aucune
-  face ; ne lui faire confiance qu'après un rayon fin qui lit la même normale.
-- **Sonde : comparer les modules dans la même session** : copier `ReplicatedStorage.Shared.movement` de `main` dans
-  `ServerStorage` tant qu'il est celui de `main` (avant de modifier le code), puis `_G.Ski2ProbeMovement = <copie>` avant de coller la sonde.
+  face ; lire la face par un rayon fin avant de s'en servir.
+- **Sonde : comparer les modules dans la même session** : copier `ReplicatedStorage.Shared.movement` dans
+  `ServerStorage` tant qu'il est celui de `main` (avant de modifier le code), puis `_G.Ski2ProbeMovement = <copie>`
+  avant de coller la sonde.
 
 ### Piste rejetée : relever la collision maillée du port CS2 (première version, 03/12/2026)
 

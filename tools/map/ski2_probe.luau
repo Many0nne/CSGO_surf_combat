@@ -83,6 +83,7 @@ end
 local function traceContacts(s, wm)
 	s.log = {}
 	local proxy = {}
+	-- Cette méthode permet de balayer la boîte du joueur dans le monde lorsqu'on veut noter chaque contact rendu.
 	function proxy.Blockcast(_, cf, size, dir, params)
 		local r = wm:Blockcast(cf, size, dir, params)
 		if r then
@@ -108,12 +109,16 @@ local function traceContacts(s, wm)
 		end
 		return r
 	end
+	-- Cette méthode permet de tirer un rayon dans le monde lorsque le glissement en demande un (sans trace).
 	function proxy.Raycast(_, ...)
 		return wm:Raycast(...)
 	end
+	-- Cette méthode permet de balayer une sphère dans le monde lorsque le glissement en demande une (sans trace).
 	function proxy.Spherecast(_, ...)
 		return wm:Spherecast(...)
 	end
+	-- Cette méthode permet de lister les pièces qui chevauchent la sonde de pénétration lorsque le glissement teste une
+	-- position (sans trace).
 	function proxy.GetPartsInPart(_, ...)
 		return wm:GetPartsInPart(...)
 	end
@@ -121,7 +126,8 @@ local function traceContacts(s, wm)
 end
 
 -- Cette méthode permet de jouer un tick du mouvement avec l'intention donnée par `ctrl(s, grounded)` (direction,
--- vitesse voulue), puis les boosts de la map ; renvoie le boost déclenché (nom) et si le joueur est au sol.
+-- vitesse voulue), puis les boosts de la map ; renvoie le boost déclenché (nom), si le joueur est au sol et le sol
+-- détecté au début du tick (GroundInfo : pente, normale).
 local function tick(s, ctrl, boosts)
 	local m = s.motor
 	local gnd = m:beginTick(DT)
@@ -780,6 +786,8 @@ function Probe.crest(mapName, joint, startDist, speed, ticks, trace)
 	local flatIn = Vector3.new(-hn.X, 0, -hn.Z).Unit
 	local h0 = Vector3.new(heading.X, 0, heading.Z).Unit
 	local side = if Vector3.new(-h0.Z, 0, h0.X):Dot(flatIn) >= 0 then 1 else -1
+	-- Cette méthode permet de tenir la touche de côté vers la rampe lorsqu'un tick demande l'intention du joueur
+	-- (perpendiculaire à la vitesse horizontale).
 	local function holdSide(st)
 		local v = st.motor.velocity
 		local h = Vector3.new(v.X, 0, v.Z)
@@ -802,6 +810,7 @@ function Probe.crest(mapName, joint, startDist, speed, ticks, trace)
 		),
 	}
 	local drops, groundTicks = 0, 0
+	-- Cette méthode permet de nommer l'état du joueur (sol, surf, air) lorsqu'on relève une perte de vitesse.
 	local function state(m, grounded)
 		return if grounded then "sol" elseif m.surfNormal then "surf" else "air"
 	end
