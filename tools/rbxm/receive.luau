@@ -43,7 +43,10 @@ local function isSafePath(path: string): boolean
 end
 
 -- .rbxm générés hors de Studio (#664) : studio_export.luau ne les envoie pas, ils ne sont jamais supprimés ici
-local GENERATED = { ["assets/rbx/ViewModels/ArmsTestRig.rbxm"] = true } -- assets/arms_test_rig/build.luau
+local GENERATED = {
+	["assets/rbx/ViewModels/ArmsTestRig.rbxm"] = true, -- assets/arms_test_rig/build.luau
+	["assets/rbx/ViewModels/XenoTestRig.rbxm"] = true, -- assets/sniper_xeno/build.luau (#658)
+}
 
 -- Cette méthode permet de supprimer les .rbxm qui n'ont pas été reçus lorsqu'un export complet a réussi
 -- (sinon une arme renommée ou retirée dans Studio serait recréée par Rojo depuis l'ancien fichier).

@@ -136,7 +136,7 @@ end
 
 -- Viewmodels de banc d'essai (#664) : jamais donnés aux joueurs (aucun Tool ne les référence, contrôlé plus bas), donc
 -- jamais rendus à plat ; pas de pièce de référence de profil exigée.
-local TEST_VIEWMODELS = { ArmsTestRig = true }
+local TEST_VIEWMODELS = { ArmsTestRig = true, XenoTestRig = true }
 
 local viewModels = game.ReplicatedStorage:FindFirstChild("ViewModels")
 if not viewModels then

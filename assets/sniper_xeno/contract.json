@@ -1,0 +1,12 @@
+{
+	"note": "Contrat du sniper légendaire « créature » (#658), lu par build.luau (rig) et build_xeno.py (modèle). Repère de l'arme, Roblox : origine au centre du corps (Handle), -Z vers la gueule, +Y en haut, X à droite, studs. Blender : (x, -z, y). Voir docs/assets.md, « Sniper légendaire créature ».",
+	"muzzle": [0, 0, -3.55],
+	"sight_eye": [0, 0.66, 0.47],
+	"grip_left": [0, -0.36, -1.45],
+	"grip_right": [0, -0.32, -0.55],
+	"poses": {
+		"Repos": [1.2, -0.95, -1.9],
+		"Epaule": [0.8, -0.7, -2.2]
+	},
+	"aim_distance": 40
+}

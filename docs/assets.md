@@ -384,6 +384,79 @@ uv run assets/awp/compose_board.py <dossier> references/awp_reel/L115A3_sniper_r
   (origine au centre de chaque pièce, comme une MeshPart), sinon `frames_<Nom>.json` place les nouvelles pièces aux
   centres des anciennes.
 
+## Sniper légendaire « créature » (#658)
+
+Premier modèle d'une légendaire à silhouette propre : une créature biomécanique qui **est** l'arme (gueule à l'avant,
+organe de visée dans une bosse du dos, cage thoracique ajourée, croupe qui avale l'avant-bras droit, queue enroulée
+autour de cet avant-bras). Prototype : pas de Tool, pas de catalogue, ni animation ni effet. Viewmodel de test
+`XenoTestRig` (banc d'essai de `verify_place.luau`, comme `ArmsTestRig`), tenu par les bras fins (`docs/animations.md`,
+« Bras fins »). Planches et captures : `worktrees/.briefs/concept-sniper-xeno/rendus/` (non versionné).
+
+Tout se refait sans interface et sans Studio, depuis la racine du worktree (`blender` = Blender 5.2, cf. `CLAUDE.md`) :
+
+```bash
+lune run assets/sniper_xeno/build.luau                       # poses.json (bras résolus), et le .rbxm si mesh_ids.json existe
+blender -b --factory-startup --python assets/sniper_xeno/build_xeno.py -- <abs>/Xeno.blend [--blocs]  # modèle + parts.json
+blender -b <abs>/Xeno.blend --factory-startup --python assets/sniper_xeno/render_board.py -- <dossier> <préfixe> [vues]
+uv run assets/sniper_xeno/compose_board.py <planche.jpg> <titre> <vue.png>=<légende> ...
+blender -b <abs>/Xeno.blend --factory-startup --python tools/export_mesh_fbx.py -- <abs>/assets/sniper_xeno/mesh/xeno.fbx
+bash tools/publish_asset.sh assets/sniper_xeno/mesh/xeno.fbx Model XenoSniperMesh   # puis ids → mesh_ids.json
+lune run assets/sniper_xeno/build.luau                       # écrit assets/rbx/ViewModels/XenoTestRig.rbxm (Studio déconnecté)
+```
+
+- **Contrat** (`assets/sniper_xeno/contract.json`, lu par les deux scripts) : repère de l'arme Roblox, origine au centre du
+  corps (`Handle`), -Z vers la gueule, studs ; Blender = (x, -z, y). `build.luau` y pose des Attachments sur la Handle.
+
+  | Repère | Position (repère de l'arme) | Rôle |
+  |---|---|---|
+  | `ShootPart` (muzzle) | (0 ; 0 ; -3,55) | sortie de la balle, entre les mâchoires (équivalent `Barrel.ShootPart`) |
+  | `SightEye` (sight_eye) | (0 ; 0,66 ; 0,47) | pupille de l'oculaire arrière : point de visée ; l'œil avant est à (0 ; 0,65 ; -0,33), même axe |
+  | `GripLeft` | (0 ; -0,36 ; -1,45) | prise de l'avant-bras gauche, dans la poche ventrale sous le cou |
+  | `GripRight` | (0 ; -0,32 ; -0,55) | poignet droit, au fond de la gaine sous le thorax |
+  | entrée de l'avant-bras droit | (0,18 ; -0,61 ; 0,06) | lèvre arrière de la gaine (`parts.json`, `forearm_entry`) |
+
+  La prise droite est sous l'avant du thorax et non à l'arrière : en pose « Epaule », une prise en arrière (Z 0,5)
+  ne laissait que 0,38 stud d'avant-bras à l'écran, trop peu pour montrer la queue (1,12 stud avec la prise actuelle,
+  largeur apparente 0,122). L'œil de visée est plus haut que celui du fusil de test (0,66) : la créature est épaissie
+  de 1,35 pour tenir face aux bras de 0,85.
+- **Pièces et pivots** (`parts.json`, écrit par `build_xeno.py` ; pivot = repère du Motor6D, rotation identité, repère
+  de l'arme) : 17 MeshParts, une par matière et par partie mobile. `Head` (crâne, mâchoire supérieure, cou, poche
+  gauche), `Gums`, `Teeth`, `Throat` (gorge verte), `Drool` (filets entre les mâchoires) sur `Head` ; `Jaw`, `JawGums`,
+  `JawTeeth`, `JawDrool` (gouttes) sur `Jaw`, charnière (0 ; -0,081 ; -2,62), axe X, modelée ouverte de 9° ; `Body`
+  (thorax bossu, croupe, gaine creuse), `Core` (cœur métal), `Ribs` (pivot (0 ; 0,45 ; -0,1), pour une respiration),
+  `Spine` (vertèbres du crâne et de la croupe), `Eye` et `EyeLid` (pivot = centre de l'œil, rotation X pour cligner)
+  sur `Body`. **`Tail` est accrochée à `RightLowerArm`** (pivot à la lèvre de la gaine, (0,24 ; -0,18 ; 0,25)) : elle
+  suit l'avant-bras quand une piste plie le poignet ; `Stinger` (dard) sur `Tail`. La queue est un seul maillage, en
+  vertèbres modelées (une perle tous les 0,075 le long du tracé) : prête pour un squelette d'os le long de ce tracé
+  (`coil_path()`), pas encore découpée. Les filets de bave relient la tête à la mâchoire : ils s'étireraient mal si la
+  mâchoire s'ouvre, à reprendre avec l'animation.
+- **Pose de construction = « Epaule »** (Transform identité) : la gaine et la spirale sont modelées autour de
+  l'avant-bras de cette pose. En « Repos », l'avant-bras tourne de 4,6° dans le repère de l'arme ; la queue suit
+  (pièce de l'avant-bras), la gaine non. Garder cet écart faible dans les futures poses.
+- **Coût** : 71 202 triangles, 17 MeshParts (AWP : 21 110, 10 MeshParts ; ×3,4). Par pièce : Body 13 000, Head 12 000,
+  Tail 8 000, Spine 7 000, Ribs 6 000, Core 5 000, Jaw 5 000, dents 3 500 + 2 800, le reste < 2 000. Budgets fixés dans
+  `build_xeno.py` (`target=`) ; décimation après fusion.
+- **Couleurs** : posées par `build.luau` (`LOOKS`), pas de carte PBR. Chitine (14, 14, 17) SmoothPlastic réflexion 0,18 :
+  sous l'éclairage couchant de Ski2, elle paraît brun très sombre, pas noire.
+- **MeshIds sans Studio** : `asset-delivery-api` rend le Model publié (`model.rbxm`) ; un projet Rojo dont l'arbre est
+  ce fichier, `rojo build -o x.rbxmx` (lancé depuis le worktree, rokit), puis lire `MeshContent` et `InitialSize` de
+  chaque MeshPart. Comparer ces tailles à celles de `parts.json` (0 écart) avant d'écrire `mesh_ids.json`.
+- **Capture en vue du tireur** : le helper `DebugPlaytest` (arme quelconque) fait apparaître le joueur, puis côté client
+  cloner `XenoTestRig`, `PrimaryPart = FakeCamera` (absent après l'écriture, #666), `PivotTo(cam.CFrame)` par
+  `BindToRenderStep`. La caméra reste dans la salle sombre du helper : la reposer soi-même (render step) sur une map ;
+  une autre pose = Transform de `poses.json` appliquées à chaque image.
+
+**Pièges du modelage procédural :**
+
+- Remaillage voxel : il fait l'union des volumes mais ne lisse pas une marche. Une coque qui finit sur une face plate
+  laisse une marche visible après fusion : `hull()` arrondit les bouts en calotte (`round_ends`).
+- Un lobe séparé du corps (crâne qui flotte au-dessus du cou, œil dans un tube) se lit « posé » ou « lunette » : faire
+  naître chaque forme d'une autre (la bosse **est** l'organe de visée, le crâne redescend dans la bosse).
+- Des anneaux réguliers et fins sur un tube donnent un tuyau annelé (aspirateur) : pour des vertèbres, des perles
+  espacées (`rings_bump(n, 0.3, 0.8)`).
+- En pose « Epaule », l'arme vise le réticule presque dans l'axe de la caméra : sa longueur est écrasée et la croupe
+  cache la tête. Ce qui se voit, c'est l'arrière (bosse, croupe, gaine, queue) : c'est là que mettre la richesse.
+
 ## Aperçus three.js (skins, nouveaux modèles)
 
 > Piste abandonnée pour créer un modèle ou un skin (essai jeté le 2026-11-10) : modéliser dans Blender (section ci-dessus). Les

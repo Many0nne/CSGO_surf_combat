@@ -376,7 +376,8 @@ coude visible, arêtes légèrement arrondies, couleur peau, **sans main visible
 épais : leurs pistes sont calculées sur leurs C1 et joueraient faux sur d'autres proportions. Viewmodel de test :
 `ArmsTestRig` (fusil provisoire en blocs, sans Tool, jamais donné aux joueurs ni listé dans le catalogue).
 `verify_place.luau` le déclare banc d'essai (`TEST_VIEWMODELS`) : pas de pièce de référence de profil exigée, et échec si
-un Tool le référence. Retours de l'utilisateur (2026-12-04) : v1 en blocs carrés de 0,7 « trop fine, trop carrée »,
+un Tool le référence. Le sniper « créature » (#658) a son propre banc d'essai sur ce rig, `XenoTestRig` (`docs/assets.md`,
+« Sniper légendaire créature »). Retours de l'utilisateur (2026-12-04) : v1 en blocs carrés de 0,7 « trop fine, trop carrée »,
 fusil orienté vers la gauche ; v2 arrondie à 0,16 « trop arrondie », mains-cubes visibles refusées ; v3 (ci-dessous)
 validée sur captures.
 
