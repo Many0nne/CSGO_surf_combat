@@ -190,7 +190,8 @@ end
 -- Le dessous de la facette sous le point x de la face est x − e·n ; il sort du plan k du brush (`planes`, intérieur
 -- n_k·p ≤ d_k) quand n_k·x > d_k − e·|n_k·n|, pour un plan à angle aigu avec la face (n_k·n < 0). Un plan n'est retenu
 -- que si la partie qu'il coupe n'est pas dans un voisin (`inOthers(p, eps)` : jointure, le voisin prolonge la face),
--- testé par points nettement hors du plan (les plans du relevé, arrondis, s'écartent de quelques millièmes).
+-- testé par points nettement hors du plan (les plans du relevé, arrondis, s'écartent de quelques millièmes), à plusieurs
+-- profondeurs de 0 à e : le côté de la facette, pas seulement son dessous, doit être dans le voisin.
 function BrushSkin.edgeCuts(poly, o, u, v, n, e, planes, inOthers)
 	-- plans à angle aigu avec la face : { a, b, c0, k } (a·x + b·y ≤ c0 − e·k)
 	local acute = {}
@@ -221,9 +222,20 @@ function BrushSkin.edgeCuts(poly, o, u, v, n, e, planes, inOthers)
 				for k = 0, steps - 1 do
 					local t = k / steps
 					local x, y = p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t
-					local beyond = h[1] * x + h[2] * y - lim
-					if beyond >= 0.5 * exit and not inOthers(o + u * x + v * y - n * e, BrushSkin.EDGE_EPS) then
-						covered = false
+					for _, f in { 1, 2 / 3, 1 / 3, math.min(1, BrushSkin.STRIP_THICK / e) } do
+						-- sortie hors du plan à la profondeur f·e, et ce qu'elle vaut au bord de la face
+						local depth = f * e
+						local beyond = h[1] * x + h[2] * y - h[3] + depth * h[4]
+						if
+							depth * h[4] > BrushSkin.EDGE_EPS
+							and beyond >= 0.5 * depth * h[4]
+							and not inOthers(o + u * x + v * y - n * depth, BrushSkin.EDGE_EPS)
+						then
+							covered = false
+							break
+						end
+					end
+					if not covered then
 						break
 					end
 				end

@@ -891,7 +891,8 @@ d'apparition) ; à 40 studs/s, Dizzy 22 → 22 et Radoub 28 → 28. Non mesuré 
 - **Sonde : une ancienne version du mouvement sans toucher à `src/`** (#672) : extraire le dossier d'un commit
   (`git archive <commit> src/shared/movement | tar -x -C <tmp>`), le construire en modèle (`rojo build` d'un projet
   `{"tree":{"$className":"Folder","movement":{"$path":"src/shared/movement"}}}`, avec un `rokit.toml` copié à côté) et
-  poser le `.rbxm` dans `assets/rbx/Props/` (servi en `ReplicatedStorage.Props.<Nom>`, jamais commité) ; la sonde
+  poser le `.rbxm` dans `assets/rbx/Props/_tmp_<Nom>.rbxm` (servi en `ReplicatedStorage.Props._tmp_<Nom>` ; les
+  fichiers `_tmp_*.rbxm` de `assets/rbx` sont ignorés par git, nommer de même la copie de l'ancienne map) ; la sonde
   elle-même peut y être servie en ModuleScript (fonction qui charge `Probe`, appelée deux fois avec et sans
   `_G.Ski2ProbeMovement`) plutôt que collée.
 
@@ -949,9 +950,9 @@ retirées), 3 plus bas de plusieurs studs (débords retirés au-dessus d'un vide
 | Trous | 27 | 0 |
 | Rebords | 23 | 23 (ceux du relevé) |
 | Pièces en travers sous la surface (dont à moins de 0,35, l'enfoncement du joueur) | 1 363 (320) | 827 (322) |
-| Marches aux jointures (> 0,02) | 198 (pire 0,55) | 190 (pire 1,29) |
+| Marches aux jointures (> 0,02) | 198 (pire 0,55) | 188 (pire 1,29) |
 | Fentes aux jointures | 10 | 6 |
-| Première rampe (R253) : rebords / en travers / marches / fentes | 5 / 0 / 33 / 1 | 5 / 0 / 32 / 1 |
+| Première rampe (R253) : rebords / en travers / marches / fentes | 5 / 0 / 33 / 1 | 5 / 0 / 30 / 1 |
 
 Pire marche 1,29 (et 1,10, 0,84) : mesures de jointure faites depuis l'intérieur d'un solide ou au bord d'un rail ; la
 surface vue de l'extérieur y est identique dans les deux maps à 0,01 près (grille de 11 × 11 rayons au pas de 0,05,

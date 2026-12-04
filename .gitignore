@@ -29,3 +29,5 @@ __pycache__/
 # Modèles des miniatures (#524), régénérés par tools/promo/fetch_character.py et tools/preview/fetch_viewmodel.py
 /.promo/
 
+# copies de mise au point servies par Rojo (ancienne map, ancien mouvement, sonde) : jamais commitées (#672)
+assets/rbx/**/_tmp_*.rbxm

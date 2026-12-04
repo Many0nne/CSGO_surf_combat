@@ -1,6 +1,6 @@
 --!nocheck
 -- Générateur de Ski2 (#649, finitions #657), maquette grise, exécuté dans Lune sans Studio :
---   lune run tools/map/build_ski2.luau [--debug] [--out <fichier>]  (racine du worktree, Rojo déconnecté de ce serveur)
+--   lune run tools/map/build_ski2.luau [--out <fichier> [--debug]]  (racine du worktree, Rojo déconnecté de ce serveur)
 -- Lit le relevé des brushes tools/map/ski2_brushes.json (tools/map/ski2_brushes.py, à ne pas éditer à la main) et
 -- écrit assets/rbx/Maps/Ski2.rbxm (Workspace.Maps.Ski2). Cf. docs/maps.md « Ski2 ».
 -- Conversion : boîte → Part, prisme droit → WedgePart par triangle de sa section (exact) ; autre solide convexe (troncs,
@@ -41,6 +41,7 @@ local outArg = table.find(process.args, "--out")
 if outArg then
 	OUT = assert(process.args[outArg + 1], "--out <fichier>")
 end
+assert(not DEBUG or outArg, "--debug écrit des attributs de mise au point : avec --out <fichier> (jamais la map versionnée)")
 local OFFSET = Vector3.new(0, 0, 3600) -- studs : la map est posée là (Y inchangé : KillHeight absolu)
 local aim, folder, ghost, spawnPoint = MapBuild.aim, MapBuild.folder, MapBuild.ghost, MapBuild.spawnPoint
 local SPAWN_SKIN = MapBuild.SPAWN_SKIN
@@ -270,7 +271,7 @@ local function parents(kind)
 	return byKind[kind]
 end
 
-local stats = { box = 0, prism = 0, skin = 0, parts = 0, strips = 0, insets = 0 }
+local stats = { box = 0, prism = 0, skin = 0, parts = 0, strips = 0, insets = 0, notches = 0 }
 
 -- Teinte des rails : un brush de surf, un brush à face oblique (ni horizontale ni verticale) qui touche un brush de
 -- surf (segments presque verticaux d'une boucle, au-delà des 84° surfables), ou un tronçon mince et court pris entre
@@ -421,7 +422,9 @@ local function skin(b)
 				local slabs, insets = BrushSkin.slabs(poly, o, u, v, n, thick, inUnion, me.planes, inOthers)
 				stats.insets += insets
 				for _, slab in slabs do
-					if slab.thick < thick then
+					if slab.notch then
+						stats.notches += 1
+					elseif slab.thick < thick then
 						stats.strips += 1
 					end
 					for _, w in BrushSkin.slabWedges(slab, n) do
@@ -899,7 +902,8 @@ end
 fs.writeFile(OUT, roblox.serializeModel({ map }))
 print(
 	string.format(
-		"Ski2 : %d brushes gardés (%d boîtes, %d prismes, %d en peau, %d bandes minces, %d arêtes vives en retrait)"
+		"Ski2 : %d brushes gardés (%d boîtes, %d prismes, %d en peau, %d bandes minces, %d arêtes vives en retrait,"
+				.. " %d crans comblés)"
 				.. " -> %d pièces, %d échelles,"
 			.. " %d pushes, %d pads, %d spawns, KillHeight %d, décalage (%d, %d, %d) -> %s",
 		#SOLIDS,
@@ -908,6 +912,7 @@ print(
 		stats.skin,
 		stats.strips,
 		stats.insets,
+		stats.notches,
 		stats.parts,
 		ladderCount,
 		pushCount,

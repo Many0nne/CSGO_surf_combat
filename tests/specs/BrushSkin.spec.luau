@@ -215,6 +215,7 @@ return function(T, Loader)
 	-- build_ski2) : renvoie les facettes de chaque face { face, slabs }.
 	local function skinOf(brush, others, inOthers)
 		local out = {}
+		-- Cette méthode permet de dire si un point est dans le brush ou l'un des voisins (marge `eps`).
 		local function inUnion(p, eps)
 			if BrushSkin.inside(brush, p, eps) then
 				return true
@@ -303,6 +304,7 @@ return function(T, Loader)
 			local body = prismBrush(772, { { -3, 0 }, { 0, 0 }, { 0, 2 }, { -1.5, 2 } }, 60)
 			local top = prismBrush(774, { { -1.5, 2 }, { 0, 2 }, { 0, 4 } }, 60)
 			top.surf = 3
+			-- Cette méthode permet de dire si un point est dans le corps (seul voisin de la lèvre).
 			local function inBody(p, eps)
 				return BrushSkin.inside(body, p, eps)
 			end
