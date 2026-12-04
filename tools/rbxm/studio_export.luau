@@ -73,6 +73,10 @@ local ok, err = pcall(function()
 	for _, source in sources do
 		if not ONLY or ONLY == source[1] then
 			for _, child in source[2]:GetChildren() do
+				-- viewmodel généré par Lune (assets/arms_test_rig/build.luau, #664) : jamais réécrit depuis Studio
+				if source[1] == "ViewModels" and child.Name == "ArmsTestRig" then
+					continue
+				end
 				table.insert(exported, export(child, source[1]))
 				task.wait()
 			end
