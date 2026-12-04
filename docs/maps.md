@@ -967,11 +967,11 @@ de 92 passages ; « couture » = pire tick à plus de 12 % de l'énergie cinéti
 |---|---|---|---|---|---|
 | Ancienne map × mouvement d'avant #670 (d084b8bf) | 7 / 38 | 3 / 44 | 14 / 29 | 8 / 32 | **32 / 143** |
 | Ancienne map × mouvement actuel | 0 / 40 | 0 / 44 | 0 / 34 | 0 / 34 | **0 / 152** |
-| Nouvelle map × mouvement d'avant #670 | 7 / 38 | 2 / 45 | 13 / 29 | 9 / 31 | **31 / 143** |
+| Nouvelle map × mouvement d'avant #670 | 7 / 38 | 3 / 45 | 13 / 29 | 9 / 31 | **32 / 143** |
 | Nouvelle map × mouvement actuel | 0 / 40 | 0 / 44 | 0 / 34 | 0 / 34 | **0 / 152** |
 
 **Corriger seulement les dépassements aurait-il suffi contre les accrocs de #667 ? Non.** Avec l'ancien mouvement, la
-nouvelle map garde 31 coutures sur 32 : les accrocs de #667 venaient des coutures entre pièces d'une même face (arrêt
+nouvelle map garde ses 32 coutures (mêmes passages, pire tick identique : 54, 38, 70 et 81 %) : les accrocs de #667 venaient des coutures entre pièces d'une même face (arrêt
 du balayage le long du mouvement, corrigé dans le mouvement par #670), pas des lamelles. Les lamelles sont un défaut à
 part : un endroit où l'on reste debout, que le mouvement ne pouvait pas corriger (ce sont de vraies faces marchables).
 
