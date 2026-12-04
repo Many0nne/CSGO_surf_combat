@@ -696,18 +696,20 @@ La prison (boîte au-dessus de la salle d'apparition) reste : #651 pourra s'en s
 **Adapté aux règles du jeu :**
 - **Fond** : `KillHeight` 16 (racine), soit les pieds dans les anciens téléporteurs vers la prison (Y 0 à 12,7) ; plus
   bas sol marchable : 18,6 (puits nord, ses quatre échelles remontent à 236).
-- **Pushes** → `Launcher` dans le sens et à la vitesse d'origine (vitesse Source × 0,12), volume épaissi à 6 studs
-  (un push de 0,6 stud serait traversé entre deux ticks). Un push Source s'ajoute à la vitesse tant qu'on est dedans ;
-  un lanceur l'impose une fois : un joueur plus rapide est ramené à la vitesse du push (#656).
+- **Pushes horizontaux (8, hors tour)** → `Portal` à `BOOST_SPEED` (200 studs/s, #679), volume épaissi à 6 studs (un
+  push de 0,6 stud serait traversé entre deux ticks). Plus de direction ni de vitesse d'origine (selon le push, jusqu'à 240) : le joueur
+  est amené à 200 studs/s horizontaux dans le sens où il va déjà, gardé s'il est plus rapide, verticale intacte ; le
+  boost se prend donc dans les deux sens. Avant #679 c'étaient des `Launcher` (direction et vitesse imposées, #656).
 - **Passage de la tour du milieu** (push de 96 studs/s vers +Z dans un portail de 54 × 116, recouvert dans l'original
   d'un faux mur) → **portique** (`TowerPortal`, `Portal`, `TargetSpeed` 96, 14 studs d'épaisseur) : vitesse
-  horizontale amenée à 96 si elle est en dessous, gardée au-dessus, verticale intacte. 96 = le push d'origine, réglé
-  pour poser le joueur sur le rail en losange au nord : à 250, il passe au-dessus de tout et sort de l'arène (mesures).
+  horizontale amenée à 96 si elle est en dessous, gardée au-dessus, verticale intacte. **Exception à #679** : 96 = le
+  push d'origine, réglé pour poser le joueur sur le rail en losange au nord ; à 200, depuis l'arrêt ou à 100 studs/s
+  vers +Z, on passe au-dessus de tout et on tombe sous `KillHeight` (z 490 à 560, mesuré le 05/12/2026).
   Un portique pousse dans le sens où va déjà le joueur (`LookVector` seulement s'il est presque arrêté) : qui traverse
   le passage vers le sud à moins de 96 studs/s repart vers le sud à 96 (non mesuré, `Probe.portal` ne teste que +Z).
 - **Visuels des boosts** (`BoostFx`, or lumineux sans collision ni requête, comme les boosts de l'ancienne Arène) :
-  chaque push et le portique ont un cadre sur leur face d'entrée, trois chevrons dans le sens de la poussée et un flux
-  de particules ; l'ascenseur et les geysers des pads, un anneau au sol et une colonne translucide ; les lanceurs, une
+  chaque push et le portique ont un cadre sur leur face d'entrée et un flux de particules (plus de chevrons depuis
+  #679 : ils se prennent dans les deux sens) ; l'ascenseur et les geysers des pads, un anneau au sol et une colonne translucide ; les lanceurs, une
   flèche de chevrons vers leur direction de départ. Plus de dalle verte sur les pads.
 - **Ascenseur** (push vertical continu de 120 studs/s sur 383 studs) → `Geyser` au pied qui monte les pieds à
   `LIFT_APEX` (426, sous le plafond du puits à 433,4 tête comprise) + lanceur `LiftExit` au sommet (0, 15, 60) par
@@ -774,6 +776,11 @@ la face le long de la normale.
   après (portique 96) : à l'arrêt 96, posé z 354 ; à 60 → 96, posé z 316 ; à 100 → 100, posé z 332 ; à 300 → 300 (plus
   de ralentissement), passe au-dessus de tout et tombe hors de l'arène (plus de parois de ciel). À 250 (premier essai),
   même chose depuis l'arrêt.
+- Boosts à 200 (#679, 05/12/2026, simulation au centre de chaque volume, un tick) : les 8 pushes horizontaux, lâchés à
+  100 studs/s vers +X, −X, +Z et −Z, sortent à 200,0 studs/s dans le même sens (produit scalaire 1,000) ; à 300 ils
+  restent à 300. Avant : lanceurs imposant, dans une seule direction, la vitesse du relevé (jusqu'à 240 studs/s, non rejouée).
+  Tour à 200 (essai écarté, voir « Passage de la tour ») : arrêt et 100 vers +Z → tombe sous `KillHeight` (z 560 et
+  490) ; 60 vers +Z → posé sur une rampe (z 364) ; 100 vers −Z → posé (z 167). Non mesuré : un tour de map en surf.
 - Échelles (playtest, W ou S vers le mur 1,5 s) : échelle du puits de la tour (±X) 29,2 studs ; échelle du toit de la
   tour (±Z) 28,6 studs.
 - Non mesurable ici : le temps de frame (Studio en arrière-plan bridé à ~66 ms, identique map masquée ou non).
