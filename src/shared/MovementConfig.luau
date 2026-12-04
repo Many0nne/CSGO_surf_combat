@@ -23,7 +23,7 @@ return {
 	-- Accélération
 	GROUND_ACCEL           = 5.5,   -- sv_accelerate CS:GO (× wishspeed) ; doit rester > FRICTION pour atteindre RUN_SPEED
 	AIR_ACCEL              = 150,   -- sv_airaccelerate des serveurs de surf
-	AIR_SPEED_CAP          = 4.5,   -- GetAirSpeedCap() Source 30 u = 3,6 ; relevé à 4,5 (bhop ~1,6× plus rapide) ; Ancien 6
+	AIR_SPEED_CAP          = 5.5,   -- GetAirSpeedCap() Source 30 u = 3,6 ; relevé à 4,5 (#643) puis 5,5 (#674, proche d'Ancien : 6)
 	FRICTION               = 5.2,   -- sv_friction CS:GO
 	STOP_SPEED             = 9.6,   -- sv_stopspeed CS:GO 80 u
 
