@@ -61,6 +61,10 @@ local function elbowOf(shoulder, wrist, pole, upper, lower)
 	local a = (upper * upper - lower * lower + d * d) / (2 * d)
 	local h = math.sqrt(math.max(upper * upper - a * a, 0))
 	local side = pole - dir * pole:Dot(dir)
+	if side.Magnitude < 1e-4 then
+		-- poignet dans l'axe du pli : n'importe quelle perpendiculaire, plutôt qu'un coude NaN
+		side = dir:Cross(if math.abs(dir.Y) < 0.9 then Vector3.yAxis else Vector3.xAxis)
+	end
 	return shoulder + dir * a + side.Unit * h
 end
 
@@ -110,12 +114,45 @@ function ThinArms.solve(side, handTarget)
 	}
 end
 
--- Cette méthode permet de vérifier une pose résolue lorsqu'on construit un rig ou une piste : allonge dans les bornes
--- (ni bras tendu, ni replié) et coude invisible (aucun coin du bras ni de la zone du coude à l'écran). Renvoie la liste
--- des défauts (vide si la pose est bonne).
+-- Cette méthode permet de dire si une boîte (CFrame, demi-tailles) a un point à l'écran lorsqu'on contrôle le coude :
+-- points pris le long des 12 arêtes, ceux derrière la caméra sont ignorés (une arête qui la traverse est testée devant).
+local function boxOnScreen(cf, hx, hy, hz)
+	local corners = {}
+	for _, sx in { -1, 1 } do
+		for _, sy in { -1, 1 } do
+			for _, sz in { -1, 1 } do
+				table.insert(corners, cf * Vector3.new(sx * hx, sy * hy, sz * hz))
+			end
+		end
+	end
+	for i = 1, 8 do
+		for j = i + 1, 8 do
+			-- deux coins forment une arête s'ils ne diffèrent que sur un axe (indices 1..8 = bits sx, sy, sz)
+			local diff = bit32.bxor(i - 1, j - 1)
+			if diff == 1 or diff == 2 or diff == 4 then
+				for k = 0, 24 do
+					local _, _, visible = ThinArms.project(corners[i]:Lerp(corners[j], k / 24))
+					if visible then
+						return true
+					end
+				end
+			end
+		end
+	end
+	return false
+end
+
+-- Cette méthode permet de vérifier une pose résolue (allonge dans [MIN_REACH ; MAX_REACH], bras et bout de l'avant-bras
+-- au coude hors de l'écran, aucune valeur NaN) lorsqu'on construit un rig ou une piste ; renvoie la liste des défauts.
 function ThinArms.check(arm)
 	local s = ThinArms.SPEC
 	local defects = {}
+	for _, p in { arm.shoulder, arm.elbow, arm.wrist, arm.upper.Position, arm.lower.Position, arm.hand.Position } do
+		if p.X ~= p.X or p.Y ~= p.Y or p.Z ~= p.Z then
+			table.insert(defects, arm.side .. " : pose dégénérée (NaN)")
+			return defects
+		end
+	end
 	if arm.reach > s.MAX_REACH then
 		table.insert(defects, string.format("%s : bras tendu (allonge %.2f > %.2f)", arm.side, arm.reach, s.MAX_REACH))
 	end
@@ -123,27 +160,25 @@ function ThinArms.check(arm)
 		table.insert(defects, string.format("%s : bras replié (allonge %.2f)", arm.side, arm.reach))
 	end
 	local half = s.WIDTH / 2
-	local hy = arm.upperLength / 2
-	for _, sx in { -1, 1 } do
-		for _, sy in { -1, 1 } do
-			for _, sz in { -1, 1 } do
-				local corner = arm.upper * Vector3.new(sx * half, sy * hy, sz * half)
-				local _, _, visible = ThinArms.project(corner)
-				if visible then
-					table.insert(defects, string.format("%s : bras (épaule → coude) visible à l'écran", arm.side))
-					return defects
-				end
-			end
-		end
+	if boxOnScreen(arm.upper, half, arm.upperLength / 2, half) then
+		table.insert(defects, string.format("%s : bras (épaule → coude) visible à l'écran", arm.side))
+	end
+	-- bout de l'avant-bras au coude : une section de part et d'autre du coude, le long de l'avant-bras
+	local cap = arm.lower - arm.lower.Position + arm.elbow
+	if boxOnScreen(cap, half, half, half) then
+		table.insert(defects, string.format("%s : coude visible à l'écran", arm.side))
 	end
 	return defects
 end
 
--- Cette méthode permet de mesurer la largeur apparente de l'avant-bras lorsqu'on règle la section, avec la méthode de
--- tools/anim/arm_width.py : coupe perpendiculaire à l'axe projeté, à mi-chemin entre le bord de l'écran et le poignet.
--- Renvoie la largeur en fraction de la largeur de l'écran, et le point de coupe (u, v).
+-- Cette méthode permet de mesurer la largeur apparente de l'avant-bras (fraction de l'écran, point de coupe u, v) comme
+-- tools/anim/arm_width.py lorsqu'on règle la section ; nil si le poignet est hors de l'écran (rien à mesurer).
 function ThinArms.apparentWidth(arm)
 	local s = ThinArms.SPEC
+	local _, _, wristVisible = ThinArms.project(arm.wrist)
+	if not wristVisible then
+		return nil
+	end
 	local lastVisible = 0
 	for i = 0, 200 do
 		local t = i / 200
@@ -207,9 +242,8 @@ function ThinArms.motor(name, part0, part1, pivot)
 	return m
 end
 
--- Cette méthode permet d'ajouter les deux bras fins à un viewmodel lorsque `fakeCamera` (pièce posée sur la caméra) et
--- les deux bras résolus de la pose de repos sont donnés : modèles LeftArm/RightArm, pièces et Motor6D aux noms R15.
--- `origin` est la CFrame monde de la caméra dans le modèle (celle de fakeCamera).
+-- Cette méthode permet d'ajouter les bras fins (LeftArm/RightArm, pièces et Motor6D R15) à un viewmodel lorsque les bras
+-- de la pose de repos sont résolus ; `origin` = CFrame monde de la caméra (celle de `fakeCamera`) dans le modèle.
 function ThinArms.build(model, fakeCamera, origin, arms)
 	local s = ThinArms.SPEC
 	for _, arm in arms do

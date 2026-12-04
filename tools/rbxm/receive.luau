@@ -42,6 +42,9 @@ local function isSafePath(path: string): boolean
 	return folder ~= nil and table.find(FOLDERS, folder) ~= nil
 end
 
+-- .rbxm générés hors de Studio (#664) : studio_export.luau ne les envoie pas, ils ne sont jamais supprimés ici
+local GENERATED = { ["assets/rbx/ViewModels/ArmsTestRig.rbxm"] = true } -- assets/arms_test_rig/build.luau
+
 -- Cette méthode permet de supprimer les .rbxm qui n'ont pas été reçus lorsqu'un export complet a réussi
 -- (sinon une arme renommée ou retirée dans Studio serait recréée par Rojo depuis l'ancien fichier).
 local function removeStale(received: { [string]: boolean })
@@ -50,7 +53,7 @@ local function removeStale(received: { [string]: boolean })
 		if fs.isDir(dir) then
 			for _, file in fs.readDir(dir) do
 				local path = dir .. "/" .. file
-				if string.match(file, "%.rbxm$") and not received[path] then
+				if string.match(file, "%.rbxm$") and not received[path] and not GENERATED[path] then
 					fs.removeFile(path)
 					print("supprimé (absent de la place) : " .. path)
 				end

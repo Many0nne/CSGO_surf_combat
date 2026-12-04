@@ -114,23 +114,16 @@ for _, pose in POSES do
 	for _, arm in arms do
 		local defects = ThinArms.check(arm)
 		local width, mu, mv = ThinArms.apparentWidth(arm)
-		local wu, wv = ThinArms.project(arm.wrist)
-		local eu, ev, elbowVisible = ThinArms.project(arm.elbow)
+		local wu, wv, wristVisible = ThinArms.project(arm.wrist)
 		table.insert(
 			report,
 			string.format(
-				"%-6s %-5s allonge=%.2f poignet=(%.2f, %.2f) coude=(%.2f, %.2f)%s largeur=%.3f (coupe en %.2f, %.2f)",
+				"%-6s %-5s allonge=%.2f poignet=%s largeur=%s",
 				pose.name,
 				arm.side,
 				arm.reach,
-				wu,
-				wv,
-				eu,
-				ev,
-				if elbowVisible then " VISIBLE" else " hors écran",
-				width,
-				mu,
-				mv
+				if wristVisible then string.format("(%.2f, %.2f)", wu, wv) else "hors écran",
+				if width then string.format("%.3f (coupe en %.2f, %.2f)", width, mu, mv) else "-"
 			)
 		)
 		for _, d in defects do
@@ -226,9 +219,10 @@ end
 
 -- Contrôle : la pose de repos ne doit demander aucune Transform
 for name, values in posesOut[rest.name].transforms do
-	local t = CFrame.new(table.unpack(values))
-	if t.Position.Magnitude > 1e-4 or (t.LookVector - Vector3.new(0, 0, -1)).Magnitude > 1e-4 then
-		error("Transform non nulle au repos : " .. name)
+	for i, v in { CFrame.identity:GetComponents() } do
+		if math.abs(values[i] - v) > 1e-4 then
+			error("Transform non nulle au repos : " .. name)
+		end
 	end
 end
 

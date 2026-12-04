@@ -391,14 +391,18 @@ blocs, sans Tool, jamais donné aux joueurs ni listé dans le catalogue). `verif
 - **Pièces :** modèles `LeftArm`/`RightArm` (exclus du modèle 3P par `WeaponThirdPerson`), Parts `LeftUpperArm`,
   `LeftLowerArm`, `LeftHand` et leurs équivalents droits : une pièce par segment, pour une manche future (couleur ou
   matière par pièce). Ce sont des Parts, pas des MeshParts : les cartes de tenue que `CharacterAppearance.dressArms`
-  pose sur les bras à l'équipement n'y auraient aucun effet (à traiter avec les skins de personnage).
+  pose sur les bras à l'équipement n'y auraient aucun effet, mais son amincissement des `*UpperArm` (×0,96, hors écran
+  ici) s'appliquerait (à traiter avec les skins de personnage).
+- **Export Studio :** `studio_export.luau` saute `ArmsTestRig` et `receive.luau` ne le supprime jamais (`GENERATED`) :
+  le `.rbxm` ne vient que de `build.luau`.
 - **Motor6D (noms R15) :** `<Côté>Shoulder` (FakeCamera → UpperArm : C0 = point d'épaule sans rotation, C1 =
   UpperArm⁻¹·C0), `<Côté>Elbow` et `<Côté>Wrist` (pivot au coude ou au poignet, orienté comme l'avant-bras). Au repos
   toutes les Transform sont l'identité ; le coude ne plie qu'autour de l'axe X de ses pièces, et une main tenue a une
   Transform de poignet nulle. Arme : `FakeCamera` (PrimaryPart, sur la caméra) → `Joint` (pose de l'arme) → `Handle` →
   autres pièces, comme l'AWP. Une pose = Transform `C0⁻¹·Part0⁻¹·Part1·C1` (`ThinArms.transform`).
-- **Coude invisible :** il reste une articulation, mais `ThinArms.check` refuse une pose dont un coin du bras (épaule →
-  coude) est à l'écran, ou dont l'allonge (épaule → poignet / longueur du bras) sort de [0,35 ; 0,9] : au-delà de 0,9,
+- **Coude invisible :** il reste une articulation, mais `ThinArms.check` refuse une pose dont un point du bras (épaule →
+  coude) ou du bout de l'avant-bras au coude est à l'écran (points pris le long des arêtes, ceux derrière la caméra
+  ignorés), une pose dégénérée (NaN), ou dont l'allonge (épaule → poignet / longueur du bras) sort de [0,35 ; 0,9] : au-delà de 0,9,
   bras tendu et à-coup (« Bras tendu = à-coup »). Le bras gauche part de plus près (épaule à z = -0,2) : un fusil long
   met sa main gauche à 3 à 4 studs devant la caméra.
 - **Appliquer le rig à un nouveau viewmodel :** reprendre `assets/arms_test_rig/build.luau` : prises de chaque main dans
@@ -425,9 +429,13 @@ en aplat sur le clone en jeu pour mesurer, et lire chaque coupe sur l'image anno
 |---|---|
 | AWP actuelle, tenue (bras droit, bas de l'écran, bord droit en partie masqué par la crosse) | 0,19 (≥ 0,175) |
 | Rig fin, repos (bras gauche) | 0,093 |
-| Rig fin, épaulé (gauche / droit) | 0,086 / 0,089 |
+| Rig fin, épaulé (gauche / droit, bord droit masqué par la crosse) | 0,086 / ≥ 0,089 (0,147 calculé) |
 | Killstreak, AK au repos (vidéo, 52 s) | 0,120 |
 | Sniper Arena, AWP (`s_a.png`) | 0,098 |
+
+`ThinArms.apparentWidth` (largeur calculée, affichée par `build.luau`) a donné 0,094 et 0,084 pour les deux bras gauches
+mesurés à 0,093 et 0,086 : régler `WIDTH` sur ce calcul, puis confirmer par une capture. La largeur varie avec la
+profondeur : un avant-bras près de la caméra (bras droit épaulé) paraît plus large pour la même section.
 
 ## Pièges connus
 

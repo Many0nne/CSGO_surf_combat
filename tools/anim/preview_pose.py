@@ -40,6 +40,22 @@ def project(p):
     return (W / 2 * (1 + p[0] / (depth * ASPECT)), H / 2 * (1 - p[1] / depth))
 
 
+# Cette méthode permet de couper un polygone (espace caméra) au plan proche lorsqu'une pièce passe derrière la caméra
+# (avant-bras qui part de l'épaule) : seule la partie devant la caméra est gardée (Sutherland-Hodgman sur z = -NEAR).
+def clip_near(poly):
+    out = []
+    for i, a in enumerate(poly):
+        b = poly[(i + 1) % len(poly)]
+        a_in, b_in = -a[2] >= NEAR, -b[2] >= NEAR
+        if a_in:
+            out.append(a)
+        if a_in != b_in:
+            t = (-NEAR - a[2]) / (b[2] - a[2])
+            out.append(tuple(a[k] + t * (b[k] - a[k]) for k in range(3)))
+    return out
+
+
+# Cette méthode permet de dessiner la pose demandée et d'écrire l'image lorsque le script est lancé.
 def main():
     if len(sys.argv) < 5:
         print(__doc__)
@@ -59,18 +75,20 @@ def main():
             for sign in (-1, 1):
                 idx = [i for i in range(8) if ((i >> (2 - axis)) & 1) == (1 if sign > 0 else 0)]
                 quad = [corners[idx[0]], corners[idx[1]], corners[idx[3]], corners[idx[2]]]
-                if any(-q[2] < NEAR for q in quad):
-                    continue
                 n_local = [0, 0, 0]
                 n_local[axis] = sign
                 n = apply([0, 0, 0] + cf[3:], n_local)
-                center = [sum(q[k] for q in quad) / 4 for k in range(3)]
-                if sum(n[k] * center[k] for k in range(3)) >= 0:
+                # face tournée vers la caméra : la normale s'oppose au vecteur caméra → coin
+                if sum(n[k] * quad[0][k] for k in range(3)) >= 0:
                     continue
+                clipped = clip_near(quad)
+                if len(clipped) < 3:
+                    continue
+                depth = sum(-q[2] for q in clipped) / len(clipped)
                 shade = 0.55 + 0.45 * max(0.0, sum(n[k] * LIGHT[k] for k in range(3)))
                 color = tuple(int(c * shade) for c in base)
-                faces.append((-center[2], [project(q) for q in quad], color))
-    for _, poly, color in sorted(faces, key=lambda f: -f[0]):
+                faces.append((depth, [project(q) for q in clipped], color))
+    for _, poly, color in sorted(faces, key=lambda f: f[0], reverse=True):
         draw.polygon(poly, fill=color)
     img.save(sys.argv[4])
 

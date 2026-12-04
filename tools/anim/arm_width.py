@@ -59,6 +59,7 @@ def cut_width(img, x, y, ux, uy, tol):
     return math.dist(ends[0], ends[1]), ends
 
 
+# Cette méthode permet de mesurer l'avant-bras et d'écrire l'image annotée lorsque le script est lancé.
 def main():
     if len(sys.argv) < 4:
         print(__doc__)
