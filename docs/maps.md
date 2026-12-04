@@ -647,7 +647,7 @@ Les deux versions partagent le même repère à une dizaine d'unités près.
 ### Construction dans Roblox (#649, finitions #657)
 
 Générateur : `lune run tools/map/build_ski2.luau` (sans Studio, plugin Rojo déconnecté de ce serveur, ~10 s) lit
-`tools/map/ski2_brushes.json` et écrit `assets/rbx/Maps/Ski2.rbxm` : 834 brushes gardés → ~19 600 pièces, posées
+`tools/map/ski2_brushes.json` et écrit `assets/rbx/Maps/Ski2.rbxm` : 834 brushes gardés → ~16 700 pièces (#672), posées
 **décalées de (0, 0, 3 600)** (attribut `SourceOffset` de la map ; Radoub et sa mer s'étendent jusqu'en Z 2 768, Dizzy
 jusqu'en Z 1 240 : posée à l'origine (#649), Ski2 recouvrait la mer de Radoub en mode Edit et la dalle de sable du
 Terrain en jeu, cf. « Pièges »). Coordonnées du relevé = coordonnées de la map moins `SourceOffset`.
@@ -679,8 +679,10 @@ La prison (boîte au-dessus de la salle d'apparition) reste : #651 pourra s'en s
   polygones convexes ; deux faces confondues de même sens : celle du plus petit identifiant reste ; de sens opposé :
   aucune). Facettes de 0,6 stud vers l'intérieur pour le surf et les dessus marchables, de 0,1 pour les murs et les
   dessous (une facette épaisse de mur passerait sous la face de surf voisine). Le long d'une arête vive de l'union
-  (crête), une facette épaisse dépasserait en biseau au-dessus de la face voisine : le bord devient une bande de 0,03
-  stud, de la largeur qu'il faut pour que le dessous de la facette reste dans l'union (testé par points).
+  (crête), une facette épaisse dépasserait en biseau au-dessus de la face voisine : le bord devient une bande de 0,01
+  stud, en retrait de l'arête, et le cran est comblé par un coin posé le long de l'arête (#672, « Lamelles des arêtes
+  vives » ci-dessous). Options de mise au point : `--debug` (attributs `Brush` et `Face` sur chaque pièce, lus par
+  `ski2_walkable`), `--out <fichier>` (map de contrôle, jamais commitée).
 - **Pourquoi l'union** (piste « coque par brush » de #649 rejetée) : les rails sont faits de brushes qui se chevauchent
   (la première rampe : six tronçons de pentes différentes qui se recouvrent sur ~10 studs) ou se touchent. Posé brush
   par brush, chaque coque gardait ses faces de bout et ses facettes recouvertes par le voisin, juste sous la surface ou
@@ -886,6 +888,111 @@ d'apparition) ; à 40 studs/s, Dizzy 22 → 22 et Radoub 28 → 28. Non mesuré 
 - **Sonde : comparer les modules dans la même session** : copier `ReplicatedStorage.Shared.movement` dans
   `ServerStorage` tant qu'il est celui de `main` (avant de modifier le code), puis `_G.Ski2ProbeMovement = <copie>`
   avant de coller la sonde.
+- **Sonde : une ancienne version du mouvement sans toucher à `src/`** (#672) : extraire le dossier d'un commit
+  (`git archive <commit> src/shared/movement | tar -x -C <tmp>`), le construire en modèle (`rojo build` d'un projet
+  `{"tree":{"$className":"Folder","movement":{"$path":"src/shared/movement"}}}`, avec un `rokit.toml` copié à côté) et
+  poser le `.rbxm` dans `assets/rbx/Props/` (servi en `ReplicatedStorage.Props.<Nom>`, jamais commité) ; la sonde
+  elle-même peut y être servie en ModuleScript (fonction qui charge `Probe`, appelée deux fois avec et sans
+  `_G.Ski2ProbeMovement`) plutôt que collée.
+
+### Lamelles des arêtes vives (#672, génération)
+
+Retour de l'utilisateur après #667 : de petits rebords en lignes sur les rails, sur lesquels on peut se tenir debout.
+Relevé par `tools/map/ski2_walkable.luau` (rayons verticaux, premier contact marchable, hauteur au-dessus de la pièce
+suivante et **au-dessus du relevé**, c'est-à-dire du dessus de l'union des brushes gardés le long du même rayon).
+
+**Cause.** Une pièce Roblox a des côtés perpendiculaires à sa face. La peau (`BrushSkin.slabs`) posait le long de chaque
+arête vive une bande de 0,03 stud collée à l'arête : quand l'arête est aiguë (mur vertical et face de surf de 50 à
+55° : crête de 35 à 40°), le côté de la bande dépasse de la face voisine. Sur un mur vertical, ce côté est horizontal :
+34 lamelles `Walls/wall` de 0,03 de large, 0,02 à 0,04 au-dessus du surf, jusqu'à 272 studs de long (crêtes des lèvres
+de la première rampe, y 121,6 ; rail sud y 32,3 ; rails à y 87, 92,8, 122,6, 245). Le même côté, sur la bande de la face
+de surf, débordait au-delà du mur (normale de 0,77, marchable : 19 débords « hors relevé »). Ce n'est pas la jonction
+des brushes empilés (corps et lèvre se couvrent exactement) mais l'arête libre de la lèvre ; #669 n'y change rien.
+Deux autres écarts trouvés en route :
+- **Coins en float32** : les `Vector3` de Lune sont en simple précision ; `Ridge.triangleWedges` calculait la hauteur
+  d'un triangle long et étroit (272 × 0,07) à 4·10⁻⁴ rad près de la perpendiculaire, et le coin, aux axes non
+  orthogonaux, dérivait de 0,035 stud à son autre bout. Hauteur redressée perpendiculaire au grand côté (testé).
+- **Cœur épais** : la largeur de bande essayée par points (5 témoins par bord, marge 0,01) laissait encore un cœur de
+  0,6 dépasser de 0,035 sur la crête de la première rampe (brush 982).
+
+**Règle (`BrushSkin.edgeCuts`, `slabs`, `notch`).** Le dessous d'une facette d'épaisseur e sous le point x de la face
+est x − e·n ; il sort du plan k du brush quand n_k·x > d_k − e·|n_k·n|, pour tout plan à angle aigu avec la face
+(n_k·n < 0). Chaque facette est découpée par ces demi-plans (exact, polygones convexes), sauf quand la partie coupée est
+dans un voisin qui prolonge la face (jointure, testée par points nettement hors du plan, en ignorant le brush lui-même :
+ses plans arrondis s'écartent de quelques millièmes de ses sommets). Cœur : largeur essayée comme avant (#657) **et**
+découpe exacte ; bande (0,01) : découpe exacte, donc en retrait de l'arête de 0,01·cotan(angle) ; le cran est comblé
+par un `WedgePart` posé le long de l'arête (section en triangle rectangle : la face, l'épaisseur de la bande et
+l'hypoténuse dans le plan voisin), aux axes pris de la face (un coin calculé depuis un triangle de quelques millièmes
+dériverait de plusieurs dixièmes sur 190 studs). Tests : `tests/specs/BrushSkin.spec.luau` (« arêtes vives »),
+`tests/specs/Ridge.spec.luau`.
+
+**Mesures sans Studio (04/12/2026)**, `ski2_walkable` (map entière : `-300 520 -460 460 0.5`, première rampe : défaut,
+pas de 0,25) :
+
+| Contacts marchables | Avant | Après |
+|---|---|---|
+| Pièces minces (`Walls`, `Ramps`) au-dessus du relevé (> 0,005) | 32 (lamelles 0,006 à 0,040) | 0 |
+| Pièces minces en débord, hors relevé (côté de bande au-delà d'une arête) | 19 | 0 |
+| Première rampe : pièces au-dessus du relevé | 3 (2 lamelles de 64 studs, 0,036 et 0,040 ; un cœur, 0,035) | 0 |
+| Pièces épaisses au-dessus du relevé | 4 (dont un cœur de peau, brush 982, 0,035) | 3 (dessus de prismes exacts, 0,006 à 0,016, inchangés : `PRISM_TOL`) |
+
+Les vrais sols et paliers restent : `Floors` et dessus plats de brushes de surf, tous à la hauteur du relevé (écart
+≤ 0,005). Rayons verticaux sur toute la map, ancienne contre nouvelle (3 021 081 rayons) : 0 rayon plus haut sauf un
+ancien trou comblé (dessus du brush 852, 97 rayons, +0,43) ; 503 rayons plus bas, de 0,005 à 0,04 (les lamelles
+retirées), 3 plus bas de plusieurs studs (débords retirés au-dessus d'un vide) ; 214 rayons ne touchent plus rien
+(débords au-delà d'un bord de rail).
+
+`ski2_check` (mêmes définitions qu'au tableau de #657) :
+
+| Défauts | Avant (#667) | Après (#672) |
+|---|---|---|
+| Trous | 27 | 0 |
+| Rebords | 23 | 23 (ceux du relevé) |
+| Pièces en travers sous la surface (dont à moins de 0,35, l'enfoncement du joueur) | 1 363 (320) | 827 (322) |
+| Marches aux jointures (> 0,02) | 198 (pire 0,55) | 190 (pire 1,29) |
+| Fentes aux jointures | 10 | 6 |
+| Première rampe (R253) : rebords / en travers / marches / fentes | 5 / 0 / 33 / 1 | 5 / 0 / 32 / 1 |
+
+Pire marche 1,29 (et 1,10, 0,84) : mesures de jointure faites depuis l'intérieur d'un solide ou au bord d'un rail ; la
+surface vue de l'extérieur y est identique dans les deux maps à 0,01 près (grille de 11 × 11 rayons au pas de 0,05,
+vérifié). Une variante à cœur entièrement exact (sans largeur essayée) donnait 0 trou mais 2 957 pièces en travers : le
+cœur de surf, plus large, chevauchait la facette du mur voisin, ce que le contrôle compte comme enfoui (piste écartée).
+
+**Mesures Studio (04/12/2026, `ski2_probe.luau`, sonde servie en ModuleScript)** — `Probe.joints`, 46 creux, 4 séries
+de 92 passages ; « couture » = pire tick à plus de 12 % de l'énergie cinétique de départ, « pli » = de 1 à 12 % :
+
+| Map × mouvement | 250 en travers | 150 en travers | 250 biais +1 | 250 biais −1 | Total coutures / plis |
+|---|---|---|---|---|---|
+| Ancienne map × mouvement d'avant #670 (d084b8bf) | 7 / 38 | 3 / 44 | 14 / 29 | 8 / 32 | **32 / 143** |
+| Ancienne map × mouvement actuel | 0 / 40 | 0 / 44 | 0 / 34 | 0 / 34 | **0 / 152** |
+| Nouvelle map × mouvement d'avant #670 | 7 / 38 | 2 / 45 | 13 / 29 | 9 / 31 | **31 / 143** |
+| Nouvelle map × mouvement actuel | 0 / 40 | 0 / 44 | 0 / 34 | 0 / 34 | **0 / 152** |
+
+**Corriger seulement les dépassements aurait-il suffi contre les accrocs de #667 ? Non.** Avec l'ancien mouvement, la
+nouvelle map garde 31 coutures sur 32 : les accrocs de #667 venaient des coutures entre pièces d'une même face (arrêt
+du balayage le long du mouvement, corrigé dans le mouvement par #670), pas des lamelles. Les lamelles sont un défaut à
+part : un endroit où l'on reste debout, que le mouvement ne pouvait pas corriger (ce sont de vraies faces marchables).
+
+`Probe.crest` (première rampe, creux 24, touche de côté tenue, 230 ticks, grille de 15 départs : 130, 165 et 200
+studs/s ; 20 à 36 studs au-dessus du creux), mouvement actuel : pertes de plus de 3 studs/s **41 → 33**, ticks au sol
+**30 → 22**, départs qui se posent sur la crête **10 → 9** (le départ à 130 studs/s, 28 studs, ne se pose plus). Les
+poses restantes sont celles de la crête (comportement de Source, « Coutures et crête des rails »).
+
+Passages au hasard (`Probe.surf`, graine 649, 16 par forme, 250 studs/s, appui vers la face, 3 s ; accroc = tick qui
+perd plus de 5 % de vitesse), mouvement actuel : prismes 1 → 2 accrocs (0,08 → 0,16 / 100 studs ; le nouveau, −5,6 %
+en (77, 95, 418), là où les pièces sont les mêmes dans les deux maps), peau 2 → 1 (0,14 → 0,07 / 100 studs).
+Non mesuré : un vrai joueur en playtest (cf. avis de l'utilisateur), Dizzy et Radoub (non touchées).
+
+**Pièges :**
+- **Un côté de pièce dépasse toujours d'une arête aiguë** : épaisseur ou largeur réduites ne suffisent pas, la facette
+  doit partir en retrait de l'arête (découpe par les plans voisins décalés de l'épaisseur).
+- **Ne pas tester « strictement dedans »** : une marge négative (−0,0005) sur le test point-dans-l'union met en retrait
+  les jointures entre brushes (plans arrondis du relevé) : 4 195 trous et 733 fentes. Tester la couverture par les seuls
+  voisins, sur des points nettement hors du plan.
+- **Points témoins aux coins** : 5 points par bord, ou un pas de 0,5, ratent ou accusent un voisin qui ne couvre qu'un
+  bout du bord (bords « sans bande » : 3 675 trous) ; la découpe par plans n'a pas ce défaut.
+- **Float32** : tout axe de pièce calculé depuis la différence de deux points proches (millièmes) loin de l'origine est
+  faux de 10⁻³ rad ; prendre les axes de la face (unitaires, exacts) et ne calculer en points que les positions.
 
 ### Piste rejetée : relever la collision maillée du port CS2 (première version, 03/12/2026)
 
