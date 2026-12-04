@@ -27,6 +27,20 @@ return function(T, Loader)
 			T.expect(not SurfSeam.suspect(EDGE, FLOOR), "référence marchable : correction d'arête existante")
 		end)
 
+		T.it("isFaceNormal : une normale marchable d'arête n'est celle d'aucune face (#667)", function()
+			-- mesuré sur Ski2 : (0 ; 0,73 ; -0,68) rendue sur la couture d'une face de normale (0,78 ; 0,63 ; 0)
+			local walkEdge = Vector3.new(0, 0.73, -0.683).Unit
+			local face = Vector3.new(0.781, 0.625, 0).Unit
+			T.expect(not SurfSeam.isFaceNormal(walkEdge, face), "rayon sur la face de surf : arête")
+			T.expect(not SurfSeam.isFaceNormal(walkEdge, nil), "rayon sans contact : arête")
+		end)
+
+		T.it("isFaceNormal : un vrai sol ou une lèvre de crête portent leur normale", function()
+			T.expect(SurfSeam.isFaceNormal(FLOOR, FLOOR), "sol")
+			local lip = Vector3.new(-0.05, 0.92, 0.39).Unit
+			T.expect(SurfSeam.isFaceNormal(lip, lip), "lèvre")
+		end)
+
 		T.it("faceMatches : une face qui prolonge la rampe (même plan ou pli de quelques degrés)", function()
 			T.expect(SurfSeam.faceMatches(FACE, FACE), "même plan")
 			T.expect(SurfSeam.faceMatches(yaw(FACE, 8), FACE), "pli de 8°")

@@ -12,6 +12,7 @@ local CollisionGroups = require(game:GetService("ReplicatedStorage").Shared.Coll
 local Config = require(game:GetService("ReplicatedStorage").Shared.MovementConfig)
 local PhysicsUtils = require(game:GetService("ReplicatedStorage").Shared.PhysicsUtils)
 local SurfSeam = require(script.Parent.SurfSeam)
+local SweepStop = require(script.Parent.SweepStop)
 local function dbg(...)
 	if Config.MOVE_DEBUG then
 		print("[WS]", ...)
@@ -186,8 +187,17 @@ local function passSeam(
 	-- distance, vrai obstacle (traitement Source inchangé). Rendu : la normale de la face, la position relevée, le
 	-- contact relevé (nil : voie libre) et s'il faut lui prêter la normale de la face (autre arête plus loin).
 	local blockN = hit.Normal
-	if not WallSlide.seamFix or blockN.Y >= SURF_THRESHOLD then
+	if not WallSlide.seamFix then
 		return nil, nil, nil, false
+	end
+	if blockN.Y >= SURF_THRESHOLD then
+		-- Normale marchable (#667) : arête d'une pièce jointive ou d'un pli (mesuré : (0 ; 0,73 ; -0,68) sur une face de
+		-- normale (0,78 ; 0,63 ; 0)), sauf si une face la porte vraiment (sol, lèvre de crête) : traitement Source.
+		local under =
+			self.world:Raycast(hit.Position + blockN * SEAM_PROBE, -blockN * (SEAM_PROBE * 2), self.castParams)
+		if SurfSeam.isFaceNormal(blockN, under and under.Normal) then
+			return nil, nil, nil, false
+		end
 	end
 	local onRamp = surfRef ~= nil and SurfSeam.isSurf(surfRef)
 	if onRamp and not SurfSeam.suspect(blockN, surfRef) then
@@ -354,7 +364,6 @@ local function slideOnce(
 
 		local fullDist = moveVec.Magnitude
 		local moveDir = moveVec.Unit
-		local moved = math.max(0, hit.Distance - SKIN)
 
 		-- Correction d'ARETE : le Blockcast accroche souvent l'arete de la jointure plat->rampe
 		-- et renvoie une normale VERTICALE parasite (faux mur) alors que la vraie face est
@@ -384,6 +393,9 @@ local function slideOnce(
 			)
 		end
 
+		-- Arrêt à SKIN du plan touché le long de sa normale (DIST_EPSILON de Source, #667) : le long du mouvement, un
+		-- surfeur presque parallèle à la face s'en approchait à quelques dix-millièmes et accrochait les coutures.
+		local moved = SweepStop.distance(hit.Distance, moveDir, hitNormal, SKIN)
 		if moved > 1e-4 then
 			pos += moveDir * moved
 			disp += moveDir * moved
