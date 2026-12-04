@@ -52,7 +52,6 @@ local SPAWN_SKIN = MapBuild.SPAWN_SKIN
 local v3, planesOf = Ski2Brushes.v3, Ski2Brushes.planesOf
 
 local G = 96 -- studs/s² : MovementConfig.GRAVITY (sv_gravity 800 × 0,12)
-local SOURCE_SCALE = 0.12 -- stud par unité Source (échelle du relevé, vitesses des pushes)
 -- Mort sous cette hauteur de la racine (4,765 studs au-dessus des pieds) : pieds sous ~11, dans les téléporteurs vers la
 -- prison qui couvrent le fond de la boîte (Y 0 à 12,7). Plus bas sol marchable : 18,6.
 local KILL_HEIGHT = 16
@@ -612,17 +611,13 @@ local function stream(cf, size, speed, rate)
 	e.Parent = p
 	return p
 end
--- Cette méthode permet de dessiner un boost en porte (volume `cf`/`size`, LookVector = sens de la poussée) : cadre sur
--- la face d'entrée, trois chevrons au milieu, flux de particules.
+-- Cette méthode permet de dessiner un boost en porte (volume `cf`/`size`) : cadre sur la face d'entrée et flux de
+-- particules, sans chevrons puisque le boost se prend dans les deux sens (#679).
 local function gateFx(cf, size)
 	local dir, right, up = cf.LookVector, cf.RightVector, cf.UpVector
 	local c = cf.Position
 	local thick = math.clamp(math.min(size.X, size.Y) / 30, 0.4, 1.2)
 	rect(c - dir * (size.Z / 2), right, up, size.X, size.Y, thick)
-	local s = math.clamp(math.min(size.X, size.Y) * 0.18, 1.5, 6)
-	for k = -1, 1 do
-		chevron(c + dir * (k * s * 1.2 + s / 2), dir, right, s, thick)
-	end
 	stream(cf * CFrame.new(0, 0, size.Z / 2), Vector3.new(size.X * 0.8, size.Y * 0.8, 0.2), 40, 30)
 end
 -- Cette méthode permet de dessiner un geyser (pied `base`, hauteur `h`, rayon `r`) : anneau au sol, colonne
@@ -661,11 +656,13 @@ local LIFT_EXIT = Vector3.new(0, 15, 60)
 local ROOT_ABOVE_FEET = 4.765 -- SpawnCheck.ROOT_TO_FEET : les volumes de boost sont testés sur la racine
 -- Passage sous la tour du milieu (push de 96 studs/s vers +Z dans un portail de 54 × 116) : portique de 14 studs
 -- d'épaisseur (traversé sans saut entre deux ticks à 420 studs/s) qui amène la vitesse horizontale à TOWER_SPEED si elle
--- est en dessous et la garde au-dessus (MapRules.velocityAfter). TOWER_SPEED = la vitesse du push d'origine : depuis
--- l'arrêt, le joueur se pose sur le rail en losange 120 studs au nord (mesuré) ; à 250, il passe au-dessus de tout et
--- sort de l'arène (mesuré, docs/maps.md « Ski2 »).
+-- est en dessous et la garde au-dessus (MapRules.velocityAfter). Depuis #679, tous les autres pushes horizontaux sont
+-- de ce type, à BOOST_SPEED (200 studs/s), dans le sens où va le joueur. TOWER_SPEED est plus bas : à 96 (push d'origine)
+-- le joueur se pose sur le rail en losange au nord ; à 200 ou 250, il passe au-dessus de tout et sort de l'arène, sous
+-- la hauteur de mort (mesuré, docs/maps.md « Ski2 »). 150 : choisi par l'utilisateur (#679), atterrissage mesuré.
 local TOWER_PUSH = Vector3.new(-17.3, 146.6, 238.6)
-local TOWER_SPEED = 96
+local TOWER_SPEED = 150
+local BOOST_SPEED = 200
 local TOWER_DEPTH = 14
 
 -- Cette méthode permet de poser un boost (Kind, Velocity) sur une boîte alignée min/max, épaissie à BOOST_MIN.
@@ -732,7 +729,9 @@ for _, e in data.entities do
 			p:SetAttribute("TargetSpeed", TOWER_SPEED)
 			gateFx(cf, size)
 		else
-			local p = boost(boosts, "Push", lo, hi, "Launcher", dir * (tonumber(e.speed) * SOURCE_SCALE))
+			-- portique sans direction (#679) : amène la vitesse à BOOST_SPEED dans le sens où va le joueur
+			local p = boost(boosts, "Push", lo, hi, "Portal", nil)
+			p:SetAttribute("TargetSpeed", BOOST_SPEED)
 			gateFx(aim(p.CFrame.Position, dir), Vector3.new(
 				math.abs(dir.Z) * p.Size.X + math.abs(dir.X) * p.Size.Z,
 				p.Size.Y,
