@@ -2,7 +2,7 @@
 
 Référence pour modifier une map ou en construire une autre. Maps du jeu, jouées tour à tour (une par round, #594) :
 **Dizzy** (réplique de ar_dizzy) et **Radoub** (map inventée, #593, habillée en #596) ; **Ski2** (#649,
-maquette grise, ouvre la rotation). Les maps de surf **Le Huit**
+maquette grise, dernière de la rotation). Les maps de surf **Le Huit**
 (#636) et **Le Col** (#646) ont été retirées par #649 (sections gardées plus bas pour leurs mesures) ; avant elles,
 l'Arène et la ville ensablée : leurs leçons sont dans « Maps retirées ».
 
@@ -12,7 +12,7 @@ Chaque map est un `.rbxm` de `assets/rbx/Maps`, toutes synchronisées par Rojo d
 dans Studio). En jeu :
 
 - **Ordre** : `GameConfig.MAP_ROTATION`, une map par round, ordre fixe (choix de l'utilisateur, pris à deux maps :
-  pas de vote). Depuis #649 : `Ski2`, `Dizzy`, `Radoub`. Une map présente mais absente de la liste passe après les autres ; une
+  pas de vote). Actuellement : `Dizzy`, `Radoub`, `Ski2` (Ski2 passé en dernier à la demande de l'utilisateur ; Dizzy ouvre le serveur). Une map présente mais absente de la liste passe après les autres ; une
   map de la liste absente est sautée (`MapSelection.nextInRotation`, testée).
 - **Au démarrage** (`MapRotation.init`, appelé par `init.server` avant les premières apparitions) : la première map reste
   dans `Workspace.Maps`, les autres sont rangées dans `ReplicatedStorage.MapStore` (`MapSelection.setup`). Attributs de
