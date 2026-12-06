@@ -35,7 +35,7 @@ local deps: Deps
 local armedName: string?
 local recording = false
 local ticks: { Rules.Tick } = {}
-local lastCounts = { jump = 0, reload = 0, inspect = 0 }
+local lastCounts = { jump = 0, inspect = 0 }
 local lastChar: Instance? = nil
 local lastPos: Vector3? = nil -- position au tick précédent (détection des téléportations)
 local pendingFires = 0
@@ -113,7 +113,6 @@ local function onTick(hrp: BasePart)
 	held.aim = deps.input.isPointerHeld("aim")
 	local presses = {
 		jump = counts.jump > lastCounts.jump,
-		reload = counts.reload > lastCounts.reload,
 		inspect = counts.inspect > lastCounts.inspect,
 	}
 	lastCounts = counts

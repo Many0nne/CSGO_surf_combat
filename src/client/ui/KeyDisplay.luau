@@ -85,7 +85,6 @@ type KeyView = {
 
 local gui: ScreenGui?
 local grid: Frame?
-local root: Frame? -- racine mise à l'échelle (UIKit.scaledRoot), repère des marges de la grille
 local views: { KeyView } = {}
 local builtMode: string? -- mode dont la grille est construite
 
@@ -313,19 +312,6 @@ function KeyDisplay.buildKeyboard(container: Frame, entries: { HUDRules.KeyDispl
 	return keycaps
 end
 
--- Cette méthode permet de poser la grille en bas au centre lorsque la taille de l'écran ou de la grille change : au-dessus
--- du compteur de munitions si elle l'atteindrait sur un écran étroit (HUDRules.keyDisplayBottom, #247).
-local function place()
-	local container, scaled, screenGui = grid, root, gui
-	if not (container and scaled and screenGui) then
-		return
-	end
-	-- Largeur vue dans le repère de la racine : écran x Size de la racine (1 / échelle, posée par UIKit.scaledRoot)
-	local width = screenGui.AbsoluteSize.X * scaled.Size.X.Scale
-	local bottom = HUDRules.keyDisplayBottom(width, container.Size.X.Offset)
-	container.Position = UDim2.new(0.5, 0, 1, -bottom)
-end
-
 -- Cette méthode permet de reconstruire la grille lorsque le mode d'affichage change : un mini-clavier 3D des entrées du
 -- mode, centré en bas de l'écran.
 local function build(mode: string)
@@ -338,7 +324,6 @@ local function build(mode: string)
 	builtMode = mode
 	local entries = HUDRules.keyDisplayEntries(mode)
 	local keycaps = KeyDisplay.buildKeyboard(container, entries)
-	place()
 	for index, entry in entries do
 		local codes = {}
 		for _, name in entry.keys or {} :: { string } do
@@ -369,8 +354,6 @@ local function update()
 	gui.Enabled = HUDRules.keyDisplayVisible(HUDState.get(), mode)
 	if mode ~= builtMode then
 		build(mode)
-	elseif gui.Enabled then
-		place() -- un ScreenGui masqué a pu manquer un redimensionnement
 	end
 	if not gui.Enabled then
 		for _, view in views do
@@ -433,7 +416,6 @@ function KeyDisplay.init()
 	})
 	gui = screenGui
 	local scaled = UIKit.scaledRoot(screenGui, true)
-	root = scaled
 	grid = UIKit.frame({
 		Name = "Grid",
 		BackgroundTransparency = 1,
@@ -442,14 +424,6 @@ function KeyDisplay.init()
 		Size = UDim2.fromOffset(0, 0),
 		Parent = scaled,
 	})
-	-- Fenêtre redimensionnée : largeur seule (AbsoluteSize, échelle inchangée) ou hauteur (attribut Scale, posé par
-	-- UIKit.scaledRoot après la taille de la racine) ; différé pour lire une racine à jour
-	-- Cette méthode permet de replacer la grille à la frame suivante lorsque la taille ou l'échelle de l'écran change.
-	local function replace()
-		task.defer(place)
-	end
-	screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(replace)
-	scaled:GetAttributeChangedSignal("Scale"):Connect(replace)
 	LocalSettings.onChanged(update)
 	BeginnerState.onChanged(update)
 	HUDState.onChanged(onHudChanged)

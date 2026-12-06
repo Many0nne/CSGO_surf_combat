@@ -200,14 +200,13 @@ return function(T, Loader)
 				events = {
 					{ t = 0.1, k = "fx", id = 7, s = "pan" },
 					{ t = 0.2, k = "hit", id = 7, kl = true, hs = true },
-					{ t = 0.3, k = "ammo", id = 7, m = 4, r = 30 },
 					{ t = 0.4, k = "step", id = 7, ld = true },
 					{ t = 0.5, k = "round", id = 0, s = "active", l = 120 },
 					{ t = 0.6, k = "scores", id = 0, sc = {} },
 				},
 			}))
 			T.expect(chunk ~= nil)
-			T.expectEqual(#(chunk :: any).events, 6)
+			T.expectEqual(#(chunk :: any).events, 5)
 		end)
 
 		T.it("range le classement trié avec une clé qui suit les kills et les morts", function()
@@ -237,16 +236,6 @@ return function(T, Loader)
 			T.expectEqual(scores[-2].isBot, true)
 			T.expect(next(R.decodeScores("abîmé")) == nil)
 			T.expect(next(R.decodeScores({ { i = "x", n = 3 } })) == nil, "ligne abîmée écartée")
-		end)
-
-		T.it("range une réserve infinie en JSON et la relit", function()
-			T.expectEqual(R.encodeAmmo(math.huge), -1)
-			T.expectEqual(R.decodeAmmo(-1), math.huge)
-			T.expectEqual(R.encodeAmmo(4), 4)
-			T.expectEqual(R.decodeAmmo(4), 4)
-			T.expect(R.encodeAmmo(nil) == nil)
-			T.expect(R.encodeAmmo(0 / 0) == nil)
-			T.expect(R.decodeAmmo({ v = "inf" }) == nil)
 		end)
 
 		T.it("décompte le timer d'une manche active et le fige sinon", function()

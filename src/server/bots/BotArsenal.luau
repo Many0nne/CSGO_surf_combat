@@ -3,7 +3,7 @@
 -- (l'autre rangé dans un sac, comme le Backpack d'un joueur : dossier de ReplicatedStorage depuis #607, hors du
 -- Workspace, répliqué une fois : sortir une arme n'est qu'un changement de parent), avec les mêmes contraintes qu'un
 -- joueur : temps de
--- sortie, cadence, chargeur, réserve et rechargement de WeaponConfig. Le tir part du regard réel du bot
+-- sortie et cadence de WeaponConfig (ni chargeur ni rechargement). Le tir part du regard réel du bot
 -- (BotCombatRules) en vrai raycast ; la touche est ensuite validée par le serveur comme celle d'un joueur (onHit).
 -- Les outils sont copiés pendant le délai de réapparition (prepare, #607), pas dans la frame de l'apparition.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -39,8 +39,6 @@ export type BotArsenal = typeof(setmetatable(
 		tools: { [string]: Tool },
 		current: string?,
 		readyAt: number, -- arme sortie et réarmée à partir de cet instant (os.clock)
-		ammo: number,
-		reloadEndsAt: number?,
 		params: RaycastParams,
 		onHit: OnHit,
 		onWeapon: (string) -> (), -- arme changée (vitesse de course)
@@ -120,15 +118,12 @@ function BotArsenal.new(char: Model, kit: Kit?, onHit: OnHit, onWeapon: (string)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { char }
-	local rifle = WeaponConfig.Weapons[BotCombatRules.RIFLE]
 	local self = setmetatable({
 		char = char,
 		bag = bag,
 		tools = tools,
 		current = nil,
 		readyAt = 0,
-		ammo = rifle.Magazine or 0,
-		reloadEndsAt = nil,
 		params = params,
 		onHit = onHit,
 		onWeapon = onWeapon,
@@ -152,7 +147,7 @@ function BotArsenal.config(self: BotArsenal): any
 end
 
 -- Cette méthode permet de mettre une arme en main lorsque le bot en change : l'autre retourne dans le sac, l'arme
--- n'est prête qu'après son temps de sortie (rechargement interrompu, comme chez le joueur).
+-- n'est prête qu'après son temps de sortie.
 function BotArsenal.equip(self: BotArsenal, name: string, now: number)
 	local tool = self.tools[name]
 	if not tool or self.current == name then
@@ -164,44 +159,14 @@ function BotArsenal.equip(self: BotArsenal, name: string, now: number)
 	end
 	tool.Parent = self.char
 	self.current = name
-	self.reloadEndsAt = nil
 	local cfg = WeaponConfig.Weapons[name]
 	self.readyAt = now + (cfg and cfg.EquipTime or 0)
 	self.onWeapon(name)
 end
 
--- Cette méthode permet de lancer un rechargement du fusil lorsque son chargeur n'est pas plein (réserve
--- illimitée : chargeur vide, ou rien à viser).
-function BotArsenal._startReload(self: BotArsenal, now: number)
-	local cfg = self:config()
-	if self.reloadEndsAt or not cfg or cfg.IsMelee or self.ammo >= (cfg.Magazine or 0) then
-		return
-	end
-	self.reloadEndsAt = now + (cfg.ReloadTime or 0)
-	WeaponThirdPerson.setAction(self.char, "Reload")
-end
-
--- Cette méthode permet de faire avancer les armes lorsque le bot réfléchit : rechargement terminé (chargeur rempli), ou lancé
--- s'il n'a rien à viser et que son chargeur n'est pas plein.
-function BotArsenal.update(self: BotArsenal, now: number, idle: boolean)
-	local endsAt = self.reloadEndsAt
-	if endsAt and now >= endsAt then
-		self.reloadEndsAt = nil
-		local cfg = WeaponConfig.Weapons[BotCombatRules.RIFLE]
-		self.ammo = cfg.Magazine or 0 -- réserve illimitée : le chargeur est toujours rempli
-	elseif idle and self.current == BotCombatRules.RIFLE then
-		self:_startReload(now)
-	end
-end
-
--- Cette méthode permet de savoir si l'arme en main peut tirer lorsque le bot vise : sortie, réarmée, et pour le
--- fusil chargée et hors rechargement.
+-- Cette méthode permet de savoir si l'arme en main peut tirer lorsque le bot vise : sortie et réarmée.
 function BotArsenal.isReady(self: BotArsenal, now: number): boolean
-	local cfg = self:config()
-	if not cfg or now < self.readyAt then
-		return false
-	end
-	return cfg.IsMelee or (self.ammo > 0 and self.reloadEndsAt == nil)
+	return self:config() ~= nil and now >= self.readyAt
 end
 
 -- Cette méthode permet de lire la portée de l'arme en main lorsque le bot décide de tirer.
@@ -224,8 +189,8 @@ local function characterOf(part: Instance): Model?
 end
 
 -- Cette méthode permet de tirer lorsque le bot a décidé de le faire : au fusil, rayon des yeux dans la direction
--- donnée (déjà dispersée), touche envoyée à la validation ; au couteau, coup porté à la cible. Cadence, chargeur et
--- action 3P comme chez un joueur ; renvoie le point d'arrivée du tir (debug).
+-- donnée (déjà dispersée), touche envoyée à la validation ; au couteau, coup porté à la cible. Cadence et action 3P
+-- comme chez un joueur ; renvoie le point d'arrivée du tir (debug).
 function BotArsenal.fire(self: BotArsenal, now: number, eye: Vector3, direction: Vector3, target: Model): Vector3?
 	local cfg = self:config()
 	if not cfg or not self:isReady(now) then
@@ -241,7 +206,6 @@ function BotArsenal.fire(self: BotArsenal, now: number, eye: Vector3, direction:
 		return nil
 	end
 	self.readyAt = now + (cfg.FireDelay or 0)
-	self.ammo -= 1
 	-- Son du tir chez les joueurs (#156), avant la touche : comme chez un joueur, le tir s'entend avant ses dégâts ;
 	-- le relais joue aussi le recul 3P (#215). Sans relais branché, ou tir écarté par le relais (le rayon part quand
 	-- même), le recul est posé ici, comme avant #215
@@ -254,11 +218,6 @@ function BotArsenal.fire(self: BotArsenal, now: number, eye: Vector3, direction:
 		if victim and result.Instance:IsA("BasePart") then
 			self.onHit(victim, result.Instance)
 		end
-	end
-	if self.ammo <= 0 then
-		-- Comme le joueur : il recharge dès le chargeur vide, une fois l'arme réarmée
-		self.readyAt = math.max(self.readyAt, now)
-		self:_startReload(self.readyAt)
 	end
 	return if result then result.Position else eye + direction * WeaponConfig.HITSCAN_RANGE
 end

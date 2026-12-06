@@ -39,7 +39,7 @@ Protocol.Names = {
 	-- Bruits de pas (#146), UnreliableRemoteEvent serveur → clients sauf l'auteur (personnage, position des pieds,
 	-- "step" | "land") : pas détectés sur les positions acceptées des joueurs et des bots, cf. server/FootstepService
 	FOOTSTEP = "Footstep",
-	-- Arme 3e personne (#5) : client → serveur, action visuelle ("Shoot" | "Reload") ; "Shoot" n'est plus suivi que
+	-- Arme 3e personne (#5) : client → serveur, action visuelle ("Shoot") ; "Shoot" n'est plus suivi que
 	-- pour le couteau (le tir d'une arme à distance passe par ShotFired, #215)
 	WEAPON_ACTION = "WeaponAction",
 	-- Feedback

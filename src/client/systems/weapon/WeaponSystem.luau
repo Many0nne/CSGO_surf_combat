@@ -15,7 +15,7 @@ local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local PerfMarkers = require(ReplicatedStorage.Shared.PerfMarkers)
 
 -- Per-tool runtime state (stored on the client)
-local toolState = {} -- [tool] = { ammo, reserve, magazine, lastFire }
+local toolState = {} -- [tool] = { lastFire, nextFireTime, nextSecondaryTime, nextScopeTime, slashIndex }
 
 local meleeEvent = ReplicatedStorage:WaitForChild("MeleeDamage", 10) :: RemoteEvent?
 local hitscanEvent = ReplicatedStorage:WaitForChild("HitscanDamage", 10) :: RemoteEvent?
@@ -37,10 +37,8 @@ local scopeConn = nil :: { Disconnect: (any) -> () }?
 local secondaryConn = nil :: { Disconnect: (any) -> () }?
 
 -- Weapon action state machine
--- Transitions : IDLE ↔ SCOPED, IDLE → EQUIPPING → IDLE,
---               IDLE → RELOADING → IDLE, IDLE/SCOPED → FIRING → IDLE/SCOPED
+-- Transitions : IDLE ↔ SCOPED, IDLE → EQUIPPING → IDLE, IDLE/SCOPED → FIRING → IDLE/SCOPED
 local weaponState: string = "IDLE"
-local cancelReload: (() -> ())? = nil
 -- Jeton d'action : tout equip, rangement ou nouvelle action périme les délais de fin en vol (#159, #183).
 local actionGate = EquipRules.newGate()
 
@@ -56,14 +54,13 @@ local function canAct(): boolean
 	return (weaponState == "IDLE" or weaponState == "SCOPED") and isLocalAlive()
 end
 
-local function ensureAmmoState(tool, cfg)
+-- Cette méthode permet de lire (ou créer) l'état de cadence d'une arme lorsqu'elle agit : délais de tir, d'attaque
+-- secondaire et de zoom, alternance des slashs.
+local function ensureToolState(tool)
 	if toolState[tool] then
 		return toolState[tool]
 	end
 	local s = {}
-	s.magazine = cfg and cfg.Magazine or 0
-	s.reserve = cfg and cfg.Reserve or 0
-	s.ammo = s.magazine
 	s.lastFire = 0
 	s.nextFireTime = 0
 	s.nextSecondaryTime = 0
@@ -73,7 +70,7 @@ local function ensureAmmoState(tool, cfg)
 	return s
 end
 
-local function clearAmmoState(tool)
+local function clearToolState(tool)
 	toolState[tool] = nil
 end
 
@@ -107,41 +104,6 @@ local function removeSpeedValue(char)
 	local existing = char:FindFirstChild("WeaponSpeedMultiplier")
 	if existing and existing:IsA("NumberValue") then
 		existing:Destroy()
-	end
-end
-
-local function reloadTool(tool, cfg)
-	if not canAct() then
-		return
-	end
-	local s = ensureAmmoState(tool, cfg)
-	local fireDelay = cfg and cfg.FireDelay or 0
-	if tick() - s.lastFire < fireDelay then
-		return
-	end
-	if s.ammo >= (cfg and cfg.Magazine or 0) then
-		return
-	end
-
-	ScopeSystem.resetVisuals()
-	weaponState = "RELOADING"
-	ViewmodelSystem.playReload(ViewmodelSystem.getActiveViewmodel())
-	replicateAction("Reload")
-
-	local reloadTime = cfg and cfg.ReloadTime or 2
-	local token = actionGate.begin()
-	local thread = task.delay(reloadTime, function()
-		if not actionGate.isCurrent(token) or currentTool ~= tool then
-			return
-		end
-		cancelReload = nil
-		s.ammo = cfg and cfg.Magazine or 0 -- réserve illimitée : le chargeur est toujours rempli
-		weaponState = "IDLE"
-	end)
-
-	cancelReload = function()
-		task.cancel(thread)
-		cancelReload = nil
 	end
 end
 
@@ -207,7 +169,7 @@ local function onSecondaryAttack(tool, cfg)
 	if not attack or not canAct() then
 		return
 	end
-	local s = ensureAmmoState(tool, cfg)
+	local s = ensureToolState(tool)
 	if tick() < s.nextSecondaryTime then
 		return
 	end
@@ -216,18 +178,12 @@ end
 
 local function onToolActivated(tool)
 	local cfg = getWeaponConfig(tool:GetAttribute("WeaponName") or tool.Name)
-	local s = ensureAmmoState(tool, cfg)
+	local s = ensureToolState(tool)
 	local now = tick()
 	local firedelay = cfg and cfg.FireDelay or 0.1
 
 	if not canAct() then
 		return
-	end
-	if not (cfg and cfg.IsMelee) then
-		if s.ammo <= 0 then
-			reloadTool(tool, cfg)
-			return
-		end
 	end
 	if now < s.nextFireTime then
 		return
@@ -245,7 +201,6 @@ local function onToolActivated(tool)
 		return
 	end
 
-	s.ammo = s.ammo - 1
 	s.lastFire = now
 	s.nextFireTime = now + firedelay
 	weaponState = "FIRING"
@@ -268,7 +223,7 @@ local function toggleScope(tool, cfg)
 	if not canAct() then
 		return
 	end
-	ensureAmmoState(tool, cfg).nextScopeTime = tick() + (cfg.ScopeRepeatDelay or 0)
+	ensureToolState(tool).nextScopeTime = tick() + (cfg.ScopeRepeatDelay or 0)
 	-- Lunette après le verrou d'equip : la fin de la piste Equip est coupée, comme par un tir (#404)
 	ViewmodelSystem.cutEquip()
 	weaponState = ScopeSystem.toggle(cfg)
@@ -289,7 +244,7 @@ local function repeatHeldActions()
 	end
 	if cfg.SecondaryAttack then
 		onSecondaryAttack(tool, cfg)
-	elseif cfg.HasScope and tick() >= ensureAmmoState(tool, cfg).nextScopeTime then
+	elseif cfg.HasScope and tick() >= ensureToolState(tool).nextScopeTime then
 		toggleScope(tool, cfg)
 	end
 end
@@ -308,7 +263,7 @@ local function disconnectInputs()
 end
 
 -- Cette méthode permet de rendre l'arme utilisable lorsque son verrou d'equip (EquipTime, valeur CS:GO) est écoulé, sans
--- attendre la fin de la piste Equip (#404) : le tir, la lunette ou le rechargement suivant la coupe.
+-- attendre la fin de la piste Equip (#404) : le tir ou la lunette suivant la coupe.
 local function finishEquip(tool, cfg, token: number)
 	task.wait(EquipRules.lockTime(cfg))
 	if actionGate.isCurrent(token) and currentTool == tool and weaponState == "EQUIPPING" then
@@ -321,11 +276,7 @@ local function onToolEquipped(tool, char)
 		return
 	end
 	local cfg = getWeaponConfig(tool:GetAttribute("WeaponName") or tool.Name)
-	ensureAmmoState(tool, cfg).slashIndex = 0
-	-- Un Equipped sans Unequipped préalable périme le délai du rechargement en cours : on l'annule proprement.
-	if cancelReload then
-		cancelReload()
-	end
+	ensureToolState(tool).slashIndex = 0
 	currentTool = tool
 	currentCfg = cfg
 	weaponState = "EQUIPPING"
@@ -368,9 +319,6 @@ local function onToolUnequipped(tool, char)
 	if tool ~= currentTool then
 		return
 	end
-	if cancelReload then
-		cancelReload()
-	end
 	disconnectInputs()
 	actionGate.invalidate()
 	ScopeSystem.reset()
@@ -396,22 +344,12 @@ local function hookTool(tool, player)
 		onToolUnequipped(tool, player.Character)
 	end)
 	tool.Destroying:Connect(function()
-		clearAmmoState(tool)
+		clearToolState(tool)
 	end)
 end
 
 function WeaponSystem.getState(): string
 	return weaponState
-end
-
--- Cette méthode permet de lire les munitions (chargeur, réserve) d'une arme lorsque le HUD les affiche ; renvoie nil
--- pour une arme sans chargeur (couteau) ou sans état de munitions connu.
-function WeaponSystem.getAmmo(tool: Tool?): (number?, number?)
-	local s = tool and toolState[tool]
-	if not s or s.magazine <= 0 then
-		return nil, nil
-	end
-	return s.ammo, s.reserve
 end
 
 function WeaponSystem.getSpeedMultiplier()
@@ -427,14 +365,6 @@ function WeaponSystem.getSpeedMultiplier()
 	return 1
 end
 
-function WeaponSystem.reloadCurrent(tool)
-	if not tool then
-		return
-	end
-	local cfg = getWeaponConfig(tool:GetAttribute("WeaponName") or tool.Name)
-	reloadTool(tool, cfg)
-end
-
 function WeaponSystem.init(player)
 	local pl = player or Players.LocalPlayer
 	if not pl then
@@ -446,9 +376,6 @@ function WeaponSystem.init(player)
 	HitscanSystem.init(hitscanEvent, shotFiredEvent)
 
 	RunService.Heartbeat:Connect(PerfMarkers.wrap("armes", function()
-		if InputModule.isReloadPressed() and currentTool and currentCfg then
-			reloadTool(currentTool, currentCfg)
-		end
 		if InputModule.isInspectPressed() then
 			inspectCurrent()
 		end
@@ -471,9 +398,6 @@ function WeaponSystem.init(player)
 		end
 	end
 	pl.CharacterAdded:Connect(function(char)
-		if cancelReload then
-			cancelReload()
-		end
 		actionGate.invalidate()
 		ScopeSystem.reset()
 		weaponState = "IDLE"

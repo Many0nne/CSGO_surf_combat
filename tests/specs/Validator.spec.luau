@@ -1,7 +1,7 @@
 return function(T, Loader)
 	-- Verrous de l'AWP et des couteaux lus dans la config (valeurs CS:GO, #404) : les tests suivent leurs changements.
 	local Weapons = Loader.new():require("src/shared/WeaponConfig").Weapons
-	local AWP_EQUIP, AWP_RELOAD = Weapons.AWP.EquipTime, Weapons.AWP.ReloadTime
+	local AWP_EQUIP = Weapons.AWP.EquipTime
 	local KNIFE_EQUIP = Weapons.M9Bayonet.EquipTime
 
 	-- Cette méthode permet de construire un personnage minimal (root + humanoid) lorsqu'un test a besoin d'une cible ;
@@ -207,11 +207,8 @@ return function(T, Loader)
 			forget = function(attacker)
 				Real.forget(participantOf(attacker))
 			end,
-			noteReload = function(attacker, now)
-				Real.noteReload(participantOf(attacker), now)
-			end,
-			noteUnequip = function(attacker, tool, now)
-				Real.noteUnequip(participantOf(attacker), tool, now)
+			noteUnequip = function(attacker, tool)
+				Real.noteUnequip(participantOf(attacker), tool)
 			end,
 			noteEquip = function(attacker, tool, now)
 				Real.noteEquip(participantOf(attacker), tool, now)
@@ -647,7 +644,7 @@ return function(T, Loader)
 			local b = makePlayer(Vector3.new(5, 0, 0))
 			local awp = equip(a, "AWP", nil, 10)
 			T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), 12), 115)
-			Validator.noteUnequip(a, awp, 13)
+			Validator.noteUnequip(a, awp)
 			awp.Parent = nil
 			equip(a, "M9Bayonet", nil, 13)
 			a.Character:FindFirstChildOfClass("Tool"):Destroy()
@@ -678,180 +675,31 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("Validator : chargeur (#175)", function()
-		-- Cette méthode permet de tirer n touches honnêtes, une par cadence, lorsqu'un test vide un chargeur ; elle
-		-- renvoie l'instant du dernier tir.
-		local function fire(Validator, a, b, n: number, from: number): number
-			local t = from
-			for i = 1, n do
-				t = from + (i - 1) * 1.5
+	T.describe("Validator : plus de chargeur ni de rechargement", function()
+		T.it("accepte autant de touches que la cadence le permet, sans violation", function()
+			local Validator, makePlayer, _, world = setup()
+			local a, b = makePlayer(Vector3.zero, "AWP"), makePlayer(Vector3.new(50, 0, 0))
+			for i = 1, 30 do
+				local t = 10 + (i - 1) * 1.5
 				T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), t), 115, "tir " .. i)
 			end
-			return t
-		end
-
-		T.it("refuse le 6e tir sans rechargement, sans relancer la cadence", function()
-			local Validator, makePlayer, _, world = setup()
-			local a, b = makePlayer(Vector3.zero, "AWP"), makePlayer(Vector3.new(50, 0, 0))
-			local last = fire(Validator, a, b, 5, 10)
-			T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), last + 1.5), nil, "6e tir")
-			T.expectEqual(world.reports[1].check, "magazine")
-			T.expectEqual(world.reports[1].category, "Hitscan")
-			T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), last + 100), nil, "plus tard")
-		end)
-
-		T.it("accepte 5 tirs après un rechargement complet, à ReloadTime moins la tolérance", function()
-			local Validator, makePlayer, _, world, ShotRules = setup()
-			local a, b = makePlayer(Vector3.zero, "AWP"), makePlayer(Vector3.new(50, 0, 0))
-			local last = fire(Validator, a, b, 5, 10)
-			local reloadAt = last + 1.5
-			Validator.noteReload(a, reloadAt)
-			local ready = reloadAt + AWP_RELOAD - ShotRules.RELOAD_TOLERANCE
-			T.expectEqual(
-				Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), ready - 0.01),
-				nil,
-				"rechargement trop court"
-			)
-			T.expectEqual(#world.reports, 1)
-			last = fire(Validator, a, b, 5, ready)
-			T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), last + 1.5), nil, "11e tir")
-		end)
-
-		T.it("client honnête : rechargement à ReloadTime pile, chargeur partiel compris, sans violation", function()
-			local Validator, makePlayer, _, world = setup()
-			local a, b = makePlayer(Vector3.zero, "AWP"), makePlayer(Vector3.new(50, 0, 0))
-			local last = fire(Validator, a, b, 3, 10)
-			Validator.noteReload(a, last + 1.5)
-			last = fire(Validator, a, b, 5, last + 1.5 + AWP_RELOAD)
-			Validator.noteReload(a, last + 1.5)
-			fire(Validator, a, b, 5, last + 1.5 + AWP_RELOAD)
 			T.expectEqual(#world.reports, 0)
 		end)
 
-		T.it("annule le rechargement au changement d'arme, garde un rechargement déjà fini", function()
-			local Validator, makePlayer = setup()
-			local a, b = makePlayer(Vector3.zero, "AWP"), makePlayer(Vector3.new(50, 0, 0))
-			local last = fire(Validator, a, b, 5, 10)
-			local awp = a.Character:FindFirstChildOfClass("Tool")
-			Validator.noteReload(a, last + 1.5)
-			-- Couteau sorti 1 s après le début du rechargement, AWP ressortie : rechargement perdu
-			Validator.noteUnequip(a, awp, last + 2.5)
-			awp.Parent = nil
-			local knife = equip(a, "M9Bayonet", nil, last + 2.5)
-			Validator.noteUnequip(a, knife, last + 3)
-			knife:Destroy()
-			awp.Parent = a.Character
-			Validator.noteEquip(a, awp, last + 3)
-			T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), last + 20), nil, "annulé")
-			-- Rechargement complet puis changement d'arme : acquis
-			Validator.noteReload(a, last + 21)
-			Validator.noteUnequip(a, awp, last + 25)
-			Validator.noteEquip(a, awp, last + 25)
-			T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), last + 30), 115, "acquis")
-		end)
-
-		T.it(
-			"Reload arrivé en retard puis changement d'arme dès la fin : rechargement acquis, pas de chargeur refusé",
-			function()
-				local Validator, makePlayer, _, world, ShotRules = setup()
-				local a, b = makePlayer(Vector3.zero, "AWP"), makePlayer(Vector3.new(50, 0, 0))
-				local last = fire(Validator, a, b, 5, 10)
-				local awp = a.Character:FindFirstChildOfClass("Tool")
-				-- Reload envoyé à last + 1,5 mais reçu 0,6 s plus tard ; le client finit à last + 5,2 et range l'AWP aussitôt
-				Validator.noteReload(a, last + 2.1)
-				Validator.noteUnequip(a, awp, last + 5.25)
-				Validator.noteEquip(a, awp, last + 6)
-				T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), last + 7.6), 115)
-				T.expectEqual(#world.reports, 0)
-				-- Rechargement vraiment interrompu (plus d'une marge avant sa fin) : annulé
-				last = fire(Validator, a, b, 4, last + 9.1)
-				Validator.noteReload(a, last + 1.5)
-				Validator.noteUnequip(a, awp, last + 1.5 + AWP_RELOAD - ShotRules.RELOAD_CANCEL_TOLERANCE - 0.1)
-				Validator.noteEquip(a, awp, last + 6)
-				T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), last + 8), nil)
-			end
-		)
-
-		T.it("compte un Reload envoyé juste après un tir à partir de la fin de la cadence", function()
-			local Validator, makePlayer, _, _, ShotRules = setup()
-			local a, b = makePlayer(Vector3.zero, "AWP"), makePlayer(Vector3.new(50, 0, 0))
-			local last = fire(Validator, a, b, 5, 10)
-			Validator.noteReload(a, last + 0.01) -- client modifié : le client attend FireDelay (1,455 s)
-			local ready = last
-				+ Weapons.AWP.FireDelay
-				- ShotRules.RELOAD_TOLERANCE
-				+ AWP_RELOAD
-				- ShotRules.RELOAD_TOLERANCE
-			T.expectEqual(
-				Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), last + 3.6),
-				nil,
-				"sans cadence"
-			)
-			T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), ready - 0.05), nil)
-			T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), ready + 0.01), 115)
-		end)
-
-		T.it("refuse une touche pendant un rechargement inachevé, chargeur non vide compris", function()
+		T.it("garde la cadence : un tir trop tôt reste refusé, sans journal", function()
 			local Validator, makePlayer, _, world = setup()
 			local a, b = makePlayer(Vector3.zero, "AWP"), makePlayer(Vector3.new(50, 0, 0))
-			local last = fire(Validator, a, b, 2, 10)
-			Validator.noteReload(a, last + 1.5)
-			T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), last + 3), nil)
-			T.expectEqual(world.reports[1].check, "magazine")
-			T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), last + 5.2), 115, "fini")
-		end)
-
-		T.it("Reload renvoyé en boucle sans jamais attendre : tir continu impossible", function()
-			local Validator, makePlayer = setup()
-			local a, b = makePlayer(Vector3.zero, "AWP"), makePlayer(Vector3.new(50, 0, 0))
-			-- Client modifié : tire à pleine cadence et envoie Reload toutes les 3,1 s (ReloadTime - tolérance)
-			local accepted = 0
-			local nextReload = 10
-			for i = 0, 40 do
-				local t = 10 + i * 1.5
-				if t >= nextReload then
-					Validator.noteReload(a, nextReload)
-					nextReload += 3.1
-				end
-				if Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), t) then
-					accepted += 1
-				end
-			end
-			-- 60 s de tir continu : 41 tirs voulus ; un client honnête en place 5 par cycle de 5 × 1,455 + 3,3 s
-			T.expect(accepted <= 5, "touches acceptées : " .. accepted)
-		end)
-
-		T.it("compte un rechargement lancé pendant l'equip à partir de la fin de l'equip", function()
-			local Validator, makePlayer, _, _, ShotRules = setup()
-			local a, b = makePlayer(Vector3.zero, "AWP"), makePlayer(Vector3.new(50, 0, 0))
-			local last = fire(Validator, a, b, 5, 10)
-			local awp = a.Character:FindFirstChildOfClass("Tool")
-			Validator.noteUnequip(a, awp, last + 2)
-			Validator.noteEquip(a, awp, last + 2)
-			Validator.noteReload(a, last + 2) -- dès la sortie, pendant l'equip
-			local equipEnd = last + 2 + AWP_EQUIP - ShotRules.EQUIP_TOLERANCE
-			local ready = equipEnd + AWP_RELOAD - ShotRules.RELOAD_TOLERANCE
-			T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), ready - 0.05), nil)
-			T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), ready), 115)
-		end)
-
-		T.it("suit le chargeur par joueur, et l'oublie à la réapparition", function()
-			local Validator, makePlayer = setup()
-			local a, b = makePlayer(Vector3.zero, "AWP"), makePlayer(Vector3.new(50, 0, 0))
-			local other = makePlayer(Vector3.new(0, 0, 10), "AWP")
-			local last = fire(Validator, a, b, 5, 10)
+			T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), 10), 115)
+			T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), 10.5), nil, "trop tôt")
 			T.expectEqual(
-				Validator.authorizeHitscan(other, b.Character, rootOf(b.Character), last),
+				Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), 11.6),
 				115,
-				"autre joueur"
+				"cadence écoulée"
 			)
-			Validator.forget(a)
-			a.Character:FindFirstChildOfClass("Tool"):Destroy()
-			equip(a, "AWP")
-			T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), last + 1.5), 115)
+			T.expectEqual(#world.reports, 0)
 		end)
 
-		T.it("ne compte pas les tirs des bots : aucun tir de bot refusé au-delà de 5", function()
+		T.it("laisse les bots tirer à la cadence sans aucune violation", function()
 			local Validator, makePlayer, makeBot, world = setup()
 			local bot = makeBot(Vector3.zero, "AWP")
 			local b = makePlayer(Vector3.new(50, 0, 0))
@@ -866,9 +714,7 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("Validator : tirs comptés et touches rattachées (#215, #216)", function()
-		local AWP_DELAY = Weapons.AWP.FireDelay
-
+	T.describe("Validator : tirs relayés et touches rattachées (#215, #216)", function()
 		-- Cette méthode permet de construire le tir honnête d'un joueur vers sa cible avec un instant donné lorsqu'un
 		-- test règle lui-même l'ordre des remotes.
 		local function shotAt(Validator, a, b, shotTime: number)
@@ -877,65 +723,32 @@ return function(T, Loader)
 			return shot
 		end
 
-		-- Cette méthode permet de lister les contrôles journalisés lorsqu'un test vérifie le journal.
-		local function checks(world): { string }
-			local out = {}
-			for _, r in world.reports do
-				table.insert(out, r.check)
-			end
-			return out
-		end
-
-		T.it(
-			"6e ShotFired sans rechargement refusé (chargeur de l'AWP : 5), y compris après 4 tirs manqués",
-			function()
-				local Validator, makePlayer, _, world = setup()
-				local a, b = makePlayer(Vector3.zero, "AWP"), makePlayer(Vector3.new(50, 0, 0))
-				local t = 10
-				-- 4 tirs manqués (ShotFired seuls), puis une touche : 5 tirs comptés
-				for i = 1, 4 do
-					T.expectEqual(Validator.shotFired(a, 100 + i, t), true, "tir manqué " .. i)
-					t += 1.5
-				end
-				T.expectEqual(
-					Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), t, shotAt(Validator, a, b, 105)),
-					115
-				)
+		T.it("plus de limite de balles : ShotFired et touches acceptés à la cadence, sans journal", function()
+			local Validator, makePlayer, _, world = setup()
+			local a, b = makePlayer(Vector3.zero, "AWP"), makePlayer(Vector3.new(50, 0, 0))
+			local t = 10
+			-- 6 tirs manqués (ShotFired seuls), puis 6 touches rattachées : bien au-delà de l'ancien chargeur de 5
+			for i = 1, 6 do
+				T.expectEqual(Validator.shotFired(a, 100 + i, t), true, "tir manqué " .. i)
 				t += 1.5
-				-- 6e : ShotFired refusé (donc non relayé), et sa touche aussi
-				T.expectEqual(Validator.shotFired(a, 106, t), false, "6e ShotFired")
+			end
+			for i = 1, 6 do
+				T.expectEqual(Validator.shotFired(a, 200 + i, t), true, "ShotFired " .. i)
 				T.expectEqual(
 					Validator.authorizeHitscan(
 						a,
 						b.Character,
 						rootOf(b.Character),
 						t,
-						shotAt(Validator, a, b, 106),
+						shotAt(Validator, a, b, 200 + i),
 						true
 					),
-					nil,
-					"6e touche"
+					115,
+					"touche " .. i
 				)
-				T.expectEqual(table.concat(checks(world), ","), "magazine")
-			end
-		)
-
-		T.it("rechargement fini puis tir accepté et compté", function()
-			local Validator, makePlayer, _, world, ShotRules = setup()
-			local a = makePlayer(Vector3.zero, "AWP")
-			local t = 10
-			for i = 1, 5 do
-				T.expectEqual(Validator.shotFired(a, 100 + i, t), true)
 				t += 1.5
 			end
-			Validator.noteReload(a, t)
-			local ready = t + AWP_RELOAD - ShotRules.RELOAD_TOLERANCE
-			T.expectEqual(Validator.shotFired(a, 200, ready - 0.05), false, "rechargement inachevé")
-			for i = 1, 5 do
-				T.expectEqual(Validator.shotFired(a, 200 + i, ready + (i - 1) * 1.5), true, "après rechargement " .. i)
-			end
-			T.expectEqual(Validator.shotFired(a, 300, ready + 7.5), false, "chargeur de nouveau vide")
-			T.expectEqual(#world.reports, 0, "un ShotFired refusé n'est pas journalisé")
+			T.expectEqual(#world.reports, 0)
 		end)
 
 		T.it("touche rattachée au bon tir, sans décompte de plus", function()
@@ -955,71 +768,48 @@ return function(T, Loader)
 			T.expectEqual(damage, 115)
 			T.expectEqual(linked, 100, "rattachée au premier tir, pas au dernier")
 			T.expectEqual(#world.reports, 0)
-			-- 2 tirs comptés (pas 3) : encore 3 ShotFired avant le chargeur vide
+			-- Les tirs suivants restent relayés : aucune limite de balles
 			for i = 1, 3 do
 				T.expectEqual(Validator.shotFired(a, 101 + i, 10.5 + i * 1.5), true, "tir " .. i + 2)
 			end
-			T.expectEqual(Validator.shotFired(a, 110, 16.5), false, "6e")
+			T.expectEqual(Validator.shotFired(a, 110, 16.5), true, "6e : plus de limite de balles")
 		end)
 
-		T.it(
-			"touche orpheline : journalisée (journal seul), appliquée, comptée dans le chargeur ; refusée en block",
-			function()
-				local Validator, makePlayer, _, world, ShotRules = setup()
-				local a, b = makePlayer(Vector3.zero, "AWP"), makePlayer(Vector3.new(50, 0, 0))
-				local damage, _, linked = Validator.authorizeHitscan(
-					a,
-					b.Character,
-					rootOf(b.Character),
-					10,
-					shotAt(Validator, a, b, 100),
-					true
-				)
-				T.expectEqual(damage, 115, "mode log : touche appliquée")
-				T.expectEqual(linked, nil, "orpheline")
-				T.expectEqual(#world.reports, 1)
-				T.expectEqual(world.reports[1].check, "shotLink")
-				T.expectEqual(world.reports[1].category, "Hitscan")
-				T.expectEqual(world.reports[1].severity, "low")
-				T.expect(string.find(world.reports[1].detail, "journal seul", 1, true) ~= nil, world.reports[1].detail)
-				-- Le chargeur compte les touches orphelines : 4 de plus, puis la 6e est refusée
-				for i = 1, 4 do
-					T.expectEqual(
-						Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), 10 + i * 1.5, nil, true),
-						115,
-						"orpheline " .. i + 1
-					)
-				end
-				T.expectEqual(
-					Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), 17.5, nil, true),
-					nil,
-					"6e"
-				)
-				T.expectEqual(Validator.shotFired(a, 999, 17.5), false, "ShotFired refusé aussi")
-				-- Mode block : une touche orpheline est refusée
-				local V2, makePlayer2, _, world2, ShotRules2 = setup()
-				local c, d = makePlayer2(Vector3.zero, "AWP"), makePlayer2(Vector3.new(50, 0, 0))
-				ShotRules2.MODES.shotLink = "block"
-				T.expectEqual(V2.authorizeHitscan(c, d.Character, rootOf(d.Character), 10, nil, true), nil, "block")
-				T.expectEqual(world2.reports[1].check, "shotLink")
-				T.expectEqual(
-					V2.authorizeHitscan(c, d.Character, rootOf(d.Character), 10),
-					115,
-					"rattachée : acceptée"
-				)
-				ShotRules2.MODES.shotLink = "log"
-				T.expectEqual(ShotRules.MODES.shotLink, "log")
-			end
-		)
-
-		T.it("touche refusée par ailleurs (chargeur vide) : pas de ligne shotLink en plus", function()
-			local Validator, makePlayer, _, world = setup()
+		T.it("touche orpheline : journalisée (journal seul) et appliquée ; refusée en block", function()
+			local Validator, makePlayer, _, world, ShotRules = setup()
 			local a, b = makePlayer(Vector3.zero, "AWP"), makePlayer(Vector3.new(50, 0, 0))
-			for i = 1, 5 do
-				T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), 10 + (i - 1) * 1.5), 115)
+			local damage, _, linked =
+				Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), 10, shotAt(Validator, a, b, 100), true)
+			T.expectEqual(damage, 115, "mode log : touche appliquée")
+			T.expectEqual(linked, nil, "orpheline")
+			T.expectEqual(#world.reports, 1)
+			T.expectEqual(world.reports[1].check, "shotLink")
+			T.expectEqual(world.reports[1].category, "Hitscan")
+			T.expectEqual(world.reports[1].severity, "low")
+			T.expect(string.find(world.reports[1].detail, "journal seul", 1, true) ~= nil, world.reports[1].detail)
+			-- Plus de limite de balles : les touches orphelines suivantes restent appliquées
+			for i = 1, 4 do
+				T.expectEqual(
+					Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), 10 + i * 1.5, nil, true),
+					115,
+					"orpheline " .. i + 1
+				)
 			end
-			T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), 17.5), nil)
-			T.expectEqual(table.concat(checks(world), ","), "magazine")
+			T.expectEqual(
+				Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), 17.5, nil, true),
+				115,
+				"6e orpheline : plus de limite de balles"
+			)
+			T.expectEqual(Validator.shotFired(a, 999, 19), true, "ShotFired accepté aussi")
+			-- Mode block : une touche orpheline est refusée
+			local V2, makePlayer2, _, world2, ShotRules2 = setup()
+			local c, d = makePlayer2(Vector3.zero, "AWP"), makePlayer2(Vector3.new(50, 0, 0))
+			ShotRules2.MODES.shotLink = "block"
+			T.expectEqual(V2.authorizeHitscan(c, d.Character, rootOf(d.Character), 10, nil, true), nil, "block")
+			T.expectEqual(world2.reports[1].check, "shotLink")
+			T.expectEqual(V2.authorizeHitscan(c, d.Character, rootOf(d.Character), 10), 115, "rattachée : acceptée")
+			ShotRules2.MODES.shotLink = "log"
+			T.expectEqual(ShotRules.MODES.shotLink, "log")
 		end)
 
 		T.it("deux touches pour un même tir d'AWP : une seule rattachée (pas de pénétration)", function()
@@ -1059,28 +849,14 @@ return function(T, Loader)
 					115,
 					"touche " .. i .. " avant son tir"
 				)
-				-- Son ShotFired arrive juste après : relayé (son, recul 3P), pas recompté, même chargeur plein au 5e
+				-- Son ShotFired arrive juste après : relayé (son, recul 3P), rattaché à sa touche
 				T.expectEqual(Validator.shotFired(a, 100 + i, t + 0.01), true, "ShotFired " .. i)
 			end
-			T.expectEqual(Validator.shotFired(a, 106, 17.5), false, "6e tir : 5 comptés, pas 10")
+			T.expectEqual(Validator.shotFired(a, 106, 17.5), true, "tir suivant : plus de limite de balles")
 			T.expectEqual(#world.reports, 5, "chaque touche arrivée avant son tir est journalisée")
 			for _, r in world.reports do
 				T.expectEqual(r.check, "shotLink")
 			end
-		end)
-
-		T.it("rechargement borné par la cadence du dernier tir compté, même manqué", function()
-			local Validator, makePlayer, _, _, ShotRules = setup()
-			local a = makePlayer(Vector3.zero, "AWP")
-			local last = 10
-			for i = 1, 5 do
-				last = 10 + (i - 1) * 1.5
-				T.expectEqual(Validator.shotFired(a, 100 + i, last), true)
-			end
-			Validator.noteReload(a, last + 0.01) -- client modifié : recharge dès son dernier tir
-			local ready = last + AWP_DELAY - ShotRules.RELOAD_TOLERANCE + AWP_RELOAD - ShotRules.RELOAD_TOLERANCE
-			T.expectEqual(Validator.shotFired(a, 200, ready - 0.05), false)
-			T.expectEqual(Validator.shotFired(a, 201, ready + 0.01), true)
 		end)
 
 		T.it("bots : tirs relayés jamais refusés ni comptés, aucune violation", function()
@@ -1810,20 +1586,15 @@ return function(T, Loader)
 			T.expectEqual(Validator.isReadyToFire(a, ready + 0.01), true, "equip fini")
 		end)
 
-		T.it("pas prêt chargeur vidé ou rechargement inachevé, prêt une fois rechargé", function()
-			local Validator, makePlayer, _, _, ShotRules = setup()
+		T.it("reste prêt après autant de tirs que l'on veut : plus de chargeur à vider", function()
+			local Validator, makePlayer = setup()
 			local a, b = makePlayer(Vector3.zero, "AWP"), makePlayer(Vector3.new(50, 0, 0))
 			local last = 10
-			for i = 1, 5 do
+			for i = 1, 12 do
 				last = 10 + (i - 1) * 1.5
 				T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), last), 115, "tir " .. i)
 			end
-			T.expectEqual(Validator.isReadyToFire(a, last + 1.5), false, "chargeur vidé")
-			local reloadAt = last + 1.5
-			Validator.noteReload(a, reloadAt)
-			local ready = reloadAt + AWP_RELOAD - ShotRules.RELOAD_TOLERANCE
-			T.expectEqual(Validator.isReadyToFire(a, ready - 0.01), false, "rechargement inachevé")
-			T.expectEqual(Validator.isReadyToFire(a, ready + 0.01), true, "rechargé")
+			T.expectEqual(Validator.isReadyToFire(a, last + 1.5), true, "toujours prêt")
 		end)
 
 		T.it("ne journalise rien et ne relance pas la cadence d'une touche", function()
@@ -1856,7 +1627,7 @@ return function(T, Loader)
 			T.expectEqual(Validator.isReadyToFire(a, 10.1), false, "equip bloquant")
 		end)
 
-		T.it("toujours prêt pour un bot armé d'un fusil (BotArsenal fait respecter equip et chargeur)", function()
+		T.it("toujours prêt pour un bot armé d'un fusil (BotArsenal fait respecter l'equip)", function()
 			local Validator, _, makeBot = setup()
 			T.expectEqual(Validator.isReadyToFire(makeBot(Vector3.zero, "AWP"), 0), true)
 			T.expectEqual(Validator.isReadyToFire(makeBot(Vector3.zero, "M9Bayonet"), 0), false, "couteau")

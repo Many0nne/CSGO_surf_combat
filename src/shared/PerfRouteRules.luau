@@ -39,9 +39,9 @@ PerfRouteRules.KEYS = {
 	fire = 1024,
 	aim = 2048,
 }
+-- Le bit 256 (recharger) n'est plus relevé : un ancien parcours qui le contient est lu sans ce front.
 PerfRouteRules.PRESSES = {
 	jump = 128,
-	reload = 256,
 	inspect = 512,
 }
 

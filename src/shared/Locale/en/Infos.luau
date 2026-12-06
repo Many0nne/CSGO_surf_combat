@@ -14,7 +14,6 @@ return {
 	["Marche lente"] = "Slow walk",
 	["Tirer"] = "Fire",
 	["Viser avec la lunette / estoc au couteau"] = "Aim down the scope / knife stab",
-	["Recharger"] = "Reload",
 	["Inspecter l'arme"] = "Inspect weapon",
 	["Changer d'arme"] = "Switch weapon",
 	["Changer d'arme (réglable dans Réglages)"] = "Switch weapon (adjustable in Settings)",

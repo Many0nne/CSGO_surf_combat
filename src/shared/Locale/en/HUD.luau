@@ -1,5 +1,5 @@
 -- Traductions anglaises (#518, cf. Locale) : texte français affiché -> texte anglais.
--- HUD de partie : classement, mort et réapparition, fin de round, munitions, commandes tactiles, entraînement.
+-- HUD de partie : classement, mort et réapparition, fin de round, commandes tactiles, entraînement.
 return {
 	-- Haut de l'écran et classement
 	["FREE FOR ALL"] = "FREE FOR ALL",
@@ -25,13 +25,11 @@ return {
 	["PROCHAINE MAP"] = "NEXT MAP",
 	["MAP"] = "MAP",
 	-- Armes et commandes
-	["MUNITIONS"] = "AMMO",
 	["MEILLEURE ACTION"] = "BEST PLAY",
 	["TIR"] = "FIRE",
 	["SAUT"] = "JUMP",
 	["ACCR."] = "CROUCH",
 	["VISÉE"] = "AIM",
-	["RECH."] = "RELOAD",
 	["ARME"] = "WEAPON",
 	["SCORES"] = "SCORES",
 	-- Messages de réapparition

@@ -458,7 +458,6 @@ function BotBrain.update(self: BotBrain, dt: number)
 
 	local arsenal = self.arsenal
 	if arsenal then
-		arsenal:update(now, state ~= "combattre")
 		-- Arme selon la distance à la cible : couteau au contact, fusil sinon
 		local targetRoot = self.targetChar and self.targetChar:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local distance = if targetRoot then (targetRoot.Position - self.motion:position()).Magnitude else nil

@@ -79,8 +79,8 @@ local function clearWatch()
 	events = { anims = {}, markers = {}, sounds = {} }
 end
 
--- Cette méthode permet de journaliser chaque changement d'état de l'arme (EQUIPPING, FIRING, RELOADING…) avec la durée
--- de l'état quitté lorsqu'un run observe une arme : mesure des verrous d'equip et de rechargement (#404).
+-- Cette méthode permet de journaliser chaque changement d'état de l'arme (EQUIPPING, FIRING…) avec la durée
+-- de l'état quitté lorsqu'un run observe une arme : mesure des verrous d'equip et de tir (#404).
 local function watchWeaponState()
 	local state = deps.weaponSystem.getState()
 	local since = os.clock()

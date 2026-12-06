@@ -44,9 +44,9 @@ avoir à lancer le jeu. Direction artistique et construction de chaque écran : 
 | Capture | Écran | Code | Comment y arriver |
 |---|---|---|---|
 | [hud-apparition.png](hud-apparition.png) | HUD à l'apparition, sans arme en main : timer et rang, kill feed, compteur de vitesse, touches, barre d'armes | `RoundHUD`, `KillFeed`, `Speedometer`, `KeyDisplay`, `WeaponBar`, `Crosshair` | JOUER |
-| [hud-awp-barre-armes.png](hud-awp-barre-armes.png) | HUD avec l'AWP, barre d'armes affichée, munitions | `WeaponBar`, `AmmoCounter` | Dans les 2,5 s après avoir pris l'AWP |
-| [hud-awp.png](hud-awp.png) | HUD avec l'AWP au repos (barre d'armes estompée) | `AmmoCounter`, `Crosshair` | AWP en main, plus de 2,5 s après |
-| [hud-couteau-barre-armes.png](hud-couteau-barre-armes.png) | HUD avec le couteau, barre d'armes affichée (pas de munitions) | `WeaponBar` | Dans les 2,5 s après avoir pris le couteau |
+| [hud-awp-barre-armes.png](hud-awp-barre-armes.png) | HUD avec l'AWP, barre d'armes affichée. **À refaire** : la capture montre encore le compteur de munitions, retiré le 2026-12-06 | `WeaponBar` | Dans les 2,5 s après avoir pris l'AWP |
+| [hud-awp.png](hud-awp.png) | HUD avec l'AWP au repos (barre d'armes estompée). **À refaire** : la capture montre encore le compteur de munitions, retiré le 2026-12-06 | `Crosshair` | AWP en main, plus de 2,5 s après |
+| [hud-couteau-barre-armes.png](hud-couteau-barre-armes.png) | HUD avec le couteau, barre d'armes affichée | `WeaponBar` | Dans les 2,5 s après avoir pris le couteau |
 | [hud-couteau.png](hud-couteau.png) | HUD avec le couteau au repos | `Crosshair` | Couteau en main, plus de 2,5 s après |
 | [hud-lunette.png](hud-lunette.png) | Lunette de l'AWP, premier niveau de zoom (le second a le même réticule) | `ScopeOverlay`, `Reticle` | Clic droit avec l'AWP |
 | [hud-timer-fin-de-manche.png](hud-timer-fin-de-manche.png) | Timer en rouge d'impact sous 30 s | `RoundHUD` | 30 dernières secondes de la manche |

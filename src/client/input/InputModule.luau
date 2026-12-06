@@ -18,7 +18,6 @@ local held = {
 	jump = false,
 	crouch = false,
 	walk = false,
-	reload = false,
 	inspect = false,
 }
 -- Sources qui tiennent chaque action (touche, bouton de manette, bouton tactile) : l'action reste tenue tant que l'une
@@ -48,7 +47,6 @@ local pointerHolders: { [KeyBindings.MouseAction]: { [any]: true } } = { fire = 
 
 local jumpPressedEdge = false
 local jumpPressTime = -math.huge
-local reloadPressedEdge = false
 local inspectPressedEdge = false
 local lastWishdir = Vector3.zero
 -- Menu en partie ouvert (#157) ou saisie du chat (#541) : touches de jeu ignorées, rien n'est tenu. Une raison par
@@ -58,7 +56,7 @@ local suspendedBy: { [string]: true } = {}
 -- Parcours rejoué (#379, debug/PerfReplay) : le clavier est ignoré, les entrées viennent de applyVirtual
 local virtual = false
 -- Appuis comptés depuis le démarrage, lus par l'enregistreur de parcours (debug/PerfRecorder) sans consommer les fronts
-local pressCounts = { jump = 0, reload = 0, inspect = 0 }
+local pressCounts = { jump = 0, inspect = 0 }
 -- Stick gauche de la manette et joystick tactile (#276) : position brute (x à droite, y en avant)
 local padStick = Vector2.zero
 local touchStick = Vector2.zero
@@ -83,9 +81,6 @@ local function press(action: Action, source: any, gameProcessed: boolean)
 		jumpPressedEdge = true
 		jumpPressTime = tick()
 		pressCounts.jump += 1
-	elseif name == "reload" then
-		reloadPressedEdge = true
-		pressCounts.reload += 1
 	elseif name == "inspect" and not gameProcessed then
 		inspectPressedEdge = true
 		pressCounts.inspect += 1
@@ -116,7 +111,6 @@ local function clearAll()
 	padStick = Vector2.zero
 	touchStick = Vector2.zero
 	jumpPressedEdge = false
-	reloadPressedEdge = false
 	inspectPressedEdge = false
 end
 
@@ -279,7 +273,7 @@ end
 
 -- Cette méthode permet de lire les actions tenues et les appuis comptés depuis le démarrage lorsque l'enregistreur de
 -- parcours note un tick (#379) ; ne consomme aucun front.
-function InputModule.snapshot(): ({ [string]: boolean }, { jump: number, reload: number, inspect: number })
+function InputModule.snapshot(): ({ [string]: boolean }, { jump: number, inspect: number })
 	return table.clone(held) :: any, table.clone(pressCounts)
 end
 
@@ -306,9 +300,6 @@ function InputModule.applyVirtual(state: { [string]: boolean }, presses: { [stri
 	if presses.jump then
 		jumpPressedEdge = true
 		jumpPressTime = tick()
-	end
-	if presses.reload then
-		reloadPressedEdge = true
 	end
 	if presses.inspect then
 		inspectPressedEdge = true
@@ -389,19 +380,10 @@ function InputModule.isBackwardOnly(): boolean
 	return fwd < 0 and rgt == 0
 end
 
--- Edge trigger : retourne true une seule fois par appui de R (consommé à la lecture).
 -- Cette méthode permet de consommer l'appui sur la touche d'inspection lorsque le système d'arme la lit à chaque frame.
 function InputModule.isInspectPressed(): boolean
 	if inspectPressedEdge then
 		inspectPressedEdge = false
-		return true
-	end
-	return false
-end
-
-function InputModule.isReloadPressed(): boolean
-	if reloadPressedEdge then
-		reloadPressedEdge = false
 		return true
 	end
 	return false

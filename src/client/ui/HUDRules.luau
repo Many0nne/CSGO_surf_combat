@@ -171,15 +171,6 @@ function HUDRules.weaponLabel(toolName: string): string
 	return string.upper(spaced)
 end
 
--- Cette méthode permet de formater la réserve du compteur de munitions lorsque le HUD se met à jour :
--- « / ∞ » pour une réserve illimitée (math.huge), « / n » sinon.
-function HUDRules.formatReserve(reserve: number): string
-	if reserve == math.huge then
-		return "/ ∞"
-	end
-	return "/ " .. tostring(reserve)
-end
-
 -- Cette méthode permet de trier les noms d'outils dans l'ordre des emplacements (#280 : SNIPER puis COUTEAU, outils
 -- hors catalogue à la fin ; à emplacement égal, ordre alphabétique) lorsque la barre d'armes est reconstruite.
 function HUDRules.slotOrder(names: { string }): { string }
@@ -251,8 +242,7 @@ local KEY_DISPLAY_LAYOUT = {
 	{ id = "jump",    label = "ESPACE",   col = 0, row = 2, width = 3, full = false },
 	{ id = "fire",    label = "M1",       col = 4, row = 0, width = 1, full = true },
 	{ id = "aim",     label = "M2",       col = 5, row = 0, width = 1, full = true },
-	{ id = "reload",                      col = 4, row = 1, width = 1, full = true },
-	{ id = "inspect",                     col = 5, row = 1, width = 1, full = true },
+	{ id = "inspect",                     col = 4, row = 1, width = 1, full = true },
 	{ id = "crouch",  label = "CTRL",     col = 4, row = 2, width = 1, full = true },
 	{ id = "walk",    label = "MAJ",      col = 5, row = 2, width = 1, full = true },
 } :: { { id: string, label: string?, col: number, row: number, width: number, full: boolean } }
@@ -284,7 +274,7 @@ function HUDRules.gamepadLabel(entry: KeyDisplayEntry): string
 end
 
 -- Cette méthode permet de lister les touches à afficher lorsque le mode d'affichage des touches est appliqué : aucune en
--- « off », directions et saut en « simple », toutes (accroupi, marche lente, tir, visée, recharge, inspection) en « full » ;
+-- « off », directions et saut en « simple », toutes (accroupi, marche lente, tir, visée, inspection) en « full » ;
 -- les touches et boutons de chaque entrée viennent de KeyBindings.
 function HUDRules.keyDisplayEntries(mode: string): { KeyDisplayEntry }
 	local result = {}
@@ -321,15 +311,10 @@ function HUDRules.keyDisplayVisible(hud: HUDSnapshot, mode: string): boolean
 	return (mode == "simple" or mode == "full") and HUDRules.gameHudVisible(hud.gameState) and not hud.menuOpen
 end
 
--- Emprise du compteur de munitions en bas à droite (px à 720 px de haut, repère de UIKit.scaledRoot) : `right` et `bottom`
--- sont ses marges au bord de l'écran (à gauche de la barre d'armes : 44 px de marge + 250 px de contenu).
-HUDRules.AMMO_BOX = table.freeze({ right = 44 + 250, bottom = 40, width = 190, height = 78 })
--- Affichage des touches : côté d'une touche et écart entre deux (px), marge au bas de l'écran, écart minimal avec le
--- compteur de munitions (#247)
+-- Affichage des touches : côté d'une touche et écart entre deux (px), marge au bas de l'écran
 HUDRules.KEY_DISPLAY_KEY = 40
 HUDRules.KEY_DISPLAY_GAP = 4
 HUDRules.KEY_DISPLAY_BOTTOM = 40
-HUDRules.KEY_DISPLAY_CLEARANCE = 12
 
 -- Mini-clavier 3D de l'affichage des touches (#406), vu de face et plongeant, caméra quasi orthographique ; dans sa
 -- scène, un stud vaut un pas de grille (touche + écart). `pitch` : plongée (degrés) ; `scale` : px à l'écran par px de
@@ -363,18 +348,6 @@ end
 -- Cette méthode permet de mesurer l'affichage des touches d'un mode (largeur, hauteur en px) lorsque le mode change.
 function HUDRules.keyDisplayGridSize(mode: string): (number, number)
 	return HUDRules.keyDisplayFootprint(HUDRules.keyDisplayEntries(mode))
-end
-
--- Cette méthode permet de placer l'affichage des touches (grille centrée en bas) lorsque la largeur de l'écran ou celle de
--- la grille change : marge habituelle, ou au-dessus du compteur de munitions si la grille l'atteindrait (écran étroit, 4:3).
-function HUDRules.keyDisplayBottom(screenWidth: number, gridWidth: number): number
-	local ammo = HUDRules.AMMO_BOX
-	local gridRight = (screenWidth + gridWidth) / 2
-	local ammoLeft = screenWidth - ammo.right - ammo.width
-	if gridRight + HUDRules.KEY_DISPLAY_CLEARANCE <= ammoLeft then
-		return HUDRules.KEY_DISPLAY_BOTTOM
-	end
-	return ammo.bottom + ammo.height + HUDRules.KEY_DISPLAY_CLEARANCE
 end
 
 -- Cette méthode permet de savoir si le timer du round passe au-dessus du voile du menu en partie (#220) lorsque l'état du

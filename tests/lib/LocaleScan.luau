@@ -44,7 +44,6 @@ LocaleScan.ALLOWED = {
 	-- Identifiants (états du client et de l'arme), jamais affichés
 	["IDLE"] = true,
 	["SCOPED"] = true,
-	["RELOADING"] = true,
 	["FIRING"] = true,
 	["EQUIPPING"] = true,
 	["SPAWNING"] = true,

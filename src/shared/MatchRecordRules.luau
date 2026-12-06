@@ -56,7 +56,6 @@ MatchRecordRules.Event = table.freeze({
 	-- Rejeu fidèle (#586) :
 	FX = "fx", -- id ; s : effet de tir équipé (style de ShotEffectRules, absent : rayon ordinaire)
 	HIT = "hit", -- id (joueur qui enregistre) ; kl : touche mortelle, hs : tête (hitmarker et son de touche)
-	AMMO = "ammo", -- id (joueur qui enregistre, client) ; m : chargeur, r : réserve (absents : arme sans chargeur)
 	STEP = "step", -- id ; ld : atterrissage (sinon pas)
 	ROUND = "round", -- id 0 ; s : état de la manche (idle, active, result), l : temps restant (s)
 	SCORES = "scores", -- id 0 ; sc : classement { { i = id, n = nom, b = bot, k = kills, d = morts } }
@@ -595,26 +594,6 @@ function MatchRecordRules.decodeScores(list: any, rename: { [number]: string }?)
 		end
 	end
 	return out
-end
-
--- Réserve infinie notée dans un évènement AMMO (JSON n'a pas d'infini)
-MatchRecordRules.INFINITE_RESERVE = -1
-
--- Cette méthode permet de ranger une quantité de munitions dans un évènement AMMO lorsqu'elle est notée : infini → -1,
--- valeur non finie ou absente → nil.
-function MatchRecordRules.encodeAmmo(value: number?): number?
-	if value == math.huge then
-		return MatchRecordRules.INFINITE_RESERVE
-	end
-	return if MathRules.isFinite(value) then value else nil
-end
-
--- Cette méthode permet de relire une quantité de munitions d'un évènement AMMO lorsque le compteur du rejeu l'affiche.
-function MatchRecordRules.decodeAmmo(value: any): number?
-	if value == MatchRecordRules.INFINITE_RESERVE then
-		return math.huge
-	end
-	return if MathRules.isFinite(value) then value else nil
 end
 
 -- Cette méthode permet de lire le temps restant affiché (s entières, comme le serveur l'annonce) à l'instant t du rejeu

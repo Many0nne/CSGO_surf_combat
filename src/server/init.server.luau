@@ -295,7 +295,7 @@ end
 
 -- Cette méthode permet de suivre l'équipement d'armes d'un personnage (joueur ou bot) lorsqu'il spawn : début de la
 -- durée d'equip vérifiée par le Validator (#175), modèle 3P attaché à l'équipement, retiré quand l'outil correspondant
--- quitte le personnage (rechargement annulé).
+-- quitte le personnage.
 local function trackWeapon3P(participant: Participants.Participant, char: Model)
 	-- Cette méthode permet de savoir si un equip de ce personnage compte pour le Validator lorsqu'il change : joueur
 	-- seulement (bots exclus des contrôles), et personnage encore le sien (pas l'ancien corps du ragdoll).
@@ -342,7 +342,7 @@ local function trackWeapon3P(participant: Participants.Participant, char: Model)
 			return
 		end
 		if tracksEquip() then
-			Validator.noteUnequip(participant, child, os.clock())
+			Validator.noteUnequip(participant, child)
 		end
 		if Participants.characterOf(participant) == char and not char:FindFirstChildOfClass("Tool") then
 			-- Mains vides pour le clip de la partie, sauf si l'arme suivante est déjà sortie
@@ -367,16 +367,12 @@ weaponActionRmt.OnServerEvent:Connect(function(player, action)
 	if not CheatLog.admit(player, N.WEAPON_ACTION, action) then
 		return
 	end
-	if action ~= "Shoot" and action ~= "Reload" then
+	if action ~= "Shoot" then
 		return
 	end
 	local char = player.Character
 	if not char then
 		return
-	end
-	-- Chargeur vérifié par le serveur (#175) : avant les filtres de la pose 3P, qui peuvent écarter une action honnête
-	if action == "Reload" then
-		Validator.noteReload(Participants.fromPlayer(player), os.clock())
 	end
 	local tool = equippedTools[char]
 	if not tool then

@@ -179,7 +179,7 @@ local function prewarmViewmodel(tool: Instance)
 			for _, obj in folder:GetChildren() do
 				if obj:IsA("Animation") then
 					local t = animator:LoadAnimation(obj)
-					-- "Idle" = pose de tenue en boucle, jouée sous les actions (Equip/Shoot/Reload)
+					-- "Idle" = pose de tenue en boucle, jouée sous les actions (Equip/Shoot)
 					local isIdle = obj.Name == IDLE_ANIMATION
 					t.Looped = isIdle
 					if isIdle then
@@ -409,38 +409,6 @@ end
 function ViewmodelSystem.isAnimationPlaying(name: string): boolean
 	local t = preloadedTracks[name]
 	return t ~= nil and t.IsPlaying
-end
-
-function ViewmodelSystem.playReload(model: Model?)
-	local m = model or activeViewmodel
-	if not m then
-		return
-	end
-	local animations = m:FindFirstChild("Animations") or m:FindFirstChild("AnimSaves")
-	if not animations then
-		return
-	end
-	local reloadAnim = animations:FindFirstChild("Reload")
-	if not reloadAnim or not reloadAnim:IsA("Animation") then
-		return
-	end
-	local animator = AnimationSoundSystem.getAnimator(m)
-	if not animator then
-		return
-	end
-	stopTrack(equipTrack)
-	equipTrack = nil
-	stopTrack(actionTrack)
-	actionTrack = nil
-	local track = preloadedTracks["Reload"] or animator:LoadAnimation(reloadAnim)
-	track.Looped = false
-	track:Play()
-	actionTrack = track
-	local sounds = currentAnimSounds and currentAnimSounds["Reload"] or {}
-	local newConns = AnimationSoundSystem.connectSoundMarkers(track, m, sounds)
-	for _, c in newConns do
-		table.insert(markerConns, c)
-	end
 end
 
 function ViewmodelSystem.init(player: Player?)

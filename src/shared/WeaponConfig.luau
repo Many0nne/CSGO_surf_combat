@@ -12,11 +12,10 @@ WeaponConfig.HITSCAN_RANGE = 2048
 local AWP_FIRE_DELAY = 1.455
 
 -- Verrous d'action (#404) : ils reprennent les valeurs de CS:GO et ne dépendent pas de la longueur des pistes. Une piste
--- plus longue que son verrou est coupée par l'action suivante (tir, lunette, rechargement), comme dans CS:GO.
+-- plus longue que son verrou est coupée par l'action suivante (tir, lunette), comme dans CS:GO.
 --   EquipTime : arme inutilisable après la sortie (AWP : séquence draw, 1,267 s, `m_flDeployDuration` de CS2 ;
 --               couteaux : 1 s codé en dur pour tous les couteaux, `hardcoded_knife_deploy_time` de weapon_knife.cpp).
---   ReloadTime : arme inutilisable pendant tout le rechargement, comme CS:GO (fin de la séquence reload, pas de tir
---                anticipé) ; AWP 3,3 s (CS2 : 3,667 s, `m_flDisallowAttackAfterReloadStartDuration`, raccourci à la demande).
+-- Pas de chargeur ni de rechargement : seule la cadence (FireDelay) limite les tirs.
 
 WeaponConfig.Weapons = {
 	AWP = {
@@ -28,9 +27,6 @@ WeaponConfig.Weapons = {
 		Damage = 115,
 		RPM = 41,
 		FireDelay = AWP_FIRE_DELAY, -- seconds between shots
-		ReloadTime = 3.3, -- raccourci de la séquence CS:GO (3,667 s) : le verrou finissait après la fin utile de l'animation
-		Magazine = 5,
-		Reserve = math.huge, -- réserve illimitée (#165) : le rechargement remplit toujours le chargeur
 		Penetration = 250, -- TODO: implement penetration handling
 		-- Recommended run speed multiplier while holding this weapon (client-side).
 		-- Not a fixed game-units value; movement system multiplies wishspeed by this.
@@ -78,7 +74,6 @@ WeaponConfig.Weapons = {
 		AnimationSounds = {
 			Equip = { "Bolt", "Draw" },
 			Shoot = { "Shoot", "Bolt" },
-			Reload = { "Bolt", "ClipIn", "ClipOut", "ClipHit" },
 			Zoom = { "ZoomIn", "ZoomOut" },
 			Inspect = {},
 		},

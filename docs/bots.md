@@ -154,7 +154,7 @@ réglages dans `BotConfig` (section « Comportement »). Il commande le suivi de
   proche (cf. « Combat »).
 - **Ouïe** : `BotManager.hearShot` (appelé par `relayShot` d'`init.server` pour un tir au fusil d'un joueur accepté par
   le serveur, remote `ShotFired`, #156 ; et par `BotBrain` pour les tirs des bots). Un coup de couteau ne s'entend pas,
-  ni un tir écarté du relais (cadence, equip, chargeur : cf. `docs/anticheat.md` « Relais des tirs »). À moins de `HEARING_RADIUS` (200), position faussée d'au plus `HEARING_FUZZ` (20 %) de la distance.
+  ni un tir écarté du relais (cadence, equip : cf. `docs/anticheat.md` « Relais des tirs »). À moins de `HEARING_RADIUS` (200), position faussée d'au plus `HEARING_FUZZ` (20 %) de la distance.
   Pas (#146) : `BotManager.hearFootstep` (appelé par `FootstepService` pour chaque pas ou atterrissage d'un joueur
   ou d'un bot), même tri à la portée des pas des joueurs (`FootstepRules.RANGE`, 140) ; compté dans « tirs entendus »
   du bilan `[Bots]`.
@@ -188,12 +188,12 @@ Règles pures dans `BotCombatRules`, armes dans `BotArsenal` (une par bot vivant
   cadence) puis le même `applyHit` qu'un joueur (`deps.hitscan`, `deps.melee` de `BotManager`) : dégâts par zone,
   kill feed, mort, ragdoll, caméra du tué. Le hitmarker n'est envoyé qu'à un tireur joueur. Chaque tir au fusil passe
   aussi par le relais des joueurs (`relayShot`, `onFire` de `BotArsenal`) : son chez les joueurs et recul de l'arme 3P
-  (#215), jamais refusé ni compté pour un bot (`BotArsenal` tient son chargeur, `docs/anticheat.md` « Tirs comptés et
+  (#215), jamais refusé ni inscrit au registre pour un bot (`BotArsenal` tient sa cadence, `docs/anticheat.md` « Tirs comptés et
   touches rattachées »). Le coup de couteau pose son recul 3P dans `BotArsenal.fire`.
 - **Armes** : AWP en main, couteau dans le sac `BotBag` du bot, rangé hors du Workspace (`ReplicatedStorage.BotBags`, #607 :
   répliqué une fois, sortir une arme n'est qu'un changement de parent). Couteau sorti sous `KNIFE_RANGE`, fusil
-  repris au-delà de `KNIFE_DROP_RANGE`. Temps de sortie, cadence, chargeur, réserve et rechargement de `WeaponConfig`
-  (rechargement aussi quand il n'a rien à viser) ; vitesse de course selon l'arme (`BotMotion:setWeapon`).
+  repris au-delà de `KNIFE_DROP_RANGE`. Temps de sortie et cadence de `WeaponConfig` (ni chargeur ni rechargement : un bot tire sans
+  limite de balles) ; vitesse de course selon l'arme (`BotMotion:setWeapon`).
 - **Délai de grâce** : `SpawnManager.place` pose l'attribut serveur `SpawnedAt` (os.clock) sur tout personnage ; un
   bot ne tire pas sur un participant apparu depuis moins de `SPAWN_GRACE` (4 s). Depuis #288, tout
   personnage est aussi protégé `GameConfig.SPAWN_PROTECTION` (2 s, `ForceField`) jusqu'à son premier tir : la grâce

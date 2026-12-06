@@ -1,5 +1,4 @@
--- Speedometer : vitesse horizontale en studs/s, en bas à gauche, en miroir du compteur de munitions (#308 : droit, plus
--- de chiffres penchés). Chiffres os à ombre décalée, nom du palier et unité ambrés à droite, bande ambrée horizontale
+-- Speedometer : vitesse horizontale en studs/s, en bas à gauche (#308 : droit, plus de chiffres penchés). Chiffres os à ombre décalée, nom du palier et unité ambrés à droite, bande ambrée horizontale
 -- crantée aux seuils de palier ; au dernier palier, chiffres, palier et bande passent au rouge d'impact. Règles pures
 -- dans HUDRules.
 local Players = game:GetService("Players")

@@ -166,12 +166,12 @@ identiques, seul `Eject` en plus.
 
 ## Verrou d'action et longueur de piste (#404)
 
-Le temps pendant lequel une arme est inutilisable (equip, tir, coup, rechargement) est une valeur de jeu, réglée dans
-`WeaponConfig` (`EquipTime`, `FireDelay`/`ShootAnimTime`, `SecondaryAttack.AnimTime`, `ReloadTime`) d'après CS:GO. Il ne
+Le temps pendant lequel une arme est inutilisable (equip, tir, coup) est une valeur de jeu, réglée dans
+`WeaponConfig` (`EquipTime`, `FireDelay`/`ShootAnimTime`, `SecondaryAttack.AnimTime`) d'après CS:GO. Il ne
 se déduit jamais de la longueur d'une piste, et une piste ne s'étire ni ne s'accélère pour régler l'équilibrage.
 
 - **Piste plus longue que le verrou :** l'action suivante la coupe (tir et coup : `ViewmodelSystem.playAnimation`, fondu
-  de l'arme ; lunette : `ViewmodelSystem.cutEquip`, sans fondu, l'arme est masquée ; rechargement : `playReload`). C'est
+  de l'arme ; lunette : `ViewmodelSystem.cutEquip`, sans fondu, l'arme est masquée). C'est
   ce que fait CS:GO (« animation-cancel » du deploy des couteaux dans `weapon_knife.cpp`).
 - **Piste plus courte :** l'arme reste au repos jusqu'à la fin du verrou (Ka-Bar : Equip de 0,85 s, verrou de 1 s).
 - **Couper sans fondu une piste finie** passe par `TrackStop.stop(track, 0)` (#368) : Roblox ignore `Stop(0)` pendant le
@@ -181,9 +181,11 @@ se déduit jamais de la longueur d'une piste, et une piste ne s'étire ni ne s'a
   armes à feu = durée de la séquence, `weapon_csbase.cpp` et `basecombatweapon_shared.cpp`), et `weapons.vdata` de CS2
   pour cette durée (`m_flDeployDuration`, `m_flDisallowAttackAfterReloadStartDuration`), CS:GO ne l'écrivant nulle part
   ailleurs que dans le modèle. Dépôt `SteamDatabase/GameTracking-CSGO` (CS:GO : dernier commit avant CS2, `64b7772`).
-- **Rechargement :** CS:GO n'autorise aucun tir avant la fin de la séquence (`DefaultReload`), le verrou reste donc
-  `ReloadTime`. Celui de l'AWP est volontairement de 3,3 s (CS:GO : 3,667 s), car à 3,667 s le verrou finissait trop
-  après la fin utile de l'animation. La piste Reload (~3,7 s) dure donc ~0,4 s de plus : le premier tir coupe cette fin.
+- **Rechargement : retiré le 2026-12-06.** Le jeu n'a plus de balles ni de rechargement (`ReloadTime`, `Magazine` et
+  `Reserve` supprimés de `WeaponConfig`, `ViewmodelSystem.playReload` et l'action 3P `Reload` aussi). La piste `Reload`
+  de l'AWP reste dans le viewmodel (`.rbxm`) et dans `assets/awp_viewmodel/` : elle n'est plus jouée en partie, seul le
+  rejeu d'un ancien enregistrement (`MatchReplay`, évènement `act` « Reload ») peut encore la demander. Les
+  sections de ce document qui décrivent le Reload de l'AWP (méthode, durée, `RELOAD_TRACK`) restent valables comme méthode.
 
 ## Vidéos de référence
 

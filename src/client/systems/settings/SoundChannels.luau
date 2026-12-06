@@ -1,5 +1,5 @@
 -- Canaux de volume (#249) : un SoundGroup général (« Master », tous les sons du jeu) et quatre canaux enfants du général,
--- « Weapons » (tirs, rechargement, sons d'animation d'arme : volume effectif d'une arme = général × armes), « Music »
+-- « Weapons » (tirs, sons d'animation d'arme : volume effectif d'une arme = général × armes), « Music »
 -- (musique de fond, #286 : suit le général ; ses volumes menu et partie sont appliqués par MusicPlayer) et « Announcer »
 -- (voix des annonces de kills, #405 : volume effectif = général × annonces × volume de base) et « Footsteps » (bruits de
 -- pas, #146 : les siens et ceux des autres, volume effectif = général × pas × volume de base). Les valeurs

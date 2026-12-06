@@ -74,8 +74,6 @@ Validator.DEBUG_TARGET_ATTRIBUTE = "DebugTarget"
 local lastAttacks: { [Participant]: { [any]: LastAttack } } = {}
 -- Dernier outil arrivé dans le personnage d'un participant et instant de son arrivée (#175), même horloge que `now`.
 local equips: { [Participant]: { tool: Instance, at: number } } = {}
--- Chargeur de chaque arme à distance d'un participant (#175), par entrée de WeaponConfig comme les cadences.
-local magazines: { [Participant]: { [any]: ShotRules.Magazine } } = {}
 -- Tirs récents de chaque arme à distance d'un participant (#215, #216) : ShotFired acceptés et touches orphelines, pour
 -- rattacher chaque touche à son tir par shotTime (ShotLinkRules). Joueurs seulement.
 local shotLedgers: { [Participant]: { [any]: ShotLinkRules.Ledger } } = {}
@@ -174,21 +172,6 @@ local function recordAttack(attacker: Participant, cfg: any, delay: number, now:
 	playerAttacks[cfg] = { at = now, delay = delay }
 end
 
--- Cette méthode permet de lire le chargeur d'une arme d'un participant lorsqu'il tire ou recharge ; il est créé plein.
-local function magazineOf(participant: Participant, cfg: any): ShotRules.Magazine
-	local perWeapon = magazines[participant]
-	if not perWeapon then
-		perWeapon = {}
-		magazines[participant] = perWeapon
-	end
-	local mag = perWeapon[cfg]
-	if not mag then
-		mag = ShotRules.newMagazine()
-		perWeapon[cfg] = mag
-	end
-	return mag
-end
-
 -- Cette méthode permet de lire le registre des tirs d'une arme d'un participant lorsqu'un ShotFired ou une touche
 -- arrive ; il est créé vide.
 local function ledgerOf(participant: Participant, cfg: any): ShotLinkRules.Ledger
@@ -203,18 +186,6 @@ local function ledgerOf(participant: Participant, cfg: any): ShotLinkRules.Ledge
 		perWeapon[cfg] = ledger
 	end
 	return ledger
-end
-
--- Cette méthode permet d'annuler les rechargements en cours d'un participant lorsqu'il range ou change d'arme (un
--- rechargement déjà fini reste acquis).
-local function cancelReloads(participant: Participant, now: number)
-	local perWeapon = magazines[participant]
-	if not perWeapon then
-		return
-	end
-	for cfg, mag in perWeapon do
-		ShotRules.cancelReload(mag, cfg.ReloadTime or 0, now)
-	end
 end
 
 -- Cette méthode permet de compter une touche ou un coup de joueur soumis aux contrôles lorsqu'il les aborde (#297) :
@@ -250,7 +221,7 @@ local function reportCheck(
 	)
 end
 
--- Cette méthode permet de journaliser un contrôle d'equip ou de chargeur en échec lorsqu'il est constaté ; elle
+-- Cette méthode permet de journaliser un contrôle d'equip ou de tir orphelin en échec lorsqu'il est constaté ; elle
 -- renvoie true s'il refuse la touche (mode "block"). Sans monde branché, la décision s'applique sans journal.
 local function failWeaponCheck(attacker: Participant, category: string, check: string, detail: string): boolean
 	local blocks = ShotRules.blocks(check)
@@ -260,41 +231,26 @@ local function failWeaponCheck(attacker: Participant, category: string, check: s
 	elseif not warnedNoWorldWeapon then
 		-- Comme validateShot : un refus de mêlée sans journal ne doit pas passer inaperçu
 		warnedNoWorldWeapon = true
-		warn("[Validator] setShotWorld non appelé : refus d'equip et de chargeur non journalisés")
+		warn("[Validator] setShotWorld non appelé : refus d'equip et de tir orphelin non journalisés")
 	end
 	return blocks
 end
 
 -- Cette méthode permet de vérifier qu'un joueur pouvait utiliser son arme lorsqu'une touche a passé cible, arme et
--- cadence (#175) : equip fini, et pour une arme à chargeur, chargeur non vide, sauf touche rattachée à un tir déjà
--- compté (linked, #215). Renvoie false si la touche est refusée.
-local function isWeaponReady(
-	attacker: Participant,
-	category: string,
-	tool: Instance,
-	cfg: any,
-	now: number,
-	linked: boolean?
-): boolean
-	local blocked = false
+-- cadence (#175) : equip fini. Renvoie false si la touche est refusée.
+local function isWeaponReady(attacker: Participant, category: string, tool: Instance, cfg: any, now: number): boolean
 	local record = equips[attacker]
 	local equippedAt = if record and record.tool == tool then record.at else nil
 	local ok, detail = ShotRules.checkEquip(equippedAt, cfg.EquipTime or 0, now)
 	if not ok then
-		blocked = failWeaponCheck(attacker, category, ShotRules.Check.EQUIP, detail or "?") or blocked
+		return not failWeaponCheck(attacker, category, ShotRules.Check.EQUIP, detail or "?")
 	end
-	if not cfg.IsMelee and cfg.Magazine and not linked then
-		ok, detail = ShotRules.checkMagazine(magazineOf(attacker, cfg), cfg.Magazine, cfg.ReloadTime or 0, now)
-		if not ok then
-			blocked = failWeaponCheck(attacker, category, ShotRules.Check.MAGAZINE, detail or "?") or blocked
-		end
-	end
-	return not blocked
+	return true
 end
 
 -- Cette méthode permet de savoir si l'arme à distance en main peut tirer lorsqu'un tir doit être relayé (#156) : equip
--- et chargeur (#175) selon leur mode, sans journal ni compte ; toujours vrai pour un bot armé (BotArsenal), et pour un
--- ShotFired dont la touche est arrivée avant lui (shotTime, #215 : tir déjà compté par cette touche).
+-- (#175) selon son mode, sans journal ; toujours vrai pour un bot armé (BotArsenal), et pour un ShotFired dont la
+-- touche est arrivée avant lui (shotTime, #215).
 function Validator.isReadyToFire(participant: Participant, now: number, shotTime: number?): boolean
 	local tool, cfg = weaponInHand(participant)
 	if not tool or not cfg or cfg.IsMelee then
@@ -315,18 +271,12 @@ function Validator.isReadyToFire(participant: Participant, now: number, shotTime
 	if not ShotRules.checkEquip(equippedAt, cfg.EquipTime or 0, now) and ShotRules.blocks(ShotRules.Check.EQUIP) then
 		return false
 	end
-	if cfg.Magazine then
-		local ok = ShotRules.checkMagazine(magazineOf(participant, cfg), cfg.Magazine, cfg.ReloadTime or 0, now)
-		if not ok and ShotRules.blocks(ShotRules.Check.MAGAZINE) then
-			return false
-		end
-	end
 	return true
 end
 
--- Cette méthode permet de compter un tir dans le chargeur de l'arme en main lorsque son ShotFired est accepté par le
--- relais (#215) et de l'inscrire au registre pour sa touche (#216) ; un tir déjà compté par sa touche arrivée avant
--- lui y est seulement rattaché. Rien pour un bot (BotArsenal tient son chargeur).
+-- Cette méthode permet d'inscrire au registre le tir de l'arme en main lorsque son ShotFired est accepté par le relais
+-- (#215, #216) pour rattacher sa touche ; un tir déjà inscrit par sa touche arrivée avant lui y est seulement rattaché.
+-- Rien pour un bot.
 function Validator.noteShotFired(participant: Participant, shotTime: number, now: number)
 	local _, cfg = weaponInHand(participant)
 	if participant.isBot or not cfg or cfg.IsMelee then
@@ -338,52 +288,22 @@ function Validator.noteShotFired(participant: Participant, shotTime: number, now
 		early.fired = true
 		return
 	end
-	if cfg.Magazine then
-		ShotRules.countShot(magazineOf(participant, cfg), now)
-	end
 	ShotLinkRules.record(ledger, shotTime, now, true, false)
 end
 
 -- Cette méthode permet de noter l'arrivée d'un outil dans le personnage d'un participant lorsque le serveur la voit
--- (equip, #175) : début de sa durée d'equip ; un rechargement en cours est annulé, comme côté client.
+-- (equip, #175) : début de sa durée d'equip.
 function Validator.noteEquip(participant: Participant, tool: Instance, now: number)
-	cancelReloads(participant, now)
 	equips[participant] = { tool = tool, at = now }
 end
 
 -- Cette méthode permet de noter qu'un outil quitte le personnage d'un participant lorsqu'il range son arme :
--- rechargement annulé ; l'equip suivant repartira de son arrivée.
-function Validator.noteUnequip(participant: Participant, tool: Instance, now: number)
-	cancelReloads(participant, now)
+-- l'equip suivant repartira de son arrivée.
+function Validator.noteUnequip(participant: Participant, tool: Instance)
 	local record = equips[participant]
 	if record and record.tool == tool then
 		equips[participant] = nil
 	end
-end
-
--- Cette méthode permet de démarrer le rechargement de l'arme en main lorsque l'action Reload arrive (#175), au plus tôt
--- à la fin de l'equip et de la cadence du dernier tir (le client ne peut pas recharger avant).
-function Validator.noteReload(participant: Participant, now: number)
-	local tool, cfg = weaponInHand(participant)
-	if not cfg or cfg.IsMelee or not cfg.Magazine then
-		return
-	end
-	local record = equips[participant]
-	local start = now
-	if record and record.tool == tool then
-		start = math.max(start, record.at + (cfg.EquipTime or 0) - ShotRules.EQUIP_TOLERANCE)
-	end
-	local playerAttacks = lastAttacks[participant]
-	local last = playerAttacks and playerAttacks[cfg]
-	if last then
-		start = math.max(start, last.at + last.delay - ShotRules.RELOAD_TOLERANCE)
-	end
-	local mag = magazineOf(participant, cfg)
-	-- Dernier tir compté, touché ou manqué (#215) : sa cadence aussi précède le rechargement
-	if mag.lastShotAt then
-		start = math.max(start, mag.lastShotAt + (cfg.FireDelay or 0) - ShotRules.RELOAD_TOLERANCE)
-	end
-	ShotRules.startReload(mag, cfg.ReloadTime or 0, start)
 end
 
 -- Cette méthode permet de brancher les accès au monde de la validation des tirs lorsque le serveur démarre (ou qu'un
@@ -754,16 +674,16 @@ function Validator.authorizeHitscan(
 		-- Tir de cette touche (#216) : un ShotFired accepté du même instant, déjà compté dans le chargeur (#215)
 		link = ShotLinkRules.find(ledgerOf(attacker, cfg), shotTime, now, "hit")
 		noteJudged(attacker, "shot")
-		-- Géométrie du tir (#174) d'abord, puis equip et chargeur (#175, joueurs seulement : BotArsenal les fait déjà
-		-- respecter à ses bots) : tous sont évalués, pour que la phase de mesure de T1 voie aussi les tirs refusés ici
+		-- Géométrie du tir (#174) d'abord, puis equip (#175, joueurs seulement) : les deux sont évalués, pour que la
+		-- phase de mesure de T1 voie aussi les tirs refusés ici
 		local shotOk = validateShot(attacker, aChar, aRoot, tRoot, targetCharacter :: Model, hitPart :: BasePart, shot)
-		local weaponOk = isWeaponReady(attacker, CheatTypes.Category.HITSCAN, tool, cfg, now, link ~= nil)
+		local weaponOk = isWeaponReady(attacker, CheatTypes.Category.HITSCAN, tool, cfg, now)
 		if not shotOk or not weaponOk then
 			-- Refusé : la cadence n'est pas relancée, comme pour toute touche refusée
 			return nil, false
 		end
-		-- Touche orpheline : journalisée seulement si rien d'autre ne la refuse (un chargeur vide explique déjà le
-		-- ShotFired écarté) ; mode "log" de shotLink jusqu'à mesure en jeu
+		-- Touche orpheline : journalisée seulement si rien d'autre ne la refuse ; mode "log" de shotLink jusqu'à mesure
+		-- en jeu
 		if not link then
 			local detail = if type(shotTime) == "number"
 				then string.format("touche sans ShotFired accepté du même instant (%.3f)", shotTime)
@@ -777,10 +697,7 @@ function Validator.authorizeHitscan(
 	if link then
 		link.hit = true
 	elseif not attacker.isBot then
-		-- Tir compté par sa touche (#215), inscrit au registre : son ShotFired, s'il arrive après, n'est pas recompté
-		if cfg.Magazine then
-			ShotRules.countShot(magazineOf(attacker, cfg), now)
-		end
+		-- Tir inscrit au registre par sa touche (#215) : son ShotFired, s'il arrive après, n'est pas recompté
 		if type(shotTime) == "number" then
 			ShotLinkRules.record(ledgerOf(attacker, cfg), shotTime, now, false, true)
 		end
@@ -827,22 +744,18 @@ function Validator.authorizeMelee(
 	return if isBackstab then damage * cfg.BackstabMultiplier else damage
 end
 
--- Cette méthode permet d'oublier les cadences, l'equip, les chargeurs et les tirs récents d'un participant lorsqu'il
--- réapparaît (armes neuves, comme côté client) ou s'en va (joueur parti, bot retiré : sinon l'entrée reste, #218).
+-- Cette méthode permet d'oublier les cadences, l'equip et les tirs récents d'un participant lorsqu'il réapparaît
+-- (armes neuves, comme côté client) ou s'en va (joueur parti, bot retiré : sinon l'entrée reste, #218).
 function Validator.forget(participant: Participant)
 	lastAttacks[participant] = nil
 	equips[participant] = nil
-	magazines[participant] = nil
 	shotLedgers[participant] = nil
 end
 
 -- Cette méthode permet de savoir si le Validator retient encore quelque chose d'un participant (cadence, equip ou
--- chargeur) lorsqu'on vérifie qu'un retrait l'a bien oublié (test, sonde de mémoire).
+-- tirs récents) lorsqu'on vérifie qu'un retrait l'a bien oublié (test, sonde de mémoire).
 function Validator.hasEntries(participant: Participant): boolean
-	return lastAttacks[participant] ~= nil
-		or equips[participant] ~= nil
-		or magazines[participant] ~= nil
-		or shotLedgers[participant] ~= nil
+	return lastAttacks[participant] ~= nil or equips[participant] ~= nil or shotLedgers[participant] ~= nil
 end
 
 -- Cette méthode permet de compter les participants dont le Validator retient encore l'état lorsque la sonde serveur
@@ -850,7 +763,7 @@ end
 function Validator.trackedCount(): number
 	local seen: { [Participant]: boolean } = {}
 	local count = 0
-	for _, byParticipant in { lastAttacks, equips, magazines, shotLedgers } :: { { [Participant]: any } } do
+	for _, byParticipant in { lastAttacks, equips, shotLedgers } :: { { [Participant]: any } } do
 		for participant in byParticipant do
 			if not seen[participant] then
 				seen[participant] = true
