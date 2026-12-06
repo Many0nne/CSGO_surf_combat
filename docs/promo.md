@@ -225,13 +225,13 @@ Les outils de capture (OBS) font laguer le jeu quand on joue et qu'on filme en m
 dans le jeu publié, la partie est notée en données, puis reconstruite dans Studio et filmée au ralenti.
 
 **Ce qui est noté.** Le serveur (`src/server/MatchRecorder.luau`) relève la racine de chaque participant en vie
-(joueurs et bots) à 20 Hz, la tenue portée et les actions de l'arme 3P (tir, recharge, sortie : attributs de
+(joueurs et bots) à 20 Hz, la tenue portée et les actions de l'arme 3P (tir, sortie : attributs de
 `WeaponThirdPerson`) ; il reçoit de `HighlightService` (observateur, même hors manche active) les tirs acceptés, les
 armes sorties avec leur skin, les kills et les morts. Pour un rejeu fidèle (#586), il note aussi l'effet de tir équipé
 de chaque joueur (relevé comme la tenue), les pas et atterrissages (`FootstepService`), les touches confirmées au
 joueur qui enregistre (hitmarker), l'état et le timer de la manche et le classement (`RoundManager`, au début de chaque
 morceau et quand ils changent). Le client qui enregistre (`src/client/debug/MatchRecorder.luau`) ajoute sa caméra à
-30 Hz (position, hauteur des yeux, lacet, tangage, champ de vision, lunette), ses inspections et ses munitions.
+30 Hz (position, hauteur des yeux, lacet, tangage, champ de vision, lunette), et ses inspections (ses munitions n'y sont plus notées depuis leur retrait).
 Format et lecture : `src/shared/MatchRecordRules.luau` (testé). Taille mesurée : 65 Ko pour 36 s avec 5 participants
 (~550 Ko pour 5 min) avant #586 ; 86 Ko pour 28 s avec 8 participants depuis (pas : 247 évènements, l'essentiel de la
 hausse). Un enregistrement fait avant #586 se rejoue encore, sans effet de tir, pas, HUD de manche ni touches.
@@ -276,7 +276,7 @@ rendues.
 
 **Ce que le rejeu reproduit (#586).** Figurants habillés et armés (skin), effet de tir équipé de chaque tireur
 (ÉCLAIR, PAN !, CIRCUIT…), flamme, douilles, sons des tirs et des pas, ragdolls, kill feed. En vue du joueur, le HUD
-est celui de la partie, piloté par les données : viseur, hitmarker et son de touche, munitions, compteur de vitesse,
+est celui de la partie, piloté par les données : viseur, hitmarker et son de touche, compteur de vitesse,
 barre d'armes, timer, rang, série de kills (crâne), annonceur (« Headshot », « Double kill »…) ; rien de ce HUD pendant
 la mort, comme en partie. Pas de musique (choix de l'utilisateur : elle se pose au montage). Au ralenti, effets de tir,
 douilles, hitmarker et interpolations du HUD suivent le temps du rejeu (`src/client/systems/game/EffectClock.luau`,

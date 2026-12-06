@@ -43,12 +43,11 @@ local ACTION_TEXT = {
 	walk = "Marche lente",
 	fire = "Tirer",
 	aim = "Viser avec la lunette / estoc au couteau",
-	reload = "Recharger",
 	inspect = "Inspecter l'arme",
 }
 
 -- Ordre d'affichage des actions (les directions viennent d'abord, en une ligne)
-local ACTION_ORDER = { "jump", "crouch", "walk", "fire", "aim", "reload", "inspect" }
+local ACTION_ORDER = { "jump", "crouch", "walk", "fire", "aim", "inspect" }
 
 local MOUSE_LABELS = { [1] = "CLIC GAUCHE", [2] = "CLIC DROIT" }
 

@@ -202,8 +202,8 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
 - CoreGui Roblox désactivés dans `init.client.luau` : `PlayerList`, `Backpack`, `Health` (#307 : la barre de vie native
   apparaissait au premier dégât, au-dessus du kill feed, et restait jusqu'au menu). Pas d'affichage de la vie dans le HUD
   pour l'instant (choix de l'utilisateur) ; s'il en faut un, le brancher sur `HUDRules.gameHudVisible`.
-- `src/client/ui/Speedometer.luau` : compteur de vitesse, en bas à gauche, en miroir du compteur de munitions : chiffres os droits de 72 px avec ombre noire décalée, alignés à droite d'une case fixe (le palier et l'unité ne bougent pas), nom du palier et « U/S » ambrés à droite, bande ambrée horizontale crantée aux seuils, tout passe au rouge d'impact au dernier palier (`HUDRules.speedTier`, `speedFill`). Sur un fond sombre sans bord : image de dégradé de coin (`tools/ui/make_corner_scrim.py`, `assets/ui/hud/`) teintée par `ImageColor3`. Jusqu'à #308 : piste « Titrage », chiffres de 92 px penchés de -6° et bande en biais (`UITheme.Layout.HudLean`, retiré).
-- `src/client/ui/WeaponBar.luau` : barre d'armes en bas à droite, en miroir du compteur ; remplace le Backpack Roblox
+- `src/client/ui/Speedometer.luau` : compteur de vitesse, en bas à gauche : chiffres os droits de 72 px avec ombre noire décalée, alignés à droite d'une case fixe (le palier et l'unité ne bougent pas), nom du palier et « U/S » ambrés à droite, bande ambrée horizontale crantée aux seuils, tout passe au rouge d'impact au dernier palier (`HUDRules.speedTier`, `speedFill`). Sur un fond sombre sans bord : image de dégradé de coin (`tools/ui/make_corner_scrim.py`, `assets/ui/hud/`) teintée par `ImageColor3`. Jusqu'à #308 : piste « Titrage », chiffres de 92 px penchés de -6° et bande en biais (`UITheme.Layout.HudLean`, retiré).
+- `src/client/ui/WeaponBar.luau` : barre d'armes en bas à droite ; remplace le Backpack Roblox
   (`CoreGuiType.Backpack` désactivé dans `init.client.luau`). Par arme : silhouette plate tirée des MeshParts de son viewmodel
   (bras exclus) dans un `ViewportFrame` blanc teinté par `ImageColor3`, nom et touche. L'arme en main est en os, avec son
   numéro et un trait en rouge d'impact, les autres sont grisées ; toute la barre (fond compris) disparaît 2,5 s après le dernier changement d'arme
@@ -212,12 +212,11 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   Équipement : touches des emplacements (1 et 2 par défaut) et molette (vers le haut = arme précédente par défaut),
   réglables dans Réglages > TOUCHES (#100) ; toucher d'un emplacement, L1/R1 à la manette (fixes). La barre ignore
   touches et molette pendant que le menu en partie est ouvert (`InGameMenu.isOpen`, Réglages compris).
-- `src/client/ui/AmmoCounter.luau` (#158) : « chargeur / réserve » en bas à droite, à gauche de la barre d'armes (chiffre du
-  chargeur os à ombre, réserve atténuée, libellé ambré « MUNITIONS » à contour noir (`TextStroke`, transparence 0,35 ; #247 :
-  sans contour, illisible sur rampe claire), chargeur vide en rouge d'impact). Son emprise (`HUDRules.AMMO_BOX`) sert aussi à placer l'affichage des touches. Lit
-  `WeaponSystem.getAmmo` à chaque Heartbeat (met à jour les textes seulement si les valeurs changent), masqué sans
-  chargeur (couteau) et hors partie (`HUDRules.gameHudVisible`, via `GameStateController.applyGameHud`). Contrairement à
-  la barre d'armes, il ne s'estompe pas.
+- **Compteur de munitions retiré (2026-12-06).** Le jeu n'a plus de balles ni de rechargement (seule la cadence limite les
+  tirs) : `AmmoCounter` (#158, « chargeur / réserve » à gauche de la barre d'armes), `HUDRules.AMMO_BOX`,
+  `HUDRules.formatReserve`, le bouton tactile `RECH.` et la touche R (`KeyBindings` `reload`, ligne « Recharger » de
+  l'écran Infos) n'existent plus. Les captures `hud-awp*.png` de `docs/ui/captures/` datent d'avant et montrent encore le
+  compteur. La barre d'armes et le compteur de vitesse n'ont plus de voisin à leur gauche.
 - Réglage « Auto-bhop » (#255) : catégorie MOUVEMENT de `SettingsMenu` (une seule ligne, ACTIVÉ par défaut), `PlayerSettings.autoBhop`, lu à chaque tick par `MovementController` et passé à `BhopSystem` : sans respawn.
 - Réglage « Conseils » (#291) : catégorie GÉNÉRAL de `SettingsMenu` (dans GRAPHISMES jusqu'à #518), ACTIVÉS par défaut, suivi par RÉTABLIR ; `PlayerSettings.deathTips` (absent d'un
   réglage sauvegardé = activés). Coupé, l'écran de mort d'un débutant n'affiche plus de conseil ; sans effet pour les autres.
@@ -267,12 +266,9 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   de droite remonte et penche ; variantes 2D proposées et non retenues : bloc extrudé oblique (épaisseur en bas à droite),
   profil bas à tranche avant seule. Avant #406 (#229) : keycaps 2D en relief façon vrai clavier (ombre portée, rebord sur les
   quatre côtés, dessus bombé en dégradé), jugés « vus du dessus avec tous les bords ».
-  Placement mesuré en jeu (fenêtre 1291x607) : plus de 100 px d'écart avec le compteur et les munitions.
-  **Écran étroit (#247, choix de l'utilisateur) :** la grille garde sa taille et remonte au-dessus du compteur de munitions
-  quand elle l'atteindrait (`HUDRules.keyDisplayBottom` : bord droit de la grille + `KEY_DISPLAY_CLEARANCE` 12 px au-delà du
-  bord gauche de `AMMO_BOX`, en px du repère `scaledRoot`). Seuil en largeur de ce repère : 1 275 px en `full`, 1 143 px en
-  `simple`. Soit, pour une fenêtre de 540 à 1 152 px de haut (échelle de `scaledRoot` non bornée par 0,75 et 1,6), un ratio de 1,77 en `full` (16:9 inchangé,
-  16:10 et 4:3 remontent) et 1,59 en `simple` (16:10 reste, 4:3 remonte) ; hors de ces hauteurs, le seuil suit la largeur. Replacée au redimensionnement (`AbsoluteSize` du `ScreenGui`, lu après la mise à jour de `scaledRoot`).
+  **Écran étroit (#247, retiré le 2026-12-06) :** la grille remontait au-dessus du compteur de munitions quand elle
+  l'atteignait (`HUDRules.keyDisplayBottom`, `KEY_DISPLAY_CLEARANCE`, `AMMO_BOX`). Sans compteur, elle reste toujours à
+  `KEY_DISPLAY_BOTTOM` (40 px) du bas, à toute taille d'écran, et n'a plus à être replacée au redimensionnement.
   Pistes rejetées (#229, captures en jeu) : grille de cases plates (fond `C.Scrim` translucide, case os pleine une fois enfoncée,
   rendu d'origine de #197, « overlay de stream ») ; lettres os à ombre sans cases avec trait rouge sous la touche enfoncée
   (« titrage », comme le timer) ; trait de bande sous chaque touche rempli d'ambre (« jauge », comme le compteur) ; directions en
@@ -280,7 +276,7 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   keycaps écartées : touches sombres à libellé os (relief invisible sur fond sombre) et deux tons sombre / os (plus proche de la
   référence, recommandée mais non retenue).
   `simple` : Z/Q/S/D et Espace en barre large dessous (pas d'accroupi) ; `full` : en plus, dans un bloc séparé
-  à droite (M1, M2 / recharge, inspection / CTRL accroupi, MAJ marche lente), pas les armes. La liste, la grille et la visibilité sont
+  à droite (M1, M2 / inspection / CTRL accroupi, MAJ marche lente ; la touche recharge a disparu le 2026-12-06 et l'inspection a pris sa case), pas les armes. La liste, la grille et la visibilité sont
   dans `HUDRules.keyDisplayEntries` / `keyDisplayVisible` (testées). Libellés : `LocalSettings.keyText` (disposition du clavier, AZERTY
   = Z Q S D), libellés fixes pour Espace, Ctrl, Maj et la souris. L'état vient de `UserInputService:IsKeyDown` /
   `IsMouseButtonPressed` à chaque Heartbeat (repeint seulement au changement). Les liaisons sont fixes et n'ont qu'une source (#224) :
@@ -571,18 +567,17 @@ l'écran d'équipement ne montre que les tenues possédées, comme pour les arme
   appliquent leur règle de `HUDRules`, testée avec un instantané (`crosshairVisible`, `keyDisplayVisible`, `roundTimerOverMenu`).
   Une nouvelle condition de masquage : un champ et son setter dans `HUDState`, puis la règle des éléments concernés ; pas de
   setter `setMenuOpen` / `setScoped` recopié dans chaque élément (supprimés de `Crosshair` et `KeyDisplay`). Compteur de
-  vitesse, barre d'armes, munitions et kill feed ne dépendent que de l'état client et restent poussés par `applyGameHud`.
+  vitesse, barre d'armes et kill feed ne dépendent que de l'état client et restent poussés par `applyGameHud`.
 
 - **Échelle du HUD (#250) :** réglage « Échelle du HUD » (Réglages > GRAPHISMES, `PlayerSettings.hudScale`, 50 à 100 %, défaut 100 %,
   pas d'agrandissement, validé par `sanitize`, facteur par `PlayerSettings.hudScaleFactor`). Une seule échelle pour les éléments de
-  bord : compteur de vitesse, barre d'armes, munitions, affichage des touches, kill feed, timer et rang. Réticule, hitmarker,
+  bord : compteur de vitesse, barre d'armes, affichage des touches, kill feed, timer et rang. Réticule, hitmarker,
   classement, réapparition et menus restent inchangés. Point d'application commun : `UIKit.scaledRoot(gui, true)` (racine « de bord » :
   `UIScale` = échelle de l'écran x échelle du HUD, `Size` = 1 / total, donc cadre toujours plein écran et éléments ancrés à leur
-  bord ; l'attribut `Scale` vaut l'échelle totale, `KeyDisplay` replace sa grille dessus) et `UIKit.setHudScale` / `onHudScale`,
+  bord ; l'attribut `Scale` vaut l'échelle totale) et `UIKit.setHudScale` / `onHudScale`,
   alimentés par `init.client`. Un nouvel élément de bord du HUD passe par `scaledRoot(gui, true)`. Piège : le timer vit dans un
   calque plein écran partagé avec le classement et qui change de `ScreenGui` (menu en partie) ; il porte donc son propre `UIScale`
   sur une ancre sans taille au milieu du bord haut (`TimerAnchor`), un `UIScale` sur le calque ferait dériver le timer.
-  `KeyDisplay` et `AmmoCounter` s'échelonnent ensemble : le calcul d'#247 (`keyDisplayBottom`) reste en px du repère commun.
   **Ordre d'application (#282) :** les racines de bord (et l'ancre du timer) naissent masquées (`UIKit.hideUntilHudShown`) ;
   `init.client` les affiche (`UIKit.showHud`) à l'arrivée des réglages sauvegardés, après avoir posé leur échelle, ou au bout
   de `HUDRules.HUD_SETTINGS_TIMEOUT` (3 s) à l'échelle courante. Le client n'attend pas `GetSettings` pour construire le HUD.
@@ -636,7 +631,7 @@ l'écran d'équipement ne montre que les tenues possédées, comme pour les arme
   laissent un filet clair à leur jonction : l'arête de chaque image est lissée (sous-pixel, `UIScale` non entier), et deux
   arêtes à moitié couvertes ne refont pas un fond plein. Un recouvrement plus large assombrit la jonction à la place. Pour un
   fond au milieu d'un bord, une seule image symétrique (`cornerScrim` « Top » / « Bottom »).
-- **Libellé posé sur la scène :** un texte ambré ou atténué sans fond se perd sur une rampe claire (`AmmoCounter`, #247).
+- **Libellé posé sur la scène :** un texte ambré ou atténué sans fond se perd sur une rampe claire (cas du compteur de munitions, #247, aujourd'hui retiré).
   Tout texte du HUD hors d'un `cornerScrim` prend l'ombre noire décalée (`UIKit.shadowedText`) ; sous ~16 px, l'ombre
   double les lettres (essai à 1 et 2 px, captures #247) : contour noir `TextStroke` à la place, comme le crosshair.
 - **Retourner une image :** un `ImageRectSize` négatif ne retourne pas l'image dans une `ImageLabel`. Tourner l'image

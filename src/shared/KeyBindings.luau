@@ -3,7 +3,7 @@
 -- par le joueur (PlayerSettings) ; la touche du menu est PlayerSettings.MENU_KEY.
 local KeyBindings = {}
 
-export type Action = "forward" | "left" | "back" | "right" | "jump" | "crouch" | "walk" | "reload" | "inspect"
+export type Action = "forward" | "left" | "back" | "right" | "jump" | "crouch" | "walk" | "inspect"
 export type MouseAction = "fire" | "aim"
 
 -- Action → noms d'Enum.KeyCode (position QWERTY : KeyCode.W est la touche imprimée « Z » en AZERTY, cf. docs/ui.md
@@ -17,7 +17,6 @@ KeyBindings.KEYS = {
 	jump    = { "Space" },
 	crouch  = { "LeftControl", "RightControl" },
 	walk    = { "LeftShift", "RightShift" },
-	reload  = { "R" },
 	inspect = { "F" },
 } :: { [Action]: { string } }
 
@@ -37,7 +36,6 @@ KeyBindings.GAMEPAD = {
 	jump    = { "ButtonA" },
 	crouch  = { "ButtonB" },
 	walk    = { "ButtonL3" },
-	reload  = { "ButtonX" },
 	inspect = { "ButtonY" },
 } :: { [Action]: { string } }
 

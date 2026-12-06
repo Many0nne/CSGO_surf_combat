@@ -128,7 +128,7 @@ for n = 1, 12 do
 	BINDABLE["F" .. n] = true
 end
 
--- Touches déjà prises par le jeu (liaisons de KeyBindings parmi les touches proposées : déplacement, recharge,
+-- Touches déjà prises par le jeu (liaisons de KeyBindings parmi les touches proposées : déplacement,
 -- inspection ; menu, classement, F3/F4 de debug) ou par Roblox (F9 console, F11 plein écran, F12 capture) : refusées
 -- pour un emplacement. Espace, Ctrl et Maj, liés aussi, ne sont pas proposés (refus « invalid »).
 local RESERVED = {

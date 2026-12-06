@@ -27,23 +27,20 @@ return function(T, Loader)
 			end
 		end)
 
-		T.it(
-			"garde les liaisons d'avant #224 (déplacement W A S D, saut, accroupi, marche, recharge, inspection)",
-			function()
-				local map = KeyBindings.keyMap()
-				T.expectEqual(map.W, "forward")
-				T.expectEqual(map.A, "left")
-				T.expectEqual(map.S, "back")
-				T.expectEqual(map.D, "right")
-				T.expectEqual(map.Space, "jump")
-				T.expectEqual(map.LeftControl, "crouch")
-				T.expectEqual(map.RightControl, "crouch")
-				T.expectEqual(map.LeftShift, "walk")
-				T.expectEqual(map.RightShift, "walk")
-				T.expectEqual(map.R, "reload")
-				T.expectEqual(map.F, "inspect")
-			end
-		)
+		T.it("garde les liaisons d'avant #224 (déplacement W A S D, saut, accroupi, marche, inspection)", function()
+			local map = KeyBindings.keyMap()
+			T.expectEqual(map.W, "forward")
+			T.expectEqual(map.A, "left")
+			T.expectEqual(map.S, "back")
+			T.expectEqual(map.D, "right")
+			T.expectEqual(map.Space, "jump")
+			T.expectEqual(map.LeftControl, "crouch")
+			T.expectEqual(map.RightControl, "crouch")
+			T.expectEqual(map.LeftShift, "walk")
+			T.expectEqual(map.RightShift, "walk")
+			T.expectEqual(map.R, nil, "plus de recharge")
+			T.expectEqual(map.F, "inspect")
+		end)
 	end)
 
 	T.describe("KeyBindings et PlayerSettings", function()
@@ -58,9 +55,10 @@ return function(T, Loader)
 			end
 		end)
 
-		T.it("annonce W A S D R F comme touches du jeu (réservées), comme avant #224", function()
+		T.it("annonce W A S D F comme touches du jeu (réservées), R étant libre sans recharge", function()
 			local PlayerSettings = Loader.new():require("src/shared/PlayerSettings")
-			for _, key in { "W", "A", "S", "D", "R", "F" } do
+			T.expectEqual(PlayerSettings.isReserved("R"), false, "R")
+			for _, key in { "W", "A", "S", "D", "F" } do
 				T.expectEqual(PlayerSettings.isReserved(key), true, key)
 			end
 			for _, key in { "Space", "LeftShift", "LeftControl" } do
@@ -88,11 +86,11 @@ return function(T, Loader)
 	end)
 
 	T.describe("KeyBindings manette (#276)", function()
-		T.it("donne la disposition FPS console : A saut, B accroupi, X recharge, Y inspection, L3 marche", function()
+		T.it("donne la disposition FPS console : A saut, B accroupi, Y inspection, L3 marche", function()
 			local map = KeyBindings.gamepadMap()
 			T.expectEqual(map.ButtonA, "jump")
 			T.expectEqual(map.ButtonB, "crouch")
-			T.expectEqual(map.ButtonX, "reload")
+			T.expectEqual(map.ButtonX, nil, "plus de recharge")
 			T.expectEqual(map.ButtonY, "inspect")
 			T.expectEqual(map.ButtonL3, "walk")
 		end)

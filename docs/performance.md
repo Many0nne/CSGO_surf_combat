@@ -54,7 +54,7 @@ relevés mémoire du serveur : la console serveur n'est lisible que par les dév
 bots mouvement …, bots chemin …, bots cerveau …, srv round …
 ```
 
-- `anti-triche N suivi(s)` : participants dont le `Validator` retient encore cadence, equip ou chargeur
+- `anti-triche N suivi(s)` : participants dont le `Validator` retient encore cadence, equip ou tirs récents
   (`Validator.trackedCount`). Il doit retomber quand les bots sont retirés (`DebugBots` à 0) : s'il ne redescend pas,
   une table indexée par participant fuit (#218, `docs/anticheat.md` « Retrait d'un participant »). Un `require` du
   Validator depuis `execute_luau` ne lit pas ces tables (autre instance des modules) : lire cette ligne.
@@ -329,7 +329,7 @@ point de contrôle volontairement faux déclenche un recalage (écart 55 studs) 
 `src/shared/PerfMarkers.luau` : `PerfMarkers.wrap("nom", callback)` entoure un callback sans valeur de retour (Heartbeat,
 RenderStepped, BindToRenderStep). Le repère est toujours posé (`debug.profilebegin`, coût négligeable si le profiler est
 fermé), et il est chronométré seulement quand l'overlay est ouvert. Repères posés : `mouvement`, `caméra`, `viewmodel`,
-`armes`, `armes 3P`, `tenue 3P` (sous `PreSimulation`), `menu 3D`, `curseur menu`, `autres joueurs`, `munitions`,
+`armes`, `armes 3P`, `tenue 3P` (sous `PreSimulation`), `menu 3D`, `curseur menu`, `autres joueurs`,
 `touches`, `effets de tir`, `corps` (fondu des corps), `chat`, `caméra de mort` (client),
 `srv round`, `srv bots` et ses sous-repères `bots mouvement`, `bots cerveau`, `bots chemin`, `bots préparation`,
 `bots apparition` (#607) (serveur, sonde `PerfServer`). Toute nouvelle boucle par frame doit
@@ -724,7 +724,7 @@ un run `DebugPlaytest` (la simulation de touches n'atteint pas le jeu : surf et 
 | Rendu, état rapide de Studio (avec ou sans bots) | 60 FPS, p99 18 à 28 ms, CPU de rendu 4,3 à 6,1 ms, GPU 9,3 à 14,1 ms |
 | Rendu, état lent de Studio | 44 à 56 FPS, p99 37 à 51 ms, CPU de rendu 15,6 à 24,5 ms, GPU 14,8 à 23,1 ms |
 | Scène | 18 à 31 draw calls, 16 (sans bots) à 98 draw calls d'ombres, 32 à 35k triangles |
-| Scripts client, 7 bots | 0,85 à 1,2 ms par frame : `armes 3P` 0,25 à 0,32, `autres joueurs` 0,22 à 0,35, `tenue 3P` 0,15 à 0,21, `mouvement` 0,12 à 0,19, `viewmodel` 0,06 à 0,07, le reste sous 0,03 chacun (`touches` 0,02, `munitions` 0,01) |
+| Scripts client, 7 bots | 0,85 à 1,2 ms par frame : `armes 3P` 0,25 à 0,32, `autres joueurs` 0,22 à 0,35, `tenue 3P` 0,15 à 0,21, `mouvement` 0,12 à 0,19, `viewmodel` 0,06 à 0,07, le reste sous 0,03 chacun (`touches` 0,02 ; la boucle `munitions`, 0,01, a disparu avec le compteur le 2026-12-06) |
 | Scripts serveur, 7 bots | `srv bots` 0,9 à 3,9 ms par frame (`bots mouvement` 0,6 à 2,5, `bots cerveau` 0,1 à 0,5, `bots chemin` 0,1 à 0,7) |
 | Pics serveur | `srv bots` pire appel 44 à 84 ms par relevé de 10 s (178 une fois) : l'apparition d'un bot |
 | Plan de navigation | 12,6 à 14,3 s au démarrage du serveur, étalé (`NAV_BUILD_BUDGET` par frame), une fois par serveur |
@@ -782,7 +782,7 @@ Conséquences :
   leviers ci-dessus dans Studio). Les couper serait une dégradation sans contrepartie.
 - **Géométrie de la map** (fusions, faces cachées) : 18 à 31 draw calls et 35k triangles, rien à gagner.
 - **`CanQuery`, `CanCollide`, `CanTouch` du décor** : déjà coupés (`Dressing` : 92 pièces sur 5 569 ; `CanTouch` : 0).
-- **Boucles du HUD** (`munitions`, `touches`, non mesurées jusqu'ici) : 0,01 et 0,02 ms par frame. Repères posés,
+- **Boucles du HUD** (`munitions`, `touches`, non mesurées jusqu'ici ; `munitions` retirée le 2026-12-06) : 0,01 et 0,02 ms par frame. Repères posés,
   code inchangé.
 - **Fuites** : aucune relevée (mémoire ci-dessus, aucun repère à plus d'un appel par frame hors `tenue 3P`, à 2 par
   construction).

@@ -34,12 +34,20 @@ return function(T, Loader)
 	-- Verrous d'action (#404) : valeurs de CS:GO (weapon_knife.cpp, items_game.txt, weapons.vdata de CS2), indépendantes
 	-- de la longueur des pistes, que l'action suivante coupe.
 	T.describe("WeaponConfig : verrous CS:GO (#404)", function()
-		T.it("reprend l'equip et le rechargement de CS:GO", function()
+		T.it("reprend l'equip de CS:GO", function()
 			local weapons = WeaponConfig.Weapons
 			T.expectNear(weapons.AWP.EquipTime, 1.267, 1e-9, "AWP : séquence draw de 38 images à 30 i/s")
-			T.expectNear(weapons.AWP.ReloadTime, 3.3, 1e-9, "AWP : verrou de rechargement raccourci (CS:GO 3,667 s)")
 			T.expectEqual(weapons.M9Bayonet.EquipTime, 1, "couteaux : hardcoded_knife_deploy_time")
 			T.expectEqual(weapons.KaBar.EquipTime, 1)
+		end)
+
+		T.it("n'a ni chargeur, ni réserve, ni rechargement : seule la cadence limite les tirs", function()
+			for name, cfg in WeaponConfig.Weapons do
+				T.expectEqual(cfg.Magazine, nil, name .. " : chargeur")
+				T.expectEqual(cfg.Reserve, nil, name .. " : réserve")
+				T.expectEqual(cfg.ReloadTime, nil, name .. " : rechargement")
+			end
+			T.expectEqual(WeaponConfig.Weapons.AWP.FireDelay > 0, true, "AWP : la cadence reste")
 		end)
 
 		T.it("ne règle plus la vitesse de la piste Equip : le verrou ne dépend que d'EquipTime", function()

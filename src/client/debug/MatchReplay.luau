@@ -3,7 +3,7 @@
 -- partie »). Chaque participant devient un figurant (rig du jeu, tenue, arme 3P et skin, animation de déplacement,
 -- actions de l'arme), les tirs ont leur effet de tir équipé, leur son et leur douille, les morts leur ragdoll, les kills
 -- leur ligne au kill feed ; les pas s'entendent. En vue du joueur (#586), le HUD de jeu est celui de la partie (viseur,
--- hitmarker et son de touche, munitions, vitesse, barre d'armes, timer, rang, série de kills) et l'annonceur parle.
+-- hitmarker et son de touche, vitesse, barre d'armes, timer, rang, série de kills) et l'annonceur parle.
 -- Pas de musique pendant le rejeu (elle se choisit au montage).
 -- Piloté par attributs du joueur, posés en contexte Server (répliqués) :
 -- - `MatchReplay` = nom de l'enregistrement (recordings/<Nom>/), publié par server/MatchReplayService ; nil arrête ;
@@ -49,7 +49,6 @@ local AnimationSoundSystem = require(script.Parent.Parent.systems.weapon.Animati
 local CasingEjection = require(script.Parent.Parent.systems.weapon.CasingEjection)
 local ShotEffects = require(script.Parent.Parent.systems.weapon.ShotEffects)
 local ViewmodelClone = require(script.Parent.Parent.systems.weapon.ViewmodelClone)
-local AmmoCounter = require(script.Parent.Parent.ui.AmmoCounter)
 local HUDRules = require(script.Parent.Parent.ui.HUDRules)
 local HUDState = require(script.Parent.Parent.ui.HUDState)
 local Hitmarker = require(script.Parent.Parent.ui.Hitmarker)
@@ -110,7 +109,6 @@ local BEEP_SOUND = "rbxasset://sounds/volume_slider.ogg"
 local SPEED_WINDOW = 0.1
 -- Interface du jeu laissée affichée pendant un rejeu en vue du joueur avec HUD (ScreenGui par nom) ; le reste est caché
 local HUD_GUIS = table.freeze({
-	AmmoCounter = true,
 	Crosshair = true,
 	Hitmarker = true,
 	RoundHUD = true,
@@ -536,7 +534,6 @@ local function setGameHudAlive(session: Session, alive: boolean)
 	HUDState.setReplay(alive)
 	Speedometer.setVisible(alive)
 	WeaponBar.setVisible(alive)
-	AmmoCounter.setVisible(alive)
 end
 
 -- Cette méthode permet de mettre à jour le compteur de vitesse et le timer du HUD de jeu lorsqu'une image du rejeu est
@@ -593,13 +590,6 @@ local function handleEvent(session: Session, event: Event, live: boolean)
 		end
 		if mine then
 			session.myStyle = event.s
-		end
-	elseif event.k == E.AMMO then
-		if mine and session.gameHud then
-			AmmoCounter.setReplay({
-				ammo = MatchRecordRules.decodeAmmo(event.m),
-				reserve = MatchRecordRules.decodeAmmo(event.r),
-			})
 		end
 	elseif event.k == E.ROUND then
 		session.round = event
@@ -939,12 +929,10 @@ local function cleanup(session: Session)
 		-- HUD de jeu rendu à l'état du client (le rejeu se lance depuis le menu : masqué)
 		local show = HUDRules.gameHudVisible(HUDState.get().gameState)
 		HUDState.setReplay(false)
-		AmmoCounter.setReplay(nil)
 		WeaponBar.setReplay(nil)
 		Speedometer.update(0)
 		Speedometer.setVisible(show)
 		WeaponBar.setVisible(show)
-		AmmoCounter.setVisible(show)
 		RoundHUD.updateScores({})
 		if not show then
 			RoundHUD.hide()
@@ -1225,7 +1213,6 @@ local function start(name: string)
 		RoundHUD.show()
 		setGameHudAlive(session, false)
 		WeaponBar.setReplay({ tools = session.myTools, equipped = nil })
-		AmmoCounter.setReplay({})
 	end
 	KillAnnouncer.restore(MatchRecordRules.streakAt(match, match.me, from))
 	-- État en place au point de départ : armes, tenues, effets, actions, HUD (sans son ni effet)

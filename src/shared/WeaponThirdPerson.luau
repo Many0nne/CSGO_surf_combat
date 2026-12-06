@@ -5,10 +5,10 @@
 --     "Grip3P" dont le C0 vaut le grip défini par arme (WeaponConfig.Weapons.<nom>.ThirdPerson).
 --   • Tenue (#107) : couche haut du corps posée par chaque client (WeaponThirdPersonView) sur les Motor6D, après
 --     l'Animator : les pistes de déplacement gardent les jambes, la tenue remplace bras et taille (POSES).
---   • Tir / recharge / switch : le serveur pose les attributs Weapon3PAction / Weapon3PActionAt sur
+--   • Tir / switch : le serveur pose les attributs Weapon3PAction / Weapon3PActionAt sur
 --     le personnage ; chaque client décale localement le C0 du grip via actionOffset (visuel seul). Le tir d'une
---     arme à distance est posé par le relais d'un ShotFired accepté (relayShot, #215) ; le coup de couteau et le
---     rechargement d'un joueur par l'action WeaponAction de son client (bots : BotArsenal).
+--     arme à distance est posé par le relais d'un ShotFired accepté (relayShot, #215) ; le coup de couteau d'un
+--     joueur par l'action WeaponAction de son client (bots : BotArsenal).
 --   • Visibilité : le joueur local ne voit jamais son propre modèle 3P, le viewmodel le remplace (isVisibleTo).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,7 +24,7 @@ WeaponThirdPerson.TAG = "Weapon3P"
 WeaponThirdPerson.WELD_NAME = "Grip3P"
 WeaponThirdPerson.ACTION_ATTR = "Weapon3PAction"
 WeaponThirdPerson.ACTION_AT_ATTR = "Weapon3PActionAt"
-WeaponThirdPerson.ACTIONS = { Shoot = true, Reload = true, Equip = true }
+WeaponThirdPerson.ACTIONS = { Shoot = true, Equip = true }
 
 local SHOOT_TIME = 0.25 -- recul d'un tir (s)
 local STAB_TIME = 0.3 -- estoc melee (s)
@@ -155,7 +155,6 @@ function WeaponThirdPerson.getSettings(weaponName: string?)
 		Grip = tp.Grip or DEFAULT.Grip,
 		Pose = tp.Pose or DEFAULT.Pose,
 		IsMelee = cfg ~= nil and cfg.IsMelee == true,
-		ReloadTime = (cfg and cfg.ReloadTime) or 2,
 		EquipTime = math.min((cfg and cfg.EquipTime) or EQUIP_TIME_MAX, EQUIP_TIME_MAX),
 	}
 end
@@ -185,13 +184,6 @@ function WeaponThirdPerson.actionOffset(action: string?, elapsed: number, settin
 		end
 		local k = 1 - elapsed / SHOOT_TIME
 		return CFrame.new(-0.25 * k, 0, 0) * CFrame.Angles(0, 0, math.rad(12) * k)
-	elseif action == "Reload" then
-		local duration = settings.ReloadTime
-		if elapsed >= duration then
-			return CFrame.identity
-		end
-		local s = math.sin(math.pi * elapsed / duration)
-		return CFrame.Angles(math.rad(35) * s, 0, math.rad(-25) * s)
 	elseif action == "Equip" then
 		local duration = settings.EquipTime
 		if elapsed >= duration then

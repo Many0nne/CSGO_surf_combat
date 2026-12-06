@@ -352,7 +352,7 @@ return function(T, Loader)
 		end)
 
 		T.it("refuse les touches du jeu et les touches non proposées", function()
-			for _, key in { "W", "A", "S", "D", "R", "F", "P", "F3", "F4" } do
+			for _, key in { "W", "A", "S", "D", "F", "P", "F3", "F4" } do
 				local keys, reason = PlayerSettings.assignKey(defaults, 1, key)
 				T.expectEqual(keys, nil, key)
 				T.expectEqual(reason, "reserved", key)

@@ -1,6 +1,6 @@
 --!strict
 -- Règles pures de la sélection d'une arme (#159, #183, #404) : verrou de l'equip et identité de l'action en cours (equip,
--- tir, coup, rechargement), pour qu'un délai resté d'une action précédente ne termine jamais la nouvelle.
+-- tir, coup), pour qu'un délai resté d'une action précédente ne termine jamais la nouvelle.
 
 local EquipRules = {}
 
@@ -22,7 +22,7 @@ end
 function EquipRules.newGate()
 	local gate = { current = 0 }
 
-	-- Cette méthode permet de démarrer une action (equip, tir, coup, rechargement) ; elle périme tous les jetons précédents.
+	-- Cette méthode permet de démarrer une action (equip, tir, coup) ; elle périme tous les jetons précédents.
 	function gate.begin(): number
 		gate.current += 1
 		return gate.current

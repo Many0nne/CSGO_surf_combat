@@ -40,7 +40,6 @@ ShotRules.Check = {
 	DISTANCE = "distance", -- |hitPos - origin| dans la portée
 	LINE_OF_SIGHT = "lineOfSight", -- aucun obstacle de la map entre origine et impact
 	EQUIP = "equip", -- arme sortie depuis sa durée d'equip (#175, tir et mêlée)
-	MAGAZINE = "magazine", -- chargeur non vide, ou rechargé (#175, tir)
 	ORIENTATION = "orientation", -- cible devant le cap du tireur (#176, mêlée)
 	MELEE_LINE_OF_SIGHT = "meleeLineOfSight", -- aucun obstacle de la map entre tireur et cible (#176, mêlée)
 	SHOT_LINK = "shotLink", -- touche rattachée à un ShotFired accepté du même instant (#216, tir)
@@ -48,8 +47,8 @@ ShotRules.Check = {
 }
 
 -- Mode de chaque contrôle. "log" tant que les faux positifs ne sont pas mesurés en jeu (docs/anticheat.md, « T1 » :
--- procédure pour passer en "block") ; forme et distance ne dépendent pas du réseau, donc bloquants d'emblée. Equip et
--- chargeur (#175) : règles déterministes à tolérance de gigue, sans faux positif mesuré, bloquants d'emblée. Mêlée
+-- procédure pour passer en "block") ; forme et distance ne dépendent pas du réseau, donc bloquants d'emblée. Equip
+-- (#175) : règle déterministe à tolérance de gigue, sans faux positif mesuré, bloquante d'emblée. Mêlée
 -- (#176) : cap du tireur relayé à 20 Hz, faux positifs possibles en rotation rapide, journal seul jusqu'à mesure en jeu.
 -- Touche sans tir rattaché (#216) : un ShotFired écarté par le relais (cadence à la gigue près, origine) la rend
 -- orpheline chez un joueur honnête, journal seul jusqu'à mesure en jeu ; le chargeur la compte quand même.
@@ -62,7 +61,6 @@ ShotRules.MODES = {
 	distance = "block",
 	lineOfSight = "log",
 	equip = "block",
-	magazine = "block",
 	orientation = "log",
 	meleeLineOfSight = "log",
 	shotLink = "log",
@@ -78,7 +76,6 @@ ShotRules.SEVERITY = {
 	distance = CheatTypes.Severity.MEDIUM,
 	lineOfSight = CheatTypes.Severity.MEDIUM,
 	equip = CheatTypes.Severity.MEDIUM,
-	magazine = CheatTypes.Severity.MEDIUM,
 	orientation = CheatTypes.Severity.MEDIUM,
 	meleeLineOfSight = CheatTypes.Severity.MEDIUM,
 	-- Faible : un tir relayé écarté de peu (gigue) en produit, et le chargeur reste compté (#216)
@@ -122,14 +119,6 @@ ShotRules.SPEED_WINDOW = 0.1
 -- client honnête = EquipTime pile, compté depuis son propre equip, #404) : la tolérance couvre seule la gigue entre les
 -- deux paquets.
 ShotRules.EQUIP_TOLERANCE = 0.2
--- Chargeur (#175) : un rechargement compte comme fini ReloadTime - RELOAD_TOLERANCE après l'arrivée de l'action
--- Reload (même gigue entre l'action et la touche suivante).
-ShotRules.RELOAD_TOLERANCE = 0.2
--- Changement d'arme pendant un rechargement : celui-ci compte comme fini s'il ne lui manquait pas plus de
--- RELOAD_CANCEL_TOLERANCE (s). Une action Reload arrivée en retard ne doit pas faire refuser tout le chargeur suivant à
--- un joueur qui a fini de recharger puis changé d'arme aussitôt ; un tricheur n'y gagne rien, ressortir l'arme lui
--- coûte son equip (AWP : 1,38 s au moins), plus que cette marge.
-ShotRules.RELOAD_CANCEL_TOLERANCE = 1
 -- Mêlée (#176) : angle horizontal maximal (degrés) entre le cap du tireur et la direction de la racine de la cible.
 -- Le rayon du client part de la caméra, au cap de la racine (MovementController) ; la géométrie seule demande
 -- asin(MELEE_BODY_RADIUS / distance), soit 15° à 7,5 studs : le reste couvre le retard du cap relayé (20 Hz, plus la
@@ -439,69 +428,6 @@ function ShotRules.checkEquip(equippedAt: number?, equipTime: number, now: numbe
 	end
 	return false,
 		string.format("touche %.2f s après l'equip (min %.2f s)", elapsed, equipTime - ShotRules.EQUIP_TOLERANCE)
-end
-
--- Chargeur d'une arme d'un participant (#175) : tirs comptés depuis le dernier rechargement fini (ShotFired acceptés et
--- touches orphelines, #215), et rechargement
--- en cours (instant de l'action Reload, nil sinon).
--- lastShotAt : arrivée du dernier tir compté (borne le début d'un rechargement, Validator.noteReload).
-export type Magazine = { shots: number, reloadAt: number?, lastShotAt: number? }
-
--- Cette méthode permet de créer le chargeur plein d'une arme lorsqu'elle tire ou recharge pour la première fois.
-function ShotRules.newMagazine(): Magazine
-	return { shots = 0, reloadAt = nil, lastShotAt = nil }
-end
-
--- Cette méthode permet de terminer le rechargement en cours lorsqu'il a duré reloadTime - tolerance (RELOAD_TOLERANCE
--- par défaut) : le chargeur est rempli (réserve illimitée, #165).
-function ShotRules.settleReload(mag: Magazine, reloadTime: number, now: number, tolerance: number?)
-	local reloadAt = mag.reloadAt
-	if reloadAt and now - reloadAt >= reloadTime - (tolerance or ShotRules.RELOAD_TOLERANCE) then
-		mag.shots = 0
-		mag.reloadAt = nil
-	end
-end
-
--- Cette méthode permet de démarrer un rechargement lorsque l'action Reload arrive : un rechargement déjà fini est
--- d'abord compté, un rechargement inachevé repart de zéro.
-function ShotRules.startReload(mag: Magazine, reloadTime: number, now: number)
-	ShotRules.settleReload(mag, reloadTime, now)
-	mag.reloadAt = now
-end
-
--- Cette méthode permet d'annuler le rechargement en cours lorsque l'arme est rangée ou changée (comme le client) ;
--- un rechargement fini, à RELOAD_CANCEL_TOLERANCE près (retard de l'action Reload), reste acquis.
-function ShotRules.cancelReload(mag: Magazine, reloadTime: number, now: number)
-	ShotRules.settleReload(mag, reloadTime, now, ShotRules.RELOAD_CANCEL_TOLERANCE)
-	mag.reloadAt = nil
-end
-
--- Cette méthode permet de vérifier le chargeur lorsqu'un tir arrive (ShotFired, ou touche orpheline) : aucun rechargement
--- inachevé (le client ne tire pas en RELOADING, un Reload en boucle ne remet rien à zéro) et moins de size tirs comptés
--- depuis le dernier rechargement.
-function ShotRules.checkMagazine(mag: Magazine, size: number, reloadTime: number, now: number): (boolean, string?)
-	ShotRules.settleReload(mag, reloadTime, now)
-	local reloadAt = mag.reloadAt
-	if reloadAt then
-		return false,
-			string.format(
-				"tir pendant le rechargement (depuis %.2f s, min %.2f s)",
-				-- Un Reload reçu pendant l'equip démarre à la fin de l'equip : pas de durée négative au journal
-				math.max(0, now - reloadAt),
-				reloadTime - ShotRules.RELOAD_TOLERANCE
-			)
-	end
-	if mag.shots < size then
-		return true
-	end
-	return false, string.format("chargeur vide (%d tirs) sans rechargement", mag.shots)
-end
-
--- Cette méthode permet de compter un tir dans le chargeur lorsqu'il est accepté : ShotFired relayé, ou touche orpheline
--- appliquée (#215 : chaque tir n'est compté qu'une fois).
-function ShotRules.countShot(mag: Magazine, now: number)
-	mag.shots += 1
-	mag.lastShotAt = now
 end
 
 -- Cette méthode permet de mesurer l'angle horizontal (degrés) entre un cap et la direction d'un point à un autre
