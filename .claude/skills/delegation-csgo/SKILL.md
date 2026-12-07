@@ -48,3 +48,16 @@ Le script de worktree autorise la session a ecrire dans `worktrees/.briefs` et `
 Le script doit donc avoir tourne avant le demarrage de la session deleguee. Si l'ecriture est quand meme refusee,
 relancer `.\scripts\csgo-worktree.ps1 <branche> -NoUp` depuis la racine (qui reecrit ce fichier) et le signaler dans la
 session : ne pas contourner par un script.
+
+## 5. Implementation deleguee par un relecteur (`CLAUDE.md`, « Delegation »)
+
+- Lancement : worktree cree par `.\scripts\csgo-worktree.ps1 <branche> -NoUp -NoRegister`, thread lance par
+  `t3_thread_launch` (`workspaceStrategy` `existing_worktree`, `delegatedFrom` = le thread relecteur), puis
+  `-RegisterThread <id>`. Le relecteur suit le thread par `t3_thread_wait` et lui repond par `t3_thread_send`.
+- Une reservation Studio **par etape de livraison** (et non une seule en fin de tache) : captures et mesures de l'etape,
+  puis `-ReleaseStudio` avant de rendre la main (statut `A_RELIRE`). Le delegue ne garde pas Studio pendant la relecture.
+- Test par l'utilisateur : c'est le relecteur qui reserve Studio pour la branche du delegue
+  (`.\scripts\csgo-worktree.ps1 <branche> -AcquireStudio`, Rojo du delegue demarre), donne le scenario, et libere apres
+  le retour.
+- Le delegue ne publie aucun asset Open Cloud ni ne merge avant le feu vert du relecteur ; il ouvre la PR a la derniere
+  etape seulement, sans la merger.

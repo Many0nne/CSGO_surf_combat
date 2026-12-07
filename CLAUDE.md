@@ -52,7 +52,8 @@ Quand une tâche révèle un piège, une règle ou une piste rejetée qui resser
 5. Merger soi-même, sans attendre d'ordre (règle propre à ce dépôt, elle remplace le « pas de merge sans ordre explicite »
    des consignes globales) : une fois la CI verte, `gh pr merge <n> --merge`. Si l'étape 3 s'appliquait, ne merger qu'après
    le retour positif de l'utilisateur. CI rouge : corriger, ne pas merger. Puis fermer le thread (settle via
-   `t3_thread_organize`).
+   `t3_thread_organize`). Exception : un thread délégué par un relecteur (voir « Délégation ») ne merge jamais, c'est le
+   relecteur qui merge.
 6. Le nettoyage automatique arrête Rojo une fois le thread fermé, et supprime le worktree et la branche locale une fois la
    PR mergée (à la main : `.\scripts\csgo-worktree.ps1 <branche> -Remove`).
 
@@ -81,6 +82,20 @@ modification hors du dépôt) se confirme toujours avec lui.
 
 Pour déléguer des tâches de ce dépôt (`/delegate`, `/triage`), suivre aussi le skill de projet `delegation-csgo`
 (`.claude/skills/delegation-csgo/SKILL.md`) : tâches classées selon leur besoin de Studio, au plus 2 en parallèle.
+
+**Implémentation : le thread de discussion relit, un délégué produit.** Le thread avec lequel l'utilisateur parle d'une
+implémentation ne la code pas lui-même : il tranche les décisions avec l'utilisateur, délègue la production à un autre
+thread, puis juge le résultat avec un regard extérieur. But : ne plus partir sur une interprétation qui n'est pas la
+bonne, ou s'arrêter sur un résultat moyen, sans que personne ne le confronte à la demande.
+
+- **Brief** : la demande dans les mots de l'utilisateur, les décisions prises, les références (et ce qu'il faut en
+  retenir), les critères visibles de réussite, et des **étapes de livraison** : le délégué s'arrête à chacune (statut
+  `A_RELIRE`) avec captures, mesures et variantes A/B/C, et ne publie aucun asset ni ne merge.
+- **Relecture à chaque étape** : comparer le livrable à la demande et aux références, point par point, avec un avis franc.
+  Pas au niveau : renvoyer au délégué (`t3_thread_send`) des retours précis et chiffrés, sans montrer l'étape à
+  l'utilisateur. Au niveau : la montrer à l'utilisateur (captures, vidéo, scénario de test, lettres à choisir), puis
+  transmettre son retour au délégué.
+- **Merge** : par le relecteur, une fois la dernière étape validée par l'utilisateur et la CI verte.
 
 ## Worktrees (travail en parallèle)
 
