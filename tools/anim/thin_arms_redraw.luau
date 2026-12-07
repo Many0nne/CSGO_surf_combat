@@ -17,7 +17,7 @@
 --                      avant et après, et mesures par image) et rapport.txt (critères par piste)
 --     --ids          : {"<NomAnimation>": "<id publié>"} : remplace les ids des animations du viewmodel
 --     --write        : écrit le viewmodel à bras fins (Studio déconnecté de ce serveur Rojo)
--- Variantes (variables d'environnement) : THIN_ARMS_KNIFE = A | B | C (avant-bras droit des couteaux, KNIFE_VARIANTS),
+-- Variantes (variables d'environnement) : THIN_ARMS_KNIFE = A | B | C | D | E (avant-bras droit des couteaux, KNIFE_VARIANTS),
 -- THIN_ARMS_LEFT = hidden | visible (bras gauche des couteaux), THIN_ARMS_FOLLOW = part de suivi de l'épaule.
 
 local fs = require("@lune/fs")
@@ -32,15 +32,18 @@ local Vector3 = roblox.Vector3
 
 local SIDES = { "Right", "Left" }
 
--- Avant-bras droit d'un couteau (main invisible soudée au manche). `alpha` : direction de l'avant-bras, 0 = dans l'axe
--- du manche (vers le pommeau), 1 = celle de l'IK depuis l'épaule ; `tip` : bout de l'avant-bras le long du manche,
--- 0 = contre la garde, 1 = au pommeau. Un alpha plus grand que demandé est pris si la pose montrerait le bras ou le
--- coude, ou frôlerait la caméra.
+-- Avant-bras droit d'un couteau (main invisible soudée au manche). `angle` : angle (degrés) entre l'avant-bras et l'axe
+-- du manche (vers le pommeau), pris du côté de l'épaule : 0 = dans l'axe, 90 = en travers, comme un poing qui serre le
+-- manche (couteau CT de CS:GO au repos : ≈ 50°) ; `alpha` : part de la direction de l'IK depuis l'épaule mêlée à cette
+-- direction (1 = IK pur) ; `tip` : bout de l'avant-bras le long du manche, 0 = contre la garde, 1 = au pommeau. Un alpha
+-- plus grand que demandé est pris si la pose montrerait le bras ou le coude, ou frôlerait la caméra.
 -- stylua: ignore
 local KNIFE_VARIANTS = {
-	A = { alpha = 1,   tip = 0.9,  label = "avant-bras naturel (IK), bout au pommeau : manche visible" },
-	B = { alpha = 0,   tip = 0,    label = "avant-bras dans l'axe du manche, bout contre la garde : manche caché" },
-	C = { alpha = 0.5, tip = 0.45, label = "intermédiaire : à mi-chemin, bout au milieu du manche" },
+	A = { angle = 0,  alpha = 1,   tip = 0.9,  label = "avant-bras naturel (IK), bout au pommeau : manche visible" },
+	B = { angle = 0,  alpha = 0,   tip = 0,    label = "avant-bras dans l'axe du manche, bout contre la garde : manche caché" },
+	C = { angle = 0,  alpha = 0.5, tip = 0.45, label = "intermédiaire : à mi-chemin, bout au milieu du manche" },
+	D = { angle = 50, alpha = 0,   tip = 0.5,  label = "poing : avant-bras à 50° du manche, bout au milieu du manche" },
+	E = { angle = 70, alpha = 0,   tip = 0.5,  label = "poing : avant-bras à 70° du manche, bout au milieu du manche" },
 }
 
 -- Réglages par viewmodel :
@@ -50,6 +53,9 @@ local KNIFE_VARIANTS = {
 --              la pièce `part`) : il entre dans l'arme au lieu de s'arrêter dessous
 --   knob     : main droite près de la boule de culasse (`offset`, repère de `part`) : l'avant-bras vient la chercher
 --              (poids 1 en deçà de `near` studs de la main, 0 au-delà de `far`) et l'enfonce de `depth`
+--   shift    : décalage de la prise (repère de Handle) par côté, main droite hors culasse
+--   magazine : main gauche près du chargeur (distance le long de l'arme sous `near`, 0 au-delà de `far`) : prise
+--              décalée de `shift` (repère de Handle), poids lissé dans le temps
 --   knife    : manche du couteau (repère de Handle) : garde (`guard`), sens du pommeau (`pommel`), bout du manche
 --              (`pommelEnd`)
 -- stylua: ignore
@@ -60,6 +66,10 @@ local TUNING = {
 		follow   = { Right = 0.3, Left = 0.3 },
 		into     = { part = "Handle", up = Vector3.yAxis, depth = 0.25 },
 		knob     = { part = "Bolt", offset = Vector3.new(-0.576, -0.068, 0.17), near = 0.45, far = 0.9, depth = 0.12 },
+		-- retours du 07/12 : main droite un peu plus près de la gâchette (sur la poignée, hors culasse) ; main gauche
+		-- de l'Inspect un peu plus près du chargeur (quand elle tient le boîtier, à moins de `near` du chargeur)
+		shift    = { Right = Vector3.new(0.15, 0, 0) },
+		magazine = { part = "Magazine", near = 0.68, far = 0.73, shift = Vector3.new(-0.2, 0, 0) },
 	},
 	M9Bayonet = {
 		shoulder = {},
@@ -205,18 +215,34 @@ local function smoothstep(e0, e1, x)
 	return t * t * (3 - 2 * t)
 end
 
+-- Couteau : repère du manche au repos, exprimé dans celui de la main (RightHand). La prise suit la main, pas le manche :
+-- quand le couteau tourne dans la main (Equip de la M9), il tourne devant l'avant-bras au lieu de l'entraîner.
+local knifeHold = nil
+
+-- Cette méthode permet de rendre le repère de la prise du couteau pour une image (manche du repos porté par la main).
+local function holdFrame(old)
+	return old.RightHand * knifeHold
+end
+
 -- Cette méthode permet de calculer, pour une image (`old` : CFrames de l'ancien rig), le point où doit finir l'avant-bras
 -- d'un côté (prise dans l'arme), avant tout choix de direction.
 local function gripTarget(side, old, shoulder)
 	local oldHand = old[side .. "Hand"]
 	if side == "Right" and tuning.knife then
 		local k = tuning.knife
-		return old.Handle * k.guard:Lerp(k.pommelEnd, knifeVariant.tip)
+		return holdFrame(old) * k.guard:Lerp(k.pommelEnd, knifeVariant.tip)
 	end
 	local target = oldHand.Position
 	if tuning.into and old[tuning.into.part] then
 		local up = (old[tuning.into.part] - old[tuning.into.part].Position) * tuning.into.up
 		target += up * tuning.into.depth
+	end
+	if tuning.shift and tuning.shift[side] then
+		local w = if side == "Right" then 1 - (old.knobW or 0) else 1
+		target += (old.Handle - old.Handle.Position) * tuning.shift[side] * w
+	end
+	if side == "Left" and tuning.magazine and old.magW then
+		target += (old.Handle - old.Handle.Position) * tuning.magazine.shift * old.magW
 	end
 	if side == "Right" and tuning.knob and old[tuning.knob.part] then
 		local knob = old[tuning.knob.part] * tuning.knob.offset
@@ -275,10 +301,20 @@ local function solveSide(side, old, shoulder, alpha, prevBend, fix)
 	local arm
 	if side == "Right" and tuning.knife and alpha < 0.999 then
 		-- avant-bras entre l'axe du manche (vers le pommeau) et celui de l'IK, bras plié vers l'épaule hors champ
-		local handle = old.Handle
+		local handle = holdFrame(old)
 		local pommel = ((handle - handle.Position) * tuning.knife.pommel).Unit
 		local ik = ThinArms.solve(side, target, shoulder, pole)
-		local dir = pommel:Lerp((ik.elbow - ik.wrist).Unit, alpha).Unit
+		local ikDir = (ik.elbow - ik.wrist).Unit
+		-- prise : avant-bras tourné de `angle` depuis l'axe du manche vers l'épaule (plan manche / IK)
+		local grip = pommel
+		local a = math.rad(knifeVariant.angle)
+		if a > 0 then
+			local side = ikDir - pommel * ikDir:Dot(pommel)
+			if side.Magnitude > 1e-3 then
+				grip = (pommel * math.cos(a) + side.Unit * math.sin(a)).Unit
+			end
+		end
+		local dir = grip:Lerp(ikDir, alpha).Unit
 		local elbow = target + dir * s.LOWER_LENGTH
 		local upperDir = (shoulder - elbow).Unit
 		local bend = dir:Cross(upperDir)
@@ -334,6 +370,9 @@ end
 -- Ancien rig : relevé des joints et pose de repos (Transform identité)
 local oldMotors = motorsByPart1(model)
 local rest = forward(oldMotors, {}, camera.Name)
+if tuning.knife then
+	knifeHold = rest.RightHand:Inverse() * rest.Handle
+end
 
 -- Cette méthode permet de lire une piste : images triées, Poses par nom, Transforms jouées et CFrames de l'ancien rig.
 local function readTrack(path)
@@ -356,6 +395,24 @@ local function readTrack(path)
 	end)
 	for _, f in frames do
 		f.old = forward(oldMotors, f.transforms, camera.Name)
+	end
+	if tuning.magazine then
+		-- poids du chargeur : main gauche à moins de `near` du chargeur le long de l'arme, lissé (σ KNOB_SIGMA)
+		local m = tuning.magazine
+		local raw = {}
+		for i, f in frames do
+			local localPos = f.old[m.part]:PointToObjectSpace(f.old.LeftHand.Position)
+			raw[i] = 1 - smoothstep(m.near, m.far, localPos.X)
+		end
+		for i, f in frames do
+			local sum, wsum = 0, 0
+			for j, g in frames do
+				local w = math.exp(-((g.t - f.t) / KNOB_SIGMA) ^ 2 / 2)
+				sum += w * raw[j]
+				wsum += w
+			end
+			f.old.magW = sum / wsum
+		end
 	end
 	if tuning.knob then
 		-- poids de la boule de culasse : brut par image, puis moyenne gaussienne (σ KNOB_SIGMA)
@@ -886,10 +943,15 @@ for _, animName in animNames do
 		local name = side .. "LowerArm"
 		if frames[1].old[name] then
 			local vo = { 0 }
+			local tw, tmin, tmax = 0, 0, 0
 			for i = 2, #frames do
-				vo[i] = (rotationBetween(frames[i - 1].old[name], frames[i].old[name])) / (times[i] - times[i - 1])
+				local angle, axis = rotationBetween(frames[i - 1].old[name], frames[i].old[name])
+				vo[i] = angle / (times[i] - times[i - 1])
+				tw += angle * axis.Y
+				tmin, tmax = math.min(tmin, tw), math.max(tmax, tw)
 			end
 			oldMotion[side] = velocityStats(times, vo, weaponPeaks)
+			oldMotion[side].twist = tmax - tmin
 		end
 	end
 	for _, side in SIDES do
@@ -930,7 +992,7 @@ for _, animName in animNames do
 			table.insert(
 				lines,
 				string.format(
-					"   %-5s épaule max %4.0f °/s (%.2f s) pics %s | avant-bras max %4.0f °/s (%.2f s) pics %s [avant : %4.0f °/s, pics %d] | torsion %3.0f° | allonge %s | épaule avancée %d img",
+					"   %-5s épaule max %4.0f °/s (%.2f s) pics %s | avant-bras max %4.0f °/s (%.2f s) pics %s [avant : %4.0f °/s, pics %d, torsion %3.0f°] | torsion %3.0f° | allonge %s | épaule avancée %d img",
 					side,
 					su.max,
 					su.at,
@@ -940,6 +1002,7 @@ for _, animName in animNames do
 					if #sl.peaks > 0 then table.concat(sl.peaks, ",") else "0",
 					if oldMotion[side] then oldMotion[side].max else 0,
 					if oldMotion[side] then #oldMotion[side].peaks else 0,
+					if oldMotion[side] then oldMotion[side].twist else 0,
 					twistMax - twistMin,
 					if reach[side][2] > 0 then string.format("%.2f..%.2f", reach[side][1], reach[side][2]) else "-",
 					caught[side]
