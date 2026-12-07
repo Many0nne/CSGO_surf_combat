@@ -84,20 +84,30 @@ end
 
 -- Cette méthode permet de résoudre un bras dont la main (centre du cube) doit être en `handTarget` (espace caméra) :
 -- renvoie les CFrames des trois pièces, les points d'articulation et l'allonge. La main prolonge l'avant-bras.
-function ThinArms.solve(side, handTarget)
+-- `shoulder` et `pole` (espace caméra) remplacent le pivot d'épaule et le côté du pli de SPEC (cf. thin_arms_redraw).
+function ThinArms.solve(side, handTarget, shoulder, pole)
 	local s = ThinArms.SPEC
-	local shoulder = s.SHOULDER[side]
-	local pole = s.POLE[side]
+	shoulder = shoulder or s.SHOULDER[side]
+	pole = pole or s.POLE[side]
 	local wrist, elbow = handTarget, nil
 	for _ = 1, 12 do
 		elbow = elbowOf(shoulder, wrist, pole, s.UPPER_LENGTH, s.LOWER_LENGTH)
 		wrist = handTarget + (elbow - wrist).Unit * (s.HAND_SIZE / 2)
 	end
 	elbow = elbowOf(shoulder, wrist, pole, s.UPPER_LENGTH, s.LOWER_LENGTH)
+	return ThinArms.fromJoints(side, shoulder, elbow, wrist)
+end
+
+-- Cette méthode permet de construire les pièces d'un bras lorsque ses trois articulations (espace caméra) sont déjà
+-- choisies (IK de solve, ou avant-bras posé dans l'axe d'un manche) : CFrames des pièces, allonge, main au bout.
+-- `bend` (facultatif) fixe l'axe de pli, donc le roulis de la section carrée : sans lui, il suit le pli du coude, et un
+-- bras qui passe de tendu à plié tourne sur lui-même.
+function ThinArms.fromJoints(side, shoulder, elbow, wrist, bend)
+	local s = ThinArms.SPEC
 	local reach = (wrist - shoulder).Magnitude / (s.UPPER_LENGTH + s.LOWER_LENGTH)
-	local bend = (elbow - shoulder):Cross(wrist - elbow)
+	bend = bend or (elbow - shoulder):Cross(wrist - elbow)
 	if bend.Magnitude < 1e-4 then
-		bend = pole:Cross(wrist - shoulder)
+		bend = s.POLE[side]:Cross(wrist - shoulder)
 	end
 	local w = s.WIDTH
 	local upperDir = (shoulder - elbow).Unit
@@ -117,6 +127,14 @@ function ThinArms.solve(side, handTarget)
 		lowerLength = (lowerTop - wrist).Magnitude,
 		hand = frameOf(wrist - lowerDir * (s.HAND_SIZE / 2), lowerDir, bend),
 	}
+end
+
+-- Cette méthode permet de mesurer la plus petite distance entre la caméra (origine) et un segment, lorsqu'on vérifie
+-- qu'un bras ne la traverse pas.
+local function cameraDistance(a, b)
+	local ab = b - a
+	local t = math.clamp(-a:Dot(ab) / math.max(ab:Dot(ab), 1e-9), 0, 1)
+	return (a + ab * t).Magnitude
 end
 
 -- Cette méthode permet de dire si une boîte (CFrame, demi-tailles) a un point à l'écran lorsqu'on contrôle le coude :
@@ -148,7 +166,7 @@ local function boxOnScreen(cf, hx, hy, hz)
 end
 
 -- Cette méthode permet de vérifier une pose résolue (allonge dans [MIN_REACH ; MAX_REACH], bras et bout de l'avant-bras
--- au coude hors de l'écran, aucune valeur NaN) lorsqu'on construit un rig ou une piste ; renvoie la liste des défauts.
+-- au coude hors de l'écran, bras loin de la caméra, aucune valeur NaN) lorsqu'on construit un rig ou une piste ; renvoie la liste des défauts.
 function ThinArms.check(arm)
 	local s = ThinArms.SPEC
 	local defects = {}
@@ -165,13 +183,28 @@ function ThinArms.check(arm)
 		table.insert(defects, string.format("%s : bras replié (allonge %.2f)", arm.side, arm.reach))
 	end
 	local half = s.WIDTH / 2
-	if boxOnScreen(arm.upper, half, arm.upperLength / 2, half) then
-		table.insert(defects, string.format("%s : bras (épaule → coude) visible à l'écran", arm.side))
+	-- bras tendu dans l'axe de l'avant-bras : une seule barre droite, sans coude marqué ; seul son bout (à l'épaule) ne
+	-- doit pas se voir
+	local straight = (arm.shoulder - arm.elbow).Unit:Dot((arm.elbow - arm.wrist).Unit) > 0.995
+	if straight then
+		local tip = arm.upper - arm.upper.Position + arm.shoulder
+		if boxOnScreen(tip, half, half, half) then
+			table.insert(defects, string.format("%s : bout du bras visible à l'écran", arm.side))
+		end
+	else
+		if boxOnScreen(arm.upper, half, arm.upperLength / 2, half) then
+			table.insert(defects, string.format("%s : bras (épaule → coude) visible à l'écran", arm.side))
+		end
+		-- bout de l'avant-bras au coude : une section de part et d'autre du coude, le long de l'avant-bras
+		local cap = arm.lower - arm.lower.Position + arm.elbow
+		if boxOnScreen(cap, half, half, half) then
+			table.insert(defects, string.format("%s : coude visible à l'écran", arm.side))
+		end
 	end
-	-- bout de l'avant-bras au coude : une section de part et d'autre du coude, le long de l'avant-bras
-	local cap = arm.lower - arm.lower.Position + arm.elbow
-	if boxOnScreen(cap, half, half, half) then
-		table.insert(defects, string.format("%s : coude visible à l'écran", arm.side))
+	-- caméra dans le bras ou contre lui (demi-diagonale de la section + plan proche) : le bras emplirait l'écran
+	local clearance = math.min(cameraDistance(arm.wrist, arm.elbow), cameraDistance(arm.elbow, arm.shoulder))
+	if clearance < half * math.sqrt(2) + NEAR then
+		table.insert(defects, string.format("%s : bras contre la caméra (%.2f stud)", arm.side, clearance))
 	end
 	return defects
 end

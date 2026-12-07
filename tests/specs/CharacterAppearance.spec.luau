@@ -81,4 +81,45 @@ return function(T, Loader)
 			T.expect(char.waited[1].timeout > 0 and char.waited[1].timeout <= 5, "attente bornée par le délai")
 		end)
 	end)
+
+	-- Bras fins des viewmodels (#680) : la main est une Part invisible ; Roblox refuse d'y parenter une
+	-- SurfaceAppearance, et l'erreur coupait l'équipement de l'arme pour un joueur en tenue.
+	T.describe("CharacterAppearance.dressArms", function()
+		local roblox = require("@lune/roblox")
+		local Instance = roblox.Instance
+
+		local outfit = Instance.new("Folder")
+		outfit.Name = "mercure"
+		for _, name in { "RightLowerArm", "RightHand" } do
+			local sa = Instance.new("SurfaceAppearance")
+			sa.Name = name
+			sa.Parent = outfit
+		end
+		local outfits = Instance.new("Folder")
+		outfits.Name = "Outfits"
+		outfit.Parent = outfits
+		local shared = Loader.new().game:GetService("ReplicatedStorage").Shared
+		local replicatedStorage = {
+			Shared = shared,
+			-- Cette méthode permet de rendre le dossier des tenues lorsque le module cherche les cartes.
+			FindFirstChild = function(_, name)
+				return if name == "Outfits" then outfits else nil
+			end,
+		}
+		local CharacterAppearance = Loader.new({ ReplicatedStorage = replicatedStorage, StarterPlayer = {} })
+			:require("src/shared/CharacterAppearance")
+
+		T.it("habille l'avant-bras (MeshPart) et laisse la main invisible (Part) sans carte", function()
+			local viewmodel = Instance.new("Model")
+			local lower = Instance.new("MeshPart")
+			lower.Name = "RightLowerArm"
+			lower.Parent = viewmodel
+			local hand = Instance.new("Part")
+			hand.Name = "RightHand"
+			hand.Parent = viewmodel
+			CharacterAppearance.dressArms(viewmodel, "outfit.mercure")
+			T.expect(lower:FindFirstChildWhichIsA("SurfaceAppearance") ~= nil, "carte posée sur l'avant-bras")
+			T.expect(hand:FindFirstChildWhichIsA("SurfaceAppearance") == nil, "aucune carte sur la main")
+		end)
+	end)
 end
