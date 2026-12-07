@@ -652,6 +652,41 @@ local function scaleMap()
 end
 scaleMap()
 
+-- Roblox borne chaque côté d'une pièce à 2048 studs et la rogne autour de son centre au chargement : agrandies, la mer
+-- (5 600 × 2 702), ses volumes de mort et la rive d'en face perdaient leurs bords, d'où un vide au ras de la presqu'île.
+local MAX_PART = 2048
+
+-- Cette méthode permet de découper en dalles égales (même repère, mêmes propriétés) chaque bloc dont un côté dépasse
+-- MAX_PART, une fois la map agrandie.
+local function splitOversized()
+	local split, tiles = 0, 0
+	for _, p in map:GetDescendants() do
+		if p.ClassName == "Part" and p.Shape == Enum.PartType.Block then
+			local s = p.Size
+			local n = { math.ceil(s.X / MAX_PART), math.ceil(s.Y / MAX_PART), math.ceil(s.Z / MAX_PART) }
+			if n[1] * n[2] * n[3] > 1 then
+				local tile = Vector3.new(s.X / n[1], s.Y / n[2], s.Z / n[3])
+				for i = 1, n[1] do
+					for j = 1, n[2] do
+						for k = 1, n[3] do
+							local t = p:Clone()
+							t.Size = tile
+							t.CFrame = p.CFrame
+								* CFrame.new((i - 0.5) * tile.X - s.X / 2, (j - 0.5) * tile.Y - s.Y / 2, (k - 0.5) * tile.Z - s.Z / 2)
+							t.Parent = p.Parent
+							tiles += 1
+						end
+					end
+				end
+				p:Destroy()
+				split += 1
+			end
+		end
+	end
+	print(string.format("  pièces de plus de %d studs : %d découpée(s) en %d dalles", MAX_PART, split, tiles))
+end
+splitOversized()
+
 -- Ombres sans intérêt au soleil rasant (retour du 20/11/2026) : une pièce linéaire (rails, poteaux, garde-corps,
 -- acrotères, raidisseurs) ou un petit objet traîne une longue ombre fine sur le quai sans rien dessiner.
 local THIN_SHADOW, SMALL_SHADOW = 3, 5 -- studs du monde : deuxième et plus grande dimension

@@ -212,7 +212,9 @@ function CharacterAppearance.dressArms(viewmodel: Instance, outfitId: string?)
 				end
 			end
 			local sa = source and source:FindFirstChild(part.Name)
-			if sa and sa:IsA("SurfaceAppearance") then
+			-- bras fins (#680) : la main est une Part invisible, qui refuse une SurfaceAppearance (erreur qui coupait
+			-- l'équipement de l'arme)
+			if sa and sa:IsA("SurfaceAppearance") and part:IsA("MeshPart") then
 				local copy = sa:Clone()
 				copy:SetAttribute(OUTFIT_ATTRIBUTE, outfitId)
 				copy.Parent = part
