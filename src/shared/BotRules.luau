@@ -187,6 +187,16 @@ function BotRules.airStrafe(
 	return BotRules.rotateXZ(velDir, side * angle), wishspeed
 end
 
+-- Cette méthode permet de garder le cap d'un bot qui bhoppe pendant qu'il vise (#595) : virage sans gain vers desired
+-- à sa vitesse du moment (plane s'il est aligné). Couper tout air control le faisait filer tout droit, hors du quai.
+function BotRules.aimingAirStrafe(velocity: Vector3, desired: Vector3, wishspeed: number, dt: number): (Vector3, number)
+	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+	if speed < 1 then
+		return Vector3.zero, wishspeed
+	end
+	return BotRules.airStrafe(velocity, desired, speed, wishspeed, dt, 0)
+end
+
 -- Cette méthode permet de savoir si un bot qui bhoppe ressaute à l'atterrissage lorsqu'il lui reste remaining studs
 -- de marche avant un saut, une échelle ou sa destination : le saut suivant doit y tenir, avec une marge.
 function BotRules.keepBhopping(remaining: number, speed: number): boolean

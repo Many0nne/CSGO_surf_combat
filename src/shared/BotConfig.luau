@@ -48,11 +48,14 @@ return {
 	NAV_COST_EXTRA      = { 0, 2, 6, 10, 20 },    -- calculé d'après la durée du trajet, NavRules.rampCost)
 	NAV_PATH_WEIGHT     = 2,      -- poids de l'heuristique de l'A* (#145) : 1 = chemin optimal, plus = moins de cases vues
 	NAV_SEARCH_BUDGET   = 400,    -- cases explorées par tick et par bot pendant une recherche de chemin (#145)
+	NAV_SPLICE_STEPS    = 8,      -- rampe prise si son entrée et sa sortie sont à moins de tant de pas du chemin (#595)
 	NAV_BORDER_COST     = 3,    -- surcoût d'une case au bord d'un passage (moitié à un pas du bord, studs)
+	NAV_AVOID_COST      = 60,     -- surcoût d'une case dans un volume NavAvoid de la map (#595 : sous la coque, studs)
 
 	-- Suivi de chemin (BotNavigator)
 	NAV_REACH_RADIUS    = 1.6,    -- case atteinte à moins de tant à l'horizontale (studs)
 	NAV_REACH_DY        = 3,      -- et à moins de tant en hauteur
+	NAV_LADDER_TOP_DY   = 0.5,    -- haut d'une échelle : pieds au plus tant sous la case (#595)
 	NAV_LOOKAHEAD       = 10,     -- cases sautées au plus quand le trajet est en ligne droite
 	NAV_SHORTCUT_TOL    = 1.2,    -- écart toléré d'une case sautée à la ligne droite (studs)
 	NAV_JUMP_LEAD_TIME  = 0.19,   -- saut déclenché tant de secondes avant le rebord (pieds à 5 studs)
@@ -115,6 +118,23 @@ return {
 	RAMP_COST_EXTRA     = 20,     -- forfait ajouté au coût d'une arête de rampe (studs : risque, pas de tir sûr)
 	RAMP_START_DIST     = 3,      -- trajet lancé à moins de tant de la case d'entrée (studs, à l'horizontale)
 	RAMP_BLEND_TIME     = 0.25,   -- écart entre le bot et le départ du trajet résorbé en tant (s)
+	RAMP_SIDE_DIST      = 10,     -- entrée de côté (#595) : case à moins de tant derrière le bord haut de la face
+	RAMP_SIDE_LEAD      = 20,     -- point visé à tant devant la case, le long de la rampe (studs)
+	RAMP_SIDE_DROP      = 10,     -- et à tant sous le bord haut, dans la pente (studs)
+	RAMP_SIDE_TRAVEL    = 60,     -- parcours le long de la rampe exigé d'un trajet entré de côté (studs)
+	RAMP_SIDE_SETTLE    = 1.5,    -- freinage jusqu'à la vitesse de course après un trajet entré de côté, au plus (s)
+	RAMP_SIDE_TRIES     = 4,      -- cases d'entrée de côté essayées par rampe et par sens
+	RAMP_SIDE_SPACING   = 40,     -- écart minimal entre deux entrées de côté essayées (studs)
+	RAMP_WAVE_DEPTHS    = { 15, 30 }, -- vague (#595) : plongées essayées, en studs sous la crête, avant de remonter
+	RAMP_WAVE_TRIES     = 2,      -- entrées de côté essayées en vague (les premières : construction du plan plus courte)
+	RAMP_WAVE_ANGLE     = 55,     -- cap de remontée : tant de degrés du sens du trajet vers le haut de la pente
+	RAMP_WAVE_COST      = 0.5,    -- coût d'une vague : part de sa durée en studs de course (surf préféré à la marche)
+	RAMP_DIVE_COST      = 80,     -- surcoût d'une descente de côté jusqu'au fond (studs : on n'y descend pas sans raison)
+	RAMP_WAVE_SPEED     = 160,    -- vitesse visée par le strafe pendant la remontée (studs/s, sous RAMP_MAX_SPEED)
+	RAMP_RECOVER        = true,   -- bot tombé sur une rampe hors trajet : il surfe au lieu de glisser au fond (#595)
+	RAMP_RECOVER_INWARD = 0.5,    -- part de l'appui vers la rampe dans la direction voulue (le reste le long de la rampe)
+	RAMP_RECOVER_ALONG  = 8,      -- vitesse le long de la rampe sous laquelle le sens vient de la sortie la plus proche
+	RAMP_RECOVER_SIDE   = 120,    -- pied d'échelle compté comme sortie s'il est à moins de tant de la rampe, en travers
 
 	-- Comportement (#141) : perception, mémoire, états (BotBrain, règles dans BotBehaviorRules)
 	PERCEPTION_INTERVAL = 0.1,    -- regard autour de lui tous les tant (s)

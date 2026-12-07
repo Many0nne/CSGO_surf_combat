@@ -173,12 +173,14 @@ function BotNavigator._plan(self: BotNavigator, plan: NavPlan.Plan, foot: Vector
 		return false
 	end
 	self.search = nil
-	local cells = (search :: NavRules.Search).path
-	if not cells then
+	local found = (search :: NavRules.Search).path
+	if not found then
 		self.destination = nil -- injoignable avec les arêtes écartées : autre tirage au prochain tick
 		self.pinned = false
 		return false
 	end
+	-- Rampes qui longent le chemin (#595 : vagues de Radoub que l'A* ne voit pas), prises si elles le raccourcissent
+	local cells = NavRules.spliceRamps(plan.graph, found)
 	local positions, out, outKind = plan.graph.positions, plan.graph.out, plan.graph.outKind
 	local points, kinds, widths = {}, {}, {}
 	for i, cell in cells do
@@ -386,7 +388,7 @@ function BotNavigator.update(
 	if self.bhopping and kinds[self.index] == NavRules.WALK then
 		self:_advance(foot)
 	end
-	while self.index <= #points and NavRules.reached(foot, points[self.index]) do
+	while self.index <= #points and NavRules.reached(foot, points[self.index], kinds[self.index]) do
 		local passed = BotNavigator.stats.passed
 		passed[kinds[self.index]] += 1
 		self.index += 1

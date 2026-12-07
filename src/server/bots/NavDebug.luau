@@ -130,7 +130,11 @@ local function drawPlan(plan: NavPlan.Plan, withCells: boolean)
 		cells.Name = "Cells"
 		cells.Parent = folder
 		for id, pos in plan.graph.positions do
-			local color = if plan.keep[id] then Color3.fromRGB(60, 200, 90) else Color3.fromRGB(230, 50, 50)
+			-- orange : zone à éviter (NavAvoid, #595), gardée mais sans point de passage
+			local color = if plan.avoid[id]
+				then Color3.fromRGB(255, 150, 30)
+				elseif plan.keep[id] then Color3.fromRGB(60, 200, 90)
+				else Color3.fromRGB(230, 50, 50)
 			debugPart(cells, Vector3.new(0.6, 0.15, 0.6), CFrame.new(pos + Vector3.new(0, 0.1, 0)), color)
 		end
 	end
@@ -185,6 +189,54 @@ function NavDebug.init(navigators: () -> { Entry })
 	if not RunService:IsStudio() then
 		return
 	end
+	-- Studio : questions au plan des bots joué depuis le MCP (un require depuis le MCP charge une autre instance des
+	-- modules, au plan vide, et son _G n'est pas celui du jeu) : ServerStorage.NavDebugQuery:Invoke("rampes") liste
+	-- les arêtes de rampe et leur coût, :Invoke("chemin", depuis, vers) le chemin d'un point à l'autre (types d'arêtes)
+	local query = Instance.new("BindableFunction")
+	query.Name = "NavDebugQuery"
+	query.OnInvoke = function(command: string, from: Vector3?, to: Vector3?): any
+		local plan = NavPlan.get()
+		if not plan then
+			return "plan pas prêt"
+		end
+		local graph = plan.graph
+		local lines = {}
+		if command == "rampes" then
+			for key, cost in graph.rampCost or {} do
+				local traj = plan.rampPaths[key]
+				local a, b = traj and traj.entry, traj and traj.exit
+				table.insert(
+					lines,
+					string.format(
+						"%s → %s : coût %.0f, %.1f s",
+						tostring(a and graph.positions[a]),
+						tostring(b and graph.positions[b]),
+						cost,
+						traj and traj.duration or -1
+					)
+				)
+			end
+		elseif command == "chemin" and from and to then
+			local start = NavPlan.nearestCell(plan, from, BotConfig.NAV_NEAREST_RADIUS)
+			local goal = NavPlan.nearestCell(plan, to, BotConfig.NAV_NEAREST_RADIUS)
+			if not start or not goal then
+				return "case introuvable"
+			end
+			local found = NavRules.findPath(graph, start, goal, nil, BotConfig.NAV_PATH_WEIGHT)
+			local path = if found then NavRules.spliceRamps(graph, found) else nil
+			for i = 2, #(path or {}) do
+				local prev, cell = (path :: { number })[i - 1], (path :: { number })[i]
+				local k = table.find(graph.out[prev], cell)
+				local kind = if k then graph.outKind[prev][k] else 0
+				if kind ~= NavRules.WALK then
+					table.insert(lines, string.format("%d : type %d → %s", i, kind, tostring(graph.positions[cell])))
+				end
+			end
+			table.insert(lines, string.format("%d cases", #(path or {})))
+		end
+		return table.concat(lines, "\n")
+	end
+	query.Parent = game:GetService("ServerStorage")
 	local wanted: any = nil
 	local function refresh()
 		wanted = workspace:GetAttribute(BotConfig.DEBUG_NAV_ATTRIBUTE)

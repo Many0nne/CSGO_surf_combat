@@ -93,7 +93,15 @@ local F = {
 	ladders = folder(map, "Ladders"),
 	spawns = folder(map, "GroundSpawns"),
 	kill = folder(map, "KillVolumes"),
+	-- volumes invisibles que les bots ne traversent pas et où ils ne vont jamais (#595 : sous la coque)
+	navAvoid = folder(map, "NavAvoid"),
 }
+
+-- Échelles du milieu des flancs (#595), du fond de la forme au quai : fente verticale sur toute la hauteur du flanc,
+-- échelle contre le mur du quai au fond de la fente. Chaque flanc est coupé en deux rampes à cet endroit (choix de
+-- l'utilisateur le 07/12/2026, contre un tunnel sous la pente qui gardait le surf intact mais se voyait mal).
+local FLANK_LADDER_X = 280 -- axe des échelles des deux flancs (milieu des flancs, hors des bittes et du portique)
+local FLANK_LADDER_W = 6 -- largeur de la fente
 
 -- Cette méthode permet de poser une pièce ancrée habillée (repère du plan, posé par PLACE) ; solid faux en fait un
 -- décor sans collision ni requête.
@@ -196,10 +204,30 @@ end
 
 -- Cette méthode permet de poser la forme : fond, deux flancs de surf, rampe d'accès le long de la tête, bateau-porte.
 local function dock()
+	local x0, x1 = FLANK_LADDER_X - FLANK_LADDER_W / 2, FLANK_LADDER_X + FLANK_LADDER_W / 2
 	block(F.floors, 60, 460, -20, 0, 150, 310, "dock")
-	-- flanc nord (x 74 → 460 : la rampe d'accès occupe la tête) et flanc sud, 55°
-	flank(74, 460, 150, 192)
-	flank(60, 460, 310, 268)
+	-- flanc nord (x 74 → 460 : la rampe d'accès occupe la tête) et flanc sud, 55°, chacun coupé par la fente de son
+	-- échelle (#595)
+	flank(74, x0, 150, 192)
+	flank(x1, 460, 150, 192)
+	flank(60, x0, 310, 268)
+	flank(x1, 460, 310, 268)
+	-- fentes : un passage vers l'échelle, pas une destination (cul-de-sac couvert où les bots allaient se poster)
+	for _, z in { { 150, 192 }, { 268, 310 } } do
+		local v = block(F.navAvoid, x0, x1, -1, QUAY - 5, z[1], z[2], "dark", false)
+		v.Transparency = 1
+		v.CastShadow = false
+		v.Name = "Fente"
+		v:SetAttribute("NoWaypoint", true)
+	end
+	-- sous la coque : les bots n'y vont pas et ne la traversent pas (plan de navigation seulement, #595)
+	local hulls = { { 95, 200, 20 }, { 215, 315, 20 }, { 330, 410, 20 }, { 410, 442, 10 } }
+	for _, h in hulls do
+		local v = block(F.navAvoid, h[1], h[2], -1, h[3], 205, 255, "dark", false)
+		v.Transparency = 1
+		v.CastShadow = false
+		v.Name = "SousCoque"
+	end
 	-- rampe d'accès à pied (32°) le long de la tête de forme, du quai nord au fond
 	piece(
 		F.floors,
@@ -321,6 +349,15 @@ local function ladder(pos, out, y0, y1)
 	v.Size = Vector3.new(5, h + 5.6, 2.5)
 	v.CFrame = PLACE * (frame * CFrame.new(0, (h + 5.6) / 2, -1.25))
 	v.Parent = F.ladders
+end
+
+local GATE_LADDER_Z = 248
+
+-- Cette méthode permet de poser les échelles du milieu des flancs (#595) : contre le mur du quai, au fond de la fente
+-- de chaque flanc, du fond de la forme au quai.
+local function flankLadders()
+	ladder(Vector3.new(FLANK_LADDER_X, 0, 150), Vector3.new(0, 0, 1), 0, QUAY)
+	ladder(Vector3.new(FLANK_LADDER_X, 0, 310), Vector3.new(0, 0, -1), 0, QUAY)
 end
 
 -- Portique roulant, bâtiments, quais ----------------------------------------------------------------------------------
@@ -528,7 +565,10 @@ dock()
 ship()
 gangway(60, 95, 230)
 gangway(460, 415, 230)
-ladder(Vector3.new(460, 0, 230), Vector3.new(-1, 0, 0), 0, QUAY)
+-- échelle du bateau-porte, hors de l'axe de la passerelle vers l'étrave (Z 226..234) : en Z 230, le haut débouchait
+-- sous la passerelle et on y restait coincé (#595, mesuré sur les bots)
+ladder(Vector3.new(460, 0, GATE_LADDER_Z), Vector3.new(-1, 0, 0), 0, QUAY)
+flankLadders()
 crane()
 buildings()
 local spawnCount = spawns()
@@ -574,7 +614,8 @@ RadoubDressing.build({
 		z1 = 310,
 		freeZ0 = 196,
 		freeZ1 = 264,
-		stiffeners = { 200, 208, 216, 224, 236, 244, 252, 260 },
+		-- 230 : ancienne place de l'échelle, déplacée en GATE_LADDER_Z (#595)
+		stiffeners = { 200, 208, 216, 224, 230, 236, 244, 252, 260 },
 	},
 	quays = {
 		x0 = -60,

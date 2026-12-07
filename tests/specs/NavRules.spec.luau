@@ -242,6 +242,19 @@ return function(T, Loader)
 			T.expectEqual(Rules.reached(Vector3.new(9, 0.5, 0), target), true)
 			T.expectEqual(Rules.reached(Vector3.new(7, 0, 0), target), false, "trop loin")
 			T.expectEqual(Rules.reached(Vector3.new(10, 10, 0), target), false, "au-dessus : pas encore descendu")
+			-- haut d'une échelle (#595) : encore sous le rebord, la case n'est pas atteinte
+			T.expectEqual(Rules.reached(Vector3.new(9, -0.7, 0), target), true, "marche : sous la case, toléré")
+			T.expectEqual(
+				Rules.reached(Vector3.new(9, -0.7, 0), target, Rules.LADDER),
+				false,
+				"échelle : sous le rebord"
+			)
+			T.expectEqual(
+				Rules.reached(Vector3.new(9, -0.3, 0), target, Rules.LADDER),
+				true,
+				"échelle : sur le rebord"
+			)
+			T.expectEqual(Rules.reached(Vector3.new(9, 2, 0), target, Rules.LADDER), true, "échelle : retombe dessus")
 		end)
 
 		T.it("raccourcit en ligne droite, jamais au-delà d'un saut ou d'un virage", function()
@@ -304,6 +317,87 @@ return function(T, Loader)
 			T.expectEqual(costs[id[0]], Config.NAV_BORDER_COST, "bord : surcoût plein")
 			T.expectEqual(costs[id[11]], Config.NAV_BORDER_COST / 2, "un pas du bord : moitié")
 			T.expectEqual(costs[id[33]], 0, "centre : aucun")
+		end)
+
+		T.it("prend une rampe qui longe le chemin si elle le raccourcit (#595)", function()
+			-- rangée de 10 cases (4 studs) ; rampe de la case 2 à la case 9, coût 5 contre 28 à pied
+			local positions = row(10)
+			local edges = {}
+			for i = 1, 9 do
+				table.insert(edges, { i, i + 1, nil, true })
+			end
+			table.insert(edges, { 2, 9, Rules.RAMP })
+			local g = graph(positions, edges)
+			g.rampCost = { [Rules.edgeKey(2, 9)] = 5 }
+			local path = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }
+			T.expectEqual(table.concat(Rules.spliceRamps(g, path), ","), "1,2,9,10", "rampe prise")
+			g.rampCost[Rules.edgeKey(2, 9)] = 40
+			T.expectEqual(#Rules.spliceRamps(g, path), 10, "plus chère que la marche : ignorée")
+
+			-- entrée et sortie à côté du chemin (une case de côté, reliées à pied)
+			local side = row(10)
+			table.insert(side, Vector3.new(4, 0, 4)) -- 11 : à côté de la case 2
+			table.insert(side, Vector3.new(28, 0, 4)) -- 12 : à côté de la case 8
+			local sideEdges = {}
+			for i = 1, 9 do
+				table.insert(sideEdges, { i, i + 1, nil, true })
+			end
+			table.insert(sideEdges, { 2, 11, nil, true })
+			table.insert(sideEdges, { 12, 8, nil, true })
+			table.insert(sideEdges, { 11, 12, Rules.RAMP })
+			local g2 = graph(side, sideEdges)
+			g2.rampCost = { [Rules.edgeKey(11, 12)] = 3 }
+			T.expectEqual(table.concat(Rules.spliceRamps(g2, path), ","), "1,2,11,12,8,9,10", "détour par la rampe")
+			T.expectEqual(#Rules.spliceRamps(graph(positions, edges), path), 10, "sans rampe : chemin inchangé")
+		end)
+
+		T.it("zones à éviter : boîte orientée, surcoût, pas de point de passage (#595)", function()
+			-- boîte tournée de 90° autour de Y : 10 de long sur l'axe x de la pièce (Z du monde), 2 de large
+			local box = {
+				center = Vector3.new(0, 0, 0),
+				x = Vector3.new(0, 0, 1),
+				y = Vector3.new(0, 1, 0),
+				z = Vector3.new(-1, 0, 0),
+				half = Vector3.new(5, 2, 1),
+			}
+			T.expectEqual(Rules.insideAny({ box }, Vector3.new(0, 0, 4.9)), true, "dans la longueur")
+			T.expectEqual(Rules.insideAny({ box }, Vector3.new(4.9, 0, 0)), false, "hors de la largeur")
+			T.expectEqual(Rules.insideAny({ box }, Vector3.new(0, 2.5, 0)), false, "au-dessus")
+			T.expectEqual(Rules.insideAny({}, Vector3.zero), false, "aucune boîte")
+
+			local costs = Rules.addAvoidCosts({ 0, Config.NAV_BORDER_COST, 0 }, { [2] = true, [3] = true })
+			T.expectEqual(costs[1], 0, "hors zone : inchangée")
+			T.expectEqual(costs[2], Config.NAV_BORDER_COST + Config.NAV_AVOID_COST, "s'ajoute au bord")
+			T.expectEqual(costs[3], Config.NAV_AVOID_COST, "zone")
+
+			local kept = Rules.withoutAvoided({ [1] = true, [2] = true, [4] = true }, { [2] = true, [3] = true })
+			T.expectEqual(kept[1], true)
+			T.expectEqual(kept[2], nil, "écartée des points")
+			T.expectEqual(kept[4], true)
+			T.expectEqual(kept[3], nil, "jamais ajoutée")
+
+			-- une rangée de 6 cases dont 3 à éviter au milieu, et un détour de 7 cases : le chemin contourne,
+			-- mais depuis une case à éviter il en sort quand même
+			local positions = row(6)
+			local edges = {}
+			for i = 1, 5 do
+				table.insert(edges, { i, i + 1, nil, true })
+			end
+			local detour = { 1 }
+			for k = 1, 7 do
+				table.insert(positions, Vector3.new(k * 2.5, 0, 6))
+				table.insert(detour, #positions)
+			end
+			table.insert(detour, 6)
+			for k = 1, #detour - 1 do
+				table.insert(edges, { detour[k], detour[k + 1], nil, true })
+			end
+			local g = graph(positions, edges)
+			g.cellCost = Rules.addAvoidCosts(table.create(#positions, 0), { [3] = true, [4] = true, [5] = true })
+			local path = Rules.findPath(g, 1, 6) :: { number }
+			T.expect(path ~= nil and table.find(path, 4) == nil, "contourne la zone")
+			local out = Rules.findPath(g, 4, 1) :: { number }
+			T.expect(out ~= nil and out[#out] == 1, "sort de la zone")
 		end)
 
 		T.it("suit le chemin d'un bot qui bhoppe, hauteur ignorée (#151)", function()

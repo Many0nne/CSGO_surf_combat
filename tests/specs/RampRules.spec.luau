@@ -205,6 +205,62 @@ return function(T, Loader)
 			T.expectEqual(Rules.canStart(entry + Vector3.new(Config.RAMP_START_DIST + 1, 0, 0), entry, true), false)
 			T.expectEqual(Rules.canStart(entry + Vector3.new(0, 10, 0), entry, true), false, "à un autre étage")
 		end)
+
+		T.it("entrée de côté : case du quai derrière le bord haut, assez de rampe devant (#595)", function()
+			local f = frame()
+			local outward = Vector3.new(f.v.X, 0, f.v.Z).Unit
+			local crest = Rules.surfacePoint(f, -40, f.halfV)
+			local cell = crest + outward * 3
+			local edge, aim = Rules.sideEntry(f, 1, cell)
+			T.expect(edge ~= nil and aim ~= nil, "case juste derrière la crête")
+			local eu, ev = Rules.toLocal(f, edge :: Vector3)
+			local au, av, ah = Rules.toLocal(f, aim :: Vector3)
+			T.expectNear(ev, f.halfV, 1e-3, "saut depuis la crête")
+			T.expect(eu > -40 and au > eu, "vise plus loin dans le sens du trajet")
+			T.expect(av < f.halfV - 1, "point visé dans la pente")
+			T.expectNear(ah, 0, 1e-3, "sur la face")
+			T.expectEqual(Rules.sideEntry(f, -1, cell), nil, "dans l'autre sens, pas assez de rampe devant")
+			T.expectEqual(
+				Rules.sideEntry(f, 1, crest + outward * (Config.RAMP_SIDE_DIST + 5)),
+				nil,
+				"trop loin du bord"
+			)
+			T.expectEqual(
+				Rules.sideEntry(f, 1, crest - outward * 3 + Vector3.new(0, -5, 0)),
+				nil,
+				"côté pente : pas une case de quai"
+			)
+			T.expectEqual(Rules.sideEntry(f, 1, cell + Vector3.new(0, 10, 0)), nil, "pas à la hauteur de la crête")
+		end)
+
+		T.it("surf de récupération : appui vers la rampe et sens le long d'elle (#595)", function()
+			-- rampe dont la normale regarde vers +Z (le bot tombe vers +Z), longue le long de X
+			local normal = Vector3.new(0, 0.57, 0.82).Unit
+			local wish, tangent = Rules.recoveryWish(normal, 1)
+			T.expect(tangent ~= nil, "tangente horizontale")
+			T.expectNear(math.abs((tangent :: Vector3).X), 1, 1e-4, "le long de X")
+			T.expect(wish:Dot(Vector3.new(0, 0, -1)) > 0.3, "appuie vers la rampe (−Z)")
+			T.expect(wish:Dot(tangent :: Vector3) > 0.3, "et avance dans le sens choisi")
+			local back = Rules.recoveryWish(normal, -1)
+			T.expect(back:Dot(tangent :: Vector3) < -0.3, "sens inverse")
+			local none = Rules.recoveryWish(Vector3.new(0, 1, 0), 1)
+			T.expectEqual(none.Magnitude, 0, "sol plat : pas de rampe")
+
+			local t = tangent :: Vector3
+			T.expectEqual(Rules.recoverySign(t * 40, t, -1), 1, "garde le sens de sa vitesse")
+			T.expectEqual(Rules.recoverySign(-t * 40, t, 1), -1)
+			T.expectEqual(Rules.recoverySign(t * 2, t, -1), -1, "presque à l'arrêt : vers la sortie")
+			T.expectEqual(Rules.recoverySign(Vector3.zero, t, nil), 1, "sans sortie : un sens par défaut")
+
+			local pos = Vector3.new(0, 30, 0)
+			local exits = { pos - t * 90 + Vector3.new(0, -30, 30), pos + t * 200 }
+			T.expectEqual(Rules.exitSign(pos, t, exits), -1, "la sortie la plus proche le long de la rampe")
+			T.expectEqual(
+				Rules.exitSign(pos, t, { pos + Vector3.new(0, 0, Config.RAMP_RECOVER_SIDE + 50) }),
+				nil,
+				"trop loin en travers"
+			)
+		end)
 	end)
 
 	T.describe("NavRules : arête de rampe", function()
@@ -237,6 +293,10 @@ return function(T, Loader)
 			T.expect(Nav.rampCost(5, 50) > Nav.rampCost(4, 50), "plus long, plus cher")
 			-- Trajet plus rapide que la course : jamais sous la distance à vol d'oiseau (heuristique de l'A*)
 			T.expectNear(Nav.rampCost(1, 400), 400 + Config.RAMP_COST_EXTRA, 1e-6)
+			-- flancs de Radoub (#595) : une vague coûte moins que la marche, une descente au fond plus
+			T.expectNear(Nav.rampCost(3, 120, "vague"), 3 * Movement.RUN_SPEED * Config.RAMP_WAVE_COST, 1e-6)
+			T.expect(Nav.rampCost(3, 120, "vague") < 120, "vague moins chère que la marche le long du quai")
+			T.expectNear(Nav.rampCost(3, 50, "descente"), Nav.rampCost(3, 50) + Config.RAMP_DIVE_COST, 1e-6)
 		end)
 
 		T.it("prend la rampe quand elle raccourcit le chemin", function()

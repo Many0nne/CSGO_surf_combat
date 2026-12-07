@@ -13,6 +13,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BotConfig = require(ReplicatedStorage.Shared.BotConfig)
+local BotRules = require(ReplicatedStorage.Shared.BotRules)
 local CharacterMotor = require(ReplicatedStorage.Shared.movement.CharacterMotor)
 local MathRules = require(ReplicatedStorage.Shared.MathRules)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
@@ -34,6 +35,17 @@ export type Params = {
 	world: WorldRoot?, -- monde de la map (Workspace par défaut ; WorldModel d'une copie de map rangée, #605)
 	cellsNear: (point: Vector3, radius: number) -> { Candidate },
 	yield: (() -> ())?, -- appelé à chaque tick simulé (NavBuilder : rend la main quand la tranche de la frame est écoulée)
+	-- Entrée de côté (#595) : point de la crête d'où sauter et point visé sur la face, imposés (sinon d'après le bout
+	-- de départ) ; surf en strafant le long de la rampe (RampRules.recoveryWish) au lieu d'appuyer seulement vers elle ;
+	-- parcours exigé en studs et freinage plus long à l'arrivée (on arrive vite au fond de la forme)
+	approach: Vector3?,
+	target: Vector3?,
+	strafe: boolean?,
+	minTravel: number?,
+	settleTime: number?,
+	-- Vague (#595) : plongée jusqu'à tant de studs sous la crête, puis remontée en strafant vers le haut de la pente
+	-- jusqu'à repasser la crête et retomber sur le quai (surf « sinusoïdal » d'un joueur)
+	wave: number?,
 }
 
 export type Rig = { model: Model, root: BasePart, body: BasePart }
@@ -94,14 +106,29 @@ end
 -- construit ; renvoie le trajet, ou nil et la raison de l'échec (affichée en debug).
 function RampSim.simulate(rig: Rig, params: Params): (RampRules.Trajectory?, string)
 	local frame, direction = params.frame, params.direction
-	local target = RampRules.entryTarget(frame, direction, params.entryPos.Y)
+	local target = params.target or RampRules.entryTarget(frame, direction, params.entryPos.Y)
 	if not target then
 		return nil, "hauteur hors de la rampe"
 	end
-	local approach = RampRules.approachPoint(frame, direction, target)
+	local approach = params.approach or RampRules.approachPoint(frame, direction, target)
+	local settleTime = params.settleTime or BotConfig.RAMP_SETTLE_TIME
+	-- Surf en strafant : appui vers la rampe et avance dans le sens du trajet (tangente orientée comme direction · u)
+	local surfWish = Vector3.new(-frame.n.X, 0, -frame.n.Z).Unit
+	local climbDir: Vector3? = nil
+	if params.strafe then
+		local _, tangent = RampRules.recoveryWish(frame.n, 1)
+		if tangent then
+			local sign = if (tangent :: Vector3):Dot(frame.u) * direction >= 0 then 1 else -1
+			surfWish = RampRules.recoveryWish(frame.n, sign)
+			if params.wave then
+				climbDir = RampRules.waveDesired(frame.n, sign, BotConfig.RAMP_WAVE_ANGLE)
+			end
+		end
+	end
+	local crestY = RampRules.surfacePoint(frame, 0, frame.halfV).Y
+	local climbing = false
 	local dt = StepTiming.TICK
 	local run = MovementConfig.RUN_SPEED
-	local inward = Vector3.new(-frame.n.X, 0, -frame.n.Z).Unit
 
 	-- Corps reposé sur la case avant de le mesurer (la racine d'une simulation précédente est restée ailleurs)
 	local standing = CFrame.new(params.entryPos + Vector3.new(0, MovementConfig.CHAR_HEIGHT_STAND / 2, 0))
@@ -150,7 +177,7 @@ function RampSim.simulate(rig: Rig, params: Params): (RampRules.Trajectory?, str
 			end
 			if settled > 0 and speed <= run + 1 then
 				return RampSim._finish(params, points, states, dt, exit)
-			elseif settled >= BotConfig.RAMP_SETTLE_TIME then
+			elseif settled >= settleTime then
 				return nil, string.format("encore à %.0f studs/s après l'atterrissage", speed)
 			end
 			settled += dt
@@ -187,9 +214,16 @@ function RampSim.simulate(rig: Rig, params: Params): (RampRules.Trajectory?, str
 					return nil, string.format("aucune case où retomber depuis %s", tostring(foot))
 				end
 			end
-			if surfing then
+			if surfing and climbDir and (climbing or crestY - foot.Y >= (params.wave :: number)) then
+				-- Vague : assez bas, il tourne vers le haut de la pente en strafant (gain sous RAMP_MAX_SPEED), la
+				-- vitesse prise en plongeant le remonte jusqu'à la crête
+				climbing = true
+				local wish, wishspeed =
+					BotRules.airStrafe(motor.velocity, climbDir, BotConfig.RAMP_WAVE_SPEED, run, dt, 0)
+				motor:airPhysics(wish, wishspeed, dt, false)
+			elseif surfing then
 				-- Appui vers la rampe : le glissement (ClipVelocity) le maintient sur la face
-				motor:airPhysics(inward, run, dt, false)
+				motor:airPhysics(surfWish, run, dt, false)
 			else
 				local wanted: Vector3? = nil
 				if landing then
@@ -232,7 +266,7 @@ function RampSim._finish(
 	local duration = (#points - 1) * dt
 	local peak = RampRules.peakSpeed(points, dt)
 	local travel = RampRules.travel(frame, params.entryPos, points[#points])
-	if not RampRules.accept(duration, peak, travel, frame.halfU * 2) then
+	if not RampRules.accept(duration, peak, travel, frame.halfU * 2, params.minTravel) then
 		return nil,
 			string.format("refusé (%.1f s, %.0f studs/s, %.0f studs le long de la rampe)", duration, peak, travel)
 	end
