@@ -371,11 +371,11 @@ Repris du retour d'expérience de la M9 (`docs/notes/retex-viewmodel-m9.md`).
 - **Mêlée :** le coup est déclenché par le marqueur `Stab Sound` (`WeaponSystem`).
 - **Modèle 3e personne :** `WeaponThirdPerson` clone les pièces du viewmodel et a besoin d'une pièce `Handle`. Les CFrames en mode Edit des pièces de l'arme doivent donc être justes.
 
-## Bras fins (#664)
+## Bras fins (#664, #680)
 
-Second rig de bras, fin, pour le futur sniper (#658) : un avant-bras droit et continu du bord de l'écran à l'arme, sans
-coude visible, arêtes légèrement arrondies, couleur peau, **sans main visible**. AWP, M9 et Ka-Bar gardent leurs bras R15
-épais : leurs pistes sont calculées sur leurs C1 et joueraient faux sur d'autres proportions. Viewmodel de test :
+**Les bras du jeu** : un avant-bras droit et continu du bord de l'écran à l'arme, sans coude visible, arêtes légèrement
+arrondies, couleur peau, **sans main visible**. AWP, M9 et Ka-Bar les portent depuis #680 (bras redessinés, mouvement
+de l'arme inchangé : voir « Passer une arme aux bras fins » plus bas). Viewmodel de test :
 `ArmsTestRig` (fusil provisoire en blocs, sans Tool, jamais donné aux joueurs ni listé dans le catalogue).
 `verify_place.luau` le déclare banc d'essai (`TEST_VIEWMODELS`) : pas de pièce de référence de profil exigée, et échec si
 un Tool le référence. Retours de l'utilisateur (2026-12-04) : v1 en blocs carrés de 0,7 « trop fine, trop carrée »,
@@ -405,8 +405,10 @@ validée sur captures.
 - **Pièces :** modèles `LeftArm`/`RightArm` (exclus du modèle 3P par `WeaponThirdPerson`), MeshParts `LeftUpperArm`,
   `LeftLowerArm` et Part `LeftHand`, et leurs équivalents droits : une pièce par segment, pour une manche future (couleur
   ou matière par pièce). Les cartes de tenue que `CharacterAppearance.dressArms` pose sur les bras à l'équipement ne
-  suivraient pas ce mesh (UV d'un bloc, pas du rig R15), et son amincissement des `*UpperArm` (×0,96, hors écran ici)
-  s'appliquerait : à traiter avec les skins de personnage (#521).
+  suivent pas ce mesh (UV d'un bloc, pas du rig R15), et son amincissement des `*UpperArm` (×0,96, hors écran ici)
+  s'applique : à traiter avec les skins de personnage (#521). `dressArms` ne pose de carte que sur une MeshPart : la
+  main est une Part, qui refuse une `SurfaceAppearance`, et l'erreur coupait l'équipement de l'arme pour un joueur en
+  tenue (`DebugPlaytest` : `FAIL EQUIP`).
 - **Export Studio :** `studio_export.luau` saute `ArmsTestRig` et `receive.luau` ne le supprime jamais (`GENERATED`) :
   le `.rbxm` ne vient que de `build.luau`.
 - **Motor6D (noms R15) :** `<Côté>Shoulder` (FakeCamera → UpperArm : C0 = point d'épaule sans rotation, C1 =
@@ -459,6 +461,60 @@ mesurer, et lire chaque coupe sur l'image annotée. Relevés du 2026-12-04 :
 (v1) et 0,111 / 0,103 (v3) pour ces mesures : régler `WIDTH` sur ce calcul, puis confirmer par une capture. L'arrondi
 réduit la silhouette d'un bras vu en biais (v2 : 0,087 mesuré pour 0,110 calculé sur un carré, rayon 0,16). La largeur
 varie avec la profondeur : un avant-bras près de la caméra (bras droit) paraît plus large pour la même section.
+
+### Passer une arme aux bras fins (#680)
+
+**L'arme ne bouge pas, les bras se redessinent.** `tools/anim/thin_arms_redraw.luau` part des **pistes publiées** (pas
+des JSON d'`export/`, qui peuvent dater) : aucune Pose de l'arme n'est touchée, la main invisible prend à chaque image
+la place exacte de l'ancienne main R15 (un couteau y est soudé), et seuls les bras sont recalculés, image par image :
+
+- **Bout de l'avant-bras sur la prise :** ancienne main poussée dans l'arme (`into`), boule de culasse (`knob`, poids
+  lissé dans le temps : brut, il basculait en deux images), décalages demandés par l'utilisateur (`shift` : main droite
+  vers la gâchette ; `magazine` : main gauche de l'Inspect vers le chargeur).
+- **Épaule qui accompagne le geste :** elle suit 30 % (AWP) à 35 % (couteaux) du déplacement de la prise depuis l'Idle,
+  à travers un ressort critique (≈ 0,1 s de retard), revient sur son pivot en fin de piste, et avance en douceur au-delà
+  de 0,8 de l'allonge, **sans monter** (une épaule qui monte vers une prise haute fait entrer le coude par le bas).
+- **Coude par IK ; s'il se verrait,** plus petite correction trouvée par grille (pli tourné autour de l'axe épaule →
+  prise, épaule abaissée, bras redressé vers l'épaule), lissée dans le temps et ramenée à 0 à la première et à la
+  dernière image (raccord à l'Idle).
+- **Couteau, prise en poing (variante D, validée le 07/12) :** l'avant-bras fait 50° avec l'axe du manche, côté épaule,
+  et s'arrête au milieu du manche, comme le poing du couteau CT de CS:GO (≈ 50° au repos, ≈ 30° à l'Inspect). Rejetées :
+  avant-bras dans l'axe du manche (B, « l'arme est tenue dans l'avant-bras »), avant-bras de l'IK avec le manche au bout
+  (A : le couteau flotte sans bras quand l'avant-bras part hors champ), mélanges (C), 70° (E). Bras gauche caché.
+- **La prise d'un couteau suit la main, pas le manche :** repère du manche au repos porté par `RightHand`. Pendant
+  l'Equip de la M9, le couteau tourne dans la main ; un avant-bras calé sur le manche tournait avec lui (4 700 °/s).
+
+```bash
+# ancien viewmodel en XML (Lune 0.9 ne relit pas les .rbxm de Studio, mais relit le XML de Rojo)
+rojo build <projet ne contenant que assets/rbx/ViewModels/<Nom>.rbxm> -o <ancien>.rbxmx
+bash tools/anim/download_anims.sh <pistes> Equip=<id> Idle=<id> ...      # ids : <Content name="AnimationContent">
+THIN_ARMS_KNIFE=D lune run tools/anim/thin_arms_redraw.luau <ancien>.rbxmx <pistes> <sortie>   # rapport.txt
+# vidéo avant / après, toutes les images à 30 i/s (Studio réservé, capture_server sur 34990) :
+python tools/anim/thin_arms_shots.py <prises.json> <Nom> 'Equip@*' 'Shoot@*' -- nouveau=<sortie>
+#   puis tools/anim/thin_arms_studio_render.luau dans execute_luau, puis :
+uv run tools/anim/thin_arms_video.py <x0,y0,x1,y1> <video.mp4> "<prises.json>.index.json|<captures>"
+# publier (chemins Windows : curl ne lit pas /c/...), puis écrire le viewmodel hors de Studio connecté
+bash tools/anim/publish.sh "$(cygpath -m <sortie>)" <Prefixe> Equip Idle ...
+lune run tools/anim/thin_arms_redraw.luau <ancien>.rbxmx <pistes> <sortie> --ids ids.json --write <vm>.rbxm
+```
+
+Pièges et mesures :
+
+- **Échelle du modèle :** l'AWP est un Model mis à l'échelle (`ScaleFactor` 0,517). Roblox multiplie par elle la
+  translation des Poses jouées ; les C0/C1 du fichier sont déjà à l'échelle. Le script lit `ScaleFactor` dans le XML.
+- **Caméra = `PrimaryPart`** (`FakeCamera` pour l'AWP, `HumanoidRootPart` pour les couteaux). Pivot d'épaule gauche de
+  l'AWP : (0,3 ; -2,1 ; 0,3), seul sans bras ni coude à l'écran sur toutes les pistes.
+- **Mains de l'AWP verrouillées sur l'arme à l'Idle** (dérive 0,003 stud dans le repère de la Handle) : elles ne la
+  quittent qu'à la culasse. La pose de repos du rig (Transform identité) n'est pas l'Idle : la référence du suivi
+  d'épaule est la première image de l'Idle.
+- **Instances Lune :** chaque accès rend un nouvel objet ; comparer par `IsDescendantOf` ou par nom.
+- **Pics de vitesse attendus :** un pic de l'avant-bras qui coïncide (± 1 image) avec un pic de l'arme ou de la prise
+  (recul, culasse lâchée d'un coup) suit l'arme : `rapport.txt` ne le compte pas.
+- **Torsion héritée :** à l'estoc du Ka-Bar, le couteau se retourne dans la main en une image ; l'avant-bras fait 400°
+  (l'ancien bras R15 : 387°). Un roulis purement transporté (section qui ne roule plus avec la main) l'enlève, mais
+  montre les coins de la section carrée (`check` à défaut) : non retenu.
+- **Résultat (07/12) :** arme identique à 0,0001 stud / 0,001° près sur les 17 pistes, `check` sans défaut sur chaque
+  image, avant-bras 5 à 10 fois moins rapide que l'ancien sur l'AWP (Shoot : 267 contre 2 030 °/s).
 
 ## Pièges connus
 
