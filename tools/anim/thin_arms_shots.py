@@ -3,7 +3,7 @@ par tools/anim/thin_arms_studio_render.luau.
 
 Usage : python tools/anim/thin_arms_shots.py <sortie.json> <Viewmodel> <Animation>[@t,...] ... -- <Variante>=<dossier> ...
   <Viewmodel>  : nom du viewmodel du jeu (ReplicatedStorage.ViewModels), qui fournit l'arme et les anciens bras
-  <Animation>  : piste ; sans « @t », trois poses clés choisies d'après le déplacement de la Handle depuis la
+  <Animation>  : piste ; « @* » = toutes les images à 30 i/s (une sur deux, pour la vidéo) ; sans « @t », trois poses clés choisies d'après le déplacement de la Handle depuis la
                  première image : début (30 % du déplacement maximal), extrême (maximum), fin (retour sous 30 %)
   <dossier>    : sortie de thin_arms_redraw.luau (frames_<Animation>.json) ; la première variante sert aussi pour
                  l'avant (frame["old"], identique pour toutes)
@@ -57,11 +57,14 @@ for spec in anims:
 		for name, folder in variants
 	}
 	first = loaded[variants[0][0]]
-	ts = [float(x) for x in times.split(",")] if times else key_times(first)
+	if times == "*":
+		ts = [fr["t"] for fr in first[::2]]
+	else:
+		ts = [float(x) for x in times.split(",")] if times else key_times(first)
 	for t in ts:
 		i = min(range(len(first)), key=lambda k: abs(first[k]["t"] - t))
 		index += 1
-		base = f"{vm}_{index:02d}_{anim}_{first[i]['t']:.2f}"
+		base = f"{vm}_{index:04d}_{anim}_{first[i]['t']:.3f}"
 		old = first[i]["old"]
 		weapon = {k: v for k, v in old.items() if k not in ARMS_OLD}
 		row = {"anim": anim, "t": first[i]["t"], "shots": []}
