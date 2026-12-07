@@ -497,8 +497,19 @@ les rampes de surf, face à face, et la coque passe entre elles. Choisie sur maq
 - **Points d'apparition** : 6 zones de 3 points à l'intérieur des bâtiments, `Team` = `FFA`, `Zone` = nom du bâtiment.
   135 paires, 0 vue (`SpawnSight`) ; pieds à 0,76 stud du sol (`SpawnCheck`).
 - **Rampes** : `RampEdges` + `RampCheck` comme Dizzy, 0,000 d'écart sur les deux flancs (collision et rendu).
-- **Bots** : plan de navigation de 15 322 cases, 3 échelles, en 12 s. Les bots ne prennent pas les flancs (« aucun
-  trajet » : pas de case d'entrée sur le flanc nord, sauts refusés sur le flanc sud) : ils se battent à pied.
+- **Bots** : plan de navigation de 44 793 cases (28 481 gardées, 1 558 à éviter sous la coque), 1 038 points (aucun
+  dans les fentes, `NoWaypoint`), 5 échelles, 10 à 20 s au démarrage selon la charge de Studio (07/12/2026, #595).
+  Trajets de surf (entrées de côté, les bouts fermés et la longueur des flancs empêchant l'entrée habituelle) : par
+  tronçon de flanc et par sens, une **vague** (plongée puis remontée sur le quai, la plus prise) et une descente jusqu'au
+  fond (chère, pour descendre exprès) ; cf. `docs/bots.md`, « Entrées de côté » et « Vagues ».
+- **Sortir de la forme (#595)** : rampe à pied de la tête, échelle du bateau-porte (Z plan 248, `GATE_LADDER_Z` : en
+  Z 230 son haut débouchait sous la passerelle vers l'étrave, on y restait coincé), et une échelle au milieu de chaque
+  flanc (X plan 280, `FLANK_LADDER_X`) au fond d'une fente verticale de 6 studs du plan sur toute la hauteur : chaque
+  flanc est coupé en deux rampes (`RampCheck` 0,000 sur les quatre). Choix de l'utilisateur (07/12/2026) contre une
+  variante sans coupure (fosse au pied du flanc, tunnel sous la pente, puits et trappe sur le quai) : surf intact mais
+  sortie invisible depuis le fond.
+- **Sous la coque** : volumes `NavAvoid` (un par tronçon et l'étrave, de y −1 au bas de la coque) : les bots n'y vont
+  pas et ne la traversent pas, rien ne change pour les joueurs (cf. `docs/bots.md`).
 
 Pièges rencontrés :
 - **Passerelles au-dessus d'un flanc** (maquette : quai → pont en travers du surf) : près de la crête, la passerelle
@@ -1390,6 +1401,10 @@ Rojo gère `Workspace.Maps` : un objet posé à la main dans une map est supprim
 - **Map rangée ≠ map détruite** (#594) : une map rangée dans `ReplicatedStorage.MapStore` garde ses pièces, avec un
   `Parent` non nul. Un test `part.Parent` ou `map.Parent` ne dit donc plus si une map ou un volume est joué : suivre
   la map par `MapSelection.observe` et refaire les listes à chaque changement.
+- **Régénérer une map : vérifier que Studio est déconnecté** (#595). `-ReleaseStudio` ne renvoie Studio sur `34872`
+  que si le Rojo du checkout principal tourne ; sinon Studio reste connecté au worktree (`-StudioStatus` : « connecté
+  au(x) port(s) Rojo : 348xx »). Arrêter le Rojo du worktree (`-Stop`) avant `lune run tools/map/build_*.luau`, puis
+  le relancer et réserver Studio (patch de rattrapage accepté par le plugin).
 - **Événements différés** : `workspace:SetAttribute("DebugMap", …)` n'agit qu'à la fin du cycle (signaux en mode
   différé) ; relire `ActiveMap`/`NextMap` dans un appel suivant, pas dans le même `execute_luau`.
 

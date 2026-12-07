@@ -239,12 +239,44 @@ function RampRules.peakSpeed(points: { Vector3 }, dt: number): number
 end
 
 -- Cette méthode permet de savoir si un trajet simulé devient une arête lorsque la simulation finit : sous RAMP_MAX_TIME
--- et RAMP_MAX_SPEED (et le plafond du serveur), au moins RAMP_MIN_TRAVEL de la rampe parcourue.
-function RampRules.accept(duration: number, peakSpeed: number, travel: number, rampLength: number): boolean
+-- et RAMP_MAX_SPEED (et le plafond du serveur), au moins RAMP_MIN_TRAVEL de la rampe parcourue, ou minTravel studs
+-- pour une entrée de côté (#595 : on y entre au milieu, pas par un bout).
+function RampRules.accept(
+	duration: number,
+	peakSpeed: number,
+	travel: number,
+	rampLength: number,
+	minTravel: number?
+): boolean
 	return duration <= BotConfig.RAMP_MAX_TIME
 		and peakSpeed <= BotConfig.RAMP_MAX_SPEED
 		and peakSpeed < MovementConfig.MAX_SPEED_SERVER
-		and travel >= rampLength * BotConfig.RAMP_MIN_TRAVEL
+		and travel >= (minTravel or rampLength * BotConfig.RAMP_MIN_TRAVEL)
+end
+
+-- Cette méthode permet de savoir si une case est une entrée de côté d'une rampe parcourue dans le sens direction
+-- lorsque le plan cherche à y entrer depuis le haut (#595, flancs de Radoub aux bouts fermés) : juste derrière le bord
+-- haut de la face (à moins de RAMP_SIDE_DIST à l'horizontale), à sa hauteur, assez loin du bout d'arrivée pour
+-- parcourir RAMP_SIDE_TRAVEL. Renvoie le point de la crête d'où sauter et le point visé sur la face, ou nil.
+function RampRules.sideEntry(frame: Frame, direction: number, p: Vector3): (Vector3?, Vector3?)
+	local u, v, h = RampRules.toLocal(frame, p)
+	local runway = frame.halfU - direction * u -- rampe restante devant lui
+	if runway < BotConfig.RAMP_SIDE_TRAVEL + BotConfig.RAMP_SIDE_LEAD or direction * u < -frame.halfU then
+		return nil, nil
+	end
+	local crest = RampRules.surfacePoint(frame, u, frame.halfV)
+	local flat = Vector3.new(p.X - crest.X, 0, p.Z - crest.Z)
+	local outward = Vector3.new(frame.v.X, 0, frame.v.Z) -- du bas de la pente vers le quai
+	if v < frame.halfV or flat:Dot(outward) < 0 or flat.Magnitude > BotConfig.RAMP_SIDE_DIST or math.abs(h) > 8 then
+		return nil, nil
+	end
+	if math.abs(p.Y - crest.Y) > BotConfig.NAV_REACH_DY then
+		return nil, nil
+	end
+	local edge = RampRules.surfacePoint(frame, u + direction * BotConfig.RAMP_SIDE_LEAD * 0.5, frame.halfV)
+	local target =
+		RampRules.surfacePoint(frame, u + direction * BotConfig.RAMP_SIDE_LEAD, frame.halfV - BotConfig.RAMP_SIDE_DROP)
+	return edge, target
 end
 
 -- Cette méthode permet de donner la position des pieds et la vitesse du bot à l'instant t d'un trajet lorsqu'il le
@@ -271,6 +303,63 @@ function RampRules.blend(offset: Vector3, t: number): Vector3
 		return Vector3.zero
 	end
 	return offset * math.max(0, 1 - t / blendTime)
+end
+
+-- Cette méthode permet de donner le sens de surf le long d'une rampe lorsqu'un bot y tombe hors trajet (#595) : celui
+-- de sa vitesse le long de la rampe, sinon fallback (1 ou −1, vers une sortie), sinon 1. tangent : horizontale de la
+-- rampe (perpendiculaire à la normale).
+function RampRules.recoverySign(velocity: Vector3, tangent: Vector3, fallback: number?): number
+	local along = velocity:Dot(tangent)
+	if math.abs(along) >= BotConfig.RAMP_RECOVER_ALONG then
+		return if along > 0 then 1 else -1
+	end
+	return fallback or 1
+end
+
+-- Cette méthode permet de choisir le sens vers la sortie la plus proche le long d'une rampe lorsqu'un bot y tombe
+-- presque à l'arrêt (#595) : sorties (pieds d'échelles) à moins de RAMP_RECOVER_SIDE de la rampe en travers ;
+-- nil sans sortie proche.
+function RampRules.exitSign(pos: Vector3, tangent: Vector3, exits: { Vector3 }): number?
+	local best, bestAlong = nil, math.huge
+	for _, exit in exits do
+		local d = Vector3.new(exit.X - pos.X, 0, exit.Z - pos.Z)
+		local along = d:Dot(tangent)
+		local across = (d - tangent * along).Magnitude
+		if across <= BotConfig.RAMP_RECOVER_SIDE and math.abs(along) < math.abs(bestAlong) then
+			best, bestAlong = exit, along
+		end
+	end
+	if not best then
+		return nil
+	end
+	return if bestAlong >= 0 then 1 else -1
+end
+
+-- Cette méthode permet de donner la direction voulue d'un bot qui surfe une rampe hors trajet (#595) : appui vers la
+-- rampe (le glissement le garde sur la face) mêlé au sens choisi le long de la rampe (l'air strafe convertit la
+-- chute en vitesse le long de la rampe) ; renvoie aussi la tangente horizontale (nil si la normale est verticale).
+function RampRules.recoveryWish(normal: Vector3, sign: number): (Vector3, Vector3?)
+	local inward = Vector3.new(-normal.X, 0, -normal.Z)
+	if inward.Magnitude < 1e-3 then
+		return Vector3.zero, nil
+	end
+	inward = inward.Unit
+	local tangent = Vector3.new(-inward.Z, 0, inward.X)
+	local mix = BotConfig.RAMP_RECOVER_INWARD
+	return (inward * mix + tangent * sign * (1 - mix)).Unit, tangent
+end
+
+-- Cette méthode permet de donner le cap visé par un bot qui remonte une rampe en vague (#595, surf « sinusoïdal » :
+-- plongée pour prendre de la vitesse, puis remontée jusqu'au quai) : entre le sens du trajet le long de la rampe et
+-- la direction du haut de la pente, à angleDeg de la première ; nil si la normale est verticale.
+function RampRules.waveDesired(normal: Vector3, sign: number, angleDeg: number): Vector3?
+	local _, tangent = RampRules.recoveryWish(normal, sign)
+	if not tangent then
+		return nil
+	end
+	local inward = Vector3.new(-normal.X, 0, -normal.Z).Unit
+	local a = math.rad(angleDeg)
+	return ((tangent :: Vector3) * sign * math.cos(a) + inward * math.sin(a)).Unit
 end
 
 -- Cette méthode permet de savoir si un bot peut lancer le trajet d'une rampe lorsqu'il arrive à la case d'entrée : au

@@ -55,10 +55,197 @@ function NavRules.edgeCost(a: Vector3, b: Vector3, kind: number): number
 	return (b - a).Magnitude * BotConfig.NAV_COST_FACTOR[kind] + BotConfig.NAV_COST_EXTRA[kind]
 end
 
--- Cette méthode permet de donner le coût d'une arête de rampe lorsque le plan l'ajoute (#142) : distance courue pendant
--- le trajet, au moins la distance à vol d'oiseau (heuristique de l'A* tenue), plus un forfait (risque).
-function NavRules.rampCost(duration: number, distance: number): number
-	return math.max(duration * MovementConfig.RUN_SPEED, distance) + BotConfig.RAMP_COST_EXTRA
+-- Cette méthode permet de donner le coût d'une arête de rampe lorsque le plan la garde (#142) : sa durée en studs de
+-- course (au moins sa longueur), plus RAMP_COST_EXTRA (risque). kind (#595, flancs de Radoub) : "vague" (le bot remonte
+-- sur le quai) ne coûte que RAMP_WAVE_COST de sa durée, pour que les bots surfent le long des flancs comme un
+-- joueur ; "descente" (jusqu'au fond) coûte RAMP_DIVE_COST de plus, pour qu'ils n'y descendent pas sans raison.
+function NavRules.rampCost(duration: number, distance: number, kind: string?): number
+	if kind == "vague" then
+		return duration * MovementConfig.RUN_SPEED * BotConfig.RAMP_WAVE_COST
+	end
+	local extra = if kind == "descente" then BotConfig.RAMP_DIVE_COST else 0
+	return math.max(duration * MovementConfig.RUN_SPEED, distance) + BotConfig.RAMP_COST_EXTRA + extra
+end
+
+-- Cette méthode permet de donner le coût d'une arête du graphe (rampe d'après son trajet, sinon longueur et type)
+-- lorsqu'on compare deux tronçons de chemin ; nil si l'arête n'existe pas.
+local function linkCost(graph: Graph, a: number, b: number): number?
+	local k = table.find(graph.out[a], b)
+	if not k then
+		return nil
+	end
+	local kind = graph.outKind[a][k]
+	local ramp = if kind == NavRules.RAMP and graph.rampCost then graph.rampCost[NavRules.edgeKey(a, b)] else nil
+	return (ramp or NavRules.edgeCost(graph.positions[a], graph.positions[b], kind))
+		+ (if graph.cellCost then graph.cellCost[b] else 0)
+end
+
+-- Cette méthode permet de lister les cases rejointes à pied depuis une case en quelques pas lorsqu'on cherche une
+-- rampe près d'un chemin (#595) : coût depuis la case et case précédente de chacune (petit Dijkstra borné en pas).
+local function walkNear(graph: Graph, from: number, maxSteps: number): ({ [number]: number }, { [number]: number })
+	local cost: { [number]: number } = { [from] = 0 }
+	local prev: { [number]: number } = {}
+	local frontier = { from }
+	for _ = 1, maxSteps do
+		local nextFrontier = {}
+		for _, cell in frontier do
+			for k, to in graph.out[cell] do
+				if graph.outKind[cell][k] == NavRules.WALK then
+					local c = cost[cell] + (linkCost(graph, cell, to) or math.huge)
+					if cost[to] == nil or c < cost[to] then
+						cost[to], prev[to] = c, cell
+						table.insert(nextFrontier, to)
+					end
+				end
+			end
+		end
+		frontier = nextFrontier
+	end
+	return cost, prev
+end
+
+-- Arêtes de rampe de chaque graphe, pour spliceRamps : { entrée, sortie, clé } (clés faibles : un plan rangé ou
+-- remplacé s'en va)
+local rampListCache: { [Graph]: { { entry: number, exit: number, key: number } } } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Cette méthode permet de prendre les rampes qui longent un chemin trouvé lorsqu'elles le raccourcissent (#595) :
+-- l'A* ne les voit pas toujours, une vague de Radoub coûtant moins que sa longueur à vol d'oiseau (heuristique
+-- dépassée, case d'entrée jamais développée). Une rampe dont l'entrée est à moins de NAV_SPLICE_STEPS pas à pied d'une
+-- case du chemin, et la sortie aussi près d'une case plus loin, remplace ce tronçon si le détour coûte moins. Une
+-- exploration par bout de rampe proche du chemin (arêtes à pied dans les deux sens), pas par case du chemin.
+function NavRules.spliceRamps(graph: Graph, path: { number }): { number }
+	local rampCost = graph.rampCost
+	if not rampCost or next(rampCost) == nil or #path < 3 then
+		return path
+	end
+	local ramps = rampListCache[graph]
+	if not ramps then
+		local list = {}
+		for key in rampCost do
+			table.insert(list, { entry = key // 1e6, exit = key % 1e6, key = key })
+		end
+		rampListCache[graph] = list
+		ramps = list
+	end
+	local positions = graph.positions
+	local steps = BotConfig.NAV_SPLICE_STEPS
+	local reach = steps * BotConfig.NAV_GRID * 1.5
+	-- Coût cumulé le long du chemin et place de chaque case
+	local index: { [number]: number } = {}
+	local prefix = { 0 }
+	for k, cell in path do
+		index[cell] = index[cell] or k
+		if k > 1 then
+			prefix[k] = prefix[k - 1] + (linkCost(graph, path[k - 1], cell) or math.huge)
+		end
+	end
+	-- Cette méthode permet de savoir si un point est à portée du chemin lorsqu'on trie les rampes à essayer.
+	local function nearPath(p: Vector3): boolean
+		for _, cell in path do
+			if (positions[cell] - p).Magnitude <= reach then
+				return true
+			end
+		end
+		return false
+	end
+	-- Cette méthode permet de lister les cases du chemin rejointes à pied depuis un bout de rampe lorsqu'on cherche un
+	-- raccourci : { place, coût, cases du bout jusqu'à elle } (le bout compris, la case du chemin exclue).
+	local function touches(from: number): { { k: number, cost: number, cells: { number } } }
+		local cost, prev = walkNear(graph, from, steps)
+		local found = {}
+		for cell, c in cost do
+			local k = index[cell]
+			if k then
+				local cells = {}
+				local step = prev[cell]
+				while step do
+					table.insert(cells, step)
+					step = prev[step]
+				end
+				if cell == from then
+					cells = {}
+				end
+				table.insert(found, { k = k, cost = c, cells = cells })
+			end
+		end
+		return found
+	end
+	local splices = {}
+	for _, ramp in ramps do
+		local rampPrice = rampCost[ramp.key]
+		if rampPrice and nearPath(positions[ramp.entry]) and nearPath(positions[ramp.exit]) then
+			local starts, ends = touches(ramp.entry), touches(ramp.exit)
+			for _, a in starts do
+				for _, b in ends do
+					if b.k > a.k then
+						local gain = (prefix[b.k] - prefix[a.k]) - (a.cost + rampPrice + b.cost)
+						if gain > 0 then
+							-- de la case du chemin à l'entrée (chemin de l'entrée retourné), sortie, puis jusqu'à la case
+							-- du chemin plus loin
+							-- a.cells va de la case du chemin vers l'entrée, b.cells de la case du chemin vers la sortie
+							local cells = {}
+							for m = 1, #a.cells do
+								if a.cells[m] ~= ramp.entry then
+									table.insert(cells, a.cells[m])
+								end
+							end
+							if path[a.k] ~= ramp.entry then
+								table.insert(cells, ramp.entry)
+							end
+							if path[b.k] ~= ramp.exit then
+								table.insert(cells, ramp.exit)
+							end
+							for m = #b.cells, 1, -1 do
+								if b.cells[m] ~= ramp.exit then
+									table.insert(cells, b.cells[m])
+								end
+							end
+							-- dernière case : celle du chemin, ajoutée avec la suite
+							table.insert(splices, { from = a.k, to = b.k, gain = gain, cells = cells })
+						end
+					end
+				end
+			end
+		end
+	end
+	if #splices == 0 then
+		return path
+	end
+	table.sort(splices, function(x, y)
+		return x.gain > y.gain
+	end)
+	local chosen: { [number]: { from: number, to: number, gain: number, cells: { number } } } = {}
+	local used: { [number]: boolean } = {}
+	for _, sp in splices do
+		local free = true
+		for k = sp.from, sp.to do
+			if used[k] then
+				free = false
+				break
+			end
+		end
+		if free then
+			for k = sp.from, sp.to do
+				used[k] = true
+			end
+			chosen[sp.from] = sp
+		end
+	end
+	local result = {}
+	local k = 1
+	while k <= #path do
+		table.insert(result, path[k])
+		local sp = chosen[k]
+		if sp then
+			for _, c in sp.cells do
+				table.insert(result, c)
+			end
+			k = sp.to
+		else
+			k += 1
+		end
+	end
+	return result
 end
 
 -- Cette méthode permet de chercher le plus court chemin entre deux cases lorsqu'un bot choisit où aller (A*, tas
@@ -449,10 +636,14 @@ end
 
 -- Cette méthode permet de savoir si un bot a atteint une case lorsqu'il suit son chemin : proche à l'horizontale et
 -- à hauteur voisine (foot = sous les pieds du bot).
-function NavRules.reached(foot: Vector3, target: Vector3): boolean
+function NavRules.reached(foot: Vector3, target: Vector3, kind: number?): boolean
 	local dx, dz = target.X - foot.X, target.Z - foot.Z
+	-- Haut d'une échelle (#595) : atteint seulement les pieds à sa hauteur ; avec la tolérance des marches, un bot
+	-- encore sous le rebord, la case du haut collée au mur, arrêtait de grimper et retombait (puits de Radoub)
+	local below = if kind == NavRules.LADDER then BotConfig.NAV_LADDER_TOP_DY else BotConfig.NAV_REACH_DY
 	return dx * dx + dz * dz <= BotConfig.NAV_REACH_RADIUS * BotConfig.NAV_REACH_RADIUS
-		and math.abs(target.Y - foot.Y) <= BotConfig.NAV_REACH_DY
+		and target.Y - foot.Y <= below
+		and foot.Y - target.Y <= BotConfig.NAV_REACH_DY
 end
 
 -- Cette méthode permet de donner la distance horizontale d'un point au segment [a, b] lorsqu'on teste un raccourci.
@@ -558,6 +749,46 @@ function NavRules.borderCosts(clearance: { number }): { number }
 		end
 	end
 	return costs
+end
+
+-- Boîte orientée d'une zone à éviter (#595) : centre, axes unitaires de la pièce, demi-tailles le long de ces axes
+export type AvoidBox = { center: Vector3, x: Vector3, y: Vector3, z: Vector3, half: Vector3 }
+
+-- Cette méthode permet de savoir si un point est dans une des zones à éviter lorsque le plan marque les cases qu'on ne
+-- traverse pas (volumes NavAvoid de la map, #595 : sous la coque de Radoub).
+function NavRules.insideAny(boxes: { AvoidBox }, p: Vector3): boolean
+	for _, box in boxes do
+		local d = p - box.center
+		if
+			math.abs(d:Dot(box.x)) <= box.half.X
+			and math.abs(d:Dot(box.y)) <= box.half.Y
+			and math.abs(d:Dot(box.z)) <= box.half.Z
+		then
+			return true
+		end
+	end
+	return false
+end
+
+-- Cette méthode permet d'ajouter le surcoût des cases à éviter lorsque le plan est construit (#595) : un chemin ne
+-- les traverse que s'il en part (bot tombé dedans), par le plus court ; costs est modifié et renvoyé.
+function NavRules.addAvoidCosts(costs: { number }, avoid: { [number]: boolean }): { number }
+	for id in avoid do
+		costs[id] = (costs[id] or 0) + BotConfig.NAV_AVOID_COST
+	end
+	return costs
+end
+
+-- Cette méthode permet de retirer les cases à éviter des cases gardées lorsque les points de passage sont regroupés
+-- (#595) : aucune destination n'y est tirée, mais un bot tombé dedans y trouve encore sa case de départ.
+function NavRules.withoutAvoided(keep: { [number]: boolean }, avoid: { [number]: boolean }): { [number]: boolean }
+	local result = {}
+	for id in keep do
+		if not avoid[id] then
+			result[id] = true
+		end
+	end
+	return result
 end
 
 -- Cette méthode permet d'avancer dans le chemin d'un bot qui bhoppe lorsqu'il le survole : index de la fin du segment

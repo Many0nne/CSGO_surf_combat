@@ -26,6 +26,14 @@ bots suivent le plan de la map jouée (`NavPlan.setActive`, rotation des maps #5
 3. **Cases gardées** : composante fortement connexe d'un point de `GroundSpawns` (on y va et on en revient). Écarte les
    dessus de murs et les fonds sans sortie. Calculée après les rampes : une corniche qu'on ne rejoint que par une rampe,
    et d'où l'on revient par l'autre sens, en fait partie.
+   **Zones à éviter** (#595) : une case dans un volume du dossier `NavAvoid` de la map (`MapGeometry.NAV_AVOID`,
+   pièces invisibles sans collision posées par le générateur : sous la coque du navire de Radoub) reste dans le plan et
+   dans les cases gardées (un bot tombé dedans y trouve sa case de départ), mais n'a **aucun point de passage** (jamais
+   une destination) et coûte `NAV_AVOID_COST` de plus à l'arrivée (`NavRules.addAvoidCosts`) : un chemin ne la traverse
+   que s'il en part, et en sort par le plus court. Orange dans `DebugNav = "cases"`. Rien ne change pour les joueurs.
+   Un volume dont l'attribut `NoWaypoint` (`MapGeometry.NO_WAYPOINT`) est vrai retire seulement les points de passage,
+   sans surcoût : les fentes des échelles de Radoub, où les bots allaient se poster (couloir en cul-de-sac bien couvert)
+   alors qu'elles ne servent qu'à remonter.
 4. **Points de passage** : cases regroupées par carré de `NAV_WAYPOINT_SIZE` studs et par étage (cases reliées à pied
    dans le carré), petites zones fondues dans leur voisine. Note fixe : vue (nombre de points visibles à hauteur des
    yeux, critère principal), hauteur, couvert (8 rayons), bonus de type (`rampe` : entrée ou sortie d'une arête de
@@ -88,6 +96,42 @@ corniches. Mesure (11/11/2026, Studio) :
 | CT, vers la plateforme | (2274, 71, −129) → (2114, 71, −129) | 6,3 s | 65 studs/s |
 
 Construction : 1,0 à 1,2 s de plus au démarrage (24 simulations).
+
+**Entrées de côté (#595, flancs de Radoub).** Les flancs ont leurs bouts fermés (quai de tête, bateau-porte, fentes
+des échelles) et sont trop longs (250 à 300 studs par tronçon) pour être traversés depuis un bout à la vitesse de course :
+aucun trajet par l'entrée habituelle. Quand une rampe n'en donne aucun dans un sens, le plan essaie des **entrées de
+côté** (`RampRules.sideEntry`) : case du quai juste derrière le bord haut de la face (`RAMP_SIDE_DIST`), saut depuis la
+crête vers un point de la face `RAMP_SIDE_LEAD` plus loin et `RAMP_SIDE_DROP` plus bas, surf **en strafant** le long de
+la rampe (`RampRules.recoveryWish`, même geste que le surf de récupération) jusqu'au fond. Critères propres :
+`RAMP_SIDE_TRAVEL` studs parcourus le long de la rampe (au lieu de 60 % de sa longueur), freinage `RAMP_SIDE_SETTLE`.
+Essayées seulement après l'entrée habituelle : Dizzy garde ses 4 trajets, inchangés. Sur Radoub (07/12/2026) :
+8 trajets (un par tronçon et par sens), 2,6-2,7 s, 126 studs/s au plus, du quai au fond de la forme ; 14 trajets pris
+en ~3 min avec 6 bots. Effet de jeu : la forme devient un passage, ~30 % du temps des bots y est passé (17,6 % avant).
+
+**Vagues (#595, surf « sinusoïdal »).** Depuis les mêmes entrées de côté, le plan simule aussi une **vague** : plongée
+jusqu'à `RAMP_WAVE_DEPTHS` sous la crête (appui vers la rampe), puis remontée en strafant vers le haut de la pente
+(`RampRules.waveDesired`, `RAMP_WAVE_ANGLE`, gain jusqu'à `RAMP_WAVE_SPEED`) jusqu'à repasser la crête et retomber sur
+le quai ; gardée seulement si le bot retombe à la hauteur de son départ. Demande de l'utilisateur (07/12/2026) : les
+bots descendaient trop au fond, il voulait qu'ils surfent comme un joueur, en prenant de la vitesse puis en remontant.
+Coûts (`NavRules.rampCost(…, kind)`) : une vague ne coûte que `RAMP_WAVE_COST` de sa durée en studs de course (moins
+que la marche le long du quai), une descente jusqu'au fond `RAMP_DIVE_COST` de plus. Sur Radoub : 8 vagues (2,5 à
+3,7 s, 60 à 87 studs/s au plus, 72 à 124 studs le long du flanc) et 8 descentes.
+
+**L'A* ne voit pas une rampe moins chère que sa longueur.** Une vague coûte ~56 pour 124 studs à vol d'oiseau :
+l'heuristique (distance × `NAV_PATH_WEIGHT`) la surestime, et la case d'entrée, à 3 cases du trajet direct, n'est jamais
+développée (vérifié aussi avec un poids de 1,5). `NavRules.spliceRamps`, appelé sur chaque chemin trouvé
+(`BotNavigator._plan`), remplace un tronçon par une rampe dont l'entrée et la sortie sont à moins de `NAV_SPLICE_STEPS`
+pas à pied du chemin, si le détour coûte moins (une exploration par bout de rampe proche, coûts cumulés du chemin) :
+2 à 4 ms par chemin sur Radoub, A* compris. Debug Studio : `ServerStorage.NavDebugQuery:Invoke("rampes")` (arêtes et
+coûts) et `:Invoke("chemin", depuis, vers)` (chemin dans le plan joué, arêtes non marchées) depuis le MCP ; un `require`
+depuis le MCP charge une autre instance des modules, et le `_G` du MCP n'est pas celui du jeu.
+
+**Surf de récupération (#595).** Un bot en l'air sur une face de surf hors trajet rejoué (tombé, poussé, bhop raté)
+n'attend plus d'atterrir : `BotMotion` appuie vers la rampe et avance le long d'elle (`RampRules.recoveryWish`,
+`RAMP_RECOVER_INWARD`), dans le sens de sa vitesse, ou vers le pied d'échelle le plus proche s'il est presque à l'arrêt
+(`recoverySign`, `exitSign`, `NavPlan.ladderFeet`). Le chemin reprend où il atterrit. Mesure (Radoub, 241 s) : 12 à
+50 studs du plan parcourus le long du flanc (glissade droit vers le bas avant), 82 à 130 studs/s en arrivant en bas,
+3 sorties sur 9 dans une fente d'échelle. `RAMP_RECOVER = false` le coupe.
 
 ## Suivi de chemin
 
@@ -167,7 +211,9 @@ réglages dans `BotConfig` (section « Comportement »). Il commande le suivi de
   de `BIAS_SPREAD` autour de l'humain le plus proche.
 - **Combat sans poursuite** (choix de l'utilisateur) : le bot garde sa destination et son bhop. Il se tourne vers la
   cible (`COMBAT_TURN_RATE`), tire après `REACTION_TIME` + `COMBAT_AIM_TIME` (cf. « Combat »), puis rend son regard
-  à sa course pendant `COMBAT_COOLDOWN`. En l'air, la visée coupe le gain d'air strafe (il glisse et garde sa vitesse).
+  à sa course pendant `COMBAT_COOLDOWN`. En l'air, la visée coupe le gain d'air strafe mais pas le cap : virage sans gain
+  vers son chemin (`BotRules.aimingAirStrafe`, #595). Sans air control du tout, il filait tout droit et tombait du quai
+  de Radoub dans la forme (13 chutes sur 14 en combat avant ; 8 en 241 s après, contre 14 en 205 s).
 
 Mesure (09/11/2026, 5 bots + 1 joueur immobile, 2 min) : 24 combats, 7 enquêtes, 281 sauts de bhop, 0 arête ratée.
 
@@ -330,6 +376,15 @@ Règles pures dans `BotPopulationRules`, appliquées par `BotManager` (`adjustPo
   revient) rend aussi utilisables les descentes qui y mènent (toit → corniche de Dizzy, 35 studs). Sans air control sur
   les descentes, le bot gardait sa vitesse de course et dépassait la corniche (16 studs de large) : la descente vise
   désormais sa case en l'air, comme un saut.
+- **Haut d'échelle : atteint les pieds dessus, pas avant (#595).** `LadderRules.climbVelocity` ne donne que de la
+  vitesse verticale : le bot ne passe le rebord qu'en visant la case du haut en l'air, une fois sorti du volume. Avec la
+  tolérance des marches (`NAV_REACH_DY`, 3 studs), une case du haut collée au mur était « atteinte » les pieds encore
+  0,6 stud sous le rebord : le bot passait à la case suivante (marche, sans air control), arrêtait de grimper et
+  retombait, en boucle (puits d'une variante d'échelle de Radoub : 4 chutes de suite). Sur une arête d'échelle, la case n'est atteinte qu'à
+  `NAV_LADDER_TOP_DY` (0,5) sous elle (`NavRules.reached(foot, point, kind)`). Après correction : sortie du puits en 4,4 s.
+- **Dessus d'un garde-corps : une case.** Un garde-corps de 3 studs du plan (4,2) se franchit d'un saut : son dessus
+  est une case, voire un point de passage. Autour d'un trou (trappe d'une variante de Radoub, #595), un bot y montait
+  puis retombait dedans : couvrir le dessus d'un volume `NavAvoid` (cf. « Zones à éviter »).
 - **Atterrir au milieu, pas sur le rebord.** La première version visait la case la plus proche du point de chute : sur
   Dizzy, le rebord extérieur de la corniche CT (X 2278, 1 stud de large au-dessus du vide). Le bot y arrivait à sa
   vitesse de course vers l'extérieur et, le trajet fini, la friction ne l'arrêtait qu'au-delà : 2 chutes sur 4

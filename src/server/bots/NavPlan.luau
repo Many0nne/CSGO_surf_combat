@@ -43,10 +43,11 @@ function NavPlan.build(map: Instance, world: WorldRoot?): Plan?
 	local s = plan.stats
 	print(
 		string.format(
-			"[Nav] %s : %d cases (%d gardées), %d points, arêtes marche %d / descente %d / saut %d / échelle %d / rampe %d, %d échelles, %d rampes, %.1f s (cases %.1f, marche %.1f, rebords %.1f, rampes %.1f, vue %.1f)",
+			"[Nav] %s : %d cases (%d gardées, %d à éviter), %d points, arêtes marche %d / descente %d / saut %d / échelle %d / rampe %d, %d échelles, %d rampes, %.1f s (cases %.1f, marche %.1f, rebords %.1f, rampes %.1f, vue %.1f)",
 			plan.mapName,
 			s.cells,
 			s.kept,
+			s.avoided,
 			s.waypoints,
 			s.walk,
 			s.drop,
@@ -190,6 +191,25 @@ function NavPlan.ladderAt(plan: Plan, pos: Vector3): Vector3?
 		end
 	end
 	return nil
+end
+
+-- Pieds des échelles reliées au plan, calculés une fois par plan (surf de récupération, #595)
+local ladderFeetCache: { [Plan]: { Vector3 } } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Cette méthode permet de lister les pieds des échelles d'un plan lorsqu'un bot tombé sur une rampe cherche la sortie
+-- la plus proche (#595) : position de la case du pied de chaque échelle reliée.
+function NavPlan.ladderFeet(plan: Plan): { Vector3 }
+	local feet = ladderFeetCache[plan]
+	if not feet then
+		feet = {}
+		for _, ladder in plan.ladders do
+			if ladder.bottom then
+				table.insert(feet, plan.graph.positions[ladder.bottom])
+			end
+		end
+		ladderFeetCache[plan] = feet
+	end
+	return feet
 end
 
 return NavPlan

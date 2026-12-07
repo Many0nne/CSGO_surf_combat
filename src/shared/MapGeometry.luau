@@ -13,6 +13,10 @@ MapGeometry.CLIPS = "Clips" -- murs d'air, dans Geometry
 MapGeometry.RAMPS = "Ramps" -- rampes de surf, dans Geometry (BotConfig.RAMPS_FOLDER)
 MapGeometry.GROUND_SPAWNS = "GroundSpawns" -- points d'apparition au sol
 MapGeometry.LADDERS = "Ladders" -- volumes d'échelle (LadderRules.LADDERS_FOLDER)
+-- Volumes invisibles, facultatifs : les bots ne s'y rendent pas et ne les traversent pas (#595, NavBuilder)
+MapGeometry.NAV_AVOID = "NavAvoid"
+-- Attribut d'un volume NavAvoid : vrai, il retire seulement les points de passage (on y passe sans s'y arrêter)
+MapGeometry.NO_WAYPOINT = "NoWaypoint"
 
 -- Attribut posé par le générateur sur une boîte de décor (groupe du relevé), et groupes que les balles traversent
 MapGeometry.GROUP_ATTRIBUTE = "Group"

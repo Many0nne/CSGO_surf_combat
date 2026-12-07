@@ -59,6 +59,7 @@ export type Plan = {
 	ladders: { Ladder },
 	ramps: { RampRules.Frame }, -- rampes de surf de la map (#142), vide sans rampe
 	rampPaths: { [number]: RampRules.Trajectory }, -- trajet de chaque arête de rampe (clé NavRules.edgeKey)
+	avoid: { [number]: boolean }, -- cases dans un volume NavAvoid (#595) : sans point de passage, chères à traverser
 	stats: { [string]: number },
 }
 
@@ -225,6 +226,38 @@ function NavBuilder._build(map: Instance, queryWorld: WorldRoot, slice: () -> ()
 		end
 	end
 	probe:Destroy()
+
+	-- Zones à éviter (#595) : cases dans un volume du dossier NavAvoid de la map (sous la coque de Radoub). Gardées pour
+	-- qu'un bot tombé dedans ait une case de départ, mais sans point de passage et chères à traverser. Un volume dont
+	-- l'attribut NoWaypoint est vrai retire seulement les points de passage, sans surcoût (fentes des échelles de Radoub :
+	-- un passage, pas une destination).
+	local avoidBoxes: { NavRules.AvoidBox } = {}
+	local quietBoxes: { NavRules.AvoidBox } = {}
+	local avoidFolder = map:FindFirstChild(MapGeometry.NAV_AVOID)
+	if avoidFolder then
+		for _, part in avoidFolder:GetDescendants() do
+			if part:IsA("BasePart") then
+				local cf = part.CFrame
+				local box =
+					{ center = cf.Position, x = cf.XVector, y = cf.YVector, z = cf.ZVector, half = part.Size / 2 }
+				table.insert(if part:GetAttribute(MapGeometry.NO_WAYPOINT) == true then quietBoxes else avoidBoxes, box)
+			end
+		end
+	end
+	local avoid: { [number]: boolean } = {} -- sans point de passage, surcoût
+	local noWaypoint: { [number]: boolean } = {} -- sans point de passage (avoid compris)
+	local avoided = 0
+	if #avoidBoxes + #quietBoxes > 0 then
+		for id, p in positions do
+			if NavRules.insideAny(avoidBoxes, p) then
+				avoid[id] = true
+				noWaypoint[id] = true
+				avoided += 1
+			elseif NavRules.insideAny(quietBoxes, p) then
+				noWaypoint[id] = true
+			end
+		end
+	end
 
 	-- 2. Arêtes
 	local out: { { number } } = {}
@@ -422,6 +455,40 @@ function NavBuilder._build(map: Instance, queryWorld: WorldRoot, slice: () -> ()
 	local ramps: { RampRules.Frame } = if BotConfig.RAMP_ENABLED then NavBuilder.findRamps(map, slice) else {}
 	local rampPaths: { [number]: RampRules.Trajectory } = {}
 	local rampCost: { [number]: number } = {}
+	-- Cette méthode permet de garder un trajet de rampe simulé comme arête du plan lorsqu'il est retenu (coût d'après sa
+	-- durée, ligne [Nav] dans la console) ; label précise le genre de trajet (entrée de côté, vague).
+	local function keepRamp(
+		index: number,
+		direction: number,
+		traj: RampRules.Trajectory,
+		label: string,
+		tried: number,
+		kind: string?
+	)
+		if traj.entry == traj.exit then
+			return
+		end
+		local key = NavRules.edgeKey(traj.entry, traj.exit)
+		if edgeSet[key] then
+			return
+		end
+		addEdge(traj.entry, traj.exit, NavRules.RAMP)
+		rampPaths[key] = traj
+		rampCost[key] = NavRules.rampCost(traj.duration, (positions[traj.exit] - positions[traj.entry]).Magnitude, kind)
+		print(
+			string.format(
+				"[Nav] rampe %d, sens %d%s : %s → %s, %.1f s, %.0f studs/s au plus (%d essais)",
+				index,
+				direction,
+				label,
+				tostring(positions[traj.entry]),
+				tostring(positions[traj.exit]),
+				traj.duration,
+				traj.peakSpeed,
+				tried
+			)
+		)
+	end
 	if #ramps > 0 then
 		local rig = RampSim.newRig()
 		for index, frame in ramps do
@@ -461,7 +528,104 @@ function NavBuilder._build(map: Instance, queryWorld: WorldRoot, slice: () -> ()
 					end
 					slice()
 				end
-				if not best then
+				-- Entrées de côté (#595) : rampe aux bouts fermés ou trop longue pour être traversée depuis un bout
+				-- (flancs de Radoub) ; saut depuis la crête, surf en strafant le long de la rampe, arrivée au fond ou
+				-- au bout. Seulement si l'entrée par le bout n'a rien donné : Dizzy garde ses trajets.
+				local side = false
+				local bestWave: RampRules.Trajectory? = nil
+				if not best and BotConfig.RAMP_SIDE_TRIES > 0 then
+					local sideCandidates = {}
+					local sideAims: { [number]: { edge: Vector3, aim: Vector3 } } = {}
+					local seen: { [number]: boolean } = {}
+					local outward = Vector3.new(frame.v.X, 0, frame.v.Z).Unit
+					for u = -frame.halfU, frame.halfU, BotConfig.NAV_GRID * 2 do
+						local crestProbe = RampRules.surfacePoint(frame, u, frame.halfV)
+							+ outward * (BotConfig.RAMP_SIDE_DIST / 2)
+						for _, c in cellsNear(crestProbe, BotConfig.RAMP_SIDE_DIST) do
+							if not seen[c.id] then
+								seen[c.id] = true
+								local edge, aim = RampRules.sideEntry(frame, direction, c.position)
+								if edge and aim then
+									local cu = RampRules.toLocal(frame, c.position)
+									table.insert(
+										sideCandidates,
+										{ id = c.id, position = c.position, score = direction * cu }
+									)
+									sideAims[c.id] = { edge = edge, aim = aim }
+								end
+							end
+						end
+					end
+					local picked =
+						RampRules.pickEntries(sideCandidates, BotConfig.RAMP_SIDE_TRIES, BotConfig.RAMP_SIDE_SPACING)
+					for _, entry in picked do
+						tried += 1
+						local c = sideAims[entry]
+						local traj, why = RampSim.simulate(rig, {
+							frame = frame,
+							direction = direction,
+							ramp = index,
+							entry = entry,
+							entryPos = positions[entry],
+							killY = if type(killY) == "number" then killY else nil,
+							castParams = castParams,
+							world = queryWorld,
+							cellsNear = cellsNear,
+							yield = slice,
+							approach = c.edge,
+							target = c.aim,
+							strafe = true,
+							minTravel = BotConfig.RAMP_SIDE_TRAVEL,
+							settleTime = BotConfig.RAMP_SIDE_SETTLE,
+						})
+						if traj and (not best or traj.duration < best.duration) then
+							best, side = traj, true
+						elseif not traj then
+							table.insert(failures, "côté : " .. why)
+						end
+						slice()
+					end
+					-- Vagues (#595) : depuis les mêmes entrées, plongée puis remontée jusqu'au quai (surf « sinusoïdal ») ;
+					-- retenue seulement si le bot retombe à la hauteur de son départ
+					for n, entry in picked do
+						if n > BotConfig.RAMP_WAVE_TRIES then
+							break
+						end
+						local c = sideAims[entry]
+						for _, depth in BotConfig.RAMP_WAVE_DEPTHS do
+							tried += 1
+							local traj, why = RampSim.simulate(rig, {
+								frame = frame,
+								direction = direction,
+								ramp = index,
+								entry = entry,
+								entryPos = positions[entry],
+								killY = if type(killY) == "number" then killY else nil,
+								castParams = castParams,
+								world = queryWorld,
+								cellsNear = cellsNear,
+								yield = slice,
+								approach = c.edge,
+								target = c.aim,
+								strafe = true,
+								minTravel = BotConfig.RAMP_SIDE_TRAVEL,
+								settleTime = BotConfig.RAMP_SIDE_SETTLE,
+								wave = depth,
+							})
+							local high = traj ~= nil
+								and positions[traj.exit].Y >= positions[entry].Y - BotConfig.NAV_REACH_DY
+							if traj and high and (not bestWave or traj.duration < bestWave.duration) then
+								bestWave = traj
+							elseif not traj then
+								table.insert(failures, string.format("vague %d : %s", depth, why))
+							elseif not high then
+								table.insert(failures, string.format("vague %d : retombé au fond", depth))
+							end
+							slice()
+						end
+					end
+				end
+				if not best and not bestWave then
 					print(
 						string.format(
 							"[Nav] rampe %d, sens %d : aucun trajet (%d cases d'entrée : %s)",
@@ -472,26 +636,33 @@ function NavBuilder._build(map: Instance, queryWorld: WorldRoot, slice: () -> ()
 						)
 					)
 				end
-				if best and best.entry ~= best.exit then
-					local key = NavRules.edgeKey(best.entry, best.exit)
-					if not edgeSet[key] then
-						addEdge(best.entry, best.exit, NavRules.RAMP)
-						rampPaths[key] = best
-						rampCost[key] =
-							NavRules.rampCost(best.duration, (positions[best.exit] - positions[best.entry]).Magnitude)
-						print(
-							string.format(
-								"[Nav] rampe %d, sens %d : %s → %s, %.1f s, %.0f studs/s au plus (%d essais)",
-								index,
-								direction,
-								tostring(positions[best.entry]),
-								tostring(positions[best.exit]),
-								best.duration,
-								best.peakSpeed,
-								tried
-							)
-						)
+				if best then
+					keepRamp(
+						index,
+						direction,
+						best,
+						if side then " (entrée de côté, descente)" else "",
+						tried,
+						if side then "descente" else nil
+					)
+				end
+				if bestWave then
+					keepRamp(index, direction, bestWave, " (vague)", tried, "vague")
+				elseif side then
+					local waveFailures = {}
+					for _, why in failures do
+						if string.sub(why, 1, 5) == "vague" then
+							table.insert(waveFailures, why)
+						end
 					end
+					print(
+						string.format(
+							"[Nav] rampe %d, sens %d : aucune vague (%s)",
+							index,
+							direction,
+							table.concat(waveFailures, " ; ")
+						)
+					)
 				end
 			end
 		end
@@ -524,12 +695,16 @@ function NavBuilder._build(map: Instance, queryWorld: WorldRoot, slice: () -> ()
 	local keep = if seed then NavRules.stronglyConnected(graph, seed) else {}
 	slice()
 	local clearance = NavRules.clearance(graph, BotConfig.BHOP_CLEARANCE_MAX)
-	graph.cellCost = NavRules.borderCosts(clearance)
+	graph.cellCost = NavRules.addAvoidCosts(NavRules.borderCosts(clearance), avoid)
 	slice()
 
-	-- 4. Points de passage et notes
-	local clusters, cellWaypoint =
-		NavRules.cluster(graph, keep, BotConfig.NAV_WAYPOINT_SIZE, BotConfig.NAV_WAYPOINT_MIN)
+	-- 4. Points de passage et notes (aucun dans une zone à éviter : jamais une destination, #595)
+	local clusters, cellWaypoint = NavRules.cluster(
+		graph,
+		NavRules.withoutAvoided(keep, noWaypoint),
+		BotConfig.NAV_WAYPOINT_SIZE,
+		BotConfig.NAV_WAYPOINT_MIN
+	)
 	local waypointEdges = NavRules.waypointEdges(graph, cellWaypoint)
 	local wpPositions: { Vector3 } = {}
 	local wpMinY, wpMaxY = math.huge, -math.huge
@@ -651,9 +826,11 @@ function NavBuilder._build(map: Instance, queryWorld: WorldRoot, slice: () -> ()
 		ladders = ladders,
 		ramps = ramps,
 		rampPaths = rampPaths,
+		avoid = avoid,
 		stats = {
 			cells = #positions,
 			kept = kept,
+			avoided = avoided,
 			walk = counts[NavRules.WALK],
 			drop = counts[NavRules.DROP],
 			jump = counts[NavRules.JUMP],

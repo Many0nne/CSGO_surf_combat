@@ -175,6 +175,23 @@ return function(T, Loader)
 			)
 		end)
 
+		T.it("en visant, tourne vers son cap sans gagner de vitesse (#595)", function()
+			local v = Vector3.new(60, 0, 0)
+			local desired = Rules.rotateXZ(Vector3.new(1, 0, 0), 40)
+			local wish, w = Rules.aimingAirStrafe(v, desired, run, dt)
+			T.expect(wish.Magnitude > 0.5, "garde un air control (sans lui, il file tout droit)")
+			local after = v
+			for _ = 1, 30 do
+				local dir, ws = Rules.aimingAirStrafe(after, desired, run, dt)
+				after = Air.step(after, dir, ws, 1, dt)
+			end
+			T.expect(after.Magnitude <= 60 + 0.5, "aucun gain : " .. after.Magnitude)
+			T.expect(math.abs(Rules.signedAngle(after, desired)) < 20, "s'est tourné vers le cap")
+			local still = Rules.aimingAirStrafe(Vector3.new(0.5, 0, 0), desired, run, dt)
+			T.expectEqual(still.Magnitude, 0, "à l'arrêt : rien")
+			T.expect(w > 0)
+		end)
+
 		T.it("gagne encore de la vitesse avec un strafe imparfait", function()
 			local desired = Vector3.new(1, 0, 0)
 			for _, noise in { -Config.BHOP_STRAFE_NOISE, Config.BHOP_STRAFE_NOISE } do

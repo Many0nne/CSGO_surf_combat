@@ -182,25 +182,41 @@ function BotMotion._tick(self: BotMotion, dt: number)
 	local gaze = self.gaze
 	local aiming = gaze.aiming and gaze.lookAt ~= nil
 	local willJump = false
+	local recovering = false
 	if isGroundedState then
 		-- Bhop (#151) : ressaut à l'atterrissage sans friction, la vitesse gagnée en l'air est gardée
 		willJump = motor:groundPhysics(gnd, wishdir, wishspeed, dt, jump, bhop and jump, false)
 	elseif isAirborneState and not onLadder then
-		if bhop and not aiming then
+		local surfNormal = motor.surfNormal
+		if not frozen and BotConfig.RAMP_RECOVER and surfNormal then
+			-- Tombé sur une rampe hors trajet (#595) : il surfe (appui vers la rampe, le long de sa vitesse ou vers la
+			-- sortie la plus proche) au lieu de glisser au fond ; le chemin reprend où il atterrit
+			local _, tangent = RampRules.recoveryWish(surfNormal, 1)
+			if tangent then
+				local fallback = if plan then RampRules.exitSign(pos, tangent, NavPlan.ladderFeet(plan)) else nil
+				local sign = RampRules.recoverySign(motor.velocity, tangent, fallback)
+				wishdir = RampRules.recoveryWish(surfNormal, sign)
+				wishspeed = self.wishSpeed
+				recovering = true
+			end
+		elseif bhop and not aiming then
 			-- Air strafe vers le cap visé : gain sous la vitesse visée, freinage au-dessus, sinon plane ou tourne
 			wishdir, wishspeed =
 				BotRules.airStrafe(motor.velocity, wishdir, intent.targetSpeed, wishspeed, dt, intent.strafeNoise)
-		elseif bhop or not intent.airControl then
-			-- Hors bhop, pas d'air strafe (seuls un saut ou une descente visent leur case) ; en bhop pendant une visée (#141),
-			-- comme un joueur qui arrête de strafer pour tirer, il glisse et garde sa vitesse
+		elseif bhop then
+			-- En bhop pendant une visée (#141) : comme un joueur qui arrête de strafer pour tirer, il ne gagne rien,
+			-- mais il garde son cap (#595 : sans air control, il filait tout droit et tombait du quai)
+			wishdir, wishspeed = BotRules.aimingAirStrafe(motor.velocity, wishdir, wishspeed, dt)
+		elseif not intent.airControl then
+			-- Hors bhop, pas d'air strafe (seuls un saut ou une descente visent leur case)
 			wishdir = Vector3.zero
 		end
 		motor:airPhysics(wishdir, wishspeed, dt, false)
 	end
 
-	-- Regard : vers le point imposé par le comportement (cible, angle tenu) ; sinon en bhop il suit la vitesse (comme
-	-- la caméra d'un joueur qui strafe), sinon la direction voulue
-	local rotation = self:_turn(pos, if bhop then motor.velocity else wishdir, dt)
+	-- Regard : vers le point imposé par le comportement (cible, angle tenu) ; sinon en bhop ou en surf il suit la
+	-- vitesse (comme la caméra d'un joueur qui strafe), sinon la direction voulue
+	local rotation = self:_turn(pos, if bhop or recovering then motor.velocity else wishdir, dt)
 	motor:move(gnd, dt, ci, rotation, isGroundedState, isAirborneState, willJump, onLadder)
 
 	local speed = PhysicsUtils.getXZ(motor.velocity).Magnitude
