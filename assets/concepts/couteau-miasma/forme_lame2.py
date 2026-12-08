@@ -124,7 +124,7 @@ DELTA_COIN = np.array([float(v) for v in _os.environ.get("MIASMA_DELTA_COIN", "-
 CORR_Y = np.array([float(v) for v in _os.environ.get("MIASMA_CORR_Y", "-2,-2,-2,-2,-2,-4,-4,-6,0").split(",")])  # V2 : écart mesuré de l'arête rendue
 LIGNE_F = LIGNE_3Q + DELTA_COIN + (np.c_[np.zeros(9), CORR_Y] if COIN == "V2" else 0)
 LIGNE_F[-1] = TR  # la pointe ne bouge pas (validée en reprise 13)
-FLECHE_V2 = float(_os.environ.get("MIASMA_FLECHE_V2", "0.045"))  # studs
+FLECHE_V2 = float(_os.environ.get("MIASMA_FLECHE_V2", "0.061"))  # studs ; V3 (reprise 16), V2 = 0,045
 
 
 # Cette méthode permet d'échantillonner une courbe lisse (spline paramétrique) passant par des points, de a à b.
@@ -146,24 +146,24 @@ if COIN in ("V1", "V2"):
         largeurs = [W_HAUT] * N_ARC
     else:
         P0 = np.array([X_HD, ligne[0][1] - W_HAUT / S - 1.0])  # bord haut à la poignée
-        # segments resserrés aux deux bouts (espacement en cosinus) : le premier épouse la tangente de départ
-        u_ = (1 - np.cos(np.pi * np.linspace(0, 1, N_ARC + 1))) / 2
+        # reprise 16 : arc symétrique (parabole) sur tout le segment visible, creux au milieu (u = 0,5), flèche
+        # FLECHE_V2 (V2 : 0,045 ; V3 : voir MIASMA_FLECHE_V2). Segments réguliers (moins de petits segments près de la
+        # pointe, donc moins de facettes en éventail).
+        u_ = np.linspace(0, 1, N_ARC + 1)
         corde_ = TR - P0
         nor_ = np.array([-corde_[1], corde_[0]]) / np.linalg.norm(corde_)
         if nor_[1] < 0:
             nor_ = -nor_
-        # reprise 15 : arc creusé sans toucher au départ (position, tangente) ni à la pointe.
         FLECHE_BASE = 0.045
-        # profil concave s·(u − uⁿ) : même pente de départ s = 4·FLECHE_BASE que V2 (n = 2 redonne V2), sans point
-        # d'inflexion ; n est choisi pour la flèche visée (le creux se décale vers la pointe quand n augmente)
-        s_dep = 4 * FLECHE_BASE
-        ns = np.linspace(2, 40, 3801)
-        fl = s_dep * ((1 / ns) ** (1 / (ns - 1)) - (1 / ns) ** (ns / (ns - 1)))
-        n_exp = float(ns[np.argmin(np.abs(fl - FLECHE_V2))])
-        prof_ = s_dep * (u_ - u_ ** n_exp)
-        print(f"profil : exposant n = {n_exp:.2f}, flèche obtenue {prof_.max():.3f}, au u = {u_[np.argmax(prof_)]:.2f}")
-        sil_base = P0 + np.outer(u_, corde_) + np.outer(4 * u_ * (1 - u_) * FLECHE_BASE / S, nor_)
-        sil = P0 + np.outer(u_, corde_) + np.outer(prof_ / S, nor_)
+
+        # Cette méthode permet de donner le point de l'arc (px) au paramètre u pour une flèche donnée (studs).
+        def arc_d(u, fl):
+            u = np.asarray(u, float)
+            return P0 + np.outer(u, corde_) + np.outer(4 * u * (1 - u) * fl / S, nor_)
+
+        sil_base = arc_d(u_, FLECHE_BASE)
+        sil = arc_d(u_, FLECHE_V2)
+        TG_D = np.array(m(arc_d([1e-4], FLECHE_V2)[0])) - np.array(m(P0))  # tangente de sortie du manche
         arete = lisse(ligne, 200)
         largeurs = []
         for i in range(N_ARC):  # largeurs du croissant de V2 (distance de la silhouette de V2 à l'arête relevée)
@@ -193,16 +193,27 @@ if nrm_[1] < 0:
     nrm_ = -nrm_  # vers le bas de l'image (creusé)
 CTRL = (tip_ + HG) / 2 + nrm_ * 2 * 6.5
 if COIN == "V2":
-    # alignement : angle entre le bord gauche (corne) à son arrivée au manche et le départ du bord droit
-    tg_g = np.array(m(HG)) - np.array(m(HG + 0.02 * (CTRL - HG)))  # sens gauche → droite
-    tg_d = np.array(m(SIL_D[0] + (SIL_D[1] - SIL_D[0]))) - np.array(m(SIL_D[0]))
-    ang = math.degrees(math.atan2(tg_d[1], tg_d[0]) - math.atan2(tg_g[1], tg_g[0]))
-    # hauteur : le bord gauche prolongé en ligne droite jusqu'au départ droit, comparé au départ droit
-    pg, pd = np.array(m(HG)), np.array(m(SIL_D[0]))
+    # alignement : angle entre la tangente du bord gauche (corne) à son arrivée au manche et celle du bord droit à sa
+    # sortie du manche (coordonnées de la pièce, studs), et écart de hauteur (bord gauche prolongé droit)
+    tg_g = np.array(m(HG)) - np.array(m(HG + 1e-3 * (CTRL - HG)))  # sens gauche → droite
+    ang = math.degrees(math.atan2(TG_D[1], TG_D[0]) - math.atan2(tg_g[1], tg_g[0]))
+    pg, pd = np.array(m(HG)), np.array(m(P0D))
     z_prol = pg[1] + tg_g[1] / tg_g[0] * (pd[0] - pg[0])
     print(f"ALIGNEMENT angle {ang:+.2f}° ; écart de hauteur {pd[1] - z_prol:+.3f} stud ; flèche {FLECHE_V2}")
 ARC = [(1 - u) ** 2 * HG + 2 * u * (1 - u) * CTRL + u ** 2 * tip_ for u in np.linspace(0, 1, 8)[:-1]]
 ajoute(m(P0D), W_HAUT)  # bord droit de la poignée → bord gauche de la poignée (sous la poignée : la soie et la bague portent l'épaisseur)
+if COIN == "V2":
+    # reprise 16 : transition cachée sous le manche (Hermite cubique, en px) du bord droit (tangente de sortie de
+    # l'arc) au bord gauche (tangente de la corne) : la ligne est continue (C1) sous la soie et la bague
+    tg_d_px = arc_d([1e-4], FLECHE_V2)[0] - P0D
+    tg_d_px = tg_d_px / np.linalg.norm(tg_d_px)
+    tg_g_px = -(CTRL - HG) / np.linalg.norm(CTRL - HG)
+    lg_ = np.linalg.norm(P0D - HG)
+    for s_ in (0.25, 0.5, 0.75):  # de P0D vers HG
+        h00, h10 = 2 * s_ ** 3 - 3 * s_ ** 2 + 1, s_ ** 3 - 2 * s_ ** 2 + s_
+        h01, h11 = -2 * s_ ** 3 + 3 * s_ ** 2, s_ ** 3 - s_ ** 2
+        q = h00 * P0D + h10 * (-tg_d_px) * lg_ + h01 * HG + h11 * (-tg_g_px) * lg_
+        ajoute(m(q), W_HAUT)
 for q in ARC:  # courbe du haut de la corne, de la poignée vers la pointe
     ajoute(m(q), W_CORNE)
 P = np.array(P)
