@@ -1,5 +1,5 @@
 --!nocheck
--- Essai de cartes d'acier sans publier (#695, R2) : à coller dans la barre de commande de Studio, en mode Edit
+-- Essai de cartes d'acier sans publier (#695, R2 puis R3 : matière de la M9) : à coller dans la barre de commande de Studio, en mode Edit
 -- (EditableImage refusé en playtest). Peint la lame (couleur, rugosité, métal) et la couleur de la soie (noire hors de
 -- l'anneau), puis les pose sur le modèle `workspace.KarambitR2` (copie du viewmodel posée devant la caméra).
 -- Pièges (docs/assets.md) : budget mémoire des EditableImage, relancer en réécrivant les images de `_G.KMaps`.
@@ -7,8 +7,8 @@
 local PROFILE = {{0.0000,1.2209,0.0340},{0.0156,1.2057,0.2585},{0.0312,1.1907,0.3454},{0.0469,1.1754,0.3979},{0.0625,1.1597,0.4297},{0.0781,1.1433,0.4460},{0.0938,1.1272,0.4499},{0.1094,1.1110,0.4444},{0.1250,1.0946,0.4378},{0.1406,1.0779,0.4312},{0.1562,1.0610,0.4244},{0.1719,1.0430,0.4172},{0.1875,1.0235,0.4094},{0.2031,1.0051,0.4020},{0.2188,0.9889,0.3956},{0.2344,0.9741,0.3896},{0.2500,0.9593,0.3837},{0.2656,0.9439,0.3776},{0.2812,0.9279,0.3712},{0.2969,0.9113,0.3645},{0.3125,0.8938,0.3575},{0.3281,0.8756,0.3502},{0.3438,0.8567,0.3427},{0.3594,0.8377,0.3351},{0.3750,0.8188,0.3275},{0.3906,0.8004,0.3202},{0.4062,0.7824,0.3130},{0.4219,0.7646,0.3058},{0.4375,0.7468,0.2987},{0.4531,0.7287,0.2915},{0.4688,0.7096,0.2838},{0.4844,0.6890,0.2756},{0.5000,0.6670,0.2668},{0.5156,0.6444,0.2577},{0.5312,0.6217,0.2487},{0.5469,0.5995,0.2398},{0.5625,0.5782,0.2313},{0.5781,0.5581,0.2233},{0.5938,0.5394,0.2158},{0.6094,0.5217,0.2087},{0.6250,0.5047,0.2019},{0.6406,0.4874,0.1950},{0.6562,0.4692,0.1877},{0.6719,0.4498,0.1799},{0.6875,0.4294,0.1718},{0.7031,0.4080,0.1632},{0.7188,0.3858,0.1543},{0.7344,0.3629,0.1452},{0.7500,0.3398,0.1359},{0.7656,0.3169,0.1268},{0.7812,0.2944,0.1178},{0.7969,0.2727,0.1091},{0.8125,0.2518,0.1007},{0.8281,0.2313,0.0925},{0.8438,0.2110,0.0844},{0.8594,0.1906,0.0763},{0.8750,0.1700,0.0680},{0.8906,0.1487,0.0595},{0.9062,0.1260,0.0504},{0.9219,0.1020,0.0408},{0.9375,0.0779,0.0312},{0.9531,0.0559,0.0223},{0.9688,0.0358,0.0143},{0.9844,0.0176,0.0075},{1.0000,0.0000,0.0000}}
 local H_MAX, FUV = 1.25, { -3.6, -0.75, 4.8 } -- hauteur max de la bande de lame ; repère UV plan de la soie (y0, z0, taille)
 local RING_C, RING_KEEP = Vector2.new(-2.625, 0.145), 0.72 -- centre et rayon gardé en acier autour de l'anneau
-local TINT = { 0.92, 1.0, 0.86 } -- compense l'ambiance violette du jeu (Ambient/OutdoorAmbient B > R > G)
-local METAL = 0.3
+local TINT = { 1, 1, 1 } -- R3 : pas de compensation, même matière que la M9 sous le même éclairage
+
 local N = 256
 local AS = game:GetService("AssetService")
 
@@ -36,28 +36,22 @@ local function smooth(e0, e1, x)
 	return t * t * (3 - 2 * t)
 end
 
--- Cette méthode permet de peindre l'acier de la lame façon CS:GO lorsqu'on lit un texel (u le long, v en hauteur) :
--- tranchant très clair, biseau dégradé rayé, plat en bandes claire / sombre / claire vers le dos, traînées d'usure.
+-- Cette méthode permet de peindre la lame avec la matière de la M9 (R3) lorsqu'on lit un texel (u le long, v en
+-- hauteur) : plat revêtu sombre (0,19, métal 0, rugosité 0,40), seul le biseau du tranchant en acier brossé clair
+-- (0,53, métal 1, rugosité 0,32), comme la réf. au repos (5:33).
 local function blade(u, v)
 	local hv = (v % 0.5) / 0.5
 	local hgt = hv * H_MAX
-	local h, g = hprof(u)
-	if h <= 1e-4 then
-		return 0.6, 0.2, METAL
-	end
-	local streak = 0.05 * (hash(math.floor(u * 180), 3) - 0.5) + 0.025 * math.sin(u * 90 + hv * 6)
-	if hgt < 0.035 then
-		return 0.98, 0.15, METAL
-	elseif hgt < g then
-		local f = (hgt - 0.035) / math.max(g - 0.035, 1e-3)
-		return math.clamp(0.97 - 0.20 * f + streak * 1.2, 0.08, 0.98), 0.15, METAL
-	end
-	local w = (hgt - g) / math.max(h - g, 1e-3)
-	local c = 0.40 + 0.56 * smooth(0.04, 0.26, w) - 0.52 * smooth(0.42, 0.66, w) + 0.42 * smooth(0.80, 0.94, w)
-	return math.clamp(c + streak, 0.08, 0.98), 0.2, METAL
+	local h = hprof(u)
+	local bev = math.min(0.15, 0.3 * h)
+	local brushed = 0.05 * (hash(math.floor(u * 220), math.floor(hv * 40)) - 0.5) + 0.03 * (hash(math.floor(u * 60), 7) - 0.5)
+	local k = 1 - smooth(bev * 0.8, bev * 1.15, hgt) -- 1 dans le biseau, 0 sur le plat
+	local steel = 0.53 + brushed + 0.08 * (1 - smooth(0, 0.035, hgt))
+	local coat = 0.19 + 0.014 * (hash(math.floor(u * 300), math.floor(hv * 120)) - 0.5)
+	return steel * k + coat * (1 - k), 0.32 * k + 0.40 * (1 - k), k, true
 end
 
--- Cette méthode permet de peindre la soie : noire hors de l'anneau (revêtement), acier tourné sur l'anneau.
+-- Cette méthode permet de peindre la soie : noire sous le manche, même revêtement sombre que la lame sur l'anneau.
 local function frame(u, v)
 	local uu = (u % 0.5) * 2
 	local y, z = FUV[1] + uu * FUV[3], FUV[2] + v * FUV[3]
@@ -65,8 +59,7 @@ local function frame(u, v)
 	if d > RING_KEEP then
 		return 0.055 + 0.01 * hash(math.floor(u * 200), math.floor(v * 200)), 0.7, 0, true
 	end
-	local c = 0.78 + 0.18 * math.sin(d * 40) + 0.05 * (hash(math.floor(u * 150), math.floor(v * 150)) - 0.5)
-	return math.clamp(c, 0.3, 0.97), 0.18, METAL
+	return 0.19 + 0.014 * (hash(math.floor(u * 300), math.floor(v * 300)) - 0.5), 0.40, 0, true
 end
 
 -- Cette méthode permet d'écrire une carte peinte dans des EditableImage (1 = couleur, 2 = rugosité, 3 = métal),

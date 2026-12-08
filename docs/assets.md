@@ -379,6 +379,14 @@ rendus Cycles avec la M9, `profile_fit.py` + `dump_tris.py` mesure du profil, `c
   sort rose-violet (saturation 0,22-0,26). Compensation dans la carte de couleur, sans toucher à l'éclairage :
   R × 0,92, G × 1, B × 0,86 → saturation 0,04-0,10 (gros plan, repos au crépuscule). Mesure : masque vert néon de la lame
   sur la même caméra, puis saturation HSV de la couleur moyenne et centiles de luminance (`assets/karambit_viewmodel/measure_blade.py`).
+- **Matière retenue (R3)** : celle de la lame de la M9, mesurée sur ses cartes (`fetch_viewmodel.py`) : plat revêtu
+  sombre (couleur 0,19, métal 0, rugosité 0,40), biseau du tranchant en acier brossé (0,53, métal 1, rugosité 0,32),
+  rien d'autre de clair. La réf. au repos (5:33) a la lame sombre avec seul le tranchant clair ; le gros plan Inspect
+  est éclairé et trompe. Pas de compensation de teinte : se comparer à la M9 posée à côté, même éclairage.
+- **Pose de repos** (`fit_rest.py`) : calée sur 5 points de la lame, plus le passage du manche par le poing de la réf.
+  et sa profondeur (sans eux, le manche file dans la profondeur et le bras devient très fin). Le poing est choisi pour
+  ne rien cacher de la lame (rayons exacts contre la boîte de l'avant-bras ; l'ancien contrôle `occlusion` de
+  `build_poses.py` disait 0 % alors que le bras couvrait le pied de la lame), puis angle de la manche et poing de la réf.
 
 ## AWP : modèle procédural (#403)
 
