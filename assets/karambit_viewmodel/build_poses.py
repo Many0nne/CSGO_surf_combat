@@ -27,10 +27,12 @@ import numpy as np
 ASPECT, K = 16 / 9, 1.0  # FOV vertical 90° : tan(45°) = 1
 STUD_PER_INCH = 0.3125
 # Points du karambit dans le repère de la Handle (centre des plaquettes ; X épaisseur, Y dos, -Z vers la lame), en studs.
-RING = np.array([0.0, -0.2112, 0.5203])
-TIP = np.array([0.0, -0.7253, -1.3875])
-SPINE_MID = np.array([0.0, -0.0971, -1.1094])  # dos au milieu de la lame : donne le sens de la courbe à l'écran
-EDGE_MID = np.array([0.0, -0.3313, -0.9469])  # tranchant au même endroit : largeur apparente de la lame
+# Karambit agrandi dans le viewmodel seulement (décision #695, étape 5) : la 3e personne garde la taille réelle.
+KNIFE_SCALE = 1.3
+RING = np.array([0.0, -0.2112, 0.5203]) * KNIFE_SCALE
+TIP = np.array([0.0, -0.7253, -1.3875]) * KNIFE_SCALE
+SPINE_MID = np.array([0.0, -0.0971, -1.1094]) * KNIFE_SCALE  # dos au milieu de la lame : sens de la courbe à l'écran
+EDGE_MID = np.array([0.0, -0.3313, -0.9469]) * KNIFE_SCALE  # tranchant au même endroit : largeur apparente de la lame
 SPINE_TANGENT = np.array([0.0, -0.57, -0.63])  # direction du dos au milieu de la lame (repère de la Handle)
 # Repos (réf. 5:33, image agrandie) : anneau, pointe, largeur de la lame au milieu de la courbe (18 px sur 640).
 REST_RING, REST_TIP, REST_BLADE_WIDTH = (0.556, 0.751), (542 / 640, 251 / 360), 18.0
@@ -161,7 +163,7 @@ UPPER_LEN, HAND_SIZE = 1.5, 0.2
 LOWER_LEN = 4.2
 MAX_REACH, MIN_REACH, NEAR = 0.9, 0.35, 0.1
 ELBOW_BENDS = (60, 40, 80, 100)  # plis du coude essayés (degrés) : à 60°, allonge ≈ 0,88 ; ThinArms.check borne l'allonge
-GRIP_POINT = np.array([0.0, -0.15, 0.0])  # contact de la main sous la poignée (côté ventre), repère de la Handle
+GRIP_POINT = np.array([0.0, -0.15, 0.0]) * KNIFE_SCALE  # contact de la main sous la poignée (côté ventre), repère de la Handle
 WIDTH_TOLERANCE = 1.10  # largeur apparente de l'avant-bras ≤ celle du Ka-Bar au repos × 1,10
 MIN_RUN = 1.5  # partie visible de l'avant-bras ≥ 1,5 fois sa largeur, du bord de l'écran au poing
 MIN_EXIT_DEPTH = 1.0  # l'avant-bras quitte l'écran par un bord, pas contre la caméra
@@ -429,19 +431,17 @@ def rest_pose(rig):
 	return knife, new
 
 
-def main():
-	"""Cette méthode permet de calculer toutes les poses clés avec des bras fins conformes au Ka-Bar, d'écrire le JSON de
-	rendu et d'afficher le tableau des mesures (avant-bras, poignet, écart de la pointe)."""
-	rig = Rig(sys.argv[1])
-	refs = {name: rig_arm_metrics(path) for name, path in (a.split("=", 1) for a in sys.argv[3:])}
+def solve_all(rig, refs):
+	"""Cette méthode permet de résoudre toutes les poses clés (couteau, bras fin contraint) ; renvoie les poses
+	{id: (couteau, bras, mesures)}, le JSON de rendu, le repos et le tableau des mesures."""
 	width_max = refs["KaBar"]["width"] * WIDTH_TOLERANCE
-	report = ["| pose | largeur avant-bras (larg. écran / haut. écran) | longueur visible / largeur | angle (réf.) | poignet → caméra | profondeur anneau | écart pointe |", "|---|---|---|---|---|---|---|"]
+	report = ["| pose | couteau anneau→pointe (larg. écran) | largeur avant-bras (larg. écran / haut. écran) | longueur visible / largeur | angle (réf.) | poignet → caméra | profondeur anneau | écart pointe |", "|---|---|---|---|---|---|---|---|"]
 	for name, m in refs.items():
-		report.append(f"| {name} repos | {m['width']:.3f} / {m['width'] * 16 / 9:.3f} | {m['run'] / m['width']:.1f} | {m['angle']:.0f}° | {m['wrist_dist']:.2f} | | |")
+		report.append(f"| {name} repos | | {m['width']:.3f} / {m['width'] * 16 / 9:.3f} | {m['run'] / m['width']:.1f} | {m['angle']:.0f}° | {m['wrist_dist']:.2f} | | |")
 	old_rest, rest = rest_pose(rig)
 	m3 = forearm_metrics({"shoulder": rig.shoulder, "elbow": rig.elbow_rest, "wrist": rig.wrist_rest, "RightLowerArm": rig.parts["RightLowerArm"]})
-	report.append(f"| Karambit repos étape 3 | {m3['width']:.3f} / {m3['width'] * 16 / 9:.3f} | {m3['run'] / m3['width']:.1f} | {m3['angle']:.0f}° | {m3['wrist_dist']:.2f} | | |")
-	frames, chosen = {}, {}
+	report.append(f"| Karambit repos étape 3 | | {m3['width']:.3f} / {m3['width'] * 16 / 9:.3f} | {m3['run'] / m3['width']:.1f} | {m3['angle']:.0f}° | {m3['wrist_dist']:.2f} | | |")
+	frames, chosen, solved = {}, {}, {}
 	for track, spec in TRACKS.items():
 		for pid, t, p in spec["poses"]:
 			if p == "rest":
@@ -455,9 +455,13 @@ def main():
 					knife[:3, 3] = ray(REST_RING) * depth - knife[:3, :3] @ RING if k else rest[:3, 3]
 				else:
 					knife = knife_pose(p["R"], p["T"], depth, p["bend"], p["roll"], far=not p.get("near", False))
-				if "hand" in p:  # tour autour de l'index : le poing reste où il était, l'anneau au doigt
-					ref_knife, _ = chosen[p["hand"]][0], None
-					hand_point = point(knife, RING) + (point(ref_knife, GRIP_POINT) - point(ref_knife, RING))
+				if "hand" in p:  # tour autour de l'index : l'anneau reste au doigt, la main accompagne à moitié la rotation
+					ref_knife = chosen[p["hand"]][0]
+					off_ref = point(ref_knife, GRIP_POINT) - point(ref_knife, RING)
+					off_new = point(knife, GRIP_POINT) - point(knife, RING)
+					half = off_ref + off_new
+					off = unit(half) * np.linalg.norm(off_ref) if np.linalg.norm(half) > 1e-6 else off_ref
+					hand_point = point(knife, RING) + off
 				else:
 					hand_point = point(knife, GRIP_POINT)
 				arm, m, valid = thin_arm_for(hand_point, p["arm"], width_max)
@@ -469,7 +473,7 @@ def main():
 			note = ""
 			if result is None:
 				if fallback is None:
-					report.append(f"| {track} {pid} | — | — | — | — | — | aucune pose de bras ({m}) |")
+					report.append(f"| {track} {pid} | — | — | — | — | — | — | aucune pose de bras ({m}) |")
 					continue
 				result = fallback
 				note = " · hors cadre" if fallback[3].get("hors_cadre") else " · **contraintes non tenues**"
@@ -483,19 +487,31 @@ def main():
 						note = f" · **largeur au-delà du Ka-Bar ({m['width'] / width_max * WIDTH_TOLERANCE:.2f}×)**" if valid else note
 			knife, depth, arm, m = result
 			chosen[pid] = (knife, depth)
+			solved[f"{track}_{pid}"] = (knife, arm, m)
 			parts = {k: arm[k] for k in ("RightUpperArm", "RightLowerArm", "RightHand")}
 			parts["Handle"] = knife
 			frames[f"{track}_{pid}"] = {k: cf_list(v) for k, v in parts.items()}
 			tip_err = np.linalg.norm((project(point(knife, TIP)) - np.array(p["T"])) * [800, 450])
+			knife_len = np.linalg.norm((project(point(knife, TIP)) - project(point(knife, RING))) * [1, 9 / 16])
 			report.append(
-				f"| {track} {pid} | {m['width']:.3f} / {m['width'] * 16 / 9:.3f} | {m['run'] / max(m['width'], 1e-6):.1f} | {m['angle']:.0f}° ({p['arm']:.0f}°) | {m['wrist_dist']:.2f} | {depth:.1f} | {tip_err:.0f} px / 800{note} |"
+				f"| {track} {pid} | {knife_len:.3f} | {m['width']:.3f} / {m['width'] * 16 / 9:.3f} | {m['run'] / max(m['width'], 1e-6):.1f} | {m['angle']:.0f}° ({p['arm']:.0f}°) | {m['wrist_dist']:.2f} | {depth:.1f} | {tip_err:.0f} px / 800{note} |"
 			)
+	report.insert(0, f"largeur max autorisée : {width_max:.3f} (Ka-Bar au repos × {WIDTH_TOLERANCE})")
+	return solved, frames, rest, report
+
+
+def main():
+	"""Cette méthode permet de calculer toutes les poses clés avec des bras fins conformes au Ka-Bar, d'écrire le JSON de
+	rendu et d'afficher le tableau des mesures (avant-bras, poignet, écart de la pointe, longueur du couteau à l'écran)."""
+	rig = Rig(sys.argv[1])
+	refs = {name: rig_arm_metrics(path) for name, path in (a.split("=", 1) for a in sys.argv[3:])}
+	_, frames, _, report = solve_all(rig, refs)
 	json.dump(frames, open(sys.argv[2], "w", encoding="utf-8"), indent=1)
 	index = {track: [(pid, spec["start"] + t) for pid, t, _ in spec["poses"]] for track, spec in TRACKS.items()}
 	json.dump(index, open(sys.argv[2].replace(".json", "_index.json"), "w", encoding="utf-8"), indent=1)
-	print(f"largeur max autorisée : {width_max:.3f} (Ka-Bar au repos × {WIDTH_TOLERANCE})")
+	sys.stdout.reconfigure(encoding="utf-8")
 	print("\n".join(report))
 
 
-knife_pose_ref = {}
-main()
+if __name__ == "__main__":
+	main()
