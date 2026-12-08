@@ -205,7 +205,7 @@ animation »), puis le couteau suivant. Caméra fixe, ciel dégagé derrière l'
 | 0:16 | couteau 2, manche rouge (?) | |
 | 0:32 | couteau 3 (?) | |
 | 0:50 | couteau 4 (?) | |
-| 1:12 | Karambit | prise inversée, rotation autour du doigt 1:16-1:20 |
+| 1:12 | Falchion, puis Shadow Daggers (~1:16), Stiletto (~1:32) | pas le karambit (erreur corrigée le 08/12/2026, #695) : voir 5:21 |
 | 1:38 | couteau 6 (?) | |
 | 1:56 | couteau 7 (?) | |
 | 2:24 | couteau 8 (?) | |
@@ -215,8 +215,9 @@ animation »), puis le couteau suivant. Caméra fixe, ciel dégagé derrière l'
 | 3:58 | couteau 12 (?) | |
 | 4:20 | couteau 13 (?) | |
 | 4:46 | couteau 14, lame courbe (?) | |
-| 5:10 | couteau 15 (?) | |
-| 5:36 | couteau 16 (?) | |
+| 5:06 | M9 Bayonet | étiquette lue de 5:06 à 5:20 |
+| 5:21 | **Karambit** | étiquette de 5:21 à 5:38 ; prise inversée, index dans l'anneau ; Inspect (profil de la lame) vers 5:23-5:29 |
+| 5:38 | Skeleton | |
 | 6:00 | Butterfly (étiquette lue de 6:16 à 6:27) | ses coups (6:23,9 à 6:27) ne sont pas ceux du CT |
 | 6:27 | **couteau CT par défaut** (référence du Ka-Bar) | étiquette « DEFAULT CT KNIFE » de 6:27,0 à 6:42,9 (avant : Butterfly). Equip 6:27,07 (début coupé) ; Inspect 6:28,4-6:34,0 ; repos 6:34-6:37,3 ; taille 1 6:37,30 ; taille 2 6:38,50 ; estoc 6:39,63 ; repos jusqu'à 6:42,9. Mesures détaillées : « Grammaire des gestes de couteau » |
 | 6:43 | **couteau T par défaut** | Equip 6:44 ; Inspect 6:45-6:50 ; tailles 6:50-6:55 ; estoc vers 6:52,5-6:53,5 |
