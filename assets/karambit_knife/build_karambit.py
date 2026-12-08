@@ -229,8 +229,8 @@ BLADE_STEPS = 64
 BLADE_H_MAX = 1.25  # hauteur de lame maximale couverte par la texture (pouces)
 FRAME_TH = 0.095  # demi-épaisseur de la soie et de l'anneau (+15 % sur la tranche, réf. CS:GO)
 SCALE_TH = 0.24  # demi-épaisseur du manche avec plaquettes
-SCALE_MARGIN = 0.05  # soie visible autour des plaquettes
-SCALE_BACK, SCALE_FRONT, SCALE_TIP = -1.92, -0.06, 0.12  # arrière arrondi, coins et pointe de la flèche avant
+SCALE_MARGIN = -0.012  # revêtement qui déborde un peu de la soie : tout le manche est noir, comme la réf. (#695 R1)
+SCALE_BACK, SCALE_FRONT, SCALE_TIP = -2.02, 0.40, 0.62  # de l'anneau jusqu'à la base de la lame (#695 R1)
 SCREWS_Y = (-1.45, -0.30)
 
 
@@ -277,7 +277,7 @@ def as_function(poly):
 def scales_outline():
 	"""Cette méthode permet de tracer le contour des plaquettes : soie visible tout autour, avant en flèche, arrière arrondi."""
 	top = as_function(outline_part(BACK))
-	bot = as_function(outline_part(BELLY[1:4]))
+	bot = as_function(outline_part(BELLY[0:4]))
 	m = SCALE_MARGIN
 
 	def ys(a, b, n):
