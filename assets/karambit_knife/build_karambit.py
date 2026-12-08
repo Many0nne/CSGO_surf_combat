@@ -21,6 +21,12 @@ import bpy
 SHARP_ANGLE = math.radians(35)
 
 
+def smoothstep(a, b, x):
+	"""Cette méthode permet de lisser une transition entre a et b lorsque x les traverse (0 avant a, 1 après b)."""
+	t = max(0.0, min(1.0, (x - a) / (b - a)))
+	return t * t * (3 - 2 * t)
+
+
 def hermite(pts, y):
 	"""Cette méthode permet de lire une courbe z(y) lissée (Hermite, tangentes de Catmull-Rom) lorsque pts est trié par y."""
 	n = len(pts)
@@ -115,8 +121,9 @@ def loft(bm, sections, close_loop=False, cap=True):
 	return rings, caps
 
 
-def offset_outline(pts, d):
-	"""Cette méthode permet de rentrer un contour fermé (y, z) de d vers l'intérieur (déplacement le long des normales lissées)."""
+def offset_outline(pts, d, keep_last_edge=False):
+	"""Cette méthode permet de rentrer un contour fermé (y, z) de d vers l'intérieur (déplacement le long des normales lissées).
+	Si keep_last_edge, le premier et le dernier point restent sur la droite qui les joint (bout coupé net, sans arrondi)."""
 	n = len(pts)
 	area = sum(pts[i][0] * pts[(i + 1) % n][1] - pts[(i + 1) % n][0] * pts[i][1] for i in range(n))
 	sign = 1.0 if area > 0 else -1.0
@@ -130,12 +137,20 @@ def offset_outline(pts, d):
 			nz += (by - ay) / ly * sign
 		ln = math.hypot(nx, nz) or 1.0
 		out.append((y1 + d * nx / ln, z1 + d * nz / ln))
+	if keep_last_edge and d:
+		(ay, az), (by, bz) = pts[-1], pts[0]
+		ly = math.hypot(by - ay, bz - az)
+		uy, uz = (by - ay) / ly, (bz - az) / ly
+		for i in (0, n - 1):
+			t = (out[i][0] - ay) * uy + (out[i][1] - az) * uz
+			out[i] = (ay + t * uy, az + t * uz)
 	return out
 
 
-def build_slab(bm, outline, half_w, radius, layers, holes=()):
+def build_slab(bm, outline, half_w, radius, layers, holes=(), cut_last_edge=False):
 	"""Cette méthode permet de construire une plaque d'épaisseur 2*half_w au contour donné (avec trous éventuels), arêtes
-	arrondies de rayon radius ; les faces planes sont triangulées (contour concave, trous) et leurs bords marqués vifs."""
+	arrondies de rayon radius ; les faces planes sont triangulées (contour concave, trous) et leurs bords marqués vifs.
+	cut_last_edge : l'arête qui referme le contour reste un plan de coupe net (raccord avec la lame)."""
 	profile = []
 	for k in range(layers, -1, -1):
 		a = math.pi / 2 * k / layers
@@ -146,7 +161,8 @@ def build_slab(bm, outline, half_w, radius, layers, holes=()):
 	loops = [(outline, 1.0)] + [(h, -1.0) for h in holes]  # un trou recule dans la matière quand l'arête s'arrondit
 	cap_rings = {0: [], 1: []}
 	for poly, sgn in loops:
-		sections = [[(x, y, z) for y, z in offset_outline(poly, sgn * inset)] for x, inset in profile]
+		cut = cut_last_edge and sgn > 0
+		sections = [[(x, y, z) for y, z in offset_outline(poly, sgn * inset, cut)] for x, inset in profile]
 		rings, _ = loft(bm, sections, cap=False)
 		cap_rings[0].append(rings[0])
 		cap_rings[1].append(rings[-1])
@@ -206,7 +222,8 @@ BACK_NOTCHES = (-2.78, -2.06, 0.24, 0.06)  # crans arrondis de l'arrière du dos
 THUMB_NOTCHES = (-0.02, 0.74, 0.11, 0.045)  # crans de la rampe du pouce
 RING_C, RING_R = (-2.625, 0.145), 0.475  # trou de l'anneau (diamètre 2,4 cm)
 
-BLADE_TH = [(0.0, 0.085), (0.6, 0.08), (0.9, 0.05), (1.0, 0.03)]  # demi-épaisseur de la lame le long de la lame
+BLADE_TH = [(0.0, 0.095), (0.1, 0.085), (0.6, 0.08), (0.9, 0.05), (1.0, 0.03)]  # demi-épaisseur ; au pied = la soie
+PLUNGE_R = 0.35  # rayon de la courbe de plongée : le biseau naît du haut de la garde et monte vers le dos
 GRIND = 0.40  # hauteur du biseau principal (fraction de la hauteur de lame)
 BLADE_STEPS = 64
 BLADE_H_MAX = 1.25  # hauteur de lame maximale couverte par la texture (pouces)
@@ -271,7 +288,8 @@ def scales_outline():
 	zc, hh = (zt + zb) / 2, (zt - zb) / 2
 	back = [(SCALE_BACK - 0.12 * math.sin(t), zc + hh * math.cos(t)) for t in ys(0.0, math.pi, 14)[1:-1]]
 	lower = [(y, bot(y) + m) for y in ys(SCALE_BACK, SCALE_FRONT, 90)]
-	tip = [(SCALE_TIP, (top(SCALE_TIP) + bot(SCALE_TIP)) / 2)]
+	mid = (top(SCALE_TIP) + bot(SCALE_TIP)) / 2
+	tip = [(SCALE_TIP, mid - 0.05), (SCALE_TIP, mid + 0.05)]  # pointe émoussée : un angle vif laissait voir un liseré
 	return upper + back + lower + tip
 
 
@@ -284,14 +302,16 @@ def handle_mid(y):
 
 # --- Lame : tendue entre la courbe du dos et celle du tranchant, sections droites à biseau net ---------------------
 BLADE_UV_LOOPS = {}  # sommet -> (abscisse le long de la lame 0..1, hauteur au-dessus du tranchant en pouces)
-BLADE_PROFILE = []  # (fraction le long de la lame, hauteur de lame) : sert à la texture (limite du biseau)
+BLADE_PROFILE = []  # (fraction le long de la lame, hauteur de lame, hauteur du biseau) : sert à la texture
 
 
 def blade_sections():
 	"""Cette méthode permet de calculer les sections de lame : de chaque point du tranchant au point du dos correspondant
 	(même fraction de longueur), biseau plat sur GRIND de la hauteur à arête nette, micro-biseau, dos chanfreiné."""
 	sp = resample(spline(SPINE, 0.01), BLADE_STEPS)
-	ed = resample(spline(EDGE, 0.01), BLADE_STEPS)
+	edge_poly = spline(EDGE, 0.01)
+	edge_len = sum(math.dist(a, b) for a, b in zip(edge_poly, edge_poly[1:]))
+	ed = resample(edge_poly, BLADE_STEPS)
 	out = []
 	BLADE_PROFILE.clear()
 	for i in range(BLADE_STEPS):
@@ -300,12 +320,16 @@ def blade_sections():
 		h = math.hypot(sy - ey, sz - ez)
 		th = hermite(BLADE_TH, f)
 		eb, cv, ch = min(0.03, 0.2 * h), min(0.03, 0.15 * h), min(0.03, th * 0.6)
-		right = [(0.010, eb / h), (th, GRIND), (th, 1 - cv / h), (th - ch, 1.0)]
+		d = f * edge_len  # distance au pied le long du tranchant
+		k = min(d / PLUNGE_R, 1.0)
+		g = max(GRIND * h * math.sqrt(1 - (1 - k) ** 2), eb + 0.004)  # courbe de plongée (quart d'arc)
+		ex = 0.010 + (th - 0.010) * (1 - smoothstep(0.0, PLUNGE_R, d))  # tranchant non affûté au pied, puis vif
+		right = [(ex, eb / h), (th, g / h), (th, 1 - cv / h), (th - ch, 1.0)]
 		left = [(-x, u) for x, u in reversed(right)]
 		sec = [(0.0, 0.0)] + right + left
 		out.append([(x, ey + u * (sy - ey), ez + u * (sz - ez), f, u * h) for x, u in sec])
-		BLADE_PROFILE.append((f, h))
-	BLADE_PROFILE.append((1.0, 0.0))
+		BLADE_PROFILE.append((f, h, g))
+	BLADE_PROFILE.append((1.0, 0.0, 0.0))
 	return out
 
 
@@ -332,7 +356,7 @@ def build_blade(bm):
 
 def build_frame(bm):
 	"""Cette méthode permet de construire la soie pleine percée de l'anneau, et les vis des plaquettes."""
-	build_slab(bm, frame_outline(), FRAME_TH, 0.025, 2, holes=[ring_hole()])
+	build_slab(bm, frame_outline(), FRAME_TH, 0.025, 2, holes=[ring_hole()], cut_last_edge=True)
 	head = [(0.0, 0.010), (0.032, 0.010), (0.036, 0.020), (0.072, 0.020), (0.088, 0.008), (0.088, -0.01), (0.0, -0.01)]
 	for y in SCREWS_Y:
 		for side in (1, -1):
@@ -423,7 +447,7 @@ def main():
 	if coll.name not in bpy.context.scene.collection.children:
 		bpy.context.scene.collection.children.link(coll)
 	steel = material("Karambit_BladeSteel", (0.62, 0.63, 0.64), 1.0, 0.33)  # PBR de la M9 : métal 1, rugosité 0,3-0,4
-	frame = material("Karambit_FrameSteel", (0.42, 0.42, 0.43), 1.0, 0.45)
+	frame = material("Karambit_FrameSteel", (0.51, 0.515, 0.52), 1.0, 0.37)  # même acier que la lame
 	scales = material("Karambit_Scales", (0.05, 0.05, 0.055), 0.0, 0.70)
 	counts = {}
 	for name, builder, uv_fn, uv_args, angle, mat in (

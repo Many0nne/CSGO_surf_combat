@@ -114,15 +114,15 @@ def paint_blade(rng):
 	hgt = np.broadcast_to((((np.arange(h) % half) + 0.5) / half * BLADE_H_MAX)[:, None], (h, w))  # au-dessus du tranchant
 	prof = np.array(BLADE_PROFILE)
 	blade_h = np.interp(t, prof[:, 0], prof[:, 1])
-	uh = hgt / np.maximum(blade_h, 1e-4)  # 0 au tranchant, 1 au dos
+	grind_h = np.interp(t, prof[:, 0], prof[:, 2])  # limite du biseau, courbe de plongée comprise
 	arc = t * 3.6  # abscisse le long de la lame (pouces, ordre de grandeur)
 	along = noise1d(rng, hgt, 260) * 0.7 + noise1d(rng, hgt, 40) * 0.3  # stries dans le sens de la lame
 	across = noise1d(rng, arc, 300) * 0.7 + noise1d(rng, arc, 50) * 0.3  # stries de meule en travers du biseau
 	grit = rng.normal(0, 1, (h, w))
 	blotch = fbm(rng, h, w, 6, 12, 3)
-	bevel = uh < GRIND
+	bevel = hgt < grind_h
 	micro = hgt < 0.03
-	v = np.where(bevel, 0.64 + 0.035 * across, 0.52 + 0.04 * along) + 0.02 * blotch + 0.008 * grit
+	v = np.where(bevel, 0.64 + 0.035 * across, 0.51 + 0.04 * along) + 0.02 * blotch + 0.008 * grit
 	v = np.where(micro, 0.74, v)
 	rough = np.where(bevel, 0.27 + 0.03 * across, 0.37 + 0.04 * along) + 0.02 * blotch + 0.01 * grit
 	rough = np.where(micro, 0.22, rough)
@@ -133,15 +133,18 @@ def paint_blade(rng):
 
 
 def paint_frame(rng):
-	"""Cette méthode permet de peindre la soie, l'anneau et les vis en acier sablé (stonewash léger), métal 1, rugosité 0,45."""
+	"""Cette méthode permet de peindre la soie, l'anneau et les vis dans le même acier que le plat de la lame (même teinte,
+	même rugosité 0,37), brossé dans le sens du manche : au pied de la lame, seul le sens du brossage change."""
 	h, w = 1024, 2048
+	_, Z = grid(FRAME_UV, w, h, True)
+	along = noise1d(rng, Z, 260) * 0.7 + noise1d(rng, Z, 40) * 0.3  # stries dans le sens du manche (fonction de z)
 	grit = rng.normal(0, 1, (h, w))
-	blotch = fbm(rng, h, w, 20, 40, 4)
-	v = 0.40 + 0.03 * blotch + 0.015 * grit
-	color = v[..., None] * np.array([1.0, 1.0, 1.02])[None, None, :]
-	rough = 0.45 + 0.04 * blotch + 0.02 * grit
-	height = 0.0002 * grit + 0.0006 * blotch
-	return color, np.clip(rough, 0.3, 0.6), np.ones((h, w)), height, FRAME_UV[2] / (w // 2)
+	blotch = fbm(rng, h, w, 6, 12, 3)
+	v = 0.51 + 0.04 * along + 0.02 * blotch + 0.008 * grit
+	color = v[..., None] * np.array([1.0, 1.01, 1.025])[None, None, :]
+	rough = 0.37 + 0.04 * along + 0.02 * blotch + 0.01 * grit
+	height = 0.0004 * along
+	return color, np.clip(rough, 0.15, 0.6), np.ones((h, w)), height, FRAME_UV[2] / (w // 2)
 
 
 def paint_scales(rng):
