@@ -352,6 +352,10 @@ rendus Cycles avec la M9, `profile_fit.py` + `dump_tris.py` mesure du profil, `c
   sens (max, moyenne, 95e centile en mm), points > 2 mm en jaune. Le repère du modèle **est** celui de la référence alignée.
 - **Soie percée** : `build_slab(..., holes=[...])` loft le contour et chaque trou, puis `bmesh.ops.triangle_fill` bouche les faces
   planes en gérant le trou ; arêtes de ces faces marquées vives (sinon les longs triangles striaient l'ombrage).
+- **Publié** (créateur 434916384, 2026-12-08) : `Karambit_Mesh` (Model, 3 MeshParts) `72591875063755`, depuis
+  `export_mesh.py` (studs, origine au centre des plaquettes). Images des `SurfaceAppearance` dans
+  `assets/karambit_knife/texture_ids.json` (lame, soie, plaquettes × Color, Rough, Metal, Normal ; le Metal de la lame
+  et de la soie est la même image), publiées par `tools/skins/publish_skin.py` sur un dossier `<x>/Karambit/Karambit_*.png`.
 - **Lame dépliée en bande** : u = position le long de la lame, v = hauteur au-dessus du tranchant (même échelle partout) ; la
   texture lit `BLADE_PROFILE` pour placer la limite du biseau (40 % de la hauteur) sans projection.
 
