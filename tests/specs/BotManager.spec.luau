@@ -25,6 +25,7 @@ return function(T, Loader)
 			BotArsenal = {},
 			BotBrain = { stats = { hits = 0, kills = 0 } },
 			BotMotion = {},
+			CircuitRecorder = { init = function() end },
 			NavDebug = { init = function() end },
 			NavPlan = { start = function() end },
 		}

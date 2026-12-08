@@ -434,6 +434,98 @@ function NavRules.stronglyConnected(graph: Graph, seed: number): { [number]: boo
 	return both
 end
 
+-- Plateforme écartée du plan (#696) : cases non gardées reliées à pied
+export type Island = {
+	cells: number,
+	center: Vector3,
+	minY: number,
+	maxY: number,
+	fromKept: boolean, -- joignable depuis les cases gardées (descente, saut… sans retour)
+	toKept: boolean, -- d'où l'on rejoint les cases gardées
+}
+
+-- Cette méthode permet de lister les plateformes écartées du plan lorsqu'on choisit les circuits à enregistrer sur une
+-- map (#696) : groupes de cases non gardées reliées à pied, d'au moins minCells cases, les plus grands d'abord, avec leur
+-- lien aux cases gardées dans chaque sens.
+function NavRules.islands(graph: Graph, keep: { [number]: boolean }, minCells: number): { Island }
+	local out, outKind, positions = graph.out, graph.outKind, graph.positions
+	local incoming: { { number } } = {}
+	for from, targets in out do
+		for _, to in targets do
+			local list = incoming[to]
+			if not list then
+				list = {}
+				incoming[to] = list
+			end
+			table.insert(list, from)
+		end
+	end
+	-- Cette méthode permet de marquer les cases atteintes depuis les cases gardées en suivant adj (sens des arêtes ou
+	-- sens inverse) lorsqu'on qualifie les plateformes.
+	local function reachFromKept(adj: { [number]: { number } }): { [number]: boolean }
+		local seen, stack = {}, {}
+		for id in keep do
+			seen[id] = true
+			table.insert(stack, id)
+		end
+		while #stack > 0 do
+			local node = table.remove(stack) :: number
+			local list = adj[node]
+			if list then
+				for _, nxt in list do
+					if not seen[nxt] then
+						seen[nxt] = true
+						table.insert(stack, nxt)
+					end
+				end
+			end
+		end
+		return seen
+	end
+	local forward, backward = reachFromKept(out), reachFromKept(incoming)
+	local islands: { Island } = {}
+	local done: { [number]: boolean } = {}
+	for start = 1, #positions do
+		if not keep[start] and not done[start] then
+			done[start] = true
+			local stack, members = { start }, {}
+			while #stack > 0 do
+				local node = table.remove(stack) :: number
+				table.insert(members, node)
+				for k, nxt in out[node] do
+					if outKind[node][k] == NavRules.WALK and not keep[nxt] and not done[nxt] then
+						done[nxt] = true
+						table.insert(stack, nxt)
+					end
+				end
+			end
+			if #members >= minCells then
+				local sum, minY, maxY = Vector3.zero, math.huge, -math.huge
+				local fromKept, toKept = false, false
+				for _, id in members do
+					local p = positions[id]
+					sum += p
+					minY, maxY = math.min(minY, p.Y), math.max(maxY, p.Y)
+					fromKept = fromKept or forward[id] == true
+					toKept = toKept or backward[id] == true
+				end
+				table.insert(islands, {
+					cells = #members,
+					center = sum / #members,
+					minY = minY,
+					maxY = maxY,
+					fromKept = fromKept,
+					toKept = toKept,
+				})
+			end
+		end
+	end
+	table.sort(islands, function(a, b)
+		return a.cells > b.cells
+	end)
+	return islands
+end
+
 export type Waypoint = {
 	cell: number, -- case représentative (la plus proche du centre de la zone)
 	cells: { number },

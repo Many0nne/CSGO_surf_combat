@@ -34,6 +34,7 @@ local BotBrain = require(script.Parent.BotBrain)
 local BotMotion = require(script.Parent.BotMotion)
 local NavDebug = require(script.Parent.NavDebug)
 local NavPlan = require(script.Parent.NavPlan)
+local CircuitRecorder = require(script.Parent.CircuitRecorder)
 
 type Participant = Participants.Participant
 
@@ -613,6 +614,8 @@ function BotManager.init(dependencies: Deps)
 		applyDebugFreeze() -- no-op sans bot ; ceux créés ensuite naissent figés (debugFrozen dans add)
 		applyDebugCommand()
 	end
+	-- Enregistreur des circuits des bots (#696), Studio seulement
+	CircuitRecorder.init()
 end
 
 return BotManager

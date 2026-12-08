@@ -27,6 +27,7 @@ export type Trajectory = {
 	ramp: number, -- index de la rampe dans le plan
 	direction: number, -- sens le long de u (1 ou −1)
 	peakSpeed: number,
+	circuit: string?, -- circuit enregistré (#696, CircuitRules) : son nom ; nil pour une rampe simulée
 }
 
 RampRules.GROUND = 0

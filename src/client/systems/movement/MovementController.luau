@@ -32,6 +32,9 @@ type TickHook = (hrp: BasePart) -> ()
 local tickHook: TickHook? = nil
 local activeMotor: CharacterMotor.CharacterMotor? = nil -- moteur du personnage courant (setVelocity)
 local correctionCount = 0 -- corrections du serveur appliquées depuis le démarrage (rejeu : téléportation arrivée)
+-- État à la fin du dernier tick, lu par l'enregistreur de circuits des bots (#696, Studio) : pieds, au sol, en surf.
+-- Table réutilisée (pas d'allocation par tick), lecture seule hors d'ici.
+local tickState = { foot = Vector3.zero, grounded = false, surfing = false }
 
 -- Cette méthode permet de compter les corrections du serveur appliquées lorsque le rejeu d'un parcours attend la
 -- téléportation qu'il a demandée (#379).
@@ -56,6 +59,12 @@ function MovementController.setVelocity(velocity: Vector3)
 		activeMotor.velocity = velocity
 		lastVelocity = velocity
 	end
+end
+
+-- Cette méthode permet de lire l'état du personnage à la fin du dernier tick (pieds, au sol, en surf) lorsque
+-- l'enregistreur de circuits des bots note un run (#696) ; table partagée, à copier.
+function MovementController.getTickState(): { foot: Vector3, grounded: boolean, surfing: boolean }
+	return tickState
 end
 
 -- Cette méthode permet de lire la vitesse simulée au dernier pas lorsqu'un outil de debug la compare
@@ -234,6 +243,10 @@ function MovementController.init(char: Model, hrp: BasePart, hum: Humanoid, spee
 			speed = spd,
 			verticalSpeed = velocity.Y,
 		})
+
+		tickState.foot = hrp.Position - Vector3.new(0, crouchInfo.rootToBottom, 0)
+		tickState.grounded = isGroundedState
+		tickState.surfing = isAirborneState and motor.surfNormal ~= nil
 
 		motor:endTick(isGroundedState)
 		stepCount += 1

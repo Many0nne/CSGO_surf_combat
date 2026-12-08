@@ -123,7 +123,7 @@ function BotMotion._rideTick(self: BotMotion, dt: number)
 		motor.velocity = Vector3.new(velocity.X, 0, velocity.Z)
 		motor:teleport(cf)
 		self.ride = nil
-		self.navigator:rideFinished()
+		self.navigator:rideFinished(ride.traj)
 	else
 		motor.velocity = velocity
 		motor:_place(cf)

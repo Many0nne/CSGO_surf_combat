@@ -136,6 +136,16 @@ return {
 	RAMP_RECOVER_ALONG  = 8,      -- vitesse le long de la rampe sous laquelle le sens vient de la sortie la plus proche
 	RAMP_RECOVER_SIDE   = 120,    -- pied d'échelle compté comme sortie s'il est à moins de tant de la rampe, en travers
 
+	-- Circuits enregistrés (#696) : runs d'un joueur rejoués par les bots comme une arête de rampe (CircuitRules)
+	CIRCUIT_ENABLED     = true,   -- false : aucun circuit chargé dans les plans
+	CIRCUIT_END_RADIUS  = 6,      -- case de départ ou d'arrivée cherchée à moins de tant des pieds (studs, à l'horizontale)
+	CIRCUIT_END_DY      = 3,      -- et à moins de tant en hauteur (studs)
+	CIRCUIT_MIN_TIME    = 0.5,    -- run plus court refusé (s)
+	CIRCUIT_MAX_TIME    = 90,     -- prise arrêtée d'office au-delà (s)
+	CIRCUIT_MAX_STEP    = 10,     -- déplacement d'un tick au-delà : téléportation (mort, correction), run refusé (studs)
+	CIRCUIT_IDLE_SPEED  = 1,      -- au sol sous tant (studs/s) au début ou à la fin : attente retirée du run
+	CIRCUIT_COST_EXTRA  = 10,     -- forfait ajouté au coût d'une arête de circuit (studs)
+
 	-- Comportement (#141) : perception, mémoire, états (BotBrain, règles dans BotBehaviorRules)
 	PERCEPTION_INTERVAL = 0.1,    -- regard autour de lui tous les tant (s)
 	VIEW_FOV            = 100,    -- champ de vision, angle total autour du regard (°)

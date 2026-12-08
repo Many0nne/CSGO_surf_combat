@@ -23,6 +23,7 @@ local KIND_COLORS = {
 	[NavRules.LADDER] = Color3.fromRGB(60, 220, 90),
 	[NavRules.RAMP] = Color3.fromRGB(190, 80, 255),
 }
+local CIRCUIT_COLOR = Color3.fromRGB(40, 220, 255) -- circuit enregistré (#696), cyan
 local PATH_COLOR = Color3.fromRGB(255, 230, 40)
 local TARGET_COLOR = Color3.fromRGB(255, 40, 40)
 local STATE_COLORS = {
@@ -116,13 +117,14 @@ local function drawPlan(plan: NavPlan.Plan, withCells: boolean)
 			end
 		end
 	end
-	-- Rampes (#142) : trajet simulé de chaque arête, un trait tous les 4 ticks, boule à l'entrée
+	-- Rampes (#142) et circuits (#696, cyan) : trajet de chaque arête, un trait tous les 4 ticks, boule à l'entrée
 	for _, traj in plan.rampPaths do
 		local trail = traj.points
+		local color = if traj.circuit then CIRCUIT_COLOR else KIND_COLORS[NavRules.RAMP]
 		for i = 5, #trail, 4 do
-			segment(edges, trail[i - 4] + LIFT, trail[i] + LIFT, KIND_COLORS[NavRules.RAMP], 0.35)
+			segment(edges, trail[i - 4] + LIFT, trail[i] + LIFT, color, 0.35)
 		end
-		debugPart(edges, Vector3.one * 2, CFrame.new(trail[1] + LIFT), KIND_COLORS[NavRules.RAMP], Enum.PartType.Ball)
+		debugPart(edges, Vector3.one * 2, CFrame.new(trail[1] + LIFT), color, Enum.PartType.Ball)
 	end
 
 	if withCells then
@@ -191,7 +193,8 @@ function NavDebug.init(navigators: () -> { Entry })
 	end
 	-- Studio : questions au plan des bots joué depuis le MCP (un require depuis le MCP charge une autre instance des
 	-- modules, au plan vide, et son _G n'est pas celui du jeu) : ServerStorage.NavDebugQuery:Invoke("rampes") liste
-	-- les arêtes de rampe et leur coût, :Invoke("chemin", depuis, vers) le chemin d'un point à l'autre (types d'arêtes)
+	-- les arêtes de rampe et leur coût, :Invoke("chemin", depuis, vers) le chemin d'un point à l'autre (types d'arêtes),
+	-- :Invoke("plateformes") les plateformes écartées du plan (circuits à enregistrer, #696)
 	local query = Instance.new("BindableFunction")
 	query.Name = "NavDebugQuery"
 	query.OnInvoke = function(command: string, from: Vector3?, to: Vector3?): any
@@ -213,6 +216,25 @@ function NavDebug.init(navigators: () -> { Entry })
 						tostring(b and graph.positions[b]),
 						cost,
 						traj and traj.duration or -1
+					)
+				)
+			end
+		elseif command == "plateformes" then
+			-- Groupes de cases non gardées d'au moins 20 cases (~320 studs²), coordonnées du monde
+			for i, island in NavRules.islands(graph, plan.keep, 20) do
+				table.insert(
+					lines,
+					string.format(
+						"%d : %d cases, centre (%.0f, %.0f, %.0f), Y %.0f à %.0f, joignable depuis les cases gardées : %s, en revient : %s",
+						i,
+						island.cells,
+						island.center.X,
+						island.center.Y,
+						island.center.Z,
+						island.minY,
+						island.maxY,
+						if island.fromKept then "oui" else "non",
+						if island.toKept then "oui" else "non"
 					)
 				)
 			end
@@ -265,6 +287,14 @@ function NavDebug.init(navigators: () -> { Entry })
 						BotNavigator.stats.bhopTopSpeed
 					)
 				)
+				local taken = {}
+				for name, count in BotNavigator.stats.circuits do
+					table.insert(taken, string.format("%s %d", name, count))
+				end
+				if #taken > 0 then
+					table.sort(taken)
+					print("[Nav] circuits empruntés : " .. table.concat(taken, ", "))
+				end
 				local b = BotBrain.stats
 				print(
 					string.format(
