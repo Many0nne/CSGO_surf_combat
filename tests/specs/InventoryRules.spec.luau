@@ -106,13 +106,14 @@ return function(T, Loader)
 			T.expectEqual(table.concat(ids(owned), ","), "weapon.awp,weapon.kabar")
 			T.expectEqual(table.concat(Rules.ownedTools(owned), ","), "AWP,KaBar")
 			T.expect(not Rules.ownsTool(owned, "M9Bayonet"), "pas de M9 Bayonet")
+			T.expect(not Rules.ownsTool(owned, "Karambit"), "pas de karambit (#695 : admin seulement)")
 		end)
 
 		T.it("admin : tous les items du catalogue", function()
 			local owned = Rules.resolve(nil, true)
 			T.expectEqual(#ids(owned), #Rules.ITEMS)
 			T.expect(Rules.ownsTool(owned, "M9Bayonet"), "M9 Bayonet")
-			T.expectEqual(table.concat(Rules.ownedTools(owned), ","), "AWP,KaBar,M9Bayonet")
+			T.expectEqual(table.concat(Rules.ownedTools(owned), ","), "AWP,KaBar,Karambit,M9Bayonet")
 		end)
 
 		T.it("ajoute les items sauvegardés connus, ignore les inconnus", function()
@@ -317,7 +318,7 @@ return function(T, Loader)
 				return table.concat(names, ",")
 			end
 			T.expectEqual(tools(Rules.weaponsForSlot(Rules.resolve(nil, false), "knife")), "KaBar")
-			T.expectEqual(tools(Rules.weaponsForSlot(Rules.resolve(nil, true), "knife")), "KaBar,M9Bayonet")
+			T.expectEqual(tools(Rules.weaponsForSlot(Rules.resolve(nil, true), "knife")), "KaBar,Karambit,M9Bayonet")
 			T.expectEqual(tools(Rules.weaponsForSlot(Rules.resolve(nil, true), "sniper")), "AWP")
 			-- Skins (#268, #337, #417, #433, #436, communs ÉPURE, TARTAN, BANCHE, puis PARQUET, CANNAGE,
 			-- TÔLE LARMÉE #482, rares CAPITON, VITRAIL, LAQUE #487, exceptionnel MARQUETERIE #492, #508, REQUIEM #623, ARDOISE et IREZUMI

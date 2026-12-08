@@ -165,6 +165,44 @@ WeaponConfig.Weapons = {
 			Inspect = {},
 		},
 	},
+	-- Karambit (#695) : mêmes dégâts, cadences et portée que la M9, modèle et animations propres
+	-- (assets/karambit_knife). Réservé à l'admin pour l'instant (InventoryRules).
+	Karambit = {
+		Name = "Karambit",
+		Category = "COUTEAU",
+		Accuracy = 0.7,
+		Damage = 50,
+		RPM = 150,
+		FireDelay = 0.4, -- cadences du clic gauche, comme la M9
+		HitFireDelay = 0.5,
+		SecondaryDelay = 0.5,
+		Penetration = 0,
+		RunSpeedMultiplier = 1.0,
+		EquipTime = 1, -- comme la M9
+		ShootAnimTime = 0.4, -- verrou d'action, comme la M9
+		ShootAnimations = { "Shoot", "Shoot2" }, -- coups du clic gauche, joués en alternance
+		AttackFadeTime = 0, -- les coups partent sans fondu : la piste commence sur la pose de repos
+		-- Clic droit : estoc, mêmes dégâts et cadence que l'estoc de la M9.
+		SecondaryAttack = { Animation = "Stab", Damage = 65, FireDelay = 1, HitFireDelay = 1.1, AnimTime = 1 },
+		InspectAnimation = "Inspect", -- touche F : purement visuel, interrompu par une attaque
+		IsMelee = true,
+		MeleeRange = 7.5,
+		BackstabMultiplier = 2,
+		-- Handle = plaquettes, origine au centre de leur boîte ; même repère de mesh que le Ka-Bar (pointe -Z, dos +Y).
+		-- Grip provisoire = celui du Ka-Bar (prise de la M9 recalée), à refaire pour la prise inversée du karambit.
+		ThirdPerson = {
+			Scale = 1,
+			Grip = CFrame.new(0, 0, 0, 1, 0, 0, 0, 0.25882, 0.96593, 0, -0.96593, 0.25882),
+			Pose = "Melee",
+		},
+		AnimationSounds = {
+			Equip = { "Equip" },
+			Shoot = {},
+			Shoot2 = {},
+			Stab = {},
+			Inspect = {},
+		},
+	},
 }
 
 -- Types d'attaque de mêlée envoyés par le client dans le remote MeleeDamage : le serveur en déduit dégâts et cadence.
