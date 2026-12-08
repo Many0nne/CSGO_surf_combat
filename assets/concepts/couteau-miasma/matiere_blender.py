@@ -1,0 +1,597 @@
+# Étape 2 (#694) : matière du couteau MIASMA, variantes A (pierre grise) et B (obsidienne), rendu Cycles du 3/4,
+# UV et cuisson des cartes de A en 1024 (couleur, rugosité, normales), aperçu de A avec les cartes cuites seules.
+# blender -b --factory-startup --python matiere_blender.py -- <dossier couteau-miasma> [etapes: A,B,cuire]
+# Lit miasma_forme.blend (forme gelée en reprise 5). Écrit controle/etape2_*.png, textures/*.png, miasma_matiere.blend.
+import math
+import os
+import sys
+import time
+from pathlib import Path
+
+import bpy
+from mathutils import Vector
+
+ARGS = sys.argv[sys.argv.index("--") + 1 :]
+ICI = Path(ARGS[0])
+ETAPES = ARGS[1].split(",") if len(ARGS) > 1 else ["A", "B", "cuire"]
+OUT = ICI / "controle"
+TEX = ICI / "textures"
+TEX.mkdir(exist_ok=True)
+E = os.environ.get
+# réglages surchargeables (calage sur les mesures de l'image)
+FACE = float(E("MIASMA_FACE", "0.067"))  # albédo de la face (gris légèrement chaud)
+ARETE = float(E("MIASMA_ARETE", "0.92"))  # albédo des arêtes usées
+CLE, CJ = float(E("MIASMA_CLE", "1.6")), float(E("MIASMA_CJ", "1.4"))
+ECH = int(E("MIASMA_ECH", "48"))
+RES_H = int(E("MIASMA_RES", "1000"))
+
+bpy.ops.wm.open_mainfile(filepath=str(ICI / "miasma_forme.blend"))
+sc = bpy.context.scene
+for ob in [o for o in sc.objects if o.type == "LIGHT" or o.name.startswith("EchelleR15")]:
+    bpy.data.objects.remove(ob)
+lame, bande, pommeau, poignee = (sc.objects[n] for n in ("Lame", "Bande", "Pommeau", "Poignee"))
+fantome = sc.objects["OeilFantome"]
+fantome.visible_shadow = False
+
+# ── moteur ──
+sc.render.engine = "CYCLES"
+sc.cycles.samples = ECH
+sc.cycles.use_denoising = True
+sc.cycles.device = "CPU"
+sc.render.film_transparent = True
+sc.view_settings.view_transform = "Standard"
+sc.world = bpy.data.worlds.new("FondMatiere")
+sc.world.use_nodes = True
+next(n for n in sc.world.node_tree.nodes if n.type == "BACKGROUND").inputs["Color"].default_value = (0.012, 0.012, 0.014, 1)
+
+
+# Cette méthode permet d'ajouter un nœud de shader par son type (identifiant bl_idname) à une position donnée.
+def nd(nt, typ, x=0, y=0, **props):
+    n = nt.nodes.new(typ)
+    n.location = (x, y)
+    for k, v in props.items():
+        setattr(n, k, v)
+    return n
+
+
+# Cette méthode permet de relier deux prises (sortie → entrée) d'un arbre de nœuds.
+def lien(nt, a, b):
+    nt.links.new(a, b)
+
+
+# Cette méthode permet de créer un nœud mathématique (opération, entrées a, b éventuelles) et de renvoyer sa sortie.
+def op(nt, operation, a, b=None, x=0, y=0, clamp=False):
+    n = nd(nt, "ShaderNodeMath", x, y, operation=operation, use_clamp=clamp)
+    for i, v in enumerate((a, b)):
+        if v is None:
+            continue
+        if isinstance(v, (int, float)):
+            n.inputs[i].default_value = v
+        else:
+            lien(nt, v, n.inputs[i])
+    return n.outputs[0]
+
+
+# Cette méthode permet de remapper une valeur entre deux seuils (0 sous lo, 1 au-dessus de hi, lissé).
+def seuil(nt, v, lo, hi, x=0, y=0):
+    n = nd(nt, "ShaderNodeMapRange", x, y, interpolation_type="SMOOTHSTEP")
+    lien(nt, v, n.inputs["Value"])
+    n.inputs["From Min"].default_value, n.inputs["From Max"].default_value = lo, hi
+    return n.outputs["Result"]
+
+
+# Cette méthode permet de construire les masques communs (usure des arêtes saillantes, creux, grain, rayures,
+# fissures) à partir des coordonnées objet, de la normale biseautée et de l'occlusion locale.
+def masques(nt, r_bevel=0.06):
+    tc = nd(nt, "ShaderNodeTexCoord", -1600, 0)
+    geo = nd(nt, "ShaderNodeNewGeometry", -1600, -300)
+    bev = nd(nt, "ShaderNodeBevel", -1400, -300, samples=8)
+    bev.inputs["Radius"].default_value = r_bevel
+    dot = nd(nt, "ShaderNodeVectorMath", -1200, -300, operation="DOT_PRODUCT")
+    lien(nt, bev.outputs["Normal"], dot.inputs[0])
+    lien(nt, geo.outputs["Normal"], dot.inputs[1])
+    courbe = op(nt, "SUBTRACT", 1.0, dot.outputs["Value"], -1000, -300)
+    ao = nd(nt, "ShaderNodeAmbientOcclusion", -1400, -600, samples=8)
+    ao.inputs["Distance"].default_value = 0.08
+    convexe = seuil(nt, ao.outputs["AO"], 0.75, 0.95, -1200, -600)
+    arete = op(nt, "MULTIPLY", seuil(nt, courbe, 0.0005, 0.02, -900, -300), convexe, -700, -300)
+    creux = op(nt, "SUBTRACT", 1.0, seuil(nt, ao.outputs["AO"], 0.35, 0.9, -1000, -800), -800, -800)
+    # grain fin et marbrure
+    g = nd(nt, "ShaderNodeTexNoise", -1200, 300)
+    g.inputs["Scale"].default_value, g.inputs["Detail"].default_value = 140.0, 6.0
+    lien(nt, tc.outputs["Object"], g.inputs["Vector"])
+    mb = nd(nt, "ShaderNodeTexNoise", -1200, 600)
+    mb.inputs["Scale"].default_value, mb.inputs["Detail"].default_value = 3.0, 4.0
+    lien(nt, tc.outputs["Object"], mb.inputs["Vector"])
+    # rayures : bruit très étiré dans une direction en biais (dans le plan de la face), seuillé, coupé en tronçons
+    mr = nd(nt, "ShaderNodeMapping", -1550, 900)
+    lien(nt, tc.outputs["Object"], mr.inputs["Vector"])
+    mr.inputs["Rotation"].default_value = (0.0, math.radians(-35), 0.0)  # biais dans le plan de la face (X, Z)
+    mp = nd(nt, "ShaderNodeMapping", -1400, 900)
+    lien(nt, mr.outputs["Vector"], mp.inputs["Vector"])
+    mp.inputs["Scale"].default_value = (3.0, 160.0, 160.0)  # étiré le long de X tourné
+    r = nd(nt, "ShaderNodeTexNoise", -1200, 900)
+    r.inputs["Scale"].default_value, r.inputs["Detail"].default_value = 1.0, 2.0
+    lien(nt, mp.outputs["Vector"], r.inputs["Vector"])
+    tron = nd(nt, "ShaderNodeTexNoise", -1200, 1200)
+    tron.inputs["Scale"].default_value = 9.0
+    lien(nt, tc.outputs["Object"], tron.inputs["Vector"])
+    rayure = op(nt, "MULTIPLY", seuil(nt, r.outputs["Fac"], 0.66, 0.72, -1000, 900),
+                seuil(nt, tron.outputs["Fac"], 0.55, 0.62, -1000, 1200), -800, 1000)
+    # fissures : bords de cellules de Voronoï, fins, présents par endroits
+    vo = nd(nt, "ShaderNodeTexVoronoi", -1200, 1500, feature="DISTANCE_TO_EDGE")
+    vo.inputs["Scale"].default_value = 4.0
+    vo.inputs["Randomness"].default_value = 1.0
+    wd = nd(nt, "ShaderNodeTexNoise", -1400, 1500)
+    wd.inputs["Scale"].default_value = 6.0
+    lien(nt, tc.outputs["Object"], wd.inputs["Vector"])
+    dist = nd(nt, "ShaderNodeVectorMath", -1300, 1600, operation="MULTIPLY_ADD")
+    lien(nt, wd.outputs["Color"], dist.inputs[0])
+    dist.inputs[1].default_value = (0.18, 0.18, 0.18)
+    lien(nt, tc.outputs["Object"], dist.inputs[2])
+    lien(nt, dist.outputs["Vector"], vo.inputs["Vector"])
+    trait = op(nt, "SUBTRACT", 1.0, seuil(nt, vo.outputs["Distance"], 0.0, 0.007, -1000, 1500), -850, 1500)
+    pres = nd(nt, "ShaderNodeTexNoise", -1200, 1800)
+    pres.inputs["Scale"].default_value = 2.0
+    lien(nt, tc.outputs["Object"], pres.inputs["Vector"])
+    fissure = op(nt, "MULTIPLY", trait, seuil(nt, pres.outputs["Fac"], 0.6, 0.64, -1000, 1800), -700, 1600)
+    # usure : bande des arêtes, élargie et rongée par un bruit (bord irrégulier, pas un liseré)
+    ub = nd(nt, "ShaderNodeTexNoise", -1000, -450)
+    ub.inputs["Scale"].default_value, ub.inputs["Detail"].default_value = 25.0, 5.0
+    lien(nt, tc.outputs["Object"], ub.inputs["Vector"])
+    bande_ = seuil(nt, op(nt, "ADD", courbe, op(nt, "MULTIPLY", op(nt, "SUBTRACT", ub.outputs["Fac"], 0.5, -900, -500),
+                                                 0.03, -850, -450), -750, -400), 0.006, 0.03, -650, -400)
+    var = nd(nt, "ShaderNodeTexNoise", -1000, -650)
+    var.inputs["Scale"].default_value, var.inputs["Detail"].default_value = 7.0, 3.0
+    lien(nt, tc.outputs["Object"], var.inputs["Vector"])
+    usure = op(nt, "MULTIPLY", op(nt, "MULTIPLY", bande_, seuil(nt, var.outputs["Fac"], 0.3, 0.55, -800, -650),
+                                  -600, -500), convexe, -500, -400)
+    return {"courbe": courbe, "convexe": convexe, "var": var.outputs["Fac"], "arete": arete, "usure": usure,
+            "creux": creux, "grain": g.outputs["Fac"], "marbre": mb.outputs["Fac"], "rayure": rayure,
+            "fissure": fissure, "tc": tc}
+
+
+# Cette méthode permet de mélanger deux couleurs (ou une couleur et une prise) selon un facteur.
+def melange(nt, fac, a, b, x=0, y=0, mode="MIX"):
+    n = nd(nt, "ShaderNodeMix", x, y, data_type="RGBA", blend_type=mode)
+    for prise, v in ((n.inputs[0], fac), (n.inputs[6], a), (n.inputs[7], b)):
+        if isinstance(v, (int, float)):
+            prise.default_value = v
+        elif isinstance(v, tuple):
+            prise.default_value = (*v, 1.0) if len(v) == 3 else v
+        else:
+            lien(nt, v, prise)
+    return n.outputs[2]
+
+
+# Cette méthode permet de créer la matière A (pierre grise usée de l'image) ; sombre=True pour le pommeau provisoire.
+def matiere_pierre(nom, sombre=False):
+    m = bpy.data.materials.new(nom)
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    k = 0.55 if sombre else 1.0
+    M = masques(nt)
+    base = (FACE * 1.09 * k, FACE * 1.0 * k, FACE * 0.86 * k)
+    claire = (ARETE * 1.05, ARETE, ARETE * 0.92)
+    # face : base modulée par la marbrure (±15 %) et le grain (±10 %)
+    mod = op(nt, "ADD", op(nt, "MULTIPLY", M["marbre"], 0.7, -500, 600), op(nt, "MULTIPLY", M["grain"], 0.35, -500, 300),
+             -350, 450)
+    mod = op(nt, "ADD", mod, 0.47, -200, 450)
+    c = melange(nt, 1.0, base, mod, -100, 200, "MULTIPLY")  # base × (0,75 + marbrure + grain)
+    c = melange(nt, op(nt, "MULTIPLY", M["rayure"], 0.85, -100, 900), c, claire, 150, 300)
+    c = melange(nt, M["usure"], c, claire, 300, 200)
+    c = melange(nt, op(nt, "MULTIPLY", M["fissure"], 0.9, -100, 1500), c, (0.012, 0.011, 0.011), 450, 300)
+    c = melange(nt, op(nt, "MULTIPLY", M["creux"], 0.85, -100, -800), c, (0.01, 0.01, 0.01), 600, 200)
+    bsdf = nd(nt, "ShaderNodeBsdfPrincipled", 900, 0)
+    lien(nt, c, bsdf.inputs["Base Color"])
+    rug = op(nt, "SUBTRACT", 0.78, op(nt, "MULTIPLY", M["usure"], 0.25, 500, -300), 700, -300)
+    lien(nt, rug, bsdf.inputs["Roughness"])
+    bsdf.inputs["Specular IOR Level"].default_value = 0.35
+    hauteur = op(nt, "SUBTRACT", op(nt, "ADD", op(nt, "MULTIPLY", M["grain"], 0.35, 400, -600),
+                                      op(nt, "MULTIPLY", M["rayure"], 0.5, 400, -700), 550, -650),
+                 op(nt, "MULTIPLY", M["fissure"], 1.0, 400, -800), 700, -700)
+    bump = nd(nt, "ShaderNodeBump", 800, -500)
+    bump.inputs["Strength"].default_value = 0.6
+    bump.inputs["Distance"].default_value = 0.006
+    # relief moyen (bosses de pierre) en plus du grain, pour accrocher la lumière comme sur l'image
+    rm = nd(nt, "ShaderNodeTexNoise", 400, -1000)
+    rm.inputs["Scale"].default_value, rm.inputs["Detail"].default_value = 30.0, 8.0
+    lien(nt, M["tc"].outputs["Object"], rm.inputs["Vector"])
+    lien(nt, op(nt, "ADD", hauteur, op(nt, "MULTIPLY", rm.outputs["Fac"], 0.6, 600, -1000), 750, -900),
+         bump.inputs["Height"])
+    lien(nt, bump.outputs["Normal"], bsdf.inputs["Normal"])
+    sortie = nd(nt, "ShaderNodeOutputMaterial", 1100, 0)
+    lien(nt, bsdf.outputs["BSDF"], sortie.inputs["Surface"])
+    return m
+
+
+SCAN = E("MIASMA_SCAN", "rock_face_03")
+TUILE = float(E("MIASMA_TUILE", "1.5"))  # studs par répétition du scan (grandes taches ≈ 0,2 à 0,5 stud)
+GRIS = float(E("MIASMA_GRIS", "0.58"))  # gain de clarté du scan désaturé
+USURE_CLAIRE = float(E("MIASMA_USURE", "4.0"))
+POLI = float(E("MIASMA_POLI", "2.2"))  # éclaircissement des biseaux polis (× la face)  # éclaircissement des plaques d'usure (× la face)
+
+
+# Cette méthode permet de charger une carte du scan (couleur en sRVB, les autres en non-couleur) dans un nœud image
+# projeté en boîte sur les coordonnées objet (échelle TUILE).
+def carte_scan(nt, suffixe, x, y, couleur=False):
+    im = bpy.data.images.load(str(ICI / "scans" / SCAN / f"{SCAN}_{suffixe}_2k.png"), check_existing=True)
+    im.colorspace_settings.name = "sRGB" if couleur else "Non-Color"
+    n = nd(nt, "ShaderNodeTexImage", x, y, projection="BOX", projection_blend=0.25)
+    n.image = im
+    return n
+
+
+# Cette méthode permet de créer la matière A à partir du scan rock_face_03 : couleur désaturée et recalée en gris,
+# normales du scan à pleine force, rugosité du scan, usure des arêtes en plaques rongées par la hauteur du scan,
+# creux et fonds d'éclats assombris.
+def matiere_pierre_scan(nom, sombre=False):
+    m = bpy.data.materials.new(nom)
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    M = masques(nt, 0.15)
+    mp = nd(nt, "ShaderNodeMapping", -1900, -1400)
+    lien(nt, M["tc"].outputs["Object"], mp.inputs["Vector"])
+    mp.inputs["Scale"].default_value = (1 / TUILE,) * 3
+    cartes = {}
+    for i, (suf, coul) in enumerate((("diff", True), ("nor_gl", False), ("rough", False), ("disp", False))):
+        n = carte_scan(nt, suf, -1700, -1400 - 300 * i, coul)
+        lien(nt, mp.outputs["Vector"], n.inputs["Vector"])
+        cartes[suf] = n.outputs["Color"]
+    # couleur : désaturée, contraste de mi-échelle renforcé, teinte grise légèrement chaude, gain GRIS
+    hsv = nd(nt, "ShaderNodeHueSaturation", -1400, -1400)
+    hsv.inputs["Saturation"].default_value = 0.05
+    lien(nt, cartes["diff"], hsv.inputs["Color"])
+    bc = nd(nt, "ShaderNodeBrightContrast", -1250, -1400)
+    bc.inputs["Contrast"].default_value = 0.12  # reprise 2 : contraste réduit pour relire les plans
+    lien(nt, hsv.outputs["Color"], bc.inputs["Color"])
+    k = GRIS * (0.55 if sombre else 1.0)
+    # scan mélangé à 20 % avec son gris moyen (contraste -20 %), teinte un peu plus chaude
+    plat = melange(nt, 0.2, bc.outputs["Color"], (0.13, 0.13, 0.13), -1180, -1300)
+    c = melange(nt, 1.0, plat, (k * 1.07, k * 1.0, k * 0.90), -1100, -1400, "MULTIPLY")
+    # usure en plaques : courbure élargie (0,09) et rongée par la hauteur du scan (largeur variable 0,03-0,15)
+    sep = nd(nt, "ShaderNodeSeparateColor", -1450, -2300)
+    lien(nt, cartes["disp"], sep.inputs["Color"])
+    # bande large le long des arêtes (rayon du Bevel 0,15), rongée par la hauteur du scan : pleine près de l'arête,
+    # trouée de plus en plus loin → plaques de 0,03 à 0,15, aucune tache sur la face plate (bande nulle)
+    large = op(nt, "MULTIPLY", seuil(nt, M["courbe"], 0.0004, 0.006, -1300, -2200), M["convexe"], -1150, -2200)
+    # hauteur du scan (16 bits) : p10 0,42, médiane 0,57, p90 0,74 → au ras de l'arête ~65 % couvert, à mi-bande ~20 %
+    plaque = seuil(nt, op(nt, "ADD", sep.outputs[0], op(nt, "MULTIPLY", large, 0.3, -1000, -2350), -850, -2300),
+                   0.8, 0.86, -700, -2300)
+    plaque = op(nt, "MULTIPLY", op(nt, "MULTIPLY", plaque, large, -550, -2250),
+                seuil(nt, M["var"], 0.2, 0.5, -700, -2450), -400, -2300)
+    # plaques d'usure : le scan lui-même, éclairci (USURE × la face) → claires mais toujours grenues
+    claire = melange(nt, 1.0, bc.outputs["Color"], (k * USURE_CLAIRE, k * USURE_CLAIRE, k * USURE_CLAIRE * 0.96),
+                     -500, -1700, "MULTIPLY")
+    c = melange(nt, plaque, c, claire, -300, -1500)
+    if E("MIASMA_DEBUG_PLAQUE"):
+        dbg = nd(nt, "ShaderNodeEmission", 400, -1000)
+        lien(nt, plaque, dbg.inputs["Color"])
+        so = nd(nt, "ShaderNodeOutputMaterial", 700, -1000)
+        lien(nt, dbg.outputs["Emission"], so.inputs["Surface"])
+        return m
+    c = melange(nt, op(nt, "MULTIPLY", M["rayure"], 0.95, -400, -1100), c, claire, -150, -1400)
+    # plans tournés vers le haut (chanfrein de la corne, dessus de l'épaulement droit) : usure renforcée, plus clairs
+    sn = nd(nt, "ShaderNodeSeparateXYZ", -600, -2600)
+    lien(nt, M["tc"].outputs["Normal"], sn.inputs["Vector"])
+    haut_ = op(nt, "MULTIPLY", seuil(nt, sn.outputs["Z"], 0.3, 0.5, -450, -2600), 0.7, -300, -2600)
+    c = melange(nt, haut_, c, claire, -50, -1450)
+    c = melange(nt, op(nt, "MULTIPLY", M["creux"], 0.85, -300, -1900), c, (0.008, 0.008, 0.008), 0, -1500)
+    # reprise 7 : biseaux polis (faces inclinées de 15 à 60° sur la face ; ni la face plane, ni les flancs ni la coupe)
+    ay = op(nt, "ABSOLUTE", sn.outputs["Y"], None, -450, -2800)
+    poli = op(nt, "MULTIPLY", seuil(nt, ay, 0.45, 0.6, -300, -2800),
+              op(nt, "SUBTRACT", 1.0, seuil(nt, ay, 0.975, 0.99, -300, -2950), -150, -2900), 0, -2850)
+    if sombre:  # pommeau : pas de biseaux
+        poli = op(nt, "MULTIPLY", poli, 0.0, 0, -2950)
+    lisse = melange(nt, 0.8, bc.outputs["Color"], (0.13, 0.13, 0.13), -200, -2700)  # contraste du scan -80 %
+    clair_poli = melange(nt, 1.0, lisse, (k * POLI, k * POLI, k * POLI * 0.97), -50, -2700, "MULTIPLY")
+    c = melange(nt, poli, c, clair_poli, 150, -1550)
+    # liseré de lumière au fil : courbure fine (Bevel 0,012) très forte = arêtes vives du fil seulement
+    bv2 = nd(nt, "ShaderNodeBevel", -600, -3100, samples=8)
+    bv2.inputs["Radius"].default_value = 0.012
+    geo2 = nd(nt, "ShaderNodeNewGeometry", -600, -3300)
+    dt2 = nd(nt, "ShaderNodeVectorMath", -450, -3200, operation="DOT_PRODUCT")
+    lien(nt, bv2.outputs["Normal"], dt2.inputs[0])
+    lien(nt, geo2.outputs["Normal"], dt2.inputs[1])
+    lisere = op(nt, "MULTIPLY", seuil(nt, op(nt, "SUBTRACT", 1.0, dt2.outputs["Value"], -300, -3200), 0.08, 0.16,
+                                     -150, -3200), M["convexe"], 0, -3200)
+    c = melange(nt, op(nt, "MULTIPLY", lisere, 0.9, 150, -3200), c, (0.55, 0.54, 0.52), 300, -1600)
+    bsdf = nd(nt, "ShaderNodeBsdfPrincipled", 400, -1400)
+    lien(nt, c, bsdf.inputs["Base Color"])
+    rug = nd(nt, "ShaderNodeMapRange", -200, -1900)
+    lien(nt, cartes["rough"], rug.inputs["Value"])
+    rug.inputs["To Min"].default_value, rug.inputs["To Max"].default_value = 0.32, 0.8
+    rug_f = op(nt, "SUBTRACT", rug.outputs["Result"], op(nt, "MULTIPLY", plaque, 0.2, -100, -2100), 0, -2000)
+    rug_m = nd(nt, "ShaderNodeMix", 150, -2000, data_type="FLOAT")
+    lien(nt, poli, rug_m.inputs[0])
+    lien(nt, rug_f, rug_m.inputs[2])
+    rug_m.inputs[3].default_value = 0.22  # biseaux polis
+    lien(nt, rug_m.outputs[0], bsdf.inputs["Roughness"])
+    bsdf.inputs["Specular IOR Level"].default_value = 0.4
+    nm = nd(nt, "ShaderNodeNormalMap", 100, -2400)
+    lien(nt, op(nt, "SUBTRACT", 1.0, op(nt, "MULTIPLY", poli, 0.85, 0, -2500), 50, -2500), nm.inputs["Strength"])
+    lien(nt, cartes["nor_gl"], nm.inputs["Color"])
+    bump = nd(nt, "ShaderNodeBump", 250, -2300)
+    bump.inputs["Strength"].default_value = 0.4
+    bump.inputs["Distance"].default_value = 0.004
+    lien(nt, op(nt, "SUBTRACT", M["rayure"], M["fissure"], 100, -2100), bump.inputs["Height"])
+    lien(nt, nm.outputs["Normal"], bump.inputs["Normal"])
+    lien(nt, bump.outputs["Normal"], bsdf.inputs["Normal"])
+    sortie = nd(nt, "ShaderNodeOutputMaterial", 700, -1400)
+    lien(nt, bsdf.outputs["BSDF"], sortie.inputs["Surface"])
+    return m
+
+
+# Cette méthode permet de créer la matière B (obsidienne : noir vitreux, reflets nets, éclats conchoïdaux aux arêtes).
+def matiere_obsidienne(nom):
+    m = bpy.data.materials.new(nom)
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    M = masques(nt, 0.05)
+    # ondes conchoïdales : anneaux autour de points de Voronoï, seulement près des arêtes
+    vo = nd(nt, "ShaderNodeTexVoronoi", -1000, -1100)
+    vo.inputs["Scale"].default_value = 7.0
+    lien(nt, M["tc"].outputs["Object"], vo.inputs["Vector"])
+    onde = op(nt, "SINE", op(nt, "MULTIPLY", vo.outputs["Distance"], 90.0, -800, -1100), None, -650, -1100)
+    pres = seuil(nt, M["arete"], 0.0, 0.6, -800, -1300)
+    haut_ = op(nt, "MULTIPLY", onde, pres, -500, -1100)
+    c = melange(nt, M["arete"], (0.006, 0.006, 0.007), (0.05, 0.045, 0.05), 300, 200)
+    bsdf = nd(nt, "ShaderNodeBsdfPrincipled", 900, 0)
+    lien(nt, c, bsdf.inputs["Base Color"])
+    lien(nt, op(nt, "ADD", 0.06, op(nt, "MULTIPLY", M["rayure"], 0.15, 500, -300), 700, -300), bsdf.inputs["Roughness"])
+    bsdf.inputs["Specular IOR Level"].default_value = 0.8
+    bsdf.inputs["Coat Weight"].default_value = 0.6
+    bsdf.inputs["Coat Roughness"].default_value = 0.03
+    bump = nd(nt, "ShaderNodeBump", 700, -700)
+    bump.inputs["Strength"].default_value = 0.25
+    bump.inputs["Distance"].default_value = 0.003
+    lien(nt, op(nt, "ADD", haut_, op(nt, "MULTIPLY", M["grain"], 0.05, -400, -900), -300, -1000), bump.inputs["Height"])
+    lien(nt, bump.outputs["Normal"], bsdf.inputs["Normal"])
+    sortie = nd(nt, "ShaderNodeOutputMaterial", 1100, 0)
+    lien(nt, bsdf.outputs["BSDF"], sortie.inputs["Surface"])
+    return m
+
+
+# Cette méthode permet de créer le cuir brun foncé de la bande (grain léger).
+def matiere_cuir():
+    m = bpy.data.materials.new("Cuir")
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Base Color"].default_value = (0.05, 0.03, 0.02, 1)
+    bsdf.inputs["Roughness"].default_value = 0.65
+    tc = nd(nt, "ShaderNodeTexCoord", -800, -300)
+    no = nd(nt, "ShaderNodeTexNoise", -600, -300)
+    no.inputs["Scale"].default_value = 200.0
+    lien(nt, tc.outputs["Object"], no.inputs["Vector"])
+    bp = nd(nt, "ShaderNodeBump", -300, -300)
+    bp.inputs["Strength"].default_value = 0.2
+    lien(nt, no.outputs["Fac"], bp.inputs["Height"])
+    lien(nt, bp.outputs["Normal"], bsdf.inputs["Normal"])
+    return m
+
+
+# Cette méthode permet d'affecter un seul matériau à tous les polygones d'un objet.
+def affecte(ob, m):
+    ob.data.materials.clear()
+    ob.data.materials.append(m)
+    for p in ob.data.polygons:
+        p.material_index = 0
+
+
+CUIR = matiere_cuir()
+affecte(bande, CUIR)
+affecte(poignee, CUIR)
+fm = bpy.data.materials.new("FantomeMat")
+fm.use_nodes = True
+next(n for n in fm.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (0.12, 0.12, 0.12, 1)
+affecte(fantome, fm)
+
+# ── caméra 3/4 (mêmes réglages que la forme) et lumières ──
+cam = sc.camera if sc.camera else bpy.data.objects["Cam"]
+cam.hide_render = False
+sc.camera = cam
+cible = Vector((0.0, 0.0, -1.2))
+y_, p_ = math.radians(33.4), math.radians(3.0)
+cpos = cible + Vector((-math.sin(y_) * math.cos(p_), -math.cos(y_) * math.cos(p_), math.sin(p_))) * 40
+cam.location = cpos
+cam.rotation_euler = (cible - cpos).to_track_quat("-Z", "Y").to_euler()
+cam.data.type, cam.data.lens = "PERSP", 180
+f = (cible - cpos).normalized()
+droite = f.cross(Vector((0, 0, 1))).normalized()
+haut_v = droite.cross(f)
+for nom, d, force in (("Cle", droite * 1.2 + haut_v * 1.5 - f * 0.7, CLE),
+                      ("ContreJour", -droite * 1.0 + haut_v * 0.4 + f * 0.1, CJ),
+                      ("Debouche", droite * 0.5 - f * 0.8, 0.08)):
+    ld = bpy.data.lights.new(nom, "SUN")
+    ld.energy = force
+    ld.angle = math.radians(3)
+    lo = bpy.data.objects.new(nom, ld)
+    sc.collection.objects.link(lo)
+    lo.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+sc.render.resolution_x, sc.render.resolution_y = round(RES_H * 0.75), RES_H
+sc.render.resolution_percentage = 100
+
+
+# Cette méthode permet de rendre la vue 3/4 courante dans controle/<nom>.png et de renvoyer la durée.
+def rendu(nom):
+    sc.render.filepath = str(OUT / f"{nom}.png")
+    t0 = time.time()
+    bpy.ops.render.render(write_still=True)
+    dt = time.time() - t0
+    print(f"RENDU {nom} {dt:.1f}s")
+    return dt
+
+
+# lame : biseau appliqué (géométrie finale), UV propres (projection intelligente, îles séparées)
+bpy.context.view_layer.objects.active = lame
+for o in sc.objects:
+    o.select_set(o == lame)
+for md in list(lame.modifiers):
+    bpy.ops.object.modifier_apply(modifier=md.name)
+bpy.ops.object.mode_set(mode="EDIT")
+bpy.ops.mesh.select_all(action="SELECT")
+bpy.ops.uv.smart_project(angle_limit=math.radians(55), island_margin=0.006, area_weight=0.0)
+bpy.ops.object.mode_set(mode="OBJECT")
+
+# Cette méthode permet de calculer le masque des biseaux (faces inclinées de 12 à 60° sur la face de la lame), à
+# partir de la normale objet (ombrage plat) : ni la face plane, ni les flancs.
+def masque_biseau(nt):
+    tc = nd(nt, "ShaderNodeTexCoord", -1400, -2600)
+    sn = nd(nt, "ShaderNodeSeparateXYZ", -1250, -2600)
+    lien(nt, tc.outputs["Normal"], sn.inputs["Vector"])
+    ay = op(nt, "ABSOLUTE", sn.outputs["Y"], None, -1100, -2600)
+    return op(nt, "MULTIPLY", seuil(nt, ay, 0.45, 0.6, -950, -2600),
+              op(nt, "SUBTRACT", 1.0, seuil(nt, ay, 0.985, 0.995, -950, -2750), -800, -2700), -650, -2650), tc
+
+
+# Cette méthode permet de créer un acier : M1 poli (gris clair, rayures fines dans le sens de la lame, biseaux miroir)
+# ou M2 forgé noirci (face sombre satinée martelée, biseaux affûtés en acier clair brillant).
+def matiere_acier(nom, forge=False, pommeau_=False):
+    m = bpy.data.materials.new(nom)
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    biseau, tc = masque_biseau(nt)
+    if pommeau_:  # le pommeau n'a pas de biseaux : même acier que la face de la lame
+        biseau = op(nt, "MULTIPLY", biseau, 0.0, -500, -2650)
+    # rayures fines dans le sens de la lame (Z) : bruit très étiré en Z
+    mp = nd(nt, "ShaderNodeMapping", -1250, -300)
+    lien(nt, tc.outputs["Object"], mp.inputs["Vector"])
+    mp.inputs["Scale"].default_value = (400.0, 400.0, 4.0)
+    ray = nd(nt, "ShaderNodeTexNoise", -1100, -300)
+    ray.inputs["Scale"].default_value, ray.inputs["Detail"].default_value = 1.0, 4.0
+    lien(nt, mp.outputs["Vector"], ray.inputs["Vector"])
+    bsdf = nd(nt, "ShaderNodeBsdfPrincipled", 400, 0)
+    bsdf.inputs["Metallic"].default_value = 1.0
+    if forge:
+        face_c, face_r = (0.035, 0.034, 0.036), 0.42
+        tran_c, tran_r = (0.80, 0.80, 0.82), 0.10
+        # martelage : creux larges et doux (Voronoï), légers
+        mart = nd(nt, "ShaderNodeTexVoronoi", -1100, -700)
+        mart.inputs["Scale"].default_value = 22.0
+        lien(nt, tc.outputs["Object"], mart.inputs["Vector"])
+        relief = op(nt, "MULTIPLY", mart.outputs["Distance"], 1.0, -900, -700)
+        var = nd(nt, "ShaderNodeTexNoise", -1100, 300)
+        var.inputs["Scale"].default_value = 6.0
+        lien(nt, tc.outputs["Object"], var.inputs["Vector"])
+        face_col = melange(nt, op(nt, "MULTIPLY", var.outputs["Fac"], 0.5, -900, 300), face_c, (0.06, 0.055, 0.05),
+                           -700, 300)
+    else:
+        face_c, face_r = (0.62, 0.62, 0.64), 0.28
+        tran_c, tran_r = (0.80, 0.80, 0.82), 0.05
+        relief = op(nt, "MULTIPLY", ray.outputs["Fac"], 0.4, -900, -700)
+        face_col = melange(nt, 1.0, face_c, face_c, -700, 300)
+    c = melange(nt, biseau, face_col, tran_c, 0, 200)
+    lien(nt, c, bsdf.inputs["Base Color"])
+    rug_face = op(nt, "ADD", face_r, op(nt, "MULTIPLY", op(nt, "SUBTRACT", ray.outputs["Fac"], 0.5, -800, -400),
+                                         0.25, -650, -400), -500, -400)
+    rug = nd(nt, "ShaderNodeMix", 150, -300, data_type="FLOAT")
+    lien(nt, biseau, rug.inputs[0])
+    lien(nt, rug_face, rug.inputs[2])
+    rug.inputs[3].default_value = tran_r
+    lien(nt, rug.outputs[0], bsdf.inputs["Roughness"])
+    bump = nd(nt, "ShaderNodeBump", 250, -700)
+    bump.inputs["Strength"].default_value = 0.25 if forge else 0.08
+    bump.inputs["Distance"].default_value = 0.01 if forge else 0.002
+    lien(nt, op(nt, "MULTIPLY", relief, op(nt, "SUBTRACT", 1.0, biseau, 0, -800), 100, -750), bump.inputs["Height"])
+    lien(nt, bump.outputs["Normal"], bsdf.inputs["Normal"])
+    sortie = nd(nt, "ShaderNodeOutputMaterial", 700, 0)
+    lien(nt, bsdf.outputs["BSDF"], sortie.inputs["Surface"])
+    return m
+
+
+# ── lumière commune à toutes les variantes : soleils, deux grandes sources rectangulaires (reflets du métal et du
+# verre) et environnement gris visible dans les reflets seulement (fond noir pour la caméra) ──
+if E("MIASMA_LUMIERE_COMMUNE", "1") == "1":
+    for nom_, pos, force in (("RefletDroite", cible + droite * 6 + haut_v * 5 - f * 6, 400.0),
+                             ("RefletGauche", cible - droite * 7 + haut_v * 1 - f * 2, 150.0)):
+        la = bpy.data.lights.new(nom_, "AREA")
+        la.shape, la.size, la.size_y, la.energy = "RECTANGLE", 3.0, 8.0, force
+        lo_ = bpy.data.objects.new(nom_, la)
+        sc.collection.objects.link(lo_)
+        lo_.location = pos
+        lo_.rotation_euler = (cible - pos).to_track_quat("-Z", "Y").to_euler()
+    wn = sc.world.node_tree
+    fond_ = next(n for n in wn.nodes if n.type == "BACKGROUND")
+    sortie_w = next(n for n in wn.nodes if n.type == "OUTPUT_WORLD")
+    lp = nd(wn, "ShaderNodeLightPath", -600, 300)
+    ciel = nd(wn, "ShaderNodeBackground", -300, -200)
+    grad = nd(wn, "ShaderNodeTexGradient", -900, -200)
+    tcw = nd(wn, "ShaderNodeTexCoord", -1100, -200)
+    lien(wn, tcw.outputs["Generated"], grad.inputs["Vector"])
+    rampe = nd(wn, "ShaderNodeValToRGB", -700, -200)
+    rampe.color_ramp.elements[0].color = (0.02, 0.02, 0.025, 1)
+    rampe.color_ramp.elements[1].color = (0.35, 0.35, 0.38, 1)
+    lien(wn, grad.outputs["Fac"], rampe.inputs["Fac"])
+    lien(wn, rampe.outputs["Color"], ciel.inputs["Color"])
+    mixw = nd(wn, "ShaderNodeMixShader", 0, 0)
+    lien(wn, lp.outputs["Is Camera Ray"], mixw.inputs["Fac"])
+    lien(wn, ciel.outputs["Background"], mixw.inputs[1])
+    lien(wn, fond_.outputs["Background"], mixw.inputs[2])
+    lien(wn, mixw.outputs["Shader"], sortie_w.inputs["Surface"])
+
+PIERRE = matiere_pierre_scan("PierreA")
+affecte(pommeau, matiere_pierre_scan("PierreSombre", sombre=True))
+if "A" in ETAPES:
+    affecte(lame, PIERRE)
+    rendu("etape2_A_34")
+if "B" in ETAPES:
+    affecte(lame, matiere_obsidienne("ObsidienneB"))
+    affecte(pommeau, matiere_obsidienne("ObsidienneB_pommeau"))
+    rendu("etape2_B_34")
+    affecte(pommeau, bpy.data.materials["PierreSombre"])
+for cle_, forge_ in (("M1", False), ("M2", True)):
+    if cle_ in ETAPES:
+        mat_ = matiere_acier(f"Acier{cle_}", forge_)
+        affecte(lame, mat_)
+        affecte(pommeau, matiere_acier(f"Acier{cle_}_pommeau", forge_, pommeau_=True))
+        rendu(f"etape2_{cle_}_34")
+        affecte(pommeau, bpy.data.materials["PierreSombre"])
+if "cuire" in ETAPES:
+    affecte(lame, PIERRE)
+    nt = PIERRE.node_tree
+    sc.cycles.samples = 16
+    imgs = {}
+    t0 = time.time()
+    for typ, nom, couleur in (("DIFFUSE", "couleur", True), ("ROUGHNESS", "rugosite", False),
+                              ("NORMAL", "normales", False)):
+        im = bpy.data.images.new(f"miasma_lame_{nom}", 1024, 1024, alpha=False)
+        im.colorspace_settings.name = "sRGB" if couleur else "Non-Color"
+        n_im = nd(nt, "ShaderNodeTexImage", 1300, 0)
+        n_im.image = im
+        nt.nodes.active = n_im
+        kw = {"pass_filter": {"COLOR"}} if typ == "DIFFUSE" else {}
+        bpy.ops.object.bake(type=typ, margin=8, use_clear=True, **kw)
+        im.filepath_raw = str(TEX / f"miasma_lame_{nom}.png")
+        im.file_format = "PNG"
+        im.save()
+        nt.nodes.remove(n_im)
+        imgs[nom] = im
+    print(f"CUISSON {time.time() - t0:.1f}s")
+    # matière cuite seule : 3 cartes branchées sur un Principled
+    mc = bpy.data.materials.new("PierreA_cuite")
+    mc.use_nodes = True
+    t2 = mc.node_tree
+    b2 = next(n for n in t2.nodes if n.type == "BSDF_PRINCIPLED")
+    uv = nd(t2, "ShaderNodeUVMap", -900, 0)
+    for nom, prise in (("couleur", "Base Color"), ("rugosite", "Roughness")):
+        ni = nd(t2, "ShaderNodeTexImage", -600, 300 if nom == "couleur" else 0)
+        ni.image = imgs[nom]
+        lien(t2, uv.outputs["UV"], ni.inputs["Vector"])
+        lien(t2, ni.outputs["Color"], b2.inputs[prise])
+    nn = nd(t2, "ShaderNodeTexImage", -600, -300)
+    nn.image = imgs["normales"]
+    lien(t2, uv.outputs["UV"], nn.inputs["Vector"])
+    nm = nd(t2, "ShaderNodeNormalMap", -300, -300)
+    lien(t2, nn.outputs["Color"], nm.inputs["Color"])
+    lien(t2, nm.outputs["Normal"], b2.inputs["Normal"])
+    b2.inputs["Specular IOR Level"].default_value = 0.35
+    affecte(lame, mc)
+    sc.cycles.samples = ECH
+    rendu("etape2_A_cuit_34")
+bpy.ops.wm.save_as_mainfile(filepath=str(ICI / "miasma_matiere.blend"))
+print("FIN")

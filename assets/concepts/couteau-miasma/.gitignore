@@ -1,0 +1,3 @@
+# Intermédiaires régénérés par releve_masque.py et releve.py (binaires hors LFS) ; sauvegardes automatiques de Blender
+*.npy
+*.blend1
