@@ -1,5 +1,5 @@
 --!nocheck
--- Essai de cartes d'acier sans publier (#695, R2 puis R3 : matière de la M9) : à coller dans la barre de commande de Studio, en mode Edit
+-- Essai de cartes d'acier sans publier (#695, R2, R3 : matière de la M9, R6 : teinte neutralisée et biseau fin) : à coller dans la barre de commande de Studio, en mode Edit
 -- (EditableImage refusé en playtest). Peint la lame (couleur, rugosité, métal) et la couleur de la soie (noire hors de
 -- l'anneau), puis les pose sur le modèle `workspace.KarambitR2` (copie du viewmodel posée devant la caméra).
 -- Pièges (docs/assets.md) : budget mémoire des EditableImage, relancer en réécrivant les images de `_G.KMaps`.
@@ -7,7 +7,7 @@
 local PROFILE = {{0.0000,1.2209,0.0340},{0.0156,1.2057,0.2585},{0.0312,1.1907,0.3454},{0.0469,1.1754,0.3979},{0.0625,1.1597,0.4297},{0.0781,1.1433,0.4460},{0.0938,1.1272,0.4499},{0.1094,1.1110,0.4444},{0.1250,1.0946,0.4378},{0.1406,1.0779,0.4312},{0.1562,1.0610,0.4244},{0.1719,1.0430,0.4172},{0.1875,1.0235,0.4094},{0.2031,1.0051,0.4020},{0.2188,0.9889,0.3956},{0.2344,0.9741,0.3896},{0.2500,0.9593,0.3837},{0.2656,0.9439,0.3776},{0.2812,0.9279,0.3712},{0.2969,0.9113,0.3645},{0.3125,0.8938,0.3575},{0.3281,0.8756,0.3502},{0.3438,0.8567,0.3427},{0.3594,0.8377,0.3351},{0.3750,0.8188,0.3275},{0.3906,0.8004,0.3202},{0.4062,0.7824,0.3130},{0.4219,0.7646,0.3058},{0.4375,0.7468,0.2987},{0.4531,0.7287,0.2915},{0.4688,0.7096,0.2838},{0.4844,0.6890,0.2756},{0.5000,0.6670,0.2668},{0.5156,0.6444,0.2577},{0.5312,0.6217,0.2487},{0.5469,0.5995,0.2398},{0.5625,0.5782,0.2313},{0.5781,0.5581,0.2233},{0.5938,0.5394,0.2158},{0.6094,0.5217,0.2087},{0.6250,0.5047,0.2019},{0.6406,0.4874,0.1950},{0.6562,0.4692,0.1877},{0.6719,0.4498,0.1799},{0.6875,0.4294,0.1718},{0.7031,0.4080,0.1632},{0.7188,0.3858,0.1543},{0.7344,0.3629,0.1452},{0.7500,0.3398,0.1359},{0.7656,0.3169,0.1268},{0.7812,0.2944,0.1178},{0.7969,0.2727,0.1091},{0.8125,0.2518,0.1007},{0.8281,0.2313,0.0925},{0.8438,0.2110,0.0844},{0.8594,0.1906,0.0763},{0.8750,0.1700,0.0680},{0.8906,0.1487,0.0595},{0.9062,0.1260,0.0504},{0.9219,0.1020,0.0408},{0.9375,0.0779,0.0312},{0.9531,0.0559,0.0223},{0.9688,0.0358,0.0143},{0.9844,0.0176,0.0075},{1.0000,0.0000,0.0000}}
 local H_MAX, FUV = 1.25, { -3.6, -0.75, 4.8 } -- hauteur max de la bande de lame ; repère UV plan de la soie (y0, z0, taille)
 local RING_C, RING_KEEP = Vector2.new(-2.625, 0.145), 0.72 -- centre et rayon gardé en acier autour de l'anneau
-local TINT = { 1, 1, 1 } -- R3 : pas de compensation, même matière que la M9 sous le même éclairage
+local TINT = { 1.07, 1.07, 0.845 } -- R6 : neutralise l'ambiance violette du jeu (mesuré en plein jour : saturation 0,21 -> 0,04)
 
 local N = 256
 local AS = game:GetService("AssetService")
@@ -43,7 +43,7 @@ local function blade(u, v)
 	local hv = (v % 0.5) / 0.5
 	local hgt = hv * H_MAX
 	local h = hprof(u)
-	local bev = math.min(0.15, 0.3 * h)
+	local bev = math.min(0.08, 0.2 * h) -- R6 : filet clair étroit le long du tranchant, comme la réf. au repos
 	local brushed = 0.05 * (hash(math.floor(u * 220), math.floor(hv * 40)) - 0.5) + 0.03 * (hash(math.floor(u * 60), 7) - 0.5)
 	local k = 1 - smooth(bev * 0.8, bev * 1.15, hgt) -- 1 dans le biseau, 0 sur le plat
 	local steel = 0.53 + brushed + 0.08 * (1 - smooth(0, 0.035, hgt))

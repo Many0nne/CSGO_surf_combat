@@ -389,6 +389,10 @@ rendus Cycles avec la M9, `profile_fit.py` + `dump_tris.py` mesure du profil, `c
   autrement en 3D, et l'anneau finit dans le bras. Puis le bras, couteau figé : le manche traverse le bout de
   l'avant-bras, côté haut de la section (phalanges), bout à ≤ 0,45 stud de l'axe du manche. Contrôle d'occultation par
   rayons exacts contre la boîte de l'avant-bras (l'ancien `occlusion` de `build_poses.py` sous-estime).
+- **Skin de la lame (R6)** : en plein jour au lieu de capture, la matière M9 telle quelle sort gris-bleu (saturation
+  0,21, ambiance violette du jeu, le gris-bleu n'est pas une carte) ; couleur ×(1,07 ; 1,07 ; 0,845) et biseau de
+  0,08 po : saturation 0,04, luminance p10/p50/p90 0,19/0,34/0,40 pour 0,19/0,32/0,55 sur la réf. 5:33. Le liseré rouge
+  sur les faces tournées vers le bas vient du ciel orangé du jeu (il reste sans bras), pas d'une carte.
 - **Lame et FOV (R5)** : notre profil colle au karambit CS:GO de RataMojada (recalé sur le manche : écart max 1,7 mm,
   même largeur de lame, même enroulement). Sur la réf. 5:33, la lame paraît moins enroulée qu'en jeu parce que CS:GO
   rend le viewmodel à ≈ 47-54° de FOV vertical, le jeu à 90° : au FOV de CS:GO, le même modèle tombe à ≤ 15 px de tous
