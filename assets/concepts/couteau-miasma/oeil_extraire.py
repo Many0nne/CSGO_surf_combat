@@ -8,10 +8,10 @@ import bpy
 
 out = sys.argv[sys.argv.index("--") + 1]
 os.makedirs(out, exist_ok=True)
-for im in bpy.data.images:
+for im in list(bpy.data.images):  # liste figée : la copie ajoute des images
     if im.packed_file and im.size[0] > 0:
-        nom = "".join(c if c.isalnum() or c in "._-" else "_" for c in im.name)
-        chemin = os.path.join(out, os.path.splitext(nom)[0] + ".png")
+        nom = "".join(c if c.isalnum() or c in "-" else "_" for c in im.name)
+        chemin = os.path.join(out, nom + ".png")
         copie = im.copy()
         copie.filepath_raw = chemin
         copie.file_format = "PNG"

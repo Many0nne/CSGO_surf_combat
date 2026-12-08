@@ -1,0 +1,271 @@
+# /// script
+# dependencies = ["pillow", "numpy", "scipy"]
+# ///
+# Cette méthode permet de composer, dans l'espace de la vue de face du globe (texture 1024, globe = cadre entier),
+# la sclère retouchée de D et un iris récupéré (C recoloré ou A corrigé) aux proportions de la référence, lorsqu'on
+# prépare les assemblages M1 et M2 : `oeil_compose.py mesure` puis `oeil_compose.py M1|M2`.
+import json
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from scipy.ndimage import gaussian_filter, map_coordinates
+
+R = Path(__file__).parent
+SRC = R / "oeil" / "assemblages" / "sources"
+N = 1024
+IRIS = 0.52  # diamètre de l'iris / diamètre du globe (référence)
+PUPILLE = 0.37  # diamètre de la pupille / diamètre de l'iris (référence)
+VEINES_C = float(os.environ.get("OEIL_VEINES_C", "1"))  # vaisseaux fins de C ajoutés au centre (0 : D seul)
+
+
+# Cette méthode permet de lire une image en flottants 0-1 (RVB).
+def lire(p):
+    return np.asarray(Image.open(p).convert("RGB"), dtype=np.float64) / 255.0
+
+
+# Cette méthode permet d'écrire une image flottante 0-1.
+def ecrire(a, p):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(p)
+    print("ECRIT", p)
+
+
+# Cette méthode permet de calculer la luminance d'une image RVB.
+def lum(a):
+    return a @ np.array([0.2126, 0.7152, 0.0722])
+
+
+# Cette méthode permet de mesurer sur le recadrage ×4 de la référence le centre de la pupille, le rayon de l'iris et le
+# profil de couleur médiane par anneau (rayon normalisé à l'iris), lorsqu'on recolore un iris d'après l'image.
+def profil_reference():
+    ref = lire(R / "controle" / "oeil0_reference_x4.png")
+    h, w, _ = ref.shape
+    L = lum(ref)
+    yy, xx = np.mgrid[0:h, 0:w]
+    zone = (np.hypot(xx - w / 2, yy - h / 2) < 80) & (L < 0.12)
+    cy, cx = yy[zone].mean(), xx[zone].mean()
+    rr = np.hypot(xx - cx, yy - cy)
+    # rayon de l'iris : le diamètre mesuré à l'œil (≈ 51 px ×4 = 204) sert de départ, affiné sur la remontée après
+    # le limbe sombre (plus forte pente de luminance entre 85 et 125 px)
+    rayons = np.arange(60, 140)
+    prof = np.array([np.median(L[(rr >= q - 1) & (rr < q + 1)]) for q in rayons])
+    pente = np.gradient(gaussian_filter(prof, 2))
+    sel = (rayons >= 85) & (rayons <= 125)
+    ri = rayons[sel][np.argmax(pente[sel])]
+    s = rr / ri
+    bins = np.linspace(0, 1.25, 51)
+    couleurs = []
+    for a, b in zip(bins[:-1], bins[1:]):
+        m = (s >= a) & (s < b)
+        # médiane par canal, en écartant les reflets (luminance > 0,8)
+        m &= L < 0.8
+        couleurs.append(np.median(ref[m], axis=0) if m.sum() > 5 else couleurs[-1])
+    centres = (bins[:-1] + bins[1:]) / 2
+    # bord de pupille de la référence (première remontée au-dessus de 0,15) recalé sur PUPILLE : le profil de l'iris
+    # (anneau, mauve, limbe) garde ses proportions entre la pupille et le bord
+    lp = lum(np.array(couleurs))
+    sp_ref = centres[np.nonzero(lp > 0.15)[0][0]] - (centres[1] - centres[0]) / 2
+    cal = np.where(centres < sp_ref, centres * PUPILLE / sp_ref,
+                   np.where(centres <= 1, PUPILLE + (centres - sp_ref) * (1 - PUPILLE) / (1 - sp_ref), centres))
+    return (cx, cy, ri), cal, np.array(couleurs)
+
+
+# Cette méthode permet de trouver, sur une texture d'iris carrée, le centre, le rayon de l'iris et le bord de la pupille
+# pour chaque angle (fente ou disque), lorsqu'on remappe la pupille.
+def geometrie_iris(img, seuil=0.06, n_angles=720):
+    h, w, _ = img.shape
+    L = gaussian_filter(lum(img), 1.0)
+    cx, cy = (w - 1) / 2, (h - 1) / 2
+    ang = np.linspace(0, 2 * np.pi, n_angles, endpoint=False)
+    rmax = min(w, h) / 2
+    rs = np.linspace(0, rmax, 800)
+    bord_p, bord_i = [], []
+    for t in ang:
+        xs, ys = cx + rs * np.cos(t), cy - rs * np.sin(t)
+        v = map_coordinates(L, [ys, xs], order=1, mode="nearest")
+        clair = np.nonzero(v > seuil)[0]
+        bord_p.append(rs[clair[0]] if len(clair) else 0)
+        # bord de l'iris : dernier rayon non noir (coins noirs autour du disque)
+        allume = np.nonzero(v > 0.03)[0]
+        bord_i.append(rs[allume[-1]] if len(allume) else rmax)
+    return (cx, cy), ang, np.array(bord_p), float(np.median(bord_i))
+
+
+# Cette méthode permet de rééchantillonner un iris source vers une grille polaire normalisée (s = rayon / rayon de
+# l'iris, pupille cible à PUPILLE/2·2 = PUPILLE en diamètre relatif), en étirant chaque rayon du bord de pupille source
+# au bord de l'iris, lorsqu'on arrondit une fente ou qu'on fixe la taille de pupille.
+def iris_polaire(img, s_out, t_out, geo, canaux=None):
+    (cx, cy), ang, bord_p, ri = geo
+    bp = np.interp(t_out % (2 * np.pi), ang, bord_p, period=2 * np.pi) / ri
+    sp = PUPILLE  # rayon de pupille / rayon d'iris = rapport des diamètres
+    u = np.where(s_out < sp, 0, bp + (s_out - sp) / (1 - sp) * (1 - bp))
+    rad = np.clip(u, 0, 1) * ri
+    xs, ys = cx + rad * np.cos(t_out), cy - rad * np.sin(t_out)
+    a = img if canaux is None else canaux
+    out = np.stack([map_coordinates(a[..., c], [ys, xs], order=1, mode="nearest") for c in range(3)], -1)
+    return out, s_out < sp
+
+
+# Cette méthode permet de recolorer un iris en imposant le profil de couleur de la référence anneau par anneau, tout en
+# gardant les variations de luminance relatives de la source (fibres), lorsqu'on rapproche un iris brun ou rose de l'image.
+def recolorer(iris, s, prof_s, prof_c, contraste=1.0):
+    Ls = lum(iris)
+    # luminance moyenne de la source par anneau
+    bins = np.linspace(0, 1.0, 41)
+    idx = np.clip(np.digitize(s, bins) - 1, 0, 39)
+    moy = np.array([Ls[idx == k].mean() if (idx == k).any() else 1 for k in range(40)])
+    moy = gaussian_filter(moy, 1)
+    rel = Ls / np.maximum(moy[idx], 1e-3)
+    rel = 1 + (rel - 1) * contraste
+    cible = np.stack([np.interp(s, prof_s, prof_c[:, c]) for c in range(3)], -1)
+    return cible * rel[..., None]
+
+
+# Cette méthode permet de construire la sclère : fond en dégradé radial (couleurs de la référence), vaisseaux rouge
+# sombre extraits de D (et de C au centre), lorsqu'on atténue le rouge de D vers l'image.
+def sclere(r, prof_ref, coul_ref):
+    D = lire(SRC / "aplat_D.png")
+    C = lire(SRC / "aplat_C.png")
+    LD, LC = lum(D), lum(C)
+    veines_d = np.clip(gaussian_filter(LD, 5) - LD, 0, None) / 0.12
+    veines_c = np.clip(gaussian_filter(LC, 5) - LC, 0, None) / 0.05
+    # C : seulement hors de son iris (0,45 du globe) ; D : partout où il en a
+    veines_c *= np.clip((r - 0.50) / 0.05, 0, 1)
+    v = np.clip(np.maximum(veines_d, VEINES_C * 0.8 * veines_c), 0, 1)
+    v = gaussian_filter(v, 0.6)
+    # fond : blanc cassé chaud au centre, rosé puis assombri vers le bord (couleurs relevées sur la référence)
+    centre, rose, bord = coul_ref
+    t1 = np.clip((r - 0.55) / 0.30, 0, 1)[..., None]
+    t2 = np.clip((r - 0.85) / 0.15, 0, 1)[..., None]
+    fond = centre * (1 - t1) + rose * t1
+    fond = fond * (1 - t2) + bord * t2
+    vaisseau = np.array([0.42, 0.07, 0.07])
+    return fond * (1 - v[..., None]) + vaisseau * v[..., None]
+
+
+# Cette méthode permet de relever sur la référence trois couleurs de sclère (près de l'iris, mi-chemin, bord du globe
+# visible) en médiane hors vaisseaux, lorsqu'on dessine le fond de la sclère.
+def couleurs_sclere(geo_ref):
+    ref = lire(R / "controle" / "oeil0_reference_x4.png")
+    cx, cy, ri = geo_ref
+    h, w, _ = ref.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    s = np.hypot(xx - cx, yy - cy) / ri  # en rayons d'iris ; globe ≈ 1/0,52 = 1,92
+    L = lum(ref)
+    res = []
+    for a, b in ((1.25, 1.45), (1.55, 1.70), (1.78, 1.88)):
+        m = (s >= a) & (s < b) & (L > np.percentile(L[(s >= a) & (s < b)], 40)) & (L < 0.85)
+        res.append(np.median(ref[m], axis=0))
+    return res
+
+
+# Cette méthode permet d'assembler la texture couleur (et normales pour M2) d'un assemblage.
+def composer(nom):
+    geo_ref, prof_s, prof_c = profil_reference()
+    yy, xx = np.mgrid[0:N, 0:N]
+    X, Z = (xx + 0.5) / (N / 2) - 1, 1 - (yy + 0.5) / (N / 2)  # espace globe, R = 1, Z vers le haut
+    r = np.hypot(X, Z)
+    t = np.arctan2(Z, X)
+    s = r / IRIS  # rayon relatif à l'iris
+    coul = couleurs_sclere(geo_ref)
+    fond = sclere(r, prof_s, coul)
+    if nom == "M1":
+        src = lire(SRC / "C" / "3D_jpg.png")
+        geo = geometrie_iris(src)
+        nrm_src = None
+    else:
+        src = lire(SRC / "A" / "Demon_Eye_01_04-diffuse_jpg.png")
+        geo = geometrie_iris(src, seuil=0.05)
+        nrm_src = lire(SRC / "A" / "Demon_Eye_01-diffuse_jpg.png")
+    print(f"{nom} source : rayon iris {geo[3]:.1f} px, pupille min/med/max {geo[2].min():.1f}/{np.median(geo[2]):.1f}/{geo[2].max():.1f} px")
+    dedans = s < 1.0
+    iris, pup = iris_polaire(src, np.minimum(s, 1), t, geo)
+    iris = recolorer(iris, np.minimum(s, 1), prof_s, prof_c, contraste=float(os.environ.get("OEIL_CONTRASTE", "1.0")))
+    # étalonnage (gains.json, écrit par `calibre`) : gain de l'anneau vers s 0,47, du mauve à partir de 0,70
+    g = lire_gains(nom)
+    w = np.clip((np.minimum(s, 1) - 0.47) / 0.23, 0, 1)[..., None]
+    iris = iris * (np.array(g["anneau"]) * (1 - w) + np.array(g["mauve"]) * w)
+    fond = np.clip(fond * np.array(g["sclere"]), 0, 1)
+    iris[pup] = 0.015
+    # limbe fondu : passage iris → sclère sur ~10 % du rayon, avec l'ombre du limbe relevée sur la référence
+    a = np.clip((1.04 - s) / 0.10, 0, 1)[..., None]
+    # ombre du limbe hors de l'iris : luminance du profil de la référence rapportée à sa valeur à s = 1,2 (sclère),
+    # donc égale à 1 à 1,2 et au-delà : pas d'arête
+    l_prof = lum(prof_c)
+    l_fin = np.interp(1.2, prof_s, l_prof)
+    ombre_rel = np.clip(np.interp(np.clip(s, 0, 1.2), prof_s, l_prof) / l_fin, 0.25, 1)
+    ombre_rel = np.where(s >= 1.2, 1, ombre_rel)[..., None]
+    fond2 = fond * ombre_rel
+    image = iris * a + fond2 * (1 - a)
+    image[r > 1] = fond[r > 1]
+    ecrire(image, R / "oeil" / "assemblages" / nom / "couleur.png")
+    nrm = np.zeros((N, N, 3))
+    nrm[...] = (0.5, 0.5, 1.0)
+    if nrm_src is not None:
+        ni, _ = iris_polaire(src, np.minimum(s, 1), t, geo, canaux=nrm_src)
+        ni[pup] = (0.5, 0.5, 1.0)
+        # le relief du bord de la fente d'origine, étiré par le remappage, dessine un ovale autour de la pupille ronde :
+        # normales aplaties à l'intérieur (s < 0,55), relief des fibres gardé au-delà
+        k = np.clip((s - 0.50) / 0.12, 0, 1)[..., None] * a
+        nrm = np.where(dedans[..., None], ni * k + nrm * (1 - k), nrm)
+    ecrire(nrm, R / "oeil" / "assemblages" / nom / "normales.png")
+    print(f"{nom} iris {IRIS * N:.0f} px de diamètre dans la texture (source {2 * geo[3]:.0f} px)")
+
+
+# Cette méthode permet de mesurer un rendu de face (oeil_candidats_rendu.py, 480 px) avec les mêmes anneaux que la
+# référence et d'en déduire les gains par canal (sclère, iris) qui rapprochent le rendu de l'image, lorsqu'on étalonne
+# l'albédo d'un assemblage : `oeil_compose.py calibre <rendu_face.png> [r_englobant]`.
+def calibrer(chemin, nom=None, r_englobant=1.013):
+    img = lire(chemin)
+    h, w, _ = img.shape
+    rg = 0.82 * w / 2 / r_englobant  # rayon du globe en px
+    ri = IRIS * rg
+    yy, xx = np.mgrid[0:h, 0:w]
+    rr = np.hypot(xx - (w - 1) / 2, yy - (h - 1) / 2)
+    L = lum(img)
+    _, prof_s, prof_c = profil_reference()
+    res = {}
+    nom_m = nom
+    for nom, (a, b) in {"iris": (0.45, 0.9), "anneau": (0.40, 0.55), "mauve": (0.60, 0.80), "sclere": (1.25, 1.70)}.items():
+        m = (rr >= a * ri) & (rr < b * ri) & (L < 0.8)
+        rendu = np.median(img[m], axis=0)
+        if nom == "sclere":
+            cible = np.mean(couleurs_sclere(profil_reference()[0])[:2], axis=0)
+        else:
+            sel = (prof_s >= a) & (prof_s < b)
+            cible = np.median(prof_c[sel], axis=0)
+        res[nom] = (rendu, cible, cible / np.maximum(rendu, 1e-3))
+        print(f"{nom:7s} rendu {np.round(rendu * 255).astype(int)} ref {np.round(cible * 255).astype(int)} gain {np.round(cible / np.maximum(rendu, 1e-3), 2)}")
+    if nom_m:
+        anciens = lire_gains(nom_m)
+        neufs = {k: (np.array(anciens[k]) * res[k][2]).tolist() for k in ("anneau", "mauve", "sclere")}
+        (R / "oeil" / "assemblages" / nom_m / "gains.json").write_text(json.dumps(neufs, indent=1), encoding="utf-8")
+        print("GAINS", nom_m, {k: np.round(v, 2).tolist() for k, v in neufs.items()})
+    return res
+
+
+# Cette méthode permet de lire les gains d'étalonnage d'un assemblage (1 par défaut).
+def lire_gains(nom_m):
+    p = R / "oeil" / "assemblages" / nom_m / "gains.json"
+    if p.exists():
+        return json.loads(p.read_text(encoding="utf-8"))
+    return {"anneau": [1, 1, 1], "mauve": [1, 1, 1], "sclere": [1, 1, 1]}
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "calibre":
+        calibrer(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
+    elif sys.argv[1] == "mesure":
+        (cx, cy, ri), ps, pc = profil_reference()
+        print(f"REF pupille centre ({cx:.1f}, {cy:.1f}) rayon iris {ri} px (x4) -> diamètre {2 * ri / 4:.1f} px image")
+        for k in range(0, len(ps), 2):
+            print(f"   s={ps[k]:.3f} rvb={tuple(np.round(pc[k] * 255).astype(int))}")
+        print("SCLERE", [tuple(np.round(c * 255).astype(int)) for c in couleurs_sclere((cx, cy, ri))])
+        for nom, p, sl in (("C", SRC / "C" / "3D_jpg.png", 0.06), ("A", SRC / "A" / "Demon_Eye_01_04-diffuse_jpg.png", 0.05)):
+            g = geometrie_iris(lire(p), seuil=sl)
+            print(f"{nom} rayon iris {g[3]:.1f} pupille min/med/max {g[2].min():.1f}/{np.median(g[2]):.1f}/{g[2].max():.1f} rapport med {np.median(g[2]) / g[3]:.3f}")
+    else:
+        composer(sys.argv[1])
