@@ -11,7 +11,8 @@
 Usage : uv run assets/karambit_viewmodel/build_anims.py <rig.json> <sortie> KaBar=<rig_KaBar.json>
 
 Interpolation : couteau = anneau en Catmull-Rom (3D) + rotation en slerp par segment ; bras = coude et épaule en
-Catmull-Rom, recalés sur les longueurs des bras fins, poignet accroché à la poignée du couteau interpolé.
+Catmull-Rom, recalés sur les longueurs des bras fins, poignet accroché à la poignée du couteau interpolé. Puis lissage
+1-2-1 image par image et contrôle des vitesses (à-coups listés avant / après) et de l'occultation de la lame.
 """
 
 import importlib.util
@@ -38,6 +39,9 @@ MARKERS = {
 	"Stab": [("Stab Sound", 0.07)],  # crochet : le poing jaillit vers le haut (K3)
 	"Inspect": [("Equip Sound", 0.1)],
 }
+# Tailles : la main reste hors cadre de la sortie au retour (réf. : rien à l'écran de 0,17 à 0,60 s environ) ; clé de
+# maintien = la pose de sortie, décalée plus loin hors de l'écran (studs, repère caméra).
+OFFSCREEN_HOLD = {"Shoot": ("S4", 0.52, (0.8, -1.2, 0.0)), "Shoot2": ("T4", 0.54, (-0.8, -1.2, 0.0))}
 LOWER_PIECE = bp.LOWER_LEN + bp.ARM_WIDTH / 2  # pièce d'avant-bras (déborde d'une demi-section au coude)
 UPPER_PIECE = bp.UPPER_LEN + bp.ARM_WIDTH / 2
 
@@ -114,23 +118,81 @@ def keys_of(track, solved, rest_arm, rest_knife):
 		keys.append((t, knife, arm["shoulder"], arm["elbow"]))
 	if keys[-1][0] < DURATIONS[track] - 1e-6:
 		keys.append((DURATIONS[track], rest_knife, rest_arm["shoulder"], rest_arm["elbow"]))
+	if track in OFFSCREEN_HOLD:
+		# hors cadre tenu : sans cette clé, la courbe entre la sortie et le retour repasse par le bord de l'écran
+		pid, t_hold, drop = OFFSCREEN_HOLD[track]
+		k = next(k for k, (p_id, _, _) in zip(keys, bp.TRACKS[track]["poses"]) if p_id == pid)
+		off = np.array(drop)
+		knife = k[1].copy()
+		knife[:3, 3] += off
+		keys.append((t_hold, knife, k[2] + off, k[3] + off))
+		keys.sort(key=lambda x: x[0])
 	return keys
 
 
-def sample(keys, t):
-	"""Cette méthode permet de calculer la pose (pièces en repère caméra) à l'instant t d'une piste."""
+def sample_raw(keys, t):
+	"""Cette méthode permet de lire l'état brut (anneau, quaternion du couteau, coude, épaule) d'une piste à l'instant t."""
 	times = np.array([k[0] for k in keys])
 	rings = [bp.point(k[1], bp.RING) for k in keys]
 	ring, i, u = catmull(rings, times, t)
 	q = slerp(quat_of(keys[i][1][:3, :3]), quat_of(keys[i + 1][1][:3, :3]), min(max(u, 0.0), 1.0))
-	rot = mat_of(q)
-	knife = bp.frame(rot, ring - rot @ bp.RING)
 	elbow, _, _ = catmull([k[3] for k in keys], times, t)
 	shoulder, _, _ = catmull([k[2] for k in keys], times, t)
+	return {"ring": ring, "q": q, "elbow": elbow, "shoulder": shoulder}
+
+
+def smooth(states, passes=1):
+	"""Cette méthode permet de lisser une piste image par image (noyau 1-2-1, première et dernière image fixes) : positions,
+	quaternions alignés puis renormalisés ; retire les cassures de vitesse aux clés sans étaler les frappes."""
+	out = [dict(st) for st in states]
+	for _ in range(passes):
+		prev = [dict(st) for st in out]
+		for f in range(1, len(prev) - 1):
+			for k in ("ring", "elbow", "shoulder"):
+				out[f][k] = (prev[f - 1][k] + 2 * prev[f][k] + prev[f + 1][k]) / 4
+			qa, qb, qc = prev[f - 1]["q"], prev[f]["q"], prev[f + 1]["q"]
+			qa = qa if qa @ qb >= 0 else -qa
+			qc = qc if qc @ qb >= 0 else -qc
+			q = (qa + 2 * qb + qc) / 4
+			out[f]["q"] = q / np.linalg.norm(q)
+	return out
+
+
+def speeds(states):
+	"""Cette méthode permet de calculer, image par image, la vitesse de l'anneau (studs/s) et la vitesse angulaire du
+	couteau (degrés/s)."""
+	v, w = [0.0], [0.0]
+	for a, b in zip(states, states[1:]):
+		v.append(float(np.linalg.norm(b["ring"] - a["ring"]) * FPS))
+		d = min(1.0, abs(float(a["q"] @ b["q"])))
+		w.append(math.degrees(2 * math.acos(d)) * FPS)
+	return v, w
+
+
+def jerks(states):
+	"""Cette méthode permet de repérer les à-coups d'une piste : pic isolé (vitesse > 2× ses deux voisines, au-dessus de
+	3 studs/s ou 200 °/s) et arrêt au milieu d'un geste (vitesse < 30 % de ses deux voisines, elles-mêmes > 2 studs/s ou
+	150 °/s). Renvoie [(image, nature)]."""
+	v, w = speeds(states)
+	found = []
+	for f in range(2, len(states) - 1):
+		for arr, unit_, hi, lo in ((v, "studs/s", 3.0, 2.0), (w, "°/s", 200.0, 150.0)):
+			a, b, c = arr[f - 1], arr[f], arr[f + 1]
+			if b > hi and b > 2 * max(a, c):
+				found.append((f, f"pic {b:.0f} {unit_} (voisines {a:.0f}, {c:.0f})"))
+			if min(a, c) > lo and b < 0.3 * min(a, c):
+				found.append((f, f"arrêt {b:.0f} {unit_} (voisines {a:.0f}, {c:.0f})"))
+	return found
+
+
+def pose_of(st):
+	"""Cette méthode permet de construire les pièces (repère caméra) d'un état : couteau, puis bras fin accroché à la poignée."""
+	rot = mat_of(st["q"])
+	knife = bp.frame(rot, st["ring"] - rot @ bp.RING)
 	grip = bp.point(knife, bp.GRIP_POINT)
-	wrist = grip + bp.unit(elbow - grip) * bp.HAND_SIZE / 2
-	elbow = wrist + bp.unit(elbow - wrist) * bp.LOWER_LEN
-	shoulder = elbow + bp.unit(shoulder - elbow) * bp.UPPER_LEN
+	wrist = grip + bp.unit(st["elbow"] - grip) * bp.HAND_SIZE / 2
+	elbow = wrist + bp.unit(st["elbow"] - wrist) * bp.LOWER_LEN
+	shoulder = elbow + bp.unit(st["shoulder"] - elbow) * bp.UPPER_LEN
 	arm = bp.arm_from_joints(shoulder, elbow, wrist)
 	parts = {k: arm[k] for k in ("RightUpperArm", "RightLowerArm", "RightHand")}
 	parts["Handle"] = knife
@@ -171,10 +233,22 @@ def main():
 	for track in DURATIONS:
 		keys = keys_of(track, solved, rest_arm, rest_knife)
 		n = int(round(DURATIONS[track] * FPS))
+		raw = [sample_raw(keys, f / FPS) for f in range(n + 1)]
+		before = jerks(raw)
+		states = smooth(raw)
+		after = jerks(states)
+		hidden = []
+		for f, st in enumerate(states):
+			pp = pose_of(st)
+			if bp.visible(bp.point(pp["Handle"], bp.RING)) and bp.occlusion(pp["Handle"], pp["RightLowerArm"], LOWER_PIECE) >= 0.5:
+				hidden.append(f)
+		print(f"{track} : à-coups avant lissage {before}")
+		print(f"{track} : à-coups après lissage {after}")
+		print(f"{track} : images où la lame est cachée à ≥ 50 % par l'avant-bras {hidden}")
 		frames = []
 		for f in range(n + 1):
 			t = f / FPS
-			parts = sample(keys, t)
+			parts = pose_of(states[f])
 			render[f"{track}_{f:04d}"] = {k: bp.cf_list(v) for k, v in parts.items()}
 			world = dict(world_rest)
 			world.update(parts)

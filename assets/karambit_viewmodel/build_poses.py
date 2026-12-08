@@ -342,6 +342,56 @@ def thin_arm_for(hand_point, arm_angle, width_max):
 	return (fallback[1], fallback[2], False) if fallback else (None, why, False)
 
 
+BLADE_SAMPLES = [np.array(v) * KNIFE_SCALE for v in ((0.0, -0.15, -0.55), (0.0, -0.0971, -1.1094), (0.0, -0.3313, -0.9469), (0.0, -0.45, -1.25), (0.0, -0.7253, -1.3875))]
+
+
+def hull(pts):
+	"""Cette méthode permet de calculer l'enveloppe convexe (sens trigonométrique) d'un nuage de points 2D."""
+	pts = sorted(map(tuple, pts))
+	if len(pts) < 3:
+		return pts
+
+	def cross(o, a, b):
+		return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+	lower, upper = [], []
+	for q in pts:
+		while len(lower) >= 2 and cross(lower[-2], lower[-1], q) <= 0:
+			lower.pop()
+		lower.append(q)
+	for q in reversed(pts):
+		while len(upper) >= 2 and cross(upper[-2], upper[-1], q) <= 0:
+			upper.pop()
+		upper.append(q)
+	return lower[:-1] + upper[:-1]
+
+
+def occlusion(knife, lower_arm, lower_len):
+	"""Cette méthode permet d'estimer la part de la lame cachée par l'avant-bras (points de la lame dont la projection tombe
+	dans la silhouette de l'avant-bras et qui sont plus loin que lui) lorsqu'on contrôle une pose ou une image."""
+	half = ARM_WIDTH / 2
+	corners = []
+	for sx in (-1, 1):
+		for sy in (-1, 1):
+			for sz in (-1, 1):
+				c = point(lower_arm, np.array([sx * half, sy * lower_len / 2, sz * half]))
+				if -c[2] > NEAR:
+					corners.append(c)
+	if len(corners) < 3:
+		return 0.0
+	poly = hull([project(c) * [16, 9] for c in corners])
+	depth = float(np.mean([-c[2] for c in corners]))
+	near_depth = min(-c[2] for c in corners)
+	hidden = 0
+	for b in BLADE_SAMPLES:
+		w = point(knife, b)
+		q = project(w) * [16, 9]
+		inside = all((poly[(i + 1) % len(poly)][0] - poly[i][0]) * (q[1] - poly[i][1]) - (poly[(i + 1) % len(poly)][1] - poly[i][1]) * (q[0] - poly[i][0]) >= 0 for i in range(len(poly)))
+		if inside and -w[2] > min(depth, near_depth + 0.3):
+			hidden += 1
+	return hidden / len(BLADE_SAMPLES)
+
+
 def rig_arm_metrics(rig_path):
 	"""Cette méthode permet de mesurer l'avant-bras droit d'un viewmodel au repos (rig.json de dump_rig.luau)."""
 	data = json.load(open(rig_path, encoding="utf-8"))
@@ -362,8 +412,8 @@ TRACKS = {
 		"poses": [
 			("E1", 0.00, dict(near=True, arm=68, R=(0.86, 0.52), T=(0.80, 0.98), depth=1.8, bend=-1, roll=0)),
 			("E2", 0.17, dict(arm=57, R=(0.77, 0.52), T=(0.59, 0.11), depth=1.8, bend=-1, roll=0, hand="E1")),
-			("E3", 0.23, dict(near=True, arm=60, R=(0.83, 0.55), T=(0.68, 0.76), depth=1.8, bend=1, roll=0, hand="E1")),
-			("E4", 0.27, dict(near=True, arm=60, R=(0.80, 0.58), T=(0.76, 0.97), depth=1.8, bend=-1, roll=0, hand="E1")),
+			("E3", 0.23, dict(clear=True, near=True, arm=60, R=(0.83, 0.55), T=(0.68, 0.76), depth=1.8, bend=1, roll=0, hand="E1")),
+			("E4", 0.27, dict(clear=True, near=True, arm=60, R=(0.80, 0.58), T=(0.76, 0.97), depth=1.8, bend=-1, roll=0, hand="E1")),
 			("E5", 0.45, dict(arm=49, R=(0.70, 0.62), T=(0.88, 0.62), depth=1.9, bend=1, roll=0)),
 			("E6", 0.70, "rest"),
 		],
@@ -374,7 +424,9 @@ TRACKS = {
 			("S1", 0.00, "rest"),
 			("S2", 0.04, dict(arm=71, R=(0.42, 0.66), T=(0.24, 0.53), depth=3.0, bend=1, roll=0)),
 			("S3", 0.10, dict(arm=108, R=(0.72, 0.62), T=(0.52, 0.45), depth=3.0, bend=1, roll=0)),
-			("S4", 0.14, dict(arm=40, R=(1.08, 0.95), T=(0.95, 0.82), depth=2.0, bend=1, roll=0)),
+			# 333,16 : encore dans le cadre, au bord droit (relevé image par image, la sortie est à 333,17-333,20)
+			("S3b", 0.13, dict(arm=100, R=(0.90, 0.62), T=(0.74, 0.44), depth=3.0, bend=1, roll=0)),
+			("S4", 0.16, dict(arm=40, R=(1.08, 0.95), T=(0.95, 0.82), depth=2.0, bend=1, roll=0)),
 			("S5", 0.54, dict(arm=40, R=(0.80, 0.98), T=(0.95, 0.93), depth=2.2, bend=1, roll=0)),
 			("S6", 0.70, dict(arm=35, R=(0.55, 0.80), T=(0.84, 0.72), depth=2.4, bend=1, roll=0)),
 		],
@@ -464,7 +516,19 @@ def solve_all(rig, refs):
 					hand_point = point(knife, RING) + off
 				else:
 					hand_point = point(knife, GRIP_POINT)
-				arm, m, valid = thin_arm_for(hand_point, p["arm"], width_max)
+				if p.get("clear"):  # lame qui doit rester visible : angle de manche choisi à ±25° du relevé, avant-bras qui la cache le moins
+					best_c = None
+					for da in (0, -5, 5, -10, 10, -15, 15, -20, 20, -25, 25):
+						a2, m2, v2 = thin_arm_for(hand_point, p["arm"] + da, width_max)
+						if v2:
+							occ = occlusion(knife, a2["RightLowerArm"], LOWER_LEN + ARM_WIDTH / 2)
+							if best_c is None or occ < best_c[0] - 1e-6:
+								best_c = (occ, a2, m2)
+							if occ == 0:
+								break
+					arm, m, valid = (best_c[1], best_c[2], True) if best_c else (None, "aucun bras", False)
+				else:
+					arm, m, valid = thin_arm_for(hand_point, p["arm"], width_max)
 				if valid:
 					result = (knife, depth, arm, m)
 					break
@@ -493,8 +557,9 @@ def solve_all(rig, refs):
 			frames[f"{track}_{pid}"] = {k: cf_list(v) for k, v in parts.items()}
 			tip_err = np.linalg.norm((project(point(knife, TIP)) - np.array(p["T"])) * [800, 450])
 			knife_len = np.linalg.norm((project(point(knife, TIP)) - project(point(knife, RING))) * [1, 9 / 16])
+			occ = occlusion(knife, arm["RightLowerArm"], LOWER_LEN + ARM_WIDTH / 2)
 			report.append(
-				f"| {track} {pid} | {knife_len:.3f} | {m['width']:.3f} / {m['width'] * 16 / 9:.3f} | {m['run'] / max(m['width'], 1e-6):.1f} | {m['angle']:.0f}° ({p['arm']:.0f}°) | {m['wrist_dist']:.2f} | {depth:.1f} | {tip_err:.0f} px / 800{note} |"
+				f"| {track} {pid} | {knife_len:.3f} (lame cachée {occ:.0%}) | {m['width']:.3f} / {m['width'] * 16 / 9:.3f} | {m['run'] / max(m['width'], 1e-6):.1f} | {m['angle']:.0f}° ({p['arm']:.0f}°) | {m['wrist_dist']:.2f} | {depth:.1f} | {tip_err:.0f} px / 800{note} |"
 			)
 	report.insert(0, f"largeur max autorisée : {width_max:.3f} (Ka-Bar au repos × {WIDTH_TOLERANCE})")
 	return solved, frames, rest, report
