@@ -189,10 +189,10 @@ WeaponConfig.Weapons = {
 		MeleeRange = 7.5,
 		BackstabMultiplier = 2,
 		-- Handle = plaquettes, origine au centre de leur boîte ; même repère de mesh que le Ka-Bar (pointe -Z, dos +Y).
-		-- Grip provisoire = celui du Ka-Bar (prise de la M9 recalée), à refaire pour la prise inversée du karambit.
+		-- Prise inversée : grip du Ka-Bar retourné de 180° autour de l'axe X de la Handle (lame vers le coude, dos dehors).
 		ThirdPerson = {
 			Scale = 1,
-			Grip = CFrame.new(0, 0, 0, 1, 0, 0, 0, 0.25882, 0.96593, 0, -0.96593, 0.25882),
+			Grip = CFrame.new(0, 0, 0, 1, 0, 0, 0, -0.25882, -0.96593, 0, 0.96593, -0.25882),
 			Pose = "Melee",
 		},
 		AnimationSounds = {

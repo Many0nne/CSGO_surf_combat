@@ -356,6 +356,17 @@ rendus Cycles avec la M9, `profile_fit.py` + `dump_tris.py` mesure du profil, `c
   `export_mesh.py` (studs, origine au centre des plaquettes). Images des `SurfaceAppearance` dans
   `assets/karambit_knife/texture_ids.json` (lame, soie, plaquettes × Color, Rough, Metal, Normal ; le Metal de la lame
   et de la soie est la même image), publiées par `tools/skins/publish_skin.py` sur un dossier `<x>/Karambit/Karambit_*.png`.
+- **Viewmodel sans animations** (pose de repos provisoire) : clone de `ViewModels.KaBar` (bras fins), dossier
+  `Animations` vidé, le rig affiche sa pose statique (C0/C1). La caméra du jeu est la `HumanoidRootPart`
+  (`PivotTo(cam.CFrame)`) : un aperçu fidèle = clone ancré, `PivotTo` sur une caméra `Scriptable` au FOV 90, capture
+  recadrée au centre en 16:9 (viewport de Studio ≈ 2,4:1). La main du KaBar au repos est cachée dans le bout de
+  l'avant-bras, à x 0,93 / y -0,71 en coordonnées écran ; une poignée courte y disparaît. Pour le karambit, le bras droit
+  a été tourné autour de l'épaule (25,8°, `RightShoulder.C1` recalculé) pour amener le poing à x 0,44 / y -0,61 (réf.
+  5:33). La Handle est posée dans le repère caméra, puis `C1 = Handle⁻¹ · RightHand · C0`.
+- **Tester une arme hors équipement** sans toucher à la sauvegarde (l'équiper passe par le DataStore réel) : en playtest,
+  une fois la partie lancée (le sac est vidé à l'apparition), cloner le Tool dans `Backpack`, puis `DebugPlaytest`.
+- **Rendu 3D de Studio tout blanc** (Edit et playtest, interface 2D visible) : ni l'éclairage ni l'atmosphère n'y sont
+  pour rien. Seul un redémarrage de Studio l'a corrigé (08/12/2026).
 - **Lame dépliée en bande** : u = position le long de la lame, v = hauteur au-dessus du tranchant (même échelle partout) ; la
   texture lit `BLADE_PROFILE` pour placer la limite du biseau (40 % de la hauteur) sans projection.
 
