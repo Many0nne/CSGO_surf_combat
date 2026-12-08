@@ -105,66 +105,132 @@ def grid(box, w, h, split):
 	return Y, Z
 
 
+BLADE_ARC = 3.6  # longueur de la lame le long de t (pouces, ordre de grandeur)
+
+
+def scratches(rng, h, w, n, length, sx=1.0, sy=1.0):
+	"""Cette méthode permet de tracer n rayures fines au hasard, dans tous les sens, sur une carte (h, w) dans [-1, 1]
+	(numpy seul : Blender n'a pas Pillow)."""
+	out = np.zeros((h, w))
+	x0, y0 = rng.random(n) * w, rng.random(n) * h
+	a = rng.random(n) * np.pi
+	ln = length * (0.3 + rng.random(n))
+	val = rng.choice([-1.0, 1.0], n) * (0.4 + 0.6 * rng.random(n))
+	steps = int(length * 1.3) + 1
+	for k in range(steps):
+		s_ = k / steps
+		xs = np.clip((x0 + np.cos(a) * ln * sx * s_).astype(int), 0, w - 1)
+		ys = np.clip((y0 + np.sin(a) * ln * sy * s_).astype(int), 0, h - 1)
+		keep = s_ * ln <= ln
+		out[ys[keep], xs[keep]] = val[keep]
+	return out
+
+
+MARKING_PNG = os.path.join(os.path.dirname(os.path.abspath(globals().get("__file__", "make_textures.py"))), "marking.png")
+MARKING_PX_PER_INCH = 900  # résolution de marking.png (make_marking.py)
+
+
+def marking_layer():
+	"""Cette méthode permet de charger les marquages (marking.png, dessiné par make_marking.py : Blender n'a pas de
+	police) en RGBA (lignes de haut en bas) ; renvoie (rgba, pixels par pouce)."""
+	path = globals().get("MARKING_PATH", MARKING_PNG)
+	img = bpy.data.images.load(path, check_existing=True)
+	w, h = img.size
+	px = np.array(img.pixels[:], dtype=float).reshape(h, w, 4)[::-1]
+	return px, MARKING_PX_PER_INCH
+
+
+def stamp(color, metal, t, hgt, side_rows, center, layer, S):
+	"""Cette méthode permet de poser les marquages sur une face de la lame : (t, hgt) -> repère de la vue de profil (le
+	texte se lit de la pointe vers la garde, haut vers le dos)."""
+	rgba = layer
+	H, W = rgba.shape[:2]
+	tc, hc = center
+	x_in = (t - tc) * BLADE_ARC
+	y_in = hgt - hc
+	px = np.round(W / 2 - x_in * S).astype(int)
+	py = np.round(H / 2 - y_in * S).astype(int)
+	ok = side_rows & (px >= 0) & (px < W) & (py >= 0) & (py < H)
+	a = np.zeros(t.shape)
+	a[ok] = rgba[py[ok], px[ok], 3]
+	for c in range(3):
+		col = np.zeros(t.shape)
+		col[ok] = rgba[py[ok], px[ok], c]
+		color[..., c] = color[..., c] * (1 - a) + col * a
+	metal *= 1 - a
+
+
 def paint_blade(rng):
-	"""Cette méthode permet de peindre la lame (dépliée en bande, cf. uv_blade) : plat satiné brossé dans le sens de la
-	lame, biseau poli rayé en travers, micro-biseau clair au tranchant (métal 1, rugosité 0,25-0,4)."""
+	"""Cette méthode permet de peindre la lame façon réf. de profil (R8) : acier stonewashed mat, marbré et rayé en tous
+	sens ; plat sombre côté dos, grand biseau un peu plus clair qui s'éclaircit vers le fil, fil clair très fin, dos usé
+	clair vers la pointe ; marquages sur la face gauche (x < 0) près de la garde."""
 	h, w = 1024, 2048
 	half = h // 2
-	t = np.broadcast_to(((np.arange(w) + 0.5) / w)[None, :], (h, w))
-	hgt = np.broadcast_to((((np.arange(h) % half) + 0.5) / half * BLADE_H_MAX)[:, None], (h, w))  # au-dessus du tranchant
+	t = np.broadcast_to(((np.arange(w) + 0.5) / w)[None, :], (h, w)).copy()
+	hgt = np.broadcast_to((((np.arange(h) % half) + 0.5) / half * BLADE_H_MAX)[:, None], (h, w)).copy()
 	prof = np.array(BLADE_PROFILE)
-	blade_h = np.interp(t, prof[:, 0], prof[:, 1])
-	grind_h = np.interp(t, prof[:, 0], prof[:, 2])  # limite du biseau, courbe de plongée comprise
-	arc = t * 3.6  # abscisse le long de la lame (pouces, ordre de grandeur)
-	along = noise1d(rng, hgt, 260) * 0.7 + noise1d(rng, hgt, 40) * 0.3  # stries dans le sens de la lame
-	across = noise1d(rng, arc, 300) * 0.7 + noise1d(rng, arc, 50) * 0.3  # stries de meule en travers du biseau
+	blade_h = np.maximum(np.interp(t, prof[:, 0], prof[:, 1]), 1e-4)
+	grind_h = np.interp(t, prof[:, 0], prof[:, 2])
+	f = hgt / blade_h  # 0 au fil, 1 au dos
+	blot = fbm(rng, h, w, 8, 22, 4) * 0.7 + fbm(rng, h, w, 30, 80, 3) * 0.3
+	scr = scratches(rng, h, w, 9000, 26, 1.0, 1.4) + 0.6 * scratches(rng, h, w, 2500, 70)
 	grit = rng.normal(0, 1, (h, w))
-	blotch = fbm(rng, h, w, 6, 12, 3)
-	bevel = hgt < grind_h
-	micro = hgt < 0.03
-	v = np.where(bevel, 0.64 + 0.035 * across, 0.51 + 0.04 * along) + 0.02 * blotch + 0.008 * grit
-	v = np.where(micro, 0.74, v)
-	rough = np.where(bevel, 0.27 + 0.03 * across, 0.37 + 0.04 * along) + 0.02 * blotch + 0.01 * grit
-	rough = np.where(micro, 0.22, rough)
-	color = v[..., None] * np.array([1.0, 1.01, 1.025])[None, None, :]
-	height = np.where(bevel, 0.0003 * across, 0.0004 * along)
-	metal = np.ones((h, w))
-	return color, np.clip(rough, 0.15, 0.6), metal, height, BLADE_H_MAX / half
+	grind = hgt < grind_h
+	towards_edge = np.clip(1 - hgt / np.maximum(grind_h, 1e-4), 0, 1)
+	v = np.where(grind, 0.33 + 0.09 * towards_edge**2, 0.25)
+	v = v + 0.07 * blot + 0.09 * np.clip(scr, -1, 1) + 0.012 * grit
+	edge = hgt < np.minimum(0.035, 0.08 * blade_h)
+	v = np.where(edge, 0.62 + 0.03 * grit, v)
+	spine = f > 0.955
+	v = np.where(spine, 0.48 + 0.15 * t + 0.04 * blot, v)
+	rough = 0.56 + 0.05 * blot - 0.04 * np.clip(scr, 0, 1) + 0.01 * grit
+	rough = np.where(edge, 0.35, np.where(spine, 0.45, rough))
+	metal = np.full((h, w), 0.35)
+	color = v[..., None] * np.array([1.0, 0.955, 0.92])[None, None, :]
+	left = (np.arange(h) >= half)[:, None] & np.ones((1, w), dtype=bool)  # face gauche : la vue de profil de la réf.
+	layer, S = marking_layer()
+	stamp(color, metal, t, hgt, left, (0.15, 0.85 * 0.98), layer, S)
+	height = 0.0002 * blot + 0.00015 * np.clip(scr, -1, 1)
+	return color, np.clip(rough, 0.2, 0.8), metal, height, BLADE_H_MAX / half
 
 
 def paint_frame(rng):
-	"""Cette méthode permet de peindre la soie, l'anneau et les vis dans le même acier que le plat de la lame (même teinte,
-	même rugosité 0,37), brossé dans le sens du manche : au pied de la lame, seul le sens du brossage change."""
+	"""Cette méthode permet de peindre la soie et l'anneau : anneau en métal sombre mat (plus foncé que le manche), le reste
+	de la soie (garde, dessous des plaquettes) de la teinte du manche."""
 	h, w = 1024, 2048
-	_, Z = grid(FRAME_UV, w, h, True)
-	along = noise1d(rng, Z, 260) * 0.7 + noise1d(rng, Z, 40) * 0.3  # stries dans le sens du manche (fonction de z)
+	Y, Z = grid(FRAME_UV, w, h, True)
+	d = np.hypot(Y - (-2.625), Z - 0.145)
+	ring = d < 0.72
+	blot = fbm(rng, h, w, 6, 12, 3)
 	grit = rng.normal(0, 1, (h, w))
-	blotch = fbm(rng, h, w, 6, 12, 3)
-	v = 0.51 + 0.04 * along + 0.02 * blotch + 0.008 * grit
-	color = v[..., None] * np.array([1.0, 1.01, 1.025])[None, None, :]
-	rough = 0.37 + 0.04 * along + 0.02 * blotch + 0.01 * grit
-	height = 0.0004 * along
-	return color, np.clip(rough, 0.15, 0.6), np.ones((h, w)), height, FRAME_UV[2] / (w // 2)
+	v = np.where(ring, 0.20 + 0.02 * blot, 0.27 + 0.02 * blot) + 0.006 * grit
+	color = v[..., None] * np.where(ring[..., None], np.array([0.96, 1.0, 1.06]), np.array([1.0, 0.96, 0.93]))
+	rough = np.where(ring, 0.5, 0.75) + 0.02 * grit
+	metal = np.where(ring, 0.5, 0.0)
+	return color, np.clip(rough, 0.2, 0.9), metal, 0.0002 * blot, FRAME_UV[2] / (w // 2)
 
 
 def paint_scales(rng):
-	"""Cette méthode permet de peindre les plaquettes : noir mat non métal, panneau de pointes de diamant régulières bordé de
-	lisse (relief porté par la carte de normales, pointes un peu polies)."""
+	"""Cette méthode permet de peindre le manche façon G10 : gris anthracite mat (même famille que la lame), fines stries
+	en biais, panneau strié en éventail derrière la garde, point rouge près de la garde."""
 	n = 1024
 	Y, Z = grid(SCALES_UV, n, n, False)
-	panel = inside_polygon(Y, Z, offset_outline(scales_outline(), 0.15)).astype(float)
 	px = SCALES_UV[2] / n
-	panel = box_blur(panel, max(1, round(0.02 / px)))
-	a = (Y + Z) / DIAMOND_PERIOD
-	b = (Y - Z) / DIAMOND_PERIOD
-	pyr = 0.5 - np.maximum(np.abs(a - np.floor(a) - 0.5), np.abs(b - np.floor(b) - 0.5))  # 0 au creux, 0,5 en pointe
-	peak = np.clip(pyr * 2, 0, 1) * panel
-	height = DIAMOND_DEPTH * 2 * pyr * panel
+	stripes = np.sin((Y * 0.6 + Z) / 0.028 * 2 * np.pi)
+	fan_c = (0.55, 0.55)  # centre de l'éventail (pouces), à la garde
+	fan = (Y > -0.35) & (Y < 0.5) & (Z > 0.75) & (Z < 1.5) & (Y - (-0.35) > (1.5 - Z) * 0.6)
+	ang = np.arctan2(Z - fan_c[1], Y - fan_c[0])
+	fan_stripes = np.sin(ang / 0.035 * 2 * np.pi)
+	ridge = np.where(fan, fan_stripes, stripes)
+	blot = fbm(rng, n, n, 6, 6, 3)
 	grit = rng.normal(0, 1, (n, n))
-	v = 0.055 + 0.03 * peak**4 + 0.004 * grit
-	color = v[..., None] * np.array([1.0, 1.0, 1.05])[None, None, :]
-	rough = 0.70 - 0.10 * peak**4 + 0.02 * grit
-	return color, np.clip(rough, 0.4, 0.85), np.zeros((n, n)), height + 0.0003 * grit, px
+	v = 0.265 + 0.02 * ridge + 0.02 * blot + 0.006 * grit
+	color = v[..., None] * np.array([1.0, 0.96, 0.93])[None, None, :]
+	dot = np.hypot(Y - 0.22, Z - 1.18) < 0.035
+	color[dot] = (0.55, 0.06, 0.05)
+	rough = 0.78 - 0.04 * ridge + 0.02 * grit
+	height = 0.004 * (ridge * 0.5 + 0.5) + 0.0003 * grit
+	return color, np.clip(rough, 0.5, 0.9), np.zeros((n, n)), height, px
 
 
 def save_png(name, rgb):

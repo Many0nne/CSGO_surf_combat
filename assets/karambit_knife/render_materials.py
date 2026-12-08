@@ -35,7 +35,7 @@ def run_script(path, extra):
 
 def build_karambit():
 	"""Cette méthode permet de construire et texturer le karambit, objets suffixés « _K »."""
-	ns = {"__name__": "__main__", "TEX_DIR": os.path.join(OUT, "tex")}
+	ns = {"__name__": "__main__", "TEX_DIR": os.path.join(OUT, "tex"), "MARKING_PATH": os.path.join(HERE, "marking.png")}
 	run_script(os.path.join(HERE, "build_karambit.py"), ns)
 	run_script(os.path.join(HERE, "make_textures.py"), ns)
 	for name in ("Karambit_Blade", "Karambit_Frame", "Karambit_Scales"):

@@ -224,7 +224,18 @@ RING_C, RING_R = (-2.625, 0.145), 0.475  # trou de l'anneau (diamètre 2,4 cm)
 
 BLADE_TH = [(0.0, 0.095), (0.1, 0.085), (0.6, 0.08), (0.9, 0.05), (1.0, 0.03)]  # demi-épaisseur ; au pied = la soie
 PLUNGE_R = 0.35  # rayon de la courbe de plongée : le biseau naît du haut de la garde et monte vers le dos
-GRIND = 0.40  # hauteur du biseau principal (fraction de la hauteur de lame)
+GRIND = 0.40  # (ancien) hauteur du biseau principal, fraction de la hauteur de lame
+# R8 : grand biseau relevé sur la réf. de profil nette (karambit de CS:GO) : part de la largeur de lame, du tranchant à
+# l'arête, selon la position le long de la lame (0 = pied, 1 = pointe)
+GRIND_PROFILE = [(0.0, 0.52), (0.5, 0.81), (0.85, 0.85), (1.0, 0.85)]
+
+
+def grind_at(f):
+	"""Cette méthode permet de lire la part de la largeur de lame occupée par le grand biseau à la position f."""
+	for (f0, g0), (f1, g1) in zip(GRIND_PROFILE, GRIND_PROFILE[1:]):
+		if f <= f1:
+			return g0 + (g1 - g0) * (f - f0) / max(f1 - f0, 1e-9)
+	return GRIND_PROFILE[-1][1]
 BLADE_STEPS = 64
 BLADE_H_MAX = 1.25  # hauteur de lame maximale couverte par la texture (pouces)
 FRAME_TH = 0.095  # demi-épaisseur de la soie et de l'anneau (+15 % sur la tranche, réf. CS:GO)
@@ -322,7 +333,7 @@ def blade_sections():
 		eb, cv, ch = min(0.03, 0.2 * h), min(0.03, 0.15 * h), min(0.03, th * 0.6)
 		d = f * edge_len  # distance au pied le long du tranchant
 		k = min(d / PLUNGE_R, 1.0)
-		g = max(GRIND * h * math.sqrt(1 - (1 - k) ** 2), eb + 0.004)  # courbe de plongée (quart d'arc)
+		g = max(grind_at(f) * h * math.sqrt(1 - (1 - k) ** 2), eb + 0.004)  # courbe de plongée (quart d'arc)
 		ex = 0.010 + (th - 0.010) * (1 - smoothstep(0.0, PLUNGE_R, d))  # tranchant non affûté au pied, puis vif
 		right = [(ex, eb / h), (th, g / h), (th, 1 - cv / h), (th - ch, 1.0)]
 		left = [(-x, u) for x, u in reversed(right)]
@@ -355,12 +366,9 @@ def build_blade(bm):
 
 
 def build_frame(bm):
-	"""Cette méthode permet de construire la soie pleine percée de l'anneau, et les vis des plaquettes."""
+	"""Cette méthode permet de construire la soie pleine percée de l'anneau."""
 	build_slab(bm, frame_outline(), FRAME_TH, 0.025, 2, holes=[ring_hole()], cut_last_edge=True)
-	head = [(0.0, 0.010), (0.032, 0.010), (0.036, 0.020), (0.072, 0.020), (0.088, 0.008), (0.088, -0.01), (0.0, -0.01)]
-	for y in SCREWS_Y:
-		for side in (1, -1):
-			revolve_x(bm, head, (y, handle_mid(y), SCALE_TH), side)
+	# R8 : plus de vis (absentes du manche de la réf. de profil)
 
 
 def build_scales(bm):
