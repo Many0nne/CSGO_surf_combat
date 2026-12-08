@@ -111,8 +111,63 @@ X_HD = XA + 0.164 / (S * KXD)  # bord droit de la poignée (px) : la courbe y ab
 P0D = np.array([X_HD, 343.0])
 CTRL_D = 2 * np.array([524.0, 344.0]) - 0.5 * (P0D + TR)
 COURBE_D = [(1 - u) ** 2 * TR + 2 * u * (1 - u) * CTRL_D + u ** 2 * P0D for u in np.linspace(0, 1, 9)[:-1]]
-for q in COURBE_D:  # de la pointe vers la poignée
-    ajoute(m(q), W_HAUT)
+# reprise 14 : le coin haut droit suit la ligne claire de l'image (arête plat/tranchant du dessus, relevée en 3/4 sur
+# l'image redressée), ramenée en coordonnées de face par DELTA_COIN (écart 3/4 → face, ajusté par mesure de l'arête
+# rendue). V1 : la silhouette suit cette ligne (biseau constant W_HAUT). V2 : silhouette en arc léger (flèche
+# FLECHE_V2), l'arête plat/tranchant suit la ligne (biseau de largeur variable, nulle à la pointe : croissant).
+import os as _os  # noqa: E402
+
+COIN = _os.environ.get("MIASMA_COIN", "V2")
+LIGNE_3Q = np.array([[463, 371], [481, 375], [501, 381], [521, 387], [535, 389], [551, 388], [567, 385],
+                     [583, 379], [596, 369.6]], float)
+DELTA_COIN = np.array([float(v) for v in _os.environ.get("MIASMA_DELTA_COIN", "-7,-24").split(",")])
+CORR_Y = np.array([float(v) for v in _os.environ.get("MIASMA_CORR_Y", "-2,-2,-2,-2,-2,-4,-4,-6,0").split(",")])  # V2 : écart mesuré de l'arête rendue
+LIGNE_F = LIGNE_3Q + DELTA_COIN + (np.c_[np.zeros(9), CORR_Y] if COIN == "V2" else 0)
+LIGNE_F[-1] = TR  # la pointe ne bouge pas (validée en reprise 13)
+FLECHE_V2 = float(_os.environ.get("MIASMA_FLECHE_V2", "0.045"))  # studs
+
+
+# Cette méthode permet d'échantillonner une courbe lisse (spline paramétrique) passant par des points, de a à b.
+def lisse(pts, n_):
+    from scipy.interpolate import make_interp_spline
+    d_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
+    sp = make_interp_spline(d_ / d_[-1], pts, k=3, bc_type="natural")
+    return sp(np.linspace(0, 1, n_))
+
+
+if COIN in ("V1", "V2"):
+    # départ au bord droit de la poignée, dans le prolongement de la ligne
+    lf = LIGNE_F[LIGNE_F[:, 0] > X_HD + 3]  # les points sous la poignée sont écartés
+    l0 = lf[0] + (lf[0] - lf[1]) * (lf[0][0] - X_HD) / (lf[1][0] - lf[0][0])
+    ligne = np.vstack([l0, lf])
+    N_ARC = 18
+    if COIN == "V1":
+        sil = lisse(ligne, N_ARC + 1)  # poignée → pointe
+        largeurs = [W_HAUT] * N_ARC
+    else:
+        P0 = np.array([X_HD, ligne[0][1] - W_HAUT / S - 1.0])  # bord haut à la poignée
+        u_ = np.linspace(0, 1, N_ARC + 1)
+        corde_ = TR - P0
+        nor_ = np.array([-corde_[1], corde_[0]]) / np.linalg.norm(corde_)
+        if nor_[1] < 0:
+            nor_ = -nor_
+        sil = P0 + np.outer(u_, corde_) + np.outer(4 * u_ * (1 - u_) * FLECHE_V2 / S, nor_)
+        arete = lisse(ligne, 200)
+        largeurs = []
+        for i in range(N_ARC):  # largeur du segment = distance (studs) de son milieu à l'arête relevée
+            mi = (sil[i] + sil[i + 1]) / 2
+            mm = m(mi)
+            dd = min(np.linalg.norm(np.array(m(q)) - mm) for q in arete)
+            largeurs.append(max(dd, 0.012))
+    P0D = sil[0]
+    COURBE_D = list(sil[::-1][:-1])  # de la pointe vers la poignée (sans le point de la poignée)
+    W_COURBE = largeurs[::-1]
+    print("coin", COIN, "largeurs (pointe → poignée)", [round(w, 3) for w in W_COURBE])
+    for q, w in zip(COURBE_D, W_COURBE):
+        ajoute(m(q), w)
+else:
+    for q in COURBE_D:  # de la pointe vers la poignée
+        ajoute(m(q), W_HAUT)
 # reprise 9 : le coin rentrant relevé à l'étape 0 (JG) tombait sur les racines de chair et faisait un cran. Le haut
 # de la corne est maintenant une courbe régulière creusée (Bézier quadratique) de la pointe jusqu'au bord gauche de la
 # poignée, creusée de 6,5 px sous la corde comme le bord de l'image (relevé : CORNE_MID).

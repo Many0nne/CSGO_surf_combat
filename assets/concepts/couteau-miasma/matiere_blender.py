@@ -345,7 +345,7 @@ G_POINT = float(E("MIASMA_G_POINT", "0.4"))  # force des points clairs du grain
 G_NORMALES = float(E("MIASMA_G_NORMALES", "1.0"))  # force des normales du scan
 # reprise 12 : variante du tranchant. r11 = poli uni ; A = mélange (la pierre du plat revient) ; B = poli sali ;
 # C = mélange + salissure, dosés plus légers. Chaque valeur est surchargeable (MIASMA_T_*).
-TRANCHANT = E("MIASMA_TRANCHANT", "r11")
+TRANCHANT = E("MIASMA_TRANCHANT", "C2")  # reprise 14 : C2 retenue par l'utilisateur
 _TV = {"r11": (G_LISSE, 0.0, G_RUG_TRANCHANT, G_RUG_TRANCHANT, 0.0, 0.0),
        "A": (0.3, 0.55, 0.38, 0.52, 0.0, 1.0),
        "B": (0.9, 0.0, 0.22, 0.30, 1.0, 1.0),
