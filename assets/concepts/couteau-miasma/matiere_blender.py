@@ -343,6 +343,18 @@ G_TRANCHANT = float(E("MIASMA_G_TRANCHANT", "0.075"))  # albédo du tranchant po
 G_RUG_TRANCHANT = float(E("MIASMA_G_RUG_TRANCHANT", "0.2"))  # rugosité du tranchant poli
 G_POINT = float(E("MIASMA_G_POINT", "0.4"))  # force des points clairs du grain
 G_NORMALES = float(E("MIASMA_G_NORMALES", "1.0"))  # force des normales du scan
+# reprise 12 : variante du tranchant. r11 = poli uni ; A = mélange (la pierre du plat revient) ; B = poli sali ;
+# C = mélange + salissure, dosés plus légers. Chaque valeur est surchargeable (MIASMA_T_*).
+TRANCHANT = E("MIASMA_TRANCHANT", "r11")
+_TV = {"r11": (G_LISSE, 0.0, G_RUG_TRANCHANT, G_RUG_TRANCHANT, 0.0, 0.0),
+       "A": (0.3, 0.55, 0.38, 0.52, 0.0, 1.0),
+       "B": (0.9, 0.0, 0.22, 0.30, 1.0, 1.0),
+       "C": (0.35, 0.5, 0.32, 0.45, 1.0, 1.0)}[TRANCHANT]
+T_LISSE = float(E("MIASMA_T_LISSE", _TV[0]))  # part de pierre unie sur le biseau
+T_NORMALES = float(E("MIASMA_T_NORMALES", _TV[1]))  # part des normales et du relief du plat gardée sur le biseau
+T_RUG = (float(E("MIASMA_T_RUG_MIN", _TV[2])), float(E("MIASMA_T_RUG_MAX", _TV[3])))  # rugosité du biseau (scan)
+T_SALE = float(E("MIASMA_T_SALE", _TV[4]))  # force de la salissure (dépôt, taches mates, rayures, piqûres)
+T_RONGE = float(E("MIASMA_T_RONGE", _TV[5]))  # limite plat/biseau rongée par le bruit (1) ou nette (0)
 
 
 # Cette méthode permet de créer un bruit sur les coordonnées objet (échelle par stud, détail) et de renvoyer sa valeur.
@@ -387,6 +399,28 @@ def matiere_pierre_grenue(nom, sombre=False):
     poli = op(nt, "MULTIPLY", seuil(nt, ay, 0.2, 0.3, -300, -2800),
               op(nt, "SUBTRACT", 1.0, seuil(nt, ay, 0.993, 0.998, -300, -2950), -150, -2900), 0, -2850)
     poli = op(nt, "MULTIPLY", poli, 0.0 if sombre else 1.0, 0, -2950)
+    if T_RONGE > 0 and not sombre:
+        # reprise 12 : près de l'arête douce plat/biseau (courbure faible, pas le fil), le masque est remplacé par un
+        # bruit binaire fin : la limite devient une ligne rongée sur ~0,035 de chaque côté
+        bvb = nd(nt, "ShaderNodeBevel", -600, -3500, samples=8)
+        bvb.inputs["Radius"].default_value = 0.05
+        geob = nd(nt, "ShaderNodeNewGeometry", -600, -3700)
+        dtb = nd(nt, "ShaderNodeVectorMath", -450, -3600, operation="DOT_PRODUCT")
+        lien(nt, bvb.outputs["Normal"], dtb.inputs[0])
+        lien(nt, geob.outputs["Normal"], dtb.inputs[1])
+        fb = op(nt, "SUBTRACT", 1.0, dtb.outputs["Value"], -300, -3600)
+        bande = op(nt, "MULTIPLY", seuil(nt, fb, 0.0003, 0.0025, -150, -3550),
+                   op(nt, "SUBTRACT", 1.0, seuil(nt, fb, 0.04, 0.08, -150, -3700), 0, -3700), 0, -3600)
+        rn = bruit(nt, tc, 12.0, 7.0, -300, -3800)
+        binaire = seuil(nt, rn, 0.47, 0.53, -150, -3800)
+        poli = op(nt, "ADD", poli, op(nt, "MULTIPLY", bande, op(nt, "SUBTRACT", binaire, poli, 0, -3850), 150, -3800),
+                  300, -3700, clamp=True)
+    if E("MIASMA_DEBUG_POLI"):
+        em = nd(nt, "ShaderNodeEmission", 400, -3700)
+        lien(nt, poli, em.inputs["Color"])
+        so = nd(nt, "ShaderNodeOutputMaterial", 700, -3700)
+        lien(nt, em.outputs["Emission"], so.inputs["Surface"])
+        return m
     c = melange(nt, poli, c, melange(nt, 1.0, c, (G_POLI, G_POLI, G_POLI), -1000, -1550, "MULTIPLY"), -900, -1400)
     # taches à mi-échelle : gain = 1 + (b1 − 0,5)·G_MARBRE + (b2 − 0,5)·G_MARBRE2, borné à 0,25
     b1 = bruit(nt, tc, 2.5, 5.0, -1400, -600)
@@ -418,10 +452,79 @@ def matiere_pierre_grenue(nom, sombre=False):
     c = melange(nt, op(nt, "MULTIPLY", M["creux"], 0.85, -300, -1900), c, (0.008, 0.008, 0.008), 300, -1500)
     # reprise 11 : tranchant poli. Sur les biseaux, la pierre grenue est remplacée à G_LISSE par une pierre unie,
     # affûtée (teinte G_TRANCHANT, légère nuance à grande échelle), sans piqûres ni relief.
-    lissage = op(nt, "MULTIPLY", poli, G_LISSE, 300, -2850)
+    lissage = op(nt, "MULTIPLY", poli, T_LISSE, 300, -2850)
     nuance = op(nt, "ADD", 0.85, op(nt, "MULTIPLY", b1, 0.3, 300, -2750), 450, -2750)
     uni = melange(nt, 1.0, (G_TRANCHANT * 1.03, G_TRANCHANT, G_TRANCHANT * 0.95), nuance, 450, -2650, "MULTIPLY")
     c = melange(nt, lissage, c, uni, 400, -1500)
+    sale_rug = sale_spec = None
+    if T_SALE > 0 and not sombre:
+        # dépôt sombre accumulé le long de l'arête plat/biseau : bande large (Bevel 0,07) côté biseau, largeur rongée
+        bvd = nd(nt, "ShaderNodeBevel", -600, -4100, samples=8)
+        bvd.inputs["Radius"].default_value = 0.1
+        geod = nd(nt, "ShaderNodeNewGeometry", -600, -4300)
+        dtd = nd(nt, "ShaderNodeVectorMath", -450, -4200, operation="DOT_PRODUCT")
+        lien(nt, bvd.outputs["Normal"], dtd.inputs[0])
+        lien(nt, geod.outputs["Normal"], dtd.inputs[1])
+        fd = op(nt, "SUBTRACT", 1.0, dtd.outputs["Value"], -300, -4200)
+        depot = op(nt, "MULTIPLY", seuil(nt, fd, 0.0002, 0.003, -150, -4150),
+                   op(nt, "SUBTRACT", 1.0, seuil(nt, fd, 0.05, 0.1, -150, -4300), 0, -4300), 0, -4200)
+        depot = op(nt, "MULTIPLY", op(nt, "MULTIPLY", depot, poli, 150, -4200),
+                   seuil(nt, bruit(nt, tc, 7.0, 5.0, -300, -4400), 0.32, 0.55, -150, -4400), 300, -4250)
+        c = melange(nt, op(nt, "MULTIPLY", depot, 0.9 * T_SALE, 450, -4250), c,
+                    melange(nt, 1.0, c, (0.10, 0.10, 0.10), 300, -4100, "MULTIPLY"), 600, -1550)
+        # taches et coulures mates à mi-échelle (≈ 0,2 stud), un peu plus sombres
+        tache = op(nt, "MULTIPLY", seuil(nt, bruit(nt, tc, 5.0, 6.0, -300, -4600), 0.5, 0.6, -150, -4600), poli,
+                   0, -4600)
+        c = melange(nt, op(nt, "MULTIPLY", tache, 0.9 * T_SALE, 150, -4600), c,
+                    melange(nt, 1.0, c, (0.32, 0.31, 0.30), 300, -4500, "MULTIPLY"), 650, -1550)
+        # poussière fine sur le poli : grain sombre et clair épars (relève le contraste fin)
+        pous = bruit(nt, tc, 70.0, 3.0, -300, -4750)
+        c = melange(nt, op(nt, "MULTIPLY", op(nt, "MULTIPLY", seuil(nt, pous, 0.38, 0.44, -150, -4750), poli, 0, -4750),
+                                     0.5 * T_SALE, 150, -4750), c, (0.02, 0.02, 0.02), 680, -1550)
+        c = melange(nt, op(nt, "MULTIPLY", op(nt, "MULTIPLY", seuil(nt, pous, 0.62, 0.68, -150, -4800), poli, 0, -4800),
+                                     0.35 * T_SALE, 150, -4800), c, (0.25, 0.24, 0.23), 690, -1550)
+        # rayures fines en travers du fil (bruit étiré le long de X, haute fréquence en Z), par tronçons
+        mpr = nd(nt, "ShaderNodeMapping", -450, -4900)
+        lien(nt, tc.outputs["Object"], mpr.inputs["Vector"])
+        mpr.inputs["Scale"].default_value = (2.0, 2.0, 260.0)
+        nr = nd(nt, "ShaderNodeTexNoise", -300, -4900)
+        nr.inputs["Scale"].default_value, nr.inputs["Detail"].default_value = 1.0, 2.0
+        lien(nt, mpr.outputs["Vector"], nr.inputs["Vector"])
+        ray_t = op(nt, "MULTIPLY", op(nt, "MULTIPLY", seuil(nt, nr.outputs["Fac"], 0.64, 0.69, -150, -4900),
+                                      seuil(nt, bruit(nt, tc, 14.0, 2.0, -300, -5050), 0.45, 0.55, -150, -5050),
+                                      0, -4950), poli, 150, -4950)
+        c = melange(nt, op(nt, "MULTIPLY", ray_t, 0.5 * T_SALE, 300, -4950), c, (0.30, 0.29, 0.28), 700, -1550)
+        # piqûres et petits éclats sombres : points de Voronoï (≈ 6 par stud, 5 à 10 par segment de biseau)
+        vo = nd(nt, "ShaderNodeTexVoronoi", -300, -5300)
+        vo.inputs["Scale"].default_value = 6.0
+        # coordonnées déformées par un bruit fin : éclats irréguliers, pas des disques
+        dfo = nd(nt, "ShaderNodeTexNoise", -600, -5400)
+        dfo.inputs["Scale"].default_value, dfo.inputs["Detail"].default_value = 60.0, 4.0
+        lien(nt, tc.outputs["Object"], dfo.inputs["Vector"])
+        vd = nd(nt, "ShaderNodeVectorMath", -450, -5400, operation="MULTIPLY_ADD")
+        lien(nt, dfo.outputs["Color"], vd.inputs[0])
+        vd.inputs[1].default_value = (0.012, 0.012, 0.012)
+        lien(nt, tc.outputs["Object"], vd.inputs[2])
+        lien(nt, vd.outputs["Vector"], vo.inputs["Vector"])
+        piq = op(nt, "MULTIPLY", op(nt, "SUBTRACT", 1.0, seuil(nt, vo.outputs["Distance"], 0.06, 0.1, -150, -5300),
+                                    0, -5300), poli, 150, -5300)
+        c = melange(nt, op(nt, "MULTIPLY", piq, 0.9 * T_SALE, 300, -5300), c, (0.01, 0.01, 0.01), 750, -1550)
+        if E("MIASMA_DEBUG_SALE"):
+            em = nd(nt, "ShaderNodeEmission", 400, -5500)
+            dbg = nd(nt, "ShaderNodeCombineColor", 300, -5500)
+            lien(nt, depot, dbg.inputs[0])
+            lien(nt, tache, dbg.inputs[1])
+            lien(nt, piq, dbg.inputs[2])
+            lien(nt, dbg.outputs["Color"], em.inputs["Color"])
+            so = nd(nt, "ShaderNodeOutputMaterial", 700, -5500)
+            lien(nt, em.outputs["Emission"], so.inputs["Surface"])
+            return m
+        sale_rug = op(nt, "ADD", op(nt, "MULTIPLY", tache, 0.55 * T_SALE, 450, -4650),
+                      op(nt, "ADD", op(nt, "MULTIPLY", piq, 0.4 * T_SALE, 450, -5300),
+                         op(nt, "MULTIPLY", depot, 0.3 * T_SALE, 450, -4300), 600, -4800), 750, -4700)
+        # la salissure éteint aussi le reflet (sur le poli, c'est lui qui fait la clarté : la couleur seule ne se voit pas)
+        sale_spec = op(nt, "MINIMUM", op(nt, "ADD", op(nt, "ADD", tache, depot, 450, -4900), piq, 600, -4900), 1.0,
+                       750, -4900)
     # arêtes vives : courbure fine (Bevel 0,012). Arête face/biseau en liseré clair interrompu, fil en liseré net.
     bv2 = nd(nt, "ShaderNodeBevel", -600, -3100, samples=8)
     bv2.inputs["Radius"].default_value = G_R_ARETE
@@ -434,6 +537,9 @@ def matiere_pierre_grenue(nom, sombre=False):
                seuil(nt, b2, 0.43, 0.53, -150, -2950), 150, -3050)
     c = melange(nt, op(nt, "MULTIPLY", arete, 0.0 if sombre else G_ARETE, 300, -3050), c, (0.40, 0.39, 0.37), 450, -1600)
     lisere = op(nt, "MULTIPLY", seuil(nt, fine, 0.08, 0.16, -150, -3200), M["convexe"], 0, -3200)
+    if T_SALE > 0 and not sombre:
+        lisere = op(nt, "MULTIPLY", lisere, seuil(nt, bruit(nt, tc, 9.0, 3.0, -150, -3350), 0.3, 0.42, 0, -3350),
+                     150, -3300)
     c = melange(nt, op(nt, "MULTIPLY", lisere, 0.9, 150, -3200), c, (0.55, 0.54, 0.52), 600, -1600)
     bsdf = nd(nt, "ShaderNodeBsdfPrincipled", 800, -1400)
     lien(nt, c, bsdf.inputs["Base Color"])
@@ -450,11 +556,20 @@ def matiere_pierre_grenue(nom, sombre=False):
     rug_m = nd(nt, "ShaderNodeMix", 700, -2000, data_type="FLOAT")
     lien(nt, lissage, rug_m.inputs[0])
     lien(nt, rug_f, rug_m.inputs[2])
-    rug_m.inputs[3].default_value = G_RUG_TRANCHANT
+    rug_t = nd(nt, "ShaderNodeMapRange", 550, -2100)
+    lien(nt, cartes["rough"], rug_t.inputs["Value"])
+    rug_t.inputs["To Min"].default_value, rug_t.inputs["To Max"].default_value = T_RUG
+    rug_tr = rug_t.outputs["Result"]
+    if sale_rug is not None:
+        rug_tr = op(nt, "ADD", rug_tr, sale_rug, 650, -2150, clamp=True)
+    lien(nt, rug_tr, rug_m.inputs[3])
     lien(nt, rug_m.outputs[0], bsdf.inputs["Roughness"])
     bsdf.inputs["Specular IOR Level"].default_value = 0.5
+    if sale_spec is not None:
+        lien(nt, op(nt, "SUBTRACT", 0.5, op(nt, "MULTIPLY", sale_spec, 0.42 * T_SALE, 650, -2300), 750, -2300),
+             bsdf.inputs["Specular IOR Level"])
     # relief coupé entièrement sur le tranchant : un reste de 10 % suffit à grener le reflet de la surface polie
-    brut = op(nt, "SUBTRACT", 1.0, poli, 0, -2500)
+    brut = op(nt, "SUBTRACT", 1.0, op(nt, "MULTIPLY", poli, 1.0 - T_NORMALES, -100, -2500), 0, -2500)
     nm = nd(nt, "ShaderNodeNormalMap", 100, -2400)
     lien(nt, op(nt, "MULTIPLY", brut, G_NORMALES, 50, -2500), nm.inputs["Strength"])
     lien(nt, cartes["nor_gl"], nm.inputs["Color"])
@@ -587,6 +702,22 @@ bpy.ops.object.mode_set(mode="EDIT")
 bpy.ops.mesh.select_all(action="SELECT")
 bpy.ops.uv.smart_project(angle_limit=math.radians(55), island_margin=0.006, area_weight=0.0)
 bpy.ops.object.mode_set(mode="OBJECT")
+if E("MIASMA_LISSE_CORNE", "1") == "1":
+    import bmesh  # noqa: E402
+
+    _b = bmesh.new()
+    _b.from_mesh(lame.data)
+    n_lisses = 0
+    for f_ in _b.faces:
+        n_ = f_.normal
+        if 0.2 < abs(n_.y) < 0.995 and n_.z > 0.15:  # biseaux tournés vers le haut (corne, dessus de l'épaulement)
+            f_.smooth = True
+            n_lisses += 1
+    for e_ in _b.edges:
+        e_.smooth = not (len(e_.link_faces) == 2 and e_.calc_face_angle(0) > math.radians(12))
+    _b.to_mesh(lame.data)
+    _b.free()
+    print("CORNE faces lissées", n_lisses)
 
 # Cette méthode permet de calculer le masque des biseaux (faces inclinées de 12 à 60° sur la face de la lame), à
 # partir de la normale objet (ombrage plat) : ni la face plane, ni les flancs.

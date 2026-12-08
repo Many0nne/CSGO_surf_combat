@@ -1,0 +1,37 @@
+{
+ "image": {
+  "p50": 47,
+  "ecart_type": 32.7,
+  "fin": 9.8,
+  "mi_echelle": 8.9,
+  "px": 24980
+ },
+ "r11": {
+  "p50": 45,
+  "ecart_type": 17.0,
+  "fin": 2.5,
+  "mi_echelle": 7.3,
+  "px": 42294
+ },
+ "A": {
+  "p50": 49,
+  "ecart_type": 16.1,
+  "fin": 5.6,
+  "mi_echelle": 7.3,
+  "px": 42695
+ },
+ "B": {
+  "p50": 38,
+  "ecart_type": 16.9,
+  "fin": 4.5,
+  "mi_echelle": 8.2,
+  "px": 42696
+ },
+ "C": {
+  "p50": 40,
+  "ecart_type": 15.6,
+  "fin": 5.7,
+  "mi_echelle": 7.9,
+  "px": 42695
+ }
+}
