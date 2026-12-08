@@ -383,10 +383,14 @@ rendus Cycles avec la M9, `profile_fit.py` + `dump_tris.py` mesure du profil, `c
   sombre (couleur 0,19, métal 0, rugosité 0,40), biseau du tranchant en acier brossé (0,53, métal 1, rugosité 0,32),
   rien d'autre de clair. La réf. au repos (5:33) a la lame sombre avec seul le tranchant clair ; le gros plan Inspect
   est éclairé et trompe. Pas de compensation de teinte : se comparer à la M9 posée à côté, même éclairage.
-- **Pose de repos** (`fit_rest.py`) : calée sur 5 points de la lame, plus le passage du manche par le poing de la réf.
-  et sa profondeur (sans eux, le manche file dans la profondeur et le bras devient très fin). Le poing est choisi pour
-  ne rien cacher de la lame (rayons exacts contre la boîte de l'avant-bras ; l'ancien contrôle `occlusion` de
-  `build_poses.py` disait 0 % alors que le bras couvrait le pied de la lame), puis angle de la manche et poing de la réf.
+- **Pose de repos** (`fit_rest.py`, R4) : d'abord le couteau seul, calé sur tout ce qui se voit sur la réf. (centre et
+  ergot de l'anneau, aspect de l'anneau ≈ 0,6, tranchant et dos de la lame, pointe), poids fort sur l'anneau et sur la
+  lame. **L'anneau fixe l'axe du manche** : sans lui (R3), la lame se superpose en 2D mais le couteau est tourné
+  autrement en 3D, et l'anneau finit dans le bras. Puis le bras, couteau figé : le manche traverse le bout de
+  l'avant-bras, côté haut de la section (phalanges), bout à ≤ 0,45 stud de l'axe du manche. Contrôle d'occultation par
+  rayons exacts contre la boîte de l'avant-bras (l'ancien `occlusion` de `build_poses.py` sous-estime).
+- **Captures de la tenue** : jamais dans le spawn de ski2 (trop sombre). Décor de capture : caméra à (16, 800, 3313),
+  regard -Z, mur gris clair 400 × 300 à 40 studs devant, `ClockTime` 13.
 
 ## AWP : modèle procédural (#403)
 
