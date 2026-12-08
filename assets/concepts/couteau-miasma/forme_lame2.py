@@ -101,8 +101,18 @@ def ajoute(p, w, tf=TF):
 for q in gauche[:-1]:  # le dernier point est aligné avec son prolongement : remplacé par L_G
     ajoute(m(q), W_G)
 ajoute(m(PV), W_D)  # reprise 8 : pointe complète (la pointe virtuelle), pas de coupe
-ajoute(m(B45), W_HAUT)  # bord droit jusqu'au pan à 45°
-ajoute(m(A45), W_HAUT)  # pan à 45° → épaulement
+# reprise 13 : plus de pan à 45°. Le bord droit monte jusqu'à une pointe vive TR (relevée sur l'image), puis le bord
+# supérieur droit revient vers la poignée en courbe creuse (Bézier quadratique calée sur le masque : passe par
+# (526, 366) et (559, 370)). Biseau de largeur constante W_HAUT le long de ce bord.
+# calé en 3/4 recalé : relevé sur la face (596, 369) puis corrigé de (-6, -24) px, l'écart mesuré en 3/4 (le même
+# que celui de l'ancien pan à 45°)
+TR = np.array([590.0, 345.0])
+X_HD = XA + 0.164 / (S * KXD)  # bord droit de la poignée (px) : la courbe y aboutit, sans coude au coin rentrant
+P0D = np.array([X_HD, 343.0])
+CTRL_D = 2 * np.array([524.0, 344.0]) - 0.5 * (P0D + TR)
+COURBE_D = [(1 - u) ** 2 * TR + 2 * u * (1 - u) * CTRL_D + u ** 2 * P0D for u in np.linspace(0, 1, 9)[:-1]]
+for q in COURBE_D:  # de la pointe vers la poignée
+    ajoute(m(q), W_HAUT)
 # reprise 9 : le coin rentrant relevé à l'étape 0 (JG) tombait sur les racines de chair et faisait un cran. Le haut
 # de la corne est maintenant une courbe régulière creusée (Bézier quadratique) de la pointe jusqu'au bord gauche de la
 # poignée, creusée de 6,5 px sous la corde comme le bord de l'image (relevé : CORNE_MID).
@@ -115,7 +125,7 @@ if nrm_[1] < 0:
     nrm_ = -nrm_  # vers le bas de l'image (creusé)
 CTRL = (tip_ + HG) / 2 + nrm_ * 2 * 6.5
 ARC = [(1 - u) ** 2 * HG + 2 * u * (1 - u) * CTRL + u ** 2 * tip_ for u in np.linspace(0, 1, 8)[:-1]]
-ajoute(jd, W_HAUT)  # épaulement → bord gauche de la poignée (sous la poignée : la soie et la bague portent l'épaisseur)
+ajoute(m(P0D), W_HAUT)  # bord droit de la poignée → bord gauche de la poignée (sous la poignée : la soie et la bague portent l'épaisseur)
 for q in ARC:  # courbe du haut de la corne, de la poignée vers la pointe
     ajoute(m(q), W_CORNE)
 P = np.array(P)

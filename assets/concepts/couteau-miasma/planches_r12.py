@@ -20,7 +20,12 @@ try:
     F = ImageFont.truetype("arialbd.ttf", 34)
 except OSError:
     F = ImageFont.load_default()
+import os  # noqa: E402
+
 COLS = [("image", None), ("r11 (avant)", "r11"), ("A  mélange", "A"), ("B  poli sali", "B"), ("C  les deux", "C")]
+PREFIXE = os.environ.get("MIASMA_PLANCHE", "etape2r12")
+if PREFIXE == "etape2r13":
+    COLS = [("image", None), ("C (avant)", "C"), ("C1  médiane 55", "C1"), ("C2  médiane 65", "C2")]
 
 
 # Cette méthode permet de recaler un rendu 3/4 (fond transparent) à l'échelle de l'image, pommeau sur l'axe.
@@ -59,10 +64,10 @@ def planche(ims):
 ref_h = Image.new("RGB", (W, H), (10, 10, 12))
 ref_h.paste(ref, (0, 0))
 ims = [ref_h if v is None else recale(C / f"etape2r12_{v}_34.png") for _, v in COLS]
-planche([titre(im, t) for im, (t, _) in zip(ims, COLS)]).save(C / "etape2r12_34_planche.png")
+planche([titre(im, t) for im, (t, _) in zip(ims, COLS)]).save(C / f"{PREFIXE}_34_planche.png")
 CADRES = {"haut": (230, 250, 580, 500), "milieu": (250, 560, 580, 800), "bas": (330, 780, 600, 1000)}
 for nom, (x0, y0, x1, y1) in CADRES.items():
     z = [titre(im.crop((x0, y0, x1, y1)).resize(((x1 - x0) * 3, (y1 - y0) * 3), Image.LANCZOS), t)
          for im, (t, _) in zip(ims, COLS)]
-    planche(z).save(C / f"etape2r12_zoom_{nom}.png")
+    planche(z).save(C / f"{PREFIXE}_zoom_{nom}.png")
 print("ok")

@@ -349,12 +349,17 @@ TRANCHANT = E("MIASMA_TRANCHANT", "r11")
 _TV = {"r11": (G_LISSE, 0.0, G_RUG_TRANCHANT, G_RUG_TRANCHANT, 0.0, 0.0),
        "A": (0.3, 0.55, 0.38, 0.52, 0.0, 1.0),
        "B": (0.9, 0.0, 0.22, 0.30, 1.0, 1.0),
-       "C": (0.35, 0.5, 0.32, 0.45, 1.0, 1.0)}[TRANCHANT]
+       "C": (0.35, 0.5, 0.32, 0.45, 1.0, 1.0),
+       "C1": (0.35, 0.5, 0.32, 0.45, 1.0, 1.0),
+       "C2": (0.35, 0.5, 0.32, 0.45, 1.0, 1.0)}[TRANCHANT]
 T_LISSE = float(E("MIASMA_T_LISSE", _TV[0]))  # part de pierre unie sur le biseau
 T_NORMALES = float(E("MIASMA_T_NORMALES", _TV[1]))  # part des normales et du relief du plat gardée sur le biseau
 T_RUG = (float(E("MIASMA_T_RUG_MIN", _TV[2])), float(E("MIASMA_T_RUG_MAX", _TV[3])))  # rugosité du biseau (scan)
 T_SALE = float(E("MIASMA_T_SALE", _TV[4]))  # force de la salissure (dépôt, taches mates, rayures, piqûres)
-T_RONGE = float(E("MIASMA_T_RONGE", _TV[5]))  # limite plat/biseau rongée par le bruit (1) ou nette (0)
+T_RONGE = float(E("MIASMA_T_RONGE", _TV[5]))
+# reprise 13 : éclaircissement du biseau (C1 ≈ médiane 55, C2 ≈ 65) et liserés plus marqués et irréguliers
+T_GAIN = float(E("MIASMA_T_GAIN", {"C1": 3.4, "C2": 5.3}.get(TRANCHANT, 1.0)))  # calé sur la médiane du biseau
+T_LISERES = TRANCHANT in ("C1", "C2") or E("MIASMA_T_LISERES") == "1"  # limite plat/biseau rongée par le bruit (1) ou nette (0)
 
 
 # Cette méthode permet de créer un bruit sur les coordonnées objet (échelle par stud, détail) et de renvoyer sa valeur.
@@ -456,6 +461,9 @@ def matiere_pierre_grenue(nom, sombre=False):
     nuance = op(nt, "ADD", 0.85, op(nt, "MULTIPLY", b1, 0.3, 300, -2750), 450, -2750)
     uni = melange(nt, 1.0, (G_TRANCHANT * 1.03, G_TRANCHANT, G_TRANCHANT * 0.95), nuance, 450, -2650, "MULTIPLY")
     c = melange(nt, lissage, c, uni, 400, -1500)
+    if T_GAIN != 1.0 and not sombre:  # éclaircit le biseau avant la salissure (dépôts et taches gardent leur contraste)
+        c = melange(nt, poli, c, melange(nt, 1.0, c, (T_GAIN, T_GAIN, T_GAIN * 0.97), 450, -1450, "MULTIPLY"),
+                    500, -1500)
     sale_rug = sale_spec = None
     if T_SALE > 0 and not sombre:
         # dépôt sombre accumulé le long de l'arête plat/biseau : bande large (Bevel 0,07) côté biseau, largeur rongée
@@ -535,8 +543,20 @@ def matiere_pierre_grenue(nom, sombre=False):
     fine = op(nt, "SUBTRACT", 1.0, dt2.outputs["Value"], -300, -3200)
     arete = op(nt, "MULTIPLY", op(nt, "MULTIPLY", seuil(nt, fine, 0.001, 0.008, -150, -3050), M["convexe"], 0, -3050),
                seuil(nt, b2, 0.43, 0.53, -150, -2950), 150, -3050)
-    c = melange(nt, op(nt, "MULTIPLY", arete, 0.0 if sombre else G_ARETE, 300, -3050), c, (0.40, 0.39, 0.37), 450, -1600)
+    if T_LISERES and not sombre:
+        # arête plat/biseau : liseré plus large (seuil de courbure plus bas) et plus clair, toujours interrompu
+        arete = op(nt, "MULTIPLY", op(nt, "MULTIPLY", seuil(nt, fine, 0.0004, 0.004, -150, -3000), M["convexe"], 0,
+                                      -3000), seuil(nt, b2, 0.40, 0.50, -150, -2900), 150, -3000)
+    c = melange(nt, op(nt, "MULTIPLY", arete, 0.0 if sombre else (1.0 if T_LISERES else G_ARETE), 300, -3050), c,
+                (0.52, 0.51, 0.49) if T_LISERES else (0.40, 0.39, 0.37), 450, -1600)
     lisere = op(nt, "MULTIPLY", seuil(nt, fine, 0.08, 0.16, -150, -3200), M["convexe"], 0, -3200)
+    if T_LISERES and not sombre:
+        # fil irrégulier : largeur variable (seuil de courbure modulé par un bruit) et interruptions plus fréquentes
+        var_f = bruit(nt, tc, 18.0, 4.0, -300, -3400)
+        bas_f = op(nt, "ADD", 0.04, op(nt, "MULTIPLY", var_f, 0.12, -150, -3400), 0, -3400)
+        lisere = op(nt, "MULTIPLY", op(nt, "MULTIPLY", op(nt, "GREATER_THAN", fine, bas_f, 150, -3350),
+                                       M["convexe"], 300, -3350),
+                    seuil(nt, bruit(nt, tc, 6.0, 3.0, -150, -3500), 0.4, 0.5, 0, -3500), 450, -3400)
     if T_SALE > 0 and not sombre:
         lisere = op(nt, "MULTIPLY", lisere, seuil(nt, bruit(nt, tc, 9.0, 3.0, -150, -3350), 0.3, 0.42, 0, -3350),
                      150, -3300)
