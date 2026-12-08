@@ -1,8 +1,8 @@
 -- dump_rig.luau
--- Écrit le rig du viewmodel Karambit (CFrames des pièces dans le repère de la HumanoidRootPart = caméra du jeu, C0/C1
+-- Écrit le rig d'un viewmodel (Karambit par défaut) (CFrames des pièces dans le repère de la HumanoidRootPart = caméra du jeu, C0/C1
 -- des Motor6D) en JSON, pour build_poses.py.
 -- Usage : rojo build default.project.json -o <place.rbxlx>
---         lune run assets/karambit_viewmodel/dump_rig.luau <place.rbxlx> <sortie.json>
+--         lune run assets/karambit_viewmodel/dump_rig.luau <place.rbxlx> <sortie.json> [viewmodel=Karambit]
 -- (Lune ne relit pas le .rbxm écrit par Studio : propriété Tags au format récent ; la place XML de Rojo passe.)
 
 local fs = require("@lune/fs")
@@ -11,7 +11,7 @@ local roblox = require("@lune/roblox")
 local serde = require("@lune/serde")
 
 local game = roblox.deserializePlace(fs.readFile(process.args[1]))
-local model = game:GetService("ReplicatedStorage"):FindFirstChild("ViewModels"):FindFirstChild("Karambit")
+local model = game:GetService("ReplicatedStorage"):FindFirstChild("ViewModels"):FindFirstChild(process.args[3] or "Karambit")
 local root = model:FindFirstChild("HumanoidRootPart")
 
 -- Cette méthode permet de convertir un CFrame en ses 12 composantes (position puis matrice ligne par ligne).

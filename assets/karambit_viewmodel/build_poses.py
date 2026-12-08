@@ -6,7 +6,7 @@
 viewmodel, bras droit par IK à deux os. Sans Blender : tout est calculé dans le repère caméra du jeu (= HumanoidRootPart
 du viewmodel ; X droite, Y haut, -Z avant ; studs), au FOV du jeu (90° vertical, 16:9).
 
-Usage : uv run assets/karambit_viewmodel/build_poses.py <rig.json> <frames.json> [--report]
+Usage : uv run assets/karambit_viewmodel/build_poses.py <rig.json> <frames.json> KaBar=<rig_KaBar.json> [M9Bayonet=<rig.json>]
   rig.json : sortie de dump_rig.luau (viewmodel Karambit) ; frames.json : poses pour tools/anim/studio_render.luau
   (RECENTER_HANDLE = false) : { "<piste>_<n>": { "<pièce>": [12 composantes CFrame, repère caméra] } }.
 
@@ -34,7 +34,6 @@ EDGE_MID = np.array([0.0, -0.3313, -0.9469])  # tranchant au même endroit : lar
 SPINE_TANGENT = np.array([0.0, -0.57, -0.63])  # direction du dos au milieu de la lame (repère de la Handle)
 # Repos (réf. 5:33, image agrandie) : anneau, pointe, largeur de la lame au milieu de la courbe (18 px sur 640).
 REST_RING, REST_TIP, REST_BLADE_WIDTH = (0.556, 0.751), (542 / 640, 251 / 360), 18.0
-FIST_OFFSET = 0.3  # recul de la main (et de l'avant-bras) derrière la poignée, en studs
 REST_FOREARM_SLOPE = 33.0  # pente de l'avant-bras au repos à l'écran (réf. 5:33 : 30-35° sur l'horizontale)
 
 
@@ -152,58 +151,205 @@ class Rig:
 		self.l2 = np.linalg.norm(self.elbow_rest - self.wrist_rest)
 		self.la_in_hand = np.linalg.inv(hand) @ la
 		self.ua_in_la = np.linalg.inv(la) @ ua
-		self.pole_dir = None
 
-	def hand_of(self, knife):
-		"""Cette méthode permet de donner le repère de la main qui tient la Handle (Handle = main · C1⁻¹), reculée de
-		FIST_OFFSET le long de l'avant-bras (+Y local de la main = vers le coude) : sans poing visible, la poignée doit
-		sortir du bout de l'avant-bras, sinon il cache le couteau (le poing de la référence est au-delà de la manche)."""
-		back = np.eye(4)
-		back[1, 3] = FIST_OFFSET
-		return knife @ self.c1_handle @ back
 
-	def elbow_for(self, wrist, psi):
-		"""Cette méthode permet de placer le coude sur son cercle (angle psi autour de l'axe épaule-poignet)."""
-		d = wrist - self.shoulder
-		dist = min(np.linalg.norm(d), (self.l1 + self.l2) * 0.985)
-		n = unit(d)
-		a = (self.l1**2 - self.l2**2 + dist * dist) / (2 * dist)
-		h = math.sqrt(max(0.0, self.l1**2 - a * a))
-		ref = unit(np.cross(n, np.array([0.0, 0.0, 1.0])))
-		ref2 = np.cross(n, ref)
-		return self.shoulder + n * a + (ref * math.cos(psi) + ref2 * math.sin(psi)) * h, self.shoulder + n * dist
+# --- Bras fins (tools/anim/ThinArms.luau, docs/animations.md « Bras fins ») -----------------------------------------
+ARM_WIDTH, ARM_ROUND = 0.85, 0.08
+UPPER_LEN, HAND_SIZE = 1.5, 0.2
+# Avant-bras allongé pour le karambit (ThinArms : 2,9) : poing reculé dans la profondeur (largeur ≤ Ka-Bar) et avant-bras
+# qui atteint quand même le bord de l'écran ; section inchangée (même style), seule la longueur de la pièce change.
+LOWER_LEN = 4.2
+MAX_REACH, MIN_REACH, NEAR = 0.9, 0.35, 0.1
+ELBOW_BENDS = (60, 40, 80, 100)  # plis du coude essayés (degrés) : à 60°, allonge ≈ 0,88 ; ThinArms.check borne l'allonge
+GRIP_POINT = np.array([0.0, -0.15, 0.0])  # contact de la main sous la poignée (côté ventre), repère de la Handle
+WIDTH_TOLERANCE = 1.10  # largeur apparente de l'avant-bras ≤ celle du Ka-Bar au repos × 1,10
+MIN_RUN = 1.5  # partie visible de l'avant-bras ≥ 1,5 fois sa largeur, du bord de l'écran au poing
+MIN_EXIT_DEPTH = 1.0  # l'avant-bras quitte l'écran par un bord, pas contre la caméra
 
-	def forearm_slope(self, wrist, elbow):
-		"""Cette méthode permet de mesurer l'angle de l'avant-bras à l'écran, du poignet vers le coude (degrés : 0 = vers la
-		droite, 90 = vers le bas), sur la partie visible (devant la caméra) : la perspective donne le poids au plus proche."""
-		f = 0.7
-		while f > 0.1 and (wrist + (elbow - wrist) * f)[2] > -0.35:
-			f -= 0.05
-		w2, p2 = project(wrist) * [16, 9], project(wrist + (elbow - wrist) * f) * [16, 9]
-		return math.degrees(math.atan2(p2[1] - w2[1], p2[0] - w2[0]))
 
-	def solve(self, hand, arm_angle):
-		"""Cette méthode permet de résoudre le bras droit pour une main donnée, coude placé pour que l'avant-bras parte à
-		l'écran selon arm_angle (mesuré sur la référence) ; renvoie les pièces (repère caméra) et l'angle obtenu."""
-		wrist = (hand @ self.c1_wrist)[:3, 3]
+def visible(p):
+	"""Cette méthode permet de dire si un point du repère caméra est devant la caméra et dans l'image 16:9."""
+	if -p[2] < NEAR:
+		return False
+	u, v = project(p)
+	return 0 <= u <= 1 and 0 <= v <= 1
 
-		def miss(a):
-			e = self.elbow_for(wrist, math.radians(a))[0]
-			return abs((self.forearm_slope(wrist, e) - arm_angle + 180) % 360 - 180)
 
-		best = min(range(0, 360, 2), key=miss)
-		elbow, wrist_reached = self.elbow_for(wrist, math.radians(best))
-		la = hand @ self.la_in_hand
-		e_l = self.c1_elbow[:3, 3]
-		w_l = self.c0_wrist[:3, 3]
-		rot = swing(la[:3, :3] @ (w_l - e_l), wrist_reached - elbow) @ la[:3, :3]
-		la = frame(rot, elbow - rot @ e_l)
-		ua = la @ self.ua_in_la
-		s_l = self.c1_shoulder[:3, 3]
-		e_u = self.c0_elbow[:3, 3]
-		rot = swing(ua[:3, :3] @ (e_u - s_l), elbow - self.shoulder) @ ua[:3, :3]
-		ua = frame(rot, self.shoulder - rot @ s_l)
-		return {"RightUpperArm": ua, "RightLowerArm": la, "RightHand": hand}, self.forearm_slope(wrist, elbow)
+def frame_of(center, toward_body, bend_axis):
+	"""Cette méthode permet de construire le repère d'un segment de bras (Y vers le corps, X = axe du pli), comme ThinArms."""
+	y = unit(toward_body)
+	x = unit(bend_axis - y * (bend_axis @ y))
+	return frame(np.column_stack([x, y, np.cross(x, y)]), center)
+
+
+def arm_from_joints(shoulder, elbow, wrist):
+	"""Cette méthode permet de construire les pièces du bras droit (bras, avant-bras, main) depuis ses articulations,
+	comme ThinArms.fromJoints : chaque segment déborde d'une demi-section au-delà du coude."""
+	bend = np.cross(elbow - shoulder, wrist - elbow)
+	if np.linalg.norm(bend) < 1e-6:
+		bend = np.cross(np.array([0.7, -1, 0.3]), wrist - shoulder)
+	up_dir, low_dir = unit(shoulder - elbow), unit(elbow - wrist)
+	upper_bottom = elbow - up_dir * ARM_WIDTH / 2
+	lower_top = elbow + low_dir * ARM_WIDTH / 2
+	return {
+		"shoulder": shoulder,
+		"elbow": elbow,
+		"wrist": wrist,
+		"reach": np.linalg.norm(wrist - shoulder) / (UPPER_LEN + LOWER_LEN),
+		"RightUpperArm": frame_of((shoulder + upper_bottom) / 2, up_dir, bend),
+		"RightLowerArm": frame_of((wrist + lower_top) / 2, low_dir, bend),
+		"RightHand": frame_of(wrist - low_dir * HAND_SIZE / 2, low_dir, bend),
+	}
+
+
+def box_on_screen(m, hx, hy, hz):
+	"""Cette méthode permet de dire si une boîte (repère, demi-tailles) a un point à l'écran (arêtes échantillonnées)."""
+	corners = [point(m, np.array([sx * hx, sy * hy, sz * hz])) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+	for i in range(8):
+		for j in range(i + 1, 8):
+			if bin(i ^ j).count("1") == 1:
+				for k in range(13):
+					if visible(corners[i] + (corners[j] - corners[i]) * k / 12):
+						return True
+	return False
+
+
+def camera_distance(a, b):
+	"""Cette méthode permet de mesurer la plus petite distance entre la caméra et un segment."""
+	ab = b - a
+	t = min(1.0, max(0.0, -(a @ ab) / max(ab @ ab, 1e-9)))
+	return float(np.linalg.norm(a + ab * t))
+
+
+def arm_defects(arm):
+	"""Cette méthode permet de vérifier une pose de bras comme ThinArms.check (allonge, coude et bras hors de l'écran,
+	bras loin de la caméra) ; renvoie la liste des défauts."""
+	out = []
+	if arm["reach"] > MAX_REACH:
+		out.append(f"bras tendu ({arm['reach']:.2f})")
+	if arm["reach"] < MIN_REACH:
+		out.append(f"bras replié ({arm['reach']:.2f})")
+	half = ARM_WIDTH / 2
+	up_len = np.linalg.norm(arm["shoulder"] - (arm["elbow"] - unit(arm["shoulder"] - arm["elbow"]) * half))
+	if box_on_screen(arm["RightUpperArm"], half, up_len / 2, half):
+		out.append("bras visible")
+	cap = arm["RightLowerArm"].copy()
+	cap[:3, 3] = arm["elbow"]
+	if box_on_screen(cap, half, half, half):
+		out.append("coude visible")
+	clearance = min(camera_distance(arm["wrist"], arm["elbow"]), camera_distance(arm["elbow"], arm["shoulder"]))
+	if clearance < half * math.sqrt(2) + NEAR:
+		out.append(f"bras contre la caméra ({clearance:.2f})")
+	return out
+
+
+def forearm_metrics(arm):
+	"""Cette méthode permet de mesurer l'avant-bras comme ThinArms.apparentWidth : largeur apparente (fraction de la largeur
+	d'écran) au milieu de sa partie visible, longueur visible (même unité), profondeur où il quitte l'écran, angle à l'écran
+	(degrés, 0 = droite, 90 = bas, du poing vers le coude) ; None si le poignet n'est pas à l'écran."""
+	w, e = arm["wrist"], arm["elbow"]
+	if not visible(w):
+		return None
+	last = 0.0
+	for i in range(201):
+		if not visible(w + (e - w) * i / 200):
+			break
+		last = i / 200
+	mid = w + (e - w) * last / 2
+	exit_p = w + (e - w) * last
+	lo_frame = arm["RightLowerArm"][:3, :3]
+	px = lambda p: project(p) * np.array([1280, 720])  # noqa: E731
+	axis = unit(px(mid + lo_frame[:, 1] * 0.01) - px(mid))
+	normal = np.array([-axis[1], axis[0]])
+	inner = ARM_WIDTH / 2 - ARM_ROUND
+	vals = []
+	for sx in (-1, 1):
+		for sz in (-1, 1):
+			for k in range(9):
+				a = k / 8 * math.pi / 2
+				off = lo_frame[:, 0] * sx * (inner + ARM_ROUND * math.cos(a)) + lo_frame[:, 2] * sz * (inner + ARM_ROUND * math.sin(a))
+				vals.append(px(mid + off) @ normal)
+	width = (max(vals) - min(vals)) / 1280
+	run = np.linalg.norm(px(exit_p) - px(w)) / 1280
+	d = px(exit_p) - px(w)
+	angle = math.degrees(math.atan2(d[1], d[0]))
+	return {"width": width, "run": run, "exit_depth": -exit_p[2], "angle": angle, "wrist_dist": float(np.linalg.norm(w)), "last": last}
+
+
+def thin_arm_for(hand_point, arm_angle, width_max):
+	"""Cette méthode permet de poser le bras fin pour une main donnée : l'avant-bras part à l'écran selon arm_angle, sort par
+	un bord, assez long et pas plus large que width_max ; l'épaule suit, hors de l'écran (plis du coude ELBOW_BENDS).
+	Renvoie (bras, mesures) du meilleur candidat valide, ou (None, raison)."""
+	u0, v0 = project(hand_point)
+	th = math.radians(arm_angle)
+	sdir = np.array([math.cos(th) / ASPECT, math.sin(th)])  # direction écran (fractions u, v), aspect pris en compte
+	best, why, fallback = None, "aucun coude à l'écran hors cadre", None
+	wrist = None
+	for ls in np.arange(0.15, 2.5, 0.05):
+		pe = np.array([u0, v0]) + unit(sdir) * ls
+		r = ray(pe)
+		for sign in (-1, 1):
+			# point du rayon r à distance LOWER_LEN du poignet (poignet ≈ main décalée d'une demi-main)
+			w = hand_point
+			a, b, c = r @ r, -2 * r @ w, w @ w - LOWER_LEN**2
+			disc = b * b - 4 * a * c
+			if disc <= 0:
+				continue
+			s = (-b + sign * math.sqrt(disc)) / (2 * a)
+			if s <= NEAR:
+				continue
+			elbow = r * s
+			low_dir = unit(elbow - w)
+			wrist = hand_point + low_dir * HAND_SIZE / 2
+			arm = arm_from_joints(elbow + unit(low_dir + np.array([0.0, -0.5, 0.0])) * UPPER_LEN, elbow, wrist)
+			m = forearm_metrics(arm)
+			if m is None:  # poing hors de l'écran (sortie de cadre) : seul compte un bras qui ne traverse pas l'image
+				pen = len(arm_defects(arm))
+				if fallback is None or pen < fallback[0]:
+					fallback = (pen, arm, {"width": 0.0, "run": 0.0, "exit_depth": 0.0, "angle": arm_angle, "wrist_dist": float(np.linalg.norm(wrist)), "last": 0.0, "hors_cadre": True})
+				continue
+			near_edge = project(hand_point)[1] > 0.9  # poing au ras du bord bas : la longueur visible ne peut pas compter
+			run_ok = near_edge or m["run"] >= MIN_RUN * m["width"]
+			if not (m["width"] <= width_max and run_ok and m["last"] < 1 and m["exit_depth"] >= MIN_EXIT_DEPTH):
+				why = f"largeur {m['width']:.3f} / longueur {m['run']:.3f} / sortie à {m['exit_depth']:.2f}"
+				pen = max(0.0, m["width"] - width_max) * 20 + (0 if run_ok else max(0.0, MIN_RUN * m["width"] - m["run"]) * 10)
+				pen += (1 if m["last"] >= 1 else 0) + (1 if m["exit_depth"] < MIN_EXIT_DEPTH else 0) + len(arm_defects(arm))
+				if fallback is None or pen < fallback[0]:
+					fallback = (pen, arm, m)
+				continue
+			if best is not None and -m["width"] <= best[0]:
+				continue
+			for bend_deg, pole_turn in ((b, t) for b in ELBOW_BENDS for t in range(0, 360, 30)):
+				# épaule : on continue au-delà du coude, plié de bend_deg vers un côté tourné autour de l'avant-bras
+				ref = unit(np.cross(low_dir, np.array([0.0, 0.0, 1.0])))
+				ref2 = np.cross(low_dir, ref)
+				t, bend = math.radians(pole_turn), math.radians(bend_deg)
+				side = ref * math.cos(t) + ref2 * math.sin(t)
+				v = unit(low_dir * math.cos(bend) + side * math.sin(bend))
+				arm = arm_from_joints(elbow + v * UPPER_LEN, elbow, wrist)
+				defects = arm_defects(arm)
+				if defects:
+					why = ", ".join(defects)
+					continue
+				m = forearm_metrics(arm)
+				if m["width"] <= width_max:
+					best = (-m["width"], arm, m)  # le plus fin : avant-bras qui « file » dans la profondeur
+					break
+	if best:
+		return best[1], best[2], True
+	return (fallback[1], fallback[2], False) if fallback else (None, why, False)
+
+
+def rig_arm_metrics(rig_path):
+	"""Cette méthode permet de mesurer l'avant-bras droit d'un viewmodel au repos (rig.json de dump_rig.luau)."""
+	data = json.load(open(rig_path, encoding="utf-8"))
+	parts = {k: cf_matrix(v["cf"]) for k, v in data["parts"].items()}
+	motors = {m["name"]: m for m in data["motors"]}
+	sh = (parts["FakeCamera"] @ cf_matrix(motors["RightShoulder"]["c0"]))[:3, 3]
+	el = (parts["RightUpperArm"] @ cf_matrix(motors["RightElbow"]["c0"]))[:3, 3]
+	wr = (parts["RightLowerArm"] @ cf_matrix(motors["RightWrist"]["c0"]))[:3, 3]
+	arm = {"shoulder": sh, "elbow": el, "wrist": wr, "RightLowerArm": parts["RightLowerArm"]}
+	return forearm_metrics(arm)
 
 
 # Poses relevées sur references/anim/csgo-couteaux-toutes-animations.mp4 (karambit, 5:21-5:38), à l'œil sur des
@@ -284,41 +430,70 @@ def rest_pose(rig):
 
 
 def main():
-	"""Cette méthode permet de calculer toutes les poses clés et d'écrire le JSON de rendu (et un rapport)."""
+	"""Cette méthode permet de calculer toutes les poses clés avec des bras fins conformes au Ka-Bar, d'écrire le JSON de
+	rendu et d'afficher le tableau des mesures (avant-bras, poignet, écart de la pointe)."""
 	rig = Rig(sys.argv[1])
+	refs = {name: rig_arm_metrics(path) for name, path in (a.split("=", 1) for a in sys.argv[3:])}
+	width_max = refs["KaBar"]["width"] * WIDTH_TOLERANCE
+	report = ["| pose | largeur avant-bras (larg. écran / haut. écran) | longueur visible / largeur | angle (réf.) | poignet → caméra | profondeur anneau | écart pointe |", "|---|---|---|---|---|---|---|"]
+	for name, m in refs.items():
+		report.append(f"| {name} repos | {m['width']:.3f} / {m['width'] * 16 / 9:.3f} | {m['run'] / m['width']:.1f} | {m['angle']:.0f}° | {m['wrist_dist']:.2f} | | |")
 	old_rest, rest = rest_pose(rig)
-	hand_rest = rig.hand_of(rest)
-	slope_before = rig.forearm_slope((rig.parts["RightHand"] @ rig.c1_wrist)[:3, 3], rig.elbow_rest)
-	report = [
-		f"repos : avant-bras à {slope_before:.0f}° avant correction ; largeur lame {blade_width_px(old_rest):.1f} px -> {blade_width_px(rest):.1f} px (640 px)",
-		f"repos : anneau {np.round(project(point(rest, RING)) * [640, 360], 1)} pointe {np.round(project(point(rest, TIP)) * [640, 360], 1)} (px sur 640x360)",
-	]
-	frames = {}
-	hands = {}
+	m3 = forearm_metrics({"shoulder": rig.shoulder, "elbow": rig.elbow_rest, "wrist": rig.wrist_rest, "RightLowerArm": rig.parts["RightLowerArm"]})
+	report.append(f"| Karambit repos étape 3 | {m3['width']:.3f} / {m3['width'] * 16 / 9:.3f} | {m3['run'] / m3['width']:.1f} | {m3['angle']:.0f}° | {m3['wrist_dist']:.2f} | | |")
+	frames, chosen = {}, {}
 	for track, spec in TRACKS.items():
 		for pid, t, p in spec["poses"]:
 			if p == "rest":
-				knife, hand, arm = rest, hand_rest, REST_FOREARM_SLOPE
-			else:
-				arm = p["arm"]
-				knife = knife_pose(p["R"], p["T"], p["depth"], p["bend"], p["roll"], far=not p.get("near", False))
-				hand = rig.hand_of(knife)
-				if "hand" in p:  # tour autour de l'index : la main garde l'orientation de la pose citée, l'anneau reste au doigt
-					ref = hands[p["hand"]]
-					ring_in_hand = (np.linalg.inv(ref) @ np.append(point(knife_pose_ref[p["hand"]], RING), 1))[:3]
-					hand = frame(ref[:3, :3], point(knife, RING) - ref[:3, :3] @ ring_in_hand)
-			hands[pid] = hand
-			knife_pose_ref[pid] = knife
-			parts, got = rig.solve(hand, arm)
+				p = dict(R=REST_RING, T=REST_TIP, depth=-point(rest, RING)[2], bend=None, roll=None, arm=REST_FOREARM_SLOPE)
+			depth0 = chosen[p["hand"]][1] if "hand" in p else p["depth"]
+			result, fallback = None, None
+			for k in range(0, 60):
+				depth = depth0 + 0.1 * k
+				if p["bend"] is None:
+					knife = rest.copy()
+					knife[:3, 3] = ray(REST_RING) * depth - knife[:3, :3] @ RING if k else rest[:3, 3]
+				else:
+					knife = knife_pose(p["R"], p["T"], depth, p["bend"], p["roll"], far=not p.get("near", False))
+				if "hand" in p:  # tour autour de l'index : le poing reste où il était, l'anneau au doigt
+					ref_knife, _ = chosen[p["hand"]][0], None
+					hand_point = point(knife, RING) + (point(ref_knife, GRIP_POINT) - point(ref_knife, RING))
+				else:
+					hand_point = point(knife, GRIP_POINT)
+				arm, m, valid = thin_arm_for(hand_point, p["arm"], width_max)
+				if valid:
+					result = (knife, depth, arm, m)
+					break
+				if arm is not None and (fallback is None or m.get("width", 0) < fallback[3].get("width", 9)):
+					fallback = (knife, depth, arm, m)
+			note = ""
+			if result is None:
+				if fallback is None:
+					report.append(f"| {track} {pid} | — | — | — | — | — | aucune pose de bras ({m}) |")
+					continue
+				result = fallback
+				note = " · hors cadre" if fallback[3].get("hors_cadre") else " · **contraintes non tenues**"
+				if not fallback[3].get("hors_cadre"):
+					# bras qui traverse l'écran sur la référence (poing tout en haut, bras horizontal) : on garde la profondeur
+					# relevée et seule la largeur dépasse ; la pose est signalée
+					knife = knife_pose(p["R"], p["T"], depth0, p["bend"], p["roll"], far=not p.get("near", False))
+					arm, m, valid = thin_arm_for(point(knife, GRIP_POINT), p["arm"], 1.0)
+					if arm is not None:
+						result = (knife, depth0, arm, m)
+						note = f" · **largeur au-delà du Ka-Bar ({m['width'] / width_max * WIDTH_TOLERANCE:.2f}×)**" if valid else note
+			knife, depth, arm, m = result
+			chosen[pid] = (knife, depth)
+			parts = {k: arm[k] for k in ("RightUpperArm", "RightLowerArm", "RightHand")}
 			parts["Handle"] = knife
 			frames[f"{track}_{pid}"] = {k: cf_list(v) for k, v in parts.items()}
-			r2, t2 = project(point(knife, RING)), project(point(knife, TIP))
+			tip_err = np.linalg.norm((project(point(knife, TIP)) - np.array(p["T"])) * [800, 450])
 			report.append(
-				f"{track} {pid} t={t:.2f} anneau=({r2[0]:.2f};{r2[1]:.2f}) pointe=({t2[0]:.2f};{t2[1]:.2f}) avant-bras {got:.0f}° (réf. {arm:.0f}°)"
+				f"| {track} {pid} | {m['width']:.3f} / {m['width'] * 16 / 9:.3f} | {m['run'] / max(m['width'], 1e-6):.1f} | {m['angle']:.0f}° ({p['arm']:.0f}°) | {m['wrist_dist']:.2f} | {depth:.1f} | {tip_err:.0f} px / 800{note} |"
 			)
 	json.dump(frames, open(sys.argv[2], "w", encoding="utf-8"), indent=1)
 	index = {track: [(pid, spec["start"] + t) for pid, t, _ in spec["poses"]] for track, spec in TRACKS.items()}
 	json.dump(index, open(sys.argv[2].replace(".json", "_index.json"), "w", encoding="utf-8"), indent=1)
+	print(f"largeur max autorisée : {width_max:.3f} (Ka-Bar au repos × {WIDTH_TOLERANCE})")
 	print("\n".join(report))
 
 

@@ -10,6 +10,7 @@ entière, capture_server.py) ; x0,y0,x1,y1 = viewport dans la capture, recadré 
 """
 
 import io
+import os
 import json
 import subprocess
 import sys
@@ -56,8 +57,14 @@ for track, poses in index.items():
 	for row, (pid, t) in enumerate(poses):
 		y = row * (H + 34)
 		board.paste(grid(frame_at(t)), (0, y + 34))
-		board.paste(grid(render_of(f"{captures}/{track}_{pid}.png")), (W, y + 34))
+		path = f"{captures}/{track}_{pid}.png"
+		if not os.path.exists(path):
+			path = path[:-4] + ".jpg"
+		if os.path.exists(path):
+			board.paste(grid(render_of(path)), (W, y + 34))
+		else:
+			d.text((W + 40, y + 180), "hors cadre (poing sorti de l'écran)", fill=(200, 200, 200), font=FONT)
 		d.text((8, y + 5), f"{pid}  réf. {t:.2f} s", fill=(255, 220, 60), font=FONT)
-		d.text((W + 8, y + 5), f"{pid}  rendu (FOV 90, 16:9)", fill=(120, 220, 255), font=FONT)
+		d.text((W + 8, y + 5), f"{pid}  rendu en jeu (FOV 90, 16:9)", fill=(120, 220, 255), font=FONT)
 	board.save(f"{out_dir}/poses_{track}.jpg", quality=88)
 	print(f"{out_dir}/poses_{track}.jpg")
