@@ -124,7 +124,7 @@ DELTA_COIN = np.array([float(v) for v in _os.environ.get("MIASMA_DELTA_COIN", "-
 CORR_Y = np.array([float(v) for v in _os.environ.get("MIASMA_CORR_Y", "-2,-2,-2,-2,-2,-4,-4,-6,0").split(",")])  # V2 : écart mesuré de l'arête rendue
 LIGNE_F = LIGNE_3Q + DELTA_COIN + (np.c_[np.zeros(9), CORR_Y] if COIN == "V2" else 0)
 LIGNE_F[-1] = TR  # la pointe ne bouge pas (validée en reprise 13)
-FLECHE_V2 = float(_os.environ.get("MIASMA_FLECHE_V2", "0.061"))  # studs ; V3 (reprise 16), V2 = 0,045
+FLECHE_V2 = float(_os.environ.get("MIASMA_FLECHE_V2", "0.08"))  # studs ; V4 retenue (reprise 17) ; V2 = 0,045, V3 = 0,061
 
 
 # Cette méthode permet d'échantillonner une courbe lisse (spline paramétrique) passant par des points, de a à b.
