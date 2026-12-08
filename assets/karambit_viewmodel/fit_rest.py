@@ -12,8 +12,8 @@ Usage :
   voit du couteau sur la réf. : centre de l'anneau, ergot arrière de l'anneau, aspect de l'anneau (vu presque par la
   tranche), tranchant et dos au pied et au milieu de la lame, pointe. Poids fort sur l'anneau et sur la lame à la fois :
   l'anneau fixe l'axe du manche, la lame son orientation. Aucun terme ne vient du bras.
-- Temps 2, le bras, couteau figé : le manche traverse le dernier tronçon de l'avant-bras, côté haut de la section
-  (phalanges), le bout du bras à ≤ 0,45 stud de l'axe du manche ; l'avant-bras part du poing de la réf. selon l'angle
+- Temps 2, le bras, couteau figé : section à plat, le manche (plaquettes comprises) entièrement dans le dernier tronçon
+  de l'avant-bras, le bras au plus 0,15 stud au-dessus du dos du manche, le bout à ≤ 0,45 stud de l'axe du manche ; l'avant-bras part du poing de la réf. selon l'angle
   de la manche (≈ 45°, vers le bas à droite) ; coude et épaule hors de l'écran (ThinArms.check). La lame cachée ne
   vient qu'après.
 - Perspective : la référence est rendue au FOV du viewmodel de CS:GO (≈ 46,8° en vertical), le jeu à 90° ; on cale la
@@ -69,9 +69,8 @@ POINTS = {
 }
 RING_ASPECT = 0.6  # petit axe / grand axe de l'anneau à l'écran sur la réf.
 FIST_TARGET = (0.629, 0.759)  # centre du poing (gant) sur la réf., fraction de l'écran
-ARM_ANGLE = 45.0  # axe de la manche à l'écran, du poing vers le coude (0 = droite, 90 = bas) : réf. 5:33
-GRIP_UP = 0.28  # décalage du manche au-dessus de l'axe du bras (studs ; demi-section 0,425 moins l'épaisseur du manche)
-GRIP_FROM_END = 0.30  # distance du bout du bras à l'endroit où le manche le traverse, le long de l'axe (studs)
+ARM_ANGLE = float(os.environ.get("KARAMBIT_ARM_ANGLE", "45"))  # axe de la manche à l'écran (0 = droite, 90 = bas) : réf. 5:33
+MAX_OVER_PX = float(os.environ.get("KARAMBIT_MAX_OVER_PX", "1e9"))  # dépassement du bras au-dessus du dos du manche, px sur 1920
 ROUND = 0.08
 LOWER_PIECE = bp.LOWER_LEN + bp.ARM_WIDTH / 2  # longueur de la pièce RightLowerArm (déborde d'une demi-section au coude)
 
@@ -142,14 +141,37 @@ def screen_angle(a, b):
 	return math.degrees(math.atan2(qb[1] - qa[1], qb[0] - qa[0]))
 
 
-def lower_frame(d, h, end):
-	"""Cette méthode permet de construire le repère de la pièce d'avant-bras depuis son bout (Y du poing vers le coude, une
-	diagonale de la section le long du manche) : la pièce part du bout et file vers le coude."""
+def lower_frame(d, h, end, up=None):
+	"""Cette méthode permet de construire le repère de la pièce d'avant-bras depuis son bout (Y du poing vers le coude) :
+	section à plat, une face le long du manche et une face vers le haut (côté phalanges)."""
 	y = bp.unit(d)
 	hx = bp.unit(h - y * (h @ y))
-	x_axis = bp.unit(Rotation.from_rotvec(y * math.radians(45)).as_matrix() @ hx)
-	z_axis = np.cross(x_axis, y)
-	return bp.frame(np.column_stack([x_axis, y, z_axis]), end + y * LOWER_PIECE / 2)
+	z_axis = np.cross(hx, y)
+	if up is not None and z_axis @ up < 0:
+		hx, z_axis = -hx, -z_axis
+	return bp.frame(np.column_stack([hx, y, z_axis]), end + y * LOWER_PIECE / 2)
+
+
+# Manche (plaquettes comprises, anneau exclu) : dos et ventre du profil (build_karambit.py), échantillonnés avec
+# l'épaisseur des plaquettes. L'avant-bras doit tout couvrir ; seuls l'anneau à gauche et la lame à droite dépassent.
+BACK_IN = [(-2.15, 1.17), (-1.85, 1.28), (-1.40, 1.40), (-1.00, 1.46), (-0.60, 1.49), (-0.32, 1.49), (-0.18, 1.39), (0.00, 1.32), (0.30, 1.28), (0.55, 1.29)]
+BELLY_IN = [(0.41, 0.02), (0.37, 0.22), (0.29, 0.41), (0.15, 0.53), (-0.04, 0.61), (-0.26, 0.58), (-0.41, 0.49), (-0.50, 0.38), (-0.64, 0.46), (-0.87, 0.49), (-1.12, 0.42), (-1.34, 0.25), (-1.56, 0.31), (-1.74, 0.28), (-1.89, 0.18), (-1.99, 0.05), (-2.05, -0.10)]
+SCALE_HALF = 0.24 * 0.3125 * SCALE  # demi-épaisseur du manche avec plaquettes (studs)
+
+
+def grip_samples(n=16, rows=4):
+	"""Cette méthode permet d'échantillonner le manche (du dos au ventre, des deux faces des plaquettes)."""
+	b, v = resample(BACK_IN, n), resample(BELLY_IN[::-1], n)
+	out = []
+	for i in range(n):
+		for r in range(rows):
+			q = model_point(*(b[i] + (v[i] - b[i]) * r / (rows - 1)))
+			out += [q + np.array([sx * SCALE_HALF, 0.0, 0.0]) for sx in (-1, 1)]
+	return out
+
+
+GRIP = grip_samples()
+BACK_PTS = [model_point(*q) for q in resample(BACK_IN, 16)]
 
 
 def hidden_points(knife, lo, pts=None, offscreen=True):
@@ -192,35 +214,65 @@ def end_to_handle(knife, lo):
 	return float(np.linalg.norm(v - h * (v @ h)))
 
 
+def protrusion(knife, lo):
+	"""Cette méthode permet de mesurer de combien le bout de l'avant-bras monte au-dessus du dos du manche à l'écran
+	(px sur une image de 1920 de large), au-dessus de la partie du manche qu'il recouvre."""
+	back2d = np.array([bp.project(bp.point(knife, q)) * [1920, 1080] for q in BACK_PTS])
+	half = np.array([bp.ARM_WIDTH / 2, LOWER_PIECE / 2, bp.ARM_WIDTH / 2])
+	worst = 0.0
+	for sx in (-1, 1):
+		for sz in (-1, 1):
+			for t in np.linspace(-1, -0.6, 5):
+				p = bp.point(lo, np.array([sx, t, sz]) * half)
+				if -p[2] < 0.1:
+					continue
+				q = bp.project(p) * [1920, 1080]
+				if back2d[:, 0].min() <= q[0] <= back2d[:, 0].max():
+					worst = max(worst, float(back2d[int(np.argmin(np.abs(back2d[:, 0] - q[0]))), 1] - q[1]))
+	return worst
+
+
 def place_arm(knife):
-	"""Cette méthode permet de poser l'avant-bras, couteau figé : manche à travers le bout du bras, côté phalanges ; bras à
-	l'angle de la manche depuis le poing de la réf. ; coude et épaule hors de l'écran ; puis le moins de lame cachée.
-	Renvoie (bras, mesures) ou (None, raison)."""
+	"""Cette méthode permet de poser l'avant-bras, couteau figé : manche entièrement dans le bout du bras (section à plat),
+	bout du bras au plus 0,15 stud au-dessus du dos du manche ; bras à l'angle de la manche depuis le poing de la réf. ;
+	coude et épaule hors de l'écran ; puis le moins de lame cachée. Renvoie (bras, mesures) ou (None, raison)."""
 	ring, guard, h = handle_axis(knife)
 	cands = []
-	for s in np.linspace(0.0, 1.0, 21):  # point du manche serré : 0 = centre de l'anneau, 1 = garde
-		c = ring + (guard - ring) * s
+	for s_ in np.linspace(0.2, 0.8, 13):  # point du manche serré : 0 = centre de l'anneau, 1 = garde
+		c = ring + (guard - ring) * s_
 		for az in range(0, 360, 3):
 			for el in range(3, 88, 3):  # el : inclinaison vers la caméra (le coude vient vers la caméra)
 				d = np.array([math.cos(math.radians(el)) * math.cos(math.radians(az)), math.cos(math.radians(el)) * math.sin(math.radians(az)), math.sin(math.radians(el))])
 				if abs(d @ h) > 0.7:  # le poing serre le manche en travers, pas dans son axe
 					continue
-				up = np.array([0.0, 1.0, 0.0]) - d * d[1]
-				if np.linalg.norm(up) < 0.2:
-					continue
-				up = bp.unit(up - h * (up @ h))  # côté phalanges : vers le haut de l'écran, perpendiculaire au manche
-				axis_pt = c - up * GRIP_UP
-				end = axis_pt - d * GRIP_FROM_END
-				aerr = abs((screen_angle(end, end + d * 0.3) - ARM_ANGLE + 180) % 360 - 180)
+				aerr = abs((screen_angle(c, c + d * 0.3) - ARM_ANGLE + 180) % 360 - 180)
 				if aerr > 4:
 					continue
-				f = bp.project(end + d * GRIP_FROM_END)
+				f = bp.project(c)
 				ferr = math.hypot((f[0] - FIST_TARGET[0]) * 16 / 9, f[1] - FIST_TARGET[1])
-				cands.append((aerr / 2 + ferr / 0.015, s, d, end, aerr, ferr))
+				cands.append((aerr / 2 + ferr / 0.015, s_, d, c, aerr, ferr))
 	cands.sort(key=lambda q: q[0])
 	why = "aucun candidat"
-	for cost, s, d, end, aerr, ferr in cands[:1500]:
-		lo = lower_frame(d, h, end)
+	# couverture du manche d'abord (le plus haut possible), puis le coût (angle, poing) : on garde le meilleur parmi les
+	# premiers candidats qui passent le solveur des bras fins
+	scored = []
+	for cost, s_, d, c, aerr, ferr in cands[:1500]:
+		hx = bp.unit(h - d * (h @ d))
+		up = np.cross(hx, d)
+		if up[1] < 0:
+			up = -up
+		spine = max(bp.point(knife, q) @ up for q in BACK_PTS)
+		for over in (0.05, 0.10, 0.15):  # bout du bras au-dessus du dos du manche (≤ 0,15)
+			axis_pt = c + up * (spine + over - bp.ARM_WIDTH / 2 - c @ up)
+			for back in (0.1, 0.2, 0.3, 0.4, 0.5):  # recul du manche dans le bras, depuis le bout
+				end = axis_pt - d * back
+				lo = lower_frame(d, h, end, up)
+				if protrusion(knife, lo) > MAX_OVER_PX:
+					continue
+				cov = hidden_points(knife, lo, GRIP, offscreen=False) / len(GRIP)
+				scored.append((-round(cov, 2), cost + over, s_, d, c, aerr, ferr, over, back, end, lo, cov))
+	scored.sort(key=lambda q: (q[0], q[1]))
+	for _, cost, s_, d, c, aerr, ferr, over, back, end, lo, cov in scored[:400]:
 		hid = hidden_points(knife, lo)
 		elbow = end + d * bp.LOWER_LEN
 		arm = None
@@ -244,9 +296,13 @@ def place_arm(knife):
 		if m and m["width"] > 0.137 * 1.05:
 			why = f"avant-bras trop large ({m['width']:.3f})"
 			continue
-		cost2 = cost + hid / len(BLADE) * 10  # lame cachée : dernière priorité
-		cands_ok = (cost2, s, d, end, aerr, ferr, hid, arm, lo, m)
-		return finish_arm(knife, cands_ok)
+		arm, info = finish_arm(knife, (cost, s_, d, end, aerr, ferr, hid, arm, lo, m))
+		info["fist"] = bp.project(c)
+		info["depasse"] = over
+		info["recul"] = back
+		info["couvert"] = cov
+		info["depasse_px"] = protrusion(knife, lo)
+		return arm, info
 	return None, why
 
 
@@ -259,7 +315,6 @@ def finish_arm(knife, c):
 	tip = bp.point(knife, model_point(*TIP_IN))
 	info = {
 		"s": s,
-		"fist": bp.project(end + d * GRIP_FROM_END),
 		"angle_bras": screen_angle(end, end + d * 0.3),
 		"lame_cachee": hid / len(BLADE),
 		"bout_manche": end_to_handle(knife, lo),
@@ -316,7 +371,8 @@ def main():
 		f, m = info["fist"], info["mesures"]
 		print("— temps 2 : bras, couteau figé")
 		print(f"poing (où le manche traverse le bras) : x {f[0]:.3f} / y {f[1]:.3f} (réf. {FIST_TARGET[0]} / {FIST_TARGET[1]}), à {info['s']:.2f} de l'anneau vers la garde")
-		print(f"bout du bras → axe du manche : {info['bout_manche']:.2f} stud (≤ 0,45) ; manche à {GRIP_UP} au-dessus de l'axe du bras")
+		print(f"bout du bras → axe du manche : {info['bout_manche']:.2f} stud (≤ 0,45) ; bras {info['depasse']:.2f} au-dessus du dos du manche, manche traversé à {info['recul']:.2f} du bout")
+		print(f"manche couvert : {info['couvert']:.0%} ; bout du bras au-dessus du dos du manche à l'écran : {info['depasse_px']:.0f} px sur 1920")
 		print(f"axe de l'avant-bras {info['angle_bras']:.0f}° (réf. {ARM_ANGLE:.0f}°) ; lame cachée {info['lame_cachee']:.0%}")
 		if m:
 			print(f"avant-bras : largeur {m['width']:.3f} de l'écran, poignet à {m['wrist_dist']:.2f} studs, défauts {bp.arm_defects(arm)}")
