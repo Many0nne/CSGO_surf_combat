@@ -146,19 +146,32 @@ if COIN in ("V1", "V2"):
         largeurs = [W_HAUT] * N_ARC
     else:
         P0 = np.array([X_HD, ligne[0][1] - W_HAUT / S - 1.0])  # bord haut à la poignée
-        u_ = np.linspace(0, 1, N_ARC + 1)
+        # segments resserrés aux deux bouts (espacement en cosinus) : le premier épouse la tangente de départ
+        u_ = (1 - np.cos(np.pi * np.linspace(0, 1, N_ARC + 1))) / 2
         corde_ = TR - P0
         nor_ = np.array([-corde_[1], corde_[0]]) / np.linalg.norm(corde_)
         if nor_[1] < 0:
             nor_ = -nor_
-        sil = P0 + np.outer(u_, corde_) + np.outer(4 * u_ * (1 - u_) * FLECHE_V2 / S, nor_)
+        # reprise 15 : arc creusé sans toucher au départ (position, tangente) ni à la pointe.
+        FLECHE_BASE = 0.045
+        # profil concave s·(u − uⁿ) : même pente de départ s = 4·FLECHE_BASE que V2 (n = 2 redonne V2), sans point
+        # d'inflexion ; n est choisi pour la flèche visée (le creux se décale vers la pointe quand n augmente)
+        s_dep = 4 * FLECHE_BASE
+        ns = np.linspace(2, 40, 3801)
+        fl = s_dep * ((1 / ns) ** (1 / (ns - 1)) - (1 / ns) ** (ns / (ns - 1)))
+        n_exp = float(ns[np.argmin(np.abs(fl - FLECHE_V2))])
+        prof_ = s_dep * (u_ - u_ ** n_exp)
+        print(f"profil : exposant n = {n_exp:.2f}, flèche obtenue {prof_.max():.3f}, au u = {u_[np.argmax(prof_)]:.2f}")
+        sil_base = P0 + np.outer(u_, corde_) + np.outer(4 * u_ * (1 - u_) * FLECHE_BASE / S, nor_)
+        sil = P0 + np.outer(u_, corde_) + np.outer(prof_ / S, nor_)
         arete = lisse(ligne, 200)
         largeurs = []
-        for i in range(N_ARC):  # largeur du segment = distance (studs) de son milieu à l'arête relevée
-            mi = (sil[i] + sil[i + 1]) / 2
+        for i in range(N_ARC):  # largeurs du croissant de V2 (distance de la silhouette de V2 à l'arête relevée)
+            mi = (sil_base[i] + sil_base[i + 1]) / 2
             mm = m(mi)
             dd = min(np.linalg.norm(np.array(m(q)) - mm) for q in arete)
             largeurs.append(max(dd, 0.012))
+        SIL_D = sil
     P0D = sil[0]
     COURBE_D = list(sil[::-1][:-1])  # de la pointe vers la poignée (sans le point de la poignée)
     W_COURBE = largeurs[::-1]
@@ -179,6 +192,15 @@ nrm_ = np.array([-corde[1], corde[0]]) / np.linalg.norm(corde)
 if nrm_[1] < 0:
     nrm_ = -nrm_  # vers le bas de l'image (creusé)
 CTRL = (tip_ + HG) / 2 + nrm_ * 2 * 6.5
+if COIN == "V2":
+    # alignement : angle entre le bord gauche (corne) à son arrivée au manche et le départ du bord droit
+    tg_g = np.array(m(HG)) - np.array(m(HG + 0.02 * (CTRL - HG)))  # sens gauche → droite
+    tg_d = np.array(m(SIL_D[0] + (SIL_D[1] - SIL_D[0]))) - np.array(m(SIL_D[0]))
+    ang = math.degrees(math.atan2(tg_d[1], tg_d[0]) - math.atan2(tg_g[1], tg_g[0]))
+    # hauteur : le bord gauche prolongé en ligne droite jusqu'au départ droit, comparé au départ droit
+    pg, pd = np.array(m(HG)), np.array(m(SIL_D[0]))
+    z_prol = pg[1] + tg_g[1] / tg_g[0] * (pd[0] - pg[0])
+    print(f"ALIGNEMENT angle {ang:+.2f}° ; écart de hauteur {pd[1] - z_prol:+.3f} stud ; flèche {FLECHE_V2}")
 ARC = [(1 - u) ** 2 * HG + 2 * u * (1 - u) * CTRL + u ** 2 * tip_ for u in np.linspace(0, 1, 8)[:-1]]
 ajoute(m(P0D), W_HAUT)  # bord droit de la poignée → bord gauche de la poignée (sous la poignée : la soie et la bague portent l'épaisseur)
 for q in ARC:  # courbe du haut de la corne, de la poignée vers la pointe

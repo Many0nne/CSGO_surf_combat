@@ -37,7 +37,8 @@ def recale(chemin):
 
 
 v = sys.argv[1]
-lum, al = recale(C / f"etape1r11_{v}_poli.png")
+PRE = sys.argv[2] if len(sys.argv) > 2 else "etape1r11"
+lum, al = recale(C / f"{PRE}_{v}_poli.png")
 poli = lum > 128
 res = {"colonnes": [], "ecarts": []}
 for x, y_ref in LIGNE[1:-1]:  # points intérieurs (les extrémités sont la poignée et la pointe)
