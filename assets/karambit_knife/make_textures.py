@@ -1,8 +1,8 @@
 """Textures PBR du karambit (Color, Rough, Metal, Normal en PNG) peintes par script, puis branchées aux matériaux Blender.
 
 À lancer dans Blender APRÈS build_karambit.py (même espace de noms : `exec` des deux fichiers, avec `TEX_DIR` défini).
-Peint en coordonnées réelles (pouces) à travers les projections planes de build_karambit.py (BLADE_UV, FRAME_UV,
-SCALES_UV). Valeurs PBR de la M9 (docs/assets.md) : métal 0 ou 1, rugosité 0,3-0,4 pour la lame, 0,45 pour la soie,
+Peint en coordonnées réelles (pouces) : projections planes de build_karambit.py (FRAME_UV, SCALES_UV), lame dépliée
+en bande (BLADE_PROFILE, BLADE_H_MAX). Valeurs PBR de la M9 (docs/assets.md) : métal 0 ou 1, rugosité 0,3-0,4 pour la lame, 0,45 pour la soie,
 plaquettes non métal à 0,7. Les PNG sont en sRGB direct ; normales Y vers le haut (OpenGL).
 """
 
@@ -106,25 +106,22 @@ def grid(box, w, h, split):
 
 
 def paint_blade(rng):
-	"""Cette méthode permet de peindre la lame : plat satiné brossé dans le sens de l'arc, biseau poli rayé en travers,
-	micro-biseau clair au tranchant (métal 1, rugosité 0,25-0,4)."""
+	"""Cette méthode permet de peindre la lame (dépliée en bande, cf. uv_blade) : plat satiné brossé dans le sens de la
+	lame, biseau poli rayé en travers, micro-biseau clair au tranchant (métal 1, rugosité 0,25-0,4)."""
 	h, w = 1024, 2048
-	Y, Z = grid(BLADE_UV, w, h, True)
-	dy, dz = Y - CENTER_Y, Z - CENTER_Z
-	s = np.hypot(dy, dz)
-	f = np.clip(np.arctan2(dy, dz) / BLADE_SWEEP, 0.0, 1.0)
-	fs = np.linspace(0, 1, 600)
-	radii = np.array([blade_radii(x) for x in fs])
-	s_spine = np.interp(f, fs, radii[:, 0])
-	s_edge = np.interp(f, fs, radii[:, 1])
-	uh = (s - s_edge) / np.maximum(s_spine - s_edge, 1e-4)  # 0 au tranchant, 1 au dos
-	arc = f * BLADE_SWEEP * BLADE_R  # abscisse le long de la lame (pouces)
-	along = noise1d(rng, s, 260) * 0.7 + noise1d(rng, s, 40) * 0.3  # stries suivant l'arc (fonction du rayon)
+	half = h // 2
+	t = np.broadcast_to(((np.arange(w) + 0.5) / w)[None, :], (h, w))
+	hgt = np.broadcast_to((((np.arange(h) % half) + 0.5) / half * BLADE_H_MAX)[:, None], (h, w))  # au-dessus du tranchant
+	prof = np.array(BLADE_PROFILE)
+	blade_h = np.interp(t, prof[:, 0], prof[:, 1])
+	uh = hgt / np.maximum(blade_h, 1e-4)  # 0 au tranchant, 1 au dos
+	arc = t * 3.6  # abscisse le long de la lame (pouces, ordre de grandeur)
+	along = noise1d(rng, hgt, 260) * 0.7 + noise1d(rng, hgt, 40) * 0.3  # stries dans le sens de la lame
 	across = noise1d(rng, arc, 300) * 0.7 + noise1d(rng, arc, 50) * 0.3  # stries de meule en travers du biseau
 	grit = rng.normal(0, 1, (h, w))
 	blotch = fbm(rng, h, w, 6, 12, 3)
 	bevel = uh < GRIND
-	micro = uh < 0.05
+	micro = hgt < 0.03
 	v = np.where(bevel, 0.64 + 0.035 * across, 0.52 + 0.04 * along) + 0.02 * blotch + 0.008 * grit
 	v = np.where(micro, 0.74, v)
 	rough = np.where(bevel, 0.27 + 0.03 * across, 0.37 + 0.04 * along) + 0.02 * blotch + 0.01 * grit
@@ -132,7 +129,7 @@ def paint_blade(rng):
 	color = v[..., None] * np.array([1.0, 1.01, 1.025])[None, None, :]
 	height = np.where(bevel, 0.0003 * across, 0.0004 * along)
 	metal = np.ones((h, w))
-	return color, np.clip(rough, 0.15, 0.6), metal, height, BLADE_UV[2] / (w // 2)
+	return color, np.clip(rough, 0.15, 0.6), metal, height, BLADE_H_MAX / half
 
 
 def paint_frame(rng):

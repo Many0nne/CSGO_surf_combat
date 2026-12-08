@@ -1,7 +1,7 @@
-"""Rendus matériaux (Cycles, peu d'échantillons) des variantes de lame A et B du karambit, et comparaison avec la M9.
+"""Rendus matériaux (Cycles, peu d'échantillons) du karambit, et comparaison avec la M9 (même éclairage, même cadrage).
 
 Usage : blender -b --factory-startup --python assets/karambit_knife/render_materials.py -- <dossier_sortie> [m9.glb] [samples]
-Les cartes de chaque variante sont peintes dans <dossier_sortie>/tex_<A|B> (rien n'est écrit dans le dépôt).
+Les cartes sont peintes dans <dossier_sortie>/tex (rien n'est écrit dans le dépôt).
 La M9 vient de `uv run tools/preview/fetch_viewmodel.py M9Bayonet <m9.glb>` (studs, cartes PNG à côté) ; elle est mise
 à l'échelle du karambit (0,3125 stud par pouce) et alignée sur son grand axe. Même HDRI et même cadrage pour tous.
 """
@@ -20,7 +20,7 @@ argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 OUT = argv[0] if argv else os.path.join(HERE, "board")
 M9_GLB = argv[1] if len(argv) > 1 else os.path.join(os.environ.get("TEMP", ""), "preview", "m9", "m9.glb")
 SAMPLES = int(argv[2]) if len(argv) > 2 else 32
-OFFSETS = {"A": Vector((0, 0, 0)), "B": Vector((0, 0, -3.3)), "M9": Vector((0, 0, -6.4))}
+OFFSETS = {"K": Vector((0, 0, 0)), "M9": Vector((0, 0, -3.6))}
 
 
 def run_script(path, extra):
@@ -30,17 +30,13 @@ def run_script(path, extra):
 	return extra
 
 
-def build_variant(variant):
-	"""Cette méthode permet de construire et texturer une variante, puis de suffixer objets et matériaux par son nom."""
-	ns = {"__name__": "__main__", "KARAMBIT_BLADE": variant, "TEX_DIR": os.path.join(OUT, f"tex_{variant}")}
+def build_karambit():
+	"""Cette méthode permet de construire et texturer le karambit, objets suffixés « _K »."""
+	ns = {"__name__": "__main__", "TEX_DIR": os.path.join(OUT, "tex")}
 	run_script(os.path.join(HERE, "build_karambit.py"), ns)
 	run_script(os.path.join(HERE, "make_textures.py"), ns)
 	for name in ("Karambit_Blade", "Karambit_Frame", "Karambit_Scales"):
-		ob = bpy.data.objects[name]
-		ob.name = f"{name}_{variant}"
-		ob.location = OFFSETS[variant]
-		for m in ob.data.materials:
-			m.name = f"{m.name}_{variant}"
+		bpy.data.objects[name].name = f"{name}_K"
 
 
 def load_m9():
@@ -85,7 +81,7 @@ def load_m9():
 	nt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
 	bpy.context.view_layer.update()
 	box = np.array([ob.matrix_world @ Vector(v) for v in ob.bound_box])
-	ob.location += OFFSETS["M9"] - Vector(((box[:, 0].min() + box[:, 0].max()) / 2, box[:, 1].max() - 2.0, (box[:, 2].min() + box[:, 2].max()) / 2))
+	ob.location += OFFSETS["M9"] - Vector(((box[:, 0].min() + box[:, 0].max()) / 2, box[:, 1].max() - 3.5, (box[:, 2].min() + box[:, 2].max()) / 2))
 	return ob
 
 
@@ -124,7 +120,7 @@ def setup_render():
 	return cam
 
 
-def shoot(cam, name, direction, center, scale, show, ortho=True):
+def shoot(cam, name, direction, center, scale, show, ortho=True, lens=120):
 	"""Cette méthode permet de rendre une vue (direction depuis le centre visé) en ne montrant que les objets dont le nom finit par un des show."""
 	for ob in bpy.data.objects:
 		if ob.type == "MESH":
@@ -137,7 +133,7 @@ def shoot(cam, name, direction, center, scale, show, ortho=True):
 		cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
 	cam.data.type = "ORTHO" if ortho else "PERSP"
 	cam.data.ortho_scale = scale
-	cam.data.lens = 120
+	cam.data.lens = lens
 	cam.data.clip_end = 200
 	path = os.path.join(OUT, f"mat_{name}.png")
 	bpy.context.scene.render.filepath = path
@@ -146,23 +142,21 @@ def shoot(cam, name, direction, center, scale, show, ortho=True):
 
 
 def main():
-	"""Cette méthode permet de construire A, B et la M9 puis de rendre toutes les vues de la planche matériaux."""
+	"""Cette méthode permet de construire le karambit et la M9 puis de rendre toutes les vues de la planche matériaux."""
 	for ob in list(bpy.data.objects):
 		bpy.data.objects.remove(ob, do_unlink=True)
-	build_variant("A")
-	build_variant("B")
+	build_karambit()
 	load_m9()
 	cam = setup_render()
-	shoot(cam, "comparaison_profil", (-1, 0, 0), (0, -0.4, -3.4), 10.5, ("_A", "_B", "M9"))
-	for v in ("A", "B"):
-		o = OFFSETS[v]
-		shoot(cam, f"{v}_profil_gauche", (-1, 0, 0), o + Vector((0, -1.2, -0.6)), 8.0, (f"_{v}",))
-		shoot(cam, f"{v}_trois_quarts", (-1.0, 0.7, 0.55), o + Vector((0, -1.0, -0.5)), 7.0, (f"_{v}",), ortho=False)
-		shoot(cam, f"{v}_dessus", (0, 0, 1), o + Vector((0, -1.2, 0)), 8.0, (f"_{v}",))
-		shoot(cam, f"{v}_plaquettes", (-1.0, 0.25, 0.35), o + Vector((0, -1.7, -0.2)), 3.2, (f"_{v}",), ortho=False)
-	m9 = OFFSETS["M9"]
-	shoot(cam, "M9_profil_gauche", (-1, 0, 0), m9 + Vector((0, -1.2, 0)), 13.0, ("M9",))
-	shoot(cam, "M9_trois_quarts", (-1.0, 0.7, 0.55), m9 + Vector((0, -0.5, 0)), 11.0, ("M9",), ortho=False)
+	k = ("_K",)
+	shoot(cam, "profil_gauche", (-1, 0, 0), (0, 0, 0), 8.4, k)
+	shoot(cam, "profil_droit", (1, 0, 0), (0, 0, 0), 8.4, k)
+	shoot(cam, "trois_quarts", (-1.0, 0.7, 0.55), (0, 0.2, -0.1), 0, k, ortho=False)
+	shoot(cam, "dessus", (0, 0, 1), (0, 0, 0), 8.4, k)
+	shoot(cam, "plaquettes", (-1.0, 0.25, 0.35), (0, -0.9, 0.8), 0, k, ortho=False, lens=260)
+	both = ("_K", "M9")
+	shoot(cam, "M9_profil", (-1, 0, 0), (0, -2.0, -1.6), 15.5, both)
+	shoot(cam, "M9_trois_quarts", (-1.0, 0.7, 0.55), (0, -1.0, -1.6), 0, both, ortho=False, lens=70)
 
 
 main()

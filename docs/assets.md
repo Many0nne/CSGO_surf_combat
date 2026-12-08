@@ -333,6 +333,28 @@ l'export). Trois objets, un par matériau (lame, ferrures, cuir), donc trois Mes
 - **Dépliage** : lame à plat par côté (moitié droite de la texture pour x >= 0, marquage d'un seul côté), pièces de révolution
   en cylindre (u = angle, v = y), garde et fonds plats en planaire dans la zone médiane de la texture (sinon stries radiales).
 
+## Karambit : profil recalé sur un modèle 3D de référence (#695)
+
+Source : `assets/karambit_knife/` (`build_karambit.py` formes + UV, `make_textures.py` cartes PBR, `render_materials.py`
+rendus Cycles avec la M9, `profile_fit.py` + `dump_tris.py` mesure du profil, `compose_board.py` planches).
+
+- **Référence = un vrai modèle 3D, pas des photos** : une planche de photos a été jugée inutilisable. Chercher un modèle gratuit
+  téléchargeable : Printables donne les STL **sans compte** par son API GraphQL publique (`print(id)` pour licence et fichiers,
+  mutation `getDownloadLink`) ; Sketchfab (401 sans jeton OAuth), Thingiverse (403), Free3D, TurboSquid, CGTrader exigent un
+  compte. Référence retenue : « Karambit knife » de k4p1 (Printables 622790, BSD).
+- **On recale la silhouette, on ne copie pas le maillage** : les modèles de karambit trouvés reproduisent tous le dessin de
+  CS:GO (droits de Valve, licence de l'uploadeur sans valeur sur ce point), et un STL d'impression n'a ni UV ni découpe par
+  matière. Points de contrôle relevés sur le contour (`profile_fit.py` + script de relevé), lissés en Catmull-Rom ; nos
+  propres détails (crans arrondis, ergot en lobe, plaquettes en flèche à pointes de diamant, vis).
+- **Mesure** : `blender -b --factory-startup --python assets/karambit_knife/dump_tris.py -- stl <ref.stl> <ref.npy> r` (ACP,
+  mm -> pouces, `r` = retourné de 180° autour de X), idem `-- script assets/karambit_knife/build_karambit.py <notre.npy>`, puis
+  `uv run assets/karambit_knife/profile_fit.py compare <ref.npy> <notre.npy> <planche.png>` : écart des contours dans les deux
+  sens (max, moyenne, 95e centile en mm), points > 2 mm en jaune. Le repère du modèle **est** celui de la référence alignée.
+- **Soie percée** : `build_slab(..., holes=[...])` loft le contour et chaque trou, puis `bmesh.ops.triangle_fill` bouche les faces
+  planes en gérant le trou ; arêtes de ces faces marquées vives (sinon les longs triangles striaient l'ombrage).
+- **Lame dépliée en bande** : u = position le long de la lame, v = hauteur au-dessus du tranchant (même échelle partout) ; la
+  texture lit `BLADE_PROFILE` pour placer la limite du biseau (40 % de la hauteur) sans projection.
+
 ## AWP : modèle procédural (#403)
 
 Source : `assets/awp/` (remplace `assets/sniper/Sniper.blend`, fusil générique à crosse en bois, qui ne sert plus qu'aux

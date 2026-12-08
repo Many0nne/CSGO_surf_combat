@@ -18,7 +18,11 @@ def compose(out, cols, cell_w, items):
 	ims = []
 	for spec in items:
 		path, label = spec.split("=", 1)
-		im = Image.open(path).convert("RGB")
+		im = Image.open(path)
+		if im.mode == "RGBA":  # rendu à fond transparent : posé sur un gris neutre
+			bg = Image.new("RGBA", im.size, (58, 60, 64, 255))
+			im = Image.alpha_composite(bg, im)
+		im = im.convert("RGB")
 		box_h = round(cell_w * 0.75)  # case 4:3, image ajustée sans déformation
 		k = min(cell_w / im.width, box_h / im.height)
 		ims.append((im.resize((round(im.width * k), round(im.height * k))), label))
