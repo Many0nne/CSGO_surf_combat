@@ -246,7 +246,7 @@ def place_arm(knife):
 				if abs(d @ h) > 0.7:  # le poing serre le manche en travers, pas dans son axe
 					continue
 				aerr = abs((screen_angle(c, c + d * 0.3) - ARM_ANGLE + 180) % 360 - 180)
-				if aerr > 4:
+				if aerr > 15:  # filtre large : l'angle final se mesure sur l'avant-bras visible
 					continue
 				f = bp.project(c)
 				ferr = math.hypot((f[0] - FIST_TARGET[0]) * 16 / 9, f[1] - FIST_TARGET[1])
@@ -272,7 +272,7 @@ def place_arm(knife):
 				cov = hidden_points(knife, lo, GRIP, offscreen=False) / len(GRIP)
 				scored.append((-round(cov, 2), cost + over, s_, d, c, aerr, ferr, over, back, end, lo, cov))
 	scored.sort(key=lambda q: (q[0], q[1]))
-	for _, cost, s_, d, c, aerr, ferr, over, back, end, lo, cov in scored[:400]:
+	for _, cost, s_, d, c, aerr, ferr, over, back, end, lo, cov in scored[:2500]:
 		hid = hidden_points(knife, lo)
 		elbow = end + d * bp.LOWER_LEN
 		arm = None
@@ -293,6 +293,12 @@ def place_arm(knife):
 		if arm is None:
 			continue
 		m = bp.forearm_metrics(arm)
+		if not m or abs((m["angle"] - ARM_ANGLE + 180) % 360 - 180) > 3:
+			why = "axe de l'avant-bras visible hors de l'angle visé"
+			continue
+		if arm["elbow"][2] < -bp.NEAR and bp.project(arm["elbow"])[0] < 1.0:
+			why = "coude pas hors écran à droite"
+			continue
 		if m and m["width"] > 0.137 * 1.05:
 			why = f"avant-bras trop large ({m['width']:.3f})"
 			continue
