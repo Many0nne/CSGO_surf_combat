@@ -4,7 +4,7 @@
 # ///
 """Pose de repos du karambit (#695, étape R1) calée sur la référence (CS:GO, 5:33) par 5 points de la silhouette.
 
-Usage : uv run assets/karambit_viewmodel/fit_rest.py <rig.json> <sortie.json> [echelle=1.3]
+Usage : uv run assets/karambit_viewmodel/fit_rest.py <rig.json> <sortie.json> [echelle=1.3] [ecart_degres=0]
 
 - Couteau : position et orientation (6 degrés de liberté) ajustées par moindres carrés sur 5 points relevés à l'écran
   (anneau, base de la lame, tranchant et dos au milieu de la lame, pointe) : le roulis et le plat visible sont fixés
@@ -58,10 +58,29 @@ ARM_ANGLE = 45.0  # axe de la manche à l'écran, du poing vers le coude (0 = dr
 ROUND = 0.08
 
 
+RING_CENTER = model_point(-2.625, 0.145)
+RING_RADIUS = 0.62 * 0.3125  # rayon moyen de l'anneau (pouces → studs, avant échelle)
+RING_ASPECT = 0.6  # réf. 5:33 agrandie : l'anneau se voit en ellipse étroite (largeur / hauteur ≈ 0,6)
+
+
+def ring_aspect(rot, pos):
+	"""Cette méthode permet de mesurer l'aspect de l'anneau à l'écran (petit axe / grand axe de son ellipse projetée)."""
+	pts = []
+	for k in range(16):
+		a_ = 2 * math.pi * k / 16
+		local = RING_CENTER + np.array([0.0, math.cos(a_), math.sin(a_)]) * RING_RADIUS * SCALE
+		w = rot @ local + pos
+		pts.append(bp.project(w) * [16, 9])
+	pts = np.array(pts) - np.mean(pts, axis=0)
+	sv = np.linalg.svd(pts, compute_uv=False)
+	return float(sv[1] / max(sv[0], 1e-9))
+
+
 def residuals(x):
-	"""Cette méthode permet de calculer les écarts à l'écran (unités du cadre 16:9 : largeur 16, hauteur 9) des 5 points."""
+	"""Cette méthode permet de calculer les écarts à l'écran (unités du cadre 16:9 : largeur 16, hauteur 9) des 5 points,
+	plus l'écart d'aspect de l'anneau (vu presque par la tranche sur la réf.)."""
 	rot = Rotation.from_rotvec(x[:3]).as_matrix()
-	out = []
+	out = [(ring_aspect(rot, x[3:]) - RING_ASPECT) * 0.4]
 	for p, target in POINTS.values():
 		w = rot @ p + x[3:]
 		if -w[2] < 0.05:
@@ -92,6 +111,9 @@ def screen_angle(a, b):
 	return math.degrees(math.atan2(qb[1] - qa[1], qb[0] - qa[0]))
 
 
+DEVIATION = float(sys.argv[4]) if len(sys.argv) > 4 else 0.0  # écart permis à la perpendiculaire du manche (degrés)
+
+
 def place_arm(knife):
 	"""Cette méthode permet de placer l'avant-bras : axe ⟂ manche, à l'angle de manche relevé, bout centré sur le manche,
 	manche sur la diagonale de la section ; épaule hors de l'écran. Renvoie (bras, mesures)."""
@@ -102,12 +124,15 @@ def place_arm(knife):
 	best = None
 	for k in range(720):
 		t = math.radians(k / 2)
-		d = u * math.cos(t) + v * math.sin(t)  # du poing vers le coude
-		if d[2] < 0.05:  # le coude est plus près de la caméra que le poing
-			continue
-		err = abs((screen_angle(c, c + d * 0.3) - ARM_ANGLE + 180) % 360 - 180)
-		if best is None or err < best[0]:
-			best = (err, d)
+		d0 = u * math.cos(t) + v * math.sin(t)  # du poing vers le coude, perpendiculaire au manche
+		for dev in np.arange(-DEVIATION, DEVIATION + 0.01, 2.5) if DEVIATION else (0.0,):
+			d = bp.unit(d0 * math.cos(math.radians(dev)) + h * math.sin(math.radians(dev)))
+			if d[2] < 0.05:  # le coude est plus près de la caméra que le poing
+				continue
+			err = abs((screen_angle(c, c + d * 0.3) - ARM_ANGLE + 180) % 360 - 180)
+			score = (round(err, 0) if err > 1.0 else 0.0, d[2])  # d'abord l'angle à l'écran, puis le moins de profondeur
+			if best is None or score < best[0]:
+				best = (score, d)
 	d = best[1]
 	half_end = bp.ARM_WIDTH / 2
 	wrist = c - d * half_end  # bout de l'avant-bras au-delà du manche : le manche est au milieu du cube du bout
@@ -140,7 +165,18 @@ def place_arm(knife):
 	grip_len = float(np.linalg.norm(bp.point(knife, GRIP_ENDS[1]) - bp.point(knife, GRIP_ENDS[0])))
 	diag_len = bp.ARM_WIDTH * math.sqrt(2) - 2 * ROUND * (math.sqrt(2) - 1)
 	m = bp.forearm_metrics(arm)
-	return arm, {"angle_ecran": screen_angle(c, c + d * 0.3), "manche": grip_len, "diagonale": diag_len, "mesures": m}
+	bords = []
+	half = bp.ARM_WIDTH / 2
+	for sx in (-1, 1):
+		for sz in (-1, 1):
+			off = lo[:3, 0] * sx * half + lo[:3, 2] * sz * half
+			a0 = wrist + off
+			a1 = a0 + d * 0.6
+			if -a1[2] > 0.15:
+				bords.append(round(screen_angle(a0, a1)))
+	tip = bp.point(knife, POINTS["pointe"][0])
+	prof = max(-tip[2], -bp.point(knife, POINTS["anneau"][0])[2], -wrist[2])
+	return arm, {"angle_ecran": screen_angle(c, c + d * 0.3), "manche": grip_len, "diagonale": diag_len, "mesures": m, "dz": float(d[2]), "bords": sorted(bords), "prof_max": float(prof)}
 
 
 def main():
@@ -161,6 +197,8 @@ def main():
 	print(f"échelle couteau {SCALE} ; écarts des points (px sur 960) : {errs}")
 	print(f"profondeur de l'anneau {-bp.point(knife, POINTS['anneau'][0])[2]:.2f} studs ; lame cachée {occ:.0%}")
 	print(f"manche {info['manche']:.2f} studs contre diagonale du bras {info['diagonale']:.2f} (largeur {bp.ARM_WIDTH})")
+	print(f"aspect de l'anneau {ring_aspect(knife[:3, :3], knife[:3, 3]):.2f} (réf. {RING_ASPECT}) ; axe de l'avant-bras : composante en profondeur {info['dz']:.2f}")
+	print(f"bords de l'avant-bras à l'écran : {info['bords']} ; profondeur max du viewmodel devant la caméra {info['prof_max']:.2f} studs")
 	m = info["mesures"]
 	if m:
 		print(f"avant-bras : angle {info['angle_ecran']:.0f}° (réf. {ARM_ANGLE:.0f}°), largeur {m['width']:.3f} de l'écran, poignet à {m['wrist_dist']:.2f} studs, défauts {bp.arm_defects(arm)}")

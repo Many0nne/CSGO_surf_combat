@@ -369,6 +369,16 @@ rendus Cycles avec la M9, `profile_fit.py` + `dump_tris.py` mesure du profil, `c
   pour rien. Seul un redémarrage de Studio l'a corrigé (08/12/2026).
 - **Lame dépliée en bande** : u = position le long de la lame, v = hauteur au-dessus du tranchant (même échelle partout) ; la
   texture lit `BLADE_PROFILE` pour placer la limite du biseau (40 % de la hauteur) sans projection.
+- **Essayer des cartes sans publier** (`EditableImage` + `Content.fromObject` sur une `SurfaceAppearance`) : marche en
+  mode Edit, refusé en playtest client (« EditableImage is not accessible », réglage Sécurité de l'expérience, non
+  touché). Studio a un **budget mémoire** pour ces images : passé le budget, une nouvelle image se crée sans erreur mais
+  ne s'affiche pas (la pièce garde l'ancien rendu). Les anciennes images restent vivantes via l'historique d'annulation :
+  réécrire les pixels dans les images existantes plutôt qu'en créer, et `:Destroy()` celles qui ne servent plus.
+  Peindre par lignes avec un `task.wait()` toutes les 8 lignes (256 px sans pause figent Studio).
+- **Teinte de l'acier sous l'éclairage du jeu** : `Ambient` et `OutdoorAmbient` sont violets (B > R > G) ; un gris neutre
+  sort rose-violet (saturation 0,22-0,26). Compensation dans la carte de couleur, sans toucher à l'éclairage :
+  R × 0,92, G × 1, B × 0,86 → saturation 0,04-0,10 (gros plan, repos au crépuscule). Mesure : masque vert néon de la lame
+  sur la même caméra, puis saturation HSV de la couleur moyenne et centiles de luminance (`assets/karambit_viewmodel/measure_blade.py`).
 
 ## AWP : modèle procédural (#403)
 
