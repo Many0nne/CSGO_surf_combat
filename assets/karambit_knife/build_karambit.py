@@ -231,8 +231,8 @@ BACK = [
 	[(-0.18, 1.39), (0.00, 1.32), (0.30, 1.28), (0.55, 1.29), (0.75, 1.34), (0.88, 1.40), (1.00, 1.40), (1.06, 1.36), PLUNGE_TOP],
 ]
 BACK_NOTCHES = (-2.82, -2.02, 0.16, 0.07)  # crans de la bosse arrière (y0, y1, pas, profondeur) ; R10 : 5 crans, réf. de profil
-THUMB_NOTCHES = (-0.26, 0.72, 0.07, 0.04)  # crans de la rampe du pouce ; R10 : serrés comme la réf. (≈ 15)
-MID_NOTCHES = (-1.62, -0.52, 0.05, 0.02)  # R10 : rangée fine du milieu du dos (réf. de profil)
+THUMB_NOTCHES = (-0.26, 0.74, 0.10, 0.05)  # crans de la rampe du pouce ; R12 : une dizaine de grosses dents carrées (réf.)
+MID_NOTCHES = (-1.62, -0.52, 0.075, 0.03)  # rangée du milieu du dos ; R12 : dents plus lisibles
 RING_C, RING_R = (-2.625, 0.145), 0.475  # trou de l'anneau (diamètre 2,4 cm)
 
 BLADE_TH = [(0.0, 0.095), (0.1, 0.085), (0.6, 0.08), (0.9, 0.05), (1.0, 0.03)]  # demi-épaisseur ; au pied = la soie
@@ -398,18 +398,19 @@ def build_blade(bm):
 
 def build_frame(bm):
 	"""Cette méthode permet de construire la soie pleine percée de l'anneau."""
-	build_slab(bm, frame_outline(), FRAME_TH, 0.045, 1, holes=[ring_hole()], cut_last_edge=True)  # R9 : chanfrein net (1 pan)
+	build_slab(bm, frame_outline(), FRAME_TH, 0.02, 1, holes=[ring_hole()], cut_last_edge=True)  # chanfrein net (1 pan) ; R12 : plus petit que les crans
 	# R8 : plus de vis (absentes du manche de la réf. de profil)
 
 
 # --- Relief des faces du manche (R10), relevé sur la réf. de profil (pouces) ---------------------------------------------
 # Creux de doigts en cuvette : centre (y, z), demi-axes, profondeur
-FINGER_CUPS = [(-0.22, 0.80, 0.43, 0.36, 0.10), (-1.12, 0.72, 0.42, 0.34, 0.10), (-1.80, 0.58, 0.27, 0.29, 0.095)]  # R11 : séparés par des cloisons étroites
+# R12 : gouttes allongées inclinées vers l'avant (le haut de l'arc côté anneau), ouvertes en bas, même forme pour les trois
+FINGER_CUPS = [(-0.16, 0.74, 0.40, 0.27, 0.10, -25.0), (-1.06, 0.64, 0.38, 0.26, 0.10, -25.0), (-1.74, 0.50, 0.30, 0.21, 0.095, -25.0)]
 # (profondeur ≤ SCALE_TH - FRAME_TH : le fond des cuvettes reste au-dessus de la soie)
 # Panneau strié en éventail sur la garde (rainures le long du manche) et plaque quadrillée au-dessus des creux 2 et 3 :
 # contours (y, z) et surépaisseur
 FAN_POLY = [(0.70, 1.36), (0.02, 1.32), (0.20, 1.10), (0.32, 0.92), (0.40, 0.72), (0.46, 0.50), (0.66, 0.50)]  # bord arrière concave, bande de G10 devant (réf.)
-PLATE_POLY = [(-0.35, 1.33), (-1.95, 1.11), (-2.10, 0.93), (-1.98, 0.86), (-0.55, 1.02)]  # coin arrière rentré (loin de l'anneau)  # R11 : de l'éventail aux crans de l'anneau, recoupée en arcs par les creux
+PLATE_POLY = [(-0.35, 1.34), (-1.90, 1.13), (-2.00, 0.96), (-1.92, 0.82), (-0.50, 0.86)]  # R12 : plus haute, coin loin de l'anneau  # coin arrière rentré (loin de l'anneau)  # R11 : de l'éventail aux crans de l'anneau, recoupée en arcs par les creux
 FAN_RAISE, PLATE_RAISE = 0.035, 0.032
 RELIEF_STEP = 0.12  # pas de la grille de points intérieurs en zone plane (pouces)
 RELIEF_STEP_FINE = 0.03  # pas là où le relief varie (pentes) ; les arêtes nettes viennent des points posés sur les bords
@@ -441,23 +442,37 @@ def back_facet(y, z):
 	return -drop * (1 - dist / width) if 0 <= dist < width else 0.0
 
 
+def cup_local(c, y, z):
+	"""Cette méthode permet d'exprimer (y, z) dans le repère d'un creux (axes de son ellipse, unités de ses demi-axes) :
+	u le long du grand axe, v le long du petit axe (> 0 vers le dos)."""
+	cy, cz, a, b, _, ang = c
+	t = math.radians(ang)
+	dy, dz = y - cy, z - cz
+	return (dy * math.cos(t) + dz * math.sin(t)) / a, (-dy * math.sin(t) + dz * math.cos(t)) / b
+
+
 def relief(y, z):
 	"""Cette méthode permet de donner le relief des faces du manche en (y, z) : < 0 creusé (cuvettes à parois franches et
 	fond plat), > 0 en surépaisseur (panneau en éventail, plaque quadrillée)."""
 	cup = 0.0
-	for cy, cz, ry, rz, depth in FINGER_CUPS:
-		r = math.hypot((y - cy) / ry, (z - cz) / rz)
-		rise = smoothstep(cz - rz * 0.9, cz + rz * 0.1, z)  # le fond remonte vers le ventre : cuillère ouverte en bas
-		cup = max(cup, depth * rise * (1 - smoothstep(0.95, 1.0, r)))  # R11 : paroi raide en haut, bord en arête vive
-	if cup > 0:
+	in_cup = False
+	rmin = 9.0
+	for c in FINGER_CUPS:
+		u, v = cup_local(c, y, z)
+		r = math.hypot(u, v)
+		rmin = min(rmin, r)
+		in_cup = in_cup or r < 1.0
+		rise = smoothstep(-0.55, 0.25, v)  # le fond remonte vers le ventre et s'y fond : pas de bord en bas
+		cup = max(cup, c[4] * rise * (1 - smoothstep(0.95, 1.0, r)))  # paroi raide en haut, bord en arête vive
+	if in_cup:  # tout l'intérieur d'un creux prime sur la plaque et l'éventail (bords nets, pas de déchirures)
 		return -cup
 	facet = back_facet(y, z)
 	if facet:
 		return facet
 	if inside(FAN_POLY, y, z):
 		return FAN_RAISE
-	if inside(PLATE_POLY, y, z):
-		return PLATE_RAISE
+	if inside(PLATE_POLY, y, z):  # la plaque s'abaisse en approchant d'un creux : pas de marche sous l'arc du bas (ouvert)
+		return PLATE_RAISE * smoothstep(1.0, 1.2, rmin)
 	return 0.0
 
 
@@ -477,6 +492,22 @@ def relief_cap(bm, ring, sign):
 	def far_from_edge(y, z, d):
 		return all((y - a) ** 2 + (z - b) ** 2 > d * d for a, b in samples)
 
+	def near_feature_edge(y, z):
+		"""Cette méthode permet d'écarter la grille des bords des creux, de la plaque et de l'éventail : seules les paires de
+		points posés sur ces bords les dessinent (sinon triangles effilés et bords déchirés)."""
+		for c in FINGER_CUPS:
+			u, v = cup_local(c, y, z)
+			r = math.hypot(u, v)
+			if v > -0.4 and abs(r - 0.975) * min(c[2], c[3]) < 0.022:
+				return True
+		for poly in (PLATE_POLY, FAN_POLY):
+			for (ya, za), (yb, zb) in zip(poly, poly[1:] + poly[:1]):
+				dy, dz = yb - ya, zb - za
+				t = max(0.0, min(1.0, ((y - ya) * dy + (z - za) * dz) / (dy * dy + dz * dz)))
+				if math.hypot(y - ya - t * dy, z - za - t * dz) < 0.022 and all(math.hypot(*cup_local(c, y, z)) > 1.25 for c in FINGER_CUPS):
+					return True
+		return False
+
 	pts = []
 	for step, fine in ((RELIEF_STEP, False), (RELIEF_STEP_FINE, True)):
 		row = 0
@@ -490,19 +521,23 @@ def relief_cap(bm, ring, sign):
 						keep = max(vals) - min(vals) > 0.007
 					else:
 						keep = True
-					if keep and far_from_edge(y, z, step * 0.45):
+					if keep and far_from_edge(y, z, step * 0.45) and not near_feature_edge(y, z):
 						pts.append((y, z))
 				y += step
 			z += step * 0.866
 			row += 1
 	# points posés de part et d'autre des bords (haut des creux, plaque, éventail) : arêtes nettes, sans marches d'escalier
 	rim = []
-	for cy, cz, ry, rz, _ in FINGER_CUPS:
-		m = max(12, int(2 * math.pi * max(ry, rz) / 0.026))
+	for cy, cz, ra, rb, _, ang in FINGER_CUPS:
+		t = math.radians(ang)
+		m = max(12, int(2 * math.pi * max(ra, rb) / 0.026))
 		for k in range(m):
 			a = 2 * math.pi * k / m
+			if math.sin(a) < -0.3:  # arc du haut seulement : en bas, le creux se fond dans le ventre
+				continue
 			for f in (0.95, 1.0):
-				rim.append((cy + ry * f * math.cos(a), cz + rz * f * math.sin(a)))
+				u, v = ra * f * math.cos(a), rb * f * math.sin(a)
+				rim.append((cy + u * math.cos(t) - v * math.sin(t), cz + u * math.sin(t) + v * math.cos(t)))
 	for poly in (PLATE_POLY, FAN_POLY):
 		for (ya, za), (yb, zb) in zip(poly, poly[1:] + poly[:1]):
 			ln = math.hypot(yb - ya, zb - za)
@@ -510,7 +545,9 @@ def relief_cap(bm, ring, sign):
 			for k in range(max(2, int(ln / 0.026))):
 				t = (k + 0.5) / max(2, int(ln / 0.026))
 				for o in (-0.006, 0.006):
-					rim.append((ya + (yb - ya) * t + ny * o, za + (zb - za) * t + nz * o))
+					q = (ya + (yb - ya) * t + ny * o, za + (zb - za) * t + nz * o)
+					if all(math.hypot(*cup_local(c, *q)) > 1.25 for c in FINGER_CUPS):  # le creux prime : pas de points mêlés près de son arc
+						rim.append(q)
 	pts += [p for p in rim if inside(outline, *p) and far_from_edge(p[0], p[1], 0.018)]
 	coords = [Vector(p) for p in outline + pts]
 	edges = [(k, (k + 1) % n) for k in range(n)]
@@ -539,7 +576,7 @@ def build_scales(bm):
 	"""Cette méthode permet de construire les plaquettes : un pavé au contour du manche, arêtes vives (R9), faces
 	sculptées (R10) : creux de doigts en cuvette, panneau en éventail et plaque quadrillée en surépaisseur ; le contour
 	CS:GO ne bouge pas."""
-	build_slab(bm, scales_outline(), SCALE_TH, 0.04, 2, cap_fn=relief_cap)  # arrondi du bord en 2 pans (budget)
+	build_slab(bm, scales_outline(), SCALE_TH, 0.015, 2, cap_fn=relief_cap)  # arrondi du bord ; R12 : plus petit que les crans
 
 
 # --- UV ---------------------------------------------------------------------------------------------------------------

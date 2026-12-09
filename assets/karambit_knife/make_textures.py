@@ -215,6 +215,10 @@ def paint_frame(rng):
 	return color, np.clip(rough, 0.2, 0.9), metal, 0.0002 * blot, FRAME_UV[2] / (w // 2)
 
 
+HANDLE_BASE = 0.265  # clarté du manche (sRGB), calée sur la réf. de profil (R12)
+HANDLE_TINT = (1.0, 0.94, 0.89)  # teinte du manche : gris anthracite un peu chaud
+
+
 def paint_scales(rng):
 	"""Cette méthode permet de peindre le manche façon G10 de la réf. de profil (R10 : creux, éventail et plaque sont en
 	relief dans le maillage, cf. build_scales) : gris anthracite mat, stries fines le long du manche, rainures nettes du
@@ -231,23 +235,35 @@ def paint_scales(rng):
 	grooves = np.sign(np.sin(fang / 0.022 * 2 * np.pi)) * 0.8
 	a, b = (Y + Z) / 0.045, (Y - Z) / 0.045
 	knurl = 1 - 2 * np.maximum(np.abs(a - np.floor(a) - 0.5), np.abs(b - np.floor(b) - 0.5)) * 2  # pointes de diamant
-	ridge = np.where(fan, grooves, np.where(plate, knurl, stripes * 0.45))  # G10 discret : il ne domine pas les reliefs
+	in_cups = np.zeros((n, n), dtype=bool)
+	for cy, cz, a_, b_, _, ang in FINGER_CUPS:  # l'intérieur des creux prime sur la plaque et l'éventail (comme le maillage)
+		t_ = np.radians(ang)
+		u_ = ((Y - cy) * np.cos(t_) + (Z - cz) * np.sin(t_)) / a_
+		v_ = (-(Y - cy) * np.sin(t_) + (Z - cz) * np.cos(t_)) / b_
+		in_cups |= np.hypot(u_, v_) < 1.0
+	plate = plate & ~in_cups
+	fan = fan & ~in_cups
+	ridge = np.where(fan, grooves, np.where(plate, knurl, stripes * 0.7))  # G10 lisible partout, sans dominer les reliefs (R12)
 	facet = np.zeros((n, n), dtype=bool)
 	zt = np.interp(Y, *zip(*sorted(outline_part(BACK))))
 	facet = (Y > BACK_FACET[0]) & (Y < BACK_FACET[1]) & (zt - Z >= 0) & (zt - Z < BACK_FACET[2])
 	ridge = np.where(facet, 0.0, ridge)
 	cup = np.zeros((n, n))
-	for cy, cz, ry, rz, _ in FINGER_CUPS:
-		r = np.hypot((Y - cy) / ry, (Z - cz) / rz)
-		cup = np.maximum(cup, np.clip((1.0 - r) / 0.08, 0, 1))  # fond uniforme, bord net
+	for c in FINGER_CUPS:
+		cy, cz, a, b, _, ang = c
+		t = np.radians(ang)
+		dy, dz = Y - cy, Z - cz
+		u, v = (dy * np.cos(t) + dz * np.sin(t)) / a, (-dy * np.sin(t) + dz * np.cos(t)) / b
+		rise = np.clip((v + 0.55) / 0.8, 0, 1)
+		cup = np.maximum(cup, np.clip((1.0 - np.hypot(u, v)) / 0.08, 0, 1) * rise)  # ombre du creux, qui s'efface vers le ventre
 	blot = fbm(rng, n, n, 6, 6, 3)
 	grit = rng.normal(0, 1, (n, n))
-	v = 0.33 - 0.035 * fan + 0.035 * plate + 0.05 * facet + 0.05 * ridge * (1 - 0.4 * cup) - 0.06 * cup + 0.015 * blot + 0.008 * grit
-	color = v[..., None] * np.array([1.0, 0.965, 0.94])[None, None, :]
+	v = HANDLE_BASE - 0.035 * fan + 0.035 * plate + 0.05 * facet + 0.05 * ridge * (1 - 0.2 * cup) - 0.06 * cup + 0.015 * blot + 0.008 * grit
+	color = v[..., None] * np.array(HANDLE_TINT)[None, None, :]
 	dot = np.hypot(Y - 0.84, Z - 1.10) < 0.035  # sur le G10 de la garde, devant le panneau (réf.)
 	color[dot] = (0.55, 0.06, 0.05)
 	rough = 0.78 - 0.05 * ridge + 0.02 * grit
-	height = np.where(fan | plate, 0.005, 0.002) * (ridge * 0.5 + 0.5) + 0.0003 * grit
+	height = np.where(fan | plate, 0.005, 0.0032) * (ridge * 0.5 + 0.5) + 0.0003 * grit
 	return color, np.clip(rough, 0.5, 0.9), np.zeros((n, n)), height, px
 
 
