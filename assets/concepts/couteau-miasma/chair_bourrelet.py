@@ -56,18 +56,22 @@ D_DEPART = E("CHAIR_D_DEPART", 0.20)  # distance au cœur de l'amande où l'on r
 PROFIL_C = E("CHAIR_PROFIL_C", 1.35)  # cordons : section en cloche, base noyée dans la pierre
 N_FOURCHES = int(E("CHAIR_N_FOURCHES", 9))
 N_BALAYAGE = int(E("CHAIR_N_BALAYAGE", 38))  # sections le long de chaque moitié de lèvre
+# couronne tracée à la main (reprise 2) : chair/traces_<VAR>.json ; sans ce fichier, construction générée (reprise 1)
+TRACES = ICI / "chair" / f"traces_{VAR}.json"
+TRACES = TRACES if (TRACES.exists() and os.environ.get("CHAIR_SANS_TRACES") != "1") else None
+CALIBRES = {"g": (0.08, 0.10), "m": (0.04, 0.06), "f": (0.025, 0.035)}  # largeur à la base, bornes
 
 # albédos (sRVB, avant le gain de la matière), calés pour que le rendu de face retombe sur les RVB de l'image
-C_LEVRE = np.array([212, 154, 134]) / 255
-C_CRETE = np.array([228, 170, 108]) / 255  # zones jaune-orangé sur la crête de la lèvre
+C_LEVRE = np.array([226, 172, 152]) / 255
+C_CRETE = np.array([236, 186, 118]) / 255  # zones jaune-orangé sur la crête de la lèvre
 C_CREUX = np.array([140, 74, 60]) / 255  # brun-rouge dans les creux de la lèvre
-C_GOUT_BORD = np.array([82, 20, 23]) / 255
+C_GOUT_BORD = np.array([78, 13, 15]) / 255
 C_GOUT_FOND = np.array([40, 5, 7]) / 255
 C_SILLON = np.array([46, 12, 13]) / 255
-C_PLI = np.array([94, 45, 42]) / 255
-C_COL = np.array([62, 32, 37]) / 255  # collier : rouge sombre (médiane de l'image par anneaux)
+C_PLI = np.array([83, 39, 36]) / 255
+C_COL = np.array([60, 29, 34]) / 255  # collier : rouge sombre (médiane de l'image par anneaux)
 C_RIVE = np.array([140, 92, 84]) / 255  # crêtes et bords arrondis près du pli : beige rosé
-C_BORD = np.array([50, 27, 35]) / 255  # cordons au loin : bordeaux
+C_BORD = np.array([48, 24, 31]) / 255  # cordons au loin : bordeaux
 
 us = np.arange(U0, U1 + G / 2, G)
 vs = np.arange(V0, V1 + G / 2, G)
@@ -483,11 +487,19 @@ def construire():
         w = w * (1 - bt) + 0.006 * bt
         cordon(hcord, acord, q, w / 2, 0.5 * w, C_COL * 0.8 + C_RIVE * 0.2, PROFIL_C, 0.4)
 
+    if TRACES:  # couronne tracée à la main : ni trous percés, ni collier, ni tendons générés
+        trous, cordons = [], []
+        perce = np.zeros((NY, NX), bool)
+        hcord, acord, info["traces"] = cordons_traces(loc, masque, s, d_am, coeur_am)
+        info["trous"], info["cordons"] = "aucun percé (tracé)", "tracés"
+
     # ── 6. assemblage : palmures = nappe tendue entre tendons et cordons voisins (fermeture), creusée au milieu,
     # limitée à la zone lobée du collier, bord arrondi épais autour des trous ; cordons et tendons en relief dessus ──
     # nappe basse du collier : pleine dans la zone lobée, descente douce au bord extérieur, bord arrondi aux trous
     nappe = (H_COL0 + (H_COL1 - H_COL0) * np.clip(d_am / W_COL, 0, 1)) * rond * douce
     nappe[~col_m] = 0
+    if TRACES:
+        nappe[:] = 0
     _, ind = ndi.distance_transform_edt(acord[..., :3].sum(-1) == 0, return_indices=True)
     a_nap = acord[ind[0], ind[1]].copy()
     a_nap[..., :3] = a_nap[..., :3] * (1 - E("CHAIR_RIVE", 0.5) * rive[..., None]) + C_RIVE * E("CHAIR_RIVE", 0.5) * rive[..., None]
@@ -497,7 +509,7 @@ def construire():
     a_base = np.where((nappe > hc)[..., None], a_nap, ac)
     haut = np.maximum(base, nappe + E("CHAIR_K_CORDONS", 0.85) * hcord)  # tendons et cordons en arêtes sur la nappe
     a_tout = np.where((hcord > 0.6 * base)[..., None] & (hcord > 0.004)[..., None], acord, a_base)
-    haut = ndi.gaussian_filter(haut, E("CHAIR_FLOU", 0.8))
+    haut = ndi.gaussian_filter(haut, E("CHAIR_FLOU", 1.2 if TRACES else 0.8))  # congé des soudures (~0,01)
     haut[(haut < 0.003) | sous | perce] = 0
     haut[g_] = np.maximum(haut[g_], 0.003)
     lab_c, _ = ndi.label((haut > 0) | zl)  # miettes détachées de l'amande retirées
@@ -521,6 +533,90 @@ def construire():
     a_aff = np.where(z[..., None], a_tout, att)
     return {"h": h_tout, "att": a_aff, "info": info, "trous": trous, "cordons": cordons, "pied": z_pied > 0, "levres": levres,
             "hc": haut, "ac": a_tout, "zones": zones, "d_levre": d_levre, "chair": chair}
+
+
+# Cette méthode permet de construire la couronne à partir des cordons tracés à la main sur l'image : chaque courbe est
+# recalée au départ sur le pli de l'amande redressée (décalage fondu sur 0,15), lissée, et balayée avec une largeur
+# mesurée sur l'image (bornée par son calibre) qui s'affine vers le bout ; union des volumes, pointes effilées.
+def cordons_traces(loc, masque, s, d_am, coeur_am):
+    tr = json.loads(TRACES.read_text(encoding="utf-8"))["cordons"]
+    edt = ndi.distance_transform_edt(masque)
+    h = np.zeros((NY, NX))
+    a = np.zeros((NY, NX, NATT))
+    _, ind = ndi.distance_transform_edt(~coeur_am, return_indices=True)
+    bouts = [tuple(c["pts"][-1]) for c in tr]
+    departs = [tuple(c["pts"][0]) for c in tr]
+    info = {"cordons": len(tr), "boucles": sum(bool(c.get("boucle")) for c in tr), "fourches": 0, "largeurs_base": []}
+    # fourches : celles du tracé (deux brins qui partent du bout d'un cordon), complétées aux bouts libres les plus longs
+    libres = [k for k, c in enumerate(tr) if not c.get("boucle") and tuple(c["pts"][-1]) not in departs]
+    lg_px = {k: float(np.hypot(*np.diff(np.array(tr[k]["pts"], float), axis=0).T).sum()) for k in libres}
+    n_trace = len({tuple(c["pts"][-1]) for c in tr if tuple(c["pts"][-1]) in departs})
+    a_fendre = set(sorted(libres, key=lambda k: -lg_px[k])[: max(0, int(E("CHAIR_N_FOURCHES", 9)) - n_trace)])
+    info["fourches"] = n_trace + len(a_fendre)
+    for n_c, c in enumerate(tr):
+        px = np.array(c["pts"], float)
+        p = np.c_[loc(px[:, 0], px[:, 1])]
+        # départ recalé sur le pli : on rentre de 0,25 × largeur du pli dans l'amande, décalage fondu le long du cordon
+        lg = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+        j, i = int(round(float(iv(p[0, 1])))), int(round(float(iu(p[0, 0]))))
+        if d_am[j, i] > -1:
+            cible = np.array([UU[ind[0][j, i], ind[1][j, i]], VV[ind[0][j, i], ind[1][j, i]]])
+            dirn = cible - p[0]
+            nrm = np.linalg.norm(dirn)
+            dec = dirn * (1 + WP * 0.25 / nrm) if nrm > 1e-6 else np.zeros(2)
+            p = p + np.outer(np.clip(1 - lg / 0.15, 0, 1), dec)
+        if c.get("boucle"):  # le retour d'une boucle se pose aussi sur le pli s'il en est proche
+            j, i = int(round(float(iv(p[-1, 1])))), int(round(float(iu(p[-1, 0]))))
+            if d_am[j, i] < 0.05:
+                cible = np.array([UU[ind[0][j, i], ind[1][j, i]], VV[ind[0][j, i], ind[1][j, i]]])
+                dirn = cible - p[-1]
+                nrm = np.linalg.norm(dirn)
+                if nrm > 1e-6:
+                    p = p + np.outer(np.clip(1 - (lg[-1] - lg) / 0.10, 0, 1), dirn * (1 + WP * 0.25 / nrm))
+        k = min(3, len(p) - 1)
+        tck, _ = interpolate.splprep([p[:, 0], p[:, 1]], s=len(p) * 0.004**2, k=k)
+        q = np.array(interpolate.splev(np.linspace(0, 1, 200), tck)).T
+        q, _, t = reech(q, [], 0.004)
+        L = t[-1]
+        x = t / L
+        # largeur relevée sur l'image (2 × distance au bord du masque), sur le premier quart, bornée par le calibre
+        xs_img = np.array(c["pts"], float)
+        w_img = 2 * float(np.median(ndi.map_coordinates(edt, [xs_img[: max(2, len(xs_img) // 3), 1], xs_img[: max(2, len(xs_img) // 3), 0]], order=1))) * s
+        lo, hi = CALIBRES[c["calibre"]]
+        w0 = float(np.clip(w_img * E("CHAIR_K_LARGEUR", 1.25), lo, hi))
+        info["largeurs_base"].append(round(w0, 3))
+        libre = not c.get("boucle") and tuple(c["pts"][-1]) not in departs and n_c not in a_fendre
+        branche = tuple(c["pts"][0]) in bouts
+        w1 = max(0.014, 0.42 * w0)
+        if c.get("boucle"):
+            w = w0 * (1 - 0.2 * np.sin(np.pi * x))  # un peu plus fin au milieu de la boucle, soudé aux deux bouts
+        else:
+            w = w1 + (w0 - w1) * (1 - x) ** 1.4
+        if libre:  # pointe effilée sur les 0,04 derniers (ni bout rond ni bout large et court)
+            bt = lisse((t - (L - 0.04)) / 0.04)
+            w = w * (1 - bt) + 0.004 * bt
+        if branche:  # brin de fourche : il part fin
+            w = np.minimum(w, w0 * (0.75 + 0.25 * x))
+        dq = ndi.map_coordinates(d_am, [iv(q[:, 1]), iu(q[:, 0])], order=1)
+        tcd = np.clip((dq - 0.03) / 0.25, 0, 1)[:, None] ** 0.8
+        coul = C_COL * (1 - tcd) + C_BORD * tcd
+        cordon(h, a, q, w / 2, E("CHAIR_K_HAUT", 0.55) * w, coul, PROFIL_C, 0.4)
+        if n_c in a_fendre:  # fourche aiguë au bout : deux brins à ±22°, légèrement courbés, qui finissent en pointe
+            tf = q[-1] - q[-6]
+            tf /= np.linalg.norm(tf)
+            for sgn, lb in ((-1, 0.065), (1, 0.05)):
+                a0 = math.radians(22 * sgn)
+                d1 = np.array([tf[0] * math.cos(a0) - tf[1] * math.sin(a0), tf[0] * math.sin(a0) + tf[1] * math.cos(a0)])
+                tt = np.linspace(0, 1, 18)[:, None]
+                br = q[-1] + d1 * lb * tt + np.array([-d1[1], d1[0]]) * 0.008 * sgn * tt**2
+                wb = w[-1] * (1 - tt[:, 0]) ** 1.1 + 0.003
+                cordon(h, a, br, wb / 2, E("CHAIR_K_HAUT", 0.55) * wb, C_BORD, PROFIL_C, 0.4)
+    # crêtes beige rosé seulement près du pli (moins de 0,10) : là où le cordon est le plus haut
+    crete = np.clip(h / np.maximum(ndi.maximum_filter(h, size=int(0.03 / G) | 1), 1e-6), 0, 1) ** 4
+    pres = np.clip(1 - d_am / 0.10, 0, 1) * (h > 0)
+    k_ = (E("CHAIR_CRETE_BEIGE", 0.55) * crete * pres)[..., None]
+    a[..., :3] = a[..., :3] * (1 - k_) + C_RIVE * k_
+    return h, a, info
 
 
 # Cette méthode permet de mailler la lèvre par balayage : le long de chaque gros cordon (gauche, droit), une section
@@ -644,7 +740,7 @@ def main():
                  "trous_liste": [{k: (round(v, 4) if isinstance(v, float) else [round(x, 4) for x in v]) for k, v in t.items()} for t in r["trous"]]})
     (DOS / "bourrelet.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
     apercu(h, r["att"][..., :3])
-    print("BOURRELET", NOM, {k: info[k] for k in ("variante", "ouverture", "levre", "trous", "cordons", "triangles_dense", "h_max")})
+    print("BOURRELET", NOM, {k: info.get(k) for k in ("variante", "ouverture", "levre", "trous", "cordons", "traces", "triangles_dense", "h_max")})
 
 
 if __name__ == "__main__":

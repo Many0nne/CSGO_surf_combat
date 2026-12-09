@@ -217,9 +217,82 @@ def gris_meme_contraste(ims):
     return out
 
 
+# Cette méthode permet de mesurer la densité de la couronne, sur l'image (masque de chair) et sur le bourrelet (champ de
+# hauteur, chair > 0,003) : part de chair par anneau autour du bord extérieur de la lèvre, et nombre de cordons coupés
+# par une courbe à 0,15 et à 0,30 de ce bord (segments de chair distincts le long de la courbe).
+def densite(nom, bandes=((0.04, 0.08), (0.12, 0.16), (0.20, 0.24)), cercles=(0.15, 0.30)):
+    from scipy import ndimage as ndi
+    rel = json.loads((OUT / "chair0_releve.json").read_text(encoding="utf-8"))
+    s = json.loads((OUT / "releve.json").read_text(encoding="utf-8"))["repere"]["s"]
+    cg = rel["centre"]
+    m = np.load(OUT / "chair0_masque.npy")
+    H, W = m.shape
+    yy, xx = np.mgrid[0:H, 0:W]
+    r = np.hypot(xx - cg[0], yy - cg[1]) * s
+    th = np.arctan2(-(yy - cg[1]), xx - cg[0]) % (2 * np.pi)
+    N = len(rel["angles_deg"])
+    ro = np.array([v if v is not None else np.nan for v in rel["r_out"]]) * s
+    d_i = r - ro[(th / (2 * np.pi) * N).astype(int) % N]
+    zone_i = np.abs(-(yy - cg[1]) * s) < 0.75  # hors des pointes et des tiges
+    dos = ICI / "chair" / nom
+    dl = np.load(dos / "d_levre.npy")  # distance au bord de la lèvre où il y a de la chair, -1 ailleurs
+    hh = np.load(dos / "hauteur.npy")
+    g = json.loads((dos / "bourrelet.json").read_text(encoding="utf-8"))["grille"]
+    vv = g["v0"] + np.arange(g["ny"])[:, None] * g["pas"] + 0 * np.arange(g["nx"])[None, :]
+    # distance au bord de la lèvre partout (pas seulement sur la chair) : recalculée depuis l'empreinte de la lèvre
+    lev = ndi.binary_fill_holes((dl >= 0) & (dl < 0.003))  # lèvre et intérieur de l'amande
+    d_r = ndi.distance_transform_edt(~lev) * g["pas"]
+    zone_r = np.abs(vv) < 0.75
+    chair_r = hh > 0.003
+    res = {"couverture": [], "coupes": []}
+    for a_, b_ in bandes:
+        zi = zone_i & (d_i >= a_) & (d_i < b_)
+        zr = zone_r & (d_r >= a_) & (d_r < b_)
+        res["couverture"].append({"bande": [a_, b_], "image": round(float(m[zi].mean()), 2), "rendu": round(float(chair_r[zr].mean()), 2)})
+    for c in cercles:
+        ri = zone_i & (np.abs(d_i - c) < 0.5 * s)
+        rr = zone_r & (np.abs(d_r - c) < 0.5 * g["pas"])
+        # segments d'au moins 0,015 stud le long de la courbe (les miettes du masque ne comptent pas)
+        li, ni = ndi.label(m & ri, structure=np.ones((3, 3)))
+        ni = int((np.bincount(li.ravel())[1:] >= 0.015 / s).sum()) if ni else 0
+        lr, nr = ndi.label(chair_r & rr, structure=np.ones((3, 3)))
+        nr = int((np.bincount(lr.ravel())[1:] >= 0.015 / g["pas"]).sum()) if nr else 0
+        res["coupes"].append({"distance": c, "image": int(ni), "rendu": int(nr)})
+    print(json.dumps(res, ensure_ascii=False))
+    return res
+
+
+# Cette méthode permet de poser les cordons tracés à la main sur l'image agrandie, à côté de l'image nue, pour vérifier
+# qu'ils suivent bien les cordons de l'image (numéro au départ, boucles en vert, fourches tracées en jaune).
+def trace(nom_traces, sortie, cadre=(280, 320, 600, 740), k=3):
+    x0, y0, x1, y1 = cadre
+    tr = json.loads((ICI / "chair" / nom_traces).read_text(encoding="utf-8"))["cordons"]
+    nue = Image.open(OUT / "reference_redressee.png").convert("RGB").crop(cadre)
+    nue = nue.resize((nue.width * k, nue.height * k), Image.LANCZOS)
+    avec = nue.copy()
+    d = ImageDraw.Draw(avec, "RGBA")
+    bouts = {tuple(c["pts"][-1]) for c in tr}
+    for i, c in enumerate(tr):
+        pts = [((x - x0) * k, (y - y0) * k) for x, y in c["pts"]]
+        coul = (80, 255, 120, 230) if c.get("boucle") else ((255, 230, 0, 230) if tuple(c["pts"][0]) in bouts else (255, 60, 255, 230))
+        d.line(pts, fill=coul, width={"g": 5, "m": 3, "f": 2}[c["calibre"]], joint="curve")
+        d.text(pts[0], str(i), fill=(255, 255, 255), font=POLICE, stroke_width=2, stroke_fill=(0, 0, 0))
+    titre(nue, "image x3")
+    titre(avec, f"{len(tr)} cordons traces (vert : boucles, jaune : brins de fourche)")
+    pl = Image.new("RGB", (nue.width * 2 + 8, nue.height), (0, 0, 0))
+    pl.paste(nue, (0, 0))
+    pl.paste(avec, (nue.width + 8, 0))
+    pl.save(OUT / sortie)
+    print(OUT / sortie, pl.size)
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "gp":
         gros_plans(sys.argv[2], sys.argv[3:], E("CHAIR_SORTIE", f"{sys.argv[2]}_planche.png"))
+    elif sys.argv[1] == "trace":
+        trace(sys.argv[2], E("CHAIR_SORTIE", "chair1r2_trace.png"))
+    elif sys.argv[1] == "densite":
+        densite(sys.argv[2])
     elif sys.argv[1] == "anneaux":
         anneaux(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == "poses":
