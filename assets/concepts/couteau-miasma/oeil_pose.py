@@ -72,7 +72,7 @@ def calotte(nom, r, theta, seg, ann, fermer_base=False):
 
 
 # Cette méthode permet de créer un matériau à texture (couleur, alpha éventuel) sur les UV polaires.
-def matiere_texture(nom, image, rugo, spec, alpha=False):
+def matiere_texture(nom, image, rugo, spec, alpha=False, emission=0.0):
     m = bpy.data.materials.new(nom)
     m.use_nodes = True
     nt = m.node_tree
@@ -86,6 +86,10 @@ def matiere_texture(nom, image, rugo, spec, alpha=False):
     nt.links.new(t.outputs["Color"], b.inputs["Base Color"])
     if alpha:
         nt.links.new(t.outputs["Alpha"], b.inputs["Alpha"])
+    if emission > 0:
+        # émission faible de la couleur de la texture (lisible sous la clé rasante de la lame ; faisable en Roblox)
+        nt.links.new(t.outputs["Color"], b.inputs["Emission Color"])
+        b.inputs["Emission Strength"].default_value = emission
     return m
 
 
@@ -104,7 +108,23 @@ def matiere_cornee():
     gl = nt.nodes.new("ShaderNodeBsdfGlossy")
     gl.inputs["Roughness"].default_value = 0.03
     mx = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(fr.outputs[0], mx.inputs[0])
+    # reflet éteint près du bord coupé (42°) : sinon le bord rasant reflète le monde noir et dessine un pli sombre
+    # sur la sclère quand l'iris tourne. Masque = cos de l'angle à l'axe (coordonnées objet), de cos 42° à cos 32°.
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    nz = nt.nodes.new("ShaderNodeVectorMath")
+    nz.operation = "NORMALIZE"
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    mr = nt.nodes.new("ShaderNodeMapRange")
+    mr.inputs["From Min"].default_value = math.cos(math.radians(THETA_COR))
+    mr.inputs["From Max"].default_value = math.cos(math.radians(THETA_COR - 10))
+    mul = nt.nodes.new("ShaderNodeMath")
+    mul.operation = "MULTIPLY"
+    nt.links.new(tc.outputs["Object"], nz.inputs[0])
+    nt.links.new(nz.outputs["Vector"], sep.inputs[0])
+    nt.links.new(sep.outputs["Z"], mr.inputs["Value"])
+    nt.links.new(fr.outputs[0], mul.inputs[0])
+    nt.links.new(mr.outputs["Result"], mul.inputs[1])
+    nt.links.new(mul.outputs[0], mx.inputs[0])
     nt.links.new(tr.outputs[0], mx.inputs[1])
     nt.links.new(gl.outputs[0], mx.inputs[2])
     nt.links.new(mx.outputs[0], out.inputs["Surface"])
@@ -126,7 +146,8 @@ globe.matrix_world = M_OEIL
 # ── OeilIris : calotte iris + pupille, décollée de 0,4 %, pivot au centre de la sphère ──
 me_i = calotte("OeilIris", R * DECOLLE, THETA_CAL, SEG_C, ANN_C)
 uv_polaires(me_i, THETA_CAL)
-mi = matiere_texture("OeilIris", os.path.join(DOSSIER, "oeil_iris.png"), 0.45, 0.2, alpha=True)
+EMISSION_IRIS = float(os.environ.get("OEIL_EMISSION_IRIS", "0"))
+mi = matiere_texture("OeilIris", os.path.join(DOSSIER, "oeil_iris.png"), 0.45, 0.2, alpha=True, emission=EMISSION_IRIS)
 me_i.materials.append(mi)
 iris = bpy.data.objects.new("OeilIris", me_i)
 sc.collection.objects.link(iris)

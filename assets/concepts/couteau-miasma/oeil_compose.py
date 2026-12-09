@@ -189,7 +189,7 @@ def composer(nom):
     nom_gains = "M1" if nom in VARIANTES else nom
     g = lire_gains(nom_gains)
     fond = sclere(r, prof_s, coul, nom, g["sclere"])
-    if nom in ("M1", *VARIANTES):
+    if nom in ("M1", "R1", *VARIANTES):  # R1 : iris de M1, gains réétalonnés sur la lame
         src = lire(SRC / "C" / "3D_jpg.png")
         geo = geometrie_iris(src)
         nrm_src = None
@@ -299,11 +299,43 @@ def vers_polaire(img, theta_max_deg, n=N):
 THETA_CALOTTE = 40.0  # demi-angle de la calotte d'iris (iris 31,3°, ombre du limbe jusqu'à ~39°)
 
 
+# Couleurs du fond de sclère de la reprise 1 (étape 2) : bord allégé (≥ 60 % de la clarté du centre, l'ombre de la
+# demi-sphère fait le reste) ; vaisseaux V1 (cœur 120, 20, 22) générés en polaire.
+FOND_R1 = {"centre": (193, 166, 155), "rose": (184, 140, 130), "bord": (158, 108, 100)}
+VAISSEAU_V1 = (120, 20, 22)
+
+
+# Cette méthode permet de construire la sclère de la reprise 1 directement dans le dépliage polaire : fond radial
+# (fonction de r = sin θ, comme M1), gain d'étalonnage, puis vaisseaux sinueux générés en polaire.
+def sclere_polaire_r1(gain):
+    from oeil_vaisseaux_polaire import generer
+
+    yy, xx = np.mgrid[0:N, 0:N]
+    u, v = (xx + 0.5) / N - 0.5, 0.5 - (yy + 0.5) / N
+    th = np.minimum(2 * np.hypot(u, v), 1.0) * np.pi / 2
+    r = np.sin(th)
+    c, ro, b = (np.array(FOND_R1[k]) / 255 for k in ("centre", "rose", "bord"))
+    t1 = np.clip((r - 0.55) / 0.30, 0, 1)[..., None]
+    t2 = np.clip((r - 0.85) / 0.15, 0, 1)[..., None]
+    fond = c * (1 - t1) + ro * t1
+    fond = np.clip((fond * (1 - t2) + b * t2) * np.array(gain), 0, 1)
+    troncs, fins, sous = generer()
+    vc = np.array(VAISSEAU_V1) / 255
+    a = np.clip(0.30 * fins + 0.30 * sous, 0, 1)[..., None]
+    fond = fond * (1 - a) + vc * a
+    a = (0.92 * troncs)[..., None]
+    print("SCLERE R1 clarté bord / centre", round(float(lum(b[None])[0] / lum(c[None])[0]), 3))
+    return fond * (1 - a) + vc * a
+
+
 # Cette méthode permet d'écrire les deux textures polaires de l'œil posé (sclère du globe fixe, iris RGBA de la calotte).
 def polaire(nom):
     d = R / "oeil" / "assemblages" / nom
-    sc = lire(d / "sclere.png")
-    ecrire(vers_polaire(sc, 90.0), R / "oeil" / "pose" / nom / "oeil_sclere.png")
+    if nom == "R1":
+        sc_pol = sclere_polaire_r1(lire_gains(nom)["sclere"])
+    else:
+        sc_pol = vers_polaire(lire(d / "sclere.png"), 90.0)
+    ecrire(sc_pol, R / "oeil" / "pose" / nom / "oeil_sclere.png")
     cal = vers_polaire(np.load(d / "calotte_rgba.npy").astype(np.float64), THETA_CALOTTE)
     p = R / "oeil" / "pose" / nom / "oeil_iris.png"
     Image.fromarray((np.clip(cal, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA").save(p)
@@ -314,7 +346,9 @@ if __name__ == "__main__":
     if sys.argv[1] == "polaire":
         polaire(sys.argv[2])
     elif sys.argv[1] == "calibre":
-        calibrer(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
+        # OEIL_R_ENGLOBANT : rayon englobant / R du rendu (1,013 avec la coque de M1, 1 pour l'œil posé)
+        calibrer(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None,
+                 float(os.environ.get("OEIL_R_ENGLOBANT", "1.013")))
     elif sys.argv[1] == "mesure":
         (cx, cy, ri), ps, pc = profil_reference()
         print(f"REF pupille centre ({cx:.1f}, {cy:.1f}) rayon iris {ri} px (x4) -> diamètre {2 * ri / 4:.1f} px image")

@@ -77,6 +77,9 @@ def repere(objs):
     else:
         signe = 1 if calotte(mx[axe]) < calotte(mn[axe]) else -1
     centre[axe] = (mn[axe] + r) if signe > 0 else (mx[axe] - r)
+    if os.environ.get("OEIL_DEMI") == "1":
+        # demi-sphère posée (étape 2) : le centre de la sphère est sur la base plane, à l'opposé de la pupille
+        centre[axe] = mn[axe] if signe > 0 else mx[axe]
     avant = Vector((0, 0, 0))
     avant[axe] = signe
     return centre, r, avant, dims
