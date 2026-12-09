@@ -33,8 +33,14 @@ lame, bande, pommeau, poignee = (sc.objects[n] for n in ("Lame", "Bande", "Pomme
 fantome = sc.objects["OeilFantome"]
 fantome.visible_shadow = False
 # œil posé (#694, étape œil) : MIASMA_OEIL = chemin de oeil/pose/<V>/oeil_<V>.blend (oeil_pose.py). L'œil remplace
-# OeilFantome (supprimé) ; OeilGlobe et OeilIris deviennent enfants de Miasma. Sans la variable, rien ne change.
-OEIL = E("MIASMA_OEIL")
+# OeilFantome (supprimé) ; OeilGlobe et OeilIris deviennent enfants de Miasma. Par défaut : l'œil retenu
+# oeil/pose/O3N1/oeil_O3N1.blend s'il existe, pupille en « regard caméra » au 3/4 (−3:−33,4) ; MIASMA_OEIL=aucun
+# garde OeilFantome (rendu de la lame seule), MIASMA_OEIL_POSE_34=0:0 laisse la pupille au repos.
+OEIL = E("MIASMA_OEIL", str(ICI / "oeil" / "pose" / "O3N1" / "oeil_O3N1.blend"))
+if OEIL == "aucun" or not Path(OEIL).exists():
+    OEIL = None
+if OEIL and "MIASMA_OEIL_POSE_34" not in os.environ:
+    os.environ["MIASMA_OEIL_POSE_34"] = "-3:-33.4"
 oeil_iris = None
 if OEIL:
     with bpy.data.libraries.load(OEIL, link=False) as (src_, dst_):

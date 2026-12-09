@@ -405,6 +405,9 @@ def sclere_polaire_3(gain, force, nappe=None):
     return fond * (1 - a) + np.array(VAISSEAU3_COEUR) / 255 * a
 
 
+OEIL_DEFAUT = "O3N1"  # œil validé par l'utilisateur (étape 3 reprise 1) : vaisseaux A + nappe rouge N1
+
+
 # Cette méthode permet d'écrire les deux textures polaires de l'œil posé (sclère du globe fixe, iris RGBA de la calotte).
 def polaire(nom):
     d = R / "oeil" / "assemblages" / nom
@@ -418,6 +421,8 @@ def polaire(nom):
         sc_pol = sclere_polaire_r1(lire_gains(nom)["sclere"])
     else:
         sc_pol = vers_polaire(lire(d / "sclere.png"), 90.0)
+    if not (d / "calotte_rgba.npy").exists():  # intermédiaire non versionné (*.npy) : régénéré depuis l'assemblage
+        composer(d.name)
     ecrire(sc_pol, R / "oeil" / "pose" / nom / "oeil_sclere.png")
     cal = vers_polaire(np.load(d / "calotte_rgba.npy").astype(np.float64), THETA_CALOTTE)
     p = R / "oeil" / "pose" / nom / "oeil_iris.png"
@@ -427,7 +432,8 @@ def polaire(nom):
 
 if __name__ == "__main__":
     if sys.argv[1] == "polaire":
-        polaire(sys.argv[2])
+        # sans nom : l'œil retenu (OEIL_DEFAUT = O3N1 : iris M1/R1, vaisseaux A, nappe N1)
+        polaire(sys.argv[2] if len(sys.argv) > 2 else OEIL_DEFAUT)
     elif sys.argv[1] == "calibre":
         # OEIL_R_ENGLOBANT : rayon englobant / R du rendu (1,013 avec la coque de M1, 1 pour l'œil posé)
         calibrer(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None,

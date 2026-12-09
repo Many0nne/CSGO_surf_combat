@@ -14,7 +14,9 @@ import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-RACINE, NOM = sys.argv[sys.argv.index("--") + 1 :][:2]
+_ARGS = sys.argv[sys.argv.index("--") + 1 :]
+RACINE = _ARGS[0]
+NOM = _ARGS[1] if len(_ARGS) > 1 else "O3N1"  # défaut : l'œil retenu (vaisseaux A, nappe N1)
 DOSSIER = os.path.join(RACINE, "oeil", "pose", NOM)
 FORME = json.load(open(os.path.join(RACINE, "forme_mesh.json"), encoding="utf-8"))
 R = FORME["globe"]["rayon"]  # 0,37
