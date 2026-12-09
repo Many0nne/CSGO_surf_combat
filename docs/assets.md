@@ -350,6 +350,18 @@ rendus Cycles avec la M9, `profile_fit.py` + `dump_tris.py` mesure du profil, `c
   mm -> pouces, `r` = retourné de 180° autour de X), idem `-- script assets/karambit_knife/build_karambit.py <notre.npy>`, puis
   `uv run assets/karambit_knife/profile_fit.py compare <ref.npy> <notre.npy> <planche.png>` : écart des contours dans les deux
   sens (max, moyenne, 95e centile en mm), points > 2 mm en jaune. Le repère du modèle **est** celui de la référence alignée.
+- **Remplacé par le modèle CGTrader (C1/C2a, 09/12/2026, licence à confirmer avant publication)** : à la demande de
+  l'utilisateur, le modèle par script (R12, gardé dans l'historique) cède la place au « Karambit knife » CGTrader, pris
+  tel quel. `cgtrader_import.py` le pose dans le repère du R12 (même longueur, trou de l'anneau sur `RING_C`, incliné
+  de -14° pour superposer le manche), `cgtrader_lod.py` le réduit, `export_cgtrader.py` écrit le FBX, `cgtrader_maps.py`
+  les cartes 1024 en 8 bits.
+- **Réduire un modèle acheté sans l'abîmer** (C2a, gros plans avant / après en lumière rasante) :
+  - le Decimate Collapse déplace les sommets : bosse au milieu d'une lame plate, stries étirées, même à budget doublé ;
+  - pour les surfaces planes par morceaux (lame, panneaux striés), utiliser la réduction planaire
+    (`bmesh.ops.dissolve_limit`, 1-2°, `delimit={"UV"}`), qui ne bouge aucun sommet, puis trianguler ;
+  - recopier les normales de l'original (DataTransfer `CUSTOM_NORMAL`) : `NEAREST_POLYNOR` sur une pièce planaire
+    (`POLYINTERP_NEAREST` y laisse des reflets en traînée sur les rainures), `POLYINTERP_NEAREST` sur une pièce
+    réduite par Collapse (`NEAREST_POLYNOR` y fait des plis).
 - **Soie percée** : `build_slab(..., holes=[...])` loft le contour et chaque trou, puis `bmesh.ops.triangle_fill` bouche les faces
   planes en gérant le trou ; arêtes de ces faces marquées vives (sinon les longs triangles striaient l'ombrage).
 - **Publié** (créateur 434916384, 2026-12-08) : `Karambit_Mesh` (Model, 3 MeshParts) `72591875063755`, depuis

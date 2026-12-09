@@ -342,4 +342,28 @@ def main():
 	shoot(cam, os.path.join(OUT, "mat_manche_CG.png"), (-1.0, 0.25, 0.35), (0, -0.9, 0.8), 0, lens=260)
 
 
-main()
+TILT_B = -14.0  # inclinaison retenue à la relecture de C1 (variante B), trouvée par fit_tilt
+
+
+def place_b(cam):
+	"""Cette méthode permet de construire le R12 et de poser le modèle CGTrader en variante B (échelle, anneau calé,
+	inclinaison TILT_B, longueur du R12) sans planche ; renvoie (objet CGTrader, objets du R12)."""
+	for o in list(bpy.data.objects):
+		if o is not cam:
+			bpy.data.objects.remove(o, do_unlink=True)
+	r12, ring_c, _ = build_r12()
+	cg = import_cg()
+	lo, hi = world_bbox([cg])
+	rlo, rhi = world_bbox(r12)
+	cg.data.transform(Matrix.Scale((rhi.y - rlo.y) / (hi.y - lo.y), 4))
+	hole, _ = silhouette_hole(cg, cam)
+	lo, hi = world_bbox([cg])
+	cg.data.transform(Matrix.Translation(Vector((-(lo.x + hi.x) / 2, ring_c[0] - hole.x, ring_c[1] - hole.y))))
+	co0 = np.empty(len(cg.data.vertices) * 3)
+	cg.data.vertices.foreach_get("co", co0)
+	apply_tilt(cg, co0, TILT_B, ring_c, rhi.y - rlo.y)
+	return cg, r12
+
+
+if __name__ == "__main__":
+	main()
