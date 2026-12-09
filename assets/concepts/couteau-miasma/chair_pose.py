@@ -99,6 +99,30 @@ vi = np.zeros(len(me.loops), int)
 me.loops.foreach_get("vertex_index", vi)
 uv = np.c_[fib[vi, 1] / TEX_TUILE, fib[vi, 0] * TEX_ETIRE / TEX_TUILE]
 uvl.data.foreach_set("uv", uv.ravel())
+# veines (étape 2) : chaque sommet est reposé sur la surface réelle de la lame (biseau droit compris) à la même
+# hauteur au-dessus d'elle ; près de l'œil la face est plane et rien ne bouge
+if E("CHAIR_PROJETER", "1") == "1":
+    with bpy.data.libraries.load(os.path.join(ICI, "miasma_forme.blend"), link=False) as (src_l, dst_l):
+        dst_l.objects = ["Lame"]
+    lame_ = dst_l.objects[0]
+    sc.collection.objects.link(lame_)
+    dg_ = bpy.context.evaluated_depsgraph_get()
+    ev_ = lame_.evaluated_get(dg_)
+    bm_l = bmesh.new()
+    bm_l.from_mesh(ev_.to_mesh())
+    bm_l.transform(ev_.matrix_world)
+    bvh_l = BVHTree.FromBMesh(bm_l)
+    n_dep = 0
+    for vtx in me.vertices:
+        h_ = yc - vtx.co.y
+        hit = bvh_l.ray_cast(Vector((vtx.co.x, yc - 1.0, vtx.co.z)), Vector((0, 1, 0)), 2.0)
+        if hit[0] is not None and abs(hit[0].y - yc) > 1e-4:
+            vtx.co.y = hit[0].y - h_
+            n_dep += 1
+    print("PROJECTION sommets reposés sur le biseau", n_dep)
+    ev_.to_mesh_clear()
+    bm_l.free()
+    bpy.data.objects.remove(lame_, do_unlink=True)
 ob = bpy.data.objects.new("Bourrelet", me)
 ob["oeil_enfonce"] = DEPTH  # lu par matiere_blender.py, qui enfonce l'œil d'autant
 sc.collection.objects.link(ob)

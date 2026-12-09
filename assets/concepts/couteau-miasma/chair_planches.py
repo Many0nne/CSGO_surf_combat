@@ -481,9 +481,53 @@ def profil_1b(avant, apres, sortie):
     print(OUT / sortie, pl.size)
 
 
+# Cette méthode permet de comparer les deux pistes de l'étape 2 sur le quadrant bas-droit : image (recadrage), piste R
+# (outil de racines BlenderKit, mode par défaut, rendu Workbench de face) et piste S (splines du plan, rendu Cycles de
+# face, chair2q_), au même cadrage (4 × 4 studs centrés 0,55 à droite et 1,0 sous l'œil).
+def pistes(rendu_r, sortie, n=520):
+    rel = json.loads((OUT / "chair0_releve.json").read_text(encoding="utf-8"))
+    s = json.loads((OUT / "releve.json").read_text(encoding="utf-8"))["repere"]["s"]
+    cx, cy = rel["centre"]
+    larg = 20 * 36 / 180  # 4 studs : focale 180 à 20 studs
+    d = larg / 2 / s
+    ux, vz = 0.55, -1.0
+    ref = Image.open(OUT / "reference_redressee.png").convert("RGB").crop((cx + ux / s - d, cy - vz / s - d, cx + ux / s + d, cy - vz / s + d))
+    cases = [titre(ref.resize((n, n), Image.LANCZOS), "image")]
+    r_ = Image.open(rendu_r).convert("RGB").resize((n, n), Image.LANCZOS)
+    cases.append(titre(r_, "R : outil de racines (aleatoire)"))
+    im = Image.open(OUT / "chair2q_V_face_centre.png").convert("RGBA")
+    fond = Image.new("RGBA", im.size, (12, 12, 14, 255))
+    cases.append(titre(Image.alpha_composite(fond, im).convert("RGB").resize((n, n), Image.LANCZOS), "S : splines du plan"))
+    pl = Image.new("RGB", (3 * (n + 6) - 6, n), (0, 0, 0))
+    for i, c in enumerate(cases):
+        pl.paste(c, (i * (n + 6), 0))
+    pl.save(OUT / sortie)
+    print(OUT / sortie, pl.size)
+
+
+# Cette méthode permet de mettre l'arme entière de face (rendu chair2ens_) à côté du plan transposé de l'étape 0.
+def face_plan(sortie, h=1100):
+    im = Image.open(OUT / "chair2ens_V_face_centre.png").convert("RGBA")
+    fond = Image.new("RGBA", im.size, (12, 12, 14, 255))
+    a_ = Image.alpha_composite(fond, im).convert("RGB")
+    b_ = Image.open(OUT / "chair0_plan.png").convert("RGB")
+    b_ = b_.crop((b_.width // 2 + 6, 0, b_.width, b_.height))  # panneau du plan seul
+    a_ = a_.resize((int(a_.width * h / a_.height), h), Image.LANCZOS)
+    b_ = b_.resize((int(b_.width * h / b_.height), h), Image.LANCZOS)
+    pl = Image.new("RGB", (a_.width + b_.width + 8, h), (0, 0, 0))
+    pl.paste(titre(a_, "rendu de face (etape 2)"), (0, 0))
+    pl.paste(titre(b_, "plan transpose (etape 0)"), (a_.width + 8, 0))
+    pl.save(OUT / sortie)
+    print(OUT / sortie, pl.size)
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "gp":
         gros_plans(sys.argv[2], sys.argv[3:], E("CHAIR_SORTIE", f"{sys.argv[2]}_planche.png"))
+    elif sys.argv[1] == "pistes":
+        pistes(sys.argv[2], E("CHAIR_SORTIE", "chair2_pistes.png"))
+    elif sys.argv[1] == "faceplan":
+        face_plan(E("CHAIR_SORTIE", "chair2_face.png"))
     elif sys.argv[1] == "profil1b":
         profil_1b(sys.argv[2], sys.argv[3], E("CHAIR_SORTIE", "chair1b_profil.png"))
     elif sys.argv[1] == "textures1b":

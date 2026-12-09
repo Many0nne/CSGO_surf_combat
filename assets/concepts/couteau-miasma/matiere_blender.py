@@ -963,8 +963,9 @@ if "oeil" in ETAPES and oeil_iris:
     var_ = E("MIASMA_OEIL_NOM", "V1")
     vues_ = {"face": n_, "rasant": (n_ * math.sin(math.radians(30)) + Vector((-1, 0, 0)) * math.cos(math.radians(30))).normalized()}
     for vue_ in E("MIASMA_OEIL_VUES", "face,rasant").split(","):
-        cam.location = c_ + vues_[vue_] * float(E("MIASMA_OEIL_DIST", "12"))
-        cam.rotation_euler = (c_ - cam.location).to_track_quat("-Z", "Y").to_euler()
+        dec_ = Vector(tuple(float(x) for x in E("MIASMA_OEIL_DECAL", "0,0,0").split(",")))  # recentrage (vue d'ensemble)
+        cam.location = c_ + dec_ + vues_[vue_] * float(E("MIASMA_OEIL_DIST", "12"))
+        cam.rotation_euler = (c_ + dec_ - cam.location).to_track_quat("-Z", "Y").to_euler()
         for pose_ in E("MIASMA_OEIL_POSES", "centre:0:0").split(","):
             nom_p, ax_, ay_ = pose_.split(":")
             oeil_iris.matrix_world = repos_ @ Matrix.Rotation(math.radians(float(ax_)), 4, "X") @ Matrix.Rotation(

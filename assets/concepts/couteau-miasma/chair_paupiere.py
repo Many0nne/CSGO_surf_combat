@@ -33,7 +33,8 @@ R = 0.37
 ENFONCE = E("CHAIR_ENFONCE", R * math.cos(math.radians(72)))  # 0,114 : le globe sort de 0,256 au lieu de 0,37
 EPS = E("CHAIR_EPS", 0.004)  # épaisseur de la membrane au-dessus du globe (au-dessus de la cornée, à 1,003 R)
 G = E("CHAIR_PAS", 0.004)
-U0, U1, V0, V1 = -0.80, 0.80, -0.95, 0.95
+VEINES = os.environ.get("CHAIR_VEINES", "0") == "1"  # étape 2 : la paupière part en veines sur toute la lame
+U0, U1, V0, V1 = (-1.30, 1.45, -2.80, 1.25) if VEINES else (-0.80, 0.80, -0.95, 0.95)
 # bord intérieur de la paupière (reprise 3, validé) : moitié droite, haut ; pointe à 0,565
 CONTOUR = [(0.381, 0.0), (0.379, 0.05), (0.370, 0.10), (0.358, 0.15), (0.337, 0.20), (0.315, 0.25), (0.281, 0.30),
            (0.233, 0.35), (0.165, 0.40), (0.100, 0.45), (0.056, 0.49), (0.026, 0.52), (0.009, 0.545), (0.0, 0.565)]
@@ -59,6 +60,12 @@ C_JAUNE = np.array([206, 170, 112]) / 255  # plages jaunâtres
 C_MEMB = np.array([112, 34, 34]) / 255  # rouge sang sombre (image : médiane 83,34,31)
 C_MEMB_FOND = np.array([78, 22, 24]) / 255
 C_SILLON = np.array([36, 9, 11]) / 255  # sillons sombres entre les plis de muqueuse
+# veines (avant le gain de la matière, ×2,4 environ au rendu) : rouge sang sombre près de la paupière, bordeaux, violet
+# sombre, bouts plus sombres (cibles rendues 83,42,41 → 70,41,46 → 61,40,45 → 44,27,31)
+C_V_SANG = np.array([70, 30, 30]) / 255
+C_V_BORD = np.array([58, 28, 34]) / 255
+C_V_VIOL = np.array([50, 28, 35]) / 255
+C_V_BOUT = np.array([38, 21, 26]) / 255
 
 us = np.arange(U0, U1 + G / 2, G)
 vs = np.arange(V0, V1 + G / 2, G)
@@ -117,6 +124,14 @@ def construire():
     # irrégularité maîtrisée : ondulation lente du bord extérieur (≤ 0,015), trois termes placés une fois pour toutes
     th_o = np.arctan2(c_out[:, 1], c_out[:, 0])
     ond = 0.009 * np.sin(3 * th_o + 0.7) + 0.005 * np.sin(5 * th_o + 2.1)
+    if VEINES:  # festons : le bord avance aux départs des troncs et rentre entre eux (irrégulier)
+        import chair_veines as cv
+        veines, departs, info["veines"] = cv.preparer()
+        fest = np.full_like(th_o, -0.02)
+        for a in departs:
+            da = np.angle(np.exp(1j * (th_o - a)))
+            fest = np.maximum(fest, 0.05 * np.exp(-((da / np.radians(6)) ** 2)) - 0.02)
+        ond = ond + fest
     c_out = c_out + (c_out / np.maximum(np.linalg.norm(c_out, axis=1, keepdims=True), 1e-6)) * ond[:, None]
     o_poly, r_o = ouverture()
     info["ouverture"] = [round(float(2 * r_o[0]), 3), round(float(2 * r_o[90]), 3)]
@@ -227,6 +242,24 @@ def construire():
     zones = np.zeros((NY, NX), np.int8)
     zones[mem & (d_o_dehors > 0.006)] = 1
     zones[pau & (u > 0.05) & (u < 0.95)] = 2
+    if VEINES:
+        # veines : posées hors de l'œil et de la membrane, coupées au plat de la lame et au biseau droit
+        d_pau = ndi.distance_transform_edt(~m_out) * G
+        c_base = C_FLANC * 0.8 + C_CRETE * 0.2  # même chair que le flanc de la paupière à la base
+        h_v, col_v, dist_v = cv.poser(veines, UU, VV, G, d_pau, (c_base, C_V_SANG, C_V_BORD, C_V_VIOL, C_V_BOUT))
+        ok, _, _ = cv.masque_lame(UU, VV)
+        ok = ndi.gaussian_filter(ok, 0.012 / G)
+        h_v = h_v * np.clip((ok - 0.3) / 0.5, 0, 1)
+        h_v[m_in] = 0
+        zv = h_v > h
+        h = np.where(zv, h_v, h)
+        att[..., :3] = np.where(zv[..., None], col_v, att[..., :3])
+        att[..., 3] = np.where(zv, 0.26, att[..., 3])  # chair lisse et mouillée, comme la membrane
+        att[..., 6] = np.where(zv, 1.0, att[..., 6])  # pas de rides de peau
+        zones[zv & (h_v > 0.008) & (dist_v > 0.08)] = 3
+        vz = h_v > 0.004
+        info["portees_veines"] = {"gauche": round(float(-UU[vz].min()), 3), "droite": round(float(UU[vz].max()), 3),
+                                  "haut": round(float(VV[vz].max()), 3), "bas": round(float(-VV[vz].min()), 3)}
     info.update({"h_crete_max": round(float(h[pau].max()), 4), "h_membrane_bord_sclere": round(float(np.median(h[mem & (d_o_dehors < 0.01)])), 4),
                  "sommet_globe": round(R - ENFONCE, 4), "largeur_paupiere_p10_p50_p90": [round(float(np.percentile(bw[pau & (np.abs(u - 0.5) < 0.02)], q)), 3) for q in (10, 50, 90)]})
     return h, att, zones, info, c_in, c_out, o_poly
@@ -270,7 +303,7 @@ def main():
     im = att[..., :3] * (0.3 + 1.0 * np.clip(n @ lum, 0, 1)[..., None])
     im[h <= 0.0015] = (0.22, 0.2, 0.2)
     Image.fromarray((np.clip(im[::-1], 0, 1) * 255).astype(np.uint8)).save(DOS / "apercu.png")
-    print("PAUPIERE", NOM, json.dumps({k: info[k] for k in ("enfonce", "ouverture", "h_crete_max", "h_membrane_bord_sclere", "sommet_globe", "largeur_paupiere_p10_p50_p90", "triangles_dense")}, ensure_ascii=False))
+    print("PAUPIERE", NOM, json.dumps({k: info.get(k) for k in ("enfonce", "ouverture", "h_crete_max", "sommet_globe", "veines", "portees_veines", "triangles_dense")}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

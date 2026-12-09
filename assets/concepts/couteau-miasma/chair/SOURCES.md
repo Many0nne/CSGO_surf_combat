@@ -36,3 +36,15 @@ Hafemann) : matière procédurale sans cartes, remplacée par T6. Rien de payant
 | P4 | [Flesh](https://www.blenderkit.com/asset-gallery-detail/3aade0d0-08a1-4f4c-91eb-e5cefe970572/) | Anand Vk | royalty_free | 2048² |
 
 Retenue : **P1** (Skin Flesh 01).
+
+## Étape 2 : outil de racines essayé (piste R, non retenue)
+
+| Asset | Auteur | Licence | Fichier |
+|---|---|---|---|
+| [Dynamically Roots Growth (Modifer)](https://www.blenderkit.com/asset-gallery-detail/78b6c158-8cc1-4431-9370-2685df0b9463/) | Dennis Hafemann | BlenderKit Royalty Free | `racines_bk/` (fiche ; .blend ouvert avec `--disable-autoexec`, aucun script ni pilote dedans) |
+
+Modificateur Geometry Nodes (groupe « Dynamically Roots Growth Modifier », 159 nœuds). Sous Blender 5.2 en `-b`, ses
+entrées se règlent par `md.properties.inputs.<Socket_n>.value`. Le mode « From Custom Objects » (départs et arrivées
+imposés) ne produit aucune géométrie quels que soient les réglages essayés ; le mode par défaut fait pousser des racines
+entre des sommets tirés au hasard de l'objet principal, donc sans lien avec le tracé de l'image. Non retenu ; le .blend
+de l'outil n'est pas versionné.
