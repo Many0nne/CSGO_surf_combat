@@ -413,6 +413,29 @@ poignet, hors-champ). Ce qui a compté :
 - **Fond du rendu** : une Part ne dépasse pas 2 048 studs ; à 600 studs elle ne couvre pas un viewport plus large que
   le 16:9. La poser à 200 studs. Bras foncé et poing d'une autre teinte, sinon le poing provisoire ne se lit pas.
 
+Compléments de l'étape S2 (Shoot2, Stab, et le Shoot repris) :
+
+- **Contrôler ce que le jeu jouera entre deux clés, pas nos courbes.** Roblox interpole le Transform de chaque Motor6D
+  entre deux clés (position linéaire, rotation par le plus court chemin). `Chain.roblox_between` le reproduit ; le
+  rapport donne par image l'écart de profondeur à la droite qui joint les deux images, et `sub_render` rend 4 sous-images
+  par image. Sur le départ du Shoot (164° en une image), la pointe partait à 1,05 stud de cette droite : trois clés
+  intermédiaires (`keys_extra`, 120 i/s sur ce seul tronçon, la main passant sous le bord bas) ramènent l'écart à 0,35.
+- **Hors-champ : sortir les coins du poing, l'anneau et l'avant-bras**, pas seulement trois points du couteau
+  (`arm_ok` quand la manche reste visible sur la réf.). Ne pas ignorer les points passés derrière la caméra pour le
+  couteau et le poing : le solveur s'en sert pour sortir du cadre et diverge.
+- **Un geste sans retournement se borne en roulis** (`roll_range`). Sur Shoot2, anneau, pointe et pied de lame ne
+  distinguent pas « pivoter autour de la verticale » de « rouler » ; sans borne, le couteau roulait de 179° hors champ et
+  la manche tombait à 20° de la réf. La note de lecture « la main reste paume vers le bas » devient la borne.
+- **Exempter la position sans exempter l'orientation** (`free_pos`) quand la réf. saute d'un bord à l'autre de l'écran
+  sans retourner le couteau : avec `free`, le coup de Shoot2 tournait par à-coups (62, 10, 52, 36, 4°/image).
+- **Un point relevé par rapport à un anneau hors champ est à jeter** : sur la descente de Stab, le pied de lame calé sur
+  un anneau estimé contredisait la face visible (crochet presque par la tranche). Sans ce point, la pointe tombe à 2 px.
+- **Lame cachée** (`tip_far`) : quand la réf. cache la lame derrière la main, on demande que la pointe soit plus loin de
+  la caméra que l'anneau, et on pèse la manche (`w_arm`) plus que des positions de pointe interpolées (`w_T`).
+- **Solveur** : Levenberg-Marquardt a bouclé sans fin sur Shoot2 (évaluation à 10 ms, plus de 25 min) ; `"solver":
+  "trf"` dans les relevés prend la région de confiance, aux itérations bornées. Les valeurs des clés sont bornées.
+- **Le verrou Studio peut disparaître en quelques minutes** (#697) : vérifier `-StudioStatus` juste avant le rendu.
+
 **Méthode rejetée (A1c à A1e, 09/12) : le couteau ajusté image par image.** Le couteau se retournait d'une image à
 l'autre (jusqu'à 169° en une image sur l'Inspect, 104 à 148° sur les autres pistes, saut de profondeur de 1,78 stud) :
 chaque image était résolue seule en 6 degrés de liberté sur une silhouette qui ne distingue pas face et tranche, le

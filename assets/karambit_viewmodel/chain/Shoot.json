@@ -3,15 +3,19 @@
  "count": 31,
  "notes": {
   "0": "repos : dos de la main vers la caméra, anneau à gauche du poing (index), lame à droite, crochet vers le haut, face -X de la lame visible, manche vers le bas à droite",
+  "0.25-0.75": "trois clés intermédiaires (120 i/s) ajoutées entre le repos et l'image 1 : la main passe sous le bord bas pendant qu'elle se retourne, pour que le jeu, qui interpole entre les clés, ne montre pas le couteau se retourner à l'écran",
   "1": "départ du coup en une image : main en bas à gauche, déjà retournée (doigts repliés vers la caméra, paume vers le joueur), anneau à DROITE du poing, lame vers la gauche qui sort du cadre, bras qui vient du bas",
   "2-4": "balayage de gauche à droite, main retournée (supination de 180° depuis le repos) : anneau à droite, lame à gauche dressée vers le haut à gauche, crochet vers le haut (creux vers le haut à droite), lame vue de face (face +X, plan de la lame parallèle à l'écran : cosinus au rayon de visée 0,88 au centre, 0,57 au bord droit), manche qui vient du bas à gauche ; l'anneau sort à droite à l'image 4",
   "5-15": "hors champ à droite (image 5 : un coin de manche en bas à droite), puis retour par le bas ; la main se remet paume vers le bas hors champ",
   "16-19": "retour par le bas à droite, main comme au repos (dos de la main visible, anneau à gauche), lame sous le bord bas jusqu'à l'image 19",
   "20-30": "le poing remonte vers le repos sans tourner (anneau → pointe de +5° à -7°), léger dépassement vers le haut à gauche aux images 26-28, repos à 30"
  },
- "knots": [0, 1, 2, 3, 4, 5, 8, 12, 15, 16, 18, 20, 22, 24, 26, 28, 30],
+ "knots": [0, 0.25, 0.5, 0.75, 1, 2, 3, 4, 5, 8, 12, 15, 16, 18, 20, 22, 24, 26, 28, 30],
  "free": [1, 2],
- "stages": [[1, 2, 3, 4, 5]],
+ "stages": [[0.25, 0.5, 0.75, 1, 2, 3, 4, 5]],
+ "keys_extra": [0.25, 0.5, 0.75],
+ "sub": {"0.25": {"line": 0.5}, "0.5": {"off": true, "line": 0.5}, "0.75": {"line": 0.5}},
+ "sub_render": [0, 3],
  "frames": {
   "0": {"R": [0.533, 0.763], "T": [0.847, 0.698], "B": [0.709, 0.766], "arm": 60},
   "1": {"R": [0.265, 0.865], "B": [0.085, 0.875], "out": {"T": "gauche"}, "arm": 100, "w_arm": 1.0, "roll": 180, "dir": [0.0, -1.0, 0.25]},
