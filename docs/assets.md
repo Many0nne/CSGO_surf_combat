@@ -389,6 +389,12 @@ rendus Cycles avec la M9, `profile_fit.py` + `dump_tris.py` mesure du profil, `c
   autrement en 3D, et l'anneau finit dans le bras. Puis le bras, couteau figé : le manche traverse le bout de
   l'avant-bras, côté haut de la section (phalanges), bout à ≤ 0,45 stud de l'axe du manche. Contrôle d'occultation par
   rayons exacts contre la boîte de l'avant-bras (l'ancien `occlusion` de `build_poses.py` sous-estime).
+- **Relief des faces du manche (R10-R11)** : faces bouchées par `mathutils.geometry.delaunay_2d_cdt` (contour figé + grille
+  de points intérieurs, plus serrée là où le relief varie, + points posés de part et d'autre des bords des creux et des
+  panneaux pour des arêtes nettes sans marches), puis chaque point décalé selon `relief(y, z)`. La subdivision d'arêtes
+  des faces bouchées par `triangle_fill` donne des triangles effilés le long d'un dos cranté : à éviter. Un creux ne doit
+  ni dépasser l'épaisseur des plaquettes moins celle de la soie (sinon la soie perce le fond), ni toucher le bord du
+  manche (cassure). Contour vérifié sur la réf. de profil de l'utilisateur à < 1 % (`overlay.py` du brief R10).
 - **Skin de la lame (R6)** : en plein jour au lieu de capture, la matière M9 telle quelle sort gris-bleu (saturation
   0,21, ambiance violette du jeu, le gris-bleu n'est pas une carte) ; couleur ×(1,07 ; 1,07 ; 0,845) et biseau de
   0,08 po : saturation 0,04, luminance p10/p50/p90 0,19/0,34/0,40 pour 0,19/0,32/0,55 sur la réf. 5:33. Le liseré rouge

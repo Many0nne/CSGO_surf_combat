@@ -223,25 +223,31 @@ def paint_scales(rng):
 	Y, Z = grid(SCALES_UV, n, n, False)
 	px = SCALES_UV[2] / n
 	wav = noise1d(rng, Y, 3) * 0.012
-	stripes = np.sin((Z + 0.18 * Y + wav) / 0.03 * 2 * np.pi)
+	# R11 : tissage G10 fin et discret, en losanges serrés (deux stries croisées), pas moitié moindre
+	stripes = 0.5 * (np.sin((Z + 0.35 * Y + wav) / 0.016 * 2 * np.pi) + np.sin((Z - 0.35 * Y + wav) / 0.016 * 2 * np.pi))
 	fan = inside_polygon(Y, Z, FAN_POLY)
 	plate = inside_polygon(Y, Z, PLATE_POLY)
-	grooves = np.sign(np.sin((Z - 0.08 * (Y - 0.4)) / 0.05 * 2 * np.pi)) * 0.8  # rainures du panneau, presque le long du manche
+	fang = np.arctan2(Z - 0.20, Y - 1.60)  # R11 : rainures presque le long du manche, qui convergent vers le bas de la garde
+	grooves = np.sign(np.sin(fang / 0.022 * 2 * np.pi)) * 0.8
 	a, b = (Y + Z) / 0.045, (Y - Z) / 0.045
 	knurl = 1 - 2 * np.maximum(np.abs(a - np.floor(a) - 0.5), np.abs(b - np.floor(b) - 0.5)) * 2  # pointes de diamant
-	ridge = np.where(fan, grooves, np.where(plate, knurl, stripes))
+	ridge = np.where(fan, grooves, np.where(plate, knurl, stripes * 0.45))  # G10 discret : il ne domine pas les reliefs
+	facet = np.zeros((n, n), dtype=bool)
+	zt = np.interp(Y, *zip(*sorted(outline_part(BACK))))
+	facet = (Y > BACK_FACET[0]) & (Y < BACK_FACET[1]) & (zt - Z >= 0) & (zt - Z < BACK_FACET[2])
+	ridge = np.where(facet, 0.0, ridge)
 	cup = np.zeros((n, n))
 	for cy, cz, ry, rz, _ in FINGER_CUPS:
 		r = np.hypot((Y - cy) / ry, (Z - cz) / rz)
-		cup = np.maximum(cup, np.clip((1.0 - r) / 0.25, 0, 1))
+		cup = np.maximum(cup, np.clip((1.0 - r) / 0.08, 0, 1))  # fond uniforme, bord net
 	blot = fbm(rng, n, n, 6, 6, 3)
 	grit = rng.normal(0, 1, (n, n))
-	v = 0.33 - 0.035 * fan + 0.035 * plate + 0.05 * ridge * (1 - 0.4 * cup) - 0.06 * cup + 0.015 * blot + 0.008 * grit
+	v = 0.33 - 0.035 * fan + 0.035 * plate + 0.05 * facet + 0.05 * ridge * (1 - 0.4 * cup) - 0.06 * cup + 0.015 * blot + 0.008 * grit
 	color = v[..., None] * np.array([1.0, 0.965, 0.94])[None, None, :]
 	dot = np.hypot(Y - 0.84, Z - 1.10) < 0.035  # sur le G10 de la garde, devant le panneau (réf.)
 	color[dot] = (0.55, 0.06, 0.05)
 	rough = 0.78 - 0.05 * ridge + 0.02 * grit
-	height = 0.005 * (ridge * 0.5 + 0.5) + 0.0003 * grit
+	height = np.where(fan | plate, 0.005, 0.002) * (ridge * 0.5 + 0.5) + 0.0003 * grit
 	return color, np.clip(rough, 0.5, 0.9), np.zeros((n, n)), height, px
 
 

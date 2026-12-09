@@ -97,7 +97,8 @@ def setup_render():
 	sc.cycles.use_denoising = True
 	sc.render.film_transparent = True
 	sc.view_settings.view_transform = "Standard"
-	sc.render.resolution_x, sc.render.resolution_y = 1600, 900
+	k = int(FLAGS.get("res", "1"))
+	sc.render.resolution_x, sc.render.resolution_y = 1600 * k, 900 * k
 	world = bpy.data.worlds.new("W")
 	sc.world = world
 	world.use_nodes = True
@@ -120,6 +121,12 @@ def setup_render():
 	key.location = (-8, 2, 8)
 	key.rotation_euler = (Vector((0, 0, -2)) - key.location).to_track_quat("-Z", "Y").to_euler()
 	sc.collection.objects.link(key)
+	if FLAGS.get("rasant") == "1":  # lumière rasante venue du dessus, comme la réf. de profil : les arêtes du manche se lisent
+		graze = bpy.data.objects.new("Rasant", bpy.data.lights.new("Rasant", "AREA"))
+		graze.data.energy, graze.data.size = 900, 2.5
+		graze.location = (-2.2, 2.0, 9.0)
+		graze.rotation_euler = (Vector((0, -1.0, 0.8)) - graze.location).to_track_quat("-Z", "Y").to_euler()
+		sc.collection.objects.link(graze)
 	cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
 	sc.collection.objects.link(cam)
 	sc.camera = cam

@@ -93,14 +93,22 @@ def resample(poly, n):
 
 
 def notches(poly, y0, y1, period, depth, up=False):
-	"""Cette méthode permet de creuser des crans arrondis (creux en U séparés de plats) dans une polyligne entre y0 et y1."""
-	out = []
-	for y, z in poly:
-		if y0 < y < y1:
-			f = ((y - y0) / period) % 1.0
-			d = depth * math.sin(math.pi * f / 0.6) ** 0.8 if f < 0.6 else 0.0
-			z = z + d if up else z - d
-		out.append((y, z))
+	"""Cette méthode permet de tailler des crans en créneaux réguliers (dents carrées de même largeur et même profondeur,
+	flancs verticaux, R11 : comme la réf. de profil) dans une polyligne croissante en y, entre y0 et y1."""
+
+	def base(y):
+		for (ya, za), (yb, zb) in zip(poly, poly[1:]):
+			if min(ya, yb) <= y <= max(ya, yb) and ya != yb:
+				return za + (zb - za) * (y - ya) / (yb - ya)
+		return poly[0][1] if y < poly[0][0] else poly[-1][1]
+
+	sgn = 1 if up else -1
+	out = [p for p in poly if p[0] <= y0]
+	n = int((y1 - y0) / period)
+	for k in range(n):
+		ya, yb = y0 + k * period, y0 + (k + 0.5) * period  # creux sur la première moitié du pas, dent sur la seconde
+		out += [(ya, base(ya)), (ya, base(ya) + sgn * depth), (yb, base(yb) + sgn * depth), (yb, base(yb))]
+	out += [p for p in poly if p[0] >= y0 + n * period]
 	return out
 
 
@@ -222,9 +230,9 @@ BACK = [
 	[(-0.32, 1.49), (-0.25, 1.43), (-0.18, 1.39)],  # marche avant la rampe du pouce
 	[(-0.18, 1.39), (0.00, 1.32), (0.30, 1.28), (0.55, 1.29), (0.75, 1.34), (0.88, 1.40), (1.00, 1.40), (1.06, 1.36), PLUNGE_TOP],
 ]
-BACK_NOTCHES = (-2.80, -2.00, 0.16, 0.07)  # crans de la bosse arrière (y0, y1, pas, profondeur) ; R10 : 5 crans, réf. de profil
-THUMB_NOTCHES = (-0.25, 0.74, 0.065, 0.045)  # crans de la rampe du pouce ; R10 : serrés comme la réf. (≈ 15)
-MID_NOTCHES = (-1.55, -0.55, 0.06, 0.022)  # R10 : rangée fine du milieu du dos (réf. de profil)
+BACK_NOTCHES = (-2.82, -2.02, 0.16, 0.07)  # crans de la bosse arrière (y0, y1, pas, profondeur) ; R10 : 5 crans, réf. de profil
+THUMB_NOTCHES = (-0.26, 0.72, 0.07, 0.04)  # crans de la rampe du pouce ; R10 : serrés comme la réf. (≈ 15)
+MID_NOTCHES = (-1.62, -0.52, 0.05, 0.02)  # R10 : rangée fine du milieu du dos (réf. de profil)
 RING_C, RING_R = (-2.625, 0.145), 0.475  # trou de l'anneau (diamètre 2,4 cm)
 
 BLADE_TH = [(0.0, 0.095), (0.1, 0.085), (0.6, 0.08), (0.9, 0.05), (1.0, 0.03)]  # demi-épaisseur ; au pied = la soie
@@ -319,7 +327,7 @@ def scales_outline():
 
 	yt = meet(lambda y: top(y) - m, cy, 0.0)
 	yb = meet(lambda y: bot(y) + m, cy, 0.0)
-	upper = [(y, top(y) - m) for y in ys(SCALE_FRONT_TOP, yt, 140)]
+	upper = [(SCALE_FRONT_TOP, top(SCALE_FRONT_TOP) - m)] + [(y, z - m) for y, z in reversed(back_line()) if yt < y < SCALE_FRONT_TOP] + [(yt, top(yt) - m)]
 	a0 = math.atan2(top(yt) - m - cz, yt - cy)
 	a1 = math.atan2(bot(yb) + m - cz, yb - cy)
 	arc = [(cy + SCALE_RING_R * math.cos(a), cz + SCALE_RING_R * math.sin(a)) for a in ys(a0, a1, 24)[1:-1]]
@@ -396,15 +404,15 @@ def build_frame(bm):
 
 # --- Relief des faces du manche (R10), relevé sur la réf. de profil (pouces) ---------------------------------------------
 # Creux de doigts en cuvette : centre (y, z), demi-axes, profondeur
-FINGER_CUPS = [(-0.20, 0.88, 0.43, 0.37, 0.10), (-1.15, 0.80, 0.44, 0.34, 0.10), (-1.90, 0.66, 0.38, 0.31, 0.095)]
+FINGER_CUPS = [(-0.22, 0.80, 0.43, 0.36, 0.10), (-1.12, 0.72, 0.42, 0.34, 0.10), (-1.80, 0.58, 0.27, 0.29, 0.095)]  # R11 : séparés par des cloisons étroites
 # (profondeur ≤ SCALE_TH - FRAME_TH : le fond des cuvettes reste au-dessus de la soie)
 # Panneau strié en éventail sur la garde (rainures le long du manche) et plaque quadrillée au-dessus des creux 2 et 3 :
 # contours (y, z) et surépaisseur
-FAN_POLY = [(0.70, 1.36), (0.02, 1.32), (0.12, 1.05), (0.32, 0.72), (0.46, 0.50), (0.66, 0.50)]  # bande de G10 devant (réf.)
-PLATE_POLY = [(-0.42, 1.36), (-1.80, 1.17), (-2.12, 0.98), (-1.95, 0.80), (-1.50, 0.98), (-0.55, 1.02)]  # les creux la recoupent
+FAN_POLY = [(0.70, 1.36), (0.02, 1.32), (0.20, 1.10), (0.32, 0.92), (0.40, 0.72), (0.46, 0.50), (0.66, 0.50)]  # bord arrière concave, bande de G10 devant (réf.)
+PLATE_POLY = [(-0.35, 1.33), (-1.95, 1.11), (-2.10, 0.93), (-1.98, 0.86), (-0.55, 1.02)]  # coin arrière rentré (loin de l'anneau)  # R11 : de l'éventail aux crans de l'anneau, recoupée en arcs par les creux
 FAN_RAISE, PLATE_RAISE = 0.035, 0.032
-RELIEF_STEP = 0.10  # pas de la grille de points intérieurs en zone plane (pouces)
-RELIEF_STEP_FINE = 0.035  # pas là où le relief varie (parois des creux, bords des panneaux)
+RELIEF_STEP = 0.12  # pas de la grille de points intérieurs en zone plane (pouces)
+RELIEF_STEP_FINE = 0.03  # pas là où le relief varie (pentes) ; les arêtes nettes viennent des points posés sur les bords
 
 
 def inside(poly, y, z):
@@ -417,15 +425,35 @@ def inside(poly, y, z):
 	return c
 
 
+BACK_FACET = (-2.00, -0.28, 0.11, 0.035)  # facette lisse le long du dos entre les deux séries de crans (y0, y1, largeur, chute)
+_BACK_PTS = []
+
+
+def back_facet(y, z):
+	"""Cette méthode permet de donner la chute de la facette lisse du dos (pan incliné vers le bord, R11) en (y, z)."""
+	y0, y1, width, drop = BACK_FACET
+	if not (y0 < y < y1):
+		return 0.0
+	if not _BACK_PTS:
+		_BACK_PTS.extend(outline_part(BACK))
+	zt = as_function(_BACK_PTS)(y)
+	dist = zt - z
+	return -drop * (1 - dist / width) if 0 <= dist < width else 0.0
+
+
 def relief(y, z):
 	"""Cette méthode permet de donner le relief des faces du manche en (y, z) : < 0 creusé (cuvettes à parois franches et
 	fond plat), > 0 en surépaisseur (panneau en éventail, plaque quadrillée)."""
 	cup = 0.0
 	for cy, cz, ry, rz, depth in FINGER_CUPS:
 		r = math.hypot((y - cy) / ry, (z - cz) / rz)
-		cup = max(cup, depth * (1 - smoothstep(0.86, 1.0, r)))
+		rise = smoothstep(cz - rz * 0.9, cz + rz * 0.1, z)  # le fond remonte vers le ventre : cuillère ouverte en bas
+		cup = max(cup, depth * rise * (1 - smoothstep(0.95, 1.0, r)))  # R11 : paroi raide en haut, bord en arête vive
 	if cup > 0:
 		return -cup
+	facet = back_facet(y, z)
+	if facet:
+		return facet
 	if inside(FAN_POLY, y, z):
 		return FAN_RAISE
 	if inside(PLATE_POLY, y, z):
@@ -459,7 +487,7 @@ def relief_cap(bm, ring, sign):
 				if inside(outline, y, z):
 					if fine:
 						vals = [relief(y + dy, z + dz) for dy, dz in ((0, 0), (step, 0), (-step, 0), (0, step), (0, -step))]
-						keep = max(vals) - min(vals) > 0.002
+						keep = max(vals) - min(vals) > 0.007
 					else:
 						keep = True
 					if keep and far_from_edge(y, z, step * 0.45):
@@ -467,6 +495,23 @@ def relief_cap(bm, ring, sign):
 				y += step
 			z += step * 0.866
 			row += 1
+	# points posés de part et d'autre des bords (haut des creux, plaque, éventail) : arêtes nettes, sans marches d'escalier
+	rim = []
+	for cy, cz, ry, rz, _ in FINGER_CUPS:
+		m = max(12, int(2 * math.pi * max(ry, rz) / 0.026))
+		for k in range(m):
+			a = 2 * math.pi * k / m
+			for f in (0.95, 1.0):
+				rim.append((cy + ry * f * math.cos(a), cz + rz * f * math.sin(a)))
+	for poly in (PLATE_POLY, FAN_POLY):
+		for (ya, za), (yb, zb) in zip(poly, poly[1:] + poly[:1]):
+			ln = math.hypot(yb - ya, zb - za)
+			ny, nz = -(zb - za) / ln, (yb - ya) / ln
+			for k in range(max(2, int(ln / 0.026))):
+				t = (k + 0.5) / max(2, int(ln / 0.026))
+				for o in (-0.006, 0.006):
+					rim.append((ya + (yb - ya) * t + ny * o, za + (zb - za) * t + nz * o))
+	pts += [p for p in rim if inside(outline, *p) and far_from_edge(p[0], p[1], 0.018)]
 	coords = [Vector(p) for p in outline + pts]
 	edges = [(k, (k + 1) % n) for k in range(n)]
 	out_coords, _, out_faces, orig_verts, _, _ = delaunay_2d_cdt(coords, edges, [], 1, 1e-7)
@@ -494,7 +539,7 @@ def build_scales(bm):
 	"""Cette méthode permet de construire les plaquettes : un pavé au contour du manche, arêtes vives (R9), faces
 	sculptées (R10) : creux de doigts en cuvette, panneau en éventail et plaque quadrillée en surépaisseur ; le contour
 	CS:GO ne bouge pas."""
-	build_slab(bm, scales_outline(), SCALE_TH, 0.05, 3, cap_fn=relief_cap)
+	build_slab(bm, scales_outline(), SCALE_TH, 0.04, 2, cap_fn=relief_cap)  # arrondi du bord en 2 pans (budget)
 
 
 # --- UV ---------------------------------------------------------------------------------------------------------------
@@ -582,7 +627,7 @@ def main():
 	for name, builder, uv_fn, uv_args, angle, mat in (
 		("Karambit_Blade", build_blade, uv_blade, (), SHARP_ANGLE, steel),
 		("Karambit_Frame", build_frame, uv_planar, (FRAME_UV, True), SHARP_ANGLE, frame),
-		("Karambit_Scales", build_scales, uv_planar, (SCALES_UV, False), math.radians(70), scales),
+		("Karambit_Scales", build_scales, uv_planar, (SCALES_UV, False), math.radians(32), scales),  # R11 : arêtes des creux nettes
 	):
 		_, counts[name] = make_object(name, builder, uv_fn, uv_args, angle, mat, coll)
 	print(f"[karambit] triangles {counts} total {sum(counts.values())}")
