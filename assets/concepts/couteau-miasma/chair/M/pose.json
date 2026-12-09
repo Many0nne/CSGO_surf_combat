@@ -1,0 +1,62 @@
+{
+ "triangles": 2950,
+ "triangles_dense": 67942,
+ "debattement_deg": {
+  "haut": 49.5,
+  "bas": 49.5,
+  "gauche": 32.5,
+  "droite": 32.5,
+  "haut_gauche": 42.5,
+  "bas_droite": 42.0,
+  "haut_droite": 42.0,
+  "bas_gauche": 42.5
+ },
+ "debattement_retenu": 30.0,
+ "contact_chair_seule_deg": {
+  "haut": 58.5,
+  "bas": 60.0,
+  "gauche": 32.5,
+  "droite": 32.5,
+  "haut_gauche": 42.5,
+  "bas_droite": 42.0,
+  "haut_droite": 42.0,
+  "bas_gauche": 42.5
+ },
+ "marge_studs_a_la_pose_extreme": {
+  "haut": {
+   "studs": 0.1185,
+   "degres": 28.5
+  },
+  "bas": {
+   "studs": 0.1185,
+   "degres": 30.0
+  },
+  "gauche": {
+   "studs": 0.0137,
+   "degres": 2.5
+  },
+  "droite": {
+   "studs": 0.0152,
+   "degres": 2.5
+  },
+  "haut_gauche": {
+   "studs": 0.0451,
+   "degres": 12.5
+  },
+  "bas_droite": {
+   "studs": 0.0457,
+   "degres": 12.0
+  },
+  "haut_droite": {
+   "studs": 0.0457,
+   "degres": 12.0
+  },
+  "bas_gauche": {
+   "studs": 0.0451,
+   "degres": 12.5
+  }
+ },
+ "angle_mini_chair_sur_globe_deg": 73.6,
+ "gain": 2.4,
+ "rugosite": 0.26
+}

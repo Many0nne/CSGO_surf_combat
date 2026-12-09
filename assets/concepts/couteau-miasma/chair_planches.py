@@ -1,0 +1,180 @@
+# /// script
+# dependencies = ["numpy", "pillow", "scipy"]
+# ///
+# Chair, étape 1 (#694) : planches de contrôle du bourrelet contre l'image, et mesures de couleur aux mêmes zones.
+#   uv run chair_planches.py gp <prefixe> <nom>...   → controle/<sortie> : REF | noms, de face ; 2e ligne en rasant
+#   uv run chair_planches.py couleurs <prefixe> <nom>  → RVB médians image / rendu (gouttière, lèvre, pli, cordons)
+# Les gros plans de face sont rendus par matiere_blender.py (étape « oeil ») : caméra perspective, focale F, à D studs du
+# centre du globe, image carrée de N px. Largeur couverte : D × 36 / F studs (capteur de 36 mm).
+import json
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+ICI = Path(__file__).parent
+OUT = ICI / "controle"
+E = os.environ.get
+FOCALE, DIST = float(E("CHAIR_IT_FOCALE", "300")), float(E("CHAIR_IT_DIST", "20"))
+LARGEUR = DIST * 36 / FOCALE  # studs couverts par le gros plan de face
+try:
+    POLICE = ImageFont.truetype("arialbd.ttf", 18)
+except OSError:
+    POLICE = ImageFont.load_default()
+
+
+# Cette méthode permet de recadrer l'image redressée sur le globe, à la même échelle que le gros plan de face.
+def ref_face(n):
+    rel = json.loads((OUT / "chair0_releve.json").read_text(encoding="utf-8"))
+    s = json.loads((OUT / "releve.json").read_text(encoding="utf-8"))["repere"]["s"]
+    cx, cy = rel["centre"]
+    d = LARGEUR / 2 / s
+    return Image.open(OUT / "reference_redressee.png").convert("RGB").crop((cx - d, cy - d, cx + d, cy + d)).resize((n, n), Image.LANCZOS)
+
+
+# Cette méthode permet d'écrire un titre lisible en haut à gauche d'une vignette.
+def titre(im, t):
+    ImageDraw.Draw(im).text((6, 4), t, fill=(255, 235, 0), font=POLICE, stroke_width=2, stroke_fill=(0, 0, 0))
+    return im
+
+
+# Cette méthode permet de composer la planche de gros plans : REF puis chaque variante, de face, puis en rasant.
+def gros_plans(prefixe, noms, sortie):
+    lignes = []
+    for vue in ("face", "rasant"):
+        cases = []
+        for nom in noms:
+            f = OUT / f"{prefixe}_{nom}_{vue}_centre.png"
+            im = Image.open(f).convert("RGBA")
+            fond = Image.new("RGBA", im.size, (12, 12, 14, 255))
+            cases.append(titre(Image.alpha_composite(fond, im).convert("RGB"), f"{nom}, {vue}"))
+        n = cases[0].width
+        ref = titre(ref_face(n), "image (face)") if vue == "face" else titre(Image.new("RGB", (n, n), (12, 12, 14)), "image : pas de vue rasante")
+        lignes.append([ref] + cases)
+    n = lignes[0][0].width
+    pl = Image.new("RGB", (len(lignes[0]) * (n + 6) - 6, 2 * n + 6), (0, 0, 0))
+    for j, l in enumerate(lignes):
+        for i, c in enumerate(l):
+            pl.paste(c, (i * (n + 6), j * (n + 6)))
+    pl.save(OUT / sortie)
+    print(OUT / sortie, pl.size)
+
+
+# Cette méthode permet de mesurer les RVB médians du rendu de face aux zones du bourrelet (zones.npy) et de l'image aux
+# zones du relevé (chair0_releve.json, rvb) ; gouttière limitée au haut et au bas, là où elle se voit sur l'image.
+def couleurs(prefixe, nom):
+    dos = ICI / "chair" / nom
+    z = np.load(dos / "zones.npy")
+    g = json.loads((dos / "bourrelet.json").read_text(encoding="utf-8"))["grille"]
+    im = np.asarray(Image.open(OUT / f"{prefixe}_{nom}_face_centre.png").convert("RGB")).astype(float)
+    n = im.shape[0]
+    yy, xx = np.mgrid[0:n, 0:n]
+    u = (xx + 0.5 - n / 2) / n * LARGEUR
+    v = -(yy + 0.5 - n / 2) / n * LARGEUR
+    i = np.clip(np.round((u - g["u0"]) / g["pas"]).astype(int), 0, g["nx"] - 1)
+    j = np.clip(np.round((v - g["v0"]) / g["pas"]).astype(int), 0, g["ny"] - 1)
+    zz = z[j, i]
+    ref = json.loads((OUT / "chair0_releve.json").read_text(encoding="utf-8"))["cotes"]["rvb"]
+    res = {}
+    for code, cle, cle_ref in ((1, "gouttiere", "gouttiere"), (2, "levre", "levre"), (3, "pli", "pli"), (4, "cordons", "cordons_0,55-0,8")):
+        m = zz == code
+        if code == 1:
+            m &= np.abs(v) > 0.30
+        res[cle] = {"image": ref[cle_ref], "rendu": [int(x) for x in np.median(im[m], axis=0)] if m.any() else None, "px": int(m.sum())}
+    print(json.dumps(res, ensure_ascii=False))
+    return res
+
+
+# Cette méthode permet de tracer les coupes de profil à l'échelle vraie : à v = 0 (côté droit, la lèvre contre le flanc du
+# globe) et à u = 0 (haut : gouttière, pointe de l'amande, tige), pour plusieurs bourrelets, avec le globe, la face, la
+# lame et la limite balayée par le bord de la cornée au débattement retenu de chaque variante.
+def profil(noms, sortie):
+    R = 0.37
+    K = 1100  # px par stud
+    coul = [(255, 170, 60), (90, 200, 255), (255, 90, 200), (140, 255, 120), (255, 255, 255)]
+    panneaux = []
+    for cle, axe, (a0, a1), t in (("coupe_u", "u", (0.22, 0.95), "coupe horizontale à v = 0 (côté droit)"),
+                                   ("coupe_v", "v", (0.25, 1.00), "coupe verticale à u = 0 (haut)")):
+        W, Hp = int((a1 - a0) * K) + 80, int(0.42 * K)
+        im = Image.new("RGB", (W, Hp), (16, 16, 18))
+        d = ImageDraw.Draw(im)
+        X = lambda x: 40 + (x - a0) * K
+        Y = lambda h: Hp - 40 - (h + 0.06) * K
+        d.rectangle([X(a0), Y(0), X(a1), Y(-0.06)], fill=(70, 70, 74))  # pierre (face à h = 0)
+        d.line([X(a0), Y(0), X(a1), Y(0)], fill=(150, 150, 150), width=1)
+        th = np.linspace(0, np.pi / 2, 200)  # globe : demi-sphère posée sur la face
+        d.line([(X(R * np.sin(x)), Y(R * np.cos(x))) for x in th if R * np.sin(x) >= a0], fill=(235, 225, 215), width=2)
+        for k, nom in enumerate(noms):
+            dj = json.loads((ICI / "chair" / nom / "bourrelet.json").read_text(encoding="utf-8"))
+            pj = ICI / "chair" / nom / "pose.json"
+            x = np.array(dj[cle][axe])
+            h = np.array(dj[cle]["h"])
+            m = (x >= a0) & (x <= a1)
+            d.line([(X(a), Y(b)) for a, b in zip(x[m], h[m])], fill=coul[k], width=3)
+            if pj.exists():  # limite balayée par le bord de la cornée (42° + débattement retenu), sur la sphère de 1,003 R
+                deb = json.loads(pj.read_text(encoding="utf-8"))["debattement_retenu"]
+                b = np.radians(min(42 + deb, 92))
+                r = 1.003 * R
+                d.line([(X(0.6 * r * np.sin(b)), Y(0.6 * r * np.cos(b))), (X(1.12 * r * np.sin(b)), Y(1.12 * r * np.cos(b)))], fill=coul[k], width=1)
+            d.text((W - 330, 10 + 24 * k), f"{nom} : lèvre {dj['h_levre']:.3f}" + (f", cornée {deb:g}°" if pj.exists() else ""), fill=coul[k], font=POLICE)
+        for g in np.arange(np.ceil(a0 * 10) / 10, a1 + 1e-6, 0.1):  # graduations tous les 0,1 stud
+            d.line([X(g), Y(-0.06), X(g), Y(-0.07)], fill=(200, 200, 200))
+            d.text((X(g) - 14, Y(-0.072)), f"{g:.1f}", fill=(200, 200, 200), font=POLICE)
+        for g in (0.05, 0.10, 0.15):
+            d.line([X(a0), Y(g), X(a0) + 8, Y(g)], fill=(200, 200, 200))
+            d.text((X(a0) + 10, Y(g) - 10), f"h {g:.2f}", fill=(200, 200, 200), font=POLICE)
+        d.text((10, 10), t + " ; échelle vraie, studs", fill=(255, 235, 0), font=POLICE)
+        panneaux.append(im)
+    W = max(p.width for p in panneaux)
+    pl = Image.new("RGB", (W, sum(p.height for p in panneaux) + 6), (0, 0, 0))
+    y = 0
+    for p_ in panneaux:
+        pl.paste(p_, (0, y))
+        y += p_.height + 6
+    pl.save(OUT / sortie)
+    print(OUT / sortie, pl.size)
+
+
+# Cette méthode permet d'assembler les 6 poses de la pupille (centre, haut, bas, gauche, droite, diagonale) au débattement
+# retenu de chaque variante, une ligne par variante, avec la marge calculée par chair_pose.py sous la ligne.
+def poses(noms, sortie):
+    lignes = []
+    for nom in noms:
+        pj = json.loads((ICI / "chair" / nom / "pose.json").read_text(encoding="utf-8"))
+        d = pj["debattement_retenu"]
+        cases = []
+        for p_, t in (("centre", "centre"), ("haut", f"haut {d:g}°"), ("bas", f"bas {d:g}°"), ("gauche", f"gauche {d:g}°"),
+                      ("droite", f"droite {d:g}°"), ("diag", f"haut-droite {d:g}°")):
+            im = Image.open(OUT / f"chair1p_{nom}_face_{p_}.png").convert("RGBA")
+            fond = Image.new("RGBA", im.size, (12, 12, 14, 255))
+            cases.append(titre(Image.alpha_composite(fond, im).convert("RGB"), f"{nom}, {t}"))
+        n = cases[0].width
+        ligne = Image.new("RGB", (6 * (n + 6) - 6, n + 34), (0, 0, 0))
+        for i, c in enumerate(cases):
+            ligne.paste(c, (i * (n + 6), 0))
+        m = pj["marge_studs_a_la_pose_extreme"]
+        mini = min(m.values(), key=lambda x: x["studs"])
+        mind = min(m.values(), key=lambda x: x["degres"])
+        ImageDraw.Draw(ligne).text((8, n + 6), f"{nom} : débattement retenu {d:g}° ; aucun contact (BVH, 8 directions) ; marge mini "
+                                   f"{mini['studs']:.4f} stud, {mind['degres']:g}° avant contact avec la chair", fill=(255, 255, 255), font=POLICE)
+        lignes.append(ligne)
+    pl = Image.new("RGB", (lignes[0].width, sum(l.height for l in lignes) + 6 * (len(lignes) - 1)), (0, 0, 0))
+    y = 0
+    for l in lignes:
+        pl.paste(l, (0, y))
+        y += l.height + 6
+    pl.save(OUT / sortie)
+    print(OUT / sortie, pl.size)
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "gp":
+        gros_plans(sys.argv[2], sys.argv[3:], E("CHAIR_SORTIE", f"{sys.argv[2]}_planche.png"))
+    elif sys.argv[1] == "poses":
+        poses(sys.argv[2:], E("CHAIR_SORTIE", "chair1_poses.png"))
+    elif sys.argv[1] == "profil":
+        profil(sys.argv[2:], E("CHAIR_SORTIE", "chair1_profil.png"))
+    elif sys.argv[1] == "couleurs":
+        couleurs(sys.argv[2], sys.argv[3])

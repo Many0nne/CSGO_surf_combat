@@ -61,6 +61,20 @@ if OEIL:
     bpy.data.objects.remove(fantome)
     fantome = None
 
+# chair posée (#694, étape chair) : MIASMA_CHAIR = chemin de chair/<V>/bourrelet_<V>.blend (chair_pose.py). Ses objets
+# (Bourrelet, plus tard Veines et Racines) deviennent enfants de Miasma. Sans la variable : arme sans chair.
+CHAIR = E("MIASMA_CHAIR")
+if CHAIR and Path(CHAIR).exists():
+    with bpy.data.libraries.load(CHAIR, link=False) as (src_, dst_):
+        dst_.objects = [n_ for n_ in src_.objects if n_ in ("Bourrelet", "Veines", "Racines")]
+    for o_ in dst_.objects:
+        sc.collection.objects.link(o_)
+        mw_ = o_.matrix_basis.copy()
+        o_.parent = lame.parent
+        o_.matrix_world = mw_
+else:
+    CHAIR = None
+
 # ── moteur ──
 sc.render.engine = "CYCLES"
 sc.cycles.samples = ECH
@@ -941,15 +955,17 @@ if "oeil" in ETAPES and oeil_iris:
     var_ = E("MIASMA_OEIL_NOM", "V1")
     vues_ = {"face": n_, "rasant": (n_ * math.sin(math.radians(30)) + Vector((-1, 0, 0)) * math.cos(math.radians(30))).normalized()}
     for vue_ in E("MIASMA_OEIL_VUES", "face,rasant").split(","):
-        cam.location = c_ + vues_[vue_] * 12
+        cam.location = c_ + vues_[vue_] * float(E("MIASMA_OEIL_DIST", "12"))
         cam.rotation_euler = (c_ - cam.location).to_track_quat("-Z", "Y").to_euler()
         for pose_ in E("MIASMA_OEIL_POSES", "centre:0:0").split(","):
             nom_p, ax_, ay_ = pose_.split(":")
             oeil_iris.matrix_world = repos_ @ Matrix.Rotation(math.radians(float(ax_)), 4, "X") @ Matrix.Rotation(
                 math.radians(float(ay_)), 4, "Y")
-            rendu(f"oeil2_{var_}_{vue_}_{nom_p}")
+            rendu(f"{E('MIASMA_OEIL_PREFIXE', 'oeil2')}_{var_}_{vue_}_{nom_p}")
     oeil_iris.matrix_world = repos_
 # avec l'œil, le fichier de travail va à côté de l'œil : miasma_matiere.blend (sans œil) reste la sortie de référence
 sortie_blend = Path(OEIL).parent / "miasma_matiere_oeil.blend" if OEIL else ICI / "miasma_matiere.blend"
+if CHAIR:  # avec la chair, le fichier de travail va à côté d'elle
+    sortie_blend = Path(CHAIR).parent / "miasma_matiere_chair.blend"
 bpy.ops.wm.save_as_mainfile(filepath=str(sortie_blend))
 print("FIN")
