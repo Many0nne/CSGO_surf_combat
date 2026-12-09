@@ -333,28 +333,34 @@ l'export). Trois objets, un par matériau (lame, ferrures, cuir), donc trois Mes
 - **Dépliage** : lame à plat par côté (moitié droite de la texture pour x >= 0, marquage d'un seul côté), pièces de révolution
   en cylindre (u = angle, v = y), garde et fonds plats en planaire dans la zone médiane de la texture (sinon stries radiales).
 
-## Karambit : profil recalé sur un modèle 3D de référence (#695)
+## Karambit : modèle CGTrader (#695)
 
-Source : `assets/karambit_knife/` (`build_karambit.py` formes + UV, `make_textures.py` cartes PBR, `render_materials.py`
-rendus Cycles avec la M9, `profile_fit.py` + `dump_tris.py` mesure du profil, `compose_board.py` planches).
+**Modèle en jeu : le « Karambit knife » de CGTrader, licence Royalty Free** (source, licence et modifications :
+`assets/karambit_knife/SOURCE.md`). Il est pris tel quel ; seuls l'échelle, l'orientation, le décimage et la découpe
+changent. Chaîne : `cgtrader_import.py` (pose dans le repère du jeu), `cgtrader_lod.py` (réduction), `export_cgtrader.py`
+(FBX), `cgtrader_maps.py` (cartes). Ids publiés : `assets/karambit_knife/texture_ids_cgtrader.json`.
 
-- **Référence = un vrai modèle 3D, pas des photos** : une planche de photos a été jugée inutilisable. Chercher un modèle gratuit
-  téléchargeable : Printables donne les STL **sans compte** par son API GraphQL publique (`print(id)` pour licence et fichiers,
-  mutation `getDownloadLink`) ; Sketchfab (401 sans jeton OAuth), Thingiverse (403), Free3D, TurboSquid, CGTrader exigent un
-  compte. Référence retenue : « Karambit knife » de k4p1 (Printables 622790, BSD).
-- **On recale la silhouette, on ne copie pas le maillage** : les modèles de karambit trouvés reproduisent tous le dessin de
-  CS:GO (droits de Valve, licence de l'uploadeur sans valeur sur ce point), et un STL d'impression n'a ni UV ni découpe par
-  matière. Points de contrôle relevés sur le contour (`profile_fit.py` + script de relevé), lissés en Catmull-Rom ; nos
-  propres détails (crans arrondis, ergot en lobe, plaquettes en flèche à pointes de diamant, vis).
+- **Publié** (créateur 434916384, 2026-12-09) : `Karambit_CG_Mesh` (Model, 4 MeshParts `Handle`, `Blade`, `Frame`,
+  `HandleStuds`) `129408120022401` ; une série de cartes pour les 4 pièces (atlas commun), Color `96670475351493`,
+  Metal `72401066432069`, Normal `118237287803023` (convention OpenGL, vérifiée en jeu sous lampe rasante),
+  Rough `90894189697166`.
+- **Remplacer le mesh d'un viewmodel sans refaire la pose** : `MeshPart:ApplyMesh` (instance, joints et
+  `SurfaceAppearance` gardés), `Size = MeshSize × 1,3` (échelle du couteau dans le viewmodel), positions relatives
+  reprises du Model inséré (× 1,3), puis `Handle` décalé de l'écart entre la nouvelle et l'ancienne origine (axes :
+  Blender (x, y, z) -> Roblox local (x, z, -y)) et `C1 = Handle⁻¹ · Part0 · C0`. **L'origine de l'ancien `Handle` est
+  celle du mesh publié** (`CENTER_IN` de `fit_rest.py`), pas celle d'un modèle Blender plus récent jamais publié : la
+  vérifier en prédisant la position relative d'une pièce existante (`Frame`) avant de décaler.
+- **Ancien modèle par script (R1-R12, historique git)** : `build_karambit.py` formes + UV, `make_textures.py` cartes PBR,
+  `render_materials.py` rendus Cycles avec la M9, `profile_fit.py` + `dump_tris.py` mesure du profil, `compose_board.py`
+  planches. Son profil avait été recalé sur « Karambit knife » de k4p1 (Printables 622790, BSD) ; Printables donne les
+  STL **sans compte** par son API GraphQL publique, Sketchfab, Thingiverse, Free3D, TurboSquid et CGTrader exigent un
+  compte (pour CGTrader, l'utilisateur télécharge le fichier dans `Downloads`).
 - **Mesure** : `blender -b --factory-startup --python assets/karambit_knife/dump_tris.py -- stl <ref.stl> <ref.npy> r` (ACP,
   mm -> pouces, `r` = retourné de 180° autour de X), idem `-- script assets/karambit_knife/build_karambit.py <notre.npy>`, puis
   `uv run assets/karambit_knife/profile_fit.py compare <ref.npy> <notre.npy> <planche.png>` : écart des contours dans les deux
   sens (max, moyenne, 95e centile en mm), points > 2 mm en jaune. Le repère du modèle **est** celui de la référence alignée.
-- **Remplacé par le modèle CGTrader (C1/C2a, 09/12/2026, licence à confirmer avant publication)** : à la demande de
-  l'utilisateur, le modèle par script (R12, gardé dans l'historique) cède la place au « Karambit knife » CGTrader, pris
-  tel quel. `cgtrader_import.py` le pose dans le repère du R12 (même longueur, trou de l'anneau sur `RING_C`, incliné
-  de -14° pour superposer le manche), `cgtrader_lod.py` le réduit, `export_cgtrader.py` écrit le FBX, `cgtrader_maps.py`
-  les cartes 1024 en 8 bits.
+- **Mise en place du modèle CGTrader** : `cgtrader_import.py` le pose dans le repère de l'ancien modèle (même longueur,
+  trou de l'anneau sur `RING_C`, incliné de -14° pour superposer le manche), pour garder la pose de repos telle quelle.
 - **Réduire un modèle acheté sans l'abîmer** (C2a, gros plans avant / après en lumière rasante) :
   - le Decimate Collapse déplace les sommets : bosse au milieu d'une lame plate, stries étirées, même à budget doublé ;
   - pour les surfaces planes par morceaux (lame, panneaux striés), utiliser la réduction planaire
@@ -364,7 +370,7 @@ rendus Cycles avec la M9, `profile_fit.py` + `dump_tris.py` mesure du profil, `c
     réduite par Collapse (`NEAREST_POLYNOR` y fait des plis).
 - **Soie percée** : `build_slab(..., holes=[...])` loft le contour et chaque trou, puis `bmesh.ops.triangle_fill` bouche les faces
   planes en gérant le trou ; arêtes de ces faces marquées vives (sinon les longs triangles striaient l'ombrage).
-- **Publié** (créateur 434916384, 2026-12-08) : `Karambit_Mesh` (Model, 3 MeshParts) `72591875063755`, depuis
+- **Ancienne publication, remplacée** (créateur 434916384, 2026-12-08) : `Karambit_Mesh` (Model, 3 MeshParts) `72591875063755`, depuis
   `export_mesh.py` (studs, origine au centre des plaquettes). Images des `SurfaceAppearance` dans
   `assets/karambit_knife/texture_ids.json` (lame, soie, plaquettes × Color, Rough, Metal, Normal ; le Metal de la lame
   et de la soie est la même image), publiées par `tools/skins/publish_skin.py` sur un dossier `<x>/Karambit/Karambit_*.png`.
