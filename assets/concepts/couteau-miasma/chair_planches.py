@@ -521,9 +521,71 @@ def face_plan(sortie, h=1100):
     print(OUT / sortie, pl.size)
 
 
+# Cette méthode permet de mesurer la couleur des veines par distance au bord de la paupière : sur l'image (masque de
+# chair, distance au bord extérieur relevé r_out) et sur le rendu d'ensemble de face (chair2…ens_, carte dist_veines),
+# par bandes ; renvoie médiane, 90e centile et saturation.
+def veines_rvb(prefixe, nom, larg, decal=(0.1, -0.5), bandes=((0.05, 0.15), (0.2, 0.4), (0.5, 1.0), (1.2, 2.2))):
+    rel = json.loads((OUT / "chair0_releve.json").read_text(encoding="utf-8"))
+    s = json.loads((OUT / "releve.json").read_text(encoding="utf-8"))["repere"]["s"]
+    cg = rel["centre"]
+    im = np.asarray(Image.open(OUT / "reference_redressee.png").convert("RGB")).astype(float)
+    m = np.load(OUT / "chair0_masque.npy")
+    H, W = m.shape
+    yy, xx = np.mgrid[0:H, 0:W]
+    r = np.hypot(xx - cg[0], yy - cg[1]) * s
+    th = np.arctan2(-(yy - cg[1]), xx - cg[0]) % (2 * np.pi)
+    N = len(rel["angles_deg"])
+    ro = np.array([v if v is not None else np.nan for v in rel["r_out"]]) * s
+    d_i = r - ro[(th / (2 * np.pi) * N).astype(int) % N]
+    dos = ICI / "chair" / nom
+    dv = np.load(dos / "dist_veines.npy")
+    g = json.loads((dos / "bourrelet.json").read_text(encoding="utf-8"))["grille"]
+    rd = np.asarray(Image.open(OUT / f"{prefixe}_{nom}_face_centre.png").convert("RGB")).astype(float)
+    n = rd.shape[0]
+    y2, x2 = np.mgrid[0:n, 0:n]
+    u = (x2 + 0.5 - n / 2) / n * larg + decal[0]
+    v = -(y2 + 0.5 - n / 2) / n * larg + decal[1]
+    j = np.clip(np.round((v - g["v0"]) / g["pas"]).astype(int), 0, g["ny"] - 1)
+    i = np.clip(np.round((u - g["u0"]) / g["pas"]).astype(int), 0, g["nx"] - 1)
+    d_r = dv[j, i]
+    res = []
+    for a_, b_ in bandes:
+        zi = m & (d_i >= a_) & (d_i < b_)
+        zr = (d_r >= a_) & (d_r < b_)
+        res.append({"bande": [a_, b_], "image": centiles(im[zi]) if zi.any() else None, "rendu": centiles(rd[zr]) if zr.sum() > 20 else None})
+    print(json.dumps(res, ensure_ascii=False))
+    return res
+
+
+# Cette méthode permet de mettre l'arme entière de face (rendu d'ensemble) à côté de l'image redressée au même cadrage
+# (même centre et même largeur en studs).
+def face_image(rendu, sortie, larg, decal=(0.1, -0.5), h=1100):
+    rel = json.loads((OUT / "chair0_releve.json").read_text(encoding="utf-8"))
+    s = json.loads((OUT / "releve.json").read_text(encoding="utf-8"))["repere"]["s"]
+    cx, cy = rel["centre"]
+    d = larg / 2 / s
+    x0, y0 = cx + decal[0] / s, cy - decal[1] / s
+    ref = Image.open(OUT / "reference_redressee.png").convert("RGB")
+    fond = Image.new("RGB", (int(2 * d), int(2 * d)), (12, 12, 14))
+    fond.paste(ref, (int(d - x0), int(d - y0)))
+    im = Image.open(OUT / rendu).convert("RGBA")
+    f2 = Image.new("RGBA", im.size, (12, 12, 14, 255))
+    a_ = Image.alpha_composite(f2, im).convert("RGB").resize((h, h), Image.LANCZOS)
+    b_ = fond.resize((h, h), Image.LANCZOS)
+    pl = Image.new("RGB", (2 * h + 8, h), (0, 0, 0))
+    pl.paste(titre(b_, "image redressee"), (0, 0))
+    pl.paste(titre(a_, "rendu de face"), (h + 8, 0))
+    pl.save(OUT / sortie)
+    print(OUT / sortie, pl.size)
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "gp":
         gros_plans(sys.argv[2], sys.argv[3:], E("CHAIR_SORTIE", f"{sys.argv[2]}_planche.png"))
+    elif sys.argv[1] == "veinesrvb":
+        veines_rvb(sys.argv[2], sys.argv[3], float(sys.argv[4]))
+    elif sys.argv[1] == "faceimage":
+        face_image(sys.argv[2], sys.argv[3], float(sys.argv[4]))
     elif sys.argv[1] == "pistes":
         pistes(sys.argv[2], E("CHAIR_SORTIE", "chair2_pistes.png"))
     elif sys.argv[1] == "faceplan":

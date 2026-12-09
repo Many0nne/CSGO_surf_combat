@@ -15,6 +15,7 @@ from scipy import ndimage as ndi
 ICI = Path(__file__).parent
 OUT = ICI / "controle"
 lisse = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+E_SIN = __import__("os").environ.get("CHAIR_SINUOSITE", "0.016")  # amplitude ajoutée aux veines du bas (studs)
 
 
 # Cette méthode permet de lire les segments du plan en repère local de l'œil (u, v), avec leur largeur relevée.
@@ -26,7 +27,7 @@ def segments():
 
 # Cette méthode permet de construire le graphe des segments (nœuds = extrémités fusionnées à moins de tol), puis de
 # retirer les barbes : segments à bout libre plus courts que barbe, en plusieurs passes.
-def graphe(segs, tol=0.015, barbe=0.05, passes=3):
+def graphe(segs, tol=0.015, barbe=0.05, passes=3, barbe_pres=0.03):
     noeuds = []
 
     def noeud(p):
@@ -47,7 +48,10 @@ def graphe(segs, tol=0.015, barbe=0.05, passes=3):
             deg[a] += 1
             deg[b] += 1
         long_ = lambda pts: float(np.hypot(*np.diff(pts, axis=0).T).sum())
-        aretes = [e for e in aretes if not ((deg[e[0]] == 1 or deg[e[1]] == 1) and long_(e[2]) < barbe and deg[e[0]] + deg[e[1]] > 2)]
+        # près de la paupière (ellipse e < 1,5), les barbes de 0,03 et plus sont gardées : densité de l'image
+        pres = lambda pts: float(np.min(np.hypot(pts[:, 0] / 0.515, pts[:, 1] / 0.725))) < 1.5
+        aretes = [e for e in aretes if not ((deg[e[0]] == 1 or deg[e[1]] == 1) and long_(e[2]) < (barbe_pres if pres(e[2]) else barbe)
+                                            and deg[e[0]] + deg[e[1]] > 2)]
     return noeuds, aretes
 
 
@@ -203,24 +207,67 @@ def preparer(r_coupe=0.40, w0_tronc=(0.07, 0.10), w_fin=0.02):
             amorce = np.linspace(bord, p0, n)[:-1]
             v["pts"] = np.r_[amorce, v["pts"]]
             v["pts"], v["t"] = lisser(v["pts"])
-    veines = [v for v in veines if not (v["isole"] and v["t"][-1] < 0.18) and not (v["rang"] > 0 and v["t"][-1] < 0.08)]
+    # veines du bas : sinuosité ramenée à celle de l'image (écart rms à la corde 4,1 % de la longueur, contre 2,7 % sur
+    # le plan étiré ; longueur d'onde 0,31) ; nulle au départ, pour garder les raccords aux veines mères (l'éventail
+    # essayé poussait les veines de droite sur le tranchant : retiré)
+    rng = np.random.default_rng(694)
+    for v in veines:
+        q, t = v["pts"], v["t"]
+        bas = lisse((-q[:, 1] - 0.75) / 0.3)
+        if bas.max() < 0.05:
+            continue
+        tg = np.gradient(q, axis=0)
+        tg /= np.linalg.norm(tg, axis=1, keepdims=True) + 1e-12
+        nrm = np.c_[-tg[:, 1], tg[:, 0]]
+        lam = float(rng.uniform(0.26, 0.36))
+        amp = float(E_SIN) * lisse(t / 0.12) * bas
+        dec = amp * np.sin(2 * np.pi * t / lam + float(rng.uniform(0, 2 * np.pi)))
+        q = q + nrm * dec[:, None]
+        v["pts"], v["t"] = lisser(q, sigma=0.01)
+    # morceaux isolés : reliés à la veine la plus proche (moins de 0,15) par un tracé lissé, sinon retirés
+    for v in [v for v in veines if v["isole"]]:
+        autres = [u for u in veines if u is not v and not u["isole"]]
+        meilleur = None
+        for bout_, inv in ((v["pts"][0], False), (v["pts"][-1], True)):
+            for u in autres:
+                dd = np.hypot(*(u["pts"] - bout_).T)
+                k = int(np.argmin(dd))
+                if meilleur is None or dd[k] < meilleur[0]:
+                    meilleur = (float(dd[k]), u["pts"][k], inv)
+        if meilleur is None or meilleur[0] > 0.15:
+            v["retire"] = True
+            continue
+        _, attache, inv = meilleur
+        pts = v["pts"][::-1] if inv else v["pts"]
+        n = max(3, int(meilleur[0] / 0.006))
+        pont = np.linspace(attache, pts[0], n)[:-1]
+        v["pts"], v["t"] = lisser(np.r_[pont, pts])
+        v["isole"], v["rang"] = False, 1
+    veines = [v for v in veines if not v.get("retire")]
+    pres_ = lambda v: math.hypot(v["pts"][0][0] / 0.515, v["pts"][0][1] / 0.725) < 1.5
+    veines = [v for v in veines if not (v["rang"] > 0 and v["t"][-1] < (0.04 if pres_(v) else 0.08))]
     troncs = [v for v in veines if v["rang"] == 0 and not v["isole"]]
     # largeur selon la distance au bord de la paupière (approchée par l'ellipse) : épaisse au départ, fine au loin ;
     # une branche est plafonnée à 0,7 × la largeur de sa veine mère à l'attache ; chaque veine s'effile à son bout
-    w_dist = lambda q: w_fin + (w0_tronc[1] - w_fin) * np.exp(-np.maximum(np.hypot(q[:, 0] / 0.515, q[:, 1] / 0.725) - 1, 0) * 0.6 / 0.30)
+    # troncs lisibles au loin : 0,09 au départ, 0,045 à 0,05 jusqu'à mi-portée, 0,03 au-delà, 0,015 au bout
+    def w_dist(v):
+        e = np.maximum(np.hypot(v["pts"][:, 0] / 0.515, v["pts"][:, 1] / 0.725) - 1, 0) * 0.6
+        x = v["t"] / v["t"][-1]
+        w = 0.048 + 0.042 * np.exp(-e / 0.06)
+        return np.where(x < 0.5, w, w - (w - 0.03) * lisse((x - 0.5) / 0.3))
     for v in sorted(veines, key=lambda v: v["rang"]):
-        w = w_dist(v["pts"])
+        w = w_dist(v)
         if v["rang"] > 0:
             p0 = v["pts"][0]
             cand = [u for u in veines if "w" in u and u is not v]
             if cand:
                 u = min(cand, key=lambda u: float(np.min(np.hypot(*(u["pts"] - p0).T))))
                 k = int(np.argmin(np.hypot(*(u["pts"] - p0).T)))
-                w = np.minimum(w, 0.7 * float(u["w"][k]))
+                w = np.minimum(w, max(0.7 * float(u["w"][k]), 0.035))  # plancher : pas de fil au loin
         L = v["t"][-1]
         w = np.minimum(w, 0.015 + 0.2 * L)  # veine courte : fine (pas de moignon)
         bout = lisse((v["t"] - (L - min(0.08, 0.4 * L))) / min(0.08, 0.4 * L))
-        w = w * (1 - bout) + 0.012 * bout
+        w = w * (1 - bout) + 0.015 * bout
         if v["isole"]:  # bout isolé : fin aussi à son début
             w = np.minimum(w, 0.032) * (0.45 + 0.55 * lisse(v["t"] / 0.08))
         v["w"] = np.maximum(w, 0.006)
@@ -234,7 +281,7 @@ def preparer(r_coupe=0.40, w0_tronc=(0.07, 0.10), w_fin=0.02):
 # 0,5 × largeur, plus basse sous 0,03), base évasée là où la veine sort de la paupière, couleur sombre qui part de la
 # chair de la paupière et vire au rouge sang, au bordeaux puis au violet sombre en s'éloignant ; renvoie la hauteur, la
 # couleur (sRVB) et la distance au départ.
-def poser(veines, UU, VV, G, d_pau, couleurs, evase=1.8, l_evase=0.06):
+def poser(veines, UU, VV, G, d_pau, couleurs, evase=1.35, l_evase=0.03):
     NY, NX = UU.shape
     U0, V0 = UU[0, 0], VV[0, 0]
     h = np.zeros((NY, NX))
@@ -248,7 +295,9 @@ def poser(veines, UU, VV, G, d_pau, couleurs, evase=1.8, l_evase=0.06):
         iq = np.clip(np.round((q[:, 0] - U0) / G).astype(int), 0, NX - 1)
         dq = d_pau[jq, iq]
         w = w * (1 + (evase - 1) * np.exp(-np.clip(dq, 0, None) / l_evase))
-        hh = np.where(w < 0.03, 0.35, 0.5) * w
+        kh = 0.5 - 0.12 * lisse((np.clip(dq, 0, None) - 0.2) / 0.15)  # plus plate au-delà de 0,3 de la paupière
+        hh = np.where(w < 0.03, 0.35, kh) * w
+        prof = 1.35 + 0.35 * lisse((np.clip(dq, 0, None) - 0.2) / 0.15)  # base plus noyée au loin
         for k in range(len(q)):
             r = w[k] / 2
             i0, i1 = max(0, int((q[k, 0] - r - U0) / G) - 1), min(NX, int((q[k, 0] + r - U0) / G) + 3)
@@ -256,18 +305,29 @@ def poser(veines, UU, VV, G, d_pau, couleurs, evase=1.8, l_evase=0.06):
             if i1 <= i0 or j1 <= j0:
                 continue
             du, dv = UU[j0:j1, i0:i1] - q[k, 0], VV[j0:j1, i0:i1] - q[k, 1]
-            val = hh[k] * np.clip(1 - (du * du + dv * dv) / (r * r), 0, 1) ** 1.35
+            val = hh[k] * np.clip(1 - (du * du + dv * dv) / (r * r), 0, 1) ** prof[k]
             z = val > h[j0:j1, i0:i1]
             h[j0:j1, i0:i1][z] = val[z]
             dist[j0:j1, i0:i1][z] = max(dq[k], 0)
     # couleur par distance au bord de la paupière : chair de la paupière → rouge sang (0,06) → bordeaux (0,22) →
     # violet sombre (0,6) → bouts (1,2)
     d = dist
-    stops = [(0.0, c_pau), (0.04, c_sang), (0.2, c_bord), (0.6, c_viol), (1.2, c_bout)]
+    stops = [(0.0, c_pau), (0.012, c_sang), (0.2, c_bord), (0.6, c_viol), (1.2, c_bout)]  # rouge sang dès la sortie
     for k in range(3):
         col[..., k] = np.interp(d, [s_[0] for s_ in stops], [s_[1][k] for s_ in stops])
     # ombre de contact peinte au pied de chaque veine (bords bas du dôme)
     hmx = ndi.maximum_filter(h, size=int(0.03 / G) | 1)
-    pied = 1 - np.clip(h / np.maximum(hmx, 1e-6), 0, 1)
-    col *= (1 - 0.35 * pied)[..., None]
+    rel_ = np.clip(h / np.maximum(hmx, 1e-6), 0, 1)
+    col *= (1 - 0.5 * (1 - rel_))[..., None]  # ombre de contact au pied
+    col *= (1 + 0.25 * rel_ ** 4)[..., None]  # crête un peu plus claire que la pierre voisine
+    # palmures tendues entre deux départs voisins, contre la paupière : fermeture du relief sur 0,06 au plus, concave
+    pres = (d_pau < 0.06) & (d_pau > 0)
+    n_ = int(round(0.025 / G))
+    disque = np.hypot(*np.mgrid[-n_ : n_ + 1, -n_ : n_ + 1]) <= n_
+    ferme = ndi.grey_closing(h, footprint=disque)
+    palme = np.where(pres, ferme * 0.55 * (1 - d_pau / 0.06), 0)
+    zp = palme > h
+    h = np.where(zp, palme, h)
+    col = np.where(zp[..., None], np.array(c_sang) * 0.8, col)
+    dist = np.where(zp, 0.02, dist)
     return h, col, dist

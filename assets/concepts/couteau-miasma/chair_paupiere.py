@@ -53,8 +53,8 @@ PLI_H1, PLI_H2 = E("CHAIR_PLI1", 0.026), E("CHAIR_PLI2", 0.016)  # plis de muque
 # membrane rouge humide
 # reprise 2 : la couleur suit la hauteur et la courbure : crête claire jaune, flancs rouge-brun, pied rosé et ombré
 C_CRETE = np.array([196, 166, 134]) / 255  # crête (cible rendue p90 ≈ 191,150,123)
-C_FLANC = np.array([108, 60, 56]) / 255  # flancs (cible rendue p50 ≈ 150,82,77)
-C_ROSE = np.array([92, 48, 44]) / 255  # pied rouge-brun franc
+C_FLANC = np.array([94, 52, 49]) / 255  # flancs (cible rendue p50 ≈ 150,82,77)
+C_ROSE = np.array([80, 40, 38]) / 255  # pied rouge-brun franc
 C_MARB = np.array([120, 30, 34]) / 255  # marbrures rouges sous la peau
 C_JAUNE = np.array([206, 170, 112]) / 255  # plages jaunâtres
 C_MEMB = np.array([112, 34, 34]) / 255  # rouge sang sombre (image : médiane 83,34,31)
@@ -64,8 +64,8 @@ C_SILLON = np.array([36, 9, 11]) / 255  # sillons sombres entre les plis de muqu
 # sombre, bouts plus sombres (cibles rendues 83,42,41 → 70,41,46 → 61,40,45 → 44,27,31)
 C_V_SANG = np.array([70, 30, 30]) / 255
 C_V_BORD = np.array([58, 28, 34]) / 255
-C_V_VIOL = np.array([50, 28, 35]) / 255
-C_V_BOUT = np.array([38, 21, 26]) / 255
+C_V_VIOL = np.array([54, 30, 38]) / 255
+C_V_BOUT = np.array([46, 26, 32]) / 255
 
 us = np.arange(U0, U1 + G / 2, G)
 vs = np.arange(V0, V1 + G / 2, G)
@@ -245,7 +245,7 @@ def construire():
     if VEINES:
         # veines : posées hors de l'œil et de la membrane, coupées au plat de la lame et au biseau droit
         d_pau = ndi.distance_transform_edt(~m_out) * G
-        c_base = C_FLANC * 0.8 + C_CRETE * 0.2  # même chair que le flanc de la paupière à la base
+        c_base = C_FLANC  # flanc de la paupière, puis rouge sang dès 0,012
         h_v, col_v, dist_v = cv.poser(veines, UU, VV, G, d_pau, (c_base, C_V_SANG, C_V_BORD, C_V_VIOL, C_V_BOUT))
         ok, _, _ = cv.masque_lame(UU, VV)
         ok = ndi.gaussian_filter(ok, 0.012 / G)
@@ -254,9 +254,10 @@ def construire():
         zv = h_v > h
         h = np.where(zv, h_v, h)
         att[..., :3] = np.where(zv[..., None], col_v, att[..., :3])
-        att[..., 3] = np.where(zv, 0.26, att[..., 3])  # chair lisse et mouillée, comme la membrane
+        att[..., 3] = np.where(zv, 0.2, att[..., 3])  # chair lisse et mouillée : reflet net en ligne sur la crête
         att[..., 6] = np.where(zv, 1.0, att[..., 6])  # pas de rides de peau
         zones[zv & (h_v > 0.008) & (dist_v > 0.08)] = 3
+        np.save(DOS / "dist_veines.npy", np.where(zv & (h_v > 0.006), dist_v, -1).astype(np.float32))
         vz = h_v > 0.004
         info["portees_veines"] = {"gauche": round(float(-UU[vz].min()), 3), "droite": round(float(UU[vz].max()), 3),
                                   "haut": round(float(VV[vz].max()), 3), "bas": round(float(-VV[vz].min()), 3)}
