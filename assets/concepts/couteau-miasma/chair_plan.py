@@ -45,7 +45,9 @@ def bords(sil):
     return g, d
 
 
-def main():
+# Cette méthode permet de préparer la transposition image → lame actuelle (vue de face, px) ; renvoie la fonction et le
+# contexte (relevé, repère, forme, centres) ; partagée par le plan de l'étape 0 et le dessin de l'étape 3A.
+def transposeur():
     rel = json.loads((OUT / "chair0_releve.json").read_text(encoding="utf-8"))
     rep = json.loads((OUT / "releve.json").read_text(encoding="utf-8"))["repere"]
     forme = json.loads((ICI / "forme_mesh.json").read_text(encoding="utf-8"))
@@ -83,6 +85,13 @@ def main():
         if np.isfinite(bi) and np.isfinite(ba) and abs(bi - cg[0]) > 5:
             kx = abs(ba - x_ref) / abs(bi - cg[0])
         return x_ref + dx * (1 + w * (kx - 1)), y2
+
+    return transposer, dict(rel=rel, rep=rep, forme=forme, s=s, xa=xa, yj=yj, cg=cg, oc=oc, R=R, co=co, y_bot_a=y_bot_a, kz_bas=kz_bas)
+
+
+def main():
+    transposer, c = transposeur()
+    rel, s, xa, yj, cg, oc, R, co, y_bot_a, kz_bas = (c[k] for k in ("rel", "s", "xa", "yj", "cg", "oc", "R", "co", "y_bot_a", "kz_bas"))
 
     studs = lambda x, y: [round((x - xa) * s, 4), round(-(y - yj) * s, 4)]  # (X, Z) du repère de l'arme
     plan = {"repere": "X vers le fil droit, Z vers le pommeau, studs ; face de l'œil (Y = -0,1)", "oeil_centre": [oc[0], oc[2]],
