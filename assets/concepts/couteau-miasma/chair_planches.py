@@ -409,7 +409,8 @@ def textures_1b(nom, lettres, sortie, n=380):
     cx, cy = rel["centre"]
     ref = Image.open(OUT / "reference_redressee.png").convert("RGB")
     lignes = []
-    for pref, larg, t_ in (("chair1bt", LARGEUR, "face"), ("chair1bz", DIST * 36 / 900, "zoom x3")):
+    pt, pz = E("CHAIR_PREF_T", "chair1bt"), E("CHAIR_PREF_Z", "chair1bz")
+    for pref, larg, t_ in ((pt, LARGEUR, "face"), (pz, DIST * 36 / 900, "zoom x3")):
         d = larg / 2 / s
         cases = [titre(ref.crop((cx - d, cy - d, cx + d, cy + d)).resize((n, n), Image.LANCZOS), f"image, {t_}")]
         for t in lettres:

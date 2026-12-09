@@ -3,7 +3,7 @@
  "triangles_dense": 81212,
  "debattement_deg": {
   "haut": 24.5,
-  "bas": 24.5,
+  "bas": 25.0,
   "gauche": 17.0,
   "droite": 17.0,
   "haut_gauche": 17.5,
@@ -14,7 +14,7 @@
  "debattement_retenu": 14.0,
  "contact_chair_seule_deg": {
   "haut": 24.5,
-  "bas": 24.5,
+  "bas": 25.0,
   "gauche": 17.0,
   "droite": 17.0,
   "haut_gauche": 17.5,
@@ -29,7 +29,7 @@
   },
   "bas": {
    "studs": 0.0576,
-   "degres": 10.5
+   "degres": 11.0
   },
   "gauche": {
    "studs": 0.0191,
@@ -58,7 +58,7 @@
  },
  "angle_mini_chair_sur_globe_deg": 74.0,
  "gain": 2.4,
- "texture": "C:/Users/tbarillon/Documents/dev/personnel/Roblox/CSGO_surf_combat/worktrees/csgo-feature-694-couteau-miasma/assets/concepts/couteau-miasma/chair/textures/P1_97264032",
- "tuile": 0.4,
- "force": 0.6
+ "texture": "",
+ "tuile": 1.0,
+ "force": 0.5
 }

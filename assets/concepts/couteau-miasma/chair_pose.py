@@ -159,6 +159,9 @@ az = nt.nodes.new("ShaderNodeAttribute")
 az.attribute_name = "Zone"
 peau = op("SUBTRACT", 1.0, az.outputs["Fac"])  # 1 sur la paupière, 0 sur la membrane
 RIDES = float(E("CHAIR_RIDES", "0"))  # force des rides en travers de la paupière (relief du matériau)
+RIDES_PROF = float(E("CHAIR_RIDES_PROF", "0.6"))  # assombrissement rouge des creux de rides
+RIDES_N = float(E("CHAIR_RIDES_N", "160"))  # rides sur le tour (espacement moyen 0,017 à r 0,45)
+VAISS = float(E("CHAIR_VAISSEAUX", "0"))  # petits vaisseaux rouges peints sur la paupière (0 à 1)
 tc, mc = carte("couleur", True)
 tr_, mr = carte("rugosite", False)
 tn, _ = carte("normales", False)
@@ -205,16 +208,59 @@ if RIDES > 0:
     bn = nt.nodes.new("ShaderNodeTexNoise")
     bn.inputs["Scale"].default_value = 5.0
     lk(af.outputs["Vector"], bn.inputs["Vector"])
-    phase = op("ADD", op("MULTIPLY", ang, float(E("CHAIR_RIDES_N", "90")) / (2 * math.pi) * 2 * math.pi), op("MULTIPLY", bn.outputs["Fac"], 9.0))
-    onde = op("POWER", op("ADD", op("MULTIPLY", op("SINE", phase, 0.0), 0.5), 0.5), 3.0)
+    # sillons étroits (rides) : creux là où le sinus vaut −1 ; phase déformée (espacement irrégulier 0,010 à 0,025)
+    bn.inputs["Scale"].default_value = 2.5  # déformation lente : espacement très irrégulier
+    phase = op("ADD", op("MULTIPLY", ang, RIDES_N), op("MULTIPLY", bn.outputs["Fac"], 22.0))
+    sillon_r = op("POWER", op("MULTIPLY", op("SUBTRACT", 1.0, op("SINE", phase, 0.0)), 0.5), 7.0)
     bn2 = nt.nodes.new("ShaderNodeTexNoise")
-    bn2.inputs["Scale"].default_value = 11.0
+    bn2.inputs["Scale"].default_value = 9.0
     lk(af.outputs["Vector"], bn2.inputs["Vector"])
-    haut_r = op("MULTIPLY", onde, op("MULTIPLY", bn2.outputs["Fac"], peau))
+    prof = op("ADD", op("MULTIPLY", op("POWER", bn2.outputs["Fac"], 2.0), 2.2), 0.25)  # certaines bien plus profondes
+    # rides interrompues : plages où elles existent (bruit seuillé), le reste de la peau reste lisse
+    bn4 = nt.nodes.new("ShaderNodeTexNoise")
+    bn4.inputs["Scale"].default_value = 7.0
+    lk(af.outputs["Vector"], bn4.inputs["Vector"])
+    couv = nt.nodes.new("ShaderNodeMapRange")
+    lk(bn4.outputs["Fac"], couv.inputs["Value"])
+    s0 = float(E("CHAIR_RIDES_SEUIL", "0.5"))
+    couv.inputs["From Min"].default_value, couv.inputs["From Max"].default_value = s0, s0 + 0.08
+    g_r = op("MULTIPLY", op("MULTIPLY", op("MULTIPLY", sillon_r, prof), peau), couv.outputs["Result"])
+    haut_r = op("MULTIPLY", g_r, -1.0)
     bump = nt.nodes.new("ShaderNodeBump")
     bump.inputs["Strength"].default_value = RIDES
-    bump.inputs["Distance"].default_value = 0.002
+    bump.inputs["Distance"].default_value = 0.003
     lk(haut_r, bump.inputs["Height"])
+    # creux des rides rouge sombre
+    mx = nt.nodes.new("ShaderNodeMixRGB")
+    nc = nt.nodes.new("ShaderNodeClamp")
+    lk(op("MULTIPLY", g_r, RIDES_PROF), nc.inputs["Value"])
+    lk(nc.outputs["Result"], mx.inputs["Fac"])
+    lk(coul, mx.inputs["Color1"])
+    mx.inputs["Color2"].default_value = (0.12, 0.012, 0.016, 1)
+    coul = mx.outputs["Color"]
+    if VAISS > 0:  # petits vaisseaux : bords d'un pavage de Voronoï, gardés par plages (bruit), fins et rouges
+        vo = nt.nodes.new("ShaderNodeTexVoronoi")
+        vo.feature = "DISTANCE_TO_EDGE"
+        vo.inputs["Scale"].default_value = 16.0
+        lk(af.outputs["Vector"], vo.inputs["Vector"])
+        fin = nt.nodes.new("ShaderNodeMapRange")
+        lk(vo.outputs["Distance"], fin.inputs["Value"])
+        fin.inputs["From Min"].default_value, fin.inputs["From Max"].default_value = 0.0, 0.035
+        fin.inputs["To Min"].default_value, fin.inputs["To Max"].default_value = 1.0, 0.0
+        bn3 = nt.nodes.new("ShaderNodeTexNoise")
+        bn3.inputs["Scale"].default_value = 4.0
+        lk(af.outputs["Vector"], bn3.inputs["Vector"])
+        plage = nt.nodes.new("ShaderNodeMapRange")
+        lk(bn3.outputs["Fac"], plage.inputs["Value"])
+        plage.inputs["From Min"].default_value, plage.inputs["From Max"].default_value = 0.5, 0.62
+        mv = nt.nodes.new("ShaderNodeMixRGB")
+        nv = nt.nodes.new("ShaderNodeClamp")
+        lk(op("MULTIPLY", op("MULTIPLY", fin.outputs["Result"], plage.outputs["Result"]), op("MULTIPLY", peau, VAISS)), nv.inputs["Value"])
+        lk(nv.outputs["Result"], mv.inputs["Fac"])
+        lk(coul, mv.inputs["Color1"])
+        mv.inputs["Color2"].default_value = (0.22, 0.008, 0.013, 1)
+        coul = mv.outputs["Color"]
+    lk(coul, b.inputs["Base Color"])
     if nrm is not None:
         lk(nrm, bump.inputs["Normal"])
     nrm = bump.outputs["Normal"]

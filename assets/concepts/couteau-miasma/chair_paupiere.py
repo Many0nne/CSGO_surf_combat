@@ -50,8 +50,10 @@ PLI_H1, PLI_H2 = E("CHAIR_PLI1", 0.026), E("CHAIR_PLI2", 0.016)  # plis de muque
 
 # albédos sRVB (avant le gain de la matière), calés sur l'image : paupière beige jaunâtre, rosé vers l'extérieur ;
 # membrane rouge humide
-C_BEIGE = np.array([162, 94, 82]) / 255  # médiane de l'image plus rouge (150,82,77) : moins de jaune
-C_ROSE = np.array([140, 70, 68]) / 255  # pied de la paupière seulement (0,01 à 0,02)
+# reprise 2 : la couleur suit la hauteur et la courbure : crête claire jaune, flancs rouge-brun, pied rosé et ombré
+C_CRETE = np.array([212, 172, 130]) / 255  # crête (cible rendue p90 ≈ 191,150,123)
+C_FLANC = np.array([130, 58, 54]) / 255  # flancs (cible rendue p50 ≈ 150,82,77)
+C_ROSE = np.array([140, 70, 66]) / 255  # pied de la paupière seulement (0,01 à 0,02)
 C_MEMB = np.array([150, 44, 46]) / 255  # rouge profond, crêtes éclairées vers (150,86,83)
 C_MEMB_FOND = np.array([100, 26, 30]) / 255
 C_SILLON = np.array([52, 12, 15]) / 255  # sillons sombres entre les plis de muqueuse
@@ -153,6 +155,8 @@ def construire():
     # plis de muqueuse dans les pointes (haut et bas, hors du globe) : une seconde lèvre rouge qui double la paupière
     # à l'intérieur, et un pli plus petit ; sillons entre eux ; ils se resserrent d'eux-mêmes vers la pointe (t)
     w_f = lisse((np.abs(VV) - 0.30) / 0.10) * (h_sph <= 0.02)
+    # plis du bas : plus marqués et moins réguliers (la clé, en haut à gauche, les éclaire moins que ceux du haut)
+    w_f = w_f * np.where(VV < 0, 1.3 * (1 + 0.35 * np.sin(UU * 38 + 1.3)), 1.0)
     pli1 = np.exp(-(((t - 0.62) / 0.10) ** 2))
     pli2 = np.exp(-(((t - 0.30) / 0.08) ** 2))
     sillon = np.exp(-(((t - 0.83) / 0.06) ** 2)) + 0.6 * np.exp(-(((t - 0.46) / 0.05) ** 2))
@@ -169,18 +173,24 @@ def construire():
 
     # attributs : couleur, rugosité, coordonnées de projection plane (u = x, v = z, en studs)
     att = np.zeros((NY, NX, 7))  # R, V, B, rugosité, u, v, zone (1 membrane, 0 paupière)
+    hn = np.clip(h_p / np.maximum(hc, 1e-6), 0, 1)
+    lap = -ndi.laplace(ndi.gaussian_filter(h_p * pau, 1.5))
+    conv = np.clip(lap / (np.percentile(lap[pau], 90) + 1e-9), 0, 1)
+    k_c = (lisse((hn - 0.55) / 0.4) * (0.55 + 0.45 * conv))[..., None]  # clair sur ce qui est haut et convexe
+    c_p = C_FLANC * (1 - k_c) + C_CRETE * k_c
     k_r = (0.8 * lisse((u - 0.88) / 0.12))[..., None]  # rosit seulement au pied
-    c_p = C_BEIGE * (1 - k_r) + C_ROSE * k_r
+    c_p = c_p * (1 - k_r) + C_ROSE * k_r
+    c_p = c_p * (1 - 0.45 * lisse((u - 0.9) / 0.1))[..., None]  # ombre de contact peinte au pied
     k_m = lisse(t / 0.8)[..., None]
     c_m = C_MEMB * (1 - k_m) + C_MEMB_FOND * k_m
-    k_s = (w_f * np.clip(sillon, 0, 1))[..., None]
+    k_s = (np.clip(w_f * np.where(VV < 0, 1.4, 1.0), 0, 1.5) * np.clip(sillon, 0, 1)).clip(0, 1)[..., None]
     c_m = c_m * (1 - k_s) + C_SILLON * k_s
     c_m = c_m * (1 + 0.25 * (w_f * pli1)[..., None])  # crêtes des plis plus claires
     # raccord membrane → paupière sur 0,012 : le bord de la paupière vire au rouge côté œil
     k_b = np.exp(-d_in_dehors / 0.012)[..., None] * pau[..., None]
     c_p = c_p * (1 - 0.6 * k_b) + C_MEMB * 0.6 * k_b
     att[..., :3] = np.where(pau[..., None], c_p, c_m)
-    att[..., 3] = np.where(pau, 0.36, 0.2)  # peau humide ; muqueuse mouillée
+    att[..., 3] = np.where(pau, E("CHAIR_RUG_PAUPIERE", 0.28), 0.2)  # peau lisse et humide ; muqueuse mouillée
     att[..., 4], att[..., 5] = UU, VV
     att[..., 6] = np.where(pau, 0.0, 1.0)
     zones = np.zeros((NY, NX), np.int8)
