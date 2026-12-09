@@ -39,18 +39,22 @@ CONTOUR = [(0.381, 0.0), (0.379, 0.05), (0.370, 0.10), (0.358, 0.15), (0.337, 0.
            (0.233, 0.35), (0.165, 0.40), (0.100, 0.45), (0.056, 0.49), (0.026, 0.52), (0.009, 0.545), (0.0, 0.565)]
 # largeurs de la paupière, mesurées sur l'image jusqu'au rouge-bordeaux franc (chair1b_mesure.json, secteurs) ; le côté
 # gauche, à l'ombre, est sous-estimé par la mesure de couleur : relevé à 0,075
-W_D, W_G = E("CHAIR_W_D", 0.095), E("CHAIR_W_G", 0.075)
-W_HAUT, W_BAS = E("CHAIR_W_HAUT", 0.16), E("CHAIR_W_BAS", 0.12)
-H_CRETE = E("CHAIR_H_CRETE", 0.11)  # crête de la paupière : à la limite de la bande rouge de l'œil (54° → 0,104)
-K_H = E("CHAIR_K_H", 0.85)  # hauteur de crête ≤ K_H × largeur locale + 0,02 (s'abaisse vers les pointes)
-U_CRETE = E("CHAIR_U_CRETE", 0.3)  # position de la crête dans la largeur (0 bord intérieur, 1 bord extérieur)
+# reprise 1 : élargie au-delà de la mesure stricte (0,06 à 0,10), car la paupière est la pièce principale et les bases
+# des cordons, absentes ici, l'épaississaient
+W_D, W_G = E("CHAIR_W_D", 0.14), E("CHAIR_W_G", 0.12)
+W_HAUT, W_BAS = E("CHAIR_W_HAUT", 0.18), E("CHAIR_W_BAS", 0.14)
+H_CRETE = E("CHAIR_H_CRETE", 0.125)  # crête de la paupière, au-dessus de la bande rouge de l'œil (54° → 0,104)
+K_H = E("CHAIR_K_H", 0.85)  # hauteur de crête ≤ K_H × largeur locale + 0,02 (s'abaisse et se pince vers les pointes)
+U_CRETE = E("CHAIR_U_CRETE", 0.42)  # position de la crête dans la largeur (0 bord intérieur, 1 bord extérieur)
+PLI_H1, PLI_H2 = E("CHAIR_PLI1", 0.026), E("CHAIR_PLI2", 0.016)  # plis de muqueuse dans les pointes (haut, bas)
 
 # albédos sRVB (avant le gain de la matière), calés sur l'image : paupière beige jaunâtre, rosé vers l'extérieur ;
 # membrane rouge humide
-C_BEIGE = np.array([178, 134, 98]) / 255
-C_ROSE = np.array([140, 60, 62]) / 255
-C_MEMB = np.array([132, 46, 46]) / 255
-C_MEMB_FOND = np.array([92, 28, 30]) / 255
+C_BEIGE = np.array([162, 94, 82]) / 255  # médiane de l'image plus rouge (150,82,77) : moins de jaune
+C_ROSE = np.array([140, 70, 68]) / 255  # pied de la paupière seulement (0,01 à 0,02)
+C_MEMB = np.array([150, 44, 46]) / 255  # rouge profond, crêtes éclairées vers (150,86,83)
+C_MEMB_FOND = np.array([100, 26, 30]) / 255
+C_SILLON = np.array([52, 12, 15]) / 255  # sillons sombres entre les plis de muqueuse
 
 us = np.arange(U0, U1 + G / 2, G)
 vs = np.arange(V0, V1 + G / 2, G)
@@ -106,6 +110,10 @@ def construire():
     c_in = accolade()
     xi, vi = CONTOUR[0][0], CONTOUR[-1][1]
     c_out = accolade((xi + W_D) / xi, (xi + W_G) / xi, (vi + W_HAUT) / vi, (vi + W_BAS) / vi)
+    # irrégularité maîtrisée : ondulation lente du bord extérieur (≤ 0,015), trois termes placés une fois pour toutes
+    th_o = np.arctan2(c_out[:, 1], c_out[:, 0])
+    ond = 0.009 * np.sin(3 * th_o + 0.7) + 0.005 * np.sin(5 * th_o + 2.1)
+    c_out = c_out + (c_out / np.maximum(np.linalg.norm(c_out, axis=1, keepdims=True), 1e-6)) * ond[:, None]
     o_poly, r_o = ouverture()
     info["ouverture"] = [round(float(2 * r_o[0]), 3), round(float(2 * r_o[90]), 3)]
     m_in, m_out, m_o = masque(c_in), masque(c_out), masque(o_poly)
@@ -121,12 +129,15 @@ def construire():
     pau = m_out & ~m_in
     u = d_in_dehors / np.maximum(d_in_dehors + d_out_dedans, 1e-6)
     bw = d_in_dehors + d_out_dedans
-    hc = np.minimum(H_CRETE, K_H * bw + 0.02)
-    hm = 0.93 * hc  # hauteur au bord intérieur (raccord avec la membrane, sans creux)
+    th = np.arctan2(VV, UU)
+    epais = 1 + 0.08 * np.cos(th) + 0.05 * np.sin(2 * th + 0.4)  # plus épaisse à droite, deux variations lentes
+    hc = np.minimum(H_CRETE * epais, K_H * bw + 0.02)
+    hm = 0.9 * hc  # hauteur au bord intérieur (raccord avec la membrane, sans creux)
     x1 = u / U_CRETE
     x2 = (u - U_CRETE) / (1 - U_CRETE)
+    # bourrelet rond : montée douce côté œil, puis quart de cercle (crête arrondie, flanc qui tombe franchement)
     h_p = np.where(u < U_CRETE, hm + (hc - hm) * np.sin(0.5 * np.pi * np.clip(x1, 0, 1)),
-                   hc * np.clip(1 - np.clip(x2, 0, 1) ** 2.2, 0, 1) ** 0.55)
+                   hc * np.sqrt(np.clip(1 - np.clip(x2, 0, 1) ** 2, 0, 1)))
 
     # membrane : t de 0 (bord de la sclère, sur le globe) à 1 (bord intérieur de la paupière)
     mem = m_in & ~m_o
@@ -139,6 +150,14 @@ def construire():
     h_bord = base[ind_o[0], ind_o[1]]
     s_ = lisse(t) ** 0.9
     h_m = np.maximum(h_bord * (1 - s_) + np.maximum(hm_proche, h_bord + 0.01) * s_, base)
+    # plis de muqueuse dans les pointes (haut et bas, hors du globe) : une seconde lèvre rouge qui double la paupière
+    # à l'intérieur, et un pli plus petit ; sillons entre eux ; ils se resserrent d'eux-mêmes vers la pointe (t)
+    w_f = lisse((np.abs(VV) - 0.30) / 0.10) * (h_sph <= 0.02)
+    pli1 = np.exp(-(((t - 0.62) / 0.10) ** 2))
+    pli2 = np.exp(-(((t - 0.30) / 0.08) ** 2))
+    sillon = np.exp(-(((t - 0.83) / 0.06) ** 2)) + 0.6 * np.exp(-(((t - 0.46) / 0.05) ** 2))
+    h_m = h_m + w_f * (PLI_H1 * pli1 + PLI_H2 * pli2 - 0.012 * sillon)
+    h_m = np.maximum(h_m, base)
 
     h = np.zeros((NY, NX))
     h[pau] = h_p[pau]
@@ -149,17 +168,21 @@ def construire():
     h[~(pau | mem)] = 0
 
     # attributs : couleur, rugosité, coordonnées de projection plane (u = x, v = z, en studs)
-    att = np.zeros((NY, NX, 6))
-    k_r = lisse((u - 0.35) / 0.65)[..., None]
+    att = np.zeros((NY, NX, 7))  # R, V, B, rugosité, u, v, zone (1 membrane, 0 paupière)
+    k_r = (0.8 * lisse((u - 0.88) / 0.12))[..., None]  # rosit seulement au pied
     c_p = C_BEIGE * (1 - k_r) + C_ROSE * k_r
     k_m = lisse(t / 0.8)[..., None]
     c_m = C_MEMB * (1 - k_m) + C_MEMB_FOND * k_m
+    k_s = (w_f * np.clip(sillon, 0, 1))[..., None]
+    c_m = c_m * (1 - k_s) + C_SILLON * k_s
+    c_m = c_m * (1 + 0.25 * (w_f * pli1)[..., None])  # crêtes des plis plus claires
     # raccord membrane → paupière sur 0,012 : le bord de la paupière vire au rouge côté œil
     k_b = np.exp(-d_in_dehors / 0.012)[..., None] * pau[..., None]
     c_p = c_p * (1 - 0.6 * k_b) + C_MEMB * 0.6 * k_b
     att[..., :3] = np.where(pau[..., None], c_p, c_m)
-    att[..., 3] = np.where(pau, 0.48, 0.30)
+    att[..., 3] = np.where(pau, 0.36, 0.2)  # peau humide ; muqueuse mouillée
     att[..., 4], att[..., 5] = UU, VV
+    att[..., 6] = np.where(pau, 0.0, 1.0)
     zones = np.zeros((NY, NX), np.int8)
     zones[mem & (d_o_dehors > 0.006)] = 1
     zones[pau & (u > 0.05) & (u < 0.95)] = 2
@@ -188,7 +211,7 @@ def main():
     verts, faces, a = mailler(h, att)
     vide = np.zeros((0, 3), np.float32)
     np.savez_compressed(DOS / "bourrelet_dense.npz", verts=verts.astype(np.float32), faces=faces.astype(np.int32), att=a.astype(np.float32),
-                        verts_l=vide, faces_l=np.zeros((0, 3), np.int32), att_l=np.zeros((0, 6), np.float32))
+                        verts_l=vide, faces_l=np.zeros((0, 3), np.int32), att_l=np.zeros((0, 7), np.float32))
     np.save(DOS / "zones.npy", zones)
     np.save(DOS / "hauteur.npy", h.astype(np.float32))
     jc, ic = int(round(float(iv(0)))), int(round(float(iu(0))))

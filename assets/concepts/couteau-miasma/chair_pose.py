@@ -82,6 +82,8 @@ att = me.color_attributes.new("Couleur", "FLOAT_COLOR", "POINT")
 att.data.foreach_set("color", np.c_[lineaire(cols[:, :3]), np.ones(len(cols))].ravel())
 me.attributes.new("Rugo", "FLOAT", "POINT").data.foreach_set("value", cols[:, 3])
 me.attributes.new("Fib", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", np.c_[cols[:, 4], cols[:, 5], np.zeros(len(cols))].ravel())
+# zone (étape 1B) : 1 sur la membrane (lisse, mouillée, sans texture de peau), 0 sur la paupière
+me.attributes.new("Zone", "FLOAT", "POINT").data.foreach_set("value", cols[:, 6] if cols.shape[1] > 6 else np.zeros(len(cols)))
 bm = bmesh.new()
 bm.from_mesh(me)
 bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
@@ -153,6 +155,10 @@ def carte(nom, couleur):
     return n_, moy
 
 
+az = nt.nodes.new("ShaderNodeAttribute")
+az.attribute_name = "Zone"
+peau = op("SUBTRACT", 1.0, az.outputs["Fac"])  # 1 sur la paupière, 0 sur la membrane
+RIDES = float(E("CHAIR_RIDES", "0"))  # force des rides en travers de la paupière (relief du matériau)
 tc, mc = carte("couleur", True)
 tr_, mr = carte("rugosite", False)
 tn, _ = carte("normales", False)
@@ -167,7 +173,7 @@ if tc:
     lum = nt.nodes.new("ShaderNodeRGBToBW")
     lk(tc.outputs["Color"], lum.inputs["Color"])
     l_moy = float(0.2126 * mc[0] + 0.7152 * mc[1] + 0.0722 * mc[2])
-    k_c = op("ADD", op("MULTIPLY", op("SUBTRACT", op("DIVIDE", lum.outputs["Val"], l_moy), 1.0), TEX_FORCE), 1.0)
+    k_c = op("ADD", op("MULTIPLY", op("MULTIPLY", op("SUBTRACT", op("DIVIDE", lum.outputs["Val"], l_moy), 1.0), TEX_FORCE), peau), 1.0)
     mul = nt.nodes.new("ShaderNodeVectorMath")
     mul.operation = "SCALE"
     lk(coul, mul.inputs[0])
@@ -176,17 +182,44 @@ if tc:
 lk(coul, b.inputs["Base Color"])
 rug = ar.outputs["Fac"]
 if tr_:
-    k_r = op("ADD", op("MULTIPLY", op("SUBTRACT", op("DIVIDE", tr_.outputs["Color"], float(mr.mean())), 1.0), TEX_FORCE), 1.0)
+    k_r = op("ADD", op("MULTIPLY", op("MULTIPLY", op("SUBTRACT", op("DIVIDE", tr_.outputs["Color"], float(mr.mean())), 1.0), TEX_FORCE), peau), 1.0)
     rug = op("MULTIPLY", rug, k_r)
 cl_ = nt.nodes.new("ShaderNodeClamp")
 lk(rug, cl_.inputs["Value"])
 lk(cl_.outputs["Result"], b.inputs["Roughness"])
+nrm = None
 if tn:
     nm = nt.nodes.new("ShaderNodeNormalMap")
     nm.uv_map = "Fibres"
-    nm.inputs["Strength"].default_value = TEX_NORMALES
+    lk(op("MULTIPLY", peau, TEX_NORMALES), nm.inputs["Strength"])  # pas de grain de peau sur la membrane
     lk(tn.outputs["Color"], nm.inputs["Color"])
-    lk(nm.outputs["Normal"], b.inputs["Normal"])
+    nrm = nm.outputs["Normal"]
+if RIDES > 0:
+    # rides fines en travers de la paupière (radiales autour de l'œil) : angle autour du centre, ~90 rides, phase
+    # déformée par un bruit lent (irrégulières), amplitude modulée ; relief par Bump, nul sur la membrane
+    af = nt.nodes.new("ShaderNodeAttribute")
+    af.attribute_name = "Fib"
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    lk(af.outputs["Vector"], sep.inputs["Vector"])
+    ang = op("ARCTAN2", sep.outputs["Y"], sep.outputs["X"])
+    bn = nt.nodes.new("ShaderNodeTexNoise")
+    bn.inputs["Scale"].default_value = 5.0
+    lk(af.outputs["Vector"], bn.inputs["Vector"])
+    phase = op("ADD", op("MULTIPLY", ang, float(E("CHAIR_RIDES_N", "90")) / (2 * math.pi) * 2 * math.pi), op("MULTIPLY", bn.outputs["Fac"], 9.0))
+    onde = op("POWER", op("ADD", op("MULTIPLY", op("SINE", phase, 0.0), 0.5), 0.5), 3.0)
+    bn2 = nt.nodes.new("ShaderNodeTexNoise")
+    bn2.inputs["Scale"].default_value = 11.0
+    lk(af.outputs["Vector"], bn2.inputs["Vector"])
+    haut_r = op("MULTIPLY", onde, op("MULTIPLY", bn2.outputs["Fac"], peau))
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = RIDES
+    bump.inputs["Distance"].default_value = 0.002
+    lk(haut_r, bump.inputs["Height"])
+    if nrm is not None:
+        lk(nrm, bump.inputs["Normal"])
+    nrm = bump.outputs["Normal"]
+if nrm is not None:
+    lk(nrm, b.inputs["Normal"])
 b.inputs["Specular IOR Level"].default_value = float(E("CHAIR_SPECULAIRE", "0.5"))
 for im in bpy.data.images:
     im.pack()
