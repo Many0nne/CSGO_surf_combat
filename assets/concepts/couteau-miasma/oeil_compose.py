@@ -335,9 +335,51 @@ VAISSEAU3_HALO = (176, 92, 88)
 HALO3 = float(os.environ.get("OEIL3_HALO", "0.50"))
 
 
-# Cette méthode permet de construire la sclère de l'œil étape 3 (variantes O3C, O3A, O3B) : fond et gain de R1 inchangés,
-# vaisseaux générés en polaire à la force demandée (trait, cœur sombre, halo), trame fine et sous l'iris comme R1.
-def sclere_polaire_3(gain, force):
+# Nappe rouge du bord (œil étape 3 reprise 1) : forces N1 (calée sur l'image), N2 (≈ 60 %), N3 (≈ 140 %, bande 1,3 ×
+# plus large). Le multiplicateur par canal aux nœuds de rayon (r = sin θ) est étalonné sur le gros plan de face rendu
+# (`oeil3r1_iteration.sh … maj`) et lu dans oeil/assemblages/R1/nappe.json.
+NAPPE_FORCES = {1: (1.0, 1.0), 2: (0.6, 1.0), 3: (1.4, 1.3)}  # (force, largeur)
+NAPPE_DEFAUT = {"r": [0.72, 0.8, 0.9, 0.97, 1.0],
+                "m": [[1, 1, 1], [0.98, 0.955, 0.95], [0.88, 0.70, 0.72], [0.62, 0.375, 0.43], [0.62, 0.375, 0.43]]}
+NAPPE_BRUIT = float(os.environ.get("OEIL3_NAPPE_BRUIT", "0.40"))  # variation de la largeur de bande (±)
+NAPPE_INTENSITE = float(os.environ.get("OEIL3_NAPPE_INTENSITE", "0.25"))  # variation de la force (±)
+NAPPE_TRONCS = float(os.environ.get("OEIL3_NAPPE_TRONCS", "1.2"))  # élargissement autour de la base des troncs
+
+
+# Cette méthode permet de lire les nœuds étalonnés de la nappe (défaut si absents).
+def lire_nappe():
+    p = R / "oeil" / "assemblages" / "R1" / "nappe.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else NAPPE_DEFAUT
+
+
+# Cette méthode permet de calculer le multiplicateur de la nappe rouge (N×N×3) dans le dépliage polaire : profil par canal
+# en fonction de r, bande élargie ou amincie par un bruit angulaire basse fréquence et autour de la base des gros troncs
+# (flou large du masque des troncs), bords sans contour, lorsqu'on rougit le bord de la sclère sous les vaisseaux.
+def nappe_multiplicateur(r, phi, trait, niveau):
+    force, largeur = NAPPE_FORCES[niveau]
+    rng = np.random.default_rng(694 + 7)
+    bruit = sum(rng.uniform(0.5, 1) * np.sin(k * phi + rng.uniform(0, 2 * np.pi)) for k in (2, 3, 5))
+    bruit = bruit / np.abs(bruit).max()
+    base = gaussian_filter(trait * (r > 0.85), 20)
+    base = base / max(base.max(), 1e-6)
+    w = largeur * np.clip(1 + NAPPE_BRUIT * bruit + NAPPE_TRONCS * base, 0.3, None)
+    r_eff = 1 - (1 - r) / w  # bande plus large là où w > 1
+    nd = lire_nappe()
+    m = np.stack([np.interp(r_eff, nd["r"], [mm[c] for mm in nd["m"]], left=1.0) for c in range(3)], -1)
+    # la zone claire autour de l'iris (étalonnée) reste intacte : la nappe n'agit qu'au-delà de r 0,82, montée douce à 0,89
+    porte = np.clip((r - 0.82) / 0.07, 0, 1)
+    porte = (porte * porte * (3 - 2 * porte))[..., None]
+    # intensité aussi irrégulière (±25 %, autre bruit) : nappe plus sombre par endroits
+    rng2 = np.random.default_rng(694 + 11)
+    b2 = sum(rng2.uniform(0.5, 1) * np.sin(k * phi + rng2.uniform(0, 2 * np.pi)) for k in (1, 3, 4))
+    b2 = (1 + NAPPE_INTENSITE * b2 / np.abs(b2).max())[..., None]
+    return np.clip(1 + force * b2 * porte * (m - 1), 0.05, 1.2)
+
+
+# Cette méthode permet de construire la sclère de l'œil étape 3 (variantes O3C, O3A, O3B ; O3N<k> = A + nappe rouge de
+# force k) : fond et gain de R1 inchangés, vaisseaux générés en polaire à la force demandée (trait, cœur sombre, halo),
+# trame fine et sous l'iris comme R1 ; la nappe multiplie le fond, la trame et le halo, sous les troncs.
+def sclere_polaire_3(gain, force, nappe=None):
     from oeil_vaisseaux_polaire import generer3
 
     yy, xx = np.mgrid[0:N, 0:N]
@@ -355,6 +397,8 @@ def sclere_polaire_3(gain, force):
     fond = fond * (1 - a) + vc * a
     a = np.clip(HALO3 * halo, 0, 1)[..., None]
     fond = fond * (1 - a) + np.array(VAISSEAU3_HALO) / 255 * np.array(gain) * a
+    if nappe:
+        fond = fond * nappe_multiplicateur(r, np.arctan2(v, u), trait, nappe)
     a = (0.92 * trait)[..., None]
     fond = fond * (1 - a) + np.array(VAISSEAU3_BORD) / 255 * a
     a = (0.85 * coeur)[..., None]
@@ -364,7 +408,10 @@ def sclere_polaire_3(gain, force):
 # Cette méthode permet d'écrire les deux textures polaires de l'œil posé (sclère du globe fixe, iris RGBA de la calotte).
 def polaire(nom):
     d = R / "oeil" / "assemblages" / nom
-    if nom.startswith("O3"):  # œil étape 3 : iris, fond et gains de R1, vaisseaux à la force O3<C|A|B>
+    if nom.startswith("O3N"):  # œil étape 3 reprise 1 : A + nappe rouge du bord de force N1, N2, N3
+        d = R / "oeil" / "assemblages" / "R1"
+        sc_pol = sclere_polaire_3(lire_gains("R1")["sclere"], "A", nappe=int(nom[3]))
+    elif nom.startswith("O3"):  # œil étape 3 : iris, fond et gains de R1, vaisseaux à la force O3<C|A|B>
         d = R / "oeil" / "assemblages" / "R1"
         sc_pol = sclere_polaire_3(lire_gains("R1")["sclere"], nom[2])
     elif nom == "R1":

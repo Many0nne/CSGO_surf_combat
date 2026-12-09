@@ -100,18 +100,25 @@ if __name__ == "__main__":
             colonnes.append(titre(arme, t))
             zooms.append(titre(arme.crop(bx).resize((Z, Z), Image.LANCZOS), f"{t} x3"))
         planche([planche(colonnes), pile(zooms)]).save(C / sortie)
-    elif mode == "gros":
-        noms = [("REF", None), ("R1", "oeil2_R1_{v}_centre"), ("C", "oeil2_O3C_{v}_centre"),
-                ("A", "oeil2_O3A_{v}_centre"), ("B", "oeil2_O3B_{v}_centre")]
+    elif mode in ("gros", "nappe"):
+        if mode == "gros":  # étape 3 : forces de vaisseaux
+            noms = [("REF", None), ("R1", "oeil2_R1_{v}_centre"), ("C", "oeil2_O3C_{v}_centre"),
+                    ("A", "oeil2_O3A_{v}_centre"), ("B", "oeil2_O3B_{v}_centre")]
+            sortie = "oeil3_vaisseaux.png"
+        else:  # étape 3 reprise 1 : nappe rouge du bord sur A
+            noms = [("REF", None), ("A", "oeil2_O3A_{v}_centre"), ("N2", "oeil2_O3N2_{v}_centre"),
+                    ("N1", "oeil2_O3N1_{v}_centre"), ("N3", "oeil2_O3N3_{v}_centre")]
+            sortie = "oeil3r1_nappe.png"
         lignes = []
         for v in ("face", "rasant"):
             ims = [titre(ref_case() if n is None else case(n.format(v=v)), f"{t}, {v}" if n else t) for t, n in noms]
             lignes.append(planche(ims))
-        pile(lignes).save(C / "oeil3_vaisseaux.png")
+        pile(lignes).save(C / sortie)
     elif mode == "poses":
         v = sys.argv[2]
+        sortie = sys.argv[3] if len(sys.argv) > 3 else "oeil3_poses.png"
         poses = [("centre", "centre"), ("haut", "haut 25°"), ("bas", "bas 25°"), ("gauche", "gauche 25°"),
                  ("droite", "droite 25°"), ("max", "droite 49° (max)")]
         ims = [titre(case(f"oeil2_{v}_face_{p}"), t) for p, t in poses]
-        pile([planche(ims[:3]), planche(ims[3:])]).save(C / "oeil3_poses.png")
+        pile([planche(ims[:3]), planche(ims[3:])]).save(C / sortie)
     print("ok", mode)

@@ -328,9 +328,10 @@ print("plateau :", len(I) - 1, "sommets ; arêtes entre biseaux :", len(aretes),
 
 # ── œil : demi-sphère sur le plateau avant ; repères ──
 ic = m(RP["iris_c"])
-# X de l'œil (œil étape 3) : sur l'axe du manche (X = 0) au lieu de l'iris relevé sur l'image (X = 0,009) ;
-# MIASMA_OEIL_X le surcharge (−0,066 : pupille sur l'axe du manche dans la vue 3/4, parallaxe de la face en Y = −0,1)
-oeil = [float(_os.environ.get("MIASMA_OEIL_X", "0")), -T / 2, float(ic[1])]
+# X de l'œil (choix de l'utilisateur, œil étape 3 reprise 1) : −0,066, pupille sur l'axe du manche en vue 3/4
+# (parallaxe de la face en Y = −0,1) et marges plus égales à gauche et à droite ; 0 = axe en vue de face (iris relevé
+# sur l'image : +0,009). MIASMA_OEIL_X le surcharge.
+oeil = [float(_os.environ.get("MIASMA_OEIL_X", "-0.066")), -T / 2, float(ic[1])]
 emp = MESH["empties"]
 emp["OeilCentre"]["loc"] = oeil
 cc = m(PV)
