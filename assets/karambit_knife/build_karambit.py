@@ -147,7 +147,7 @@ def offset_outline(pts, d, keep_last_edge=False):
 	return out
 
 
-def build_slab(bm, outline, half_w, radius, layers, holes=(), cut_last_edge=False):
+def build_slab(bm, outline, half_w, radius, layers, holes=(), cut_last_edge=False, cap_fn=None):
 	"""Cette méthode permet de construire une plaque d'épaisseur 2*half_w au contour donné (avec trous éventuels), arêtes
 	arrondies de rayon radius ; les faces planes sont triangulées (contour concave, trous) et leurs bords marqués vifs.
 	cut_last_edge : l'arête qui referme le contour reste un plan de coupe net (raccord avec la lame)."""
@@ -166,6 +166,10 @@ def build_slab(bm, outline, half_w, radius, layers, holes=(), cut_last_edge=Fals
 		rings, _ = loft(bm, sections, cap=False)
 		cap_rings[0].append(rings[0])
 		cap_rings[1].append(rings[-1])
+	if cap_fn is not None:  # faces bouchées par cap_fn (une seule boucle, sans trou) : -x puis +x
+		cap_fn(bm, cap_rings[0][0], -1)
+		cap_fn(bm, cap_rings[1][0], 1)
+		return
 	for end in (0, 1):
 		edges = []
 		for ring in cap_rings[end]:
@@ -218,8 +222,9 @@ BACK = [
 	[(-0.32, 1.49), (-0.25, 1.43), (-0.18, 1.39)],  # marche avant la rampe du pouce
 	[(-0.18, 1.39), (0.00, 1.32), (0.30, 1.28), (0.55, 1.29), (0.75, 1.34), (0.88, 1.40), (1.00, 1.40), (1.06, 1.36), PLUNGE_TOP],
 ]
-BACK_NOTCHES = (-2.78, -2.06, 0.24, 0.06)  # crans arrondis de l'arrière du dos (y0, y1, pas, profondeur)
-THUMB_NOTCHES = (-0.02, 0.74, 0.11, 0.045)  # crans de la rampe du pouce
+BACK_NOTCHES = (-2.80, -2.00, 0.16, 0.07)  # crans de la bosse arrière (y0, y1, pas, profondeur) ; R10 : 5 crans, réf. de profil
+THUMB_NOTCHES = (-0.25, 0.74, 0.065, 0.045)  # crans de la rampe du pouce ; R10 : serrés comme la réf. (≈ 15)
+MID_NOTCHES = (-1.55, -0.55, 0.06, 0.022)  # R10 : rangée fine du milieu du dos (réf. de profil)
 RING_C, RING_R = (-2.625, 0.145), 0.475  # trou de l'anneau (diamètre 2,4 cm)
 
 BLADE_TH = [(0.0, 0.095), (0.1, 0.085), (0.6, 0.08), (0.9, 0.05), (1.0, 0.03)]  # demi-épaisseur ; au pied = la soie
@@ -261,6 +266,7 @@ def back_line():
 	"""Cette méthode permet de tracer le dos du manche avec nos crans (arrière du dos et rampe du pouce)."""
 	line = outline_part(BACK)
 	line = notches(line, *BACK_NOTCHES)
+	line = notches(line, *MID_NOTCHES)
 	return notches(line, *THUMB_NOTCHES)
 
 
@@ -388,9 +394,107 @@ def build_frame(bm):
 	# R8 : plus de vis (absentes du manche de la réf. de profil)
 
 
+# --- Relief des faces du manche (R10), relevé sur la réf. de profil (pouces) ---------------------------------------------
+# Creux de doigts en cuvette : centre (y, z), demi-axes, profondeur
+FINGER_CUPS = [(-0.20, 0.88, 0.43, 0.37, 0.10), (-1.15, 0.80, 0.44, 0.34, 0.10), (-1.90, 0.66, 0.38, 0.31, 0.095)]
+# (profondeur ≤ SCALE_TH - FRAME_TH : le fond des cuvettes reste au-dessus de la soie)
+# Panneau strié en éventail sur la garde (rainures le long du manche) et plaque quadrillée au-dessus des creux 2 et 3 :
+# contours (y, z) et surépaisseur
+FAN_POLY = [(0.70, 1.36), (0.02, 1.32), (0.12, 1.05), (0.32, 0.72), (0.46, 0.50), (0.66, 0.50)]  # bande de G10 devant (réf.)
+PLATE_POLY = [(-0.42, 1.36), (-1.80, 1.17), (-2.12, 0.98), (-1.95, 0.80), (-1.50, 0.98), (-0.55, 1.02)]  # les creux la recoupent
+FAN_RAISE, PLATE_RAISE = 0.035, 0.032
+RELIEF_STEP = 0.10  # pas de la grille de points intérieurs en zone plane (pouces)
+RELIEF_STEP_FINE = 0.035  # pas là où le relief varie (parois des creux, bords des panneaux)
+
+
+def inside(poly, y, z):
+	"""Cette méthode permet de savoir si le point (y, z) est dans le polygone poly (règle pair-impair)."""
+	n, c = len(poly), False
+	for i in range(n):
+		(y0, z0), (y1, z1) = poly[i], poly[(i + 1) % n]
+		if (z0 > z) != (z1 > z) and y < y0 + (z - z0) * (y1 - y0) / (z1 - z0):
+			c = not c
+	return c
+
+
+def relief(y, z):
+	"""Cette méthode permet de donner le relief des faces du manche en (y, z) : < 0 creusé (cuvettes à parois franches et
+	fond plat), > 0 en surépaisseur (panneau en éventail, plaque quadrillée)."""
+	cup = 0.0
+	for cy, cz, ry, rz, depth in FINGER_CUPS:
+		r = math.hypot((y - cy) / ry, (z - cz) / rz)
+		cup = max(cup, depth * (1 - smoothstep(0.86, 1.0, r)))
+	if cup > 0:
+		return -cup
+	if inside(FAN_POLY, y, z):
+		return FAN_RAISE
+	if inside(PLATE_POLY, y, z):
+		return PLATE_RAISE
+	return 0.0
+
+
+def relief_cap(bm, ring, sign):
+	"""Cette méthode permet de boucher une face du manche (côté sign de x) par une triangulation de Delaunay contrainte :
+	le contour (sommets de ring) reste en place, des points intérieurs en grille (plus serrée là où le relief varie) sont
+	décalés en x selon relief(y, z)."""
+	from mathutils import Vector
+	from mathutils.geometry import delaunay_2d_cdt
+
+	outline = [(v.co.y, v.co.z) for v in ring]
+	n = len(outline)
+	ys = [p[0] for p in outline]
+	zs = [p[1] for p in outline]
+	samples = outline + [((outline[k][0] + outline[(k + 1) % n][0]) / 2, (outline[k][1] + outline[(k + 1) % n][1]) / 2) for k in range(n)]
+
+	def far_from_edge(y, z, d):
+		return all((y - a) ** 2 + (z - b) ** 2 > d * d for a, b in samples)
+
+	pts = []
+	for step, fine in ((RELIEF_STEP, False), (RELIEF_STEP_FINE, True)):
+		row = 0
+		z = min(zs) + step / 2
+		while z < max(zs):
+			y = min(ys) + step / 2 + (step / 2 if row % 2 else 0)
+			while y < max(ys):
+				if inside(outline, y, z):
+					if fine:
+						vals = [relief(y + dy, z + dz) for dy, dz in ((0, 0), (step, 0), (-step, 0), (0, step), (0, -step))]
+						keep = max(vals) - min(vals) > 0.002
+					else:
+						keep = True
+					if keep and far_from_edge(y, z, step * 0.45):
+						pts.append((y, z))
+				y += step
+			z += step * 0.866
+			row += 1
+	coords = [Vector(p) for p in outline + pts]
+	edges = [(k, (k + 1) % n) for k in range(n)]
+	out_coords, _, out_faces, orig_verts, _, _ = delaunay_2d_cdt(coords, edges, [], 1, 1e-7)
+	verts = []
+	for k, co in enumerate(out_coords):
+		src = [i for i in orig_verts[k] if i < n]
+		if src:
+			verts.append(ring[src[0]])
+		else:
+			d = relief(co.x, co.y)
+			verts.append(bm.verts.new((sign * (SCALE_TH + d), co.x, co.y)))
+	for f in out_faces:
+		vs = [verts[i] for i in f]
+		if sign < 0:
+			vs.reverse()
+		face = bm.faces.new(vs)
+		face.smooth = True
+	for v in ring:  # le contour des faces reste une arête vive
+		for e in v.link_edges:
+			if all(o in ring for o in e.verts):
+				e.smooth = False
+
+
 def build_scales(bm):
-	"""Cette méthode permet de construire les plaquettes : un pavé au contour du manche, arêtes largement arrondies."""
-	build_slab(bm, scales_outline(), SCALE_TH, 0.05, 3)  # R9 : arêtes plus vives
+	"""Cette méthode permet de construire les plaquettes : un pavé au contour du manche, arêtes vives (R9), faces
+	sculptées (R10) : creux de doigts en cuvette, panneau en éventail et plaque quadrillée en surépaisseur ; le contour
+	CS:GO ne bouge pas."""
+	build_slab(bm, scales_outline(), SCALE_TH, 0.05, 3, cap_fn=relief_cap)
 
 
 # --- UV ---------------------------------------------------------------------------------------------------------------
