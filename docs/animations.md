@@ -354,23 +354,30 @@ Refonte du 2026-11-11, à partir du couteau CT par défaut (`build_viewmodel.py`
 
 ## Karambit : poing rigide (#695)
 
-Prise du repos R8 : l'avant-bras fin passe devant le manche et tient lieu de poing. Les poses clés
-(`assets/karambit_viewmodel/poses_fist.py`) gardent donc **couteau et avant-bras en bloc rigide** (prise du repos), sauf
-pendant les tours autour de l'index où le couteau tourne autour de l'axe de l'anneau (`spin`) devant un poing qui garde à
-peu près son orientation. Repères du couteau mesurés sur le mesh publié : `measure_cgtrader_points.py` (Blender sans
-interface, anneau = plus grand cercle vide du `Frame`).
+Prise du repos R8 : l'avant-bras fin passe devant le manche et tient lieu de poing. Une pose
+(`assets/karambit_viewmodel/poses_fist.py`) = repère de l'avant-bras, un **jeu de poignet** (le couteau tourne autour du
+bout de l'avant-bras, pénalisé : jusqu'à 60-70° utiles sur les tailles et les tours) et, pendant les tours autour de
+l'index, la rotation du couteau autour de l'axe de l'anneau (`spin`). Repères du couteau mesurés sur le mesh publié :
+`measure_cgtrader_points.py` (Blender sans interface, anneau = plus grand cercle vide du `Frame`).
 
-- **Ajustement** (moindres carrés, ~70 départs) : anneau et pointe relevés, angle de la manche à l'écran, profondeur ;
-  pénalités coude à l'écran, avant-bras contre la caméra, poing plus large que le repos.
-- **Deux points ne fixent pas le roulis** : à anneau et pointe justes, la lame peut se montrer de face ou par la tranche,
-  et le dos bomber du mauvais côté. Relever un 3e point, le milieu du dos (`M`), sur les poses où la face compte (lame vue
-  par la tranche dans l'Inspect, crochet dressé de Shoot2). Le « côté du dos » (`bend`) des anciens relevés était souvent faux.
+- **Relevés** (`relev_ref.json`, image par image) : poing F, anneau R, pointe T, milieu du dos M, pied de la lame B, angle
+  de la manche. Les tracer sur l'image avant de s'en servir (points et axe de la manche dessinés) : sur une planche
+  réduite, la lecture à l'œil se trompait de 0,1 à 0,2 sur certaines poses.
+- **Priorités** (A1b, après un premier essai rejeté) : l'œil juge d'abord **l'angle de la manche et la place du poing**.
+  Un ajustement sur l'anneau et la pointe seuls tombait à 0 px de ces deux points avec un avant-bras presque vertical,
+  quand la réf. traverse l'écran en diagonale (25 à 45° sur l'horizontale). Les angles des étapes 4-5 (55 à 70°) étaient
+  faux : les remesurer sur la manche, pas les estimer.
+- **Surface de la lame** : à points justes, la lame peut se montrer de face, de trois quarts ou par la tranche. Mesure
+  commune réf. / rendu : aire du triangle pied de lame, milieu du dos, pointe (px², image 1280×720), mise en cible
+  (écart des racines). Sur l'Inspect, la réf. passe de ≈ 200-400 px² (par la tranche) à ≈ 4 600 (présentation).
 - **Choisir sur ce qui se voit** : entre deux ajustements aussi bons, garder celui dont la lame n'est pas cachée par
-  l'avant-bras (sur la réf. elle passe toujours devant la manche) et dont le coude reste hors de l'écran. Sans ce
-  critère, l'Equip montrait un bloc d'avant-bras devant une lame invisible.
+  l'avant-bras, dont la largeur visible ne dépasse pas 0,2 de l'écran et dont seule l'épaule sort du champ. Quand la réf.
+  montre le bras traverser l'écran (estoc, taille 2), le bras se met **dans l'axe de l'avant-bras** : une seule manche
+  droite, sans coude visible.
+- **Sorties de cadre** : la pose de sortie doit être poussée loin hors du champ (3,5 studs de côté, 2,5 vers le bas) ; à
+  1,6 stud, le couteau restait au bord de l'écran pendant tout le hors-cadre de la taille.
 - **Repères à ne pas reprendre des étapes 4-5** : l'estoc commence à **335,50 s** (creux vers le bas à 335,53 avant le
-  crochet), pas 335,60 ; la manche de la taille 1 part vers le **bas gauche** (115°) au départ du balayage ; la pointe de
-  Shoot2 est au bout du crochet dressé au-dessus du poing (334,27 : (0,665 ; 0,39)).
+  crochet), pas 335,60 ; en K5 la pointe est le crochet **sous** le poing, ce qui dépasse en haut est l'anneau.
 
 **Notification Rojo qui couvre le coin bas droit du viewport** (non fermable par le MCP en mode Edit) : rendre caméra
 retournée de 180° autour de l'axe de visée (`cam.CFrame = camCF * CFrame.Angles(0, 0, math.pi)`, pièces posées dans le
