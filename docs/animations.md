@@ -379,6 +379,21 @@ l'index, la rotation du couteau autour de l'axe de l'anneau (`spin`). Repères d
 - **Repères à ne pas reprendre des étapes 4-5** : l'estoc commence à **335,50 s** (creux vers le bas à 335,53 avant le
   crochet), pas 335,60 ; en K5 la pointe est le crochet **sous** le poing, ce qui dépasse en haut est l'anneau.
 
+**A1c : le couteau d'abord, une clé par image (Shoot).** Les poses clés espacées (5 à 9 par piste), ajustées sur des
+points et des angles, tombaient juste en chiffres mais ne ressemblaient pas au geste (jugé « catastrophique ») :
+avant-bras et couteau en bloc, allers-retours de l'interpolation entre clés. Méthode retenue :
+- `ref_frames.py` extrait chaque image de la réf. (30 i/s) et isole main, manche et couteau par **différence avec une image
+  de fond** prise quand la main est hors champ (caméra fixe) : silhouette propre, sans tracé à la main ;
+- `shoot_fit.py fit` pose **le couteau seul** (position + rotation complète) sur chaque image : ~80 points de la lame et
+  de l'anneau doivent tomber dans la silhouette (distance au masque), plus anneau, pointe et pied relevés
+  (`shoot_relev.json`). Continuité forte en profondeur : avec l'anneau seul (poing qui rentre par le bas), un petit
+  couteau lointain tenait dans le masque de la main ;
+- **le bras suit ensuite** : bout de l'avant-bras sur le point de prise du manche, direction pour l'angle de la manche ;
+- une clé par image, donc pas d'interpolation qui dépasse ;
+- rendus de jugement **sans skin** (couteau gris foncé uni, bras gris, fond gris clair, Atmosphere et effets coupés le
+  temps du rendu) et aides provisoires dans le rendu seulement (`AideGant`, flèches pointe / tranchant / axe de l'anneau
+  dessinées aussi sur la réf.) ; `shoot_fit.py compose` fait la vidéo côte à côte, les trajectoires et les surcouches.
+
 **Notification Rojo qui couvre le coin bas droit du viewport** (non fermable par le MCP en mode Edit) : rendre caméra
 retournée de 180° autour de l'axe de visée (`cam.CFrame = camCF * CFrame.Angles(0, 0, math.pi)`, pièces posées dans le
 repère non retourné), puis tourner l'image de 180° après le recadrage du viewport : même perspective, et la notification
