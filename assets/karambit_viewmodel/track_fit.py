@@ -47,7 +47,7 @@ bp = pf.bp
 W, H = 1280, 720
 OFF = {"bas": np.array([0.0, -3.0, 0.5]), "droite": np.array([4.0, -2.5, 1.0]), "gauche": np.array([-4.0, -2.5, 1.0]), "haut": np.array([0.0, 3.0, 0.5])}
 FIST_SIZE = (0.9, 1.0, 1.0)  # poing provisoire (épaisseur, dos → ventre, long du manche), studs : le gant de la réf.
-WRIST_BACK = 0.55  # poignet : derrière le centre du poing, dans la direction de l'avant-bras au repos
+WIDTH_CAP = 0.15  # largeur apparente maximale de l'avant-bras (fraction de l'écran) : repos 0,138
 KEYS = ("R", "T", "B", "M")
 REST_REL = {"R": [0.536, 0.763], "T": [0.847, 0.703], "B": [0.712, 0.768], "arm": 60}  # repos relevé sur la réf. (5:33)
 
@@ -213,19 +213,15 @@ def interp_pose(a, b, u):
 
 
 class Rig:
-	"""Cette classe permet de porter la prise du repos : poing provisoire et poignet dans le repère du couteau."""
+	"""Cette classe permet de porter la prise : centre du manche (poing provisoire, bout de l'avant-bras) dans le repère
+	du couteau."""
 
 	def __init__(self, rig_path, kp):
-		"""Cette méthode permet de déduire du repos le centre du poing (bout de l'avant-bras), son repère et le poignet."""
+		"""Cette méthode permet de lire le repos du rig et de placer le centre du manche, où s'arrête l'avant-bras."""
 		self.fist = pf.Fist(rig_path, kp)
 		self.kp = kp
 		self.rest = self.fist.rest_knife
-		lower = self.fist.rest_lower
-		end = pf.fist_end(lower)
-		inv = np.linalg.inv(self.rest)
-		self.grip = kp.ring * 0.45 + kp.base * 0.55  # centre du manche : le poing l'entoure (au repos, l'avant-bras passe devant)
-		dir_local = inv[:3, :3] @ lower[:3, 1]
-		self.wrist = self.grip + dir_local * WRIST_BACK
+		self.grip = kp.ring * 0.45 + kp.base * 0.55  # centre du manche : le poing l'entoure, l'avant-bras s'y arrête
 		self.ring_in_fist = kp.ring - self.grip  # anneau dans le repère du poing (mêmes axes que le couteau)
 
 	def fist_frame(self, knife):
@@ -243,41 +239,59 @@ def sleeve_angle(wrist, d):
 	return pf.screen_angle(wrist, wrist + d * length)
 
 
+def forearm_width(end, d):
+	"""Cette méthode permet de mesurer la largeur apparente de l'avant-bras (fraction de la largeur d'écran) au milieu de
+	sa partie visible, comme ThinArms.apparentWidth ; 0 s'il est hors de l'image."""
+	axis = d
+	lower = lower_of(end, d, np.array([0.0, 1.0, 0.0]) if abs(d[1]) < 0.9 else np.array([1.0, 0.0, 0.0]))
+	m = bp.forearm_metrics({"wrist": end, "elbow": end + axis * bp.LOWER_LEN, "RightLowerArm": lower})
+	return m["width"] if m else 0.0
+
+
 def arm_for(rig, knife, fist, arm_angle, prev_dir):
-	"""Cette méthode permet de placer l'avant-bras qui part du poignet (derrière le poing) : direction cherchée sur une
-	grille pour l'angle de la manche relevé, l'épaule hors champ, une longueur de manche visible, l'avant-bras qui ne
-	traverse pas le poing, la continuité, puis la lame la moins cachée parmi les meilleures. Renvoie (avant-bras, bras, dir)."""
-	wrist = bp.point(fist, rig.wrist - rig.grip)
-	inward = bp.unit(fist[:3, 3] - wrist)
+	"""Cette méthode permet de placer l'avant-bras dont l'axe passe par le centre du manche et s'y arrête (sans poing, le
+	bout du bras touche le manche ; rien ne dépasse au-delà) : direction cherchée sur une grille pour l'angle de la manche
+	relevé, l'épaule hors champ, une largeur apparente plafonnée (WIDTH_CAP, celle du repos), le manche serré en travers,
+	la continuité, puis la lame la moins cachée parmi les meilleures. Renvoie (avant-bras, bras, direction)."""
+	end = fist[:3, 3]  # centre du manche
 	axis = knife[:3, :3] @ np.array([0.0, 0.0, 1.0])
 	cands = []
 	for el in np.linspace(-80, 80, 33):
 		for az in np.linspace(0, 360, 72, endpoint=False):
 			d = np.array([math.cos(math.radians(el)) * math.cos(math.radians(az)), math.cos(math.radians(el)) * math.sin(math.radians(az)), math.sin(math.radians(el))])
-			a = sleeve_angle(wrist, d)
+			a = sleeve_angle(end, d)
 			cost = abs((a - arm_angle + 180) % 360 - 180) / 4  # angle de la manche relevé : critère principal
-			shoulder = wrist + d * (bp.LOWER_LEN + bp.UPPER_LEN)
+			shoulder = end + d * (bp.LOWER_LEN + bp.UPPER_LEN)
 			if -shoulder[2] > bp.NEAR:
 				u, v = bp.project(shoulder)
 				cost += max(0.0, min(u, 1 - u, v, 1 - v) + 0.1) * 40
-			cost += max(0.0, 0.8 - bp.camera_distance(wrist, shoulder)) * 20
-			cost += max(0.0, float(d @ inward) - 0.2) * 10  # l'avant-bras ne repasse pas dans le poing
-			cost += abs(float(d @ axis)) * 0.5
-			if bp.visible(wrist) and not bp.visible(wrist + d * 1.2):
+			cost += max(0.0, 0.8 - bp.camera_distance(end, shoulder)) * 20
+			cost += abs(float(d @ axis)) * 0.5  # le poing serre le manche en travers
+			if bp.visible(end) and not bp.visible(end + d * 1.2):
 				cost += 3.0
 			if prev_dir is not None:
 				cost += float(np.linalg.norm(d - prev_dir)) * 1.0
 			cands.append((cost, d))
 	cands.sort(key=lambda c: c[0])
 	best = None
-	for cost, d in cands[:120]:
-		lower = lower_of(wrist, d, axis)
-		cost += pf.hidden_blade(knife, lower, rig.kp.blade) / len(rig.kp.blade) * 6.0  # sur la réf., la lame passe devant la manche
+	for cost, d in cands[:150]:
+		lower = lower_of(end, d, axis)
+		cost += pf.hidden_blade(knife, lower, rig.kp.blade) / len(rig.kp.blade) * 6.0  # sur la réf., la lame passe devant
+		cost += max(0.0, forearm_width(end, d) - WIDTH_CAP) * 600  # plafond de largeur : un bras qui vient sur la caméra
 		if best is None or cost < best[0]:
 			best = (cost, d, lower)
 	_, d, lower = best
-	arm = bp.arm_from_joints(wrist + d * (bp.LOWER_LEN + bp.UPPER_LEN), wrist + d * bp.LOWER_LEN, wrist)
+	arm = bp.arm_from_joints(end + d * (bp.LOWER_LEN + bp.UPPER_LEN), end + d * bp.LOWER_LEN, end)
 	return lower, arm, d
+
+
+def contact(rig, knife, lower, target):
+	"""Cette méthode permet de contrôler la prise sans poing : distance (px sur 1280) du bout de l'avant-bras au point du
+	couteau qu'il doit toucher (centre du manche, ou anneau pendant un tour autour de l'index), et longueur (studs) dont l'avant-bras dépasserait au-delà du centre du manche, vers le dos ou l'anneau."""
+	end = pf.fist_end(lower)
+	gap_px = float(np.linalg.norm(px(end) - px(target)))
+	beyond = max(0.0, float((bp.point(knife, rig.grip) - end) @ -lower[:3, 1]))
+	return gap_px, beyond
 
 
 def lower_of(wrist, d, axis):
@@ -371,15 +385,20 @@ def fit(name, rig_path, kp_path, ref_dir, out):
 			rot = interp_pose(fa, fb, u)[:3, :3]
 			ring = bp.point(knives[i], kp.ring)
 			fists[i] = bp.frame(rot, ring - rot @ rig.ring_in_fist)
+	# bout de l'avant-bras : centre du manche ; pendant un tour autour de l'index, le couteau tourne autour du doigt et le
+	# bras va jusqu'à l'anneau (transition sur 2 images), sinon un vide s'ouvre entre le bras et le couteau sans poing
+	anchors = {i: bp.point(knives[i], rig.grip) for i in range(n)}
+	for a, b in track.get("spin", []):
+		for i in range(max(a - 1, 0), min(b + 2, n)):
+			w = max(0.0, min(1.0, (i - a + 2) / 3, (b - i + 2) / 3))
+			anchors[i] = anchors[i] + (bp.point(knives[i], kp.ring) - anchors[i]) * w
 	parts, prev_dir, report = {}, None, []
 	for i in range(n):
 		rel = frames[i]
 		arm_angle = rel.get("arm", 60)
-		if i == last:
-			lower, upper = rig.fist.rest_lower, rig.fist.rest_upper
-		else:
-			lower, arm, prev_dir = arm_for(rig, knives[i], fists[i], arm_angle, prev_dir)
-			upper = arm["RightUpperArm"]
+		anchor = bp.frame(fists[i][:3, :3], anchors[i])
+		lower, arm, prev_dir = arm_for(rig, knives[i], anchor, arm_angle, prev_dir)
+		upper = arm["RightUpperArm"]
 		hand = lower.copy()
 		hand[:3, 3] = pf.fist_end(lower) + lower[:3, 1] * bp.HAND_SIZE / 2
 		entry = {"Handle": bp.cf_list(knives[i]), "RightLowerArm": bp.cf_list(lower), "RightUpperArm": bp.cf_list(upper), "RightHand": bp.cf_list(hand)}
@@ -389,26 +408,28 @@ def fit(name, rig_path, kp_path, ref_dir, out):
 		inf["arm_ref"] = rel.get("arm")
 		inf["arm"] = sleeve_angle(pf.fist_end(lower), lower[:3, 1])
 		inf["hidden"] = pf.hidden_blade(knives[i], lower, kp.blade) / len(kp.blade)
+		inf["gap"], inf["beyond"] = contact(rig, knives[i], lower, anchors[i])
+		inf["width"] = forearm_width(pf.fist_end(lower), lower[:3, 1])
 		report.append((i, inf))
 	json.dump(parts, open(out, "w", encoding="utf-8"))
 	json.dump({"name": name, "start": track["start"], "count": n, "knives": {str(i): bp.cf_list(knives[i]) for i in range(n)}, "info": {str(i): inf for i, inf in report}}, open(out.replace(".json", "_poses.json"), "w", encoding="utf-8"), indent=1)
 	lines = [
 		f"### {name} ({n} images, {track['start']:.2f} s)",
 		"",
-		"| image | silhouette moy. / max (px sur 1280) | dans le masque | anneau | pointe | pied | manche réf. / nous | lame cachée |",
-		"|---|---|---|---|---|---|---|---|",
+		"| image | silhouette moy. / max (px sur 1280) | dans le masque | anneau | pointe | pied | manche réf. / nous | lame cachée | largeur avant-bras | bout du bras → manche (px) |",
+		"|---|---|---|---|---|---|---|---|---|---|",
 	]
 	for i, inf in report:
 		if "off" in inf:
-			lines.append(f"| {i} | hors champ ({inf['off']}) | | | | | | |")
+			lines.append(f"| {i} | hors champ ({inf['off']}) | | | | | | | | |")
 		elif inf.get("interp"):
-			lines.append(f"| {i} | tenue, interpolée | | | | | {inf['arm_ref']}° / {inf['arm']:.0f}° | {inf['hidden']:.0%} |")
+			lines.append(f"| {i} | tenue, interpolée | | | | | {inf['arm_ref']}° / {inf['arm']:.0f}° | {inf['hidden']:.0%} | {inf['width']:.3f} | {inf['gap']:.0f} |")
 		elif inf["mean"] is None:
 			lines.append(f"| {i} | (rien dans l'image) | | | | | | |")
 		else:
 			g = lambda k: f"{inf[k]:.0f}" if k in inf else "—"  # noqa: E731
 			ref_arm = f"{inf['arm_ref']:.0f}" if inf["arm_ref"] is not None else "—"
-			lines.append(f"| {i} | {inf['mean']:.1f} / {inf['max']:.0f} | {inf['inside']:.0%} | {g('R')} | {g('T')} | {g('B')} | {ref_arm}° / {inf['arm']:.0f}° | {inf['hidden']:.0%} |")
+			lines.append(f"| {i} | {inf['mean']:.1f} / {inf['max']:.0f} | {inf['inside']:.0%} | {g('R')} | {g('T')} | {g('B')} | {ref_arm}° / {inf['arm']:.0f}° | {inf['hidden']:.0%} | {inf['width']:.3f} | {inf['gap']:.0f} (dépasse {inf['beyond']:.2f}) |")
 	open(out.replace(".json", "_rapport.md"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
 	sys.stdout.reconfigure(encoding="utf-8")
 	print("\n".join(lines))
@@ -472,6 +493,7 @@ def compose(name, out_json, ref_dir, cap_dir, deliv):
 	font = ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", 24)
 	small = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", 14)
 	os.makedirs(deliv, exist_ok=True)
+	prefix = "NP_" if os.environ.get("NO_FIST") == "1" else ""  # vidéo sans poing : ce que montre le jeu
 	ff = imageio_ffmpeg.get_ffmpeg_exe()
 	video = os.path.join(deliv, f"{name}_cote_a_cote.mp4")
 	proc = subprocess.Popen([ff, "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "1280x380", "-r", "30", "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", video], stdin=subprocess.PIPE)
@@ -479,13 +501,13 @@ def compose(name, out_json, ref_dir, cap_dir, deliv):
 	for i in range(n):
 		knife = bp.cf_matrix(data["knives"][str(i)])
 		ref = draw_overlay(Image.open(os.path.join(ref_dir, f"ref_{i:04d}.png")).convert("RGB"), knife, kp, rig.grip)
-		ren = draw_overlay(render_frame(os.path.join(cap_dir, f"{name}_{i:04d}.png")), knife, kp, rig.grip, contour=False)
+		ren = draw_overlay(render_frame(os.path.join(cap_dir, f"{name}_{prefix}{i:04d}.png")), knife, kp, rig.grip, contour=False)
 		board = Image.new("RGB", (W * 2, H + 40), (20, 20, 22))
 		board.paste(ref, (0, 40))
 		board.paste(ren, (W, 40))
 		d = ImageDraw.Draw(board)
 		d.text((10, 6), f"{name} réf. image {i} ({start + i / 30:.3f} s), contour vert = notre couteau posé sur la réf.", fill=(255, 220, 60), font=font)
-		d.text((W + 10, 6), f"rendu sans skin, poing provisoire, image {i}", fill=(120, 220, 255), font=font)
+		d.text((W + 10, 6), f"rendu sans skin, {'sans poing (jeu)' if prefix else 'poing provisoire'}, image {i}", fill=(120, 220, 255), font=font)
 		pairs.append(board.resize((1280, 380)))
 	seq = list(range(n)) * 3 + [i for i in range(n) for _ in range(4)]
 	if n > 100:  # Inspect : une seule fois à vitesse réelle, ralenti sur les tours seulement

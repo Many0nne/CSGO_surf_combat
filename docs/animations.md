@@ -402,6 +402,15 @@ avant-bras et couteau en bloc, allers-retours de l'interpolation entre clés. M�
   pointe / tranchant / axe de l'anneau dessinées aussi sur la réf. ; `track_fit.py compose` fait la vidéo côte à côte,
   les trajectoires, la vignette sans poing. **Le poing n'existe que dans le script de rendu** : ni dans le `.rbxm`, ni
   dans les pistes.
+- **Sans poing (A1e), l'avant-bras va jusqu'au manche** : son axe passe par le centre du manche et son bout s'y arrête
+  (un poignet placé derrière le poing laissait le couteau flotter une fois le poing retiré). Pendant un tour autour de
+  l'index, le bout du bras va jusqu'à l'anneau (le doigt), avec une transition de 2 images. Contrôle dans les rapports :
+  distance bout du bras → point touché, 0 px sur toutes les images.
+- **Plafond de largeur apparente** de l'avant-bras à 0,15 de l'écran (repos : 0,138), poids fort : sans lui, un bras qui
+  vient vers la caméra forme un bloc (Equip, second tour de l'Inspect). Il coûte quelques degrés d'angle de manche là
+  où la réf. montre une manche très proche (Inspect 215-216 : 16°).
+- **Finir la piste quand la réf. est au repos** : couper à la fin du geste annoncé (Shoot2 à 335,00 s) laisse un saut sur
+  la dernière image, forcée au repos du rig. Relever jusqu'au repos (Shoot2 : 335,197 s, 30 images).
 
 **Notification Rojo qui couvre le coin bas droit du viewport** (non fermable par le MCP en mode Edit) : rendre caméra
 retournée de 180° autour de l'axe de visée (`cam.CFrame = camCF * CFrame.Angles(0, 0, math.pi)`, pièces posées dans le
