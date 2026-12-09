@@ -19,9 +19,11 @@ ARGS = sys.argv[sys.argv.index("--") + 1 :]
 ICI, NOM = ARGS[0], ARGS[1]
 DOS = os.path.join(ICI, "chair", NOM)
 E = os.environ.get
-BUDGET = int(E("CHAIR_TRIANGLES", "2950"))
+BUDGET = int(E("CHAIR_TRIANGLES", "4450"))
 GAIN = float(E("CHAIR_GAIN", "2.4"))  # gain d'albédo, calé sur l'éclairage de la lame
-RUGO = float(E("CHAIR_RUGOSITE", "0.26"))
+FIB_TRAVERS = float(E("CHAIR_FIBRE_TRAVERS", "260"))  # stries : fréquence en travers des fibres (par stud)
+FIB_LONG = float(E("CHAIR_FIBRE_LONG", "9"))  # et le long (étirement des stries)
+FIB_FORCE = float(E("CHAIR_FIBRE_FORCE", "0.10"))  # ±10 % de couleur et de rugosité
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
@@ -29,15 +31,15 @@ forme = json.load(open(os.path.join(ICI, "forme_mesh.json"), encoding="utf-8"))
 xc, yc, zc = forme["globe"]["centre"]
 R = forme["globe"]["rayon"]
 d = np.load(os.path.join(DOS, "bourrelet_dense.npz"))
-v, f, c = d["verts"].astype(float), d["faces"], d["cols"].astype(float)
+v, f, c = d["verts"].astype(float), d["faces"], d["att"].astype(float)  # attributs : RVB, rugosité, fibre (travers, long)
 
 from mathutils.kdtree import KDTree  # noqa: E402
 
 monde = lambda a: np.c_[xc + a[:, 0], yc - a[:, 2], zc + a[:, 1]]  # u → X, v → Z, hauteur vers −Y (face de l'œil)
 lineaire = lambda a: np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)  # sRVB → linéaire
 
-# 1. couronne : champ de hauteur dense, décimé ; couleurs reprises du dense par plus proche voisin
-vl, fl, cl = d["verts_l"].astype(float), d["faces_l"], d["cols_l"].astype(float)
+# 1. couronne : champ de hauteur dense, décimé ; attributs repris du dense par plus proche voisin
+vl, fl, cl = d["verts_l"].astype(float), d["faces_l"], d["att_l"].astype(float)
 budget_c = BUDGET - len(fl)
 me = bpy.data.meshes.new("Couronne")
 me.from_pydata(monde(v).tolist(), [], f.tolist())
@@ -67,7 +69,9 @@ cols = np.r_[cl, cc]
 me = bpy.data.meshes.new("Bourrelet")
 me.from_pydata(verts.tolist(), [], faces.tolist())
 att = me.color_attributes.new("Couleur", "FLOAT_COLOR", "POINT")
-att.data.foreach_set("color", np.c_[lineaire(cols), np.ones(len(cols))].ravel())
+att.data.foreach_set("color", np.c_[lineaire(cols[:, :3]), np.ones(len(cols))].ravel())
+me.attributes.new("Rugo", "FLOAT", "POINT").data.foreach_set("value", cols[:, 3])
+me.attributes.new("Fib", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", np.c_[cols[:, 4], cols[:, 5], np.zeros(len(cols))].ravel())
 bm = bmesh.new()
 bm.from_mesh(me)
 bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
@@ -81,21 +85,49 @@ for p in me.polygons:
 tris = sum(len(p.vertices) - 2 for p in me.polygons)
 print(f"TRIANGLES Bourrelet {tris} (lèvre {len(fl)}, couronne {len(fc)}, dense {n0})")
 
-# matière : Principled simple, couleur par sommet (lèvre beige, pli et gouttière rouges, cordons beige → bordeaux),
-# surface humide et brillante ; pas de diffusion sous la surface
+# matière : Principled, couleur par sommet × gain ; stries fines le long des fibres (bruit étiré dans le sens du cordon
+# ou du tour de la lèvre) qui modulent couleur et rugosité de ±10 % ; rugosité par sommet (gouttière mate, crêtes
+# brillantes) ; pas de diffusion sous la surface
 m = bpy.data.materials.new("Chair")
 m.use_nodes = True
 nt = m.node_tree
 b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+lk = nt.links.new
 ca = nt.nodes.new("ShaderNodeVertexColor")
 ca.layer_name = "Couleur"
-mul = nt.nodes.new("ShaderNodeMixRGB")
-mul.blend_type = "MULTIPLY"
-mul.inputs["Fac"].default_value = 1.0
-mul.inputs["Color2"].default_value = (GAIN, GAIN, GAIN, 1)
-nt.links.new(ca.outputs["Color"], mul.inputs["Color1"])
-nt.links.new(mul.outputs["Color"], b.inputs["Base Color"])
-b.inputs["Roughness"].default_value = RUGO
+ar = nt.nodes.new("ShaderNodeAttribute")
+ar.attribute_name = "Rugo"
+af = nt.nodes.new("ShaderNodeAttribute")
+af.attribute_name = "Fib"
+mp = nt.nodes.new("ShaderNodeMapping")
+mp.inputs["Scale"].default_value = (FIB_TRAVERS, FIB_LONG, 1.0)
+lk(af.outputs["Vector"], mp.inputs["Vector"])
+bruit = nt.nodes.new("ShaderNodeTexNoise")
+bruit.inputs["Scale"].default_value = 1.0
+bruit.inputs["Detail"].default_value = 3.0
+lk(mp.outputs["Vector"], bruit.inputs["Vector"])
+
+
+# Cette méthode permet de créer un nœud mathématique (opération, entrées) et de renvoyer sa sortie.
+def op(o, a_, b_):
+    n_ = nt.nodes.new("ShaderNodeMath")
+    n_.operation = o
+    for i_, v_ in enumerate((a_, b_)):
+        if isinstance(v_, (int, float)):
+            n_.inputs[i_].default_value = v_
+        else:
+            lk(v_, n_.inputs[i_])
+    return n_.outputs[0]
+
+
+k_c = op("ADD", op("MULTIPLY", op("SUBTRACT", bruit.outputs["Fac"], 0.5), 4 * FIB_FORCE), 1.0)  # 1 ± 10 % environ
+sc_ = nt.nodes.new("ShaderNodeVectorMath")
+sc_.operation = "SCALE"
+lk(ca.outputs["Color"], sc_.inputs[0])
+lk(op("MULTIPLY", k_c, GAIN), sc_.inputs["Scale"])
+lk(sc_.outputs["Vector"], b.inputs["Base Color"])
+k_r = op("SUBTRACT", 2.0, k_c)  # stries claires plus brillantes : reflets interrompus le long des fibres
+lk(op("MULTIPLY", ar.outputs["Fac"], k_r), b.inputs["Roughness"])
 b.inputs["Specular IOR Level"].default_value = float(E("CHAIR_SPECULAIRE", "0.6"))
 me.materials.append(m)
 
@@ -158,7 +190,7 @@ ang = [math.degrees(math.acos(max(-1, min(1, -(vv.co - ctr).normalized().y)))) f
 print("DEBATTEMENT", deb, "RETENU", retenu, "MARGE", marge, "angle mini de la chair au contact du globe", round(min(ang), 1) if ang else None)
 json.dump({"triangles": tris, "triangles_dense": n0, "debattement_deg": deb, "debattement_retenu": d_min, "contact_chair_seule_deg": deb_chair,
            "marge_studs_a_la_pose_extreme": marge, "angle_mini_chair_sur_globe_deg": round(min(ang), 1) if ang else None,
-           "gain": GAIN, "rugosite": RUGO}, open(os.path.join(DOS, "pose.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+           "gain": GAIN, "fibres": [FIB_TRAVERS, FIB_LONG, FIB_FORCE]}, open(os.path.join(DOS, "pose.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
 for o in (iris, cornee):
     bpy.data.objects.remove(o, do_unlink=True)
 bpy.ops.outliner.orphans_purge(do_recursive=True)

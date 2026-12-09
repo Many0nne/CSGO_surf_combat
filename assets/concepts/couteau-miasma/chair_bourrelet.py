@@ -1,13 +1,18 @@
 # /// script
 # dependencies = ["numpy", "pillow", "scipy", "scikit-image"]
 # ///
-# Chair, étape 1 (#694) : bourrelet autour de l'œil (lèvre, pli, couronne de cordons, palmures, trous), sans veines.
-# Construction : des cordons (courbes lissées, rayon et hauteur décroissants, section en dôme) posés sur un champ de
-# hauteur au-dessus de la face ; soudures par fermeture morphologique (nappe concave entre deux cordons voisins).
+# Chair, étape 1 (#694) : bourrelet autour de l'œil (lèvre, gouttière, pli, collier percé, cordons), sans veines.
+# Construction :
+# - lèvre : deux gros cordons balayés le long d'une amande en courbe continue (ajustée sur le relevé), section en
+#   dôme asymétrique (versant intérieur abrupt, extérieur doux), qui se ressoudent aux pointes en un seul cordon ;
+# - le reste est un champ de hauteur au-dessus de la face : gouttière creuse et sombre, sillon, pli extérieur, collier
+#   de chair pleine percé des trous relevés (bord arrondi), cordons aplatis qui suivent le chaînage des axes du relevé
+#   (longueurs inégales, fourches là où le relevé bifurque), tiges centrales qui se divisent.
 #   uv run chair_bourrelet.py <P|M> [nom]
 # Entrées : controle/chair0_releve.json, controle/chair0_masque.npy, controle/releve.json.
-# Sorties : chair/<nom>/bourrelet_dense.npz (sommets locaux u, v, h ; faces ; couleurs), chair/<nom>/bourrelet.json
-# (paramètres, trous, cordons, coupes), chair/<nom>/apercu.png (image | relief ombré, même cadrage).
+# Sorties (chair/<nom>/) : bourrelet_dense.npz (sommets locaux u, v, h ; faces ; attributs par sommet : RVB sRVB,
+# rugosité, coordonnées de fibre en travers et le long), bourrelet.json (paramètres, trous, cordons, coupes),
+# zones.npy et d_levre.npy (mesures de couleur), apercu.png (image | relief ombré, même cadrage).
 # Repère local : u = X − X(OeilCentre), v = Z − Z(OeilCentre), h = hauteur au-dessus de la face (vers −Y), en studs.
 import json
 import math
@@ -30,33 +35,39 @@ DOS = ICI / "chair" / NOM
 DOS.mkdir(parents=True, exist_ok=True)
 
 R = 0.37  # rayon du globe
-G = E("CHAIR_PAS", 0.006)  # pas de la grille (studs)
+G = E("CHAIR_PAS", 0.005)  # pas de la grille (studs)
 U0, U1, V0, V1 = -1.20, 1.20, -1.30, 1.32
-ETENDUE = E("CHAIR_ETENDUE", 0.36)  # distance au bord du cœur de l'amande (sans les tiges) où la couronne s'arrête
-# (0,45 au-delà de l'amande de l'image, dont le pli finit à 0,46 sur les côtés, contre 0,55 ici)
-W_EXT = E("CHAIR_COLLIER", 0.15)  # largeur du collier percé (palmures) autour de l'amande
-H_WEB, R_BORD, SAG = E("CHAIR_H_COLLIER", 0.036), E("CHAIR_R_BORD", 0.020), E("CHAIR_CREUX", 0.45)
-# lèvre : demi-largeurs gauche et droite (lèvre plus large à droite, relevé 0,03 à 0,09), hauteur de la crête
-RL = {-1: E("CHAIR_RL_G", 0.030), 1: E("CHAIR_RL_D", 0.038)}
-H_LEVRE = E("CHAIR_H_LEVRE", 0.125 if VAR == "M" else 0.095)
-# P : bord intérieur de la lèvre à 0,40 sur les côtés (gouttière de 0,03 devant le globe de 0,37)
-# M : la lèvre coupe le globe à 0,352 vu de face (72° de l'axe) ; sa crête doit dépasser 0,114 à cet endroit
-RP, H_PLI, JEU = E("CHAIR_RP", 0.026), E("CHAIR_H_PLI", 0.040), E("CHAIR_SILLON", 0.014)
-H_CORDON = E("CHAIR_H_CORDON", 0.050)
-PROFIL_C = E("CHAIR_PROFIL_C", 0.85)  # cordons de la couronne : section plus plate que la lèvre
-R_PALMURE = E("CHAIR_PALMURE", 0.045)  # rayon de fermeture : deux cordons plus proches que 2 × ce rayon se soudent
-F_PALMURE = E("CHAIR_F_PALMURE", 0.45)  # hauteur du creux de la nappe par rapport aux cordons qu'elle relie
 
-# couleurs d'albédo (sRVB), recalées pour que le rendu de face retombe sur les RVB mesurés sur l'image
-C_LEVRE = np.array([166, 118, 105]) / 255
-C_PLI = np.array([80, 40, 38]) / 255
-C_GOUT = np.array([112, 30, 34]) / 255
-C_SILLON = np.array([70, 26, 26]) / 255
-C_BASE = np.array([96, 52, 60]) / 255  # cordon à la base : rose rouge (beige seulement contre la lèvre)
-C_BORD = np.array([42, 23, 30]) / 255  # cordon au loin : bordeaux
+# amande : bord intérieur de la lèvre x(v) = A (1 − (v/B)²)^Q, ajusté sur le relevé (moyenne gauche/droite) ;
+# ouverture 2A × 2B = 0,77 × 0,98, jeu de 0,015 contre le globe sur les côtés (P)
+A_OUV, B_OUV, Q_OUV = E("CHAIR_OUV_A", 0.385), E("CHAIR_OUV_B", 0.49), E("CHAIR_OUV_Q", 0.9)
+# lèvre : largeur (bord intérieur → pied extérieur), plus large à droite et vers les pointes ; hauteur = K_H × largeur
+WL = {-1: E("CHAIR_WL_G", 0.074), 1: E("CHAIR_WL_D", 0.094)}
+K_H, H_MAX = E("CHAIR_K_H", 0.6), E("CHAIR_H_LEVRE_MAX", 0.09)
+H_M = E("CHAIR_H_LEVRE_M", 0.125)  # M : la lèvre doit dépasser le globe (0,114 à 0,352 du centre)
+F_INT = 0.35  # part de la largeur côté intérieur (versant abrupt) ; le reste côté extérieur (versant doux)
+JEU = E("CHAIR_SILLON", 0.018)  # sillon entre lèvre et pli
+WP, H_PLI = E("CHAIR_PLI_L", 0.11), E("CHAIR_PLI_H", 0.055)  # pli extérieur : largeur, hauteur
+W_COL = E("CHAIR_COLLIER", 0.22)  # collier autour du pli : plein sur W_PLEIN, puis lobé selon la chair de l'image
+W_PLEIN = E("CHAIR_COLLIER_PLEIN", 0.11)
+H_COL0, H_COL1 = E("CHAIR_H_COLLIER0", 0.024), E("CHAIR_H_COLLIER1", 0.012)  # hauteur du collier près du pli, au bord
+R_BORD, CREUX = E("CHAIR_R_BORD", 0.024), E("CHAIR_CREUX", 0.22)  # arrondi des bords (trous, contour), creux des plages
+D_DEPART = E("CHAIR_D_DEPART", 0.20)  # distance au cœur de l'amande où l'on repère les cordons sur les axes du relevé
+PROFIL_C = E("CHAIR_PROFIL_C", 1.35)  # cordons : section en cloche, base noyée dans la pierre
+N_FOURCHES = int(E("CHAIR_N_FOURCHES", 9))
+N_BALAYAGE = int(E("CHAIR_N_BALAYAGE", 38))  # sections le long de chaque moitié de lèvre
 
-PROFIL = E("CHAIR_PROFIL", 0.62)  # exposant du dôme : 0,5 = demi-ellipse (bords verticaux), plus haut = bords en pente
-N_BALAYAGE = int(E("CHAIR_N_BALAYAGE", 34))  # sections le long de chaque moitié de lèvre
+# albédos (sRVB, avant le gain de la matière), calés pour que le rendu de face retombe sur les RVB de l'image
+C_LEVRE = np.array([212, 154, 134]) / 255
+C_CRETE = np.array([228, 170, 108]) / 255  # zones jaune-orangé sur la crête de la lèvre
+C_CREUX = np.array([140, 74, 60]) / 255  # brun-rouge dans les creux de la lèvre
+C_GOUT_BORD = np.array([82, 20, 23]) / 255
+C_GOUT_FOND = np.array([40, 5, 7]) / 255
+C_SILLON = np.array([46, 12, 13]) / 255
+C_PLI = np.array([94, 45, 42]) / 255
+C_COL = np.array([62, 32, 37]) / 255  # collier : rouge sombre (médiane de l'image par anneaux)
+C_RIVE = np.array([140, 92, 84]) / 255  # crêtes et bords arrondis près du pli : beige rosé
+C_BORD = np.array([50, 27, 35]) / 255  # cordons au loin : bordeaux
 
 us = np.arange(U0, U1 + G / 2, G)
 vs = np.arange(V0, V1 + G / 2, G)
@@ -64,6 +75,8 @@ NX, NY = len(us), len(vs)
 UU, VV = np.meshgrid(us, vs)
 iu = lambda u: (np.asarray(u) - U0) / G
 iv = lambda v: (np.asarray(v) - V0) / G
+lisse = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+NATT = 6  # attributs par cellule ou sommet : R, V, B, rugosité, fibre en travers, fibre le long
 
 
 # Cette méthode permet de rééchantillonner une courbe (points, valeurs associées) à pas constant le long de son tracé.
@@ -73,43 +86,65 @@ def reech(pts, vals, pas):
     n = max(2, int(d[-1] / pas) + 1)
     t = np.linspace(0, d[-1], n)
     p = np.c_[np.interp(t, d, pts[:, 0]), np.interp(t, d, pts[:, 1])]
-    return p, [np.interp(t, d, np.asarray(v, float)) if np.ndim(v) == 1 else np.c_[[np.interp(t, d, np.asarray(v)[:, k]) for k in range(3)]].T for v in vals], t
+    sortie = []
+    for v in vals:
+        v = np.asarray(v, float)
+        sortie.append(np.interp(t, d, v) if v.ndim == 1 else np.c_[[np.interp(t, d, v[:, k]) for k in range(v.shape[1])]].T)
+    return p, sortie, t
 
 
 # Cette méthode permet de poser un cordon sur le champ de hauteur : le long de la courbe, un dôme de rayon et de hauteur
-# donnés (section en demi-ellipse) ; la couleur du cordon le plus haut l'emporte.
-def cordon(h, col, pts, rad, haut, coul, profil=None):
-    profil = PROFIL if profil is None else profil
-    p, (r_, h_, c_), _ = reech(pts, [rad, haut, coul], 0.003)
-    for (u, v), r, hh, c in zip(p, r_, h_, c_):
+# donnés (exposant de profil : 0,5 bords verticaux, > 1 cloche à base noyée) ; le cordon le plus haut l'emporte et
+# écrit ses attributs (couleur, rugosité, fibre : décalage en travers et abscisse le long du cordon).
+def cordon(h, att, pts, rad, haut, coul, profil=0.62, rugo=0.4, s0=0.0):
+    pts = np.asarray(pts, float)
+    n = len(pts)
+    coul = np.broadcast_to(np.asarray(coul, float), (n, 3)) if np.ndim(coul) == 1 else coul
+    p, (r_, h_, c_, g_), t = reech(pts, [np.broadcast_to(rad, n), np.broadcast_to(haut, n), coul, np.broadcast_to(rugo, n)], 0.003)
+    tg = np.gradient(p, axis=0)
+    tg /= np.linalg.norm(tg, axis=1, keepdims=True) + 1e-12
+    for k, ((u, v), r, hh) in enumerate(zip(p, r_, h_)):
         if r <= 0 or hh <= 0:
             continue
         i0, i1 = max(0, int(iu(u - r)) - 1), min(NX, int(iu(u + r)) + 3)
         j0, j1 = max(0, int(iv(v - r)) - 1), min(NY, int(iv(v + r)) + 3)
         if i1 <= i0 or j1 <= j0:
             continue
-        d2 = ((UU[j0:j1, i0:i1] - u) ** 2 + (VV[j0:j1, i0:i1] - v) ** 2) / (r * r)
-        val = hh * np.clip(1 - d2, 0, 1) ** profil
+        du, dv = UU[j0:j1, i0:i1] - u, VV[j0:j1, i0:i1] - v
+        val = hh * np.clip(1 - (du * du + dv * dv) / (r * r), 0, 1) ** profil
         z = val > h[j0:j1, i0:i1]
+        if not z.any():
+            continue
         h[j0:j1, i0:i1][z] = val[z]
-        col[j0:j1, i0:i1][z] = c
+        sub = att[j0:j1, i0:i1]
+        sub[z, 0:3] = c_[k]
+        sub[z, 3] = g_[k]
+        sub[z, 4] = (du * -tg[k, 1] + dv * tg[k, 0])[z]
+        sub[z, 5] = s0 + t[k]
 
 
-# Bord intérieur de la lèvre (côté droit, moitié haute) : moyenne du contour relevé à droite et à gauche (miroir),
-# redressée sur l'axe et mise à 0,40 sur les côtés (P) ; ogive régulière à partir de v = 0,2, pointe à 0,55.
-INT = [(0.400, 0.0), (0.395, 0.10), (0.362, 0.20), (0.310, 0.30), (0.257, 0.35), (0.190, 0.40), (0.121, 0.45), (0.065, 0.50), (0.0, 0.55)]
+# Cette méthode permet de tracer le bord intérieur de la lèvre (moitié droite, de la pointe basse à la pointe haute),
+# en courbe continue ; en M, la lèvre rentre sur le globe sur les côtés.
+def contour_int(n=500):
+    v = B_OUV * np.sin(np.linspace(-np.pi / 2, np.pi / 2, n))  # points serrés aux pointes
+    x = A_OUV * np.clip(1 - (v / B_OUV) ** 2, 0, 1) ** Q_OUV
+    if VAR == "M":
+        x -= E("CHAIR_RENTRE_M", 0.047) * np.clip(1 - (v / 0.42) ** 2, 0, 1)
+    return np.c_[x, v]
 
 
-# Cette méthode permet de tracer l'axe d'un des deux gros cordons de la lèvre (côté sg), ou de son pli : le bord
-# intérieur décalé de d vers l'extérieur, puis une tige le long de l'axe de l'arme au-delà de chaque pointe.
-def axe_levre(sg, d, e_tige, v_bas, v_haut, rentre=0.0):
-    c = np.array([(x, -v) for x, v in INT[:0:-1]] + INT)
-    tck, _ = interpolate.splprep([c[:, 0], c[:, 1]], s=0, k=3)
-    p = np.array(interpolate.splev(np.linspace(0, 1, 240), tck)).T
-    p[:, 0] -= rentre * np.clip(1 - (p[:, 1] / 0.42) ** 2, 0, 1)  # M : la lèvre rentre sur le globe, sur les côtés
-    t = np.gradient(p, axis=0)
+# Cette méthode permet de calculer la largeur de la lèvre (côté sg) à la hauteur v : plus large vers les pointes.
+def largeur(sg, v):
+    return WL[sg] * (1 + 0.3 * lisse((np.abs(v) - 0.25) / 0.22))
+
+
+# Cette méthode permet de tracer une courbe parallèle au bord intérieur (décalée vers l'extérieur de d(v)), prolongée
+# au-delà de chaque pointe par une tige le long de l'axe de l'arme, puis mise du côté sg.
+def axe_levre(sg, d_fn, e_tige, v_bas, v_haut):
+    c = contour_int()
+    t = np.gradient(c, axis=0)
     t /= np.linalg.norm(t, axis=1, keepdims=True)
-    q = p + np.c_[t[:, 1], -t[:, 0]] * d
+    q = c + np.c_[t[:, 1], -t[:, 0]] * d_fn(c[:, 1])[:, None]
     q = q[q[:, 0] >= e_tige]
     bas = np.c_[np.full(20, e_tige), np.linspace(v_bas, q[0, 1] - 0.05, 20)]
     haut = np.c_[np.full(20, e_tige), np.linspace(q[-1, 1] + 0.05, v_haut, 20)]
@@ -121,6 +156,14 @@ def axe_levre(sg, d, e_tige, v_bas, v_haut, rentre=0.0):
     return q, arc
 
 
+# Cette méthode permet de donner une petite variation lente et régulière le long d'une abscisse (bruit lissé, graine
+# fixe), pour les zones jaune-orangé de la crête et la rugosité.
+def variation(s, graine, pas=0.07):
+    rng = np.random.default_rng(graine)
+    xs = np.arange(-pas, s.max() + 2 * pas, pas)
+    return np.interp(s, xs, rng.random(len(xs)))
+
+
 def construire():
     rel = json.loads((OUT / "chair0_releve.json").read_text(encoding="utf-8"))
     rep = json.loads((OUT / "releve.json").read_text(encoding="utf-8"))["repere"]
@@ -128,81 +171,103 @@ def construire():
     s, cg = rep["s"], rel["centre"]
     loc = lambda x, y: ((np.asarray(x) - cg[0]) * s, -(np.asarray(y) - cg[1]) * s)  # px image → studs locaux
     img = lambda u, v: (cg[0] + np.asarray(u) / s, cg[1] - np.asarray(v) / s)
-    info = {"variante": VAR, "h_levre": H_LEVRE, "pas": G}
-    sous = np.hypot(UU, VV) < R + 0.016  # rien ne passe sous le globe : la cornée frôle la face à 49,5° (et la décimation déplace les sommets)
+    info = {"variante": VAR, "pas": G, "ouverture": [round(2 * A_OUV, 3), round(2 * B_OUV, 3)]}
+    sous = np.hypot(UU, VV) < R + E("CHAIR_JEU_GLOBE", 0.012)  # rien ne passe sous le globe (la cornée frôle la face)
+    hauteur_levre = (lambda w: np.full_like(w, H_M)) if VAR == "M" else (lambda w: np.minimum(K_H * w, H_MAX))
 
-    # ── 1. lèvre : deux gros cordons, gauche et droit, qui s'écartent autour du globe et se ressoudent en tige ──
-    h = np.zeros((NY, NX))  # lèvre et gouttière (aperçu et zones ; le maillage de la lèvre est balayé)
-    col = np.zeros((NY, NX, 3))
-    axes_l, axes_p, arcs_l, arcs_p, levres = {}, {}, {}, {}, {}
-    for sg in (-1, 1):
-        rl = RL[sg]
-        rentre = 0.0
-        if VAR == "M":  # crête placée pour que le dôme coupe le globe à 0,352 vu de face
-            hs = math.sqrt(R * R - 0.352**2)
-            rentre = (INT[0][0] + rl) - (0.352 + rl * math.sqrt(max(0.0, 1 - (hs / H_LEVRE) ** 2)))
-        axes_l[sg], arcs_l[sg] = axe_levre(sg, rl, 0.5 * rl, -1.07, 1.12, rentre)
-        axes_p[sg], arcs_p[sg] = axe_levre(sg, 2 * rl + JEU + RP, rl + 0.5 * RP, -0.80, 0.84, rentre)
-        info[f"levre_centre_{'g' if sg < 0 else 'd'}"] = round(float(np.abs(arcs_l[sg][:, 0]).max()), 4)
-    poly = np.r_[arcs_l[1], arcs_l[-1][::-1]]
+    # ── 1. lèvre : crête de chaque côté, à F_INT × largeur du bord intérieur ──
+    h = np.zeros((NY, NX))  # lèvre et gouttière seules (aperçu, empreintes ; le maillage de la lèvre est balayé)
+    att = np.zeros((NY, NX, NATT))
+    levres, axes_p, arcs_p = {}, {}, {}
+    c_in = contour_int()
+    poly = np.r_[c_in, (c_in * [-1, 1])[::-1]]
     rr, cc = draw.polygon(iv(poly[:, 1]), iu(poly[:, 0]), (NY, NX))
-    h[rr, cc], col[rr, cc] = 0.012, C_GOUT  # gouttière : chair rouge très sombre, jamais de pierre
-    h[sous] = 0
+    ouverture = np.zeros((NY, NX), bool)
+    ouverture[rr, cc] = True  # intérieur de l'amande : globe et gouttière
     z_levre = np.zeros((NY, NX))
-    z_pied = np.zeros((NY, NX))  # empreinte complète de la lèvre balayée
+    z_pied = np.zeros((NY, NX))
     for sg in (-1, 1):
-        p, rl = axes_l[sg], RL[sg]
-        v_l = np.abs(arcs_l[sg][:, 1]).max()
-        # tige du haut épaisse (elle monte vers les racines), tige du bas effilée (elle finit en veine)
-        y = np.clip((np.abs(p[:, 1]) - 0.30) / 0.25, 0, 1)
-        rad = rl * (1 + 0.6 * y * y * (3 - 2 * y))  # la lèvre s'épaissit vers les pointes, où les deux côtés se soudent
-        haut = H_LEVRE * (1 - 0.1 * y)
-        # la lèvre balayée s'arrête avant les pointes ; pointes et tiges sont reprises dans le champ de hauteur (§ 2), où
-        # les deux côtés fusionnent en un seul cordon à léger sillon
-        garde = np.abs(p[:, 1]) <= v_l - 0.08
-        cordon(h, col, p[garde], rad[garde], haut[garde], np.outer(np.ones(garde.sum()), C_LEVRE))
-        cordon(z_levre, np.zeros((NY, NX, 3)), p[garde], 0.7 * rad[garde], np.ones(garde.sum()), np.zeros((garde.sum(), 3)))
-        cordon(z_pied, np.zeros((NY, NX, 3)), p[garde], rad[garde], np.ones(garde.sum()), np.zeros((garde.sum(), 3)))
-        levres[sg] = {"p": p[garde], "rad": rad[garde], "haut": haut[garde], "t": np.zeros(garde.sum()), "v_l": v_l,
-                      "p_tout": p, "rad_tout": rad, "haut_tout": haut}
-    zl = ndi.binary_fill_holes(h > 0)  # empreinte de la lèvre et de la gouttière
+        p, arc = axe_levre(sg, lambda v: F_INT * largeur(sg, v), 0.012, -1.0, 1.0)
+        v_l = np.abs(arc[:, 1]).max()
+        w = largeur(sg, p[:, 1])
+        H = hauteur_levre(w)
+        garde = np.abs(p[:, 1]) <= v_l - 0.08  # la lèvre balayée s'arrête avant les pointes (reprises au § 2)
+        cordon(h, att, p[garde], (1 - F_INT) * w[garde], H[garde], C_LEVRE)
+        cordon(z_levre, np.zeros((NY, NX, NATT)), p[garde], 0.5 * w[garde], np.ones(garde.sum()), C_LEVRE)
+        cordon(z_pied, np.zeros((NY, NX, NATT)), p[garde], (1 - F_INT) * w[garde], np.ones(garde.sum()), C_LEVRE)
+        levres[sg] = {"p": p[garde], "w": w[garde], "H": H[garde], "v_l": v_l, "p_tout": p, "w_tout": w, "H_tout": H}
+        axes_p[sg], arcs_p[sg] = axe_levre(sg, lambda v: largeur(sg, v) + JEU + WP / 2, largeur(sg, 0.5) * 0.6 + WP * 0.3, -0.78, 0.80)
+    g_ = ouverture & ~sous
+    h[g_] = 0.003
+    zl = ndi.binary_fill_holes((h > 0) | ouverture)  # empreinte de la lèvre et de la gouttière
+    info["levre"] = {"largeur_g_d": [WL[-1], WL[1]], "hauteur_crete_g_d": [round(float(hauteur_levre(np.array([WL[-1]]))[0]), 3),
+                                                                            round(float(hauteur_levre(np.array([WL[1]]))[0]), 3)]}
 
-    # ── 2. couronne (champ de hauteur) : fond du sillon, pli extérieur, cordons, anneaux des trous, palmures ──
+    # ── 2. champ de hauteur : gouttière, sillon, pli, pointes et tiges ──
     hc = np.zeros((NY, NX))
-    cc_ = np.zeros((NY, NX, 3))
+    ac = np.zeros((NY, NX, NATT))
     poly = np.r_[arcs_p[1], arcs_p[-1][::-1]]
     rr, cc = draw.polygon(iv(poly[:, 1]), iu(poly[:, 0]), (NY, NX))
-    hc[rr, cc], cc_[rr, cc] = 0.016, C_SILLON  # fond du sillon entre lèvre et pli
-    g_ = (h > 0) & (h <= 0.0121)
-    hc[g_], cc_[g_] = 0.012, C_GOUT  # fond de la gouttière, pointes comprises (la lèvre balayée s'arrête avant)
+    hc[rr, cc] = 0.006
+    ac[rr, cc, :4] = [*C_SILLON, 0.6]  # fond du sillon entre lèvre et pli : sombre, mat
+    d_b = ndi.distance_transform_edt(g_) * G  # gouttière : plus sombre au fond (loin de la lèvre)
+    tg_ = lisse(d_b / 0.035)[..., None]
+    hc[g_] = 0.003
+    ac[..., :3] = np.where(g_[..., None], C_GOUT_BORD * (1 - tg_) + C_GOUT_FOND * tg_, ac[..., :3])
+    ac[..., 3] = np.where(g_, 0.7, ac[..., 3])
     z_pli = np.zeros((NY, NX))
     for sg in (-1, 1):
         p = axes_p[sg]
         v_p = np.abs(arcs_p[sg][:, 1]).max()
-        f = np.clip((np.abs(p[:, 1]) - (v_p - 0.04)) / 0.16, 0, 1)  # le pli s'éteint contre la tige de la lèvre
-        cordon(hc, cc_, p, RP * (1 - 0.6 * f), H_PLI * (1 - f) ** 0.8, np.outer(np.ones(len(p)), C_PLI))
+        f = np.clip((np.abs(p[:, 1]) - (v_p - 0.06)) / 0.18, 0, 1)  # le pli s'éteint contre les tiges
+        cordon(hc, ac, p, (WP / 2) * (1 - 0.6 * f), H_PLI * (1 - f) ** 0.8, C_PLI, 0.95, 0.42)
         arc = np.abs(p[:, 1]) <= v_p
-        cordon(z_pli, np.zeros((NY, NX, 3)), p[arc], 0.7 * RP * np.ones(arc.sum()), np.ones(arc.sum()), np.zeros((arc.sum(), 3)))
-    # tiges : au-delà de chaque pointe, les deux côtés de la lèvre continuent en un seul cordon épais sur l'axe,
-    # beige puis bordeaux, qui s'effile (en haut vers les racines, en bas vers les veines)
+        cordon(z_pli, np.zeros((NY, NX, NATT)), p[arc], WP * 0.3, np.ones(arc.sum()), C_PLI)
+    # pointes : les deux côtés de la lèvre se ressoudent en un seul cordon (léger sillon au milieu)
     for sg in (-1, 1):
         L = levres[sg]
         p, v_l = L["p_tout"], L["v_l"]
-        for sens, v_fin, r_fin, beige in ((1, E("CHAIR_TIGE_HAUT", 0.92), 0.020, 0.30), (-1, -E("CHAIR_TIGE_BAS", 0.90), 0.012, 0.15)):
-            garde = (sens * p[:, 1] >= v_l - 0.14) & (sens * p[:, 1] <= abs(v_fin))
-            q, rad, haut = p[garde], L["rad_tout"][garde] * 1.06, L["haut_tout"][garde] * 1.03
-            x = np.clip((np.abs(q[:, 1]) - v_l) / (abs(v_fin) - v_l), 0, 1)
-            rad = r_fin + (rad - r_fin) * (1 - x) ** 1.2
-            haut = haut * (1 - 0.5 * x) * np.sqrt(np.clip((1 - x) / 0.06, 0, 1) * 0.6 + 0.4)
-            t = np.clip((np.abs(q[:, 1]) - v_l - 0.05) / beige, 0, 1)[:, None] ** 0.8
-            cordon(hc, cc_, q, rad, haut, C_LEVRE * (1 - t) + C_BORD * t)
+        for sens in (1, -1):
+            gk = (sens * p[:, 1] >= v_l - 0.14) & (sens * p[:, 1] <= v_l + 0.05)
+            cordon(hc, ac, p[gk], 0.58 * L["w_tout"][gk], 1.0 * L["H_tout"][gk], C_LEVRE, 0.7, 0.38)
+    # tiges centrales : sinueuses ; en haut elle s'élargit puis se divise en trois (amorce des racines), en bas elle
+    # s'effile et se fend en deux
+    v_l = max(L["v_l"] for L in levres.values())
+    w_t = 0.5 * (largeur(-1, v_l) + largeur(1, v_l))
+    H_t = float(hauteur_levre(np.array([w_t]))[0])
+    tiges = []
+    for sens, v_div, branches in ((1, 0.80, [(-0.15, 0.97, 0.9), (0.01, 1.00, 1.0), (0.13, 0.95, 0.85)]),
+                                  (-1, -0.76, [(-0.07, -0.95, 1.0), (0.055, -0.92, 0.9)])):
+        vv = np.linspace(sens * (v_l - 0.03), v_div, 60)
+        x = np.clip((np.abs(vv) - v_l) / (abs(v_div) - v_l), 0, 1)
+        uu = 0.016 * np.sin(2 * np.pi * (np.abs(vv) - v_l) / 0.26 + (0.6 if sens > 0 else 2.2)) * lisse(x / 0.3)
+        if sens > 0:
+            rad = 0.62 * w_t * (1 - 0.35 * x + 0.3 * lisse((x - 0.75) / 0.25))  # s'élargit avant la division
+            hh = H_t * (1 - 0.35 * x)
+        else:
+            rad = 0.62 * w_t * (1 - 0.55 * x)
+            hh = H_t * (1 - 0.55 * x)
+        tc = lisse((np.abs(vv) - v_l - 0.03) / (0.28 if sens > 0 else 0.14))[:, None]
+        tronc = np.c_[uu, vv]
+        tiges.append(tronc)
+        cordon(hc, ac, tronc, rad, hh, C_LEVRE * (1 - tc) + C_BORD * tc, 0.8, 0.38)
+        for bu, bv, kl in branches:  # branches : courbe de Bézier du bout du tronc vers (bu, bv)
+            p0 = tronc[-1]
+            p1 = p0 + np.array([0.3 * bu, 0.6 * (bv - p0[1])])
+            p2 = np.array([bu, bv])
+            tt = np.linspace(0, 1, 40)[:, None]
+            br = (1 - tt) ** 2 * p0 + 2 * (1 - tt) * tt * p1 + tt * tt * p2
+            xb = tt[:, 0]
+            rb = rad[-1] * 0.75 * kl * (1 - xb) + 0.004 * xb
+            hb = hh[-1] * 0.8 * kl * (1 - xb) ** 1.2 + 0.002
+            cordon(hc, ac, br, rb, hb, np.outer(np.ones(40), C_LEVRE * 0.3 + C_BORD * 0.7) if sens > 0 else C_BORD, PROFIL_C, 0.4)
+            tiges.append(br)
     hc[sous] = 0
-    amande = ndi.binary_fill_holes((hc > 0) | zl)
-    coeur_am = ndi.binary_fill_holes(hc > 0.02) & (np.abs(VV) < 0.75)  # amande sans les tiges
-    d_am = ndi.distance_transform_edt(~coeur_am) * G  # distance au bord extérieur du cœur de l'amande (pli compris)
-    d_zl = ndi.distance_transform_edt(~zl) * G  # distance au bord extérieur de la lèvre
+    coeur_am = ndi.binary_fill_holes((hc > 0.02) | zl) & (np.abs(VV) < 0.75)  # amande (pli compris) sans les tiges
+    d_am = ndi.distance_transform_edt(~coeur_am) * G
+    d_zl = ndi.distance_transform_edt(~zl) * G
 
-    # trous relevés : les gros (Ø > 0,10) et une douzaine de moyens (0,03 à 0,10) ; ils peuvent percer le pli, pas la lèvre
+    # ── 3. trous relevés : les gros (Ø > 0,10) et une douzaine de moyens ; ils percent le pli et le collier, pas la lèvre ──
     lab, n = ndi.label(~masque)
     trous = []
     for k in range(1, n + 1):
@@ -212,225 +277,319 @@ def construire():
         cu, cv = loc(xs.mean(), ys.mean())
         diam = 2 * math.sqrt(len(xs) / math.pi) * s
         j, i = int(round(float(iv(cv)))), int(round(float(iu(cu))))
-        if not (0 <= j < NY and 0 <= i < NX) or diam < 0.03 or abs(cv) > 1.15:
+        if not (0 <= j < NY and 0 <= i < NX) or diam < E("CHAIR_TROU_MIN", 0.03) or abs(cv) > 1.0:
             continue
-        if d_zl[j, i] < 0.4 * diam or d_am[j, i] > ETENDUE - 0.02:
+        if d_zl[j, i] < 0.45 * diam + 0.01 or d_am[j, i] > W_COL - 0.01:
             continue
-        cov = np.cov(np.c_[xs * s, -ys * s].T)
-        w, vec = np.linalg.eigh(cov)
+        w, vec = np.linalg.eigh(np.cov(np.c_[xs * s, -ys * s].T))
         a_, b_ = 2 * math.sqrt(max(w[1], 1e-6)), 2 * math.sqrt(max(w[0], 1e-6))
-        if abs(cv) > 0.55 and abs(cu) - a_ < 0.07:  # le trou ne coupe pas la tige redressée sur l'axe : il passe à côté
-            cu = math.copysign(0.07 + a_, cu if cu else 1.0)
-        trous.append({"c": [float(cu), float(cv)], "a": a_, "b": max(b_, 0.014), "ang": math.atan2(vec[1, 1], vec[0, 1]),
-                      "diam": diam, "da": float(d_am[j, i]), "dans_pli": bool(amande[j, i])})
+        if abs(cv) > 0.5 and abs(cu) - a_ < 0.08:  # le trou ne coupe pas la tige centrale : il passe à côté
+            cu = math.copysign(0.08 + a_, cu if cu else 1.0)
+        trous.append({"c": [float(cu), float(cv)], "a": a_, "b": max(b_, 0.016), "ang": math.atan2(vec[1, 1], vec[0, 1]),
+                      "diam": diam, "da": float(d_am[j, i])})
     gros = [t for t in trous if t["diam"] >= 0.10]
     moyens = sorted([t for t in trous if t["diam"] < 0.10], key=lambda t: t["da"])[: int(E("CHAIR_N_MOYENS", 12))]
     trous = gros + moyens
-    info["trous"] = {"gros": len(gros), "moyens": len(moyens), "dans_le_pli": sum(t["dans_pli"] for t in trous)}
-
-    def dans_trou(t, k=1.0):
+    info["trous"] = {"gros": len(gros), "moyens": len(moyens)}
+    perce = np.zeros((NY, NX), bool)
+    for t in trous:
         du, dv = UU - t["c"][0], VV - t["c"][1]
         ca, sa = math.cos(t["ang"]), math.sin(t["ang"])
-        return ((du * ca + dv * sa) / (t["a"] * k)) ** 2 + ((-du * sa + dv * ca) / (t["b"] * k)) ** 2 < 1
+        perce |= ((du * ca + dv * sa) / t["a"]) ** 2 + ((-du * sa + dv * ca) / t["b"]) ** 2 < 1
 
-    # cordons : du pli jusqu'à la limite de la couronne, là où le plan fait partir les veines, et vers chaque trou
+    # ── 4. collier : chair pleine sur W_COL autour du pli (bord extérieur lobé par la chair de l'image), moins les trous ;
+    # relief tiré de la distance au bord : bord arrondi épais autour des trous, plages légèrement creusées ──
+    chair_img = ndi.map_coordinates(masque.astype(float), list(img(UU, VV))[::-1], order=1, mode="constant")
+    chair_img = ndi.gaussian_filter(chair_img, 0.010 / G)
+    col_m = (d_am <= W_PLEIN) | ((chair_img > 0.45) & (d_am <= W_COL + 0.03))
+    col_m = ndi.gaussian_filter(col_m.astype(float), 0.012 / G) > 0.5
+    col_m &= ~zl & ~sous & ~perce & (np.abs(VV) < 0.95)
+    lab_w, _ = ndi.label(col_m | coeur_am)
+    col_m &= lab_w == lab_w[int(round(float(iv(0.0)))), int(round(float(iu(0.6))))]
+    e_t = ndi.distance_transform_edt(~perce) * G  # distance aux trous gardés : bord arrondi épais autour d'eux
+    rond = np.sqrt(1 - (1 - np.clip(e_t / R_BORD, 0, 1)) ** 2)
+    e_o = ndi.distance_transform_edt(col_m | coeur_am | perce) * G  # bord extérieur : descente douce, sans rebord
+    douce = np.clip(e_o / 0.045, 0, 1) ** 0.7
+    rive = np.exp(-(((e_t - 0.8 * R_BORD) / (0.9 * R_BORD)) ** 2)) * np.clip(1 - d_am / 0.14, 0, 1)  # bords des trous près du pli
+    th = np.arctan2(VV, UU)
+
+    # ── 5. cordons : repérés là où les axes du relevé franchissent D_DEPART, prolongés en suivant le chaînage des axes
+    # jusqu'à une portée inégale ; fourche aiguë là où le relevé bifurque (ou ajoutée aux plus longs) ──
     H_, W_ = masque.shape
     yy, xx = np.mgrid[0:H_, 0:W_]
     lu, lv = loc(xx, yy)
     da_img = ndi.map_coordinates(d_am, [iv(lv), iu(lu)], order=1, mode="nearest")
-    dedans_img = ndi.map_coordinates(amande.astype(float), [iv(lv), iu(lu)], order=0, mode="constant") > 0.5
-    hors_grille = (lu < U0 + 0.02) | (lu > U1 - 0.02) | (lv < V0 + 0.02) | (lv > V1 - 0.02)
-    arrivees = []
-    for a in rel["axes"]:
-        p = np.array(a["pts"])
-        p, _, _ = reech(p, [], 1.0)
-        d = ndi.map_coordinates(da_img, [p[:, 1], p[:, 0]], order=1)
-        ok = ~ndi.map_coordinates(hors_grille.astype(float), [p[:, 1], p[:, 0]], order=0).astype(bool)
-        for k in range(len(p) - 1):
-            if ok[k] and (d[k] - ETENDUE) * (d[k + 1] - ETENDUE) <= 0 and d[k] != d[k + 1]:
-                u, v = loc(*p[k])
-                if abs(u) < 0.09 and abs(v) > 0.6:  # couloir des tiges de la lèvre
+    dedans_img = ndi.map_coordinates(coeur_am.astype(float), [iv(lv), iu(lu)], order=0, mode="constant") > 0.5
+    d_px = lambda p: ndi.map_coordinates(da_img, [np.asarray(p)[:, 1], np.asarray(p)[:, 0]], order=1)
+    axes = [reech(np.array(a["pts"]), [], 1.0)[0] for a in rel["axes"]]
+
+    def suites(pt, exclu):  # axes qui partent du nœud pt, orientés depuis lui
+        res = []
+        for j, a in enumerate(axes):
+            if j == exclu:
+                continue
+            for a_ in (a, a[::-1]):
+                if math.hypot(*(a_[0] - pt)) < 3.0 and len(a_) > 3:
+                    res.append((j, a_))
+        return res
+
+    graines = []
+    for i, a in enumerate(axes):
+        d = d_px(a)
+        for k in range(len(a) - 1):
+            if (d[k] - D_DEPART) * (d[k + 1] - D_DEPART) <= 0 and d[k] != d[k + 1]:
+                a_ = a if d[k + 1] > d[k] else a[::-1]
+                k_ = k if d[k + 1] > d[k] else len(a) - 2 - k
+                u, v = loc(*a_[k_])
+                if abs(u) < 0.10 and abs(v) > 0.5:  # couloir des tiges centrales
                     continue
-                arrivees.append({"px": p[k].tolist(), "larg": float(np.clip(a["larg_px"][1] * s, 0.03, 0.06)), "trou": False})
-    fus = []
-    for a in arrivees:  # arrivées voisines (moins de 0,05) fondues en une
-        if all(math.hypot(a["px"][0] - b["px"][0], a["px"][1] - b["px"][1]) * s > 0.05 for b in fus):
-            fus.append(a)
-    arrivees = fus + [{"px": list(map(float, img(*t["c"]))), "larg": 0.05, "trou": True} for t in trous if not t["dans_pli"]]
+                if all(math.hypot(*(a_[k_] - g[1][g[2]])) * s > 0.05 for g in graines):
+                    graines.append((i, a_, k_))
+                break
     edt = ndi.distance_transform_edt(masque)
-    cout = np.where(masque, 1.0 / (edt + 0.7), 25.0)  # chemin par le cœur des cordons de l'image
+    cout = np.where(masque, 1.0 / (edt + 0.7), 25.0)
     cout[dedans_img] = 1e4
     mcp = graph.MCP_Geometric(cout)
-    mcp.find_costs(np.argwhere((da_img < 0.012) & ~dedans_img).tolist())
+    mcp.find_costs(np.argwhere((da_img < 0.01) & ~dedans_img).tolist())
+    rng = np.random.default_rng(694)
     cordons = []
-    for a in arrivees:
-        x, y = (int(round(c)) for c in a["px"])
-        tr = np.array(mcp.traceback((y, x)))[:, ::-1].astype(float)  # (x, y), du bord vers l'arrivée
-        if len(tr) < 8:
+    for n_, (i, a_, k_) in enumerate(graines):
+        dep = a_[k_]
+        ang = math.degrees(math.atan2(*loc(*dep)[::-1])) % 360
+        bas = 235 <= ang <= 305
+        cible = 0.56 if bas else float(rng.choice([0.24, 0.27, 0.31, 0.36, 0.42]))
+        x0, y0 = (int(round(c)) for c in dep)
+        dedans = np.array(mcp.traceback((y0, x0)))[:, ::-1].astype(float)
+        chemin = list(dedans) + list(a_[k_:])
+        cour, bout = i, a_[-1]
+        while d_px([bout])[0] < cible:
+            su = [(j, b) for j, b in suites(bout, cour) if d_px([b[-1]])[0] > d_px([bout])[0] + 0.01]
+            if not su:
+                break
+            dir0 = np.asarray(chemin[-1]) - np.asarray(chemin[-6])
+            j, b = min(su, key=lambda jb: -np.dot(dir0, jb[1][min(5, len(jb[1]) - 1)] - jb[1][0]))
+            chemin += list(b[1:])
+            cour, bout = j, b[-1]
+        chemin = np.array(chemin)
+        dc = d_px(chemin)
+        if dc.max() > cible:  # coupé à la portée voulue
+            chemin = chemin[: int(np.argmax(dc > cible)) + 1]
+            branches_px = []
+        else:
+            branches_px = [b for j, b in suites(chemin[-1], cour) if d_px([b[-1]])[0] > d_px([chemin[-1]])[0]][:2]
+        p = np.c_[loc(chemin[:, 0], chemin[:, 1])][::3]
+        if len(p) < 6:
             continue
-        p = np.c_[loc(tr[:, 0], tr[:, 1])][::3]
+        tck, _ = interpolate.splprep([p[:, 0], p[:, 1]], s=len(p) * E("CHAIR_LISSAGE", 0.014) ** 2, k=3)
+        q = np.array(interpolate.splev(np.linspace(0, 1, 120), tck)).T
+        gn = q[0] / (np.linalg.norm(q[0]) + 1e-9)
+        q = np.r_[[q[0] - gn * WP * 0.6], q]  # départ noyé dans le pli
+        q, _, t = reech(q, [], 0.004)
+        q = ndi.gaussian_filter1d(q, 2.5, axis=0, mode="nearest")
+        branches = []
+        for b in branches_px:  # fourche relevée : deux brins courts, effilés
+            pb = np.c_[loc(b[:, 0], b[:, 1])]
+            lb = np.r_[0, np.cumsum(np.hypot(*np.diff(pb, axis=0).T))]
+            pb = pb[lb <= 0.085]
+            if len(pb) >= 3:
+                branches.append(ndi.gaussian_filter1d(np.r_[[q[-1]], pb[1:]], 1.5, axis=0, mode="nearest"))
+        cordons.append({"q": q, "t": t, "bas": bas, "branches": branches if len(branches) == 2 else [], "ang": ang})
+    # au moins N_FOURCHES fourches : ajoutées aux plus longs qui n'en ont pas (deux brins à ±24°, légèrement courbés)
+    for c in sorted(cordons, key=lambda c: -c["t"][-1]):
+        if sum(bool(c_["branches"]) for c_ in cordons) >= N_FOURCHES:
+            break
+        if c["branches"]:
+            continue
+        q = c["q"]
+        tf = q[-1] - q[-6]
+        tf /= np.linalg.norm(tf)
+        for sgn in (-1, 1):
+            a0 = math.radians(24 * sgn)
+            d1 = np.array([tf[0] * math.cos(a0) - tf[1] * math.sin(a0), tf[0] * math.sin(a0) + tf[1] * math.cos(a0)])
+            tt = np.linspace(0, 1, 20)[:, None]
+            c["branches"].append(q[-1] + d1 * 0.075 * tt + np.array([-d1[1], d1[0]]) * 0.012 * sgn * tt**2)
+    # tendons courts : du pli au bord du collier, dans les directions où aucun cordon ne passe (tous les 12°), en
+    # suivant la chair de l'image ; ils donnent au collier son relief fibreux
+    angs = [c["ang"] for c in cordons] + [math.degrees(math.atan2(t["c"][1], t["c"][0])) % 360 for t in trous]
+    tendons = []
+    rng_t = np.random.default_rng(7)
+    for a_deg in np.arange(3, 360, E("CHAIR_TENDON_PAS", 10)):
+        if min([abs((a_deg - a + 180) % 360 - 180) for a in angs] + [99]) < E("CHAIR_TENDON_ECART", 10) or 70 <= a_deg % 180 <= 110:
+            continue
+        portee = float(rng_t.uniform(E("CHAIR_TENDON_MIN", 0.14), 0.26))
+        cand = np.argwhere((np.abs(da_img - portee) < 0.012) & masque)
+        cu_, cv_ = loc(cand[:, 1], cand[:, 0])
+        da_ = np.abs((np.degrees(np.arctan2(cv_, cu_)) - a_deg + 180) % 360 - 180)
+        if len(cand) and da_.min() <= 6:
+            y0, x0 = cand[int(np.argmin(da_))]
+            tr = np.array(mcp.traceback((int(y0), int(x0))))[:, ::-1].astype(float)
+            p = np.c_[loc(tr[:, 0], tr[:, 1])][::3]
+        else:  # pas de chair dans l'image : tendon radial jusqu'à la même portée
+            dr = np.array([math.cos(math.radians(a_deg)), math.sin(math.radians(a_deg))])
+            r0 = next(r_ for r_ in np.arange(0.3, 1.2, 0.005) if d_am[int(round(float(iv(r_ * dr[1])))), int(round(float(iu(r_ * dr[0]))))] > 0.005)
+            p = np.outer(np.linspace(r0, r0 + portee, 12), dr)
         if len(p) < 5:
             continue
-        # spline lissée : le tracé garde la direction relevée, pas les coudes du squelette
-        (tck, _) = interpolate.splprep([p[:, 0], p[:, 1]], s=len(p) * E("CHAIR_LISSAGE", 0.028) ** 2, k=3)
-        q = np.array(interpolate.splev(np.linspace(0, 1, 80), tck)).T
-        # départ enfoncé dans le pli ; bout effilé prolongé de 0,06 (vers la veine) ou arrêté dans l'anneau du trou
+        tck, _ = interpolate.splprep([p[:, 0], p[:, 1]], s=len(p) * 0.012**2, k=3)
+        q = np.array(interpolate.splev(np.linspace(0, 1, 60), tck)).T
         gn = q[0] / (np.linalg.norm(q[0]) + 1e-9)
-        t_fin = q[-1] - q[-4]
-        t_fin /= np.linalg.norm(t_fin) + 1e-9
-        q = np.r_[[q[0] - gn * RP * 1.2], q] if a["trou"] else np.r_[[q[0] - gn * RP * 1.2], q, [q[-1] + t_fin * 0.03, q[-1] + t_fin * 0.06]]
+        q = np.r_[[q[0] - gn * WP * 0.6], q, [q[-1] + (q[-1] - q[-4]) / (np.linalg.norm(q[-1] - q[-4]) + 1e-9) * 0.04]]
         q, _, t = reech(q, [], 0.004)
-        q = ndi.gaussian_filter1d(q, 3, axis=0, mode="nearest")
-        L = t[-1]
-        r_fin = a["larg"] / 2
-        if a["trou"]:  # cordon de liaison : épaisseur constante jusqu'à l'anneau
-            x = np.clip(t / L, 0, 1) * 0.5
-            rad, haut = 0.034 - 0.006 * x, H_CORDON * (1 - 0.3 * x)
-        else:
-            x = np.clip(t / (L - 0.06), 0, 1)
-            rad = r_fin + (0.042 - r_fin) * (1 - x) ** 0.9
-            haut = 1.2 * r_fin + (H_CORDON - 1.2 * r_fin) * (1 - x) ** 1.1
-            bout = np.clip((t - (L - 0.06)) / 0.06, 0, 1)
-            rad, haut = rad * (1 - bout) + 0.008 * bout, haut * (1 - bout) ** 1.2 + 0.004 * bout
-        cordons.append({"pts": q, "rad": rad, "haut": haut, "x": x, "larg_fin": a["larg"], "trou": a["trou"]})
-    info["cordons"] = {"vers_veines": sum(not c["trou"] for c in cordons), "vers_trous": sum(c["trou"] for c in cordons)}
+        tendons.append({"q": ndi.gaussian_filter1d(q, 2.0, axis=0, mode="nearest"), "t": t})
+    info["cordons"] = {"tendons_courts": len(tendons), "nombre": len(cordons), "fourches": sum(bool(c["branches"]) for c in cordons),
+                       "longueurs": [round(float(c["t"][-1]), 3) for c in sorted(cordons, key=lambda c: c["ang"])]}
+    hcord = np.zeros((NY, NX))
+    acord = np.zeros((NY, NX, NATT))
     for c in cordons:
-        # beige rosé au départ (sur 0,08), rose rouge, puis bordeaux vers la veine
-        lg = np.r_[0, np.cumsum(np.hypot(*np.diff(c["pts"], axis=0).T))]
-        tb = np.clip(lg / 0.035, 0, 1)[:, None]
-        t = (c["x"] ** 0.8)[:, None]
-        coul = (C_LEVRE * 0.85 * (1 - tb) + C_BASE * tb) * (1 - t) + C_BORD * t
-        cordon(hc, cc_, c["pts"], c["rad"], c["haut"], coul, PROFIL_C)
-    # bord épais et arrondi autour de chaque trou gardé (anneau de cordon)
-    for t in trous:
-        rr_ = float(np.clip(0.25 * math.sqrt(t["a"] * t["b"]) + 0.018, 0.024, 0.036))
-        a = np.linspace(0, 2 * math.pi, 72)
-        ca, sa = math.cos(t["ang"]), math.sin(t["ang"])
-        ex, ey = (t["a"] + rr_ * 0.75) * np.cos(a), (t["b"] + rr_ * 0.75) * np.sin(a)
-        p = np.c_[t["c"][0] + ex * ca - ey * sa, t["c"][1] + ex * sa + ey * ca]
-        x = float(np.clip(t["da"] / ETENDUE, 0, 1)) ** 0.8
-        cordon(hc, cc_, p, np.full(72, rr_), np.full(72, 1.0 * rr_), np.outer(np.ones(72), C_BASE * (1 - x) + C_BORD * x), PROFIL_C)
+        q, t = c["q"], c["t"]
+        L = t[-1]
+        w0, w1 = (0.095, 0.034) if c["bas"] else (0.08, 0.03)
+        x = t / L
+        w = w1 + (w0 - w1) * (1 - x) ** 1.1
+        if not c["branches"]:  # bout effilé en pointe sur les 0,05 derniers
+            bt = lisse((t - (L - 0.05)) / 0.05)
+            w = w * (1 - bt) + 0.006 * bt
+        hh = 0.5 * w
+        dq = ndi.map_coordinates(d_am, [iv(q[:, 1]), iu(q[:, 0])], order=1)
+        tcd = np.clip((dq - 0.02) / 0.32, 0, 1)[:, None] ** 0.8
+        coul = C_COL * (1 - tcd) + C_BORD * tcd
+        cordon(hcord, acord, q, w / 2, hh, coul, PROFIL_C, 0.4)
+        for b in c["branches"]:
+            nb = len(b)
+            xb = np.linspace(0, 1, nb)
+            cordon(hcord, acord, b, (w1 / 2) * (1 - xb) + 0.003 * xb, 0.5 * w1 * (1 - xb) ** 1.3 + 0.001, C_BORD, PROFIL_C, 0.4, L)
 
-    # ── 3. collier percé : la chair de l'image autour de l'amande (lissée, petits trous refermés), moins les trous gardés ;
-    # relief tiré de la distance au bord : bord arrondi épais autour de chaque trou, creux tendu au milieu des plages ──
-    chair_img = ndi.map_coordinates(masque.astype(float), list(img(UU, VV))[::-1], order=1, mode="constant")
-    chair_img = ndi.gaussian_filter(chair_img, 0.010 / G) > 0.45  # les trous de moins de ~0,03 se ferment
-    web = chair_img & (d_am <= W_EXT + 0.05) & ~zl & ~sous
-    for t in trous:
-        web &= ~dans_trou(t, 1.0)
-    web = ndi.binary_opening(web, structure=np.hypot(*np.mgrid[-2:3, -2:3]) <= 2.2)
-    lab_w, _ = ndi.label(web | amande)
-    web &= lab_w == lab_w[int(round(float(iv(0.0)))), int(round(float(iu(0.45))))]
-    e = ndi.distance_transform_edt(web | amande) * G
-    x = np.clip(e / R_BORD, 0, 1)
-    creux = np.clip((e - 1.2 * R_BORD) / (1.5 * R_BORD), 0, 1)
-    h_web = H_WEB * np.sqrt(1 - (1 - x) ** 2) * (1 - SAG * creux * creux * (3 - 2 * creux))
-    h_web *= np.clip((W_EXT + 0.05 - d_am) / 0.10, 0, 1) ** 0.7  # le collier se fond dans les cordons au-delà
-    h_web[~web] = 0
-    tw = np.clip(d_am / W_EXT, 0, 1)[..., None] ** 0.8
-    tb = np.clip(d_am / 0.07, 0, 1)[..., None]
-    c_web = (C_PLI * (1 - tb) + C_BASE * 0.92 * tb) * (1 - tw) + C_BORD * tw
-    zc = h_web > hc
-    hc = np.where(zc, h_web, hc)
-    cc_ = np.where(zc[..., None], c_web, cc_)
+    for t_ in trous:  # bord épais et arrondi autour de chaque trou, relié au pli par un cordon
+        rr_ = float(np.clip(0.22 * math.sqrt(t_["a"] * t_["b"]) + 0.02, 0.026, 0.036))
+        a = np.linspace(0, 2 * math.pi, 80)
+        ca, sa = math.cos(t_["ang"]), math.sin(t_["ang"])
+        ex, ey = (t_["a"] + rr_ * 0.6) * np.cos(a), (t_["b"] + rr_ * 0.6) * np.sin(a)
+        p = np.c_[t_["c"][0] + ex * ca - ey * sa, t_["c"][1] + ex * sa + ey * ca]
+        x = float(np.clip(t_["da"] / W_COL, 0, 1)) ** 0.8
+        cordon(hcord, acord, p, np.full(80, rr_), np.full(80, 0.85 * rr_), C_COL * (1 - x) + C_BORD * x, 1.0, 0.4)
+        x0, y0 = (int(round(float(v_))) for v_ in img(*t_["c"]))
+        tr = np.array(mcp.traceback((y0, x0)))[:, ::-1].astype(float)
+        p = np.c_[loc(tr[:, 0], tr[:, 1])]
+        if len(p) >= 6 and t_["da"] > 0.03:
+            p = ndi.gaussian_filter1d(p[::2], 2.0, axis=0, mode="nearest")
+            gn = p[0] / (np.linalg.norm(p[0]) + 1e-9)
+            p = np.r_[[p[0] - gn * WP * 0.6], p]
+            cordon(hcord, acord, p, 0.032, 0.03, C_COL, PROFIL_C, 0.4)
+    for c in tendons:
+        q, t = c["q"], c["t"]
+        x = t / t[-1]
+        w = E("CHAIR_TENDON_W1", 0.032) + E("CHAIR_TENDON_W0", 0.055) * (1 - x) ** 1.2
+        bt = lisse((x - 0.75) / 0.25)
+        w = w * (1 - bt) + 0.006 * bt
+        cordon(hcord, acord, q, w / 2, 0.5 * w, C_COL * 0.8 + C_RIVE * 0.2, PROFIL_C, 0.4)
 
-    # ── 4. palmures : nappe tendue entre cordons voisins, creusée au milieu (concave), là où l'image a de la chair ──
-    n_ = int(round(R_PALMURE / G))
-    disque = np.hypot(*np.mgrid[-n_ : n_ + 1, -n_ : n_ + 1]) <= n_
-    pose = hc > 0.012
-    ferme = ndi.grey_closing(np.where(zl, H_LEVRE * 0.5, hc), footprint=disque)
-    d_c = ndi.distance_transform_edt(~pose) * G  # distance au cordon le plus proche
-    nappe = ferme * (F_PALMURE + (1 - F_PALMURE) * np.exp(-d_c / E("CHAIR_CONGE", 0.012)))
-    nappe[~chair_img | (d_am > ETENDUE + 0.01) | zl | sous] = 0
-    hc = np.maximum(hc, nappe)
-    hc = ndi.gaussian_filter(hc, E("CHAIR_FLOU", 0.9))  # congé des soudures
-    hc[(hc < 0.004) | sous] = 0
-    for t in trous:
-        hc[dans_trou(t, 0.92)] = 0
-    lab_c, _ = ndi.label((hc > 0) | zl)  # miettes détachées de l'amande retirées
-    hc[(lab_c != lab_c[int(round(float(iv(0.0)))), int(round(float(iu(0.45))))])] = 0
-    # couleur des nappes : celle du cordon le plus proche, un peu assombrie ; puis fondu doux
-    sans = (hc > 0) & (cc_.sum(-1) == 0)
-    _, ind = ndi.distance_transform_edt(cc_.sum(-1) == 0, return_indices=True)
-    cc_[sans] = cc_[ind[0][sans], ind[1][sans]] * 0.85
+    # ── 6. assemblage : palmures = nappe tendue entre tendons et cordons voisins (fermeture), creusée au milieu,
+    # limitée à la zone lobée du collier, bord arrondi épais autour des trous ; cordons et tendons en relief dessus ──
+    # nappe basse du collier : pleine dans la zone lobée, descente douce au bord extérieur, bord arrondi aux trous
+    nappe = (H_COL0 + (H_COL1 - H_COL0) * np.clip(d_am / W_COL, 0, 1)) * rond * douce
+    nappe[~col_m] = 0
+    _, ind = ndi.distance_transform_edt(acord[..., :3].sum(-1) == 0, return_indices=True)
+    a_nap = acord[ind[0], ind[1]].copy()
+    a_nap[..., :3] = a_nap[..., :3] * (1 - E("CHAIR_RIVE", 0.5) * rive[..., None]) + C_RIVE * E("CHAIR_RIVE", 0.5) * rive[..., None]
+    a_nap[..., 3] = 0.42
+    a_nap[..., 4], a_nap[..., 5] = d_am, th * (0.45 + d_am)  # fibres des nappes : tour de l'amande
+    base = np.maximum(hc, nappe)
+    a_base = np.where((nappe > hc)[..., None], a_nap, ac)
+    haut = np.maximum(base, nappe + E("CHAIR_K_CORDONS", 0.85) * hcord)  # tendons et cordons en arêtes sur la nappe
+    a_tout = np.where((hcord > 0.6 * base)[..., None] & (hcord > 0.004)[..., None], acord, a_base)
+    haut = ndi.gaussian_filter(haut, E("CHAIR_FLOU", 0.8))
+    haut[(haut < 0.003) | sous | perce] = 0
+    haut[g_] = np.maximum(haut[g_], 0.003)
+    lab_c, _ = ndi.label((haut > 0) | zl)  # miettes détachées de l'amande retirées
+    haut[lab_c != lab_c[int(round(float(iv(0.0)))), int(round(float(iu(0.6))))]] = 0
+    vide = (haut > 0) & (a_tout[..., :3].sum(-1) == 0)
+    _, ind = ndi.distance_transform_edt(a_tout[..., :3].sum(-1) == 0, return_indices=True)
+    a_tout[vide] = a_tout[ind[0][vide], ind[1][vide]]
     for k in range(3):
-        cc_[..., k] = ndi.gaussian_filter(cc_[..., k] * (hc > 0), 1.2) / np.maximum(ndi.gaussian_filter((hc > 0).astype(float), 1.2), 1e-6)
+        a_tout[..., k] = ndi.gaussian_filter(a_tout[..., k] * (haut > 0), 1.0) / np.maximum(ndi.gaussian_filter((haut > 0).astype(float), 1.0), 1e-6)
 
-    # zones de mesure des couleurs : 1 gouttière, 2 lèvre, 3 pli, 4 cordons (base)
+    # zones de mesure : 1 gouttière, 2 lèvre, 3 pli, 4 cordons et collier (base) ; distance au bord extérieur de la lèvre
     zones = np.zeros((NY, NX), np.int8)
-    zones[zl & (h > 0) & (h <= 0.0121) & ~sous] = 1
-    zones[(z_levre > 0)] = 2
-    zones[(z_pli > 0) & (hc > 0.02) & ~zl] = 3
-    zones[(hc > 0.03) & (d_am > 0.03) & (d_am < 0.22) & ~zl] = 4
-
-    z = hc > h
-    h_tout = np.where(z, hc, h)
-    col_tout = np.where(z[..., None], cc_, col)
-    return h_tout, col_tout, info, trous, cordons, z_pied > 0, levres, hc, cc_, zones
+    zones[g_ & (d_b > 0.008)] = 1
+    zones[z_levre > 0] = 2
+    zones[(z_pli > 0) & (haut > 0.02) & ~zl] = 3
+    zones[(haut > 0.02) & (d_am > 0.02) & (d_am < 0.22) & ~zl] = 4
+    d_levre = ndi.distance_transform_edt(~(ndi.binary_fill_holes(z_pied > 0) | ouverture)) * G
+    chair = (haut > 0.003) | (z_pied > 0)
+    z = haut > h
+    h_tout = np.where(z, haut, h)
+    a_aff = np.where(z[..., None], a_tout, att)
+    return {"h": h_tout, "att": a_aff, "info": info, "trous": trous, "cordons": cordons, "pied": z_pied > 0, "levres": levres,
+            "hc": haut, "ac": a_tout, "zones": zones, "d_levre": d_levre, "chair": chair}
 
 
 # Cette méthode permet de mailler la lèvre par balayage : le long de chaque gros cordon (gauche, droit), une section
-# fond de gouttière → dôme de la lèvre → pied enfoui sous le fond du sillon ; topologie régulière, crête continue.
-# Elle s'arrête avant les pointes, où le cordon du champ de hauteur prend le relais (les deux côtés y fusionnent).
+# en dôme asymétrique (versant intérieur abrupt qui plonge dans la gouttière, versant extérieur doux), avec zones
+# jaune-orangé sur la crête et brun-rouge dans les creux. Elle s'arrête avant les pointes, où le cordon du champ de
+# hauteur prend le relais (les deux côtés y fusionnent) ; ses bouts s'y enfoncent.
 def balayer(levres):
-    verts, faces, cols = [], [], []
+    verts, faces, atts = [], [], []
     for sg in (-1, 1):
         L = levres[sg]
         p = L["p"]
         tg = np.gradient(p, axis=0)
         courb = np.abs(np.gradient(np.unwrap(np.arctan2(tg[:, 1], tg[:, 0]))))
-        poids = np.cumsum(1 + 125 * ndi.gaussian_filter1d(courb, 6))  # sections plus serrées aux pointes
+        poids = np.cumsum(1 + 125 * ndi.gaussian_filter1d(courb, 6))
         ks = np.unique(np.searchsorted(poids, np.linspace(poids[0], poids[-1], N_BALAYAGE)).clip(0, len(p) - 1))
+        lg = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+        jaune = variation(lg, 11 + sg)
+        rug = variation(lg, 23 + sg, 0.05)
         base = len(verts)
         nsec = 0
-        lg = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
         for k in ks:
-            c, rl, H, t = p[k], L["rad"][k], L["haut"][k], L["t"][k]
-            # aux deux bouts, la lèvre s'enfonce dans le cordon des pointes (champ de hauteur) : pas de bout ouvert visible
+            c, w, H = p[k], L["w"][k], L["H"][k]
             f = float(np.clip(min(lg[k] - lg[ks[0]], lg[ks[-1]] - lg[k]) / 0.04, 0, 1))
             f = 0.6 + 0.4 * f * f * (3 - 2 * f)
-            rl, H = rl * (0.5 + 0.5 * f), H * f
+            ri, ro, H = F_INT * w * (0.5 + 0.5 * f), (1 - F_INT) * w * (0.5 + 0.5 * f), H * f
             tk = tg[k] / (np.linalg.norm(tg[k]) + 1e-12)
             n = sg * np.array([tk[1], -tk[0]])
-            cl = C_LEVRE * (1 - t) + C_BORD * t
-            int_base = c - n * rl
-            sec = [(int_base - n * 0.004, 0.004, C_GOUT), (int_base, 0.012, C_GOUT)]  # le fond est dans le champ de hauteur
-            for a in (150, 120, 90, 60, 30):  # dôme de la lèvre
-                ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
-                sec.append((c + n * rl * ca, max(0.012, H * sa ** (2 * PROFIL)), cl * (0.82 + 0.18 * sa)))
-            sec.append((c + n * rl, 0.006, cl * 0.8 + C_SILLON * 0.2))
-            sec.append((c + n * (rl + 0.006), -0.004, C_SILLON))
-            out = []
-            for q, hh, cc in sec:
-                x = max(sg * q[0], 0.0) * sg  # rien ne traverse l'axe : les deux moitiés s'y rejoignent
-                out.append(((x, q[1], hh), cc))
-            for v_, c_ in out:
-                verts.append(v_)
-                cols.append(c_)
-            nsec = len(out)
+            crete = C_LEVRE * (1 - 0.7 * lisse((jaune[k] - 0.45) / 0.35)) + C_CRETE * 0.7 * lisse((jaune[k] - 0.45) / 0.35)
+            g = 0.32 + 0.13 * rug[k]
+            sec = [(-ri - 0.004, -0.003, C_GOUT_BORD, 0.7), (-ri, 0.002, C_CREUX * 0.6 + C_GOUT_BORD * 0.4, 0.6)]
+            for dd in (0.93, 0.78, 0.5, 0.22):  # versant intérieur, abrupt
+                hh = H * (1 - dd * dd) ** 0.35
+                sec.append((-dd * ri, hh, C_CREUX * dd + crete * (1 - dd), 0.45 * dd + g * (1 - dd)))
+            sec.append((0.0, H, crete, g))
+            for dd in (0.25, 0.5, 0.72, 0.9):  # versant extérieur, doux
+                hh = H * (1 - dd * dd) ** 1.3
+                sec.append((dd * ro, hh, crete * (1 - dd) + C_LEVRE * 0.5 * dd + C_CREUX * 0.5 * dd, g * (1 - dd) + 0.42 * dd))
+            sec.append((ro, 0.002, C_CREUX, 0.45))
+            sec.append((ro + 0.006, -0.004, C_SILLON, 0.6))
+            for dd, hh, cc, gg in sec:
+                q = c + n * dd
+                verts.append((max(sg * q[0], 0.0) * sg, q[1], hh))  # rien ne traverse l'axe
+                atts.append([*cc, gg, dd, lg[k]])
+            nsec = len(sec)
         for a in range(len(ks) - 1):
             for j in range(nsec - 1):
                 q = [base + a * nsec + j, base + a * nsec + j + 1, base + (a + 1) * nsec + j + 1, base + (a + 1) * nsec + j]
                 if sg < 0:
                     q = q[::-1]
                 faces += [(q[0], q[1], q[2]), (q[0], q[2], q[3])]
-    return np.array(verts), np.array(faces), np.clip(np.array(cols), 0, 1)
+    a = np.array(atts)
+    a[:, :3] = np.clip(a[:, :3], 0, 1)
+    return np.array(verts), np.array(faces), a
 
 
 # Cette méthode permet de mailler le champ de hauteur (deux triangles par case, jupe enfoncée dans la pierre au bord).
-def mailler(h, col):
-    dom = h > 0.004
+def mailler(h, att):
+    dom = h > 0.002
     large = ndi.binary_dilation(dom, structure=np.ones((3, 3)))
     hh = np.where(dom, h, -0.006)
     idx = -np.ones(h.shape, int)
     idx[large] = np.arange(large.sum())
     verts = np.c_[UU[large], VV[large], hh[large]]
     _, ind = ndi.distance_transform_edt(~dom, return_indices=True)
-    cols = col[ind[0][large], ind[1][large]]
+    a = att[ind[0][large], ind[1][large]]
     q = large[:-1, :-1] & large[1:, :-1] & large[:-1, 1:] & large[1:, 1:] & (dom[:-1, :-1] | dom[1:, :-1] | dom[:-1, 1:] | dom[1:, 1:])
-    a, b, c, d = idx[:-1, :-1][q], idx[:-1, 1:][q], idx[1:, 1:][q], idx[1:, :-1][q]
-    faces = np.r_[np.c_[a, b, c], np.c_[a, c, d]]
-    return verts, faces, cols
+    i0, i1, i2, i3 = idx[:-1, :-1][q], idx[:-1, 1:][q], idx[1:, 1:][q], idx[1:, :-1][q]
+    faces = np.r_[np.c_[i0, i1, i2], np.c_[i0, i2, i3]]
+    return verts, faces, a
 
 
 # Cette méthode permet de rendre un aperçu ombré du relief (lumière en haut à gauche) à côté de l'image, au même cadrage.
@@ -442,8 +601,8 @@ def apercu(h, col):
     lum /= np.linalg.norm(lum)
     omb = np.clip(n @ lum, 0, 1)
     spec = np.clip(n @ (lum + [0, 0, 1]) / np.linalg.norm(lum + [0, 0, 1]), 0, 1) ** 60
-    im = col * (0.25 + 1.1 * omb[..., None]) + 0.5 * spec[..., None]
-    im[h <= 0.004] = (0.22, 0.20, 0.20)
+    im = col * 2.0 * (0.25 + 1.1 * omb[..., None]) + 0.4 * spec[..., None]
+    im[h <= 0.002] = (0.22, 0.20, 0.20)
     d = np.hypot(UU, VV)
     globe = (d < R) & (np.sqrt(np.clip(R * R - d * d, 0, None)) > h)
     im[globe] = (0.85, 0.75, 0.70)
@@ -463,27 +622,29 @@ def apercu(h, col):
 
 
 def main():
-    h, col, info, trous, cordons, pied, levres, hc, cc_, zones = construire()
-    # couronne : champ de hauteur, sans l'empreinte de la lèvre (balayée à part), sauf un liseré glissé sous son pied
-    # (sauf aux pointes, où le cordon du champ de hauteur recouvre le bout de la lèvre balayée)
-    coeur = ndi.binary_erosion(pied, iterations=2) & (np.abs(VV) < min(L["v_l"] for L in levres.values()) - 0.15)
-    np.save(DOS / "zones.npy", zones)
-    verts, faces, cols = mailler(np.where(coeur, 0, hc), cc_)
-    vl, fl, cl = balayer(levres)
-    np.savez_compressed(DOS / "bourrelet_dense.npz", verts=verts.astype(np.float32), faces=faces.astype(np.int32), cols=cols.astype(np.float32),
-                        verts_l=vl.astype(np.float32), faces_l=fl.astype(np.int32), cols_l=cl.astype(np.float32))
-    info["triangles_levre"] = int(len(fl))
+    r = construire()
+    info, levres = r["info"], r["levres"]
+    # champ de hauteur : sans l'empreinte de la lèvre (balayée à part), sauf un liseré glissé sous son pied, et sauf aux
+    # pointes, où le cordon du champ de hauteur recouvre le bout de la lèvre balayée
+    coeur = ndi.binary_erosion(r["pied"], iterations=2) & (np.abs(VV) < min(L["v_l"] for L in levres.values()) - 0.15)
+    np.save(DOS / "zones.npy", r["zones"])
+    np.save(DOS / "d_levre.npy", np.where(r["chair"], r["d_levre"], -1).astype(np.float32))
+    verts, faces, att = mailler(np.where(coeur, 0, r["hc"]), r["ac"])
+    vl, fl, al = balayer(levres)
+    np.savez_compressed(DOS / "bourrelet_dense.npz", verts=verts.astype(np.float32), faces=faces.astype(np.int32), att=att.astype(np.float32),
+                        verts_l=vl.astype(np.float32), faces_l=fl.astype(np.int32), att_l=al.astype(np.float32))
+    h = r["h"]
     np.save(DOS / "hauteur.npy", h.astype(np.float32))
     jc, ic = int(round(float(iv(0)))), int(round(float(iu(0))))
-    info.update({"triangles_dense": int(len(faces)), "h_max": round(float(h.max()), 4),
+    info.update({"triangles_levre": int(len(fl)), "triangles_dense": int(len(faces)), "h_max": round(float(h.max()), 4),
+                 "h_levre": round(float(max(L["H"].max() for L in levres.values())), 4),
                  "grille": {"u0": U0, "v0": V0, "pas": G, "nx": NX, "ny": NY},
                  "coupe_u": {"u": us.round(4).tolist(), "h": h[jc].round(4).tolist()},
                  "coupe_v": {"v": vs.round(4).tolist(), "h": h[:, ic].round(4).tolist()},
-                 "trous_liste": [{k: (round(v, 4) if isinstance(v, float) else (v if isinstance(v, bool) else [round(x, 4) for x in v])) for k, v in t.items()} for t in trous],
-                 "bouts": [[round(float(c["pts"][-1][0]), 4), round(float(c["pts"][-1][1]), 4), round(c["larg_fin"], 4)] for c in cordons if not c["trou"]]})
+                 "trous_liste": [{k: (round(v, 4) if isinstance(v, float) else [round(x, 4) for x in v]) for k, v in t.items()} for t in r["trous"]]})
     (DOS / "bourrelet.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
-    apercu(h, col)
-    print("BOURRELET", NOM, {k: info[k] for k in ("variante", "h_levre", "trous", "cordons", "triangles_dense", "h_max")})
+    apercu(h, r["att"][..., :3])
+    print("BOURRELET", NOM, {k: info[k] for k in ("variante", "ouverture", "levre", "trous", "cordons", "triangles_dense", "h_max")})
 
 
 if __name__ == "__main__":

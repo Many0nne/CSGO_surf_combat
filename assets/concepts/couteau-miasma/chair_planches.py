@@ -53,8 +53,12 @@ def gros_plans(prefixe, noms, sortie):
         n = cases[0].width
         ref = titre(ref_face(n), "image (face)") if vue == "face" else titre(Image.new("RGB", (n, n), (12, 12, 14)), "image : pas de vue rasante")
         lignes.append([ref] + cases)
+    # troisième ligne : image | première variante, de face, en niveaux de gris au même étirement de contraste
+    g_ref, g_var = gris_meme_contraste([lignes[0][0], lignes[0][1]])
     n = lignes[0][0].width
-    pl = Image.new("RGB", (len(lignes[0]) * (n + 6) - 6, 2 * n + 6), (0, 0, 0))
+    vide = [Image.new("RGB", (n, n), (12, 12, 14)) for _ in lignes[0][2:]]
+    lignes.append([titre(g_ref, "image, gris"), titre(g_var, f"{noms[0]}, gris"), *vide])
+    pl = Image.new("RGB", (len(lignes[0]) * (n + 6) - 6, len(lignes) * (n + 6) - 6), (0, 0, 0))
     for j, l in enumerate(lignes):
         for i, c in enumerate(l):
             pl.paste(c, (i * (n + 6), j * (n + 6)))
@@ -147,7 +151,7 @@ def poses(noms, sortie):
         cases = []
         for p_, t in (("centre", "centre"), ("haut", f"haut {d:g}°"), ("bas", f"bas {d:g}°"), ("gauche", f"gauche {d:g}°"),
                       ("droite", f"droite {d:g}°"), ("diag", f"haut-droite {d:g}°")):
-            im = Image.open(OUT / f"chair1p_{nom}_face_{p_}.png").convert("RGBA")
+            im = Image.open(OUT / f"{E('CHAIR_PREF', 'chair1')}p_{nom}_face_{p_}.png").convert("RGBA")
             fond = Image.new("RGBA", im.size, (12, 12, 14, 255))
             cases.append(titre(Image.alpha_composite(fond, im).convert("RGB"), f"{nom}, {t}"))
         n = cases[0].width
@@ -169,9 +173,55 @@ def poses(noms, sortie):
     print(OUT / sortie, pl.size)
 
 
+# Cette méthode permet de mesurer la couleur de la chair par anneaux, selon la distance au bord extérieur de la lèvre :
+# sur l'image (contour relevé r_out, masque de chair) et sur le rendu de face (d_levre.npy du bourrelet), aux mêmes rayons.
+def anneaux(prefixe, nom, bandes=((0.04, 0.08), (0.12, 0.16), (0.20, 0.24))):
+    rel = json.loads((OUT / "chair0_releve.json").read_text(encoding="utf-8"))
+    s = json.loads((OUT / "releve.json").read_text(encoding="utf-8"))["repere"]["s"]
+    cg = rel["centre"]
+    im = np.asarray(Image.open(OUT / "reference_redressee.png").convert("RGB")).astype(float)
+    m = np.load(OUT / "chair0_masque.npy")
+    H, W = m.shape
+    yy, xx = np.mgrid[0:H, 0:W]
+    r = np.hypot(xx - cg[0], yy - cg[1]) * s
+    th = np.arctan2(-(yy - cg[1]), xx - cg[0]) % (2 * np.pi)
+    N = len(rel["angles_deg"])
+    ro = np.array([v if v is not None else np.nan for v in rel["r_out"]]) * s
+    d_i = r - ro[(th / (2 * np.pi) * N).astype(int) % N]
+    dos = ICI / "chair" / nom
+    dl = np.load(dos / "d_levre.npy")
+    g = json.loads((dos / "bourrelet.json").read_text(encoding="utf-8"))["grille"]
+    rd = np.asarray(Image.open(OUT / f"{prefixe}_{nom}_face_centre.png").convert("RGB")).astype(float)
+    n = rd.shape[0]
+    y2, x2 = np.mgrid[0:n, 0:n]
+    u = (x2 + 0.5 - n / 2) / n * LARGEUR
+    v = -(y2 + 0.5 - n / 2) / n * LARGEUR
+    d_r = dl[np.clip(np.round((v - g["v0"]) / g["pas"]).astype(int), 0, g["ny"] - 1), np.clip(np.round((u - g["u0"]) / g["pas"]).astype(int), 0, g["nx"] - 1)]
+    res = []
+    for a_, b_ in bandes:
+        zi = m & (d_i >= a_) & (d_i < b_) & (np.abs(-(yy - cg[1]) * s) < 0.75)
+        zr = (d_r >= a_) & (d_r < b_) & (np.abs(v) < 0.75)
+        res.append({"bande": [a_, b_], "image": [int(x) for x in np.median(im[zi], 0)], "rendu": [int(x) for x in np.median(rd[zr], 0)] if zr.any() else None})
+    print(json.dumps(res, ensure_ascii=False))
+    return res
+
+
+# Cette méthode permet de mettre l'image et le rendu en niveaux de gris avec le même étirement de contraste (centiles 2
+# et 98 de chaque image ramenés à 0 et 255), pour juger les masses sans la couleur.
+def gris_meme_contraste(ims):
+    out = []
+    for im in ims:
+        a_ = np.asarray(im.convert("L")).astype(float)
+        lo, hi = np.percentile(a_, 2), np.percentile(a_, 98)
+        out.append(Image.fromarray(np.clip((a_ - lo) / max(hi - lo, 1) * 255, 0, 255).astype(np.uint8)).convert("RGB"))
+    return out
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "gp":
         gros_plans(sys.argv[2], sys.argv[3:], E("CHAIR_SORTIE", f"{sys.argv[2]}_planche.png"))
+    elif sys.argv[1] == "anneaux":
+        anneaux(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == "poses":
         poses(sys.argv[2:], E("CHAIR_SORTIE", "chair1_poses.png"))
     elif sys.argv[1] == "profil":

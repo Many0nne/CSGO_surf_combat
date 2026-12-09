@@ -1,6 +1,6 @@
 {
- "triangles": 2950,
- "triangles_dense": 68284,
+ "triangles": 4450,
+ "triangles_dense": 107342,
  "debattement_deg": {
   "haut": 49.5,
   "bas": 49.5,
@@ -14,49 +14,53 @@
  "debattement_retenu": 49.5,
  "contact_chair_seule_deg": {
   "haut": 58.5,
-  "bas": 60.0,
-  "gauche": 61.0,
-  "droite": 61.0,
-  "haut_gauche": 58.0,
-  "bas_droite": 59.0,
-  "haut_droite": 63.0,
-  "bas_gauche": 62.5
+  "bas": 58.5,
+  "gauche": 61.5,
+  "droite": 61.5,
+  "haut_gauche": 62.0,
+  "bas_droite": 62.0,
+  "haut_droite": 62.0,
+  "bas_gauche": 62.0
  },
  "marge_studs_a_la_pose_extreme": {
   "haut": {
-   "studs": 0.0093,
+   "studs": 0.0078,
    "degres": 9.0
   },
   "bas": {
-   "studs": 0.0094,
-   "degres": 10.5
+   "studs": 0.0087,
+   "degres": 9.0
   },
   "gauche": {
-   "studs": 0.0106,
-   "degres": 11.5
+   "studs": 0.011,
+   "degres": 12.0
   },
   "droite": {
-   "studs": 0.0118,
-   "degres": 11.5
+   "studs": 0.011,
+   "degres": 12.0
   },
   "haut_gauche": {
-   "studs": 0.0053,
-   "degres": 8.5
+   "studs": 0.0119,
+   "degres": 12.5
   },
   "bas_droite": {
-   "studs": 0.0065,
-   "degres": 9.5
+   "studs": 0.0119,
+   "degres": 12.5
   },
   "haut_droite": {
-   "studs": 0.0139,
-   "degres": 13.5
+   "studs": 0.012,
+   "degres": 12.5
   },
   "bas_gauche": {
-   "studs": 0.0143,
-   "degres": 13.0
+   "studs": 0.012,
+   "degres": 12.5
   }
  },
  "angle_mini_chair_sur_globe_deg": null,
  "gain": 2.4,
- "rugosite": 0.26
+ "fibres": [
+  260.0,
+  9.0,
+  0.1
+ ]
 }
