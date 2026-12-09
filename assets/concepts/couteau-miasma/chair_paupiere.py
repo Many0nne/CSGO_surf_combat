@@ -1,0 +1,213 @@
+# /// script
+# dependencies = ["numpy", "pillow", "scipy", "scikit-image"]
+# ///
+# Chair, étape 1B (#694) : la paupière seule, autour de l'œil enfoncé. Aucun cordon, boucle ni veine.
+# - Œil : la demi-sphère (R 0,37) est enfoncée de ENFONCE (défaut R cos 72° = 0,114) : la face de la lame la coupe à
+#   72° de l'axe ; l'œil lui-même (textures, iris, nappe) n'est pas modifié.
+# - Membrane : muqueuse rouge humide collée au globe, du bord de la sclère visible (relevé r_scl, symétrisé) jusqu'au
+#   bord intérieur de la paupière (contour en accolade validé à la reprise 3). Pas de gouttière, pas de jeu.
+# - Paupière : une seule pièce beige jaunâtre → rosé vers l'extérieur, entre le contour en accolade et un contour
+#   extérieur net de même forme, élargi de la largeur mesurée sur l'image (controle/chair1b_mesure.json).
+#   uv run chair_paupiere.py [nom]     → chair/<nom>/ : bourrelet_dense.npz, bourrelet.json, zones.npy, apercu.png
+# Repère local : u = X − X(OeilCentre), v = Z − Z(OeilCentre), h = hauteur au-dessus de la face (vers −Y), en studs.
+import json
+import math
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from scipy import interpolate
+from scipy import ndimage as ndi
+from skimage import draw
+
+ICI = Path(__file__).parent
+OUT = ICI / "controle"
+NOM = sys.argv[1] if len(sys.argv) > 1 else "B"
+DOS = ICI / "chair" / NOM
+DOS.mkdir(parents=True, exist_ok=True)
+E = lambda k, d: float(os.environ.get(k, d))
+
+R = 0.37
+ENFONCE = E("CHAIR_ENFONCE", R * math.cos(math.radians(72)))  # 0,114 : le globe sort de 0,256 au lieu de 0,37
+EPS = E("CHAIR_EPS", 0.004)  # épaisseur de la membrane au-dessus du globe (au-dessus de la cornée, à 1,003 R)
+G = E("CHAIR_PAS", 0.004)
+U0, U1, V0, V1 = -0.80, 0.80, -0.95, 0.95
+# bord intérieur de la paupière (reprise 3, validé) : moitié droite, haut ; pointe à 0,565
+CONTOUR = [(0.381, 0.0), (0.379, 0.05), (0.370, 0.10), (0.358, 0.15), (0.337, 0.20), (0.315, 0.25), (0.281, 0.30),
+           (0.233, 0.35), (0.165, 0.40), (0.100, 0.45), (0.056, 0.49), (0.026, 0.52), (0.009, 0.545), (0.0, 0.565)]
+# largeurs de la paupière, mesurées sur l'image jusqu'au rouge-bordeaux franc (chair1b_mesure.json, secteurs) ; le côté
+# gauche, à l'ombre, est sous-estimé par la mesure de couleur : relevé à 0,075
+W_D, W_G = E("CHAIR_W_D", 0.095), E("CHAIR_W_G", 0.075)
+W_HAUT, W_BAS = E("CHAIR_W_HAUT", 0.16), E("CHAIR_W_BAS", 0.12)
+H_CRETE = E("CHAIR_H_CRETE", 0.11)  # crête de la paupière : à la limite de la bande rouge de l'œil (54° → 0,104)
+K_H = E("CHAIR_K_H", 0.85)  # hauteur de crête ≤ K_H × largeur locale + 0,02 (s'abaisse vers les pointes)
+U_CRETE = E("CHAIR_U_CRETE", 0.3)  # position de la crête dans la largeur (0 bord intérieur, 1 bord extérieur)
+
+# albédos sRVB (avant le gain de la matière), calés sur l'image : paupière beige jaunâtre, rosé vers l'extérieur ;
+# membrane rouge humide
+C_BEIGE = np.array([178, 134, 98]) / 255
+C_ROSE = np.array([140, 60, 62]) / 255
+C_MEMB = np.array([132, 46, 46]) / 255
+C_MEMB_FOND = np.array([92, 28, 30]) / 255
+
+us = np.arange(U0, U1 + G / 2, G)
+vs = np.arange(V0, V1 + G / 2, G)
+NX, NY = len(us), len(vs)
+UU, VV = np.meshgrid(us, vs)
+iu = lambda u: (np.asarray(u) - U0) / G
+iv = lambda v: (np.asarray(v) - V0) / G
+lisse = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+
+
+# Cette méthode permet de tracer un contour fermé en accolade à partir du quart haut-droit (CONTOUR), avec des facteurs
+# d'échelle propres à chaque côté (droite, gauche) et à chaque pointe (haut, bas) ; renvoie les points (u, v).
+def accolade(kx_d=1.0, kx_g=1.0, kv_h=1.0, kv_b=1.0, n=400):
+    c = np.array(CONTOUR)
+    pts = np.r_[(c * [1, -1])[:0:-1], c]
+    tck, _ = interpolate.splprep([pts[:, 0], pts[:, 1]], s=0.00002, k=3)
+    q = np.array(interpolate.splev(np.linspace(0, 1, n), tck)).T
+    q[:, 0] = np.clip(q[:, 0], 0, None)
+    d = q * [kx_d, 1]
+    d[:, 1] *= np.where(d[:, 1] > 0, kv_h, kv_b)
+    g = (q * [-kx_g, 1])[::-1]
+    g[:, 1] *= np.where(g[:, 1] > 0, kv_h, kv_b)
+    return np.r_[d, g]
+
+
+# Cette méthode permet de remplir un polygone (u, v) sur la grille.
+def masque(poly):
+    m = np.zeros((NY, NX), bool)
+    rr, cc = draw.polygon(iv(poly[:, 1]), iu(poly[:, 0]), (NY, NX))
+    m[rr, cc] = True
+    return m
+
+
+# Cette méthode permet de tracer l'ouverture de la sclère visible : rayon relevé sur l'image (r_scl), symétrisé
+# gauche/droite et haut/bas, lissé ; borné sous le bord du globe à la face (R sin 72° = 0,352).
+def ouverture():
+    rel = json.loads((OUT / "chair0_releve.json").read_text(encoding="utf-8"))
+    s = json.loads((OUT / "releve.json").read_text(encoding="utf-8"))["repere"]["s"]
+    a = np.radians(rel["angles_deg"])
+    r = np.array([v if v is not None else np.nan for v in rel["r_scl"]]) * s
+    # symétrie : moyenne de θ, π − θ, −θ, π + θ (amande redressée)
+    f = lambda t: np.interp(np.mod(t, 2 * np.pi), a[np.isfinite(r)], r[np.isfinite(r)], period=2 * np.pi)
+    t = np.linspace(0, 2 * np.pi, 360, endpoint=False)
+    rm = np.nanmean([f(t), f(np.pi - t), f(-t), f(np.pi + t)], axis=0)
+    rm = ndi.gaussian_filter1d(rm, 6, mode="wrap")
+    r_max = math.sqrt(R * R - ENFONCE * ENFONCE) - 0.008
+    rm = np.minimum(rm * E("CHAIR_K_OUVERTURE", 1.0), r_max)
+    return np.c_[rm * np.cos(t), rm * np.sin(t)], rm
+
+
+def construire():
+    info = {"enfonce": round(ENFONCE, 4), "largeurs": {"droite": W_D, "gauche": W_G, "haut": W_HAUT, "bas": W_BAS}}
+    c_in = accolade()
+    xi, vi = CONTOUR[0][0], CONTOUR[-1][1]
+    c_out = accolade((xi + W_D) / xi, (xi + W_G) / xi, (vi + W_HAUT) / vi, (vi + W_BAS) / vi)
+    o_poly, r_o = ouverture()
+    info["ouverture"] = [round(float(2 * r_o[0]), 3), round(float(2 * r_o[90]), 3)]
+    m_in, m_out, m_o = masque(c_in), masque(c_out), masque(o_poly)
+    d_in_dedans = ndi.distance_transform_edt(m_in) * G  # distance au contour intérieur, depuis l'intérieur
+    d_in_dehors = ndi.gaussian_filter(ndi.distance_transform_edt(~m_in) * G, 2.0)  # lissées : pas d'ondulations
+    d_out_dedans = ndi.gaussian_filter(ndi.distance_transform_edt(m_out) * G, 2.0)
+    d_o_dehors = ndi.distance_transform_edt(~m_o) * G
+    rr_ = np.hypot(UU, VV)
+    h_sph = np.sqrt(np.clip(R * R - rr_ * rr_, 0, None)) - ENFONCE
+    base = np.where(h_sph > 0, h_sph + EPS, 0.0)
+
+    # paupière : u de 0 (bord intérieur) à 1 (bord extérieur), largeur locale bw, crête à U_CRETE
+    pau = m_out & ~m_in
+    u = d_in_dehors / np.maximum(d_in_dehors + d_out_dedans, 1e-6)
+    bw = d_in_dehors + d_out_dedans
+    hc = np.minimum(H_CRETE, K_H * bw + 0.02)
+    hm = 0.93 * hc  # hauteur au bord intérieur (raccord avec la membrane, sans creux)
+    x1 = u / U_CRETE
+    x2 = (u - U_CRETE) / (1 - U_CRETE)
+    h_p = np.where(u < U_CRETE, hm + (hc - hm) * np.sin(0.5 * np.pi * np.clip(x1, 0, 1)),
+                   hc * np.clip(1 - np.clip(x2, 0, 1) ** 2.2, 0, 1) ** 0.55)
+
+    # membrane : t de 0 (bord de la sclère, sur le globe) à 1 (bord intérieur de la paupière)
+    mem = m_in & ~m_o
+    t = d_o_dehors / np.maximum(d_o_dehors + d_in_dedans, 1e-6)
+    _, ind = ndi.distance_transform_edt(~pau, return_indices=True)
+    hm_proche = hm[ind[0], ind[1]]
+    # hauteur au bord de la sclère (point de l'ouverture le plus proche) : la membrane monte de là jusqu'à la
+    # paupière sans jamais redescendre (pas de gouttière), et reste au-dessus du globe
+    _, ind_o = ndi.distance_transform_edt(~m_o, return_indices=True)
+    h_bord = base[ind_o[0], ind_o[1]]
+    s_ = lisse(t) ** 0.9
+    h_m = np.maximum(h_bord * (1 - s_) + np.maximum(hm_proche, h_bord + 0.01) * s_, base)
+
+    h = np.zeros((NY, NX))
+    h[pau] = h_p[pau]
+    h[mem] = h_m[mem]
+    h = ndi.gaussian_filter(h, 1.0) * ((pau | mem) | ndi.binary_dilation(pau | mem))
+    h[pau | mem] = np.maximum(h[pau | mem], base[pau | mem])
+    h[m_o] = 0
+    h[~(pau | mem)] = 0
+
+    # attributs : couleur, rugosité, coordonnées de projection plane (u = x, v = z, en studs)
+    att = np.zeros((NY, NX, 6))
+    k_r = lisse((u - 0.35) / 0.65)[..., None]
+    c_p = C_BEIGE * (1 - k_r) + C_ROSE * k_r
+    k_m = lisse(t / 0.8)[..., None]
+    c_m = C_MEMB * (1 - k_m) + C_MEMB_FOND * k_m
+    # raccord membrane → paupière sur 0,012 : le bord de la paupière vire au rouge côté œil
+    k_b = np.exp(-d_in_dehors / 0.012)[..., None] * pau[..., None]
+    c_p = c_p * (1 - 0.6 * k_b) + C_MEMB * 0.6 * k_b
+    att[..., :3] = np.where(pau[..., None], c_p, c_m)
+    att[..., 3] = np.where(pau, 0.48, 0.30)
+    att[..., 4], att[..., 5] = UU, VV
+    zones = np.zeros((NY, NX), np.int8)
+    zones[mem & (d_o_dehors > 0.006)] = 1
+    zones[pau & (u > 0.05) & (u < 0.95)] = 2
+    info.update({"h_crete_max": round(float(h[pau].max()), 4), "h_membrane_bord_sclere": round(float(np.median(h[mem & (d_o_dehors < 0.01)])), 4),
+                 "sommet_globe": round(R - ENFONCE, 4), "largeur_paupiere_p10_p50_p90": [round(float(np.percentile(bw[pau & (np.abs(u - 0.5) < 0.02)], q)), 3) for q in (10, 50, 90)]})
+    return h, att, zones, info, c_in, c_out, o_poly
+
+
+# Cette méthode permet de mailler le champ de hauteur (deux triangles par case, jupe enfoncée sous la surface au bord).
+def mailler(h, att):
+    dom = h > 0.0015
+    large = ndi.binary_dilation(dom, structure=np.ones((3, 3)))
+    hh = np.where(dom, h, -0.006)
+    idx = -np.ones(h.shape, int)
+    idx[large] = np.arange(large.sum())
+    verts = np.c_[UU[large], VV[large], hh[large]]
+    _, ind = ndi.distance_transform_edt(~dom, return_indices=True)
+    a = att[ind[0][large], ind[1][large]]
+    q = large[:-1, :-1] & large[1:, :-1] & large[:-1, 1:] & large[1:, 1:] & (dom[:-1, :-1] | dom[1:, :-1] | dom[:-1, 1:] | dom[1:, 1:])
+    i0, i1, i2, i3 = idx[:-1, :-1][q], idx[:-1, 1:][q], idx[1:, 1:][q], idx[1:, :-1][q]
+    return verts, np.r_[np.c_[i0, i1, i2], np.c_[i0, i2, i3]], a
+
+
+def main():
+    h, att, zones, info, c_in, c_out, o_poly = construire()
+    verts, faces, a = mailler(h, att)
+    vide = np.zeros((0, 3), np.float32)
+    np.savez_compressed(DOS / "bourrelet_dense.npz", verts=verts.astype(np.float32), faces=faces.astype(np.int32), att=a.astype(np.float32),
+                        verts_l=vide, faces_l=np.zeros((0, 3), np.int32), att_l=np.zeros((0, 6), np.float32))
+    np.save(DOS / "zones.npy", zones)
+    np.save(DOS / "hauteur.npy", h.astype(np.float32))
+    jc, ic = int(round(float(iv(0)))), int(round(float(iu(0))))
+    half = c_in[c_in[:, 0] >= 0]
+    info.update({"triangles_dense": int(len(faces)), "grille": {"u0": U0, "v0": V0, "pas": G, "nx": NX, "ny": NY},
+                 "coupe_u": {"u": us.round(4).tolist(), "h": h[jc].round(4).tolist()},
+                 "coupe_v": {"v": vs.round(4).tolist(), "h": h[:, ic].round(4).tolist()},
+                 "contour_int": np.round(half[np.argsort(half[:, 1])], 4).tolist(), "h_levre": info["h_crete_max"]})
+    (DOS / "bourrelet.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+    # aperçu : relief ombré
+    gy, gx = np.gradient(h, G)
+    n = np.dstack([-gx, -gy, np.ones_like(h)])
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    lum = np.array([-0.55, 0.55, 0.62]) / np.linalg.norm([-0.55, 0.55, 0.62])
+    im = att[..., :3] * (0.3 + 1.0 * np.clip(n @ lum, 0, 1)[..., None])
+    im[h <= 0.0015] = (0.22, 0.2, 0.2)
+    Image.fromarray((np.clip(im[::-1], 0, 1) * 255).astype(np.uint8)).save(DOS / "apercu.png")
+    print("PAUPIERE", NOM, json.dumps({k: info[k] for k in ("enfonce", "ouverture", "h_crete_max", "h_membrane_bord_sclere", "sommet_globe", "largeur_paupiere_p10_p50_p90", "triangles_dense")}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

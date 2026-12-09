@@ -1,0 +1,346 @@
+{
+ "pk": 6105,
+ "url": "https://www.blenderkit.com/api/v1/assets/5717f226-cc03-4f34-b39d-976841505088/",
+ "id": "5717f226-cc03-4f34-b39d-976841505088",
+ "assetBaseId": "c900a4e7-871b-4b16-a113-14b1451c012e",
+ "versionNumber": 1,
+ "author": {
+  "id": 10533,
+  "firstName": "Julio",
+  "lastName": "Sillet",
+  "gravatarHash": "c3b8d54b249d4922be68e4fc5a4f40fd",
+  "avatar128": "/avatar-redirect/c3b8d54b-249d-4922-be68-e4fc5a4f40fd/128/",
+  "avatar256": "/avatar-redirect/c3b8d54b-249d-4922-be68-e4fc5a4f40fd/256/",
+  "avatar512": "/avatar-redirect/c3b8d54b-249d-4922-be68-e4fc5a4f40fd/512/",
+  "aboutMe": "3D artist and generalist.",
+  "aboutMeUrl": "https://ko-fi.com/sillet3dart",
+  "fullName": "Julio Sillet",
+  "socialNetworks": [
+   {
+    "socialNetwork": {
+     "name": "YouTube",
+     "icon": "<i class=\"fab fa-youtube\" title=\"YouTube\"></i><span class=\"sr-only\">YouTube</span>",
+     "order": 1
+    },
+    "url": "https://www.youtube.com/channel/UC_XjCuVVosXYJHzJO-yJE1g"
+   },
+   {
+    "socialNetwork": {
+     "name": "ArtStation",
+     "icon": "<i class=\"fab fa-artstation\" title=\"ArtStation\"></i><span class=\"sr-only\">ArtStation</span>",
+     "order": 5
+    },
+    "url": "https://www.artstation.com/juliovii"
+   },
+   {
+    "socialNetwork": {
+     "name": "Twitter",
+     "icon": "<i class=\"fab fa-x-twitter\" title=\"Twitter\"></i><span class=\"sr-only\">Twitter</span>",
+     "order": 7
+    },
+    "url": "https://x.com/Julio_Sillet"
+   }
+  ]
+ },
+ "name": "Skin Zombie 01",
+ "displayName": "Skin Zombie 01",
+ "description": "For a better result, use the Subsurface value in the Principled node.",
+ "descriptionHtml": "<p>For a better result, use the Subsurface value in the Principled node.</p>",
+ "assetType": "material",
+ "category": "organic",
+ "structure": "standalone",
+ "isFree": true,
+ "isForSale": false,
+ "basePrice": null,
+ "tags": [
+  "skin",
+  "dead",
+  "zombie"
+ ],
+ "license": "royalty_free",
+ "sourceAppName": "blender",
+ "sourceAppVersion": "2.82.7",
+ "addonVersion": "1.0.30",
+ "created": "2020-05-02T06:25:06.657080+02:00",
+ "lastUserInteraction": "2020-05-03T22:44:52.230477+02:00",
+ "verificationStatus": "validated",
+ "isPrivate": false,
+ "files": [
+  {
+   "fileType": "blend",
+   "id": 17561,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/90580631-f297-4936-a0df-cc621f152aac/",
+   "uuid": "90580631-f297-4936-a0df-cc621f152aac",
+   "created": "2020-05-02T06:29:03.183319+02:00",
+   "isThumbnail": false,
+   "modified": "2025-12-22T16:18:19.522954+01:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 12542043,
+   "isFeatured": false,
+   "filename": "assets/5717f226cc034f34b39d976841505088/files/blend_0432eddc-348f-4f72-809c-8f7f0f6376ff.blend",
+   "flexFactor": null
+  },
+  {
+   "fileType": "resolution_0_5K",
+   "id": 35464,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/edb5b898-8cc0-4029-b7b2-f03dd67c0b86/",
+   "uuid": "edb5b898-8cc0-4029-b7b2-f03dd67c0b86",
+   "created": "2020-12-08T05:27:37.006728+01:00",
+   "isThumbnail": false,
+   "modified": "2020-12-11T16:37:42.625327+01:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 409957,
+   "isFeatured": false,
+   "filename": "assets/5717f226cc034f34b39d976841505088/files/resolution_0_5K_9c5a61c2-4928-4760-82f2-cc2bdd49b5c5.blend",
+   "flexFactor": null
+  },
+  {
+   "fileType": "resolution_1K",
+   "id": 35462,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/1ce1d6e9-4886-470d-8af7-6a50b0565041/",
+   "uuid": "1ce1d6e9-4886-470d-8af7-6a50b0565041",
+   "created": "2020-12-08T05:27:34.332752+01:00",
+   "isThumbnail": false,
+   "modified": "2020-12-11T16:37:42.643982+01:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 1510384,
+   "isFeatured": false,
+   "filename": "assets/5717f226cc034f34b39d976841505088/files/resolution_1K_c3ed26df-0930-4025-a099-9b7742d7543c.blend",
+   "flexFactor": null
+  },
+  {
+   "fileType": "resolution_2K",
+   "id": 35460,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/aa80c6d9-6f96-43d5-9a7e-6cf865da6722/",
+   "uuid": "aa80c6d9-6f96-43d5-9a7e-6cf865da6722",
+   "created": "2020-12-08T05:27:31.240955+01:00",
+   "isThumbnail": false,
+   "modified": "2020-12-11T16:37:42.661494+01:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 5789014,
+   "isFeatured": false,
+   "filename": "assets/5717f226cc034f34b39d976841505088/files/resolution_2K_4fc7c6a6-80da-4798-abfa-deaa67b68bd3.blend",
+   "flexFactor": null
+  },
+  {
+   "fileType": "thumbnail",
+   "id": 17560,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/0ca57bf3-ef2a-490c-baea-9336ef731162/",
+   "uuid": "0ca57bf3-ef2a-490c-baea-9336ef731162",
+   "fileThumbnail": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.96x96_q85_crop-%2C.png",
+   "fileThumbnailLarge": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.1024x1024_q85_crop-%2C.png",
+   "created": "2020-05-02T06:26:34.759507+02:00",
+   "isThumbnail": true,
+   "modified": "2025-12-22T16:51:25.275923+01:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 8040645,
+   "width": 2000,
+   "height": 2000,
+   "isFeatured": false,
+   "filename": "assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png",
+   "thumbnailSmallUrl": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.256x256_q85_crop-%2C.png",
+   "thumbnailMiddleUrl": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.512x512_q85_crop-%2C.png",
+   "thumbnailLargeUrl": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.1024x1024_q85_crop-%2C.png",
+   "thumbnailXlargeUrl": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.2048x2048_q85_crop-%2C.png",
+   "thumbnailSmallUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.256x256_q85.png",
+   "thumbnailMiddleUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.512x512_q85.png",
+   "thumbnailLargeUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.1024x1024_q85.png",
+   "thumbnailXlargeUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.2048x2048_q85.png",
+   "thumbnailSmallUrlWebp": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.256x256_q85_crop-%2C.png.webp?webp_generated=1766424626",
+   "thumbnailMiddleUrlWebp": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.512x512_q85_crop-%2C.png.webp?webp_generated=1766424626",
+   "thumbnailLargeUrlWebp": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.1024x1024_q85_crop-%2C.png.webp?webp_generated=1766424626",
+   "thumbnailXlargeUrlWebp": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.2048x2048_q85_crop-%2C.png.webp?webp_generated=1766424626",
+   "thumbnailSmallUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.256x256_q85.png.webp?webp_generated=1766424626",
+   "thumbnailMiddleUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.512x512_q85.png.webp?webp_generated=1766424626",
+   "thumbnailLargeUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.1024x1024_q85.png.webp?webp_generated=1766424626",
+   "thumbnailXlargeUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.2048x2048_q85.png.webp?webp_generated=1766424626",
+   "thumbnailSocialUrl": null,
+   "animationUrl": null,
+   "flexFactor": null
+  }
+ ],
+ "addonArchive": null,
+ "filesSize": 28292043,
+ "showMarketingLabels": true,
+ "webpGeneratedTimestamp": 1766424626,
+ "score": 410.74999999999994,
+ "ratingsMedian": {
+  "bookmarks": 1.0,
+  "workingHours": 5.3,
+  "quality": 10.0,
+  "virtualPrice": null
+ },
+ "ratingsAverage": {
+  "bookmarks": 0.9402985074626866,
+  "workingHours": 5.3,
+  "quality": 7.75,
+  "virtualPrice": null
+ },
+ "ratingsCount": {
+  "bookmarks": 67,
+  "workingHours": 3,
+  "quality": 4,
+  "virtualPrice": 0
+ },
+ "ratingsSum": {
+  "bookmarks": 63.0,
+  "workingHours": 15.7,
+  "quality": 31.0,
+  "virtualPrice": null,
+  "score": 410.74999999999994
+ },
+ "pageBlocks": null,
+ "access": "free",
+ "accessLabel": "Free",
+ "videoLink": "",
+ "variants": null,
+ "dictParameters": {
+  "sexualizedContent": false,
+  "joinBlenderkitDiscounts": true,
+  "addons": true,
+  "platforms": [
+   "windows-x64",
+   "macos-arm64",
+   "linux-x64",
+   "macos-x64",
+   "windows-arm64"
+  ],
+  "textureResolutionMax": 4096,
+  "textureSizeMeters": 0.20000000298023224,
+  "procedural": false,
+  "materialStyle": "realistic",
+  "purePbr": true,
+  "engine": "cycles",
+  "shaders": [
+   "principled"
+  ],
+  "animated": false,
+  "pbrType": "metallic",
+  "uv": true,
+  "textureResolutionMin": 4096,
+  "nodeCount": 25,
+  "textureCount": 6,
+  "megapixels": 101,
+  "imageAltTextGen4v": "High-quality PBR Skin Zombie 01 texture for Blender 3D artists, featuring detailed organic surface for realistic rendering."
+ },
+ "lastBlendUpload": "2020-05-02T04:29:03.183319+00:00",
+ "lastVideoUpload": null,
+ "lastAnimatedThumbnailUpload": null,
+ "lastZipFileUpload": null,
+ "lastPrxcUpload": null,
+ "lastGltfUpload": null,
+ "lastGltfGodotUpload": null,
+ "lastPhotoThumbnailUpload": null,
+ "lastResolutionUpload": "2020-12-08T04:27:37.006728+00:00",
+ "lastWireThumbnailUpload": null,
+ "lastThumbnailUpload": "2020-05-02T04:26:34.759507+00:00",
+ "canDownload": true,
+ "canDownloadError": true,
+ "parameters": [
+  {
+   "parameterType": "sexualizedContent",
+   "value": false
+  },
+  {
+   "parameterType": "joinBlenderkitDiscounts",
+   "value": true
+  },
+  {
+   "parameterType": "addons",
+   "value": true
+  },
+  {
+   "parameterType": "platforms",
+   "value": [
+    "windows-x64",
+    "macos-arm64",
+    "linux-x64",
+    "macos-x64",
+    "windows-arm64"
+   ]
+  },
+  {
+   "parameterType": "textureResolutionMax",
+   "value": 4096
+  },
+  {
+   "parameterType": "textureSizeMeters",
+   "value": 0.20000000298023224
+  },
+  {
+   "parameterType": "procedural",
+   "value": false
+  },
+  {
+   "parameterType": "materialStyle",
+   "value": "realistic"
+  },
+  {
+   "parameterType": "purePbr",
+   "value": true
+  },
+  {
+   "parameterType": "engine",
+   "value": "cycles"
+  },
+  {
+   "parameterType": "shaders",
+   "value": [
+    "principled"
+   ]
+  },
+  {
+   "parameterType": "animated",
+   "value": false
+  },
+  {
+   "parameterType": "pbrType",
+   "value": "metallic"
+  },
+  {
+   "parameterType": "uv",
+   "value": true
+  },
+  {
+   "parameterType": "textureResolutionMin",
+   "value": 4096
+  },
+  {
+   "parameterType": "nodeCount",
+   "value": 25
+  },
+  {
+   "parameterType": "textureCount",
+   "value": 6
+  },
+  {
+   "parameterType": "megapixels",
+   "value": 101
+  },
+  {
+   "parameterType": "imageAltTextGen4v",
+   "value": "High-quality PBR Skin Zombie 01 texture for Blender 3D artists, featuring detailed organic surface for realistic rendering."
+  }
+ ],
+ "thumbnailSmallUrl": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.256x256_q85_crop-%2C.png",
+ "thumbnailMiddleUrl": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.512x512_q85_crop-%2C.png",
+ "thumbnailLargeUrl": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.1024x1024_q85_crop-%2C.png",
+ "thumbnailXlargeUrl": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.2048x2048_q85_crop-%2C.png",
+ "thumbnailSmallUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.256x256_q85.png",
+ "thumbnailMiddleUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.512x512_q85.png",
+ "thumbnailLargeUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.1024x1024_q85.png",
+ "thumbnailXlargeUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.2048x2048_q85.png",
+ "thumbnailSmallUrlWebp": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.256x256_q85_crop-%2C.png.webp?webp_generated=1766424626",
+ "thumbnailMiddleUrlWebp": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.512x512_q85_crop-%2C.png.webp?webp_generated=1766424626",
+ "thumbnailLargeUrlWebp": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.1024x1024_q85_crop-%2C.png.webp?webp_generated=1766424626",
+ "thumbnailXlargeUrlWebp": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.2048x2048_q85_crop-%2C.png.webp?webp_generated=1766424626",
+ "thumbnailSmallUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.256x256_q85.png.webp?webp_generated=1766424626",
+ "thumbnailMiddleUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.512x512_q85.png.webp?webp_generated=1766424626",
+ "thumbnailLargeUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.1024x1024_q85.png.webp?webp_generated=1766424626",
+ "thumbnailXlargeUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/5717f226cc034f34b39d976841505088/files/thumbnail_f6b984be-d6ee-4a33-8635-cc4f0cb300ee.png.2048x2048_q85.png.webp?webp_generated=1766424626"
+}

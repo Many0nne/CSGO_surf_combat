@@ -366,9 +366,128 @@ def textures(nom, lettres, sortie, n=360):
     print(OUT / sortie, pl.size, "3/4 :", taille, "px pour 1,5 stud")
 
 
+# Cette méthode permet de mesurer les couleurs de l'étape 1B : paupière (image : du bord rouge intérieur jusqu'au
+# bordeaux franc mesuré, chair1b_mesure.json ; rendu : zone 2) et membrane (image : sclère → bord de la paupière ;
+# rendu : zone 1), médiane, 75e et 90e centiles et saturation.
+def zones_1b(prefixe, nom):
+    rel = json.loads((OUT / "chair0_releve.json").read_text(encoding="utf-8"))
+    s = json.loads((OUT / "releve.json").read_text(encoding="utf-8"))["repere"]["s"]
+    mz = json.loads((OUT / "chair1b_mesure.json").read_text(encoding="utf-8"))
+    cg = rel["centre"]
+    im = np.asarray(Image.open(OUT / "reference_redressee.png").convert("RGB")).astype(float)
+    H, W = im.shape[:2]
+    yy, xx = np.mgrid[0:H, 0:W]
+    r = np.hypot(xx - cg[0], yy - cg[1]) * s
+    th = np.arctan2(-(yy - cg[1]), xx - cg[0]) % (2 * np.pi)
+    N = len(rel["angles_deg"])
+    k = (th / (2 * np.pi) * N).astype(int) % N
+    f = lambda key: np.array([v if v is not None else np.nan for v in rel[key]]) * s
+    ri, rs_ = f("r_in"), f("r_scl")
+    wb = np.array(mz["W_bordeaux"])
+    pau_i = (r >= ri[k]) & (r < ri[k] + np.where(wb > 0, wb, 0)[k])
+    mem_i = (r >= rs_[k] + 0.006) & (r < ri[k])
+    dos = ICI / "chair" / nom
+    z = np.load(dos / "zones.npy")
+    g = json.loads((dos / "bourrelet.json").read_text(encoding="utf-8"))["grille"]
+    rd = np.asarray(Image.open(OUT / f"{prefixe}_{nom}_face_centre.png").convert("RGB")).astype(float)
+    n = rd.shape[0]
+    y2, x2 = np.mgrid[0:n, 0:n]
+    u = (x2 + 0.5 - n / 2) / n * LARGEUR
+    v = -(y2 + 0.5 - n / 2) / n * LARGEUR
+    zz = z[np.clip(np.round((v - g["v0"]) / g["pas"]).astype(int), 0, g["ny"] - 1), np.clip(np.round((u - g["u0"]) / g["pas"]).astype(int), 0, g["nx"] - 1)]
+    res = {"paupiere": {"image": centiles(im[pau_i]), "rendu": centiles(rd[zz == 2])},
+           "membrane": {"image": centiles(im[mem_i]), "rendu": centiles(rd[zz == 1])}}
+    print(json.dumps(res, ensure_ascii=False))
+    return res
+
+
+# Cette méthode permet de comparer les textures de la paupière (étape 1B) : ligne 1, gros plan de face (2,4 studs) ;
+# ligne 2, zoom ×3 (0,8 stud, focale 900) ; image puis candidates lettrées.
+def textures_1b(nom, lettres, sortie, n=380):
+    rel = json.loads((OUT / "chair0_releve.json").read_text(encoding="utf-8"))
+    s = json.loads((OUT / "releve.json").read_text(encoding="utf-8"))["repere"]["s"]
+    cx, cy = rel["centre"]
+    ref = Image.open(OUT / "reference_redressee.png").convert("RGB")
+    lignes = []
+    for pref, larg, t_ in (("chair1bt", LARGEUR, "face"), ("chair1bz", DIST * 36 / 900, "zoom x3")):
+        d = larg / 2 / s
+        cases = [titre(ref.crop((cx - d, cy - d, cx + d, cy + d)).resize((n, n), Image.LANCZOS), f"image, {t_}")]
+        for t in lettres:
+            im = Image.open(OUT / f"{pref}_{nom}{t}_face_centre.png").convert("RGBA")
+            fond = Image.new("RGBA", im.size, (12, 12, 14, 255))
+            cases.append(titre(Image.alpha_composite(fond, im).convert("RGB").resize((n, n), Image.LANCZOS), f"{t}, {t_}"))
+        lignes.append(cases)
+    pl = Image.new("RGB", (len(lignes[0]) * (n + 6) - 6, 2 * n + 6), (0, 0, 0))
+    for j, l in enumerate(lignes):
+        for i, c in enumerate(l):
+            pl.paste(c, (i * (n + 6), j * (n + 6)))
+    pl.save(OUT / sortie)
+    print(OUT / sortie, pl.size)
+
+
+# Cette méthode permet de tracer la coupe de profil avant / après l'étape 1B, à l'échelle vraie : à v = 0 (côté droit)
+# et à u = 0 (haut) ; globe avant (centre sur la face) et après (enfoncé), chair de la reprise 4 et paupière 1B.
+def profil_1b(avant, apres, sortie):
+    R = 0.37
+    K = 1300
+    ja = json.loads((ICI / "chair" / avant / "bourrelet.json").read_text(encoding="utf-8"))
+    jb = json.loads((ICI / "chair" / apres / "bourrelet.json").read_text(encoding="utf-8"))
+    dep = jb["enfonce"]
+    panneaux = []
+    for cle, axe, (a0, a1), t in (("coupe_u", "u", (0.0, 0.70), "coupe horizontale à v = 0 (côté droit)"),
+                                   ("coupe_v", "v", (0.0, 0.85), "coupe verticale à u = 0 (haut)")):
+        W, Hp = int((a1 - a0) * K) + 80, int(0.50 * K)
+        im = Image.new("RGB", (W, Hp), (16, 16, 18))
+        d = ImageDraw.Draw(im)
+        X = lambda x: 40 + (x - a0) * K
+        Y = lambda h: Hp - 50 - (h + 0.04) * K
+        d.rectangle([X(a0), Y(0), X(a1), Y(-0.04)], fill=(70, 70, 74))
+        th = np.linspace(0, np.pi / 2, 300)
+        for c0, coul, lab in ((0.0, (120, 120, 120), "globe avant"), (-dep, (235, 225, 215), "globe après")):
+            pts = [(X(R * np.sin(x)), Y(c0 + R * np.cos(x))) for x in th if c0 + R * np.cos(x) >= 0]
+            d.line(pts, fill=coul, width=2 if c0 else 1)
+        for jj, coul, lab in ((ja, (255, 120, 60), "reprise 4"), (jb, (90, 220, 255), "1B")):
+            x = np.array(jj[cle][axe])
+            h = np.array(jj[cle]["h"])
+            m = (x >= a0) & (x <= a1) & (h > 0.001)
+            seg = []
+            for a_, b_, k_ in zip(x, h, m):
+                if k_:
+                    seg.append((X(a_), Y(b_)))
+                elif seg:
+                    d.line(seg, fill=coul, width=3)
+                    seg = []
+            if seg:
+                d.line(seg, fill=coul, width=3)
+        for g in np.arange(0, a1 + 1e-6, 0.1):
+            d.line([X(g), Y(-0.04), X(g), Y(-0.05)], fill=(200, 200, 200))
+            d.text((X(g) - 12, Y(-0.052)), f"{g:.1f}", fill=(200, 200, 200), font=POLICE)
+        for g in (0.1, 0.2, 0.3):
+            d.line([X(a0), Y(g), X(a0) + 8, Y(g)], fill=(200, 200, 200))
+            d.text((X(a0) + 10, Y(g) - 10), f"h {g:.1f}", fill=(200, 200, 200), font=POLICE)
+        d.text((10, 8), t + " ; échelle vraie, studs", fill=(255, 235, 0), font=POLICE)
+        d.text((10, 32), f"gris : globe avant (sommet {R:.3f}) ; blanc : globe enfoncé de {dep:.3f} (sommet {R - dep:.3f})", fill=(230, 230, 230), font=POLICE)
+        d.text((10, 56), f"orange : chair reprise 4 ; bleu : paupière 1B (crête {jb['h_crete_max']:.3f}, membrane au bord de la sclère {jb['h_membrane_bord_sclere']:.3f})", fill=(230, 230, 230), font=POLICE)
+        panneaux.append(im)
+    W = max(p.width for p in panneaux)
+    pl = Image.new("RGB", (W, sum(p.height for p in panneaux) + 6), (0, 0, 0))
+    y = 0
+    for p_ in panneaux:
+        pl.paste(p_, (0, y))
+        y += p_.height + 6
+    pl.save(OUT / sortie)
+    print(OUT / sortie, pl.size)
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "gp":
         gros_plans(sys.argv[2], sys.argv[3:], E("CHAIR_SORTIE", f"{sys.argv[2]}_planche.png"))
+    elif sys.argv[1] == "profil1b":
+        profil_1b(sys.argv[2], sys.argv[3], E("CHAIR_SORTIE", "chair1b_profil.png"))
+    elif sys.argv[1] == "textures1b":
+        textures_1b(sys.argv[2], sys.argv[3:], E("CHAIR_SORTIE", "chair1b_textures.png"))
+    elif sys.argv[1] == "zones1b":
+        zones_1b(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == "textures":
         textures(sys.argv[2], sys.argv[3:], E("CHAIR_SORTIE", "chair1r3_textures.png"))
     elif sys.argv[1] == "contour":

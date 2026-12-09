@@ -39,6 +39,8 @@ forme = json.load(open(os.path.join(ICI, "forme_mesh.json"), encoding="utf-8"))
 xc, yc, zc = forme["globe"]["centre"]
 R = forme["globe"]["rayon"]
 d = np.load(os.path.join(DOS, "bourrelet_dense.npz"))
+# œil enfoncé (étape 1B) : profondeur sous la face, lue dans bourrelet.json (0 avant l'étape 1B)
+DEPTH = float(json.load(open(os.path.join(DOS, "bourrelet.json"), encoding="utf-8")).get("enfonce", 0.0))
 v, f, c = d["verts"].astype(float), d["faces"], d["att"].astype(float)  # attributs : RVB, rugosité, fibre (travers, long)
 
 from mathutils.kdtree import KDTree  # noqa: E402
@@ -96,6 +98,7 @@ me.loops.foreach_get("vertex_index", vi)
 uv = np.c_[fib[vi, 1] / TEX_TUILE, fib[vi, 0] * TEX_ETIRE / TEX_TUILE]
 uvl.data.foreach_set("uv", uv.ravel())
 ob = bpy.data.objects.new("Bourrelet", me)
+ob["oeil_enfonce"] = DEPTH  # lu par matiere_blender.py, qui enfonce l'œil d'autant
 sc.collection.objects.link(ob)
 for p in me.polygons:
     p.use_smooth = True
@@ -194,7 +197,7 @@ OEIL = os.path.join(ICI, "oeil", "pose", "O3N1", "oeil_O3N1.blend")
 with bpy.data.libraries.load(OEIL, link=False) as (src, dst):
     dst.objects = ["OeilIris", "OeilCornee"]
 iris, cornee = dst.objects
-M_OEIL = iris.matrix_basis.copy()
+M_OEIL = iris.matrix_basis.copy() @ Matrix.Translation((0, 0, -DEPTH))  # centre enfoncé (Z local sortant)
 bm_c = bmesh.new()
 bm_c.from_mesh(me)
 bvh_c = BVHTree.FromBMesh(bm_c)
@@ -210,8 +213,11 @@ for o in (iris, cornee):
 def contact(axe, alpha):
     rot = M_OEIL @ Matrix.Rotation(math.radians(alpha), 4, axe)
     touche, dmin = False, 9.0
+    rl_ = Matrix.Rotation(math.radians(alpha), 4, axe)
     for bp in pieces:
         b2 = bp.copy()
+        if DEPTH > 0 and min((rl_ @ v.co).z for v in b2.verts) < DEPTH + 0.002:  # passe sous la face de la lame
+            touche = True
         b2.transform(rot)
         if BVHTree.FromBMesh(b2).overlap(bvh_c):
             touche = True
@@ -223,7 +229,7 @@ def contact(axe, alpha):
     return touche, dmin
 
 
-LIMITE_LAME = 49.5  # débattement de l'œil seul (contact avec la face de la lame)
+LIMITE_LAME = 49.5 if DEPTH == 0 else 89  # œil enfoncé : le contact avec la face est testé dans contact()
 dirs = {"haut": (Vector((1, 0, 0)), -1), "bas": (Vector((1, 0, 0)), 1), "gauche": (Vector((0, 1, 0)), -1), "droite": (Vector((0, 1, 0)), 1),
         "haut_gauche": (Vector((1, 1, 0)).normalized(), -1), "bas_droite": (Vector((1, 1, 0)).normalized(), 1),
         "haut_droite": (Vector((1, -1, 0)).normalized(), -1), "bas_gauche": (Vector((1, -1, 0)).normalized(), 1)}

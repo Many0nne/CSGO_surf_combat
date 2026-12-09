@@ -1,0 +1,70 @@
+{
+ "materiaux": [
+  {
+   "nom": "Flesh",
+   "images": [
+    {
+     "image": "DefaultMaterial_Displacement.1001.jpg.015",
+     "prise": "Displacement",
+     "fichier": "relief.jpg",
+     "taille": [
+      2048,
+      2048
+     ],
+     "espace": "Non-Color"
+    },
+    {
+     "image": "DefaultMaterial_BaseColor.1001.jpg.015",
+     "prise": "Base Color",
+     "fichier": "couleur.jpg",
+     "taille": [
+      2048,
+      2048
+     ],
+     "espace": "sRGB"
+    },
+    {
+     "image": "DefaultMaterial_Metallic.1001.jpg.015",
+     "prise": "Metallic",
+     "fichier": "metal.jpg",
+     "taille": [
+      2048,
+      2048
+     ],
+     "espace": "Non-Color"
+    },
+    {
+     "image": "DefaultMaterial_Roughness.1001.jpg.015",
+     "prise": "Roughness",
+     "fichier": "rugosite.jpg",
+     "taille": [
+      2048,
+      2048
+     ],
+     "espace": "Non-Color"
+    },
+    {
+     "image": "DefaultMaterial_Normal.1001.jpg.015",
+     "prise": "Normal",
+     "fichier": "normales.jpg",
+     "taille": [
+      2048,
+      2048
+     ],
+     "espace": "Non-Color"
+    }
+   ],
+   "noeuds": [
+    "BSDF_PRINCIPLED",
+    "DISPLACEMENT",
+    "FRAME",
+    "MAPPING",
+    "NORMAL_MAP",
+    "OUTPUT_MATERIAL",
+    "REROUTE",
+    "TEX_COORD",
+    "TEX_IMAGE"
+   ]
+  }
+ ]
+}

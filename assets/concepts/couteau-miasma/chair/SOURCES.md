@@ -25,3 +25,14 @@ quelle (pack, marketplace). Même licence que l'iris et la cornée de l'œil (`.
 Écartées : 3d-model.org (« Infected skin 62 50 / 62 49 », « Brain guts 58 25 », cités par l'utilisateur) : rediffusion
 sans licence via des hébergeurs tiers, regardées seulement pour l'aspect visé. « Rotten Human Skin » (Dennis
 Hafemann) : matière procédurale sans cartes, remplacée par T6. Rien de payant.
+
+## Étape 1B : candidates pour la paupière (cartes 2048², même licence, même procédure)
+
+| | Matière | Auteur | Licence | Cartes |
+|---|---|---|---|---|
+| P1 | [Skin Flesh 01](https://www.blenderkit.com/asset-gallery-detail/97264032-416b-4249-a914-8c71c1438a6d/) | Julio Sillet | royalty_free | 2048² |
+| P2 | [Skin Zombie 01](https://www.blenderkit.com/asset-gallery-detail/5717f226-cc03-4f34-b39d-976841505088/) | Julio Sillet | royalty_free | 2048² |
+| P3 | [Skin Zombie 03](https://www.blenderkit.com/asset-gallery-detail/d2820322-b6f6-4bbf-b49c-0ac8630fab94/) | Julio Sillet | royalty_free | 2048² |
+| P4 | [Flesh](https://www.blenderkit.com/asset-gallery-detail/3aade0d0-08a1-4f4c-91eb-e5cefe970572/) | Anand Vk | royalty_free | 2048² |
+
+Retenue : **P1** (Skin Flesh 01).

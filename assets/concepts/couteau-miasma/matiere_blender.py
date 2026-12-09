@@ -72,6 +72,14 @@ if CHAIR and Path(CHAIR).exists():
         mw_ = o_.matrix_basis.copy()
         o_.parent = lame.parent
         o_.matrix_world = mw_
+        # étape 1B : l'œil est enfoncé dans la lame (vers +Y, la face de l'œil étant −Y) de la profondeur du bourrelet
+        if o_.get("oeil_enfonce") and OEIL:
+            bpy.context.view_layer.update()
+            for n_ in ("OeilGlobe", "OeilIris"):
+                ob_ = sc.objects.get(n_)
+                if ob_:
+                    ob_.matrix_world = Matrix.Translation((0, float(o_["oeil_enfonce"]), 0)) @ ob_.matrix_world
+            bpy.context.view_layer.update()
 else:
     CHAIR = None
 
