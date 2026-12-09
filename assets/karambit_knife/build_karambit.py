@@ -239,9 +239,13 @@ def grind_at(f):
 BLADE_STEPS = 64
 BLADE_H_MAX = 1.25  # hauteur de lame maximale couverte par la texture (pouces)
 FRAME_TH = 0.095  # demi-épaisseur de la soie et de l'anneau (+15 % sur la tranche, réf. CS:GO)
-SCALE_TH = 0.24  # demi-épaisseur du manche avec plaquettes
+SCALE_TH = 0.20  # demi-épaisseur du manche avec plaquettes (R9 : plus fin, comme la réf. de profil)
 SCALE_MARGIN = -0.012  # revêtement qui déborde un peu de la soie : tout le manche est noir, comme la réf. (#695 R1)
 SCALE_BACK, SCALE_FRONT, SCALE_TIP = -2.02, 0.40, 0.62  # de l'anneau jusqu'à la base de la lame (#695 R1)
+# R9 : plaquettes jusqu'à la garde (bord avant parallèle au pied de la lame, en retrait de 0,05) et jusqu'au bord de
+# l'anneau (arc concentrique au trou), comme le manche texturé de la réf. de profil
+SCALE_FRONT_TOP, SCALE_FRONT_BOT = PLUNGE_TOP[0] - 0.07, PLUNGE_BOT[0] - 0.06
+SCALE_RING_R = 0.80
 SCREWS_Y = (-1.45, -0.30)
 
 
@@ -286,22 +290,35 @@ def as_function(poly):
 
 
 def scales_outline():
-	"""Cette méthode permet de tracer le contour des plaquettes : soie visible tout autour, avant en flèche, arrière arrondi."""
-	top = as_function(outline_part(BACK))
+	"""Cette méthode permet de tracer le contour des plaquettes (R9) : de la garde (parallèle au pied de la lame) jusqu'au
+	bord de l'anneau (arc concentrique au trou), en suivant le dos cranté et le ventre à creux de doigts."""
+	top = as_function(back_line())
 	bot = as_function(outline_part(BELLY[0:4]))
 	m = SCALE_MARGIN
 
 	def ys(a, b, n):
 		return [a + (b - a) * i / n for i in range(n + 1)]
 
-	upper = [(y, top(y) - m) for y in ys(SCALE_FRONT, SCALE_BACK, 60)]
-	zt, zb = top(SCALE_BACK) - m, bot(SCALE_BACK) + m
-	zc, hh = (zt + zb) / 2, (zt - zb) / 2
-	back = [(SCALE_BACK - 0.12 * math.sin(t), zc + hh * math.cos(t)) for t in ys(0.0, math.pi, 14)[1:-1]]
-	lower = [(y, bot(y) + m) for y in ys(SCALE_BACK, SCALE_FRONT, 90)]
-	mid = (top(SCALE_TIP) + bot(SCALE_TIP)) / 2
-	tip = [(SCALE_TIP, mid - 0.05), (SCALE_TIP, mid + 0.05)]  # pointe émoussée : un angle vif laissait voir un liseré
-	return upper + back + lower + tip
+	cy, cz = RING_C
+
+	def meet(f, lo, hi):
+		"""Cette méthode permet de trouver où la courbe z = f(y) croise l'arc de l'anneau (rayon SCALE_RING_R)."""
+		for _ in range(40):
+			mid = (lo + hi) / 2
+			if math.hypot(mid - cy, f(mid) - cz) < SCALE_RING_R:
+				lo = mid
+			else:
+				hi = mid
+		return hi
+
+	yt = meet(lambda y: top(y) - m, cy, 0.0)
+	yb = meet(lambda y: bot(y) + m, cy, 0.0)
+	upper = [(y, top(y) - m) for y in ys(SCALE_FRONT_TOP, yt, 140)]
+	a0 = math.atan2(top(yt) - m - cz, yt - cy)
+	a1 = math.atan2(bot(yb) + m - cz, yb - cy)
+	arc = [(cy + SCALE_RING_R * math.cos(a), cz + SCALE_RING_R * math.sin(a)) for a in ys(a0, a1, 24)[1:-1]]
+	lower = [(y, bot(y) + m) for y in ys(yb, SCALE_FRONT_BOT, 120)]
+	return upper + arc + lower
 
 
 def handle_mid(y):
@@ -367,18 +384,18 @@ def build_blade(bm):
 
 def build_frame(bm):
 	"""Cette méthode permet de construire la soie pleine percée de l'anneau."""
-	build_slab(bm, frame_outline(), FRAME_TH, 0.025, 2, holes=[ring_hole()], cut_last_edge=True)
+	build_slab(bm, frame_outline(), FRAME_TH, 0.045, 1, holes=[ring_hole()], cut_last_edge=True)  # R9 : chanfrein net (1 pan)
 	# R8 : plus de vis (absentes du manche de la réf. de profil)
 
 
 def build_scales(bm):
 	"""Cette méthode permet de construire les plaquettes : un pavé au contour du manche, arêtes largement arrondies."""
-	build_slab(bm, scales_outline(), SCALE_TH, 0.09, 6)
+	build_slab(bm, scales_outline(), SCALE_TH, 0.05, 3)  # R9 : arêtes plus vives
 
 
 # --- UV ---------------------------------------------------------------------------------------------------------------
 FRAME_UV = (-3.6, -0.75, 4.8)  # (y0, z0, côté) : soie + anneau, projection plane, texture 2:1 (un côté par moitié)
-SCALES_UV = (-2.15, -0.55, 2.6)  # plaquettes, texture carrée (les deux faces se superposent)
+SCALES_UV = (-2.55, -0.85, 3.7)  # plaquettes, texture carrée (les deux faces se superposent) ; R9 : agrandie
 
 
 def uv_planar(bm, box, split):
