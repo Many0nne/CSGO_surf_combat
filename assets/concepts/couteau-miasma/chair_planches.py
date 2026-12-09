@@ -444,10 +444,10 @@ def profil_1b(avant, apres, sortie):
         Y = lambda h: Hp - 50 - (h + 0.04) * K
         d.rectangle([X(a0), Y(0), X(a1), Y(-0.04)], fill=(70, 70, 74))
         th = np.linspace(0, np.pi / 2, 300)
-        for c0, coul, lab in ((0.0, (120, 120, 120), "globe avant"), (-dep, (235, 225, 215), "globe après")):
+        for c0, coul, lab in ((-ja.get("enfonce", 0.0), (120, 120, 120), avant), (-dep, (235, 225, 215), apres)):
             pts = [(X(R * np.sin(x)), Y(c0 + R * np.cos(x))) for x in th if c0 + R * np.cos(x) >= 0]
             d.line(pts, fill=coul, width=2 if c0 else 1)
-        for jj, coul, lab in ((ja, (255, 120, 60), "reprise 4"), (jb, (90, 220, 255), "1B")):
+        for jj, coul, lab in ((ja, (255, 120, 60), avant), (jb, (90, 220, 255), apres)):
             x = np.array(jj[cle][axe])
             h = np.array(jj[cle]["h"])
             m = (x >= a0) & (x <= a1) & (h > 0.001)
@@ -467,8 +467,9 @@ def profil_1b(avant, apres, sortie):
             d.line([X(a0), Y(g), X(a0) + 8, Y(g)], fill=(200, 200, 200))
             d.text((X(a0) + 10, Y(g) - 10), f"h {g:.1f}", fill=(200, 200, 200), font=POLICE)
         d.text((10, 8), t + " ; échelle vraie, studs", fill=(255, 235, 0), font=POLICE)
-        d.text((10, 32), f"gris : globe avant (sommet {R:.3f}) ; blanc : globe enfoncé de {dep:.3f} (sommet {R - dep:.3f})", fill=(230, 230, 230), font=POLICE)
-        d.text((10, 56), f"orange : chair reprise 4 ; bleu : paupière 1B (crête {jb['h_crete_max']:.3f}, membrane au bord de la sclère {jb['h_membrane_bord_sclere']:.3f})", fill=(230, 230, 230), font=POLICE)
+        dep_a = ja.get("enfonce", 0.0)
+        d.text((10, 32), f"gris : globe {avant} (sommet {R - dep_a:.3f}) ; blanc : globe {apres} (sommet {R - dep:.3f})", fill=(230, 230, 230), font=POLICE)
+        d.text((10, 56), f"orange : chair {avant} (crête {ja.get('h_crete_max', ja.get('h_max', 0)):.3f}) ; bleu : chair {apres} (crête {jb['h_crete_max']:.3f})", fill=(230, 230, 230), font=POLICE)
         panneaux.append(im)
     W = max(p.width for p in panneaux)
     pl = Image.new("RGB", (W, sum(p.height for p in panneaux) + 6), (0, 0, 0))

@@ -51,14 +51,14 @@ PLI_H1, PLI_H2 = E("CHAIR_PLI1", 0.026), E("CHAIR_PLI2", 0.016)  # plis de muque
 # albédos sRVB (avant le gain de la matière), calés sur l'image : paupière beige jaunâtre, rosé vers l'extérieur ;
 # membrane rouge humide
 # reprise 2 : la couleur suit la hauteur et la courbure : crête claire jaune, flancs rouge-brun, pied rosé et ombré
-C_CRETE = np.array([228, 188, 146]) / 255  # crête (cible rendue p90 ≈ 191,150,123)
-C_FLANC = np.array([116, 48, 50]) / 255  # flancs (cible rendue p50 ≈ 150,82,77)
-C_ROSE = np.array([104, 44, 38]) / 255  # pied rouge-brun franc
+C_CRETE = np.array([196, 166, 134]) / 255  # crête (cible rendue p90 ≈ 191,150,123)
+C_FLANC = np.array([108, 60, 56]) / 255  # flancs (cible rendue p50 ≈ 150,82,77)
+C_ROSE = np.array([92, 48, 44]) / 255  # pied rouge-brun franc
 C_MARB = np.array([120, 30, 34]) / 255  # marbrures rouges sous la peau
 C_JAUNE = np.array([206, 170, 112]) / 255  # plages jaunâtres
-C_MEMB = np.array([150, 44, 46]) / 255  # rouge profond, crêtes éclairées vers (150,86,83)
-C_MEMB_FOND = np.array([100, 26, 30]) / 255
-C_SILLON = np.array([52, 12, 15]) / 255  # sillons sombres entre les plis de muqueuse
+C_MEMB = np.array([112, 34, 34]) / 255  # rouge sang sombre (image : médiane 83,34,31)
+C_MEMB_FOND = np.array([78, 22, 24]) / 255
+C_SILLON = np.array([36, 9, 11]) / 255  # sillons sombres entre les plis de muqueuse
 
 us = np.arange(U0, U1 + G / 2, G)
 vs = np.arange(V0, V1 + G / 2, G)
@@ -154,6 +154,17 @@ def construire():
     h_bord = base[ind_o[0], ind_o[1]]
     s_ = lisse(t) ** 0.9
     h_m = np.maximum(h_bord * (1 - s_) + np.maximum(hm_proche, h_bord + 0.01) * s_, base)
+    # globe ressorti (plus haut que la paupière) : la membrane descend du bord de la sclère au niveau de la paupière
+    # sans jamais retomber (pas de gouttière), collée au globe partout où il est plus haut, avec un léger pli au contact
+    # de la paupière
+    pli_lp = np.exp(-(((t - 0.78) / 0.09) ** 2))
+    h_haut = np.maximum(base, h_bord * (1 - s_) + hm_proche * s_ - 0.015 * pli_lp)
+    globe_haut = h_bord > hm_proche
+    h_m = np.where(globe_haut, h_haut, h_m)
+    pli_lp = pli_lp * globe_haut
+    # fins plis concentriques de muqueuse sur toute la membrane (détail), sillons entre eux
+    fins = np.sin(2 * np.pi * 7 * t + 1.1 * np.sin(np.arctan2(VV, UU) * 3)) * lisse(t / 0.12) * lisse((0.95 - t) / 0.1)
+    h_m = h_m + 0.004 * fins
     # plis de muqueuse dans les pointes (haut et bas, hors du globe) : une seconde lèvre rouge qui double la paupière
     # à l'intérieur, et un pli plus petit ; sillons entre eux ; ils se resserrent d'eux-mêmes vers la pointe (t)
     w_f = lisse((np.abs(VV) - 0.30) / 0.10) * (h_sph <= 0.02)
@@ -182,7 +193,8 @@ def construire():
     c_p = C_FLANC * (1 - k_c) + C_CRETE * k_c
     k_r = (0.8 * lisse((u - 0.88) / 0.12))[..., None]  # rosit seulement au pied
     c_p = c_p * (1 - k_r) + C_ROSE * k_r
-    c_p = c_p * (1 - 0.45 * lisse((u - 0.9) / 0.1))[..., None]  # ombre de contact peinte au pied
+    c_p = c_p * (1 - 0.6 * lisse((u - 0.86) / 0.14))[..., None]  # ombre de contact peinte au pied, sur la pierre
+    c_p = c_p * (1 - 0.4 * lisse(1 - u / 0.07))[..., None]  # creux du pli paupière / membrane, côté paupière
     # variations à grande échelle sous la peau (0,05 à 0,15 stud) : deux bruits lissés à graine fixe ; marbrures plus
     # rouges en bas à gauche, plages plus jaunes en haut à droite (d'après l'image)
     rng = np.random.default_rng(694)
@@ -192,13 +204,19 @@ def construire():
     dirn = np.cos(np.arctan2(VV, UU) - np.radians(45))  # +1 en haut à droite, −1 en bas à gauche
     k_mr = np.clip(0.35 * lisse((b1 - 0.2) / 1.2) + 0.25 * lisse(-dirn), 0, 0.6)[..., None]
     k_j = np.clip(0.35 * lisse((b2 - 0.3) / 1.2) * lisse(dirn + 0.3) * (0.4 + 0.6 * k_c[..., 0]), 0, 0.45)[..., None]
-    c_p = c_p * (1 - k_mr) + C_MARB * k_mr
-    c_p = c_p * (1 - k_j) + C_JAUNE * k_j
+    k_marb = E("CHAIR_MARBRURES", 0.0)  # retirées à l'étape 1C (invisibles)
+    c_p = c_p * (1 - k_marb * k_mr) + C_MARB * k_marb * k_mr
+    c_p = c_p * (1 - k_marb * k_j) + C_JAUNE * k_marb * k_j
     k_m = lisse(t / 0.8)[..., None]
     c_m = C_MEMB * (1 - k_m) + C_MEMB_FOND * k_m
     k_s = (np.clip(w_f * np.where(VV < 0, 1.4, 1.0), 0, 1.5) * np.clip(sillon, 0, 1)).clip(0, 1)[..., None]
     c_m = c_m * (1 - k_s) + C_SILLON * k_s
     c_m = c_m * (1 + 0.25 * (w_f * pli1)[..., None])  # crêtes des plis plus claires
+    c_m = c_m * (1 + 0.18 * fins)[..., None]  # fins plis : crêtes un peu plus claires, sillons plus sombres
+    # noir entre les éléments : contact membrane / globe, pli paupière / membrane
+    c_m = c_m * (1 - 0.55 * lisse(1 - t / 0.1))[..., None]
+    c_m = c_m * (1 - 0.5 * lisse((t - 0.82) / 0.18))[..., None]
+    c_m = c_m * (1 - 0.55 * np.clip(pli_lp, 0, 1))[..., None]
     # raccord membrane → paupière sur 0,012 : le bord de la paupière vire au rouge côté œil
     k_b = np.exp(-d_in_dehors / 0.012)[..., None] * pau[..., None]
     c_p = c_p * (1 - 0.6 * k_b) + C_MEMB * 0.6 * k_b
