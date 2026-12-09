@@ -5,6 +5,7 @@
 # gros plans REF | R1 | C | A | B (face et rasant), poses de A.
 # uv run oeil_planches3.py arme <rendu34> [<rendu34> ...] | gros | poses <variante>
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -93,13 +94,20 @@ if __name__ == "__main__":
         ic = rp["iris_c"]
         bx = (round(ic[0]) - 110, round(ic[1]) - 110, round(ic[0]) + 110, round(ic[1]) + 110)
         Z = min(660, (H - 10 * (len(sys.argv) - 3)) // (len(sys.argv) - 2))  # zooms empilés à la hauteur de la planche
+        bas = os.environ.get("ZOOM_BAS") == "1"  # chair 3B : un second zoom ×3 sur le bas de la lame
+        bb = (round(ic[0]) - 110, round(ic[1]) + 110, round(ic[0]) + 110, round(ic[1]) + 330)
+        if bas:
+            Z = min(Z, (H - 10) // (2 * (len(sys.argv) - 2)))
         colonnes, zooms = [titre(ref_h, "image")], [titre(ref_h.crop(bx).resize((Z, Z), Image.LANCZOS), "image x3")]
+        zb = [titre(ref_h.crop(bb).resize((Z, Z), Image.LANCZOS), "image, bas x3")]
         for arg in sys.argv[3:]:
             chemin, t = arg.split("=", 1)
             arme = recale(C / f"{chemin}.png")
             colonnes.append(titre(arme, t))
             zooms.append(titre(arme.crop(bx).resize((Z, Z), Image.LANCZOS), f"{t} x3"))
-        planche([planche(colonnes), pile(zooms)]).save(C / sortie)
+            zb.append(titre(arme.crop(bb).resize((Z, Z), Image.LANCZOS), f"{t}, bas x3"))
+        z = pile(zooms) if not bas else planche([pile(zooms), pile(zb)])
+        planche([planche(colonnes), z]).save(C / sortie)
     elif mode in ("gros", "nappe"):
         if mode == "gros":  # étape 3 : forces de vaisseaux
             noms = [("REF", None), ("R1", "oeil2_R1_{v}_centre"), ("C", "oeil2_O3C_{v}_centre"),

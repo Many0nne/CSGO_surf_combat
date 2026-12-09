@@ -33,8 +33,10 @@ R = 0.37
 ENFONCE = E("CHAIR_ENFONCE", R * math.cos(math.radians(72)))  # 0,114 : le globe sort de 0,256 au lieu de 0,37
 EPS = E("CHAIR_EPS", 0.004)  # épaisseur de la membrane au-dessus du globe (au-dessus de la cornée, à 1,003 R)
 G = E("CHAIR_PAS", 0.004)
-VEINES = os.environ.get("CHAIR_VEINES", "0") == "1"  # étape 2 : la paupière part en veines sur toute la lame
-U0, U1, V0, V1 = (-1.30, 1.45, -2.80, 1.25) if VEINES else (-0.80, 0.80, -0.95, 0.95)
+C3B_FLANC = float(os.environ.get("CHAIR3B_FLANC", "0.55"))  # 3B : la chair prend la couleur du flanc au-delà de ce u
+C3B = os.environ.get("CHAIR_3B", "0") == "1"  # étape 3B : une seule pièce tirée du dessin de la référence
+VEINES = os.environ.get("CHAIR_VEINES", "0") == "1" or C3B  # étape 2 : la paupière part en veines sur toute la lame
+U0, U1, V0, V1 = (-1.30, 1.45, -3.30 if C3B else -2.80, 1.25) if VEINES else (-0.80, 0.80, -0.95, 0.95)
 # bord intérieur de la paupière (reprise 3, validé) : moitié droite, haut ; pointe à 0,565
 CONTOUR = [(0.381, 0.0), (0.379, 0.05), (0.370, 0.10), (0.358, 0.15), (0.337, 0.20), (0.315, 0.25), (0.281, 0.30),
            (0.233, 0.35), (0.165, 0.40), (0.100, 0.45), (0.056, 0.49), (0.026, 0.52), (0.009, 0.545), (0.0, 0.565)]
@@ -124,7 +126,7 @@ def construire():
     # irrégularité maîtrisée : ondulation lente du bord extérieur (≤ 0,015), trois termes placés une fois pour toutes
     th_o = np.arctan2(c_out[:, 1], c_out[:, 0])
     ond = 0.009 * np.sin(3 * th_o + 0.7) + 0.005 * np.sin(5 * th_o + 2.1)
-    if VEINES:  # festons : le bord avance aux départs des troncs et rentre entre eux (irrégulier)
+    if VEINES and not C3B:  # festons : le bord avance aux départs des troncs et rentre entre eux (irrégulier)
         import chair_veines as cv
         veines, departs, info["veines"] = cv.preparer()
         fest = np.full_like(th_o, -0.02)
@@ -243,17 +245,37 @@ def construire():
     zones[mem & (d_o_dehors > 0.006)] = 1
     zones[pau & (u > 0.05) & (u < 0.95)] = 2
     if VEINES:
+        import chair_veines as cv
+
         # veines : posées hors de l'œil et de la membrane, coupées au plat de la lame et au biseau droit
         d_pau = ndi.distance_transform_edt(~m_out) * G
         c_base = C_FLANC  # flanc de la paupière, puis rouge sang dès 0,012
-        h_v, col_v, dist_v = cv.poser(veines, UU, VV, G, d_pau, (c_base, C_V_SANG, C_V_BORD, C_V_VIOL, C_V_BOUT))
+        if C3B:
+            import chair3b
+
+            h_v, col_v, dist_v, _, info["chair3b"] = chair3b.poser(UU, VV, G, m_out, m_in, d_pau, u)
+        else:
+            h_v, col_v, dist_v = cv.poser(veines, UU, VV, G, d_pau, (c_base, C_V_SANG, C_V_BORD, C_V_VIOL, C_V_BOUT))
         ok, _, _ = cv.masque_lame(UU, VV)
         ok = ndi.gaussian_filter(ok, 0.012 / G)
         h_v = h_v * np.clip((ok - 0.3) / 0.5, 0, 1)
         h_v[m_in] = 0
         zv = h_v > h
+        if C3B:  # la crête et l'ouverture de la paupière restent ; la chair reprend le flanc extérieur (cordons)
+            zv &= ~(pau & (u < U_CRETE + 0.1)) & ~mem
+            k_f = (lisse((u - C3B_FLANC) / 0.3) * pau + ~pau)[..., None]
+            flanc = pau & (u > C3B_FLANC) & (h_v > 0.003)
+            col_v = col_v * k_f + att[..., :3] * (1 - k_f)
+            att[..., :3] = np.where(flanc[..., None], col_v, att[..., :3])
+            att[..., 3] = np.where(flanc, 0.2, att[..., 3])
+            att[..., 6] = np.where(flanc, k_f[..., 0], att[..., 6])
         h = np.where(zv, h_v, h)
         att[..., :3] = np.where(zv[..., None], col_v, att[..., :3])
+        if C3B:  # pied de la paupière : la vallée entre le flanc et la chair est comblée (pas de raccord visible)
+            hc = ndi.grey_closing(h, size=(9, 9))
+            pied = ((pau & (u > 0.75)) | (~m_out & (d_pau < 0.06))) & (h_v > 0.003)
+            h = np.where(pied, np.maximum(h, ndi.gaussian_filter(hc, 1.5)), h)
+            zv = zv | pied
         att[..., 3] = np.where(zv, 0.2, att[..., 3])  # chair lisse et mouillée : reflet net en ligne sur la crête
         att[..., 6] = np.where(zv, 1.0, att[..., 6])  # pas de rides de peau
         zones[zv & (h_v > 0.008) & (dist_v > 0.08)] = 3
