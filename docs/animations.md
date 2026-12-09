@@ -379,6 +379,46 @@ l'index, la rotation du couteau autour de l'axe de l'anneau (`spin`). Repères d
 - **Repères à ne pas reprendre des étapes 4-5** : l'estoc commence à **335,50 s** (creux vers le bas à 335,53 avant le
   crochet), pas 335,60 ; en K5 la pointe est le crochet **sous** le poing, ce qui dépasse en haut est l'anneau.
 
+**Méthode retenue : chaîne rigide, courbes continues, ajustement global** (`assets/karambit_viewmodel/chain_fit.py`,
+relevés `chain/<Piste>.json`, rendu `chain_render.luau`). Le couteau est **fixe dans le poing** (prise du repos du rig) :
+on anime la main. Une pose = 8 scalaires : position du poignet (bout de l'avant-bras), direction de l'avant-bras (2),
+pro/supination, flexion et déviation du poignet. Chaque scalaire est une courbe du temps ; les poses par image sont
+échantillonnées sur ces courbes, et toutes les clés d'une piste sont ajustées ensemble (relevés, régularité, limites du
+poignet, hors-champ). Ce qui a compté :
+
+- **Relire chaque image agrandie avant de relever** (planche à grille, `zoom_ref.py`) : l'image 1 du Shoot était notée « hors
+  champ » ; la main y est en bas à gauche, déjà retournée. Le départ du coup est une supination de 180° en une image
+  dans la réf. elle-même : c'est un **instant désigné** (`free`), exempté de régularité, pas un défaut.
+- **Anneau, pointe et pied de lame sont presque alignés** : ils ne fixent pas la rotation autour de cet axe (lame
+  ajustée par la tranche à points justes). La lever par la note « face visible » (`face` : cosinus entre l'épaisseur du
+  couteau et le rayon de visée). Une lame parallèle à l'écran vaut 0,88 au centre mais 0,57 au bord droit : une cible
+  de 0,9 partout est fausse. Sur le retour, ne pas imposer la face du repos : elle change avec la hauteur de la main.
+- **Recaler les relevés sur le repos du rig** : notre couteau au repos mesure 0,278 de la largeur d'écran (anneau →
+  pointe), celui de la réf. 0,314. Sans recalage, le solveur rapproche le couteau de 11 % sur toute la piste et saute en
+  profondeur aux raccords. Le rapport donne les écarts bruts et recalés.
+- **Une contrainte absolue peut pénaliser le repos lui-même** : « le coude plus bas que le poignet » était faux au repos
+  du rig (avant-bras horizontal, vers l'arrière) et faisait onduler l'avant-bras sur toute la fin de piste (manche de
+  61° à 76° puis retour). Seuil **relatif au repos**. Diagnostic : comparer le coût de la solution à celui de la même
+  solution avec les clés suspectes posées au repos, et lire quels écarts montent.
+- **Poignet et avant-bras sont redondants** (même pose du couteau) : préférence nette pour le poignet neutre et
+  régularité sur la direction de l'avant-bras, sinon le solveur les échange d'une image à l'autre.
+- **Peu de clés là où la réf. ne donne rien** : une clé toutes les 3-4 images hors champ, une sur deux sur le retour, et
+  la chaîne ramenée au repos (`rest`) dès que la réf. y est à moins de 10 px. Une clé libre sans relevé flotte.
+- **Interpolation monotone (PCHIP), pas spline cubique** : autour du départ du coup, la spline dépassait de plus d'un
+  stud **entre deux images** (invisible à 30 i/s, visible en jeu). Contrôle : vue de dessus et de côté de la
+  trajectoire, courbes échantillonnées 4 fois par image.
+- **La rotation 3D n'est pas l'angle à l'écran** : un couteau qui reste face à la caméra en traversant le champ tourne
+  de 12 à 25°/image en 3D pour 3 à 5° à l'écran. Comparer la réf. et nous sur l'angle à l'écran, et juger le
+  cafouillage sur la **variation** de la vitesse 3D d'une image à la suivante.
+- **Fond du rendu** : une Part ne dépasse pas 2 048 studs ; à 600 studs elle ne couvre pas un viewport plus large que
+  le 16:9. La poser à 200 studs. Bras foncé et poing d'une autre teinte, sinon le poing provisoire ne se lit pas.
+
+**Méthode rejetée (A1c à A1e, 09/12) : le couteau ajusté image par image.** Le couteau se retournait d'une image à
+l'autre (jusqu'à 169° en une image sur l'Inspect, 104 à 148° sur les autres pistes, saut de profondeur de 1,78 stud) :
+chaque image était résolue seule en 6 degrés de liberté sur une silhouette qui ne distingue pas face et tranche, le
+masque mêlait main et couteau, et le bras était choisi après coup sans lien mécanique avec le couteau. Les notes
+ci-dessous restent utiles pour l'extraction des images et le rendu, pas pour l'ajustement.
+
 **A1c : le couteau d'abord, une clé par image (Shoot).** Les poses clés espacées (5 à 9 par piste), ajustées sur des
 points et des angles, tombaient juste en chiffres mais ne ressemblaient pas au geste (jugé « catastrophique ») :
 avant-bras et couteau en bloc, allers-retours de l'interpolation entre clés. Méthode retenue :

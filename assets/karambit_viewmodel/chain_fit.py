@@ -1,0 +1,678 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["numpy", "scipy", "pillow", "imageio-ffmpeg", "matplotlib"]
+# ///
+"""Pistes du karambit par chaîne rigide et courbes continues (#695, S1) : avant-bras → poignet → poing → couteau.
+
+  uv run assets/karambit_viewmodel/chain_fit.py fit <Piste> <rig.json> <knife_points.json> <sortie.json>
+  uv run assets/karambit_viewmodel/chain_fit.py overlay <Piste> <sortie.json> <dossier_ref> <planche.jpg> [images...]
+  uv run assets/karambit_viewmodel/chain_fit.py report <Piste> <sortie.json> <livrables>
+  uv run assets/karambit_viewmodel/chain_fit.py compose <Piste> <sortie.json> <dossier_ref> <captures_redressées> <livrables>
+  (overlay, report, compose : variables d'environnement RIG et KNIFE_POINTS)
+
+Relevés : chain/<Piste>.json (images de la réf. à 30 i/s : anneau R, pointe T, pied de la lame B, angle de la manche ;
+`off` = main hors champ ; `below`/`left`… = point hors champ de ce côté ; `notes` = face visible, sens du crochet, côté de
+l'anneau, lus à l'œil sur les images agrandies ; `knots` = images qui portent une clé ; `free` = instants où la réf.
+elle-même casse la vitesse, départ du coup).
+
+Le couteau est fixe dans le poing (prise du repos du rig). Une pose = 8 scalaires : position du poignet (bout de
+l'avant-bras), direction de l'avant-bras (2), pro/supination (roulis autour de l'avant-bras), flexion et déviation du
+poignet. Chaque scalaire est une courbe cubique monotone du temps (PCHIP, vitesse nulle aux deux bouts, repos du rig à la première et à
+la dernière image) ; les poses par image sont échantillonnées sur ces courbes. Toutes les clés d'une piste sont ajustées
+ensemble : relevés de la réf., régularité (accélération linéaire et angulaire), limites du poignet, hors-champ.
+"""
+
+import importlib.util
+import json
+import math
+import os
+import subprocess
+import sys
+
+import numpy as np
+from scipy.interpolate import PchipInterpolator
+from scipy.optimize import least_squares
+from scipy.spatial.transform import Rotation
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+_spec = importlib.util.spec_from_file_location("poses_fist", os.path.join(HERE, "poses_fist.py"))
+pf = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(pf)
+bp = pf.bp
+
+W, H = 1280, 720
+FPS = 30
+FIST_SIZE = (0.9, 1.0, 1.0)  # poing provisoire (épaisseur, dos → ventre, long du manche), studs : le gant de la réf.
+WIDTH_CAP = 0.15  # largeur apparente maximale de l'avant-bras (fraction de l'écran) : repos 0,138
+FLEX_MAX, DEV_MAX = 70.0, 30.0  # limites du poignet (degrés)
+ROLL_RANGE = (-5.0, 185.0)  # supination depuis le repos (paume vers le bas, 0) jusqu'à paume vers le haut (180)
+W_POINT = {"R": 4.0, "T": 4.0, "B": 2.0}  # poids des relevés (unité : 1/16 de la largeur d'écran, soit 80 px sur 1280)
+W_ARM = 3.0  # angle de la manche (radians)
+W_ACC_POS, W_ACC_DEPTH, W_ACC_ROT = 1.2, 4.0, 2.5  # régularité (par image²) : poignet, profondeur, rotation du couteau
+W_ACC_PARAM = np.array([5.0, 5.0, 2.0, 2.0, 2.0])  # idem sur les courbes : bascule de l'avant-bras (rad), roulis, flexion, déviation (/60°)
+W_OFF, W_LIMIT, W_NEUTRAL = 25.0, 0.2, 0.04
+W_FACE = 3.0  # face visible de la lame (cosinus)
+W_DEPTH = 0.6
+W_REST = 6.0  # rappel de toute la chaîne vers le repos, aux images où la réf. y est revenue
+W_DZ = 3.0  # variation de profondeur du poing d'une image à la suivante (studs)  # rappel faible de la profondeur de l'anneau vers celle du repos (studs)
+ELBOW_RISE, W_ELBOW = 0.15, 6.0  # composante verticale de la direction poignet → coude : au plus celle du repos + 0,15
+
+
+def px(p):
+	"""Cette méthode permet de projeter un point du repère caméra en pixels de l'image 1280×720 (FOV du jeu)."""
+	return pf.safe_project(p) * [W, H]
+
+
+def rot_axis(axis, deg):
+	"""Cette méthode permet de donner la matrice de rotation de `deg` degrés autour d'un axe unitaire."""
+	return Rotation.from_rotvec(np.asarray(axis) * math.radians(deg)).as_matrix()
+
+
+class Chain:
+	"""Cette classe permet de porter la chaîne rigide avant-bras → poignet → poing → couteau, calée sur le repos du rig."""
+
+	def __init__(self, rig_path, kp_path):
+		"""Cette méthode permet de lire le repos du rig et d'en tirer la prise fixe du couteau et les axes du poignet
+		(flexion : parallèle au manche, perpendiculaire à l'avant-bras ; déviation : perpendiculaire aux deux)."""
+		self.kp = pf.Knife(kp_path)
+		self.fist = pf.Fist(rig_path, self.kp)
+		self.rest_lower = self.fist.rest_lower
+		self.rest_knife = self.fist.rest_knife
+		self.G = self.fist.G
+		self.end_local = self.fist.end_local
+		self.rest_end = pf.fist_end(self.rest_lower)
+		self.rest_depth = float(-bp.point(self.rest_knife, self.kp.ring)[2])
+		self.rest_elbow = self.rest_end + self.rest_lower[:3, 1] * bp.LOWER_LEN
+		y = np.array([0.0, 1.0, 0.0])
+		zk = self.G[:3, 2]
+		self.flex_axis = bp.unit(zk - y * (zk @ y))
+		self.dev_axis = np.cross(y, self.flex_axis)
+		self.grip = self.kp.ring * 0.45 + self.kp.base * 0.55  # centre du manche, que le poing entoure
+		self.rest = np.concatenate([self.rest_end, np.zeros(5)])
+		# sens de la supination : à mi-course, le côté de l'index (l'anneau) est en haut (pouce vers le haut)
+		self.roll_sign = 1.0
+		half = self.pose(np.concatenate([self.rest_end, [0, 0, 90, 0, 0]]))[0]
+		self.roll_sign = 1.0 if (bp.point(half, self.kp.ring) - bp.point(half, self.grip))[1] > 0 else -1.0
+
+	def pose(self, p):
+		"""Cette méthode permet de construire couteau et avant-bras (repère caméra) depuis les 8 scalaires d'une pose :
+		poignet (3), bascule de l'avant-bras (2, radians), roulis, flexion, déviation (degrés)."""
+		swing = Rotation.from_rotvec([p[3], 0.0, p[4]]).as_matrix()
+		rot = self.rest_lower[:3, :3] @ swing @ rot_axis([0, 1, 0], p[5] * self.roll_sign)
+		lower = bp.frame(rot, p[:3] + rot[:, 1] * pf.LOWER_PIECE / 2)
+		rw = rot_axis(self.dev_axis, p[7]) @ rot_axis(self.flex_axis, p[6])
+		wrist = bp.frame(rw, self.end_local - rw @ self.end_local)
+		return lower @ wrist @ self.G, lower
+
+	def fist_frame(self, knife):
+		"""Cette méthode permet de donner le repère du poing provisoire, fixe par rapport au couteau."""
+		return bp.frame(knife[:3, :3], bp.point(knife, self.grip))
+
+	def parts(self, knife, lower):
+		"""Cette méthode permet de donner les pièces à rendre : couteau, avant-bras, bras dans l'axe de l'avant-bras (une
+		seule manche droite, épaule hors champ), main invisible au bout de l'avant-bras."""
+		end, d = pf.fist_end(lower), lower[:3, 1]
+		arm = bp.arm_from_joints(end + d * (bp.LOWER_LEN + bp.UPPER_LEN), end + d * bp.LOWER_LEN, end)
+		upper = arm["RightUpperArm"].copy()
+		upper[:3, :3] = lower[:3, :3]
+		hand = lower.copy()
+		hand[:3, 3] = end + d * bp.HAND_SIZE / 2
+		return {"Handle": bp.cf_list(knife), "RightLowerArm": bp.cf_list(lower), "RightUpperArm": bp.cf_list(upper), "RightHand": bp.cf_list(hand)}
+
+
+def sleeve_angle(end, d):
+	"""Cette méthode permet de lire l'angle à l'écran de la manche (0 = droite, 90 = bas) sur sa partie visible, du poignet
+	jusqu'à 1,6 stud ou jusqu'au plan proche."""
+	length = 1.6
+	if d[2] > 1e-6:
+		length = min(length, max(0.2, (-end[2] - 0.3) / d[2]))
+	return pf.screen_angle(end, end + d * length)
+
+
+def forearm_width(end, d):
+	"""Cette méthode permet d'estimer la largeur apparente de l'avant-bras (fraction de la largeur d'écran) à 1 stud du
+	poignet."""
+	mid = end + d * 1.0
+	return bp.ARM_WIDTH * 0.93 / (2 * bp.ASPECT * max(-mid[2], 0.05))
+
+
+def face_of(knife, at):
+	"""Cette méthode permet de mesurer quelle face de la lame regarde la caméra : cosinus entre l'axe X du couteau
+	(épaisseur) et la direction du couteau vers la caméra (+1 = face +X de face, 0 = lame par la tranche)."""
+	return float(knife[:3, 0] @ bp.unit(-at))
+
+
+def load_track(name):
+	"""Cette méthode permet de lire les relevés d'une piste (chain/<Piste>.json) avec des numéros d'image entiers."""
+	data = json.load(open(os.path.join(HERE, "chain", f"{name}.json"), encoding="utf-8"))
+	data["frames"] = {int(k): v for k, v in data["frames"].items()}
+	return data
+
+
+def sample(knots, values, ts):
+	"""Cette méthode permet d'échantillonner les 8 courbes aux instants `ts` (en images) : interpolation cubique monotone
+	(PCHIP), continue en vitesse et sans dépassement entre deux clés ; une spline cubique classique dépassait de plus d'un
+	stud entre deux images autour du départ du coup. Le repos est répété avant et après la piste : vitesse nulle aux bouts."""
+	k = np.concatenate([[knots[0] - 1.0], knots, [knots[-1] + 1.0]])
+	v = np.vstack([values[:1], values, values[-1:]])
+	return PchipInterpolator(k, v, axis=0)(ts)
+
+
+def inside(q, margin):
+	"""Cette méthode permet de mesurer de combien un point de l'écran (0..1) est à l'intérieur du cadre élargi d'une marge
+	(0 s'il est dehors)."""
+	return max(0.0, min(q[0] + margin, 1 + margin - q[0], q[1] + margin, 1 + margin - q[1]))
+
+
+class Fit:
+	"""Cette classe permet d'ajuster ensemble toutes les clés d'une piste contre les relevés de la réf."""
+
+	def __init__(self, chain, track):
+		"""Cette méthode permet de préparer les clés libres (toutes sauf la première et la dernière, au repos du rig)."""
+		self.chain, self.track = chain, track
+		self.n = track["count"]
+		self.knots = np.array(track["knots"], dtype=float)
+		self.frames = np.arange(self.n, dtype=float)
+		self.free = set(track.get("free", []))
+		self.scale = np.array([1, 1, 1, 1, 1, 60, 60, 60], dtype=float)  # degrés ramenés à l'ordre de grandeur du reste
+		self.targets = self.calibrate()
+
+	def calibrate(self):
+		"""Cette méthode permet de recaler les relevés sur le repos du rig (mesurer un écart au repos, pas une position) :
+		l'anneau est décalé de l'écart entre notre repos et celui de la réf. (image 0), et les vecteurs anneau → pointe et
+		anneau → pied sont mis à l'échelle de notre couteau au repos (angles et proportions de la réf. gardés)."""
+		c = self.chain
+		ref0 = self.track["frames"][0]
+		ours = {k: pf.safe_project(bp.point(c.rest_knife, p)) for k, p in (("R", c.kp.ring), ("T", c.kp.tip), ("B", c.kp.base))}
+		asp = np.array([16.0, 9.0])
+		shift = ours["R"] - np.array(ref0["R"])
+		ratio = np.linalg.norm((ours["T"] - ours["R"]) * asp) / np.linalg.norm((np.array(ref0["T"]) - np.array(ref0["R"])) * asp)
+		self.shift, self.ratio = shift, ratio
+		out = {}
+		for i, rel in self.track["frames"].items():
+			t = dict(rel)
+			if "R" in rel:
+				r = np.array(rel["R"])
+				t["R"] = (r + shift).tolist()
+				for key in ("T", "B"):
+					if key in rel:
+						t[key] = (r + shift + (np.array(rel[key]) - r) * ratio).tolist()
+			elif "via" in rel:
+				t["via"] = rel["via"]
+			out[i] = t
+		return out
+
+	def values(self, x):
+		"""Cette méthode permet de reconstruire les valeurs des clés depuis le vecteur optimisé."""
+		inner = x.reshape(-1, 8) * self.scale
+		return np.vstack([self.chain.rest, inner, self.chain.rest])
+
+	def poses(self, x, ts=None):
+		"""Cette méthode permet d'échantillonner les courbes et de construire couteau et avant-bras à chaque instant."""
+		ps = sample(self.knots, self.values(x), self.frames if ts is None else ts)
+		return ps, [self.chain.pose(p) for p in ps]
+
+	def residuals(self, x):
+		"""Cette méthode permet de calculer tous les écarts de la piste : relevés, hors-champ, limites du poignet, bras
+		plausible, régularité (accélérations), avec les instants `free` exemptés de régularité (la réf. y casse la vitesse)."""
+		c, kp = self.chain, self.chain.kp
+		ps, poses = self.poses(x)
+		out = []
+		ends, rots = [], []
+		for i, (p, (knife, lower)) in enumerate(zip(ps, poses)):
+			rel = self.targets.get(i, {})
+			end, d = pf.fist_end(lower), lower[:3, 1]
+			ends.append(end)
+			rots.append(knife[:3, :3])
+			pts = {"R": bp.point(knife, kp.ring), "T": bp.point(knife, kp.tip), "B": bp.point(knife, kp.base), "G": bp.point(knife, c.grip)}
+			scr = {k: pf.safe_project(v) for k, v in pts.items()}
+			for key in ("R", "T", "B"):
+				if key in rel:
+					w = W_POINT[key] * rel.get("w", 1.0)
+					out += [(scr[key][0] - rel[key][0]) * 16 * w, (scr[key][1] - rel[key][1]) * 9 * w]
+				else:
+					out += [0.0, 0.0]
+			if "arm" in rel:
+				da = (sleeve_angle(end, d) - rel["arm"] + 180) % 360 - 180
+				out.append(math.radians(da) * W_ARM * rel.get("w_arm", 1.0))
+			else:
+				out.append(0.0)
+			if "rest" in rel:  # la réf. est revenue au repos : toute la chaîne y est ramenée (pas de flottement de fin)
+				out += list((p - c.rest) / self.scale * W_REST * rel["rest"])
+			else:
+				out += [0.0] * 8
+			if "face" in rel:  # face de la lame vue par la caméra, lue à l'œil : +1 = face +X de face, -1 = face -X, 0 = tranche
+				out.append((face_of(knife, pts["G"]) - rel["face"]) * W_FACE)
+			else:
+				out.append(0.0)
+			if "off" in rel:  # main hors champ : anneau, pointe, manche et poignet hors du cadre
+				out += [inside(scr[k], 0.04) * W_OFF for k in ("R", "T", "G")]
+			else:
+				out += [0.0, 0.0, 0.0]
+			for key, side in rel.get("out", {}).items():  # point hors champ d'un côté donné (lame sous le bord…)
+				q = scr[key]
+				gap = {"bas": 1.0 - q[1], "haut": q[1], "gauche": q[0], "droite": 1.0 - q[0]}[side]
+				out.append(max(0.0, gap + 0.01) * W_OFF)
+			out.append((-pts["R"][2] - c.rest_depth) * W_DEPTH if "off" not in rel else 0.0)  # profondeur : celle du repos, faute de mieux
+			out.append(max(0.0, 0.8 + pts["R"][2]) * 20)  # rien contre la caméra ni derrière
+			out.append(max(0.0, 0.8 + end[2]) * 20)
+			out.append(max(0.0, abs(p[6]) - FLEX_MAX) * W_LIMIT)
+			out.append(max(0.0, abs(p[7]) - DEV_MAX) * W_LIMIT)
+			out.append((max(0.0, p[5] - ROLL_RANGE[1]) + max(0.0, ROLL_RANGE[0] - p[5])) * W_LIMIT)
+			out += [p[6] * W_NEUTRAL, p[7] * W_NEUTRAL]
+			shoulder = end + d * (bp.LOWER_LEN + bp.UPPER_LEN)
+			if -shoulder[2] > bp.NEAR:  # épaule hors champ
+				out.append(inside(bp.project(shoulder), 0.1) * 8)
+			else:
+				out.append(0.0)
+			out.append(max(0.0, 0.8 - bp.camera_distance(end, end + d * bp.LOWER_LEN)) * 8)
+			# le coude ne monte pas plus qu'au repos par rapport au poignet (le bras vient du bas de l'écran) : sans cela, un
+			# avant-bras qui part vers le haut donne le même angle de manche à l'écran. Seuil relatif au repos : l'avant-bras
+			# du rig y est presque horizontal, un seuil absolu pénalisait le repos lui-même et faisait flotter la fin de piste
+			out.append(max(0.0, d[1] - c.rest_lower[1, 1] - ELBOW_RISE) * W_ELBOW)
+			out.append(max(0.0, forearm_width(end, d) - WIDTH_CAP) * 60 if "off" not in rel else 0.0)
+		ends = np.array(ends)
+		omega = [Rotation.from_matrix(rots[i].T @ rots[i + 1]).as_rotvec() for i in range(self.n - 1)]
+		out += list((ends[1:, 2] - ends[:-1, 2]) * W_DZ)
+		for i in range(1, self.n - 1):
+			k = 0.0 if i in self.free else 1.0
+			acc = ends[i + 1] - 2 * ends[i] + ends[i - 1]
+			out += [acc[0] * W_ACC_POS * k, acc[1] * W_ACC_POS * k, acc[2] * W_ACC_DEPTH * k]
+			out += list((omega[i] - omega[i - 1]) * W_ACC_ROT * k)
+			out += list((ps[i + 1, 3:] - 2 * ps[i, 3:] + ps[i - 1, 3:]) / self.scale[3:] * W_ACC_PARAM * k)
+		return np.array(out)
+
+	def start(self):
+		"""Cette méthode permet de proposer des clés de départ : repos déplacé pour que l'anneau tombe sur le relevé, roulis
+		donné par les notes (`roll`), trajet hors champ donné par des points d'écran de passage (`via`)."""
+		c = self.chain
+		depth = -c.rest_end[2]
+		rest_ring = pf.safe_project(bp.point(c.rest_knife, c.kp.ring))
+		vals = []
+		for k in self.knots[1:-1]:
+			rel = self.targets.get(int(k), {})
+			p = c.rest.copy()
+			target = rel.get("R", rel.get("via"))
+			if target is None:
+				vals.append(None)
+				continue
+			p[5] = rel.get("roll", 0.0)
+			if "dir" in rel:  # direction de l'avant-bras (poignet → coude, repère caméra) lue à l'œil : bascule de départ
+				v = c.rest_lower[:3, :3].T @ bp.unit(np.array(rel["dir"], dtype=float))
+				axis = np.cross([0.0, 1.0, 0.0], v)
+				if np.linalg.norm(axis) > 1e-9:
+					rv = bp.unit(axis) * math.atan2(np.linalg.norm(axis), v[1])
+					p[3], p[4] = rv[0], rv[2]
+			knife = c.pose(p)[0]
+			ring = pf.safe_project(bp.point(knife, c.kp.ring))
+			p[0] += (target[0] - ring[0]) * 2 * bp.ASPECT * depth
+			p[1] -= (target[1] - ring[1]) * 2 * depth
+			vals.append(p)
+		known = [i for i, v in enumerate(vals) if v is not None]
+		for i, v in enumerate(vals):  # clés sans repère : interpolées entre les clés voisines
+			if v is None:
+				a = max((j for j in known if j < i), default=None)
+				b = min((j for j in known if j > i), default=None)
+				pa = vals[a] if a is not None else c.rest
+				pb = vals[b] if b is not None else c.rest
+				ka = self.knots[1 + a] if a is not None else self.knots[0]
+				kb = self.knots[1 + b] if b is not None else self.knots[-1]
+				u = (self.knots[1 + i] - ka) / (kb - ka)
+				vals[i] = pa + (pb - pa) * u
+		return (np.array(vals) / self.scale).ravel()
+
+	def solve(self):
+		"""Cette méthode permet d'ajuster les clés par étapes : d'abord celles des tronçons rapides ( des relevés :
+		listes d'images), les autres restant fixes, puis toutes ensemble. Renvoie le vecteur optimisé et son coût."""
+		x = self.start()
+		warm = os.environ.get("WARM")
+		if warm and os.path.exists(warm):  # reprise d'un ajustement précédent
+			old = json.load(open(warm, encoding="utf-8"))
+			vals = np.vstack([self.chain.rest, np.array(old["x"]).reshape(-1, 8) * self.scale, self.chain.rest])
+			x = (sample(np.array(old["knots"]), vals, self.knots[1:-1]) / self.scale).ravel()  # clés déplacées : relues sur les courbes
+		inner = [int(k) for k in self.knots[1:-1]]
+		budget = int(os.environ.get("MAX_NFEV", "60"))
+		cost = None
+		for stage in self.track.get("stages", []) + [inner]:
+			idx = np.array([j * 8 + c for j, k in enumerate(inner) if k in stage for c in range(8)])
+
+			def partial(xa, idx=idx, base=x.copy()):
+				"""Cette méthode permet de calculer les écarts quand seules les clés de l'étape varient."""
+				full = base.copy()
+				full[idx] = xa
+				return self.residuals(full)
+
+			nfev = budget if len(stage) == len(inner) else budget * 3
+			# Levenberg-Marquardt (MINPACK) : la région de confiance par défaut s'arrêtait en quelques évaluations sur ce
+			# problème (écarts à charnières, directions presque redondantes) sans avoir convergé
+			sol = least_squares(partial, x[idx], method="lm", max_nfev=nfev * (len(idx) + 1), diff_step=1e-6)
+			x[idx] = sol.x
+			cost = sol.cost
+			print(f"étape {stage[0]}-{stage[-1]} ({len(stage)} clés) : coût {cost:.3f}, {sol.nfev} évaluations, arrêt {sol.status}", flush=True)
+		return x, cost
+
+
+def metrics(chain, track, ps, poses, targets=None):
+	"""Cette méthode permet de mesurer une piste image par image : rotation 3D du couteau depuis l'image précédente, sa
+	variation, inversion de sens, profondeur de l'anneau et son saut, déplacement du poing, angle à l'écran anneau → pointe
+	(réf. et nous), écart de l'anneau, angle de la manche (réf. et nous), angles du poignet."""
+	kp = chain.kp
+	rows = []
+	prev_w, prev = None, None
+	for i, (p, (knife, lower)) in enumerate(zip(ps, poses)):
+		rel = track["frames"].get(i, {})
+		end, d = pf.fist_end(lower), lower[:3, 1]
+		ring, tip = bp.point(knife, kp.ring), bp.point(knife, kp.tip)
+		r2, t2 = px(ring), px(tip)
+		row = {"i": i, "off": "off" in rel, "depth": float(-ring[2]), "roll": float(p[5]), "flex": float(p[6]), "dev": float(p[7])}
+		row["face"] = face_of(knife, bp.point(knife, chain.grip))
+		if "face" in rel:
+			row["face_ref"] = rel["face"]
+		row["rt"] = math.degrees(math.atan2(t2[1] - r2[1], t2[0] - r2[0]))
+		row["arm"] = sleeve_angle(end, d)
+		row["width"] = forearm_width(end, d)
+		row["ring_px"], row["tip_px"] = r2.tolist(), t2.tolist()
+		row["ring3"], row["tip3"], row["fist3"] = ring.tolist(), tip.tolist(), bp.point(knife, chain.grip).tolist()
+		if "R" in rel and "T" in rel:
+			a, b = np.array(rel["R"]) * [W, H], np.array(rel["T"]) * [W, H]
+			row["rt_ref"] = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
+		for key, q in (("R", r2), ("T", t2)):
+			if key in rel:
+				row["err_" + key] = float(np.linalg.norm(q - np.array(rel[key]) * [W, H]))
+		for key, q in (("R", r2), ("T", t2)):
+			if targets is not None and key in targets.get(i, {}):
+				row["cal_" + key] = float(np.linalg.norm(q - np.array(targets[i][key]) * [W, H]))
+		if "arm" in rel:
+			row["arm_ref"] = rel["arm"]
+		if prev is not None:
+			w = Rotation.from_matrix(prev[0][:3, :3].T @ knife[:3, :3]).as_rotvec()
+			row["rot"] = math.degrees(np.linalg.norm(w))
+			row["ddepth"] = row["depth"] - prev[1]
+			row["dpos"] = float(np.linalg.norm(np.array(row["fist3"]) - prev[2]))
+			if prev_w is not None:
+				row["drot"] = row["rot"] - math.degrees(np.linalg.norm(prev_w))
+				row["jerk"] = math.degrees(np.linalg.norm(w - prev_w))  # variation vectorielle de la vitesse angulaire
+				both = np.linalg.norm(w) > math.radians(3) and np.linalg.norm(prev_w) > math.radians(3)
+				row["reverse"] = bool(both and (w @ prev_w) < 0)
+			prev_w = w
+		prev = (knife, row["depth"], np.array(row["fist3"]))
+		rows.append(row)
+	return rows
+
+
+def fit(name, rig_path, kp_path, out):
+	"""Cette méthode permet d'ajuster une piste, d'écrire les poses, les pièces à rendre (avec et sans poing) et le
+	tableau des mesures."""
+	chain = Chain(rig_path, kp_path)
+	track = load_track(name)
+	f = Fit(chain, track)
+	x, cost = f.solve()
+	ps, poses = f.poses(x)
+	rows = metrics(chain, track, ps, poses, f.targets)
+	parts = {}
+	for i, (knife, lower) in enumerate(poses):
+		entry = chain.parts(knife, lower)
+		parts[f"{name}_{i:04d}"] = dict(entry, Poing=bp.cf_list(chain.fist_frame(knife)))
+		parts[f"{name}_NP_{i:04d}"] = entry
+	json.dump(parts, open(out, "w", encoding="utf-8"))
+	sub_t = np.linspace(0, f.n - 1, (f.n - 1) * 4 + 1)  # contrôle entre les images (lecture du jeu à plus de 30 i/s)
+	sub_ps, sub_poses = f.poses(x, sub_t)
+	data = {
+		"name": name,
+		"start": track["start"],
+		"count": f.n,
+		"cost": cost,
+		"x": x.tolist(),
+		"knots": f.knots.tolist(),
+		"params": ps.tolist(),
+		"knives": {str(i): bp.cf_list(k) for i, (k, _) in enumerate(poses)},
+		"lowers": {str(i): bp.cf_list(lo) for i, (_, lo) in enumerate(poses)},
+		"rows": rows,
+		"sub": {"t": sub_t.tolist(), "ring": [bp.point(k, chain.kp.ring).tolist() for k, _ in sub_poses], "tip": [bp.point(k, chain.kp.tip).tolist() for k, _ in sub_poses], "fist": [bp.point(k, chain.grip).tolist() for k, _ in sub_poses]},
+	}
+	json.dump(data, open(out.replace(".json", "_poses.json"), "w", encoding="utf-8"), indent=1)
+	sys.stdout.reconfigure(encoding="utf-8")
+	print(f"coût {cost:.3f}")
+	print(table(name, track, rows))
+
+
+def table(name, track, rows):
+	"""Cette méthode permet d'écrire le tableau image par image d'une piste (Markdown)."""
+	free = set(track.get("free", []))
+	g = lambda r, k, f="{:.0f}": f.format(r[k]) if k in r else "—"  # noqa: E731
+	lines = [
+		f"### {name} ({len(rows)} images, {track['start']:.2f} s)",
+		"",
+		"| image | rotation 3D (°/image) | variation (°) | inversion | profondeur anneau (studs) | saut de profondeur | déplacement du poing (studs) | anneau → pointe réf. / nous (°) | écart anneau / pointe, brut (px sur 1280) | idem, relevés recalés sur notre repos | face visible réf. / nous | manche réf. / nous (°) | roulis / flexion / déviation (°) | note |",
+		"|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+	]
+	for r in rows:
+		note = "hors champ" if r["off"] else ""
+		if r["i"] in free:
+			note = (note + " ; " if note else "") + "instant désigné"
+		rt = f"{g(r, 'rt_ref')} / {r['rt']:.0f}" if not r["off"] else "—"
+		arm = f"{g(r, 'arm_ref')} / {r['arm']:.0f}" if not r["off"] else "—"
+		lines.append(
+			f"| {r['i']} | {g(r, 'rot', '{:.1f}')} | {g(r, 'jerk', '{:.1f}')} | {'OUI' if r.get('reverse') else ''} | {r['depth']:.2f} | {g(r, 'ddepth', '{:+.2f}')} | {g(r, 'dpos', '{:.2f}')} | {rt} | {g(r, 'err_R')} / {g(r, 'err_T')} | {g(r, 'cal_R')} / {g(r, 'cal_T')} | {g(r, 'face_ref', '{:+.1f}')} / {r['face']:+.2f} | {arm} | {r['roll']:.0f} / {r['flex']:.0f} / {r['dev']:.0f} | {note} |"
+		)
+	return "\n".join(lines)
+
+
+def project_edges(m, half):
+	"""Cette méthode permet de donner les arêtes d'une boîte (repère, demi-tailles) en pixels, coupées au plan proche."""
+	corners = [bp.point(m, np.array([sx * half[0], sy * half[1], sz * half[2]])) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+	out = []
+	for i in range(8):
+		for j in range(i + 1, 8):
+			if bin(i ^ j).count("1") == 1:
+				a, b = corners[i], corners[j]
+				if a[2] > -0.3 and b[2] > -0.3:
+					continue
+				if a[2] > -0.3:
+					a = b + (a - b) * ((-0.3 - b[2]) / (a[2] - b[2]))
+				if b[2] > -0.3:
+					b = a + (b - a) * ((-0.3 - a[2]) / (b[2] - a[2]))
+				out.append((tuple(px(a)), tuple(px(b))))
+	return out
+
+
+def draw_chain(img, chain, knife, lower, fist=True):
+	"""Cette méthode permet de dessiner sur une image 1280×720 notre chaîne projetée : contour de la lame et de l'anneau
+	(vert), poing provisoire (orange), avant-bras (bleu clair)."""
+	from PIL import ImageDraw
+
+	kp = chain.kp
+	d = ImageDraw.Draw(img)
+	for a, b in project_edges(lower, (bp.ARM_WIDTH / 2, pf.LOWER_PIECE / 2, bp.ARM_WIDTH / 2)):
+		d.line([a, b], fill=(120, 220, 255), width=2)
+	if fist:
+		for a, b in project_edges(chain.fist_frame(knife), tuple(s / 2 for s in FIST_SIZE)):
+			d.line([a, b], fill=(255, 150, 40), width=2)
+	blade = list(kp.spine) + list(reversed(kp.edge))
+	pts = [tuple(px(bp.point(knife, p))) for p in blade]
+	d.line(pts + [pts[0]], fill=(0, 255, 120), width=3)
+	r = 0.136 * pf.SCALE * 1.45
+	ring = [tuple(px(bp.point(knife, kp.ring + np.array([0.0, math.sin(a) * r, math.cos(a) * r])))) for a in np.linspace(0, 2 * math.pi, 25)]
+	d.line(ring, fill=(0, 255, 120), width=3)
+	return img
+
+
+def overlay(name, out_json, ref_dir, board_path, picks):
+	"""Cette méthode permet de dessiner notre chaîne sur les images de la réf. (contrôle avant tout rendu Studio) avec les
+	relevés (croix rouges) et d'en faire une planche."""
+	from PIL import Image, ImageDraw, ImageFont
+
+	chain = Chain(os.environ["RIG"], os.environ["KNIFE_POINTS"])
+	track = load_track(name)
+	data = json.load(open(out_json.replace(".json", "_poses.json"), encoding="utf-8"))
+	font = ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", 30)
+	frames = [int(v) for v in picks] or list(range(data["count"]))
+	tiles = []
+	for i in frames:
+		img = Image.open(os.path.join(ref_dir, f"ref_{i:04d}.png")).convert("RGB")
+		draw_chain(img, chain, bp.cf_matrix(data["knives"][str(i)]), bp.cf_matrix(data["lowers"][str(i)]))
+		d = ImageDraw.Draw(img)
+		for key in ("R", "T", "B"):
+			q = track["frames"].get(i, {}).get(key)
+			if q:
+				x, y = q[0] * W, q[1] * H
+				d.line([(x - 9, y), (x + 9, y)], fill=(255, 0, 0), width=3)
+				d.line([(x, y - 9), (x, y + 9)], fill=(255, 0, 0), width=3)
+		d.text((1200, 670), str(i), fill=(255, 60, 60), font=font)
+		tiles.append(img.resize((640, 360)))
+	cols = 3
+	from PIL import Image as Im
+
+	b = Im.new("RGB", (640 * cols, 360 * ((len(tiles) + cols - 1) // cols)))
+	for j, t in enumerate(tiles):
+		b.paste(t, ((j % cols) * 640, (j // cols) * 360))
+	b.save(board_path, quality=85)
+	print(board_path)
+
+
+def report(name, out_json, deliv):
+	"""Cette méthode permet d'écrire le rapport image par image, le graphe des vitesses (angle à l'écran anneau → pointe
+	réf. et nous, vitesse angulaire 3D) et les vues de dessus et de côté de la trajectoire 3D du poing et de la pointe."""
+	import matplotlib
+
+	matplotlib.use("Agg")
+	import matplotlib.pyplot as plt
+
+	track = load_track(name)
+	data = json.load(open(out_json.replace(".json", "_poses.json"), encoding="utf-8"))
+	rows = data["rows"]
+	os.makedirs(deliv, exist_ok=True)
+	open(os.path.join(deliv, f"{name}_rapport.md"), "w", encoding="utf-8").write(table(name, track, rows) + "\n")
+	n = len(rows)
+
+	def screen_speed(key):
+		"""Cette méthode permet de calculer la vitesse de l'angle anneau → pointe à l'écran entre deux images qui l'ont."""
+		xs, ys = [], []
+		for i in range(1, n):
+			if key in rows[i] and key in rows[i - 1] and not rows[i]["off"] and not rows[i - 1]["off"]:
+				xs.append(i)
+				ys.append(abs((rows[i][key] - rows[i - 1][key] + 180) % 360 - 180))
+			else:
+				xs.append(i)
+				ys.append(float("nan"))
+		return xs, ys
+
+	fig, ax = plt.subplots(2, 1, figsize=(12, 7), sharex=True)
+	xs, ys = screen_speed("rt_ref")
+	ax[0].plot(xs, ys, "o-", color="#d62728", lw=2.5, label="réf. : angle à l'écran anneau → pointe")
+	xs, ys = screen_speed("rt")
+	ax[0].plot(xs, ys, "s--", color="#1f77b4", lw=1.5, label="nous : même angle")
+	ax[0].set_ylabel("°/image (écran)")
+	ax[0].legend()
+	ax[0].grid(alpha=0.3)
+	ax[1].plot([r["i"] for r in rows[1:]], [r["rot"] for r in rows[1:]], "s-", color="#1f77b4", label="nous : vitesse angulaire 3D du couteau")
+	ax[1].plot([r["i"] for r in rows[2:]], [r["jerk"] for r in rows[2:]], "x:", color="#7f7f7f", label="variation d'une image à la suivante")
+	ax[1].axhline(25, color="#d62728", lw=0.8, ls="--")
+	for r in rows:
+		if r["off"]:
+			for a in ax:
+				a.axvspan(r["i"] - 0.5, r["i"] + 0.5, color="#000000", alpha=0.06)
+	for i in track.get("free", []):
+		ax[1].axvline(i, color="#ff7f0e", lw=1, ls=":")
+	ax[1].set_ylabel("°/image (3D)")
+	ax[1].set_xlabel("image (30 i/s) ; gris = hors champ sur la réf. ; pointillé orange = instant désigné ; tirets rouges = seuil 25°")
+	ax[1].legend()
+	ax[1].grid(alpha=0.3)
+	fig.suptitle(f"{name} : vitesses angulaires, réf. et nous")
+	fig.tight_layout()
+	fig.savefig(os.path.join(deliv, f"{name}_vitesses.png"), dpi=110)
+
+	sub = data["sub"]
+	fig, ax = plt.subplots(1, 2, figsize=(14, 7))
+	for a, (ix, iy, title, xl, yl) in zip(ax, ((0, 2, "vue de dessus", "X (droite), studs", "profondeur devant la caméra, studs"), (2, 1, "vue de côté (depuis la droite)", "profondeur devant la caméra, studs", "Y (haut), studs"))):
+		for key, col, lab in (("fist", "#ff7f0e", "poing"), ("tip", "#d62728", "pointe")):
+			pts = np.array(sub[key])
+			conv = lambda v, k: -v[:, k] if k == 2 else v[:, k]  # noqa: E731
+			a.plot(conv(pts, ix), conv(pts, iy), "-", color=col, lw=1.2, label=lab)
+			fr = np.array([rows[i][f"{key}3"] for i in range(n)])
+			a.scatter(conv(fr, ix), conv(fr, iy), c=["#999999" if rows[i]["off"] else col for i in range(n)], s=22, zorder=3)
+			for i in range(n):
+				a.annotate(str(i), (conv(fr[i : i + 1], ix)[0], conv(fr[i : i + 1], iy)[0]), fontsize=7, xytext=(3, 3), textcoords="offset points")
+		a.scatter([0], [0], marker="^", color="k", s=80)
+		a.annotate("caméra", (0, 0), xytext=(6, -12), textcoords="offset points")
+		if ix == 0:  # bords du champ horizontal du 16:9 (FOV vertical 90°)
+			for s in (-1, 1):
+				a.plot([0, s * bp.ASPECT * 6], [0, 6], color="k", lw=0.6, ls="--")
+		else:
+			for s in (-1, 1):
+				a.plot([0, 6], [0, s * 6], color="k", lw=0.6, ls="--")
+		a.set_title(title + " ; points gris = hors champ, tirets = bords du champ")
+		a.set_xlabel(xl)
+		a.set_ylabel(yl)
+		a.set_aspect("equal")
+		a.grid(alpha=0.3)
+		a.legend()
+	fig.suptitle(f"{name} : trajectoire 3D du poing et de la pointe (courbes échantillonnées 4 fois par image)")
+	fig.tight_layout()
+	fig.savefig(os.path.join(deliv, f"{name}_trajectoire_3d.png"), dpi=110)
+	print("ok", deliv)
+
+
+def render_frame(path):
+	"""Cette méthode permet de lire une capture redressée (viewport) et de la recadrer au centre en 16:9, 1280×720."""
+	from PIL import Image
+
+	im = Image.open(path).convert("RGB")
+	w = round(im.height * 16 / 9)
+	cx = im.width // 2
+	return im.crop((cx - w // 2, 0, cx - w // 2 + w, im.height)).resize((W, H))
+
+
+def compose(name, out_json, ref_dir, cap_dir, deliv):
+	"""Cette méthode permet de produire les deux vidéos côte à côte (avec et sans poing : vitesse réelle ×3 puis chaque
+	image tenue 0,5 s) et la planche de toutes les images, réf. / nous."""
+	import imageio_ffmpeg
+	from PIL import Image, ImageDraw, ImageFont
+
+	data = json.load(open(out_json.replace(".json", "_poses.json"), encoding="utf-8"))
+	track = load_track(name)
+	n, start = data["count"], data["start"]
+	font = ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", 22)
+	os.makedirs(deliv, exist_ok=True)
+	ff = imageio_ffmpeg.get_ffmpeg_exe()
+	for prefix, suffix, label in (("", "poing", "poing provisoire"), ("NP_", "sans_poing", "sans poing (ce que montre le jeu)")):
+		pairs = []
+		for i in range(n):
+			ref = Image.open(os.path.join(ref_dir, f"ref_{i:04d}.png")).convert("RGB").resize((640, 360))
+			ren = render_frame(os.path.join(cap_dir, f"{name}_{prefix}{i:04d}.png")).resize((640, 360))
+			board = Image.new("RGB", (1280, 400), (20, 20, 22))
+			board.paste(ref, (0, 40))
+			board.paste(ren, (640, 40))
+			d = ImageDraw.Draw(board)
+			off = " (hors champ)" if "off" in track["frames"].get(i, {}) else ""
+			d.text((10, 8), f"{name} réf. image {i} ({start + i / FPS:.3f} s){off}", fill=(255, 220, 60), font=font)
+			d.text((650, 8), f"rendu sans skin, {label}, image {i}", fill=(120, 220, 255), font=font)
+			pairs.append(board)
+		video = os.path.join(deliv, f"{name}_cote_a_cote_{suffix}.mp4")
+		proc = subprocess.Popen([ff, "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "1280x400", "-r", "30", "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", video], stdin=subprocess.PIPE)
+		seq = [(i, "vitesse réelle") for _ in range(3) for i in list(range(n)) + [n - 1] * 10] + [(i, "image par image") for i in range(n) for _ in range(15)]
+		for i, lab in seq:
+			frame = pairs[i].copy()
+			ImageDraw.Draw(frame).text((560, 372), lab, fill=(255, 255, 255), font=font)
+			proc.stdin.write(frame.tobytes())
+		proc.stdin.close()
+		proc.wait()
+		if prefix == "":
+			cols = 3
+			b = Image.new("RGB", (1280 * cols, 400 * ((n + cols - 1) // cols)), (20, 20, 22))
+			for j, t in enumerate(pairs):
+				b.paste(t, ((j % cols) * 1280, (j // cols) * 400))
+			b.save(os.path.join(deliv, f"{name}_planche.jpg"), quality=82)
+		print("ok", video)
+
+
+if __name__ == "__main__":
+	cmd = sys.argv[1]
+	if cmd == "fit":
+		fit(*sys.argv[2:6])
+	elif cmd == "overlay":
+		overlay(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6:])
+	elif cmd == "report":
+		report(*sys.argv[2:5])
+	else:
+		compose(*sys.argv[2:7])
