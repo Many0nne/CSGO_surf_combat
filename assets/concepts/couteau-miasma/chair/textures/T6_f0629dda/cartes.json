@@ -1,0 +1,49 @@
+{
+ "materiaux": [
+  {
+   "nom": "Deep Red Meaty Flesh",
+   "images": [
+    {
+     "image": "Deep_Red_Flesh_01Image-diffuse.jpg.001",
+     "prise": "Base Color",
+     "fichier": "couleur.jpg",
+     "taille": [
+      1024,
+      1024
+     ],
+     "espace": "sRGB"
+    },
+    {
+     "image": "Deep_Red_Flesh_01Image-normal.jpg.001",
+     "prise": "Normal",
+     "fichier": "normales.jpg",
+     "taille": [
+      1024,
+      1024
+     ],
+     "espace": "Non-Color"
+    },
+    {
+     "image": "Deep_Red_Flesh_01Image-disp.jpg",
+     "prise": "Displacement",
+     "fichier": "relief.jpg",
+     "taille": [
+      1024,
+      1024
+     ],
+     "espace": "Non-Color"
+    }
+   ],
+   "noeuds": [
+    "BSDF_PRINCIPLED",
+    "DISPLACEMENT",
+    "MAPPING",
+    "MIX",
+    "NORMAL_MAP",
+    "OUTPUT_MATERIAL",
+    "TEX_COORD",
+    "TEX_IMAGE"
+   ]
+  }
+ ]
+}

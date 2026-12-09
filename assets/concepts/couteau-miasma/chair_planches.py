@@ -286,9 +286,82 @@ def trace(nom_traces, sortie, cadre=(280, 320, 600, 740), k=3):
     print(OUT / sortie, pl.size)
 
 
+# Cette méthode permet de mesurer l'écart entre le bord intérieur de la lèvre du modèle (amande redressée, symétrique)
+# et celui relevé sur l'image (r_in, côtés gauche et droit), et de poser le contour du modèle sur l'image redressée.
+def contour(nom, sortie, k=4):
+    rel = json.loads((OUT / "chair0_releve.json").read_text(encoding="utf-8"))
+    s = json.loads((OUT / "releve.json").read_text(encoding="utf-8"))["repere"]["s"]
+    cg = rel["centre"]
+    c = np.array(json.loads((ICI / "chair" / nom / "bourrelet.json").read_text(encoding="utf-8"))["contour_int"])
+    ang = np.radians(rel["angles_deg"])
+    ri = np.array([v if v is not None else np.nan for v in rel["r_in"]]) * s
+    ui, vi = ri * np.cos(ang), ri * np.sin(ang)
+    ok = np.isfinite(ui)
+    res = {}
+    # écart : pour chaque point relevé, distance au contour du modèle (moitié droite et son miroir), en studs
+    cm = np.r_[c, c * [-1, 1]]
+    d = np.array([np.min(np.hypot(cm[:, 0] - a, cm[:, 1] - b)) for a, b in zip(ui[ok], vi[ok])])
+    res["ecart_brut_max"], res["ecart_brut_median"] = round(float(d.max()), 3), round(float(np.median(d)), 3)
+    # écart au contour moyen (gauche et droite en miroir, recentré) : c'est la cible de l'amande redressée
+    dx = float(np.nanmean(ui[ok & (np.abs(vi) < 0.1) & (ui > 0)])) + float(np.nanmean(ui[ok & (np.abs(vi) < 0.1) & (ui < 0)]))
+    um = np.abs(ui - dx / 2)
+    d2 = np.array([np.min(np.hypot(c[:, 0] - a, c[:, 1] - b)) for a, b in zip(um[ok], vi[ok])])
+    res["decalage_horizontal_image"] = round(dx / 2, 3)
+    res["ecart_moyen_max"], res["ecart_moyen_median"] = round(float(d2.max()), 3), round(float(np.median(d2)), 3)
+    print(json.dumps(res, ensure_ascii=False))
+    x0, y0, x1, y1 = int(cg[0] - 0.75 / s), int(cg[1] - 0.75 / s), int(cg[0] + 0.75 / s), int(cg[1] + 0.75 / s)
+    im = Image.open(OUT / "reference_redressee.png").convert("RGB").crop((x0, y0, x1, y1))
+    im = im.resize((im.width * k, im.height * k), Image.LANCZOS)
+    dr = ImageDraw.Draw(im)
+    P = lambda u, v: ((cg[0] + (u + dx / 2) / s - x0) * k, (cg[1] - v / s - y0) * k)
+    for sg in (1, -1):
+        dr.line([P(sg * u, v) for u, v in c], fill=(0, 255, 255), width=2)
+    dr.point([P(a, b) for a, b in zip(ui[ok], vi[ok])], fill=(255, 255, 0))
+    titre(im, f"contour du modele (cyan) / releve (jaune) ; ecart max {res['ecart_moyen_max']} (moyen), {res['ecart_brut_max']} (brut)")
+    im.save(OUT / sortie)
+    return res, im
+
+
+# Cette méthode permet de comparer les textures candidates : ligne 1, gros plan de face (image puis T1…Tn) ; ligne 2,
+# recadrage de l'œil dans l'arme au 3/4 ramené à 124 px par stud (échelle de jeu), à côté du même recadrage de l'image.
+def textures(nom, lettres, sortie, n=360):
+    import json as _j
+    rp = _j.loads((OUT / "releve.json").read_text(encoding="utf-8"))["repere"]
+    l1 = [titre(ref_face(n), "image")]
+    for t in lettres:
+        im = Image.open(OUT / f"chair1r3t_{nom}{t}_face_centre.png").convert("RGBA")
+        fond = Image.new("RGBA", im.size, (12, 12, 14, 255))
+        l1.append(titre(Image.alpha_composite(fond, im).convert("RGB").resize((n, n), Image.LANCZOS), t))
+    # 3/4 : on recale chaque rendu sur l'image (même code que oeil_planches3.recale), puis on recadre l'œil
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("op3", ICI / "oeil_planches3.py")
+    op3 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(op3)
+    ic = rp["iris_c"]
+    demi = int(0.75 / rp["s"])
+    bx = (round(ic[0]) - demi, round(ic[1]) - demi, round(ic[0]) + demi, round(ic[1]) + demi)
+    k = 124 * rp["s"]  # px de l'image redressée → px à 124 par stud
+    taille = int(2 * demi * k)
+    ref = Image.open(OUT / "reference_redressee.png").convert("RGB").crop(bx).resize((taille, taille), Image.LANCZOS)
+    l2 = [titre(ref.resize((n, n), Image.NEAREST), "image, 124 px/stud")]
+    for t in lettres:
+        arme = op3.recale(OUT / f"chair1r3t_{nom}{t}_34.png").crop(bx).resize((taille, taille), Image.LANCZOS)
+        l2.append(titre(arme.resize((n, n), Image.NEAREST), f"{t} au 3/4, 124 px/stud"))
+    pl = Image.new("RGB", (len(l1) * (n + 6) - 6, 2 * n + 6), (0, 0, 0))
+    for j, l in enumerate((l1, l2)):
+        for i, c in enumerate(l):
+            pl.paste(c, (i * (n + 6), j * (n + 6)))
+    pl.save(OUT / sortie)
+    print(OUT / sortie, pl.size, "3/4 :", taille, "px pour 1,5 stud")
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "gp":
         gros_plans(sys.argv[2], sys.argv[3:], E("CHAIR_SORTIE", f"{sys.argv[2]}_planche.png"))
+    elif sys.argv[1] == "textures":
+        textures(sys.argv[2], sys.argv[3:], E("CHAIR_SORTIE", "chair1r3_textures.png"))
+    elif sys.argv[1] == "contour":
+        contour(sys.argv[2], E("CHAIR_SORTIE", "chair1r3_contour.png"))
     elif sys.argv[1] == "trace":
         trace(sys.argv[2], E("CHAIR_SORTIE", "chair1r2_trace.png"))
     elif sys.argv[1] == "densite":

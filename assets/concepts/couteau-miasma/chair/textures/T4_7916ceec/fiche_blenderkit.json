@@ -1,0 +1,317 @@
+{
+ "pk": 33771,
+ "url": "https://www.blenderkit.com/api/v1/assets/7916ceec-55a4-4fc0-b4b0-b14a2876bd55/",
+ "id": "7916ceec-55a4-4fc0-b4b0-b14a2876bd55",
+ "assetBaseId": "a86dd149-88fb-4592-b5bd-db47610de827",
+ "versionNumber": 1,
+ "author": {
+  "id": 309047,
+  "firstName": "Textures",
+  "lastName": "Can",
+  "gravatarHash": "18738664063843c3b26a133bbd5f06ca",
+  "avatar128": "/avatar-redirect/18738664-0638-43c3-b26a-133bbd5f06ca/128/",
+  "avatar256": "/avatar-redirect/18738664-0638-43c3-b26a-133bbd5f06ca/256/",
+  "avatar512": "/avatar-redirect/18738664-0638-43c3-b26a-133bbd5f06ca/512/",
+  "aboutMe": "We  will publish 100% free high quality 3D assets cco (PUBLIC Domain license) If you want to support  work and help to keep making new assets \r\nVisit web\r\nhttps://www.texturecan.com/\r\nThanks stay connected with us contact at \r\ntexturescan@gmail.com",
+  "aboutMeUrl": "https://www.texturecan.com/",
+  "fullName": "Textures Can",
+  "socialNetworks": []
+ },
+ "name": "Bloody Organ",
+ "displayName": "Bloody Organ",
+ "description": "This highly folded red and bloody texture looks like intestines, organs or flesh.",
+ "descriptionHtml": "<p>This highly folded red and bloody texture looks like intestines, organs or flesh.</p>",
+ "assetType": "material",
+ "category": "human",
+ "structure": "standalone",
+ "isFree": true,
+ "isForSale": false,
+ "basePrice": null,
+ "tags": [
+  "Red",
+  "Bumpy",
+  "Blood",
+  "Bloody",
+  "Organ",
+  "Intestine",
+  "Flesh",
+  "Meat",
+  "Organic"
+ ],
+ "license": "royalty_free",
+ "sourceAppName": "blender",
+ "sourceAppVersion": "2.93.6",
+ "addonVersion": "2.93.0",
+ "created": "2022-06-16T11:19:02.214663+02:00",
+ "lastUserInteraction": "2022-06-16T11:19:40.037383+02:00",
+ "verificationStatus": "validated",
+ "isPrivate": false,
+ "files": [
+  {
+   "fileType": "blend",
+   "id": 118268,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/dd5e8d85-b50a-4ee0-ad47-6a209774e5f1/",
+   "uuid": "dd5e8d85-b50a-4ee0-ad47-6a209774e5f1",
+   "created": "2022-06-16T11:19:36.941068+02:00",
+   "isThumbnail": false,
+   "modified": "2022-06-16T11:19:39.119765+02:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 27921756,
+   "isFeatured": false,
+   "filename": "assets/7916ceec55a44fc0b4b0b14a2876bd55/files/blend_2afe61bd-93b8-4abd-bbae-9e23bf681cdc.blend",
+   "flexFactor": null
+  },
+  {
+   "fileType": "resolution_0_5K",
+   "id": 121209,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/af4a0f0c-4334-4991-8b72-c27bec9e5f42/",
+   "uuid": "af4a0f0c-4334-4991-8b72-c27bec9e5f42",
+   "created": "2022-06-28T16:56:22.661489+02:00",
+   "isThumbnail": false,
+   "modified": "2022-06-28T16:56:23.104635+02:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 298390,
+   "isFeatured": false,
+   "filename": "assets/7916ceec55a44fc0b4b0b14a2876bd55/files/resolution_0_5K_5e4e418e-8684-43b3-8130-3d775fd9523f.blend",
+   "flexFactor": null
+  },
+  {
+   "fileType": "resolution_1K",
+   "id": 121208,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/37f3b084-5b10-403e-93d2-2ac1978006f9/",
+   "uuid": "37f3b084-5b10-403e-93d2-2ac1978006f9",
+   "created": "2022-06-28T16:56:20.525596+02:00",
+   "isThumbnail": false,
+   "modified": "2022-06-28T16:56:21.150161+02:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 803403,
+   "isFeatured": false,
+   "filename": "assets/7916ceec55a44fc0b4b0b14a2876bd55/files/resolution_1K_58a9304c-27eb-4c62-b725-528706720faa.blend",
+   "flexFactor": null
+  },
+  {
+   "fileType": "resolution_2K",
+   "id": 121207,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/bc8654a0-ab57-42c0-b0f6-aeef4f9437c1/",
+   "uuid": "bc8654a0-ab57-42c0-b0f6-aeef4f9437c1",
+   "created": "2022-06-28T16:56:17.710233+02:00",
+   "isThumbnail": false,
+   "modified": "2022-06-28T16:56:18.679008+02:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 2079449,
+   "isFeatured": false,
+   "filename": "assets/7916ceec55a44fc0b4b0b14a2876bd55/files/resolution_2K_49dbf3e0-60bb-4eb3-8830-f2b8e80d7c3e.blend",
+   "flexFactor": null
+  },
+  {
+   "fileType": "thumbnail",
+   "id": 118267,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/c292e40f-0b24-450a-911d-bf619f070183/",
+   "uuid": "c292e40f-0b24-450a-911d-bf619f070183",
+   "fileThumbnail": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.96x96_q85_crop-%2C.png",
+   "fileThumbnailLarge": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.1024x1024_q85_crop-%2C.png",
+   "created": "2022-06-16T11:19:15.827139+02:00",
+   "isThumbnail": true,
+   "modified": "2025-12-22T18:28:59.311336+01:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 81299,
+   "width": 256,
+   "height": 256,
+   "isFeatured": false,
+   "filename": "assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png",
+   "thumbnailSmallUrl": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.256x256_q85_crop-%2C.png",
+   "thumbnailMiddleUrl": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.512x512_q85_crop-%2C.png",
+   "thumbnailLargeUrl": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.1024x1024_q85_crop-%2C.png",
+   "thumbnailXlargeUrl": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.2048x2048_q85_crop-%2C.png",
+   "thumbnailSmallUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.256x256_q85.png",
+   "thumbnailMiddleUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.512x512_q85.png",
+   "thumbnailLargeUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.1024x1024_q85.png",
+   "thumbnailXlargeUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.2048x2048_q85.png",
+   "thumbnailSmallUrlWebp": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.256x256_q85_crop-%2C.png.webp?webp_generated=1766455917",
+   "thumbnailMiddleUrlWebp": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.512x512_q85_crop-%2C.png.webp?webp_generated=1766455917",
+   "thumbnailLargeUrlWebp": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.1024x1024_q85_crop-%2C.png.webp?webp_generated=1766455917",
+   "thumbnailXlargeUrlWebp": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.2048x2048_q85_crop-%2C.png.webp?webp_generated=1766455917",
+   "thumbnailSmallUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.256x256_q85.png.webp?webp_generated=1766455917",
+   "thumbnailMiddleUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.512x512_q85.png.webp?webp_generated=1766455917",
+   "thumbnailLargeUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.1024x1024_q85.png.webp?webp_generated=1766455917",
+   "thumbnailXlargeUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.2048x2048_q85.png.webp?webp_generated=1766455917",
+   "thumbnailSocialUrl": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.1200x630_q85_background-black.jpg",
+   "animationUrl": null,
+   "flexFactor": null
+  }
+ ],
+ "addonArchive": null,
+ "filesSize": 31184297,
+ "showMarketingLabels": true,
+ "webpGeneratedTimestamp": 1766455917,
+ "score": 108.75,
+ "ratingsMedian": {
+  "bookmarks": 1.0,
+  "workingHours": 1.5,
+  "quality": 8.0,
+  "virtualPrice": null
+ },
+ "ratingsAverage": {
+  "bookmarks": 0.9862542955326461,
+  "workingHours": 1.5,
+  "quality": 7.25,
+  "virtualPrice": null
+ },
+ "ratingsCount": {
+  "bookmarks": 291,
+  "workingHours": 6,
+  "quality": 8,
+  "virtualPrice": 0
+ },
+ "ratingsSum": {
+  "bookmarks": 287.0,
+  "workingHours": 11.200000002980232,
+  "quality": 58.0,
+  "virtualPrice": null,
+  "score": 108.75
+ },
+ "pageBlocks": null,
+ "access": "free",
+ "accessLabel": "Free",
+ "videoLink": "",
+ "variants": null,
+ "dictParameters": {
+  "sexualizedContent": false,
+  "joinBlenderkitDiscounts": true,
+  "addons": true,
+  "platforms": [
+   "windows-x64",
+   "macos-arm64",
+   "linux-x64",
+   "macos-x64",
+   "windows-arm64"
+  ],
+  "textureSizeMeters": 1.0,
+  "procedural": true,
+  "materialStyle": "realistic",
+  "purePbr": true,
+  "engine": "cycles",
+  "shaders": [
+   ""
+  ],
+  "animated": false,
+  "pbrType": "metallic",
+  "uv": true,
+  "nodeCount": 0,
+  "textureCount": 0,
+  "megapixels": 0,
+  "imageCaptionInterrogator": "a close up of a red ball with a black background, zombie in horror concept art, covered in pink flesh, realistic skin shader, taken from orbit, transparent carapace, gamedesign, empty edges, injured, 3 d icon for mobile game, round-cropped, faded parchment, planet"
+ },
+ "lastBlendUpload": "2022-06-16T09:19:36.941068+00:00",
+ "lastVideoUpload": null,
+ "lastAnimatedThumbnailUpload": null,
+ "lastZipFileUpload": null,
+ "lastPrxcUpload": null,
+ "lastGltfUpload": null,
+ "lastGltfGodotUpload": null,
+ "lastPhotoThumbnailUpload": null,
+ "lastResolutionUpload": "2022-06-28T14:56:22.661489+00:00",
+ "lastWireThumbnailUpload": null,
+ "lastThumbnailUpload": "2022-06-16T09:19:15.827139+00:00",
+ "canDownload": true,
+ "canDownloadError": true,
+ "parameters": [
+  {
+   "parameterType": "sexualizedContent",
+   "value": false
+  },
+  {
+   "parameterType": "joinBlenderkitDiscounts",
+   "value": true
+  },
+  {
+   "parameterType": "addons",
+   "value": true
+  },
+  {
+   "parameterType": "platforms",
+   "value": [
+    "windows-x64",
+    "macos-arm64",
+    "linux-x64",
+    "macos-x64",
+    "windows-arm64"
+   ]
+  },
+  {
+   "parameterType": "textureSizeMeters",
+   "value": 1.0
+  },
+  {
+   "parameterType": "procedural",
+   "value": true
+  },
+  {
+   "parameterType": "materialStyle",
+   "value": "realistic"
+  },
+  {
+   "parameterType": "purePbr",
+   "value": true
+  },
+  {
+   "parameterType": "engine",
+   "value": "cycles"
+  },
+  {
+   "parameterType": "shaders",
+   "value": [
+    ""
+   ]
+  },
+  {
+   "parameterType": "animated",
+   "value": false
+  },
+  {
+   "parameterType": "pbrType",
+   "value": "metallic"
+  },
+  {
+   "parameterType": "uv",
+   "value": true
+  },
+  {
+   "parameterType": "nodeCount",
+   "value": 0
+  },
+  {
+   "parameterType": "textureCount",
+   "value": 0
+  },
+  {
+   "parameterType": "megapixels",
+   "value": 0
+  },
+  {
+   "parameterType": "imageCaptionInterrogator",
+   "value": "a close up of a red ball with a black background, zombie in horror concept art, covered in pink flesh, realistic skin shader, taken from orbit, transparent carapace, gamedesign, empty edges, injured, 3 d icon for mobile game, round-cropped, faded parchment, planet"
+  }
+ ],
+ "thumbnailSmallUrl": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.256x256_q85_crop-%2C.png",
+ "thumbnailMiddleUrl": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.512x512_q85_crop-%2C.png",
+ "thumbnailLargeUrl": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.1024x1024_q85_crop-%2C.png",
+ "thumbnailXlargeUrl": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.2048x2048_q85_crop-%2C.png",
+ "thumbnailSmallUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.256x256_q85.png",
+ "thumbnailMiddleUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.512x512_q85.png",
+ "thumbnailLargeUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.1024x1024_q85.png",
+ "thumbnailXlargeUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.2048x2048_q85.png",
+ "thumbnailSmallUrlWebp": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.256x256_q85_crop-%2C.png.webp?webp_generated=1766455917",
+ "thumbnailMiddleUrlWebp": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.512x512_q85_crop-%2C.png.webp?webp_generated=1766455917",
+ "thumbnailLargeUrlWebp": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.1024x1024_q85_crop-%2C.png.webp?webp_generated=1766455917",
+ "thumbnailXlargeUrlWebp": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.2048x2048_q85_crop-%2C.png.webp?webp_generated=1766455917",
+ "thumbnailSmallUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.256x256_q85.png.webp?webp_generated=1766455917",
+ "thumbnailMiddleUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.512x512_q85.png.webp?webp_generated=1766455917",
+ "thumbnailLargeUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.1024x1024_q85.png.webp?webp_generated=1766455917",
+ "thumbnailXlargeUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/7916ceec55a44fc0b4b0b14a2876bd55/files/thumbnail_cb6a18b2-18b6-4a3e-89fe-cedd77b846be.png.2048x2048_q85.png.webp?webp_generated=1766455917"
+}

@@ -19,11 +19,18 @@ ARGS = sys.argv[sys.argv.index("--") + 1 :]
 ICI, NOM = ARGS[0], ARGS[1]
 DOS = os.path.join(ICI, "chair", NOM)
 E = os.environ.get
-BUDGET = int(E("CHAIR_TRIANGLES", "5900"))
+BUDGET = int(E("CHAIR_TRIANGLES", "6950"))
 GAIN = float(E("CHAIR_GAIN", "2.4"))  # gain d'albédo, calé sur l'éclairage de la lame
-FIB_TRAVERS = float(E("CHAIR_FIBRE_TRAVERS", "260"))  # stries : fréquence en travers des fibres (par stud)
-FIB_LONG = float(E("CHAIR_FIBRE_LONG", "9"))  # et le long (étirement des stries)
-FIB_FORCE = float(E("CHAIR_FIBRE_FORCE", "0.10"))  # ±10 % de couleur et de rugosité
+# texture de chair (reprise 3) : dossier contenant cartes/couleur.jpg, normales.jpg, rugosite.jpg (chair_textures.py)
+# retenue (reprise 3) : T4 « Bloody Organ » (Textures Can, BlenderKit Royalty Free), motif d'un stud par répétition
+_T4 = os.path.join(ICI, "chair", "textures", "T4_7916ceec")
+TEXTURE = E("CHAIR_TEXTURE", _T4 if os.path.isdir(_T4) else "")
+TEX_TUILE = float(E("CHAIR_TEX_TUILE", "1.0"))  # studs par répétition le long de la fibre (lisible au 3/4)
+TEX_ETIRE = float(E("CHAIR_TEX_ETIRE", "2.0"))  # répétition plus serrée en travers (grain étiré le long de la fibre)
+TEX_FORCE = float(E("CHAIR_TEX_FORCE", "0.9"))  # part du détail de couleur de la texture (0 : couleur mesurée seule)
+TEX_NORMALES = float(E("CHAIR_TEX_NORMALES", "1.6"))
+SORTIE = E("CHAIR_SORTIE_NOM", NOM)  # nom du .blend écrit (variantes de texture sur un même bourrelet)
+SANS_DEB = E("CHAIR_SANS_DEBATTEMENT") == "1"
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
@@ -78,6 +85,15 @@ bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
 bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-5)
 bm.to_mesh(me)
 bm.free()
+# UV « Fibres » : u = abscisse le long du cordon (ou du tour de la lèvre), v = décalage en travers ; la texture suit la chair
+fib = np.zeros(len(me.vertices) * 3)
+me.attributes["Fib"].data.foreach_get("vector", fib)
+fib = fib.reshape(-1, 3)
+uvl = me.uv_layers.new(name="Fibres")
+vi = np.zeros(len(me.loops), int)
+me.loops.foreach_get("vertex_index", vi)
+uv = np.c_[fib[vi, 1] / TEX_TUILE, fib[vi, 0] * TEX_ETIRE / TEX_TUILE]
+uvl.data.foreach_set("uv", uv.ravel())
 ob = bpy.data.objects.new("Bourrelet", me)
 sc.collection.objects.link(ob)
 for p in me.polygons:
@@ -85,9 +101,9 @@ for p in me.polygons:
 tris = sum(len(p.vertices) - 2 for p in me.polygons)
 print(f"TRIANGLES Bourrelet {tris} (lèvre {len(fl)}, couronne {len(fc)}, dense {n0})")
 
-# matière : Principled, couleur par sommet × gain ; stries fines le long des fibres (bruit étiré dans le sens du cordon
-# ou du tour de la lèvre) qui modulent couleur et rugosité de ±10 % ; rugosité par sommet (gouttière mate, crêtes
-# brillantes) ; pas de diffusion sous la surface
+# matière : Principled ; couleur = couleur mesurée par sommet × gain × détail de la texture de chair (couleur / couleur
+# moyenne de la carte), rugosité par sommet × détail de la carte de rugosité, normales de la carte (UV « Fibres ») ;
+# pas de diffusion sous la surface. Sans texture : couleur et rugosité par sommet seules.
 m = bpy.data.materials.new("Chair")
 m.use_nodes = True
 nt = m.node_tree
@@ -97,15 +113,8 @@ ca = nt.nodes.new("ShaderNodeVertexColor")
 ca.layer_name = "Couleur"
 ar = nt.nodes.new("ShaderNodeAttribute")
 ar.attribute_name = "Rugo"
-af = nt.nodes.new("ShaderNodeAttribute")
-af.attribute_name = "Fib"
-mp = nt.nodes.new("ShaderNodeMapping")
-mp.inputs["Scale"].default_value = (FIB_TRAVERS, FIB_LONG, 1.0)
-lk(af.outputs["Vector"], mp.inputs["Vector"])
-bruit = nt.nodes.new("ShaderNodeTexNoise")
-bruit.inputs["Scale"].default_value = 1.0
-bruit.inputs["Detail"].default_value = 3.0
-lk(mp.outputs["Vector"], bruit.inputs["Vector"])
+uvn = nt.nodes.new("ShaderNodeUVMap")
+uvn.uv_map = "Fibres"
 
 
 # Cette méthode permet de créer un nœud mathématique (opération, entrées) et de renvoyer sa sortie.
@@ -120,15 +129,63 @@ def op(o, a_, b_):
     return n_.outputs[0]
 
 
-k_c = op("ADD", op("MULTIPLY", op("SUBTRACT", bruit.outputs["Fac"], 0.5), 4 * FIB_FORCE), 1.0)  # 1 ± 10 % environ
-sc_ = nt.nodes.new("ShaderNodeVectorMath")
-sc_.operation = "SCALE"
-lk(ca.outputs["Color"], sc_.inputs[0])
-lk(op("MULTIPLY", k_c, GAIN), sc_.inputs["Scale"])
-lk(sc_.outputs["Vector"], b.inputs["Base Color"])
-k_r = op("SUBTRACT", 2.0, k_c)  # stries claires plus brillantes : reflets interrompus le long des fibres
-lk(op("MULTIPLY", ar.outputs["Fac"], k_r), b.inputs["Roughness"])
-b.inputs["Specular IOR Level"].default_value = float(E("CHAIR_SPECULAIRE", "0.6"))
+# Cette méthode permet de charger une carte de la texture (si elle existe) dans un nœud image branché sur les UV « Fibres »
+# et de renvoyer le nœud et la moyenne de ses pixels (canaux RVB, espace du nœud).
+def carte(nom, couleur):
+    f = os.path.join(TEXTURE, "cartes", nom + ".jpg")
+    if not TEXTURE or not os.path.exists(f):
+        return None, None
+    im = bpy.data.images.load(f)
+    im.colorspace_settings.name = "sRGB" if couleur else "Non-Color"
+    px = np.zeros(im.size[0] * im.size[1] * 4, np.float32)
+    im.pixels.foreach_get(px)
+    rgb = px.reshape(-1, 4)[:, :3]
+    if couleur:  # les pixels d'une image 8 bits sont lus en sRVB : moyenne prise en linéaire, comme le nœud
+        rgb = lineaire(rgb)
+    moy = rgb.mean(0)
+    n_ = nt.nodes.new("ShaderNodeTexImage")
+    n_.image = im
+    lk(uvn.outputs["UV"], n_.inputs["Vector"])
+    return n_, moy
+
+
+tc, mc = carte("couleur", True)
+tr_, mr = carte("rugosite", False)
+tn, _ = carte("normales", False)
+base = nt.nodes.new("ShaderNodeVectorMath")
+base.operation = "SCALE"
+lk(ca.outputs["Color"], base.inputs[0])
+base.inputs["Scale"].default_value = GAIN
+coul = base.outputs["Vector"]
+if tc:
+    # détail en luminance seule (luminance / luminance moyenne), ramené vers 1 selon la force : la teinte reste celle
+    # mesurée sur l'image (lèvre beige, pli rouge, cordons bordeaux), la texture n'apporte que le grain et les taches
+    lum = nt.nodes.new("ShaderNodeRGBToBW")
+    lk(tc.outputs["Color"], lum.inputs["Color"])
+    l_moy = float(0.2126 * mc[0] + 0.7152 * mc[1] + 0.0722 * mc[2])
+    k_c = op("ADD", op("MULTIPLY", op("SUBTRACT", op("DIVIDE", lum.outputs["Val"], l_moy), 1.0), TEX_FORCE), 1.0)
+    mul = nt.nodes.new("ShaderNodeVectorMath")
+    mul.operation = "SCALE"
+    lk(coul, mul.inputs[0])
+    lk(k_c, mul.inputs["Scale"])
+    coul = mul.outputs["Vector"]
+lk(coul, b.inputs["Base Color"])
+rug = ar.outputs["Fac"]
+if tr_:
+    k_r = op("ADD", op("MULTIPLY", op("SUBTRACT", op("DIVIDE", tr_.outputs["Color"], float(mr.mean())), 1.0), TEX_FORCE), 1.0)
+    rug = op("MULTIPLY", rug, k_r)
+cl_ = nt.nodes.new("ShaderNodeClamp")
+lk(rug, cl_.inputs["Value"])
+lk(cl_.outputs["Result"], b.inputs["Roughness"])
+if tn:
+    nm = nt.nodes.new("ShaderNodeNormalMap")
+    nm.uv_map = "Fibres"
+    nm.inputs["Strength"].default_value = TEX_NORMALES
+    lk(tn.outputs["Color"], nm.inputs["Color"])
+    lk(nm.outputs["Normal"], b.inputs["Normal"])
+b.inputs["Specular IOR Level"].default_value = float(E("CHAIR_SPECULAIRE", "0.4"))
+for im in bpy.data.images:
+    im.pack()
 me.materials.append(m)
 
 # ── débattement : calotte et cornée tournées autour du centre du globe, contact avec la chair ──
@@ -175,7 +232,7 @@ dirs = {"haut": (Vector((1, 0, 0)), -1), "bas": (Vector((1, 0, 0)), 1), "gauche"
 deb, deb_chair, marge = {}, {}, {}
 for nom, (axe, sg) in dirs.items():
     a = 0.0
-    while a < 89 and not contact(axe, sg * (a + 0.5))[0]:
+    while not SANS_DEB and a < 89 and not contact(axe, sg * (a + 0.5))[0]:
         a += 0.5
     deb_chair[nom] = a
     deb[nom] = min(a, LIMITE_LAME)
@@ -190,9 +247,9 @@ ang = [math.degrees(math.acos(max(-1, min(1, -(vv.co - ctr).normalized().y)))) f
 print("DEBATTEMENT", deb, "RETENU", retenu, "MARGE", marge, "angle mini de la chair au contact du globe", round(min(ang), 1) if ang else None)
 json.dump({"triangles": tris, "triangles_dense": n0, "debattement_deg": deb, "debattement_retenu": d_min, "contact_chair_seule_deg": deb_chair,
            "marge_studs_a_la_pose_extreme": marge, "angle_mini_chair_sur_globe_deg": round(min(ang), 1) if ang else None,
-           "gain": GAIN, "fibres": [FIB_TRAVERS, FIB_LONG, FIB_FORCE]}, open(os.path.join(DOS, "pose.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+           "gain": GAIN, "texture": TEXTURE, "tuile": TEX_TUILE, "force": TEX_FORCE}, open(os.path.join(DOS, "pose.json" if SORTIE == NOM else f"pose_{SORTIE}.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
 for o in (iris, cornee):
     bpy.data.objects.remove(o, do_unlink=True)
 bpy.ops.outliner.orphans_purge(do_recursive=True)
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(DOS, f"bourrelet_{NOM}.blend"), compress=True)
-print("ECRIT", os.path.join(DOS, f"bourrelet_{NOM}.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(DOS, f"bourrelet_{SORTIE}.blend"), compress=True)
+print("ECRIT", os.path.join(DOS, f"bourrelet_{SORTIE}.blend"))

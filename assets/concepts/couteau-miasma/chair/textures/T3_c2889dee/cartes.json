@@ -1,0 +1,70 @@
+{
+ "materiaux": [
+  {
+   "nom": "Meat Muscle Tissue",
+   "images": [
+    {
+     "image": "Meat Muscle Tissue_Displacement.jpg",
+     "prise": "Displacement",
+     "fichier": "relief.jpg",
+     "taille": [
+      1024,
+      1024
+     ],
+     "espace": "Non-Color"
+    },
+    {
+     "image": "Meat Muscle Tissue_BaseColor.jpg",
+     "prise": "Base Color",
+     "fichier": "couleur.jpg",
+     "taille": [
+      1024,
+      1024
+     ],
+     "espace": "sRGB"
+    },
+    {
+     "image": "Meat Muscle Tissue_Metallic.jpg",
+     "prise": "Metallic",
+     "fichier": "metal.jpg",
+     "taille": [
+      1024,
+      1024
+     ],
+     "espace": "Non-Color"
+    },
+    {
+     "image": "Meat Muscle Tissue_Roughness.jpg",
+     "prise": "Roughness",
+     "fichier": "rugosite.jpg",
+     "taille": [
+      1024,
+      1024
+     ],
+     "espace": "Non-Color"
+    },
+    {
+     "image": "Meat Muscle Tissue_Normal.jpg",
+     "prise": "Normal",
+     "fichier": "normales.jpg",
+     "taille": [
+      1024,
+      1024
+     ],
+     "espace": "Non-Color"
+    }
+   ],
+   "noeuds": [
+    "BSDF_PRINCIPLED",
+    "DISPLACEMENT",
+    "FRAME",
+    "MAPPING",
+    "NORMAL_MAP",
+    "OUTPUT_MATERIAL",
+    "REROUTE",
+    "TEX_COORD",
+    "TEX_IMAGE"
+   ]
+  }
+ ]
+}
