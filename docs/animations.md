@@ -384,15 +384,24 @@ points et des angles, tombaient juste en chiffres mais ne ressemblaient pas au g
 avant-bras et couteau en bloc, allers-retours de l'interpolation entre clés. Méthode retenue :
 - `ref_frames.py` extrait chaque image de la réf. (30 i/s) et isole main, manche et couteau par **différence avec une image
   de fond** prise quand la main est hors champ (caméra fixe) : silhouette propre, sans tracé à la main ;
-- `shoot_fit.py fit` pose **le couteau seul** (position + rotation complète) sur chaque image : ~80 points de la lame et
-  de l'anneau doivent tomber dans la silhouette (distance au masque), plus anneau, pointe et pied relevés
-  (`shoot_relev.json`). Continuité forte en profondeur : avec l'anneau seul (poing qui rentre par le bas), un petit
-  couteau lointain tenait dans le masque de la main ;
-- **le bras suit ensuite** : bout de l'avant-bras sur le point de prise du manche, direction pour l'angle de la manche ;
+- `track_fit.py fit <Piste>` pose **le couteau seul** (position + rotation complète) sur chaque image : ~80 points de la
+  lame et de l'anneau doivent tomber dans la silhouette (distance au masque), plus anneau, pointe, pied et milieu du dos
+  relevés (`relev/<Piste>.json`, interpolés entre deux images relevées). Continuité forte en profondeur : avec l'anneau
+  seul (poing qui rentre par le bas), un petit couteau lointain tenait dans le masque de la main. La dernière image est
+  le repos du rig ; une tenue presque immobile (`hold`, Inspect) n'est ajustée qu'une image sur 8 ;
+- **poing provisoire, puis bras** (A1d) : un bloc à l'échelle du gant (`Poing`, 0,9 × 1 × 1 stud) entoure le centre du
+  manche et suit le couteau ; pendant un tour autour de l'index (`spin`), il garde une orientation interpolée et l'anneau
+  reste au doigt. L'avant-bras part du poignet, derrière le poing (jamais au-dessus du manche jusqu'à l'anneau). Sa
+  direction est cherchée sur une grille : **angle de la manche relevé d'abord**, épaule hors champ, lame non cachée,
+  continuité. L'angle se lit sur la partie visible de la manche (jusqu'à 1,6 stud) : sur 0,8 stud, la perspective d'un
+  bras qui vient vers la caméra donnait une manche vers le haut pour un relevé à 65° vers le bas. Une pénalité de lame
+  cachée trop forte (×15) l'emportait sur l'angle (estoc, Equip : 30° d'écart) ; ×6 et l'angle ÷ 4 tiennent les deux ;
 - une clé par image, donc pas d'interpolation qui dépasse ;
 - rendus de jugement **sans skin** (couteau gris foncé uni, bras gris, fond gris clair, Atmosphere et effets coupés le
-  temps du rendu) et aides provisoires dans le rendu seulement (`AideGant`, flèches pointe / tranchant / axe de l'anneau
-  dessinées aussi sur la réf.) ; `shoot_fit.py compose` fait la vidéo côte à côte, les trajectoires et les surcouches.
+  temps du rendu), avec le poing, et quelques images `<Piste>_NP_XXXX` sans poing (ce que montre le jeu) ; flèches
+  pointe / tranchant / axe de l'anneau dessinées aussi sur la réf. ; `track_fit.py compose` fait la vidéo côte à côte,
+  les trajectoires, la vignette sans poing. **Le poing n'existe que dans le script de rendu** : ni dans le `.rbxm`, ni
+  dans les pistes.
 
 **Notification Rojo qui couvre le coin bas droit du viewport** (non fermable par le MCP en mode Edit) : rendre caméra
 retournée de 180° autour de l'axe de visée (`cam.CFrame = camCF * CFrame.Angles(0, 0, math.pi)`, pièces posées dans le
