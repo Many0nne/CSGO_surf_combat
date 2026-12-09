@@ -51,9 +51,11 @@ PLI_H1, PLI_H2 = E("CHAIR_PLI1", 0.026), E("CHAIR_PLI2", 0.016)  # plis de muque
 # albédos sRVB (avant le gain de la matière), calés sur l'image : paupière beige jaunâtre, rosé vers l'extérieur ;
 # membrane rouge humide
 # reprise 2 : la couleur suit la hauteur et la courbure : crête claire jaune, flancs rouge-brun, pied rosé et ombré
-C_CRETE = np.array([212, 172, 130]) / 255  # crête (cible rendue p90 ≈ 191,150,123)
-C_FLANC = np.array([130, 58, 54]) / 255  # flancs (cible rendue p50 ≈ 150,82,77)
-C_ROSE = np.array([140, 70, 66]) / 255  # pied de la paupière seulement (0,01 à 0,02)
+C_CRETE = np.array([228, 188, 146]) / 255  # crête (cible rendue p90 ≈ 191,150,123)
+C_FLANC = np.array([116, 48, 50]) / 255  # flancs (cible rendue p50 ≈ 150,82,77)
+C_ROSE = np.array([104, 44, 38]) / 255  # pied rouge-brun franc
+C_MARB = np.array([120, 30, 34]) / 255  # marbrures rouges sous la peau
+C_JAUNE = np.array([206, 170, 112]) / 255  # plages jaunâtres
 C_MEMB = np.array([150, 44, 46]) / 255  # rouge profond, crêtes éclairées vers (150,86,83)
 C_MEMB_FOND = np.array([100, 26, 30]) / 255
 C_SILLON = np.array([52, 12, 15]) / 255  # sillons sombres entre les plis de muqueuse
@@ -176,11 +178,22 @@ def construire():
     hn = np.clip(h_p / np.maximum(hc, 1e-6), 0, 1)
     lap = -ndi.laplace(ndi.gaussian_filter(h_p * pau, 1.5))
     conv = np.clip(lap / (np.percentile(lap[pau], 90) + 1e-9), 0, 1)
-    k_c = (lisse((hn - 0.55) / 0.4) * (0.55 + 0.45 * conv))[..., None]  # clair sur ce qui est haut et convexe
+    k_c = (lisse((hn - 0.6) / 0.35) * (0.5 + 0.5 * conv))[..., None]  # jaune réservé à la crête (haute et convexe)
     c_p = C_FLANC * (1 - k_c) + C_CRETE * k_c
     k_r = (0.8 * lisse((u - 0.88) / 0.12))[..., None]  # rosit seulement au pied
     c_p = c_p * (1 - k_r) + C_ROSE * k_r
     c_p = c_p * (1 - 0.45 * lisse((u - 0.9) / 0.1))[..., None]  # ombre de contact peinte au pied
+    # variations à grande échelle sous la peau (0,05 à 0,15 stud) : deux bruits lissés à graine fixe ; marbrures plus
+    # rouges en bas à gauche, plages plus jaunes en haut à droite (d'après l'image)
+    rng = np.random.default_rng(694)
+    b1 = ndi.gaussian_filter(rng.standard_normal((NY, NX)), 0.06 / G)
+    b2 = ndi.gaussian_filter(rng.standard_normal((NY, NX)), 0.11 / G)
+    b1, b2 = b1 / (b1.std() + 1e-9), b2 / (b2.std() + 1e-9)
+    dirn = np.cos(np.arctan2(VV, UU) - np.radians(45))  # +1 en haut à droite, −1 en bas à gauche
+    k_mr = np.clip(0.35 * lisse((b1 - 0.2) / 1.2) + 0.25 * lisse(-dirn), 0, 0.6)[..., None]
+    k_j = np.clip(0.35 * lisse((b2 - 0.3) / 1.2) * lisse(dirn + 0.3) * (0.4 + 0.6 * k_c[..., 0]), 0, 0.45)[..., None]
+    c_p = c_p * (1 - k_mr) + C_MARB * k_mr
+    c_p = c_p * (1 - k_j) + C_JAUNE * k_j
     k_m = lisse(t / 0.8)[..., None]
     c_m = C_MEMB * (1 - k_m) + C_MEMB_FOND * k_m
     k_s = (np.clip(w_f * np.where(VV < 0, 1.4, 1.0), 0, 1.5) * np.clip(sillon, 0, 1)).clip(0, 1)[..., None]
