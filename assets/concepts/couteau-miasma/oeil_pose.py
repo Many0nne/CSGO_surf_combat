@@ -27,6 +27,8 @@ SEG_C, ANN_C = 48, 8  # calotte : segments, anneaux sur 40°
 bpy.ops.wm.open_mainfile(filepath=os.path.join(RACINE, "miasma_forme.blend"))
 sc = bpy.context.scene
 M_OEIL = sc.objects["OeilCentre"].matrix_world.copy()  # Z local = sortie de la face (−Y monde)
+if os.environ.get("OEIL_X"):  # variante de position en X (œil étape 3 : −0,066 = sur l'axe du manche en vue 3/4)
+    M_OEIL.translation.x = float(os.environ["OEIL_X"])
 print("OEILCENTRE", tuple(round(v, 4) for v in M_OEIL.translation), "Z local monde", tuple(round(v, 3) for v in M_OEIL.to_3x3() @ Vector((0, 0, 1))))
 
 

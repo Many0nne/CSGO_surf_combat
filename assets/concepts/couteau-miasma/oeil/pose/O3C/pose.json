@@ -1,0 +1,20 @@
+{
+ "triangles": {
+  "OeilGlobe": 798,
+  "OeilIris": 720,
+  "OeilCornee": 832,
+  "total": 2350
+ },
+ "debattement_deg": {
+  "haut": 49.5,
+  "bas": 49.5,
+  "gauche": 49.5,
+  "droite": 49.5
+ },
+ "theta_calotte": 40.0,
+ "theta_cornee": 42.0,
+ "decolle": 1.004,
+ "R": 0.37,
+ "pointe_cornee_R": 1.116953991554879,
+ "axes": "OeilIris local : X → droite (+X monde), Y → haut (+Z monde), Z sortant ; haut = rotation X négative"
+}

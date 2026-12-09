@@ -328,10 +328,46 @@ def sclere_polaire_r1(gain):
     return fond * (1 - a) + vc * a
 
 
+# Couleurs des vaisseaux de l'œil étape 3 : bord du trait, cœur plus sombre, halo rosé autour des gros troncs au bord.
+VAISSEAU3_BORD = (150, 36, 38)
+VAISSEAU3_COEUR = (86, 9, 13)
+VAISSEAU3_HALO = (176, 92, 88)
+HALO3 = float(os.environ.get("OEIL3_HALO", "0.50"))
+
+
+# Cette méthode permet de construire la sclère de l'œil étape 3 (variantes O3C, O3A, O3B) : fond et gain de R1 inchangés,
+# vaisseaux générés en polaire à la force demandée (trait, cœur sombre, halo), trame fine et sous l'iris comme R1.
+def sclere_polaire_3(gain, force):
+    from oeil_vaisseaux_polaire import generer3
+
+    yy, xx = np.mgrid[0:N, 0:N]
+    u, v = (xx + 0.5) / N - 0.5, 0.5 - (yy + 0.5) / N
+    th = np.minimum(2 * np.hypot(u, v), 1.0) * np.pi / 2
+    r = np.sin(th)
+    c, ro, b = (np.array(FOND_R1[k]) / 255 for k in ("centre", "rose", "bord"))
+    t1 = np.clip((r - 0.55) / 0.30, 0, 1)[..., None]
+    t2 = np.clip((r - 0.85) / 0.15, 0, 1)[..., None]
+    fond = c * (1 - t1) + ro * t1
+    fond = np.clip((fond * (1 - t2) + b * t2) * np.array(gain), 0, 1)
+    trait, coeur, halo, fins, sous = generer3(force)
+    vc = np.array(VAISSEAU_V1) / 255
+    a = np.clip(0.30 * fins + 0.30 * sous, 0, 1)[..., None]
+    fond = fond * (1 - a) + vc * a
+    a = np.clip(HALO3 * halo, 0, 1)[..., None]
+    fond = fond * (1 - a) + np.array(VAISSEAU3_HALO) / 255 * np.array(gain) * a
+    a = (0.92 * trait)[..., None]
+    fond = fond * (1 - a) + np.array(VAISSEAU3_BORD) / 255 * a
+    a = (0.85 * coeur)[..., None]
+    return fond * (1 - a) + np.array(VAISSEAU3_COEUR) / 255 * a
+
+
 # Cette méthode permet d'écrire les deux textures polaires de l'œil posé (sclère du globe fixe, iris RGBA de la calotte).
 def polaire(nom):
     d = R / "oeil" / "assemblages" / nom
-    if nom == "R1":
+    if nom.startswith("O3"):  # œil étape 3 : iris, fond et gains de R1, vaisseaux à la force O3<C|A|B>
+        d = R / "oeil" / "assemblages" / "R1"
+        sc_pol = sclere_polaire_3(lire_gains("R1")["sclere"], nom[2])
+    elif nom == "R1":
         sc_pol = sclere_polaire_r1(lire_gains(nom)["sclere"])
     else:
         sc_pol = vers_polaire(lire(d / "sclere.png"), 90.0)
