@@ -19,6 +19,7 @@ import chair3a_dessin as cd
 ICI = Path(__file__).parent
 OUT = ICI / "controle"
 NOM = sys.argv[1] if len(sys.argv) > 1 else "C3"
+PREF = sys.argv[2] if len(sys.argv) > 2 else "chair3b"
 BANDES_P = [(a, a + 0.1) for a in np.arange(0.0, 2.6, 0.1).round(2)]
 
 
@@ -87,8 +88,51 @@ def dessiner(nous, ref, etire):
         d.rectangle([W - 470, 50 + i * 24, W - 452, 66 + i * 24], fill=c)
         d.text((W - 444, 48 + i * 24), t, fill=(255, 255, 255), font=f)
     d.text((W // 2 - 140, H - 30), "distance au bord de la paupière (studs)", fill=(200, 200, 200), font=f)
-    im.save(OUT / "chair3b_profil.png")
-    print(OUT / "chair3b_profil.png")
+    im.save(OUT / f"{PREF}_profil.png")
+    print(OUT / f"{PREF}_profil.png")
+
+
+# Cette méthode permet de comparer la silhouette pleine du volume au dessin 3A transposé, sur la même grille :
+# dessin 3A en aplat | volume 3B en aplat | superposition (blanc commun, rose dessin seul, vert volume seul) | rendu.
+def silhouette(V, UU, VV, pas):
+    m = np.load(OUT / "chair3a_dessin.npy")
+    cs = cd.contours(m)
+    _, mt, _ = cd.transposer_dessin(cs, m.shape)
+    forme = json.loads((ICI / "forme_mesh.json").read_text(encoding="utf-8"))
+    cf, oc = forme["camera_face"], forme["globe"]["centre"]
+    xp = cf["x_axe_px"] + (UU + oc[0]) / cf["s"] - 0.5
+    yp = cf["y_jonction_px"] - (VV + oc[2]) / cf["s"] - 0.5
+    D = ndi.map_coordinates(mt.astype(float), [yp, xp], order=0) > 0.5
+    u0, u1, v0, v1 = -1.3, 1.45, -3.1, 1.25
+    ia, ib = int((u0 - UU[0, 0]) / pas), int((u1 - UU[0, 0]) / pas)
+    ja, jb = int((v0 - VV[0, 0]) / pas), int((v1 - VV[0, 0]) / pas)
+    cut = lambda a: a[ja:jb, ia:ib][::-1]
+    d_, v_ = cut(D), cut(V)
+    A = np.where(d_, 255, 0).astype(np.uint8)
+    B = np.where(v_, 255, 0).astype(np.uint8)
+    C = np.zeros(d_.shape + (3,), np.uint8)
+    C[d_ & v_] = (255, 255, 255)
+    C[d_ & ~v_] = (255, 60, 200)
+    C[~d_ & v_] = (60, 230, 120)
+    f = ImageFont.truetype("arialbd.ttf", 22)
+    ims = []
+    for im, t in ((Image.fromarray(A).convert("RGB"), "dessin 3A transposé"), (Image.fromarray(B).convert("RGB"), "volume (h > 0,003)"),
+                  (Image.fromarray(C), "blanc commun, rose dessin seul, vert volume seul")):
+        ImageDraw.Draw(im).text((8, 6), t, fill=(255, 235, 0), font=f, stroke_width=2, stroke_fill=(0, 0, 0))
+        ims.append(im)
+    r = OUT / f"{PREF}ens_{NOM}_face_centre.png"
+    if r.exists():
+        ren = Image.open(r).convert("RGB").resize((ims[0].height, ims[0].height), Image.LANCZOS)
+        ImageDraw.Draw(ren).text((8, 6), "rendu de face", fill=(255, 235, 0), font=f, stroke_width=2, stroke_fill=(0, 0, 0))
+        ims.insert(0, ren)
+    pl = Image.new("RGB", (sum(i.width for i in ims) + 8 * (len(ims) - 1), max(i.height for i in ims)), (0, 0, 0))
+    x = 0
+    for im in ims:
+        pl.paste(im, (x, 0))
+        x += im.width + 8
+    pl.save(OUT / f"{PREF}_silhouette.png")
+    inter, uni = (d_ & v_).sum(), (d_ | v_).sum()
+    print(OUT / f"{PREF}_silhouette.png", "recouvrement", round(inter / uni, 3), "dessin seul", round((d_ & ~v_).sum() / d_.sum(), 3), "volume seul", round((v_ & ~d_).sum() / v_.sum(), 3))
 
 
 if __name__ == "__main__":
@@ -118,6 +162,7 @@ if __name__ == "__main__":
     sortie = {"volume_3B": {k: v for k, v in mes.items() if k != "bras_a_0,05"}, "hauteurs_le_long_des_axes": hb,
               "bras_a_0,05": [(b["largeur"], b["angle"]) for b in mes["bras_a_0,05"]],
               "profil_bras_du_bas": nous, "profil_reference": ref, "etirement": etire}
-    (OUT / "chair3b_mesures.json").write_text(json.dumps(sortie, ensure_ascii=False, indent=1), encoding="utf-8")
+    silhouette(F | P, UU, VV, pas)
+    (OUT / f"{PREF}_mesures.json").write_text(json.dumps(sortie, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps({k: sortie[k] for k in ("volume_3B", "hauteurs_le_long_des_axes")}, ensure_ascii=False, indent=1))
     print("bras", len(sortie["bras_a_0,05"]))

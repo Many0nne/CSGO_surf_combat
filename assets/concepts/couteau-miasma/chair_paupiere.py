@@ -253,7 +253,7 @@ def construire():
         if C3B:
             import chair3b
 
-            h_v, col_v, dist_v, _, info["chair3b"] = chair3b.poser(UU, VV, G, m_out, m_in, d_pau, u)
+            h_v, col_v, rug_v, dist_v, _, info["chair3b"] = chair3b.poser(UU, VV, G, m_out, m_in, d_pau, u)
         else:
             h_v, col_v, dist_v = cv.poser(veines, UU, VV, G, d_pau, (c_base, C_V_SANG, C_V_BORD, C_V_VIOL, C_V_BOUT))
         ok, _, _ = cv.masque_lame(UU, VV)
@@ -261,22 +261,26 @@ def construire():
         h_v = h_v * np.clip((ok - 0.3) / 0.5, 0, 1)
         h_v[m_in] = 0
         zv = h_v > h
-        if C3B:  # la crête et l'ouverture de la paupière restent ; la chair reprend le flanc extérieur (cordons)
+        if C3B:  # la crête et l'ouverture de la paupière restent ; la chair reprend le flanc extérieur en hauteur
             zv &= ~(pau & (u < U_CRETE + 0.1)) & ~mem
-            k_f = (lisse((u - C3B_FLANC) / 0.3) * pau + ~pau)[..., None]
-            flanc = pau & (u > C3B_FLANC) & (h_v > 0.003)
-            col_v = col_v * k_f + att[..., :3] * (1 - k_f)
-            att[..., :3] = np.where(flanc[..., None], col_v, att[..., :3])
-            att[..., 3] = np.where(flanc, 0.2, att[..., 3])
-            att[..., 6] = np.where(flanc, k_f[..., 0], att[..., 6])
+            # paupière fondue : là où la chair s'y attache, le flanc garde son beige jusqu'au pied (pas d'ombre peinte
+            # ni de pied rose foncé), et la chair continue ce beige dehors
+            k_c2 = (lisse((hn - 0.6) / 0.35) * (0.5 + 0.5 * conv))[..., None]
+            c_flanc = C_FLANC * (1 - k_c2) + C_CRETE * k_c2
+            k_b = lisse((u - U_CRETE) / (1 - U_CRETE))[..., None]
+            c_flanc = c_flanc * (1 - k_b) + chair3b.C_BEIGE * k_b
+            attache = ndi.gaussian_filter((h_v > 0.01).astype(float), 6) > 0.15
+            fl = pau & (u > U_CRETE) & attache
+            k_a = (lisse((u - U_CRETE) / 0.3) * fl)[..., None]
+            att[..., :3] = att[..., :3] * (1 - k_a) + c_flanc * k_a
         h = np.where(zv, h_v, h)
-        att[..., :3] = np.where(zv[..., None], col_v, att[..., :3])
+        att[..., :3] = np.where((zv & ~pau)[..., None], col_v, att[..., :3])
         if C3B:  # pied de la paupière : la vallée entre le flanc et la chair est comblée (pas de raccord visible)
             hc = ndi.grey_closing(h, size=(9, 9))
             pied = ((pau & (u > 0.75)) | (~m_out & (d_pau < 0.06))) & (h_v > 0.003)
             h = np.where(pied, np.maximum(h, ndi.gaussian_filter(hc, 1.5)), h)
             zv = zv | pied
-        att[..., 3] = np.where(zv, 0.2, att[..., 3])  # chair lisse et mouillée : reflet net en ligne sur la crête
+        att[..., 3] = np.where(zv & ~pau, rug_v, att[..., 3]) if C3B else np.where(zv, 0.2, att[..., 3])  # chair lisse et mouillée
         att[..., 6] = np.where(zv, 1.0, att[..., 6])  # pas de rides de peau
         zones[zv & (h_v > 0.008) & (dist_v > 0.08)] = 3
         np.save(DOS / "dist_veines.npy", np.where(zv & (h_v > 0.006), dist_v, -1).astype(np.float32))

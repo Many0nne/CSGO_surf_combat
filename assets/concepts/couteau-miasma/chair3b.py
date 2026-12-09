@@ -29,18 +29,23 @@ H_DEPART, W_DEPART = E("CHAIR3B_H_DEPART", 0.10), 0.10  # bras de 0,10 de large 
 H_BOUT, W_BOUT = E("CHAIR3B_H_BOUT", 0.012), 0.028  # bout de 0,028 de large : 0,012 de haut
 GAMMA = np.log(H_DEPART / H_BOUT) / np.log(W_DEPART / W_BOUT)  # hauteur ∝ largeur^GAMMA
 LISSAGE = E("CHAIR3B_LISSAGE", 0.008)  # rayon de lissage du contour (studs)
-SILLON = E("CHAIR3B_SILLON", 0.6)  # hauteur du sillon entre deux crêtes (fraction de la hauteur locale)
+SILLON = E("CHAIR3B_SILLON", 0.88)  # hauteur du sillon entre deux crêtes (fraction de la hauteur locale)
 D_COLL = E("CHAIR3B_D_COLL", 0.32)  # étendue de la collerette depuis le bord de la paupière
-PAS_CRETE = E("CHAIR3B_PAS_CRETE", 0.022)  # demi-écart crête → sillon
-D_ENV0, D_ENV = E("CHAIR3B_D_ENV0", 0.08), E("CHAIR3B_D_ENV", 0.55)  # enveloppe : plate jusqu'à D_ENV0, nulle à +D_ENV
-K_ASP = E("CHAIR3B_K_ASP", 0.85)  # hauteur ≤ K_ASP × largeur locale
+PAS_CRETE = E("CHAIR3B_PAS_CRETE", 0.032)  # demi-écart crête → sillon
+D_ENV0, D_ENV = E("CHAIR3B_D_ENV0", 0.08), E("CHAIR3B_D_ENV", 0.9)  # enveloppe : plate jusqu'à D_ENV0, nulle à +D_ENV
+K_ASP = E("CHAIR3B_K_ASP", 1.0)  # hauteur ≤ K_ASP × largeur locale
+N_LISSE_AXE = int(E("CHAIR3B_LISSE_AXE", 60))  # passes de lissage des axes (rayon de courbure ≥ ~0,04)
+ELARGI, ELARGI_D0, ELARGI_D = E("CHAIR3B_ELARGI", 0.025), E("CHAIR3B_ELARGI_D0", 0.2), E("CHAIR3B_ELARGI_D", 0.6)
+TROU_MIN = E("CHAIR3B_TROU_MIN", 0.0008)  # aire minimale d'un vrai trou de pierre (studs², diamètre ~0,032)
+FONTE = E("CHAIR3B_FONTE", 0.10)  # étendue du fondu beige → rose → rouge depuis le bord de la paupière
+RUG_COLL, RUG_BRAS = E("CHAIR3B_RUG_COLL", 0.3), E("CHAIR3B_RUG_BRAS", 0.26)
 FERME = E("CHAIR3B_FERME", 0.016)  # fentes du dessin plus étroites que 2 × FERME : sillons, pas pierre
 
-K_COLL = E("CHAIR3B_K_COLL", 0.8)  # les couleurs passent par le gain de la pose (× 2,4) : palette assombrie
+K_COLL = E("CHAIR3B_K_COLL", 0.75)  # les couleurs passent par le gain de la pose (× 2,4) : palette assombrie
 K_BRAS = E("CHAIR3B_K_BRAS", 0.6)
-C_COLL = K_COLL * np.array([84, 32, 32]) / 255  # collerette : rouge-brun sombre
-C_COLL_CRETE = K_COLL * np.array([132, 66, 64]) / 255  # crêtes rosées
-C_SILLON = K_COLL * np.array([16, 6, 8]) / 255  # sillons presque noirs
+C_BEIGE = np.array([150, 112, 92]) / 255  # pied de la lèvre : le beige de la paupière qui se prolonge
+C_ROSE = np.array([118, 60, 58]) / 255  # bases des cordons : beige-rosé puis rose
+C_COLL = K_COLL * np.array([84, 36, 36]) / 255  # collerette : rouge-brun sombre
 C_SANG = K_BRAS * np.array([66, 24, 30]) / 255  # bras : rouge sang
 C_BORD = K_BRAS * np.array([54, 24, 38]) / 255  # bordeaux
 C_VIOL = K_BRAS * np.array([46, 28, 46]) / 255  # bordeaux-violet
@@ -58,7 +63,29 @@ def axe_image():
     dt = ndi.distance_transform_edt(m2) / 2
     sk = morphology.skeletonize(m2)
     yy, xx = np.nonzero(sk)
-    return np.c_[x0 + (xx + 0.5) / 2, y0 + (yy + 0.5) / 2], dt[yy, xx]
+    # lissage des axes (plus de coudes) : chaque point d'un tronçon (2 voisins) va vers la moyenne de ses voisins ;
+    # bouts et fourches restent en place
+    idx = -np.ones(sk.shape, int)
+    idx[yy, xx] = np.arange(len(yy))
+    vois = []
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dy or dx:
+                q = np.full(len(yy), -1)
+                ok = (yy + dy >= 0) & (yy + dy < sk.shape[0]) & (xx + dx >= 0) & (xx + dx < sk.shape[1])
+                q[ok] = idx[yy[ok] + dy, xx[ok] + dx]
+                vois.append(q)
+    vois = np.array(vois)
+    deg = (vois >= 0).sum(0)
+    P = np.c_[xx, yy].astype(float)
+    libre = deg == 2
+    for _ in range(N_LISSE_AXE):
+        somme = np.zeros_like(P)
+        for q in vois:
+            somme += np.where((q >= 0)[:, None], P[np.maximum(q, 0)], 0)
+        moy = somme / np.maximum(deg, 1)[:, None]
+        P[libre] = 0.5 * P[libre] + 0.5 * moy[libre]
+    return np.c_[x0 + (P[:, 0] + 0.5) / 2, y0 + (P[:, 1] + 0.5) / 2], dt[yy, xx]
 
 
 # Cette méthode permet de passer des px de la vue de face (lame actuelle) au repère de l'œil (u, v en studs).
@@ -99,11 +126,16 @@ def recourber(uv, r, UU, VV, d_g, G, marge=0.012):
 
 # Cette méthode permet de refaire le dessin sur la grille de la lame : union de disques (rayon de l'image) le long de
 # l'axe transposé, en champ de distance signée φ (≥ 0 dedans, ≈ distance au bord) et rayon local R.
-def reconstruire(UU, VV, G, d_g):
+def reconstruire(UU, VV, G, d_g, d_pau=None, elargir=True):
     pts, r_px = axe_image()
     uv, s = transposer_uv(pts)
     r = r_px * s
     uv, part = recourber(uv, r, UU, VV, d_g, G)
+    if elargir and d_pau is not None:  # les bras sortent gros de la collerette : base élargie, puis plus rien au loin
+        i = np.clip(np.round((uv[:, 0] - UU[0, 0]) / G).astype(int), 0, UU.shape[1] - 1)
+        j = np.clip(np.round((uv[:, 1] - VV[0, 0]) / G).astype(int), 0, UU.shape[0] - 1)
+        dp = d_pau[j, i]
+        r = r + ELARGI * (1 - lisse((dp - ELARGI_D0) / ELARGI_D)) * (1 - lisse((r - 0.025) / 0.035))
     NY, NX = UU.shape
     phi = np.full((NY, NX), -0.05)
     R = np.zeros((NY, NX))
@@ -138,83 +170,77 @@ def dist_cretes(UU, VV, G):
     return c, len(lignes)
 
 
-# Cette méthode permet de poser la chair 3B sur la grille de la paupière : hauteur, couleur, distance au bord de la
-# paupière (pour les zones et les mesures) ; m_out = paupière pleine (œil compris), m_in = ouverture.
+# Cette méthode permet de lister les vrais trous de pierre du dessin (sans élargissement) : zones enfermées d'au moins
+# TROU_MIN ; tout le reste de l'intérieur est de la chair.
+def vrais_trous(UU, VV, G, d_g, m_in):
+    phi0, _, _ = reconstruire(UU, VV, G, d_g, elargir=False)
+    F0 = (ndi.gaussian_filter(phi0, LISSAGE / G) > 0) | m_in
+    lab, n = ndi.label(~F0)
+    taille = np.bincount(lab.ravel()) * G * G
+    bord = np.unique(np.r_[lab[0], lab[-1], lab[:, 0], lab[:, -1]])
+    garde = (taille >= TROU_MIN)
+    garde[bord] = False
+    garde[0] = False
+    trous = garde[lab] & ~m_in
+    return ndi.binary_erosion(trous, iterations=1), int(garde.sum())
+
+
+# Cette méthode permet de poser la chair 3B (reprise 1) sur la grille de la paupière : une masse pleine et bombée
+# (hauteur tirée de l'épaisseur de la masse), cordons en simples renflements, pierre seulement dans les vrais trous,
+# bras élargis à la base ; couleur fondue depuis la paupière (beige → rose → rouge sombre), puis bordeaux et violet.
+# Renvoie hauteur, couleur, rugosité, distance au bord de la paupière, masque et infos.
 def poser(UU, VV, G, m_out, m_in, d_pau, u_pau=None):
     import chair_veines as cv
 
     _, d_g, _ = cv.masque_lame(UU, VV)
-    phi, R, info = reconstruire(UU, VV, G, d_g)
-    # contour lissé : distance signée lissée (les trous et les bouts tiennent, les marches et les ergots partent)
-    sig = LISSAGE / G
-    phi_s = ndi.gaussian_filter(phi, sig)
-    R_s = ndi.gaussian_filter(np.where(phi > -0.002, R, 0), 2.5) / np.maximum(ndi.gaussian_filter((phi > -0.002).astype(float), 2.5), 1e-3)
+    phi, R, info = reconstruire(UU, VV, G, d_g, d_pau)
+    trous, n_trous = vrais_trous(UU, VV, G, d_g, m_in)
+    phi_s = ndi.gaussian_filter(phi, LISSAGE / G)
     F = (phi_s > 0) & ~m_in
     F = morphology.remove_small_objects(F, max_size=30)
-    # masse : le dessin fermé sur ses fentes étroites (< ~0,03, des sillons entre cordons, pas de la pierre) et la
-    # paupière comprise ; sa hauteur suit son épaisseur, les cordons sont des crêtes dessus, les vrais trous restent
-    Fm = (ndi.binary_closing(F, structure=morphology.disk(int(round(FERME / G)))) | F | (m_out & ~m_in)) & ~m_in
-    d_in = ndi.gaussian_filter(ndi.distance_transform_edt(Fm) * G, 1.0)
-    sk = morphology.skeletonize(Fm)
-    _, ind = ndi.distance_transform_edt(~sk, return_indices=True)
-    Rl = ndi.gaussian_filter(d_in[ind[0], ind[1]], 3.0)
-    Rl = np.maximum(Rl, d_in + 1e-4)
-    s = np.clip(d_in / Rl, 0, 1)
-    prof = (s * (2 - s)) ** 0.85  # section arrondie, base noyée (pente finie au bord)
-    w = 2 * Rl
-    fente = Fm & ~F & ~m_out
+    M = ndi.binary_fill_holes(F | m_out) & ~m_in & ~trous  # une seule masse : seuls les vrais trous restent
+    M = morphology.remove_small_objects(M, max_size=30)
+    F = M & ~m_out
+    # épaisseur de la masse (pas des sous-cordons) : distance au bord, épaisseur locale = maximum voisin lissé
+    d_in = ndi.gaussian_filter(ndi.distance_transform_edt(M) * G, 1.0)
+    T = ndi.gaussian_filter(ndi.maximum_filter(d_in, size=int(2 * 0.05 / G) + 1), 4.0)
+    T = np.maximum(T, d_in + 1e-4)
+    s = np.clip(d_in / T, 0, 1)
+    prof = (s * (2 - s)) ** 0.7  # surface bombée, bord arrondi, base noyée
+    w = 2 * T
     H_w = H_DEPART * (w / W_DEPART) ** GAMMA
-    H_cap = H_PAU * (0.92 - 0.12 * lisse(d_pau / 0.35))  # sous la crête de la paupière, un peu moins en s'éloignant
-    # enveloppe : au départ, la masse est à ~0,8 × la paupière, puis descend en continu ; jamais plus haute que
-    # K_ASP × sa largeur (pas d'ailerons)
+    H_cap = H_PAU * (0.85 - 0.1 * lisse(d_pau / 0.35))  # sous la crête de la paupière
     H_env = 0.8 * H_PAU * (1 - lisse((d_pau - D_ENV0) / D_ENV))
-    Hm = np.minimum(np.maximum(H_w, np.minimum(H_env, K_ASP * w)), H_cap)
-    # collerette : crêtes des cordons à la hauteur locale, sillons entre elles
+    Hm = np.minimum(np.minimum(np.maximum(H_w, H_env), K_ASP * w), H_cap)
+    # cordons : simples renflements le long des crêtes de la collerette (sillons à SILLON de la hauteur, larges)
     cr, n_cretes = dist_cretes(UU, VV, G)
-    # les cordons entrent dans le flanc de la paupière : chaque crête qui touche le bord est prolongée vers l'œil
-    contact = cr & ~m_out & (d_pau < 0.025)
-    lab, n_c = ndi.label(contact, structure=np.ones((3, 3)))
-    im = Image.fromarray(cr.astype(np.uint8))
-    dr = ImageDraw.Draw(im)
-    for k_ in range(1, n_c + 1):
-        jj, ii = np.nonzero(lab == k_)
-        j0, i0 = jj.mean(), ii.mean()
-        uu, vv = UU[0, 0] + i0 * G, VV[0, 0] + j0 * G
-        nr = np.hypot(uu, vv)
-        L = 0.09 / G
-        dr.line([(i0, j0), (i0 - uu / nr * L, j0 - vv / nr * L)], fill=1, width=1)
-    cr = np.asarray(im).astype(bool) & ~m_in
-    if u_pau is not None:  # deux cordons qui enveloppent la paupière dans son flanc extérieur (image : 2 à 3 tubes)
-        pau = m_out & ~m_in
-        for u_c in (0.7, 0.93):
-            cr |= pau & (np.abs(u_pau - u_c) < 0.012)
     dc = ndi.distance_transform_edt(~cr) * G
-    info["cretes_prolongees"] = int(n_c)
     w_coll = 1 - lisse((d_pau - D_COLL) / 0.12)
     mod = 1 - (1 - SILLON) * lisse(dc / PAS_CRETE) * w_coll
-    h = Hm * prof * mod * np.where(fente, SILLON * 0.85, 1.0)
-    F = Fm & ~m_out | (F & ~m_out)
-    tout = F | (m_out & ~m_in)
-    h = ndi.gaussian_filter(h * tout, 0.8) * ndi.binary_dilation(tout, iterations=1)
-    # couleur : par distance à la paupière, crêtes rosées et sillons noirs dans la collerette, bouts sombres
-    t = d_pau
-    c_bras = np.where((t < 0.45)[..., None], C_SANG + (C_BORD - C_SANG) * lisse(t / 0.45)[..., None],
-                      np.where((t < 1.1)[..., None], C_BORD + (C_VIOL - C_BORD) * lisse((t - 0.45) / 0.65)[..., None], C_VIOL))
-    k_bout = lisse((0.036 - w) / 0.02)[..., None]
-    c_bras = c_bras * (1 - k_bout) + C_BOUT * k_bout
-    k_cr = lisse(1 - dc / PAS_CRETE)[..., None]
-    c_coll = C_COLL * (1 - k_cr) + C_COLL_CRETE * k_cr
-    k_si = np.clip(lisse(dc / PAS_CRETE) * w_coll + fente, 0, 1)[..., None]
-    c_coll = c_coll * (1 - k_si) + C_SILLON * k_si
-    wc = w_coll[..., None]
-    col = c_coll * wc + c_bras * (1 - wc)
-    col = col * (1 + 0.22 * prof)[..., None]  # dessus un peu plus clair
-    col = col * (1 - 0.55 * lisse((0.3 - s) / 0.3))[..., None]  # ombre de contact peinte au pied
-    info.update({"cretes": n_cretes, "gamma": round(float(GAMMA), 3), "surface_studs2": round(float(F.sum() * G * G), 3)})
-    lab, n = ndi.label(~F)
-    info["trous"] = int(n - 1)
+    h = Hm * prof * mod
+    tout = M | (m_out & ~m_in)
+    h = ndi.gaussian_filter(h * tout, 1.0) * ndi.binary_dilation(tout, iterations=1)
+    # couleur : fondue depuis la paupière (beige → rose → rouge sombre sur FONTE), bras bordeaux puis violet
+    t = np.clip(d_pau, 0, None)
+    k1 = lisse(t / (0.45 * FONTE))[..., None]
+    k2 = lisse((t - 0.35 * FONTE) / (0.65 * FONTE))[..., None]
+    c_fonte = C_BEIGE * (1 - k1) + C_ROSE * k1
+    c_fonte = c_fonte * (1 - k2) + C_COLL * k2
+    c_bras = np.where((t < 0.6)[..., None], C_COLL + (C_BORD - C_COLL) * lisse((t - FONTE) / (0.6 - FONTE))[..., None],
+                      C_BORD + (C_VIOL - C_BORD) * lisse((t - 0.6) / 0.6)[..., None])
+    col = np.where((t < FONTE)[..., None], c_fonte, c_bras)
+    k_bout = lisse((0.032 - w) / 0.016)[..., None]
+    col = col * (1 - k_bout) + C_BOUT * k_bout
+    k_cr = (lisse(1 - dc / PAS_CRETE) * w_coll)[..., None]
+    col = col * (1 + 0.25 * k_cr)  # crêtes un peu plus claires
+    k_si = (lisse(dc / PAS_CRETE) * w_coll)[..., None]
+    col = col * (1 - 0.18 * k_si) * np.array([1.0, 0.9, 0.9])[None, None, :] ** k_si  # sillons un peu plus sombres et rouges
+    col = col * (1 - 0.35 * lisse((0.25 - s) / 0.25) * lisse((t - 0.03) / 0.05))[..., None]  # pied (pas contre la paupière)
+    rug = np.where(t < D_COLL, RUG_COLL, RUG_BRAS)
+    info.update({"cretes": n_cretes, "vrais_trous": n_trous, "gamma": round(float(GAMMA), 3),
+                 "surface_studs2": round(float(F.sum() * G * G), 3)})
     dist = np.where(F, d_pau, 9.0)
-    return h, np.clip(col, 0, 1), dist, F, info
+    return h, np.clip(col, 0, 1), rug, dist, F, info
 
 
 if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "apercu":
