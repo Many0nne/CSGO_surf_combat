@@ -1,5 +1,5 @@
 # /// script
-# dependencies = ["pillow", "numpy", "scipy"]
+# dependencies = ["pillow", "numpy", "scipy", "scikit-image"]
 # ///
 # Cette méthode permet de composer, dans l'espace de la vue de face du globe (texture 1024, globe = cadre entier),
 # la sclère retouchée de D et un iris récupéré (C recoloré ou A corrigé) aux proportions de la référence, lorsqu'on
@@ -12,6 +12,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter, map_coordinates
+
+sys.path.insert(0, str(Path(__file__).parent))
+from oeil_vaisseaux import VARIANTES, gros_vaisseaux, reseau_fin  # noqa: E402
 
 R = Path(__file__).parent
 SRC = R / "oeil" / "assemblages" / "sources"
@@ -126,7 +129,24 @@ def recolorer(iris, s, prof_s, prof_c, contraste=1.0):
 
 # Cette méthode permet de construire la sclère : fond en dégradé radial (couleurs de la référence), vaisseaux rouge
 # sombre extraits de D (et de C au centre), lorsqu'on atténue le rouge de D vers l'image.
-def sclere(r, prof_ref, coul_ref):
+def sclere(r, prof_ref, coul_ref, variante=None, gain=(1, 1, 1)):
+    # fond : blanc cassé chaud au centre, rosé puis assombri vers le bord (couleurs relevées sur la référence)
+    centre, rose, bord = coul_ref
+    t1 = np.clip((r - 0.55) / 0.30, 0, 1)[..., None]
+    t2 = np.clip((r - 0.85) / 0.15, 0, 1)[..., None]
+    fond = centre * (1 - t1) + rose * t1
+    fond = fond * (1 - t2) + bord * t2
+    vaisseau = np.array([0.42, 0.07, 0.07])
+    if variante in VARIANTES:
+        # étape 2a : réseau fin atténué, puis gros troncs (D prolongés vers l'iris, épaissis au bord), couleur du cœur
+        # donnée telle quelle dans la texture finale (hors gain d'étalonnage de la sclère)
+        p = VARIANTES[variante]
+        fin = reseau_fin(r) * p["fin"]
+        fond = np.clip(fond * np.array(gain), 0, 1)
+        fond = fond * (1 - fin[..., None]) + vaisseau * np.array(gain) * fin[..., None]
+        gros, _, _ = gros_vaisseaux(variante)
+        a = (gros * p["opacite"])[..., None]
+        return fond * (1 - a) + np.array(p["coeur"]) / 255 * a
     D = lire(SRC / "aplat_D.png")
     C = lire(SRC / "aplat_C.png")
     LD, LC = lum(D), lum(C)
@@ -136,14 +156,8 @@ def sclere(r, prof_ref, coul_ref):
     veines_c *= np.clip((r - 0.50) / 0.05, 0, 1)
     v = np.clip(np.maximum(veines_d, VEINES_C * 0.8 * veines_c), 0, 1)
     v = gaussian_filter(v, 0.6)
-    # fond : blanc cassé chaud au centre, rosé puis assombri vers le bord (couleurs relevées sur la référence)
-    centre, rose, bord = coul_ref
-    t1 = np.clip((r - 0.55) / 0.30, 0, 1)[..., None]
-    t2 = np.clip((r - 0.85) / 0.15, 0, 1)[..., None]
-    fond = centre * (1 - t1) + rose * t1
-    fond = fond * (1 - t2) + bord * t2
-    vaisseau = np.array([0.42, 0.07, 0.07])
-    return fond * (1 - v[..., None]) + vaisseau * v[..., None]
+    fond = fond * (1 - v[..., None]) + vaisseau * v[..., None]
+    return np.clip(fond * np.array(gain), 0, 1)
 
 
 # Cette méthode permet de relever sur la référence trois couleurs de sclère (près de l'iris, mi-chemin, bord du globe
@@ -171,8 +185,11 @@ def composer(nom):
     t = np.arctan2(Z, X)
     s = r / IRIS  # rayon relatif à l'iris
     coul = couleurs_sclere(geo_ref)
-    fond = sclere(r, prof_s, coul)
-    if nom == "M1":
+    # V1, V2 : M1 inchangé (iris, fond, gains) sauf les vaisseaux
+    nom_gains = "M1" if nom in VARIANTES else nom
+    g = lire_gains(nom_gains)
+    fond = sclere(r, prof_s, coul, nom, g["sclere"])
+    if nom in ("M1", *VARIANTES):
         src = lire(SRC / "C" / "3D_jpg.png")
         geo = geometrie_iris(src)
         nrm_src = None
@@ -185,11 +202,11 @@ def composer(nom):
     iris, pup = iris_polaire(src, np.minimum(s, 1), t, geo)
     iris = recolorer(iris, np.minimum(s, 1), prof_s, prof_c, contraste=float(os.environ.get("OEIL_CONTRASTE", "1.0")))
     # étalonnage (gains.json, écrit par `calibre`) : gain de l'anneau vers s 0,47, du mauve à partir de 0,70
-    g = lire_gains(nom)
     w = np.clip((np.minimum(s, 1) - 0.47) / 0.23, 0, 1)[..., None]
     iris = iris * (np.array(g["anneau"]) * (1 - w) + np.array(g["mauve"]) * w)
-    fond = np.clip(fond * np.array(g["sclere"]), 0, 1)
     iris[pup] = 0.015
+    # sclère seule (sans iris ni ombre du limbe), pour le globe fixe de l'étape 2
+    ecrire(fond, R / "oeil" / "assemblages" / nom / "sclere.png")
     # limbe fondu : passage iris → sclère sur ~10 % du rayon, avec l'ombre du limbe relevée sur la référence
     a = np.clip((1.04 - s) / 0.10, 0, 1)[..., None]
     # ombre du limbe hors de l'iris : luminance du profil de la référence rapportée à sa valeur à s = 1,2 (sclère),
@@ -202,6 +219,15 @@ def composer(nom):
     image = iris * a + fond2 * (1 - a)
     image[r > 1] = fond[r > 1]
     ecrire(image, R / "oeil" / "assemblages" / nom / "couleur.png")
+    # calotte d'iris (étape 2b) : iris opaque jusqu'au limbe fondu (alpha a), puis ombre du limbe en voile sombre
+    # translucide (sclère × ombre ≈ sclère sur laquelle on pose un sombre d'opacité 1 − ombre) : reste juste quand
+    # la calotte tourne au-dessus d'une autre zone de la sclère
+    sombre = np.array([0.10, 0.05, 0.05])
+    a_sh = np.clip((1 - ombre_rel[..., 0]) / (1 - 0.10), 0, 1) * (s > 0.9)
+    a_ir = a[..., 0]
+    A = a_ir + a_sh * (1 - a_ir)
+    coul_cal = (iris * a_ir[..., None] + sombre * (a_sh * (1 - a_ir))[..., None]) / np.maximum(A, 1e-4)[..., None]
+    np.save(R / "oeil" / "assemblages" / nom / "calotte_rgba.npy", np.dstack([coul_cal, A]).astype(np.float32))
     nrm = np.zeros((N, N, 3))
     nrm[...] = (0.5, 0.5, 1.0)
     if nrm_src is not None:
@@ -255,8 +281,39 @@ def lire_gains(nom_m):
     return {"anneau": [1, 1, 1], "mauve": [1, 1, 1], "sclere": [1, 1, 1]}
 
 
+# Cette méthode permet de rééchantillonner une image de l'espace « vue de face » (x, z = sin θ · (cos φ, sin φ)) vers
+# un dépliage polaire (rayon UV ∝ θ, de 0 à theta_max), lorsqu'on texture la demi-sphère (θ max 90°) ou la calotte
+# d'iris (θ max 40°) sans l'étirement de la projection de face au bord.
+def vers_polaire(img, theta_max_deg, n=N):
+    yy, xx = np.mgrid[0:n, 0:n]
+    u, v = (xx + 0.5) / n - 0.5, 0.5 - (yy + 0.5) / n
+    rho = np.minimum(2 * np.hypot(u, v), 1.0)
+    phi = np.arctan2(v, u)
+    th = rho * np.radians(theta_max_deg)
+    x, z = np.sin(th) * np.cos(phi), np.sin(th) * np.sin(phi)
+    m = img.shape[0]
+    cols, lignes = (x + 1) * m / 2 - 0.5, (1 - z) * m / 2 - 0.5
+    return np.stack([map_coordinates(img[..., c], [lignes, cols], order=1, mode="nearest") for c in range(img.shape[2])], -1)
+
+
+THETA_CALOTTE = 40.0  # demi-angle de la calotte d'iris (iris 31,3°, ombre du limbe jusqu'à ~39°)
+
+
+# Cette méthode permet d'écrire les deux textures polaires de l'œil posé (sclère du globe fixe, iris RGBA de la calotte).
+def polaire(nom):
+    d = R / "oeil" / "assemblages" / nom
+    sc = lire(d / "sclere.png")
+    ecrire(vers_polaire(sc, 90.0), R / "oeil" / "pose" / nom / "oeil_sclere.png")
+    cal = vers_polaire(np.load(d / "calotte_rgba.npy").astype(np.float64), THETA_CALOTTE)
+    p = R / "oeil" / "pose" / nom / "oeil_iris.png"
+    Image.fromarray((np.clip(cal, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA").save(p)
+    print("ECRIT", p, "alpha au bord", round(float(cal[N // 2, -2, 3]), 3))
+
+
 if __name__ == "__main__":
-    if sys.argv[1] == "calibre":
+    if sys.argv[1] == "polaire":
+        polaire(sys.argv[2])
+    elif sys.argv[1] == "calibre":
         calibrer(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
     elif sys.argv[1] == "mesure":
         (cx, cy, ri), ps, pc = profil_reference()

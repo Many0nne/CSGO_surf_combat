@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 ARGS = sys.argv[sys.argv.index("--") + 1 :]
 ICI = Path(ARGS[0])
@@ -32,6 +32,28 @@ for ob in [o for o in sc.objects if o.type == "LIGHT" or o.name.startswith("Eche
 lame, bande, pommeau, poignee = (sc.objects[n] for n in ("Lame", "Bande", "Pommeau", "Poignee"))
 fantome = sc.objects["OeilFantome"]
 fantome.visible_shadow = False
+# œil posé (#694, étape œil) : MIASMA_OEIL = chemin de oeil/pose/<V>/oeil_<V>.blend (oeil_pose.py). L'œil remplace
+# OeilFantome (supprimé) ; OeilGlobe et OeilIris deviennent enfants de Miasma. Sans la variable, rien ne change.
+OEIL = E("MIASMA_OEIL")
+oeil_iris = None
+if OEIL:
+    with bpy.data.libraries.load(OEIL, link=False) as (src_, dst_):
+        dst_.objects = ["OeilGlobe", "OeilIris", "OeilCornee"]
+    racine_ = fantome.parent
+    for o_ in dst_.objects:
+        sc.collection.objects.link(o_)
+    for o_ in dst_.objects:
+        if o_.parent is None:  # OeilGlobe, OeilIris (la cornée reste enfant de l'iris)
+            mw_ = o_.matrix_basis.copy()  # sans parent, basis = monde (matrix_world pas encore évaluée à l'import)
+            if o_.name == "OeilIris" and E("MIASMA_OEIL_POSE_34"):
+                # pose de la pupille pour le rendu 3/4 (« ax:ay » en degrés autour des axes locaux X et Y)
+                ax_, ay_ = (math.radians(float(v)) for v in E("MIASMA_OEIL_POSE_34").split(":"))
+                mw_ = mw_ @ Matrix.Rotation(ax_, 4, "X") @ Matrix.Rotation(ay_, 4, "Y")
+            o_.parent = racine_
+            o_.matrix_world = mw_
+    oeil_iris = sc.objects["OeilIris"]
+    bpy.data.objects.remove(fantome)
+    fantome = None
 
 # ── moteur ──
 sc.render.engine = "CYCLES"
@@ -670,7 +692,8 @@ affecte(poignee, CUIR)
 fm = bpy.data.materials.new("FantomeMat")
 fm.use_nodes = True
 next(n for n in fm.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (0.12, 0.12, 0.12, 1)
-affecte(fantome, fm)
+if fantome:
+    affecte(fantome, fm)
 
 # ── caméra 3/4 (mêmes réglages que la forme) et lumières ──
 cam = sc.camera if sc.camera else bpy.data.objects["Cam"]
@@ -896,5 +919,31 @@ if "cuire" in ETAPES:
     affecte(lame, mc)
     sc.cycles.samples = ECH
     rendu("etape2_A_cuit_34")
-bpy.ops.wm.save_as_mainfile(filepath=str(ICI / "miasma_matiere.blend"))
+if "oeil" in ETAPES and oeil_iris:
+    # gros plans de l'œil posé : vues (face, rasant à 30° du plan de la lame) × poses de la pupille (rotation de
+    # OeilIris autour de son pivot, en degrés autour de ses axes locaux X et Y) ; lumières de la lame inchangées
+    affecte(lame, PIERRE)
+    bpy.context.view_layer.update()  # matrices monde à jour après le changement de parent
+    globe_ = sc.objects["OeilGlobe"]
+    c_ = globe_.matrix_world.translation.copy()
+    n_ = (globe_.matrix_world.to_3x3() @ Vector((0, 0, 1))).normalized()
+    print("OEIL centre", tuple(round(v, 3) for v in c_), "normale", tuple(round(v, 3) for v in n_))
+    repos_ = oeil_iris.matrix_world.copy()
+    sc.cycles.samples = int(E("MIASMA_OEIL_ECH", "96"))
+    sc.render.resolution_x = sc.render.resolution_y = int(E("MIASMA_OEIL_RES", "800"))
+    cam.data.type, cam.data.lens = "PERSP", float(E("MIASMA_OEIL_FOCALE", "300"))
+    var_ = E("MIASMA_OEIL_NOM", "V1")
+    vues_ = {"face": n_, "rasant": (n_ * math.sin(math.radians(30)) + Vector((-1, 0, 0)) * math.cos(math.radians(30))).normalized()}
+    for vue_ in E("MIASMA_OEIL_VUES", "face,rasant").split(","):
+        cam.location = c_ + vues_[vue_] * 12
+        cam.rotation_euler = (c_ - cam.location).to_track_quat("-Z", "Y").to_euler()
+        for pose_ in E("MIASMA_OEIL_POSES", "centre:0:0").split(","):
+            nom_p, ax_, ay_ = pose_.split(":")
+            oeil_iris.matrix_world = repos_ @ Matrix.Rotation(math.radians(float(ax_)), 4, "X") @ Matrix.Rotation(
+                math.radians(float(ay_)), 4, "Y")
+            rendu(f"oeil2_{var_}_{vue_}_{nom_p}")
+    oeil_iris.matrix_world = repos_
+# avec l'œil, le fichier de travail va à côté de l'œil : miasma_matiere.blend (sans œil) reste la sortie de référence
+sortie_blend = Path(OEIL).parent / "miasma_matiere_oeil.blend" if OEIL else ICI / "miasma_matiere.blend"
+bpy.ops.wm.save_as_mainfile(filepath=str(sortie_blend))
 print("FIN")
