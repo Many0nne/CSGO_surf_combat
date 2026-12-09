@@ -352,6 +352,37 @@ Refonte du 2026-11-11, à partir du couteau CT par défaut (`build_viewmodel.py`
   tuent pendant la mesure : poser un `ForceField`). Ce qui marche : figer la piste dans un appel MCP (`AdjustSpeed(0)`,
   `TimePosition`), lire la pose dans l'appel suivant. Écart mesuré : 0,001 stud sur la main droite.
 
+## Karambit : poing rigide (#695)
+
+Prise du repos R8 : l'avant-bras fin passe devant le manche et tient lieu de poing. Les poses clés
+(`assets/karambit_viewmodel/poses_fist.py`) gardent donc **couteau et avant-bras en bloc rigide** (prise du repos), sauf
+pendant les tours autour de l'index où le couteau tourne autour de l'axe de l'anneau (`spin`) devant un poing qui garde à
+peu près son orientation. Repères du couteau mesurés sur le mesh publié : `measure_cgtrader_points.py` (Blender sans
+interface, anneau = plus grand cercle vide du `Frame`).
+
+- **Ajustement** (moindres carrés, ~70 départs) : anneau et pointe relevés, angle de la manche à l'écran, profondeur ;
+  pénalités coude à l'écran, avant-bras contre la caméra, poing plus large que le repos.
+- **Deux points ne fixent pas le roulis** : à anneau et pointe justes, la lame peut se montrer de face ou par la tranche,
+  et le dos bomber du mauvais côté. Relever un 3e point, le milieu du dos (`M`), sur les poses où la face compte (lame vue
+  par la tranche dans l'Inspect, crochet dressé de Shoot2). Le « côté du dos » (`bend`) des anciens relevés était souvent faux.
+- **Choisir sur ce qui se voit** : entre deux ajustements aussi bons, garder celui dont la lame n'est pas cachée par
+  l'avant-bras (sur la réf. elle passe toujours devant la manche) et dont le coude reste hors de l'écran. Sans ce
+  critère, l'Equip montrait un bloc d'avant-bras devant une lame invisible.
+- **Repères à ne pas reprendre des étapes 4-5** : l'estoc commence à **335,50 s** (creux vers le bas à 335,53 avant le
+  crochet), pas 335,60 ; la manche de la taille 1 part vers le **bas gauche** (115°) au départ du balayage ; la pointe de
+  Shoot2 est au bout du crochet dressé au-dessus du poing (334,27 : (0,665 ; 0,39)).
+
+**Notification Rojo qui couvre le coin bas droit du viewport** (non fermable par le MCP en mode Edit) : rendre caméra
+retournée de 180° autour de l'axe de visée (`cam.CFrame = camCF * CFrame.Angles(0, 0, math.pi)`, pièces posées dans le
+repère non retourné), puis tourner l'image de 180° après le recadrage du viewport : même perspective, et la notification
+tombe dans un coin vide.
+
+**Prise 3P sans playtest** : en playtest, `DebugPlaytest` ancre le personnage et l'arme disparaît au moindre respawn. En
+mode Edit, cloner `StarterPlayer.StarterCharacter`, ancrer, poser chaque pièce le long des Motor6D
+(`Part1 = Part0 · C0 · Transform · C1⁻¹`, Transform de `WeaponThirdPerson.POSES.Melee.Joints`), puis
+`WeaponThirdPerson.build(char, nom)` et placer les pièces soudées. Le `Grip` 3P du karambit se déduit de la prise du
+viewmodel : avant-bras fin → main R15 (X → -Z, Y → Y, Z → X).
+
 ## Rig et code du viewmodel
 
 Repris du retour d'expérience de la M9 (`docs/notes/retex-viewmodel-m9.md`).

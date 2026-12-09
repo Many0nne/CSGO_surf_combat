@@ -188,11 +188,26 @@ WeaponConfig.Weapons = {
 		IsMelee = true,
 		MeleeRange = 7.5,
 		BackstabMultiplier = 2,
-		-- Handle = plaquettes, origine au centre de leur boîte ; même repère de mesh que le Ka-Bar (pointe -Z, dos +Y).
-		-- Prise inversée : grip du Ka-Bar retourné de 180° autour de l'axe X de la Handle (lame vers le coude, dos dehors).
+		-- Handle = manche, origine au centre de sa boîte ; même repère de mesh que le Ka-Bar (pointe -Z, dos +Y).
+		-- Prise inversée reprise du viewmodel (#695, A1) : le manche traverse le poing (axe Z de la main), anneau côté
+		-- pouce (en haut), lame sous le poing et recourbée vers l'avant ; couteau avancé de 0,45 au bout des doigts. Rotation =
+		-- avant-bras fin → main R15 (X → -Z, Y → Y, Z → X) appliquée à la prise du viewmodel (assets/karambit_viewmodel).
 		ThirdPerson = {
 			Scale = 1,
-			Grip = CFrame.new(0, 0, 0, 1, 0, 0, 0, -0.25882, -0.96593, 0, 0.96593, -0.25882),
+			Grip = CFrame.new(
+				0,
+				-0.45,
+				-0.2,
+				-0.99503,
+				-0.09851,
+				-0.01482,
+				-0.08974,
+				0.95099,
+				-0.2959,
+				0.04324,
+				-0.2931,
+				-0.9551
+			),
 			Pose = "Melee",
 		},
 		AnimationSounds = {
