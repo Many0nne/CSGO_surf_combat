@@ -1,6 +1,6 @@
 {
- "triangles": 6949,
- "triangles_dense": 100968,
+ "triangles": 6950,
+ "triangles_dense": 103536,
  "debattement_deg": {
   "haut": 49.5,
   "bas": 49.5,
@@ -13,52 +13,52 @@
  },
  "debattement_retenu": 49.5,
  "contact_chair_seule_deg": {
-  "haut": 50.5,
-  "bas": 50.5,
-  "gauche": 55.0,
+  "haut": 62.5,
+  "bas": 62.5,
+  "gauche": 58.5,
   "droite": 58.5,
-  "haut_gauche": 51.0,
-  "bas_droite": 51.0,
-  "haut_droite": 51.0,
-  "bas_gauche": 51.0
+  "haut_gauche": 60.0,
+  "bas_droite": 58.0,
+  "haut_droite": 61.5,
+  "bas_gauche": 60.0
  },
  "marge_studs_a_la_pose_extreme": {
   "haut": {
-   "studs": 0.0026,
-   "degres": 1.0
+   "studs": 0.0122,
+   "degres": 13.0
   },
   "bas": {
-   "studs": 0.0033,
-   "degres": 1.0
+   "studs": 0.013,
+   "degres": 13.0
   },
   "gauche": {
    "studs": 0.0082,
-   "degres": 5.5
+   "degres": 9.0
   },
   "droite": {
    "studs": 0.0082,
    "degres": 9.0
   },
   "haut_gauche": {
-   "studs": 0.0041,
-   "degres": 1.5
+   "studs": 0.0091,
+   "degres": 10.5
   },
   "bas_droite": {
-   "studs": 0.0025,
-   "degres": 1.5
+   "studs": 0.0103,
+   "degres": 8.5
   },
   "haut_droite": {
-   "studs": 0.003,
-   "degres": 1.5
+   "studs": 0.0125,
+   "degres": 12.0
   },
   "bas_gauche": {
-   "studs": 0.0043,
-   "degres": 1.5
+   "studs": 0.0102,
+   "degres": 10.5
   }
  },
- "angle_mini_chair_sur_globe_deg": 90.6,
+ "angle_mini_chair_sur_globe_deg": null,
  "gain": 2.4,
- "texture": "C:/Users/tbarillon/Documents/dev/personnel/Roblox/CSGO_surf_combat/worktrees/csgo-feature-694-couteau-miasma/assets/concepts/couteau-miasma\\chair\\textures\\T4_7916ceec",
+ "texture": "C:/Users/tbarillon/Documents/dev/personnel/Roblox/CSGO_surf_combat/worktrees/csgo-feature-694-couteau-miasma/assets/concepts/couteau-miasma\\chair\\textures\\T1_3aade0d0",
  "tuile": 1.0,
- "force": 0.9
+ "force": 0.5
 }

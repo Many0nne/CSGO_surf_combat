@@ -173,9 +173,20 @@ def poses(noms, sortie):
     print(OUT / sortie, pl.size)
 
 
+# Cette méthode permet de résumer une liste de pixels RVB : médiane, 75e et 90e centiles (ordonnés par clarté) et
+# saturation médiane et au 90e centile (TSV, en %).
+def centiles(px):
+    lum = px.mean(1)
+    o = np.argsort(lum)
+    q = lambda f: [int(x) for x in px[o[int(f * (len(o) - 1))]]]
+    mx, mn = px.max(1), px.min(1)
+    sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1), 0) * 100
+    return {"p50": q(0.5), "p75": q(0.75), "p90": q(0.9), "sat50": int(np.median(sat)), "sat90": int(np.percentile(sat, 90))}
+
+
 # Cette méthode permet de mesurer la couleur de la chair par anneaux, selon la distance au bord extérieur de la lèvre :
 # sur l'image (contour relevé r_out, masque de chair) et sur le rendu de face (d_levre.npy du bourrelet), aux mêmes rayons.
-def anneaux(prefixe, nom, bandes=((0.04, 0.08), (0.12, 0.16), (0.20, 0.24))):
+def anneaux(prefixe, nom, bandes=((0.04, 0.08), (0.12, 0.16), (0.20, 0.24), (0.30, 0.40))):
     rel = json.loads((OUT / "chair0_releve.json").read_text(encoding="utf-8"))
     s = json.loads((OUT / "releve.json").read_text(encoding="utf-8"))["repere"]["s"]
     cg = rel["centre"]
@@ -201,7 +212,7 @@ def anneaux(prefixe, nom, bandes=((0.04, 0.08), (0.12, 0.16), (0.20, 0.24))):
     for a_, b_ in bandes:
         zi = m & (d_i >= a_) & (d_i < b_) & (np.abs(-(yy - cg[1]) * s) < 0.75)
         zr = (d_r >= a_) & (d_r < b_) & (np.abs(v) < 0.75)
-        res.append({"bande": [a_, b_], "image": [int(x) for x in np.median(im[zi], 0)], "rendu": [int(x) for x in np.median(rd[zr], 0)] if zr.any() else None})
+        res.append({"bande": [a_, b_], "image": centiles(im[zi]), "rendu": centiles(rd[zr]) if zr.any() else None})
     print(json.dumps(res, ensure_ascii=False))
     return res
 

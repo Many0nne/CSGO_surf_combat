@@ -23,12 +23,13 @@ BUDGET = int(E("CHAIR_TRIANGLES", "6950"))
 GAIN = float(E("CHAIR_GAIN", "2.4"))  # gain d'albédo, calé sur l'éclairage de la lame
 # texture de chair (reprise 3) : dossier contenant cartes/couleur.jpg, normales.jpg, rugosite.jpg (chair_textures.py)
 # retenue (reprise 3) : T4 « Bloody Organ » (Textures Can, BlenderKit Royalty Free), motif d'un stud par répétition
-_T4 = os.path.join(ICI, "chair", "textures", "T4_7916ceec")
-TEXTURE = E("CHAIR_TEXTURE", _T4 if os.path.isdir(_T4) else "")
+# reprise 4 : T1 « Flesh » (Anand Vk) : fibres fines dans le sens du cordon, chair lisse et mouillée (T4 faisait croûte)
+_T1 = os.path.join(ICI, "chair", "textures", "T1_3aade0d0")
+TEXTURE = E("CHAIR_TEXTURE", _T1 if os.path.isdir(_T1) else "")
 TEX_TUILE = float(E("CHAIR_TEX_TUILE", "1.0"))  # studs par répétition le long de la fibre (lisible au 3/4)
 TEX_ETIRE = float(E("CHAIR_TEX_ETIRE", "2.0"))  # répétition plus serrée en travers (grain étiré le long de la fibre)
-TEX_FORCE = float(E("CHAIR_TEX_FORCE", "0.9"))  # part du détail de couleur de la texture (0 : couleur mesurée seule)
-TEX_NORMALES = float(E("CHAIR_TEX_NORMALES", "1.6"))
+TEX_FORCE = float(E("CHAIR_TEX_FORCE", "0.5"))  # part du détail de couleur de la texture (0 : couleur mesurée seule)
+TEX_NORMALES = float(E("CHAIR_TEX_NORMALES", "0.6"))
 SORTIE = E("CHAIR_SORTIE_NOM", NOM)  # nom du .blend écrit (variantes de texture sur un même bourrelet)
 SANS_DEB = E("CHAIR_SANS_DEBATTEMENT") == "1"
 
@@ -183,7 +184,7 @@ if tn:
     nm.inputs["Strength"].default_value = TEX_NORMALES
     lk(tn.outputs["Color"], nm.inputs["Color"])
     lk(nm.outputs["Normal"], b.inputs["Normal"])
-b.inputs["Specular IOR Level"].default_value = float(E("CHAIR_SPECULAIRE", "0.4"))
+b.inputs["Specular IOR Level"].default_value = float(E("CHAIR_SPECULAIRE", "0.5"))
 for im in bpy.data.images:
     im.pack()
 me.materials.append(m)
