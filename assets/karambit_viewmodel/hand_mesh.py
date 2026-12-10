@@ -20,6 +20,7 @@ Sortie : par pièce, triangles (positions) et normales par coin, plus les articu
 
 import json
 import math
+import os
 import sys
 
 import bmesh
@@ -37,15 +38,22 @@ FOREARM_AX = Vector((-0.043, 0.293, 0.955)).normalized()
 FOREARM_AZ = Vector((-0.995, -0.099, -0.015)).normalized()
 # Le bout de l'avant-bras est au manche et son axe passe 0,31 stud sous lui : paume vers le joueur, il traversait la
 # paume. L'avant-bras visible est donc raccourci de FOREARM_CUT, et une manchette fixée à l'avant-bras couvre la coupe
-# (débord de 0,05 par côté sur l'avant-bras de 0,85 : une sangle, pas une boîte) ; le poignet de la main s'y emboîte, avec
-# du jeu pour les flexions du poignet (pivot au manche : le poignet se déplace de 0,36·sin(angle) dans la manchette).
-WRIST_T, WRIST_HALF = 0.36, 0.37
-CUFF_RANGE, CUFF_HALF = (0.20, 0.46), 0.475
-FOREARM_CUT, LOWER_PIECE = 0.25, 4.625
+# en entonnoir, 0,25 de long : étroite côté main (0,74, la section du poignet), elle s'évase jusqu'à 0,95 sur
+# l'avant-bras de 0,85 (0,05 de débord par côté). Un poignet de main évasé jusqu'à la manchette faisait de son dos une
+# dalle plus large que le poing (relecture S3a). Le pivot du poignet est au manche : le poignet se déplace de
+# t·sin(angle) dans la manchette, d'où un poignet proche du pivot (t = 0,16).
+WRIST_T, WRIST_HALF = 0.16, 0.36
+CUFF_RANGE, CUFF_FRONT_HALF, CUFF_HALF = (0.08, 0.33), 0.37, 0.475
+FOREARM_CUT, LOWER_PIECE = 0.24, 4.625
+if os.environ.get("HAND_CUFF"):  # essais : "t0,demi0,t1,demi1,coupe" (manchette et coupe de l'avant-bras)
+	_c = [float(v) for v in os.environ["HAND_CUFF"].split(",")]
+	CUFF_RANGE, CUFF_FRONT_HALF, CUFF_HALF, FOREARM_CUT = (_c[0], _c[2]), _c[1], _c[3], _c[4]
 
 INDEX_MCP = Vector((-0.22, -0.221, 0.735))  # base de l'index, à l'aplomb de l'anneau : le doigt replié traverse l'anneau
 INDEX_BASE_LEN, INDEX_TIP_LEN = 0.32, 0.23
 FIST_MCP, FIST_PIP = 90.0, 95.0  # flexions de l'index dans le poing fermé (degrés)
+# l'anneau glisse le long de l'index quand il se tend : tendu, il tourne devant les doigts repliés, pas à travers eux
+RING_SLIDE = 0.24
 FINGERS_MCP = Vector((-0.25, -0.35, 0.0))  # base commune des trois autres doigts (axe le long du manche)
 FINGERS_BASE_LEN, FINGERS_TIP_LEN = 0.32, 0.30
 FINGERS_CLOSED = (90.0, 92.0)  # flexions base / milieu, poing fermé ; 0 / 0 = doigts tendus
@@ -87,7 +95,7 @@ def volumes():
 	tip = [box_pts(-0.105, 0.105, -INDEX_TIP_LEN, 0.06, -0.105, 0.105)]
 	# manchette, dans le repère de l'avant-bras (RightLowerArm : Y vers le coude, bout à -LOWER_PIECE/2)
 	y0 = -LOWER_PIECE / 2
-	cuff = [box_pts(-CUFF_HALF, CUFF_HALF, y0 + CUFF_RANGE[0], y0 + CUFF_RANGE[1], -CUFF_HALF, CUFF_HALF)]
+	cuff = [box_pts(-CUFF_FRONT_HALF, CUFF_FRONT_HALF, y0 + CUFF_RANGE[0], y0 + CUFF_RANGE[0], -CUFF_FRONT_HALF, CUFF_FRONT_HALF) + box_pts(-CUFF_HALF, CUFF_HALF, y0 + CUFF_RANGE[1], y0 + CUFF_RANGE[1], -CUFF_HALF, CUFF_HALF)]
 	return {"Main": main, "Doigts": fingers, "DoigtsBout": fingers_tip, "IndexBase": base, "IndexBout": tip, "Pouce": thumb, "Manchette": cuff}
 
 
@@ -134,6 +142,7 @@ def main():
 			"index_tip_len": INDEX_TIP_LEN,
 			"fist_mcp": FIST_MCP,
 			"fist_pip": FIST_PIP,
+			"ring_slide": RING_SLIDE,
 			"fingers_mcp": list(FINGERS_MCP),
 			"fingers_base_len": FINGERS_BASE_LEN,
 			"fingers_closed": list(FINGERS_CLOSED),
@@ -142,7 +151,7 @@ def main():
 			"thumb_raised": list(THUMB_RAISED),
 		},
 		"forearm_cut": FOREARM_CUT,
-		"cuff": {"range": CUFF_RANGE, "half": CUFF_HALF},
+		"cuff": {"range": CUFF_RANGE, "front_half": CUFF_FRONT_HALF, "half": CUFF_HALF},
 		"wrist": {"t": WRIST_T, "half": WRIST_HALF},
 		"variants": {"B": {}},
 		"normals": {"B": {}},

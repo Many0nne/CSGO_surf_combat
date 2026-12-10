@@ -1,25 +1,389 @@
 {
- "etat": "relevé de lecture pour S3, NON ajusté : ni clés ni points mesurés. Lu sur les images agrandies de la réf. (30 i/s), numéros d'image depuis `start`.",
+ "etat": "S3a : relevés image par image sur les images agrandies à grille (30 i/s), coordonnées du cadre 0..1. Numéros d'image de la réf. depuis `start` ; la piste commence `entry` images plus tôt (entrée inventée, pas dans la réf.).",
  "start": 331.8667,
  "count": 22,
- "bornes": "331,867 → 332,567 s. La vidéo coupe le début du geste : 331,833 s est un fondu enchaîné avec le plan précédent, et la première image nette (image 0) montre déjà le couteau pendu à l'index tendu, main en place à droite. Le repos est atteint aux images 20-21.",
+ "entry": 3,
+ "bornes": "331,867 → 332,567 s. La vidéo coupe le début du geste : 331,833 s est un fondu enchaîné avec le plan précédent, et la première image nette (image 0) montre déjà le couteau pendu à l'index tendu, main en place à droite. L'image 21 est le repos de la réf. (anneau (0,52 ; 0,758), pointe (0,85 ; 0,726)).",
  "tours": [
   {
-   "doigt": "index (l'anneau est autour de l'index tendu, qui pointe vers la gauche et un peu vers le fond)",
-   "images": [1, 8],
+   "doigt": "index tendu, anneau enfilé dessus",
+   "images": [
+    1,
+    8
+   ],
    "angle": 360,
-   "sens": "à l'écran : bas → (passage dans la profondeur, couteau caché, image 2) → haut → gauche → bas, soit le sens inverse des aiguilles d'une montre vu par le joueur",
-   "main": "la main ne se retourne pas et bouge peu pendant le tour : elle dérive de (0,80 ; 0,50) à (0,76 ; 0,52) ; seuls l'index (tendu) et les autres doigts (ouverts) diffèrent du poing"
+   "sens": "à l'écran : bas → (passage dans la profondeur, couteau caché, image 2) → haut à gauche (3-5) → gauche, croissant (6-7) → bas (8) : sens inverse des aiguilles d'une montre vu par le joueur",
+   "main": "pose « pistolet » : pouce levé, index tendu vers la gauche, trois doigts fermés ; la main ne se retourne pas et dérive vers la gauche (image 2) puis revient"
   }
  ],
  "notes": {
-  "0-1": "main à droite (0,80 ; 0,50), poignet qui vient du bas à droite, index tendu vers la gauche ; le couteau PEND sous l'index, lame vers le bas, vu par la tranche (trait vertical de (0,78 ; 0,47) à (0,78 ; 0,78)) ; l'anneau est au-dessus du doigt",
-  "2": "le couteau part dans la profondeur : il est caché ou très raccourci, on ne voit que l'anneau et un moignon vers (0,74 ; 0,45)",
-  "3-4": "couteau dressé au-dessus de l'index, pointe vers le haut à gauche (0,655 ; 0,23), toujours par la tranche",
-  "5": "couteau dressé, plus long et plus gros (il vient vers la caméra), pointe en (0,58 ; 0,10), un peu de plat visible",
-  "6-7": "le couteau a basculé par-dessus : croissant large (plat de la lame visible) qui part du doigt (0,72 ; 0,52), monte à gauche et redescend, pointe en (0,67 ; 0,78)",
-  "8": "le couteau pend de nouveau, lame vers le bas contre la paume (0,74 à 0,77 ; 0,55 à 0,80) ; la main se referme",
-  "9-11": "poing fermé sur le manche, anneau en haut à gauche du poing (0,78 ; 0,48), lame cachée dessous",
-  "12-21": "le poing descend vers le repos en se remettant paume vers le bas ; la lame réapparaît à droite du poing vers l'image 15"
- }
+  "0-1": "main à droite, pouce levé (bout vers (0,797 ; 0,422)), index tendu vers la gauche ; le couteau PEND sous l'index, par la tranche, anneau au-dessus du doigt ; les images 0 et 1 sont identiques",
+  "2": "le couteau part dans la profondeur : caché derrière la main ; la main a glissé vers la gauche et le haut",
+  "3-4": "couteau dressé au-dessus de l'index vers le haut à gauche, par la tranche ; images 3 et 4 identiques",
+  "5": "couteau dressé plus grand (il vient vers la caméra), un peu de plat visible",
+  "6-7": "le couteau a basculé : croissant large (plat visible) qui part du doigt vers la gauche et redescend ; images 6 et 7 identiques",
+  "8": "le couteau pend de nouveau, lame vers le bas le long de la paume ; la main se referme",
+  "9-11": "poing fermé sur le manche, anneau en haut à gauche du poing, lame cachée dessous",
+  "12-21": "le poing descend vers le repos en se remettant paume vers le bas ; la lame réapparaît à droite du poing à l'image 14"
+ },
+ "frames": {
+  "0": {
+   "idx": [
+    0.734,
+    0.522
+   ],
+   "R": [
+    0.775,
+    0.48
+   ],
+   "T": [
+    0.775,
+    0.922
+   ],
+   "thumb": [
+    0.797,
+    0.422
+   ],
+   "arm": 63,
+   "face": 0.0,
+   "w_arm": 3.0
+  },
+  "1": {
+   "idx": [
+    0.734,
+    0.522
+   ],
+   "R": [
+    0.775,
+    0.48
+   ],
+   "T": [
+    0.775,
+    0.922
+   ],
+   "thumb": [
+    0.797,
+    0.422
+   ],
+   "arm": 63,
+   "face": 0.0,
+   "w_arm": 3.0
+  },
+  "2": {
+   "idx": [
+    0.676,
+    0.499
+   ],
+   "thumb": [
+    0.7,
+    0.43
+   ],
+   "arm": 45,
+   "tip_far": 0.6,
+   "w_arm": 3.0
+  },
+  "3": {
+   "idx": [
+    0.672,
+    0.553
+   ],
+   "R": [
+    0.7,
+    0.5
+   ],
+   "T": [
+    0.656,
+    0.231
+   ],
+   "arm": 44,
+   "face": 0.0,
+   "w_arm": 3.0
+  },
+  "4": {
+   "dup": 3
+  },
+  "5": {
+   "idx": [
+    0.707,
+    0.622
+   ],
+   "R": [
+    0.75,
+    0.55
+   ],
+   "T": [
+    0.574,
+    0.282
+   ],
+   "arm": 43,
+   "face_abs": 0.4,
+   "w_arm": 3.0
+  },
+  "6": {
+   "R": [
+    0.75,
+    0.57
+   ],
+   "T": [
+    0.676,
+    0.79
+   ],
+   "arm": 40,
+   "face_abs": 0.75,
+   "w_arm": 3.0
+  },
+  "7": {
+   "dup": 6
+  },
+  "8": {
+   "idx": [
+    0.75,
+    0.568
+   ],
+   "R": [
+    0.775,
+    0.55
+   ],
+   "T": [
+    0.84,
+    0.99
+   ],
+   "w_T": 0.5
+  },
+  "9": {
+   "R": [
+    0.758,
+    0.483
+   ],
+   "G": [
+    0.82,
+    0.59
+   ],
+   "w_G": 0.5,
+   "arm": 41
+  },
+  "10": {
+   "R": [
+    0.766,
+    0.48
+   ],
+   "G": [
+    0.83,
+    0.59
+   ],
+   "w_G": 0.5,
+   "arm": 41
+  },
+  "11": {
+   "R": [
+    0.707,
+    0.511
+   ],
+   "G": [
+    0.79,
+    0.61
+   ],
+   "w_G": 0.5,
+   "arm": 39
+  },
+  "12": {
+   "R": [
+    0.688,
+    0.539
+   ],
+   "G": [
+    0.775,
+    0.61
+   ],
+   "w_G": 0.5
+  },
+  "13": {
+   "R": [
+    0.688,
+    0.539
+   ],
+   "G": [
+    0.775,
+    0.61
+   ],
+   "w_G": 0.5
+  },
+  "14": {
+   "R": [
+    0.634,
+    0.624
+   ],
+   "T": [
+    0.886,
+    0.603
+   ]
+  },
+  "15": {
+   "R": [
+    0.604,
+    0.688
+   ],
+   "T": [
+    0.898,
+    0.634
+   ]
+  },
+  "16": {
+   "R": [
+    0.604,
+    0.7
+   ],
+   "T": [
+    0.898,
+    0.632
+   ]
+  },
+  "17": {
+   "R": [
+    0.568,
+    0.739
+   ],
+   "T": [
+    0.898,
+    0.696
+   ]
+  },
+  "18": {
+   "R": [
+    0.556,
+    0.771
+   ],
+   "T": [
+    0.892,
+    0.718
+   ]
+  },
+  "19": {
+   "R": [
+    0.556,
+    0.771
+   ],
+   "T": [
+    0.886,
+    0.718
+   ]
+  },
+  "20": {
+   "R": [
+    0.532,
+    0.758
+   ],
+   "T": [
+    0.862,
+    0.726
+   ]
+  },
+  "21": {
+   "R": [
+    0.52,
+    0.758
+   ],
+   "T": [
+    0.85,
+    0.726
+   ],
+   "rest": true
+  }
+ },
+ "joints": {
+  "mcp": [
+   [
+    -3,
+    0
+   ],
+   [
+    8,
+    0
+   ],
+   [
+    9,
+    90
+   ]
+  ],
+  "pip": [
+   [
+    -3,
+    8
+   ],
+   [
+    8,
+    8
+   ],
+   [
+    9,
+    95
+   ]
+  ],
+  "thumb": [
+   [
+    -3,
+    1
+   ],
+   [
+    8,
+    1
+   ],
+   [
+    9,
+    0
+   ]
+  ],
+  "curl": [
+   [
+    -3,
+    1
+   ],
+   [
+    21,
+    1
+   ]
+  ]
+ },
+ "spin": {
+  "tour": [
+   1,
+   8
+  ],
+  "turns": 1,
+  "close": [
+   8,
+   9
+  ]
+ },
+ "entry_off": [
+  -3
+ ],
+ "knots": [
+  -3,
+  -2,
+  -1,
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  14,
+  16,
+  18,
+  21
+ ],
+ "doublons": "la réf. répète des images (0 = 1, 3 = 4, 6 = 7 : vidéo à cadence plus basse que 30 i/s) ; seule la première de chaque paire porte une cible, sinon le tour se fige une image sur deux",
+ "fermeture": "la réf. passe du couteau pendu (image 8) au poing fermé (image 9) en une image : la fermeture est un instant désigné ; le poing étant un volume plein qui contient le manche, le manche le traverse entre ces deux images",
+ "free": [
+  2,
+  9
+ ]
 }

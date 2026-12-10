@@ -72,6 +72,7 @@ class Hand:
 		self.mcp = np.array(j["index_mcp"])
 		self.base_len = j["index_base_len"]
 		self.fist_mcp, self.fist_pip = j["fist_mcp"], j["fist_pip"]
+		self.ring_slide = j.get("ring_slide", 0.0)
 		self.fingers_mcp = np.array(j["fingers_mcp"])
 		self.fingers_len = j["fingers_base_len"]
 		self.fingers_closed = j["fingers_closed"]
@@ -95,11 +96,26 @@ class Hand:
 		return {"Main": hand, "Doigts": fingers, "DoigtsBout": fingers_tip, "IndexBase": base, "IndexBout": tip, "Pouce": thumb_m}
 
 	def knife(self, hand, mcp=None, spin=0.0):
-		"""Cette méthode permet de donner le couteau porté par la première phalange : prise du repos quand l'index est
-		replié (90°), entraîné par sa flexion, et tourné de `spin` degrés autour de l'axe de l'anneau."""
+		"""Cette méthode permet de donner le couteau porté par l'index : prise du repos quand l'index est replié (90°),
+		entraîné par sa flexion, l'anneau glissant vers le bout du doigt à mesure qu'il se tend, et tourné de `spin`
+		degrés autour de l'axe de l'anneau (qui est l'axe du doigt)."""
 		mcp = self.fist_mcp if mcp is None else mcp
 		carry = trans(self.mcp) @ rot_z(mcp - self.fist_mcp) @ trans(-self.mcp)
-		return hand @ carry @ pf.spin_about_ring(self.kp, spin)
+		slide = self.ring_slide * min(1.0, max(0.0, 1.0 - mcp / self.fist_mcp))
+		return hand @ carry @ trans([slide, 0.0, 0.0]) @ pf.spin_about_ring(self.kp, spin)
+
+	def ring_on_finger(self, hand, mcp=None, pip=None, spin=0.0):
+		"""Cette méthode permet de mesurer l'écart (studs) entre le centre de l'anneau et l'axe de l'index (première ou
+		deuxième phalange, la plus proche) : l'anneau reste enfilé si cet écart reste sous le jeu du trou."""
+		pieces = self.pieces(hand, mcp, pip)
+		c = bp.point(self.knife(hand, mcp, spin), self.kp.ring)
+		best = 1e9
+		for name, length in (("IndexBase", self.base_len), ("IndexBout", 0.23)):
+			m = pieces[name]
+			a, d = m[:3, 3], -m[:3, 1]
+			s = min(max(float((c - a) @ d), 0.0), length)
+			best = min(best, float(np.linalg.norm(c - (a + d * s))))
+		return best
 
 
 def shot_parts(hand, hand_m, lower, mcp=None, pip=None, spin=0.0, thumb=0.0, curl=1.0):

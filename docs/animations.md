@@ -500,6 +500,24 @@ Main gantée (étape M1, `hand_mesh.py`, `hand_rig.py`, `hand_preview.py`, `hand
   entoure le modèle cloné, pièces invisibles comprises. `Locked = true` sur toutes les pièces du rendu le supprime.
 - **Mesurer ce qu'une pièce cache en pixels, pas en sommets** : les sommets d'un volume arrondi se concentrent sur les
   arêtes ; sur Stab image 5, 12 % de la main cachée par sommets, 17 % par pixels (rendu masque avec / sans avant-bras).
+- **S3a, Equip avec la main** (`hand_fit.py`, relevés `chain/Equip.json`) : la chaîne de chain_fit plus le tour du
+  couteau autour de l'index (360°, monotone : parts du tour par image en softmax, plus un petit écart ramené à 0 à la
+  fermeture) et les articulations de la main sur un calendrier fixé par la lecture de la réf. (courbes continues).
+  Ce qui a compté :
+  - **La réf. répète des images** (0 = 1, 3 = 4, 6 = 7) : caler chaque doublon figeait le tour une image sur deux
+    (pas de 12 à 95°) ; une seule cible par paire, et le tour devient régulier (40 à 63° par image).
+  - **Le sens du tour se tranche par l'image où le couteau est caché** : les deux sens tiennent les points visibles ;
+    seul le sens qui passe par la droite et la profondeur à l'image 2 tourne à l'écran comme la réf.
+  - **L'anneau glisse vers le bout de l'index tendu** (`ring_slide`) : à mi-doigt, le couteau tournait à travers les
+    doigts repliés.
+  - **Le poing est un volume plein qui contient le manche** : tout passage de « pendu à l'index » à « tenu » le traverse.
+    La réf. ferme la main en une image (8 → 9) ; la fermeture est faite en une image, contact seulement entre ces deux
+    images (`hand_collide.py`, 4 sous-images par image). Ouvrir les doigts pour recevoir le manche ne suffit pas : ils
+    balaient le couteau pendu.
+  - **Manchette** : poignet de la main proche du pivot (le pivot du poignet est au manche, le poignet s'y déplace de
+    t·sin(angle)), et débord du poignet pénalisé dans l'ajustement. La « dalle » vue en relecture est la manchette :
+    l'avant-bras fin (carré de 0,85) est plus épais que le poignet de la main (0,72), et l'épaulement entre les deux se
+    voit de face quel que soit le profil de la manchette (boîte, entonnoir, bande, entonnoir inversé : même lecture).
 - **Rendu Studio sans publier** : `hand_render.luau` construit chaque pièce en EditableMesh
   (`CreateMeshPartAsync(Content.fromObject(...))`), triangles recentrés sur leur boîte (Studio centre la MeshPart sur
   elle). Le fond rend bleuté (≈ 166, 195, 211) : relever le viewport sur une capture, pas par la couleur du fond.
