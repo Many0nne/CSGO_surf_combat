@@ -30,6 +30,7 @@ local Speedometer = require(script.ui.Speedometer)
 local WeaponBar = require(script.ui.WeaponBar)
 local Crosshair = require(script.ui.Crosshair)
 local KeyDisplay = require(script.ui.KeyDisplay)
+local HudToggle = require(script.ui.HudToggle)
 local TouchControls = require(script.ui.TouchControls)
 local Hitmarker = require(script.ui.Hitmarker)
 local GameStateController = require(script.systems.game.GameStateController)
@@ -146,6 +147,8 @@ SoundChannels.init()
 WeaponBar.init()
 Crosshair.init()
 KeyDisplay.init()
+-- Touche du HUD (`hudKey`, H par défaut) : masque ou montre le HUD de partie
+HudToggle.init()
 -- Commandes tactiles (#276) : seulement sur un appareil tactile
 TouchControls.init()
 

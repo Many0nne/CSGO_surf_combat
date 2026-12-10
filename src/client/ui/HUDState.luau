@@ -13,23 +13,34 @@ export type Snapshot = {
 	menuOpen: boolean,
 	scoped: boolean,
 	replay: boolean,
+	-- HUD masqué par le joueur (touche `hudKey`, HudToggle) : état de session, remis à false au retour au menu
+	hidden: boolean,
 }
 
 type Listener = (hud: Snapshot, previous: Snapshot) -> ()
 
 -- Instantané courant, remplacé (jamais modifié) à chaque changement : un abonné peut garder `previous`
-local current: Snapshot = table.freeze({ gameState = "MENU", menuOpen = false, scoped = false, replay = false })
+local current: Snapshot =
+	table.freeze({ gameState = "MENU", menuOpen = false, scoped = false, replay = false, hidden = false })
 local listeners: { Listener } = {}
 
--- Cette méthode permet de prévenir les abonnés lorsqu'un champ change vraiment ; l'erreur d'un abonné est relancée à
--- part (console), les autres abonnés et l'écran qui pousse l'état continuent.
-local function set(field: string, value: any)
-	if (current :: any)[field] == value then
+-- Cette méthode permet de prévenir les abonnés lorsqu'un ou plusieurs champs changent vraiment, en un seul instantané ;
+-- l'erreur d'un abonné est relancée à part (console), les autres abonnés et l'écran qui pousse l'état continuent.
+local function setFields(patch: { [string]: any })
+	local changed = false
+	for field, value in patch do
+		if (current :: any)[field] ~= value then
+			changed = true
+		end
+	end
+	if not changed then
 		return
 	end
 	local previous = current
 	local nextState = table.clone(current) :: any
-	nextState[field] = value
+	for field, value in patch do
+		nextState[field] = value
+	end
 	current = table.freeze(nextState)
 	for _, listener in table.clone(listeners) do
 		local ok, err = xpcall(listener, debug.traceback, current, previous)
@@ -39,14 +50,30 @@ local function set(field: string, value: any)
 	end
 end
 
+-- Cette méthode permet de changer un seul champ de l'état lorsqu'un écran pousse sa part.
+local function set(field: string, value: any)
+	setFields({ [field] = value })
+end
+
 -- Cette méthode permet de lire l'état du HUD lorsqu'un élément se construit ou applique sa règle de visibilité.
 function HUDState.get(): Snapshot
 	return current
 end
 
--- Cette méthode permet de poser l'état client lorsque GameStateController change d'état (HUD de jeu, mort, menu…).
+-- Cette méthode permet de poser l'état client lorsque GameStateController change d'état ; au retour au menu, le HUD
+-- masqué redevient affiché (même instantané) ; les manches qui s'enchaînent sans passer par le menu le gardent masqué.
 function HUDState.setGameState(gameState: string)
-	set("gameState", gameState)
+	if gameState == "MENU" then
+		setFields({ gameState = gameState, hidden = false })
+	else
+		set("gameState", gameState)
+	end
+end
+
+-- Cette méthode permet de masquer ou montrer le HUD de partie lorsque le joueur appuie sur sa touche (HudToggle) ; la
+-- règle HUDRules.hudHidden décide où ce masquage s'applique.
+function HUDState.setHidden(hidden: boolean)
+	set("hidden", hidden)
 end
 
 -- Cette méthode permet de signaler l'ouverture ou la fermeture du menu en partie (Réglages compris) lorsque InGameMenu

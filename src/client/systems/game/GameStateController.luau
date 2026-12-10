@@ -101,6 +101,15 @@ local function applyGameHud()
 	end
 end
 
+-- Cette méthode permet de cacher ou rendre vitesse, barre d'armes et kill feed lorsque l'état du HUD change
+-- (HUDRules.hudHidden) ; leur visibilité de base reste celle d'applyGameHud.
+local function applyHudHidden(hud: HUDState.Snapshot)
+	local hidden = HUDRules.hudHidden(hud)
+	Speedometer.setHidden(hidden)
+	WeaponBar.setHidden(hidden)
+	KillFeed.setHidden(hidden)
+end
+
 -- Cette méthode permet de renseigner l'écran de mort avec le tueur lorsque l'état passe à DEAD ou que PlayerDied
 -- arrive, si l'annonce du serveur est assez récente pour concerner cette mort.
 local function applyDeathInfo()
@@ -717,6 +726,10 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 	LocalSettings.onChanged(applyDeathTip)
 	BeginnerState.onChanged(applyDeathTip)
 	KillFeed.init()
+	-- HUD masqué par le joueur (touche `hudKey`, HudToggle) : vitesse, barre d'armes et kill feed le suivent ; affichage
+	-- des touches et timer suivent HUDState eux-mêmes
+	HUDState.onChanged(applyHudHidden)
+	applyHudHidden(HUDState.get())
 	Transition.init()
 
 	-- Connexions personnage

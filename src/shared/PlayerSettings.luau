@@ -54,6 +54,8 @@ export type Settings = {
 	trainingDemo: boolean,
 	-- une touche par emplacement de la barre d'armes, dans l'ordre des emplacements
 	slotKeys: { string },
+	-- Touche qui masque ou montre le HUD en partie (nom d'Enum.KeyCode), distincte des touches d'armes
+	hudKey: string,
 	-- Langue du jeu (#518) : nil tant que le joueur n'a rien choisi (langue de son compte Roblox, cf. Locale.resolve)
 	language: Locale.Language?,
 }
@@ -101,6 +103,8 @@ PlayerSettings.DEFAULT_TRAINING_DEMO = true
 -- Touche du menu en partie (#157 : reprendre, réglages, retour au menu principal), nom d'Enum.KeyCode ; au menu
 -- principal elle ouvre les Réglages. Seule source de cette touche : InGameMenu, l'écran Infos et la liste des réservées.
 PlayerSettings.MENU_KEY = "P"
+-- Touche par défaut du masquage du HUD en partie ; réglable (Réglages > TOUCHES), jamais en double avec une touche d'arme
+PlayerSettings.DEFAULT_HUD_KEY = "H"
 
 local DIGITS = {
 	Zero = "0",
@@ -180,6 +184,7 @@ function PlayerSettings.defaults(): Settings
 		deathTips = PlayerSettings.DEFAULT_DEATH_TIPS,
 		trainingDemo = PlayerSettings.DEFAULT_TRAINING_DEMO,
 		slotKeys = table.clone(PlayerSettings.DEFAULT_SLOT_KEYS),
+		hudKey = PlayerSettings.DEFAULT_HUD_KEY,
 		language = nil,
 	}
 end
@@ -193,6 +198,27 @@ end
 -- Cette méthode permet de savoir si une touche est refusée parce que le jeu s'en sert déjà lorsque le joueur la choisit.
 function PlayerSettings.isReserved(keyName: string): boolean
 	return RESERVED[keyName] == true
+end
+
+-- Touches essayées, dans l'ordre, pour la touche du HUD quand la sienne est absente ou prise : H, puis les lettres et les
+-- touches F (les non proposées sont sautées)
+local HUD_KEY_FALLBACKS = { PlayerSettings.DEFAULT_HUD_KEY }
+for code = string.byte("A"), string.byte("Z") do
+	table.insert(HUD_KEY_FALLBACKS, string.char(code))
+end
+for n = 1, 12 do
+	table.insert(HUD_KEY_FALLBACKS, "F" .. n)
+end
+
+-- Cette méthode permet de choisir la touche du HUD lorsque la sienne manque ou qu'une arme la prend : H s'il est libre,
+-- sinon la première touche proposée qu'aucune arme n'utilise.
+function PlayerSettings.freeHudKey(slotKeys: { string }): string
+	for _, key in HUD_KEY_FALLBACKS do
+		if PlayerSettings.isBindable(key) and not table.find(slotKeys, key) then
+			return key
+		end
+	end
+	return PlayerSettings.DEFAULT_HUD_KEY
 end
 
 -- Cette méthode permet de borner un nombre reçu (type, NaN, bornes) lorsque des réglages sont validés.
@@ -298,6 +324,13 @@ function PlayerSettings.sanitize(raw: any): Settings
 		settings.trainingDemo = raw.trainingDemo
 	end
 	settings.slotKeys = sanitizeKeys(raw.slotKeys)
+	-- Touche du HUD : valide et libre, sinon une touche libre (H d'abord) ; les touches d'armes ne bougent jamais (une
+	-- sauvegarde d'avant le réglage peut avoir une arme sur H)
+	if PlayerSettings.isBindable(raw.hudKey) and not table.find(settings.slotKeys, raw.hudKey) then
+		settings.hudKey = raw.hudKey
+	else
+		settings.hudKey = PlayerSettings.freeHudKey(settings.slotKeys)
+	end
 	if Locale.isLanguage(raw.language) then
 		settings.language = raw.language
 	end
@@ -312,10 +345,18 @@ end
 
 -- Cette méthode permet de donner une touche à un emplacement lorsque le joueur la choisit dans l'écran Réglages :
 -- si un autre emplacement l'avait, les deux échangent leurs touches. Renvoie les nouvelles touches, ou nil et la raison
--- (« reserved » : le jeu s'en sert, « invalid » : touche non proposée).
-function PlayerSettings.assignKey(keys: { string }, slot: number, keyName: string): ({ string }?, string?)
+-- (« reserved » : le jeu s'en sert, « invalid » : touche non proposée, « hud » : c'est la touche du HUD `hudKey`).
+function PlayerSettings.assignKey(
+	keys: { string },
+	slot: number,
+	keyName: string,
+	hudKey: string?
+): ({ string }?, string?)
 	if PlayerSettings.isReserved(keyName) then
 		return nil, "reserved"
+	end
+	if keyName == hudKey then
+		return nil, "hud"
 	end
 	if not PlayerSettings.isBindable(keyName) or not keys[slot] then
 		return nil, "invalid"
@@ -327,6 +368,22 @@ function PlayerSettings.assignKey(keys: { string }, slot: number, keyName: strin
 	end
 	result[slot] = keyName
 	return result
+end
+
+-- Cette méthode permet de donner une touche au masquage du HUD lorsque le joueur la choisit dans l'écran Réglages.
+-- Renvoie la touche, ou nil et la raison (« reserved » : le jeu s'en sert, « invalid » : touche non proposée,
+-- « slot » : une arme l'utilise déjà).
+function PlayerSettings.assignHudKey(slotKeys: { string }, keyName: string): (string?, string?)
+	if PlayerSettings.isReserved(keyName) then
+		return nil, "reserved"
+	end
+	if not PlayerSettings.isBindable(keyName) then
+		return nil, "invalid"
+	end
+	if table.find(slotKeys, keyName) then
+		return nil, "slot"
+	end
+	return keyName
 end
 
 -- Cette méthode permet de retrouver l'emplacement d'une touche lorsque le joueur appuie dessus en partie.
