@@ -36,7 +36,7 @@ CONTACT_MAX = 0.15  # pendant les tours : contact léger, l'anneau tourne contre
 BLADE_MAX = 0.02  # pénétration tolérée de la lame (le contrôle exige ≤ 0,03)
 FAR_END = 4.2 + 1.5 / 2 + 1.925 / 2  # bout du bras : coude (LOWER_LEN) + demi-bras + demi-pièce RightUpperArm (5,91)
 TOURS = {"Equip": [(-3, 9)], "Inspect": [(5, 20), (207, 224)]}  # images de la réf. où l'index tendu portait le couteau
-W_CONTACT, W_BLADE, W_OFF, W_DIR = 60.0, 60.0, 150.0, 10.0
+W_CONTACT, W_BLADE, W_OFF, W_DIR = 60.0, 60.0, 600.0, 10.0
 W_SMOOTH_P, W_SMOOTH_R = 6.0, 6.0
 STEP = 0.25  # pas des corrections (image) sur les pistes avec tours
 
@@ -67,8 +67,8 @@ class KnifeSamples:
 		r = d["ring_radius"] * pf.SCALE
 		ring = [kp.ring + np.array([0.0, math.sin(a) * r, math.cos(a) * r]) for a in np.linspace(0, 2 * math.pi, 12, endpoint=False)]
 		self.grip = np.array(grid + ring + [kp.ring])
-		# lame : ses points hors de l'emprise du manche (la base de la lame longe le manche, elle se lit comme lui)
-		self.blade = np.array([p for p in list(kp.blade) + [kp.tip] if not np.all((p > lo) & (p < hi))])
+		# lame : tous ses points, base comprise (la base longe le manche, mais elle se voit sortir du bras)
+		self.blade = np.array(list(kp.blade) + [kp.tip])
 
 
 def box_signed(lower, pts):

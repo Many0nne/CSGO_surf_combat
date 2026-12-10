@@ -203,7 +203,9 @@ def export_anim(rig_path, hand_json, name, poses_path, out_dir):
 	if name in HAND_TRACKS:
 		# ouvertures, fermetures et tours : le couteau va vite et Roblox interpole en ligne droite entre deux clés ; on
 		# ajoute une clé au milieu de chaque intervalle où ce que joue Roblox s'écarte de nos courbes de plus de REFINE,
-		# ou bien où le bout de l'avant-bras perd le contact du manche / de l'anneau (sans main, S4c)
+		# ou bien où le bout de l'avant-bras perd le contact du manche / de l'anneau (sans main, S4c). Les attaques gardent
+		# les clés validées en S2 : leur en ajouter les rapproche de nos courbes, mais les éloigne de ce qui a été validé
+		# entre les images (0,18 stud sur le Stab).
 		af = _load("arm_fit")
 		ks = af.KnifeSamples(os.environ["KNIFE_POINTS"])
 		for _ in range(4):
@@ -257,7 +259,7 @@ def check(rig_path, hand_json, name, poses_path, anim_path, s2_path=None):
 	worst_img, worst_sub, wrong_way, prev = (0.0, 0), (0.0, 0.0, 0.0), [], None
 	af = _load("arm_fit")
 	ks = af.KnifeSamples(os.environ["KNIFE_POINTS"])
-	gaps, blades = (-1.0, 0.0), (0.0, 0.0)
+	gaps, blades, off = (-1.0, 0.0), (0.0, 0.0), (0.0, 0.0, 0.0)
 	for q, (s, (knife, lower)) in enumerate(zip(subs, truth)):
 		played = rig.forward(roblox_at(anim["frames"], s / FPS))
 		h = played["Handle"]
@@ -278,6 +280,8 @@ def check(rig_path, hand_json, name, poses_path, anim_path, s2_path=None):
 		b = af.box_signed(played["RightLowerArm"], np.array([bp.point(h, p) for p in ks.blade]))
 		gaps = max(gaps, (float(g.min()), float(s)))
 		blades = max(blades, (float(max(0.0, -b.min())), float(s)))
+		far = af.far_points(played["RightLowerArm"])
+		off = max(off, (max(af.inside_frame(p, 16 / 9) for p in far), max(af.inside_frame(p, 21 / 9) for p in far), float(s)))
 		# sens du tour : rotation jouée d'une sous-image à l'autre, comparée à celle des courbes validées
 		cur = (h[:3, :3], knife[:3, :3])
 		if prev is not None:
@@ -288,7 +292,7 @@ def check(rig_path, hand_json, name, poses_path, anim_path, s2_path=None):
 		prev = cur
 	ref = "sous-images validées en S2" if s2 is not None else "nos courbes"
 	print(f"{name} : images, couteau / avant-bras {worst_img[0]:.4f} stud (image {worst_img[1]}) ; entre les images, écart aux {ref} {worst_sub[0]:.4f} stud ({worst_sub[1]:.1f} px, image {worst_sub[2]:.2f}) ; rotation à contresens : {wrong_way or 'aucune'}")
-	print(f"   sous-images jouées : contact le plus faible {-gaps[0]:+.3f} stud de pénétration (image {gaps[1]:.2f} ; négatif = vide) ; lame dans le bras au plus {blades[0]:.3f} stud (image {blades[1]:.2f})")
+	print(f"   sous-images jouées : contact le plus faible {-gaps[0]:+.3f} stud de pénétration (image {gaps[1]:.2f} ; négatif = vide) ; lame dans le bras au plus {blades[0]:.3f} stud (image {blades[1]:.2f}) ; bout du bras dans le cadre 16:9 / 21:9 au plus {off[0]:.3f} / {off[1]:.3f} (image {off[2]:.2f})")
 
 
 if __name__ == "__main__":

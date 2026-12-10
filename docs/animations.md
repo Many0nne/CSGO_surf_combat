@@ -568,7 +568,10 @@ Main gantée (étape M1, `hand_mesh.py`, `hand_rig.py`, `hand_preview.py`, `hand
   l'avant-bras bouge : bout déplacé et rotation autour de lui, ajustés sur toute la piste.
   - **Contact** : un point du manche ou de l'anneau doit entrer d'au moins 0,04 stud dans la boîte de l'avant-bras,
     et d'au plus 0,15 stud pendant les tours.
-  - **Lame** : ses points hors de l'emprise du manche n'entrent pas de plus de 0,02 stud.
+  - **Lame** : tous ses points, base comprise, n'entrent pas de plus de 0,02 stud. Exclure la base, parce qu'elle
+    longe le manche, laissait encore 0,18 stud de Stab dans le bras, et la base se voit sortir du bras.
+  - **Attaques** : on garde les clés validées en S2. En ajouter rapproche Roblox de nos courbes, mais l'écarte de ce
+    qui a été validé entre les images (0,18 stud sur le Stab).
   - **Direction** : à ≤ 14° de la pose validée hors des tours.
   - **Hors champ** : le bout visible du bras (coupe de `RightUpperArm`, à 5,91 du bout) reste hors champ en 21:9.
   - **Régularité** et **pose validée** : la pose validée est tenue fortement là où elle convenait déjà.
