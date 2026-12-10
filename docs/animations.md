@@ -532,6 +532,19 @@ Main gantée (étape M1, `hand_mesh.py`, `hand_rig.py`, `hand_preview.py`, `hand
     (abduction) ajoute des contacts avec le couteau pendu.
   - **Juger une planche réduite avec prudence** : un avant-bras vu sur une vignette de 0,3 a paru partir vers le haut ;
     en pleine taille, il descendait comme la réf. Mesurer (angle sur 1,6 et 3 studs) avant de corriger.
+- **S3c, reprise d'un tronçon de l'Inspect** : `stages` limités à [0, 26] et [205, 235]. Toutes les images de ces
+  tronçons sont des clés : la tenue (27 à 204) ne bouge pas (écart 0,0 px vérifié). Ce qui a compté :
+  - **Caler le centre du gant (`H`, centre de la boîte de la pièce Main), pas seulement un point du poing**, et
+    l'angle de la manche sur chaque image d'une sortie de tour (222-229). Sans cible de manche, l'avant-bras arrivait à
+    plat (3 à 17° pour 35 à 50° dans la réf.) ; avec `arm` et `w_arm` 2, l'écart tombe à 2 à 4° et le gant à ≤ 25 px.
+  - **Longueur apparente anneau → pointe** (`len`, ± 10 % sans pénalité ; `len_min` quand le couteau sort du cadre
+    dans la réf., la longueur relevée n'est alors qu'une borne basse). Les deux sont mises à l'échelle du couteau
+    par la calibration. Un couteau pendu vu par la tranche paraissait 40 % trop court.
+  - **Flexion des doigts pendant un tour : courbe de flexion minimale sans contact**. Les doigts du gant sont
+    gardés à leur longueur. On mesure les contacts par sous-image et par flexion candidate. On prend ensuite
+    l'enveloppe en vallée, soit un seul aller-retour, à vitesse bornée (0,25/image). Clé à chaque image = maximum
+    sur ± 0,5 image. Le couteau ne dépend pas de la flexion : `hand_fit.py refresh` recalcule poses, coût et mesures
+    sans réajuster.
 - **Rendu Studio sans publier** : `hand_render.luau` construit chaque pièce en EditableMesh
   (`CreateMeshPartAsync(Content.fromObject(...))`), triangles recentrés sur leur boîte (Studio centre la MeshPart sur
   elle). Le fond rend bleuté (≈ 166, 195, 211) : relever le viewport sur une capture, pas par la couleur du fond.

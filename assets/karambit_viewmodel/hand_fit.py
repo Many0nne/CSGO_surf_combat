@@ -6,6 +6,8 @@
 continues, ajustement global.
 
   uv run assets/karambit_viewmodel/hand_fit.py fit <Piste> <hand.json> <sortie_poses.json> [signe du tour : 1|-1]
+  uv run assets/karambit_viewmodel/hand_fit.py refresh <Piste> <hand.json> <poses ajustées> <sortie_poses.json>
+    (poses et mesures recalculées avec les relevés actuels, sans réajuster : articulations de la main changées)
   uv run assets/karambit_viewmodel/hand_fit.py shots <Piste> <hand.json> <poses.json> <couleur> <shots.json>
   uv run assets/karambit_viewmodel/hand_fit.py report <Piste> <poses.json> <livrables>
   uv run assets/karambit_viewmodel/hand_fit.py compose <Piste> <poses.json> <dossier_ref> <captures_redressées> <livrables>
@@ -47,11 +49,12 @@ hr = _load("hand_rig")
 bp, pf = cf.bp, cf.pf
 W, H, FPS = 1280, 720, 30
 SCALE = np.array([1, 1, 1, 1, 1, 60, 60, 60], dtype=float)
-W_PT = {"idx": 4.0, "R": 4.0, "T": 3.0, "B": 2.0, "thumb": 2.0, "G": 3.0, "F": 3.0}
+W_PT = {"idx": 4.0, "R": 4.0, "T": 3.0, "B": 2.0, "thumb": 2.0, "G": 3.0, "F": 3.0, "H": 3.0}
 W_ARM, W_FACE = 3.0, 3.0
 W_ACC_POS, W_ACC_DEPTH, W_ACC_ROT, W_ACC_PARAM = 1.2, 4.0, 2.0, np.array([5.0, 5.0, 2.0, 2.0, 2.0])
 W_SPIN_ACC = 4.0
 W_DZ = 40.0  # respiration de la tenue (rapport de profondeurs)
+W_LEN = 8.0  # longueur apparente du couteau (rapport)
 
 
 def load_track(name):
@@ -98,7 +101,10 @@ class HandTrack:
 		self.joints = {k: curve(v, self.t) for k, v in self.track["joints"].items()}
 		self.tours = self.read_tours(sign)
 		self.targets = self.calibrate()
-		self.cuff_setup(json.load(open(hand_json, encoding="utf-8")))
+		hand_data = json.load(open(hand_json, encoding="utf-8"))
+		self.cuff_setup(hand_data)
+		main = np.array(hand_data["variants"]["B"]["Main"], dtype=float).reshape(-1, 3)
+		self.glove_centre = (main.min(axis=0) + main.max(axis=0)) / 2  # centre visible du gant (repère de la main)
 
 	def read_tours(self, sign):
 		"""Cette méthode permet de lire les tours : bornes, nombre de tours, sens, et fenêtre où le couteau pend à l'index
@@ -149,13 +155,16 @@ class HandTrack:
 		out = {}
 		for i, rel in self.track["frames"].items():
 			t = dict(rel)
-			for key in ("R", "idx", "thumb", "G", "F"):
+			for key in ("R", "idx", "thumb", "G", "F", "H"):
 				if key in rel:
 					t[key] = (np.array(rel[key]) + shift).tolist()
 			for key in ("T", "B"):
 				if key in rel:
 					base = np.array(rel["R"]) if "R" in rel else np.array(rel[key])
 					t[key] = (base + shift + (np.array(rel[key]) - base) * ratio).tolist()
+			for key in ("len", "len_min"):  # longueur relevée sur la réf. (px), mise à l'échelle de notre couteau
+				if key in rel:
+					t[key] = rel[key] * ratio
 			out[i] = t
 		self.shift, self.ratio = shift, ratio
 		return out
@@ -230,6 +239,7 @@ class HandTrack:
 			"thumb": bp.point(q["pieces"]["Pouce"], np.array([0.0, -0.5, 0.0])),
 			"G": bp.point(q["hand"], self.chain.grip),
 			"F": bp.point(q["pieces"]["DoigtsBout"], np.array([0.0, -0.30, 0.35])),
+			"H": bp.point(q["hand"], self.glove_centre),
 		}
 
 	def residuals(self, x, frames=None):
@@ -276,6 +286,15 @@ class HandTrack:
 				r, t = pf.safe_project(pts["R"]), pf.safe_project(pts["T"])
 				a = math.degrees(math.atan2((t[1] - r[1]) * 9, (t[0] - r[0]) * 16))
 				out.append(math.radians((a - rel["rt"] + 180) % 360 - 180) * 2.0)
+			else:
+				out.append(0.0)
+			if "len" in rel or "len_min" in rel:  # longueur apparente anneau → pointe (px, relevé recalé à notre échelle)
+				r, t = cf.px(pts["R"]), cf.px(pts["T"])
+				ln = float(np.linalg.norm(t - r))
+				if "len" in rel:
+					out.append(max(0.0, abs(ln / rel["len"] - 1.0) - 0.1) * W_LEN)
+				else:
+					out.append(max(0.0, 1.0 - ln / rel["len_min"]) * W_LEN)
 			else:
 				out.append(0.0)
 			if "dz" in rel and rel["dz_ref"] in ref_depth:  # respiration de la tenue : profondeur relative à une image
@@ -421,7 +440,7 @@ def metrics(ht, qs):
 		if "R" in rel and "T" in rel:
 			a, b = np.array(rel["R"]) * [W, H], np.array(rel["T"]) * [W, H]
 			row["rt_ref"] = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
-		for key in ("idx", "R", "T", "thumb", "G"):
+		for key in ("idx", "R", "T", "thumb", "G", "H"):
 			if key in tg:
 				row["err_" + key] = float(np.linalg.norm(px[key] - np.array(tg[key]) * [W, H]))
 		if prev is not None:
@@ -438,19 +457,25 @@ def metrics(ht, qs):
 	return rows
 
 
-def fit(name, hand_json, out, sign=None):
-	"""Cette méthode permet d'ajuster une piste et d'écrire les poses, les courbes et les mesures."""
+def fit(name, hand_json, out, sign=None, refresh=None):
+	"""Cette méthode permet d'ajuster une piste et d'écrire les poses, les courbes et les mesures. Avec `refresh` (une
+	piste déjà ajustée), rien n'est réajusté : poses, coût et mesures sont recalculés avec les relevés actuels (par
+	exemple après un changement d'articulation de la main qui ne touche pas le couteau)."""
 	ht = HandTrack(name, hand_json, sign)
-	init = None
-	if os.environ.get("INIT_POSE"):
-		init = json.load(open(os.environ["INIT_POSE"], encoding="utf-8"))["p"]
-	x0 = ht.start(init)
-	warm = os.environ.get("WARM")
-	if warm and os.path.exists(warm):
-		old = json.load(open(warm, encoding="utf-8"))
-		if len(old["x"]) == len(x0):
-			x0 = np.array(old["x"])
-	x, cost = ht.solve(x0)
+	if refresh:
+		x = np.array(json.load(open(refresh, encoding="utf-8"))["x"])
+		cost = 0.5 * float(np.sum(ht.residuals(x) ** 2))
+	else:
+		init = None
+		if os.environ.get("INIT_POSE"):
+			init = json.load(open(os.environ["INIT_POSE"], encoding="utf-8"))["p"]
+		x0 = ht.start(init)
+		warm = os.environ.get("WARM")
+		if warm and os.path.exists(warm):
+			old = json.load(open(warm, encoding="utf-8"))
+			if len(old["x"]) == len(x0):
+				x0 = np.array(old["x"])
+		x, cost = ht.solve(x0)
 	qs = ht.poses(x)
 	rows = metrics(ht, qs)
 	data = {
@@ -629,6 +654,8 @@ if __name__ == "__main__":
 	cmd = sys.argv[1]
 	if cmd == "fit":
 		fit(sys.argv[2], sys.argv[3], sys.argv[4], [float(v) for v in sys.argv[5].split(",")] if len(sys.argv) > 5 else None)
+	elif cmd == "refresh":  # refresh <Piste> <hand.json> <poses ajustées> <sortie> [sens]
+		fit(sys.argv[2], sys.argv[3], sys.argv[5], [float(v) for v in sys.argv[6].split(",")] if len(sys.argv) > 6 else None, sys.argv[4])
 	elif cmd == "shots":
 		shots(*sys.argv[2:7])
 	elif cmd == "report":

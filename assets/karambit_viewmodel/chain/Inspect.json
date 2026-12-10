@@ -103,7 +103,8 @@
     0.59,
     0.767
    ],
-   "arm": 34
+   "arm": 34,
+   "len_min": 160
   },
   "8": {
    "idx": [
@@ -115,7 +116,8 @@
     0.685
    ],
    "rt": 125,
-   "arm": 41
+   "arm": 41,
+   "len_min": 260
   },
   "9": {
    "idx": [
@@ -760,7 +762,8 @@
     0.527,
     0.963
    ],
-   "w_T": 0.5
+   "w_T": 0.5,
+   "len": 385
   },
   "209": {
    "idx": [
@@ -772,7 +775,8 @@
     0.963
    ],
    "w_T": 0.5,
-   "arm": 39
+   "arm": 39,
+   "len": 329
   },
   "211": {
    "idx": [
@@ -900,29 +904,36 @@
     0.774,
     0.95
    ],
-   "w_T": 0.5
+   "w_T": 0.5,
+   "H": [
+    0.818,
+    0.615
+   ],
+   "arm": 45,
+   "w_arm": 2.0
   },
   "223": {
    "R": [
     0.744,
     0.487
    ],
-   "G": [
-    0.79,
-    0.6
+   "H": [
+    0.812,
+    0.594
    ],
-   "w_G": 0.5
+   "arm": 50,
+   "w_arm": 2.0
   },
   "225": {
    "R": [
     0.707,
     0.474
    ],
-   "G": [
-    0.76,
-    0.55
+   "H": [
+    0.782,
+    0.562
    ],
-   "w_G": 0.5
+   "arm": 39
   },
   "228": {
    "R": [
@@ -932,7 +943,12 @@
    "T": [
     0.872,
     0.58
-   ]
+   ],
+   "H": [
+    0.74,
+    0.604
+   ],
+   "arm": 35
   },
   "231": {
    "R": [
@@ -954,6 +970,35 @@
     0.726
    ],
    "rest": true
+  },
+  "224": {
+   "H": [
+    0.8,
+    0.572
+   ],
+   "arm": 50,
+   "w_arm": 2.0
+  },
+  "226": {
+   "H": [
+    0.77,
+    0.572
+   ],
+   "arm": 35
+  },
+  "227": {
+   "H": [
+    0.752,
+    0.583
+   ],
+   "arm": 37
+  },
+  "229": {
+   "H": [
+    0.716,
+    0.647
+   ],
+   "arm": 29
   }
  },
  "joints": {
@@ -1086,11 +1131,59 @@
    ],
    [
     6,
-    0.85
+    0.8
+   ],
+   [
+    7,
+    0.8
+   ],
+   [
+    8,
+    0.8
+   ],
+   [
+    9,
+    0.8
+   ],
+   [
+    10,
+    0.7
+   ],
+   [
+    11,
+    0.6
+   ],
+   [
+    12,
+    0.6
+   ],
+   [
+    13,
+    0.6
+   ],
+   [
+    14,
+    0.537
+   ],
+   [
+    15,
+    0.3
+   ],
+   [
+    16,
+    0.3
+   ],
+   [
+    17,
+    0.55
+   ],
+   [
+    18,
+    0.8
    ],
    [
     19,
-    0.85
+    0.8
    ],
    [
     20,
@@ -1266,22 +1359,18 @@
  "stages": [
   [
    0,
-   30
+   26
   ],
   [
-   196,
+   205,
    235
   ],
   [
-   27,
-   200
-  ],
-  [
    0,
-   30
+   26
   ],
   [
-   196,
+   205,
    235
   ]
  ],
@@ -1290,5 +1379,6 @@
   200
  ],
  "designes": "ouvertures et fermetures de la main en une image (6, 20, 208, 223) et l'image qui suit chaque fermeture (21, 224) : la réf. y passe d'une main ouverte à un poing fermé en une image",
- "doigts_tour1": "doigts repliés à 85 % pendant le premier tour : tendus (réf.), ils traversent le plan où le couteau tourne autour de l'index (contacts sur 5 à 15 images à 50-70 %), nos doigts ayant la longueur de l'index"
+ "doigts_tour1": "flexion des trois doigts pendant le premier tour : courbe continue, la plus ouverte possible sans contact (flexion minimale sans contact mesurée par sous-image, enveloppe en vallée, vitesse bornée à 0,25 par image), clés aux images = maximum sur ± 0,5 image",
+ "s3c": "tenue figée : seules les clés 0-26 et 205-235 varient ; toutes les images sont des clés dans ces tronçons, les images 27 à 204 ne bougent donc pas"
 }
