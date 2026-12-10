@@ -1,0 +1,419 @@
+# /// script
+# dependencies = ["numpy", "pillow", "scipy", "scikit-image"]
+# ///
+# Chair, étape 4 (#694) : chairs affinées, tendues, fibreuses ; bras effilés jusqu'aux micro-veines.
+# - Les bras sont refaits comme des cordons le long des axes du dessin 3A (lissés, transposés), rayon = celui de l'image,
+#   rendu monotone depuis la paupière (aucune remontée le long d'un bras), effilé sur la fin de chaque branche (largeur et
+#   hauteur → 0) et prolongé d'une dernière ramification fine. Hauteur ≤ K_HW × largeur.
+# - La masse de 3B reprise 1 (dessin plein, vrais trous seuls) reste une seule pièce : entre les cordons de la
+#   collerette et dans les fentes fermées, une palmure basse (K_WEB × la hauteur des cordons voisins).
+# - Fibres : une texture de relief dans le plan de la face (pas 0,002), sillons longitudinaux suivant chaque cordon
+#   (3 à 6 en travers d'un bras à sa base, qui se resserrent et fusionnent quand il s'amincit) et concentriques sur la
+#   paupière ; grain fin plus serré. La géométrie garde le volume, la texture porte les sillons.
+# - Bouts : position et direction de la fin de chaque bras (bouts.json), prolongés par chair4_microveines.py.
+# Utilisé par chair_paupiere.py (CHAIR_4=1) ; variante par CHAIR4_VAR (A, ou B : bras 25 % plus larges sur 0,5).
+import json
+import os
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage as ndi
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components, dijkstra
+from skimage import morphology
+
+import chair3b
+
+ICI = Path(__file__).parent
+OUT = ICI / "controle"
+E = lambda k, d: float(os.environ.get(k, d))
+lisse = chair3b.lisse
+
+VAR = os.environ.get("CHAIR4_VAR", "A")
+K_BASE = E("CHAIR4_K_BASE", 1.25 if VAR == "B" else 1.0)  # B : bras plus larges sur le premier D_BASE
+D_BASE = E("CHAIR4_D_BASE", 0.5)
+K_HW = E("CHAIR4_K_HW", 0.6)  # hauteur ≤ K_HW × largeur locale
+H_CAP = E("CHAIR4_H_CAP", 0.034)  # hauteur maximale d'un cordon (lobes larges de la collerette)
+SECTION = E("CHAIR4_SECTION", 0.6)  # section h = H (1 − s²)^SECTION : dessus tendu, flancs nets
+L_TAPER = E("CHAIR4_L_TAPER", 0.13)  # effilement sur la fin de chaque branche (longueur restante jusqu'au bout)
+P_TAPER = E("CHAIR4_P_TAPER", 0.75)
+L_EXT = E("CHAIR4_L_EXT", 0.05)  # dernière ramification ajoutée au bout de chaque bras
+D_EXT = E("CHAIR4_D_EXT", 0.25)  # seulement au-delà de cette distance à la paupière
+D_WEB, K_WEB = E("CHAIR4_D_WEB", 0.30), E("CHAIR4_K_WEB", 0.6)  # palmure de la collerette
+N_LISSE_R = int(E("CHAIR4_LISSE_R", 6))  # passes de lissage du rayon le long des axes
+FIB_PAS = E("CHAIR4_FIB_PAS", 0.010)  # largeur d'une fibre (studs)
+FIB_MAX = E("CHAIR4_FIB_MAX", 6.5)
+G_T = 0.002  # pas de la texture de fibres et de micro-veines
+FONTE = E("CHAIR4_FONTE", 0.025)  # fondu rose → rouge depuis le bord de la paupière
+RUG_COLL, RUG_BRAS = E("CHAIR4_RUG_COLL", 0.48), E("CHAIR4_RUG_BRAS", 0.52)
+CIBLE = [0.048, 0.051, 0.043, 0.045, 0.032, 0.024]  # largeur de la référence transposée (3A) à 0 / 0,2 / 0,5 / 1 / 1,5 / 2
+
+K_COLL, K_BRAS = E("CHAIR4_K_COLL", 0.78), E("CHAIR4_K_BRAS", 0.48)  # les couleurs passent par le gain de la pose (× 2,4) : palette assombrie
+C_ROSE = np.array([104, 48, 46]) / 255  # pied de la paupière : rose rouge, sans halo clair
+C_COLL = K_COLL * np.array([84, 36, 36]) / 255
+C_WEB = K_COLL * np.array([70, 30, 32]) / 255  # palmure un peu plus sombre que les cordons
+C_BORD = K_BRAS * np.array([62, 20, 40]) / 255  # bordeaux
+C_VIOL = K_BRAS * np.array([52, 22, 50]) / 255  # bordeaux-violet
+C_BOUT = K_BRAS * np.array([34, 22, 32]) / 255
+
+
+# Cette méthode permet de lire le squelette du dessin 3A (grille doublée) comme un graphe : points lissés (px image),
+# rayon inscrit (px image) et arêtes entre pixels voisins.
+def graphe():
+    m = np.load(OUT / "chair3a_dessin.npy")
+    ys, xs = np.nonzero(m)
+    y0, x0 = ys.min() - 3, xs.min() - 3
+    sub = m[y0 : ys.max() + 4, x0 : xs.max() + 4]
+    m2 = ndi.zoom(ndi.gaussian_filter(sub.astype(float), 0.6), 2, order=1) > 0.5
+    dt = ndi.distance_transform_edt(m2) / 2
+    sk = morphology.skeletonize(m2)
+    yy, xx = np.nonzero(sk)
+    idx = -np.ones(sk.shape, int)
+    idx[yy, xx] = np.arange(len(yy))
+    vois = []
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dy or dx:
+                q = np.full(len(yy), -1)
+                ok = (yy + dy >= 0) & (yy + dy < sk.shape[0]) & (xx + dx >= 0) & (xx + dx < sk.shape[1])
+                q[ok] = idx[yy[ok] + dy, xx[ok] + dx]
+                vois.append(q)
+    vois = np.array(vois)
+    deg = (vois >= 0).sum(0)
+    P = np.c_[xx, yy].astype(float)
+    libre = deg == 2
+    for _ in range(chair3b.N_LISSE_AXE):  # mêmes axes lissés que 3B reprise 1
+        somme = np.zeros_like(P)
+        for q in vois:
+            somme += np.where((q >= 0)[:, None], P[np.maximum(q, 0)], 0)
+        P[libre] = 0.5 * P[libre] + 0.5 * (somme / np.maximum(deg, 1)[:, None])[libre]
+    i, k = np.nonzero(vois.T >= 0)
+    j = vois.T[i, k]
+    ar = np.unique(np.sort(np.c_[i, j], axis=1), axis=0)
+    return np.c_[x0 + (P[:, 0] + 0.5) / 2, y0 + (P[:, 1] + 0.5) / 2], dt[yy, xx], ar
+
+
+# Cette méthode permet d'échantillonner un champ de la grille (u, v) aux points uv (interpolation bilinéaire).
+def echant(f, uv, U0, V0, G):
+    return ndi.map_coordinates(f, [(uv[:, 1] - V0) / G, (uv[:, 0] - U0) / G], order=1, mode="nearest")
+
+
+# Cette méthode permet de construire les listes de voisins d'un graphe à partir de ses arêtes.
+def voisins(n, ar):
+    v = [[] for _ in range(n)]
+    for a, b in ar:
+        v[a].append(b)
+        v[b].append(a)
+    return v
+
+
+# Cette méthode permet de préparer les cordons : axes transposés, rayon lissé puis monotone depuis la paupière,
+# dernière ramification ajoutée au bout des bras, effilement, hauteur, direction ; renvoie un dict de tableaux par point.
+def preparer(UU, VV, G, d_pau, d_g, ok_lame):
+    U0, V0 = UU[0, 0], VV[0, 0]
+    pts, r_px, ar = graphe()
+    uv, s = chair3b.transposer_uv(pts)
+    r = r_px * s
+    uv, part = chair3b.recourber(uv, r, UU, VV, d_g, G)
+    n = len(uv)
+    vs = voisins(n, ar)
+    dp = echant(d_pau, uv, U0, V0, G)
+    # rayon lissé le long des axes (bruit du squelette), fourches et bouts fixes
+    r_s = r.copy()
+    for _ in range(N_LISSE_R):
+        r_n = np.array([np.mean(r_s[q]) if len(q) == 2 else r_s[i] for i, q in enumerate(vs)])
+        r_s = 0.5 * r_s + 0.5 * r_n
+    # dernière ramification : prolonge chaque bras (bout d'une branche d'au moins 0,03, loin de la paupière) dans sa
+    # direction, avec une légère courbure, tant qu'il reste sur la face
+    rng = np.random.default_rng(6944)
+    nouv_uv, nouv_r, nouv_ar, bouts = [], [], [], []
+    for i in range(n):
+        if len(vs[i]) != 1 or dp[i] < D_EXT:
+            continue
+        chemin, prec, cur, long_ = [i], -1, i, 0.0
+        while len(vs[cur]) <= 2 and long_ < 0.06:
+            suiv = [q for q in vs[cur] if q != prec]
+            if not suiv:
+                break
+            prec, cur = cur, suiv[0]
+            long_ += float(np.hypot(*(uv[cur] - uv[prec])))
+            chemin.append(cur)
+            if len(vs[cur]) > 2:
+                break
+        if long_ < 0.03:
+            continue  # barbe du squelette, pas un bras
+        dirn = uv[i] - uv[chemin[min(len(chemin) - 1, 8)]]
+        dirn = dirn / max(np.linalg.norm(dirn), 1e-9)
+        courb = rng.uniform(-6, 6)  # rad/stud
+        p, prev, k0 = uv[i].copy(), i, n + len(nouv_uv)
+        nb = int(L_EXT / 0.003)
+        for k in range(nb):
+            a = courb * 0.003
+            dirn = np.array([dirn[0] * np.cos(a) - dirn[1] * np.sin(a), dirn[0] * np.sin(a) + dirn[1] * np.cos(a)])
+            p = p + dirn * 0.003
+            if echant(ok_lame, p[None], U0, V0, G)[0] < 0.5:
+                break
+            nouv_uv.append(p.copy())
+            nouv_r.append(r_s[i])
+            nouv_ar.append((prev, n + len(nouv_uv) - 1))
+            prev = n + len(nouv_uv) - 1
+        bouts.append({"i": int(prev), "dir": dirn.tolist()})
+    if nouv_uv:
+        uv = np.r_[uv, np.array(nouv_uv)]
+        r_s = np.r_[r_s, np.array(nouv_r)]
+        ar = np.r_[ar, np.array(nouv_ar)]
+        dp = np.r_[dp, echant(d_pau, np.array(nouv_uv), U0, V0, G)]
+    n = len(uv)
+    vs = voisins(n, ar)
+    L = np.maximum(np.hypot(*(uv[ar[:, 0]] - uv[ar[:, 1]]).T), 1e-5)
+    A = coo_matrix((np.r_[L, L], (np.r_[ar[:, 0], ar[:, 1]], np.r_[ar[:, 1], ar[:, 0]])), shape=(n, n)).tocsr()
+    # racines : points au bord de la paupière ; une composante sans racine part de son point le plus proche d'elle
+    nc, lab = connected_components(A, directed=False)
+    racines = set(np.nonzero(dp < 0.03)[0].tolist())
+    for c in range(nc):
+        mem = np.nonzero(lab == c)[0]
+        if not racines.intersection(mem.tolist()):
+            racines.add(int(mem[np.argmin(dp[mem])]))
+    g = dijkstra(A, directed=False, indices=sorted(racines), min_only=True)
+    g = np.where(np.isfinite(g), g, 0)
+    # rayon monotone : un point n'est jamais plus large que le plus large de ses voisins plus proches de la racine
+    r_m = r_s.copy()
+    for i in np.argsort(g):
+        dedans = [q for q in vs[i] if g[q] < g[i]]
+        if dedans:
+            r_m[i] = min(r_s[i], max(r_m[q] for q in dedans))
+    # longueur restante jusqu'au bout le plus lointain vers l'extérieur (effilement sur la fin de chaque branche)
+    reste = np.zeros(n)
+    Ld = {}
+    for (a, b), l in zip(ar, L):
+        Ld[(a, b)] = Ld[(b, a)] = l
+    for i in np.argsort(-g):
+        dehors = [q for q in vs[i] if g[q] > g[i]]
+        if dehors:
+            reste[i] = max(reste[q] + Ld[(i, q)] for q in dehors)
+    k = 1 + (K_BASE - 1) * (1 - lisse((dp - D_BASE) / 0.2))
+    eff = np.clip(reste / L_TAPER, 0, 1) ** P_TAPER
+    ordre = np.argsort(g)
+
+    # Cette méthode permet de rendre un rayon monotone depuis la racine : jamais plus large que le plus large de ses
+    # voisins plus proches d'elle.
+    def mono(r_):
+        r_ = r_.copy()
+        for i in ordre:
+            dedans = [q for q in vs[i] if g[q] < g[i]]
+            if dedans:
+                r_[i] = min(r_[i], max(r_[q] for q in dedans))
+        return r_
+
+    # recalage sur la référence transposée (3A) : la moitié du rayon est perdue par le minimum monotone et l'effilement
+    # des branches courtes ; un facteur par distance (interpolé entre les bandes) ramène la médiane de chaque bande à la
+    # cible, puis la monotonie est refaite
+    k_cor = np.ones(n)
+    centres = np.array([0.04, 0.2, 0.5, 1.0, 1.5, 2.0])
+    for _ in range(3):
+        r_f = mono(r_s * k_cor) * eff
+        rap = []
+        for c, cible in zip(centres, CIBLE):
+            z = (np.abs(dp - c) < (0.04 if c < 0.1 else 0.06)) & (r_f > 0.002)
+            rap.append(np.clip(cible / max(2 * np.median(r_f[z]), 1e-4), 0.5, 2.0) if z.sum() > 5 else 1.0)
+        k_cor = k_cor * np.interp(dp, centres, rap)
+    r_f = mono(r_s * k_cor * k) * eff
+    r_f = mono(r_f)  # effilement compris : aucune remontée vers l'extérieur
+    H = np.minimum(K_HW * 2 * r_f, H_CAP * k)
+    # direction de l'axe : axe principal des voisins à deux pas
+    t = np.zeros((n, 2))
+    for i in range(n):
+        q = set(vs[i])
+        for a in list(q):
+            q.update(vs[a])
+        q.discard(i)
+        if not q:
+            t[i] = (0, 1)
+            continue
+        d = uv[list(q)] - uv[i]
+        _, _, vt = np.linalg.svd(d - d.mean(0) if len(q) > 2 else d, full_matrices=False)
+        t[i] = vt[0]
+    info = {"points_axe": int(n), "part_recourbee": round(part, 3), "bouts_prolonges": len(bouts),
+            "racines": len(racines), "composantes": int(nc)}
+    return {"uv": uv, "r_dessin": r_s, "r_mono": r_m, "r": r_f, "H": H, "t": t, "dp": dp, "g": g, "reste": reste,
+            "ar": ar, "bouts": bouts, "k": k}, info
+
+
+# Cette méthode permet de poser les cordons sur une grille (disques le long des axes, le plus haut gagne) : hauteur,
+# coordonnée en travers (−1 à 1), largeur et distance à la paupière du cordon gagnant.
+def cordons(prep, UU, VV, G):
+    NY, NX = UU.shape
+    U0, V0 = UU[0, 0], VV[0, 0]
+    Hf, Ac, Wf = np.zeros((NY, NX)), np.zeros((NY, NX)), np.zeros((NY, NX))
+    Tx, Ty = np.zeros((NY, NX)), np.zeros((NY, NX))
+    Cu, Cv = np.zeros((NY, NX)), np.zeros((NY, NX))
+    Df = np.full((NY, NX), 9.0)
+    for (u, v), rr, hh, (tx, ty), dd in zip(prep["uv"], prep["r"], prep["H"], prep["t"], prep["dp"]):
+        if rr < 0.6 * G or hh <= 0:
+            continue
+        kk = int(np.ceil(rr / G)) + 1
+        i, j = int(round((u - U0) / G)), int(round((v - V0) / G))
+        ja, jb, ia, ib = max(j - kk, 0), min(j + kk + 1, NY), max(i - kk, 0), min(i + kk + 1, NX)
+        if ja >= jb or ia >= ib:
+            continue
+        du, dv = UU[ja:jb, ia:ib] - u, VV[ja:jb, ia:ib] - v
+        s2 = (du * du + dv * dv) / (rr * rr)
+        hd = hh * np.clip(1 - s2, 0, 1) ** SECTION
+        mieux = hd > Hf[ja:jb, ia:ib]
+        if not mieux.any():
+            continue
+        Hf[ja:jb, ia:ib] = np.where(mieux, hd, Hf[ja:jb, ia:ib])
+        Ac[ja:jb, ia:ib] = np.where(mieux, (-du * ty + dv * tx) / rr, Ac[ja:jb, ia:ib])
+        Wf[ja:jb, ia:ib] = np.where(mieux, 2 * rr, Wf[ja:jb, ia:ib])
+        Df[ja:jb, ia:ib] = np.where(mieux, dd, Df[ja:jb, ia:ib])
+        Tx[ja:jb, ia:ib] = np.where(mieux, tx, Tx[ja:jb, ia:ib])
+        Ty[ja:jb, ia:ib] = np.where(mieux, ty, Ty[ja:jb, ia:ib])
+        Cu[ja:jb, ia:ib] = np.where(mieux, u, Cu[ja:jb, ia:ib])
+        Cv[ja:jb, ia:ib] = np.where(mieux, v, Cv[ja:jb, ia:ib])
+    return Hf, Ac, Wf, Df, Tx, Ty, Cu, Cv
+
+
+# Cette méthode permet de tirer un bruit lisse, centré réduit, à graine fixe, à l'échelle donnée (studs).
+def bruit(shape, echelle, pas, graine):
+    b = ndi.gaussian_filter(np.random.default_rng(graine).standard_normal(shape), echelle / pas)
+    return b / (b.std() + 1e-9)
+
+
+# Cette méthode permet de lisser un bruit blanc le long d'un champ de directions (convolution intégrale de ligne) sur
+# les pixels d'une zone : des stries qui suivent la direction, se rejoignent quand les directions convergent.
+def lic(tx, ty, b, zone, n=20, pas=1.0):
+    jj, ii = np.nonzero(zone)
+    acc = b[jj, ii].copy()
+    for sg in (1.0, -1.0):
+        y, x = jj.astype(float), ii.astype(float)
+        px, py = sg * tx[jj, ii], sg * ty[jj, ii]
+        for _ in range(n):
+            vx = ndi.map_coordinates(tx, [y, x], order=1, mode="nearest")
+            vy = ndi.map_coordinates(ty, [y, x], order=1, mode="nearest")
+            f = np.where(vx * px + vy * py < 0, -1.0, 1.0)  # orientation (pas de sens) : on garde le sens du pas précédent
+            vx, vy = vx * f, vy * f
+            x, y = x + vx * pas, y + vy * pas
+            acc += ndi.map_coordinates(b, [y, x], order=1, mode="nearest")
+            px, py = vx, vy
+    out = np.full(b.shape, np.nan)
+    out[jj, ii] = acc / (2 * n + 1)
+    return out
+
+
+# Cette méthode permet de calculer le relief des fibres (0 sillon, 1 crête) dans une zone, à partir d'un champ de
+# directions : stries longues (bruit de grain FIB_PAS / 2,5 lissé le long des directions), grain fin plus court.
+def fibres(tx, ty, zone, pas, graine):
+    rng = np.random.default_rng(graine)
+    b1 = ndi.gaussian_filter(rng.standard_normal(tx.shape), FIB_PAS / 2.6 / pas)
+    b2 = ndi.gaussian_filter(rng.standard_normal(tx.shape), 0.0016 / pas)
+    l1 = lic(tx, ty, b1, zone, n=int(E("CHAIR4_LIC", 0.08) / pas))
+    l2 = lic(tx, ty, b2, zone, n=int(0.014 / pas))
+    z = zone
+    l1 = (l1 - np.nanmean(l1[z])) / (np.nanstd(l1[z]) + 1e-9)
+    l2 = (l2 - np.nanmean(l2[z])) / (np.nanstd(l2[z]) + 1e-9)
+    amp = np.clip(0.8 + 0.2 * bruit(tx.shape, 0.06, pas, graine + 2), 0.4, 1.0)
+    T = 0.5 + amp * (0.19 * np.tanh(1.3 * l1) + 0.035 * l2)
+    return np.where(z, np.clip(T, 0, 1), 0.5)
+
+
+# Cette méthode permet de poser la chair de l'étape 4 sur la grille de la paupière : cordons effilés et monotones,
+# palmure basse dans la collerette, couleur fondue depuis la paupière ; écrit la texture de fibres (fibres.png,
+# plan.json) et les bouts (bouts.json) dans dos. Renvoie hauteur, couleur, rugosité, distance, masque et infos.
+def poser(UU, VV, G, m_out, m_in, d_pau, u_pau, pau, bw, dos):
+    import chair_veines as cv
+
+    ok_lame, d_g, _ = cv.masque_lame(UU, VV)
+    prep, info = preparer(UU, VV, G, d_pau, d_g, ok_lame)
+    # cordons sur la grille fine (pas G_T, alignée : la grille grossière en est un point sur deux)
+    NY, NX = UU.shape
+    k2 = int(round(G / G_T))
+    uf = UU[0, 0] + np.arange((NX - 1) * k2 + 1) * G_T
+    vf = VV[0, 0] + np.arange((NY - 1) * k2 + 1) * G_T
+    UF, VF = np.meshgrid(uf, vf)
+    Hf, Ac, Wf, Df, Tx, Ty, Cu, Cv = cordons(prep, UF, VF, G_T)
+    Hc = ndi.gaussian_filter(Hf, 0.7)[::k2, ::k2]
+    Wc, Dc = Wf[::k2, ::k2], Df[::k2, ::k2]
+    # masse (dessin plein de 3B reprise 1 sans élargissement, vrais trous seuls) et palmure
+    phi0, _, _ = chair3b.reconstruire(UU, VV, G, d_g, elargir=False)
+    F0 = (ndi.gaussian_filter(phi0, chair3b.LISSAGE / G) > 0) & ~m_in
+    trous, n_trous = chair3b.vrais_trous(UU, VV, G, d_g, m_in)
+    M = ndi.binary_fill_holes(F0 | m_out) & ~m_in & ~trous
+    M = morphology.remove_small_objects(M, max_size=30)
+    ferme = M & ~F0 & ~m_out  # fentes et petits creux enfermés : comblés
+    zone_web = (M & (d_pau < D_WEB + 0.08)) | ferme
+    w_web = ndi.gaussian_filter(zone_web.astype(float), 1.5) * (1 - lisse((d_pau - D_WEB) / 0.08) * ~ferme)
+    h_web = K_WEB * ndi.gaussian_filter(ndi.maximum_filter(Hc, size=int(0.05 / G) | 1), 2.0) * w_web
+    h = np.maximum(Hc, h_web) * ~m_in
+    h = ndi.gaussian_filter(h, 0.6)
+    F = ((Hc > 0.0015) | (h_web > 0.003)) & ~m_out & ~m_in
+    cord = Hc > 0.0015
+    # couleur : rose au pied de la paupière → rouge-brun sur FONTE → bordeaux → violet ; bouts sombres ; palmure plus
+    # sombre
+    t = np.clip(d_pau, 0, None)
+    k1 = lisse(t / FONTE)[..., None]
+    col = C_ROSE * (1 - k1) + C_COLL * k1
+    c_bras = np.where((t < 0.6)[..., None], C_COLL + (C_BORD - C_COLL) * lisse((t - FONTE) / (0.6 - FONTE))[..., None],
+                      C_BORD + (C_VIOL - C_BORD) * lisse((t - 0.6) / 0.6)[..., None])
+    col = np.where((t < FONTE)[..., None], col, c_bras)
+    _, ind = ndi.distance_transform_edt(~cord, return_indices=True)
+    w_loc = np.where(cord, Wc, Wc[ind[0], ind[1]])
+    k_bout = lisse((0.03 - w_loc) / 0.02)[..., None]
+    col = col * (1 - k_bout) + C_BOUT * k_bout
+    k_w = (np.clip(h_web / np.maximum(Hc + 1e-4, 1e-4), 0, 1) * (h_web > Hc) * lisse((t - FONTE) / 0.05))[..., None]
+    col = col * (1 - 0.25 * k_w) + C_WEB * 0.25 * k_w  # palmure à peine plus sombre : la collerette reste une masse rouge
+    rug = np.where(t < D_WEB, RUG_COLL, RUG_BRAS)
+
+    # texture des fibres (grille fine) : champ de directions (le long de l'axe dans les cordons, rayonnant au départ de
+    # la paupière, concentrique sur la paupière), lissé en angle double, puis stries tirées le long de ce champ
+    sh = UF.shape
+    zoom = lambda a, o=1: ndi.zoom(a.astype(float), k2, order=o)[: sh[0], : sh[1]]
+    pau_f = zoom(pau) > 0.5
+    u_f = zoom(np.clip(u_pau, 0, 1))
+    dp_f = zoom(d_pau)
+    gy, gx = np.gradient(dp_f)
+    gyu, gxu = np.gradient(ndi.gaussian_filter(u_f, 2.0))
+    nrm = lambda a, b: (a / np.maximum(np.hypot(a, b), 1e-9), b / np.maximum(np.hypot(a, b), 1e-9))
+    rx, ry = nrm(gx, gy)
+    cx_, cy_ = nrm(-gyu, gxu)
+    w_a = (Hf > 0) * (1.0 + 2.0 * lisse((dp_f - 0.15) / 0.2))
+    w_r = 1.2 * (1 - lisse((dp_f - 0.05) / 0.25)) * ~pau_f
+    w_p = 4.0 * pau_f
+    C = w_a * (Tx * Tx - Ty * Ty) + w_r * (rx * rx - ry * ry) + w_p * (cx_ * cx_ - cy_ * cy_)
+    S = w_a * 2 * Tx * Ty + w_r * 2 * rx * ry + w_p * 2 * cx_ * cy_
+    sig = 0.012 / G_T
+    C, S = ndi.gaussian_filter(C, sig), ndi.gaussian_filter(S, sig)
+    th = 0.5 * np.arctan2(S, C)
+    zone_f = (Hf > 0) | pau_f | (zoom(h_web) > 0.002)
+    T = fibres(np.cos(th), np.sin(th), zone_f, G_T, 11)
+    # sur les bras (cordons plus étroits que 0,075, hors collerette) : sillons réguliers suivant l'axe, un par
+    # SILLON_PAS de largeur (≈ 4 à la base), qui se resserrent et fusionnent quand le bras s'amincit ; ondulés
+    n_s = np.clip(Wf / E("CHAIR4_SILLON_PAS", 0.011), 1.0, 6.5)
+    # écart en travers : depuis le centre du disque gagnant, projeté sur la normale du champ lissé (pas de damier)
+    a_s = ((UF - Cu) * -np.sin(th) + (VF - Cv) * np.cos(th)) / np.maximum(Wf / 2, 1e-4) + 0.08 * bruit(sh, 0.03, G_T, 31)
+    f_s = 0.5 + 0.5 * np.cos(np.pi * n_s * a_s)
+    w_s = ndi.gaussian_filter(((Hf > 0) & (Wf < 0.075) & (Wf > 0.008)).astype(float), 2.0) * lisse((dp_f - 0.03) / 0.08)
+    k_s = E("CHAIR4_K_SILLON", 0.5)
+    T = np.where(Hf > 0, T + w_s * k_s * (0.30 * (f_s - 0.5) * 2 - (T - 0.5) * 0.4), T)
+    T = np.where(pau_f,0.5 + 0.6 * (T - 0.5) * lisse((u_f - 0.04) / 0.08), T)  # arête nette côté œil, sans strie
+    # palmure (hors cordons et paupière) : stries atténuées, on lit les tendons, pas un pelage
+    T = np.where(~(Hf > 0) & ~pau_f, 0.5 + (T - 0.5) * E("CHAIR4_K_FIB_WEB", 0.25), T)
+    masque_f = ~(zoom(m_in) > 0.5)
+    img = np.dstack([T, masque_f.astype(float), np.zeros(sh)])
+    Image.fromarray((np.clip(img[::-1], 0, 1) * 255).round().astype(np.uint8)).save(dos / "fibres.png")
+    # emprise des bouts fins (largeur < 0,014) : peinte aussi sur la lame (relais si la décimation mange la pointe)
+    np.save(dos / "bouts_fins.npy", ((Hf > 0) & (Wf < 0.014)).astype(np.uint8))
+    plan = {"u_min": float(uf[0] - G_T / 2), "v_min": float(vf[0] - G_T / 2), "lu": float(len(uf) * G_T),
+            "lv": float(len(vf) * G_T), "nx": len(uf), "ny": len(vf), "pas": G_T}
+    (dos / "plan.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
+    bouts = [{"uv": prep["uv"][b["i"]].round(5).tolist(), "dir": np.round(b["dir"], 4).tolist(),
+              "d_pau": round(float(prep["dp"][b["i"]]), 3)} for b in prep["bouts"]]
+    (dos / "bouts.json").write_text(json.dumps(bouts, indent=0), encoding="utf-8")
+    # axes (mesures) : position, rayons, hauteur, distance, longueur restante
+    np.savez_compressed(dos / "axes4.npz", uv=prep["uv"], r=prep["r"], r_mono=prep["r_mono"], r_dessin=prep["r_dessin"],
+                        H=prep["H"], dp=prep["dp"], g=prep["g"], reste=prep["reste"], ar=prep["ar"])
+    np.save(dos / "cordons.npy", cord & ~m_out)
+    info.update({"vrais_trous": n_trous, "surface_studs2": round(float(F.sum() * G * G), 3), "variante": VAR,
+                 "k_base": K_BASE, "h_cordon_max": round(float(Hc.max()), 4)})
+    dist = np.where(F, d_pau, 9.0)
+    return h, np.clip(col, 0, 1), rug, dist, F, info

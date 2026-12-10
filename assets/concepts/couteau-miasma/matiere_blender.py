@@ -889,6 +889,58 @@ if E("MIASMA_LUMIERE_COMMUNE", "1") == "1":
 
 fabrique = matiere_pierre_scan if E("MIASMA_PIERRE", "grenue") == "scan" else matiere_pierre_grenue
 PIERRE = fabrique("PierreA")
+
+
+# Cette méthode permet d'ajouter à la matière de la lame les micro-veines de la chair (étape 4, chair4_microveines.py)
+# lorsque la chair posée en fournit : couleur bordeaux sombre et léger relief, sur le côté de l'œil (normale −Y, biseaux compris) seulement.
+def ajouter_microveines(m, dos):
+    import json
+
+    f_ = dos / "microveines.png"
+    if not f_.exists():
+        return
+    pl_ = json.loads((dos / "plan.json").read_text(encoding="utf-8"))
+    oc_ = json.loads((ICI / "forme_mesh.json").read_text(encoding="utf-8"))["globe"]["centre"]
+    nt = m.node_tree
+    b_ = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    geo_ = nd(nt, "ShaderNodeNewGeometry", -400, -6000)
+    sxyz = nd(nt, "ShaderNodeSeparateXYZ", -250, -6000)
+    lien(nt, geo_.outputs["Position"], sxyz.inputs["Vector"])
+    u_ = op(nt, "DIVIDE", op(nt, "SUBTRACT", sxyz.outputs["X"], oc_[0] + pl_["u_min"]), pl_["lu"])
+    v_ = op(nt, "DIVIDE", op(nt, "SUBTRACT", sxyz.outputs["Z"], oc_[2] + pl_["v_min"]), pl_["lv"])
+    cxyz = nd(nt, "ShaderNodeCombineXYZ", 0, -6000)
+    lien(nt, u_, cxyz.inputs["X"])
+    lien(nt, v_, cxyz.inputs["Y"])
+    ti = nd(nt, "ShaderNodeTexImage", 150, -6000, extension="CLIP")
+    ti.image = bpy.data.images.load(str(f_))
+    ti.image.colorspace_settings.name = "Non-Color"
+    lien(nt, cxyz.outputs["Vector"], ti.inputs["Vector"])
+    sc_ = nd(nt, "ShaderNodeSeparateColor", 350, -6000)
+    lien(nt, ti.outputs["Color"], sc_.inputs["Color"])
+    nxyz = nd(nt, "ShaderNodeSeparateXYZ", -250, -6200)
+    lien(nt, geo_.outputs["Normal"], nxyz.inputs["Vector"])
+    face_ = op(nt, "LESS_THAN", nxyz.outputs["Y"], -0.2)  # côté de l'œil, biseaux compris
+    fc = op(nt, "MULTIPLY", sc_.outputs[0], face_)
+    fr = op(nt, "MULTIPLY", sc_.outputs[1], face_)
+    src = b_.inputs["Base Color"].links[0].from_socket
+    coul_ = tuple(float(x) for x in E("CHAIR_MV_COUL", "0.085,0.012,0.032").split(","))
+    lien(nt, melange(nt, op(nt, "MULTIPLY", fc, float(E("CHAIR_MV_FORCE", "0.92"))), src, coul_, 600, -6000), b_.inputs["Base Color"])
+    # relief : une bosse fine (la veine est posée sur la pierre), plus lisse (humide)
+    nsrc = b_.inputs["Normal"].links[0].from_socket if b_.inputs["Normal"].links else None
+    bp_ = nd(nt, "ShaderNodeBump", 600, -6200)
+    bp_.inputs["Strength"].default_value = float(E("CHAIR_MV_RELIEF", "1.6"))
+    bp_.inputs["Distance"].default_value = 0.002
+    lien(nt, fr, bp_.inputs["Height"])
+    if nsrc is not None:
+        lien(nt, nsrc, bp_.inputs["Normal"])
+    lien(nt, bp_.outputs["Normal"], b_.inputs["Normal"])
+    rsrc = b_.inputs["Roughness"].links[0].from_socket
+    lien(nt, op(nt, "SUBTRACT", rsrc, op(nt, "MULTIPLY", fc, 0.15), clamp=True), b_.inputs["Roughness"])
+    print("MICRO veines ajoutées", f_)
+
+
+if CHAIR:
+    ajouter_microveines(PIERRE, Path(CHAIR).parent)
 affecte(pommeau, fabrique("PierreSombre", sombre=True))
 if "A" in ETAPES:
     affecte(lame, PIERRE)

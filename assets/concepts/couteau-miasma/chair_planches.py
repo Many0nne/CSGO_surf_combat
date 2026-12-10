@@ -54,10 +54,14 @@ def gros_plans(prefixe, noms, sortie):
         ref = titre(ref_face(n), "image (face)") if vue == "face" else titre(Image.new("RGB", (n, n), (12, 12, 14)), "image : pas de vue rasante")
         lignes.append([ref] + cases)
     # troisième ligne : image | première variante, de face, en niveaux de gris au même étirement de contraste
-    g_ref, g_var = gris_meme_contraste([lignes[0][0], lignes[0][1]])
     n = lignes[0][0].width
-    vide = [Image.new("RGB", (n, n), (12, 12, 14)) for _ in lignes[0][2:]]
-    lignes.append([titre(g_ref, "image, gris"), titre(g_var, f"{noms[0]}, gris"), *vide])
+    if E("CHAIR_GRIS_TOUS") == "1":  # étape 4 : toutes les variantes en gris
+        gs = gris_meme_contraste(lignes[0])
+        lignes.append([titre(gs[0], "image, gris")] + [titre(g_, f"{nom}, gris") for g_, nom in zip(gs[1:], noms)])
+    else:
+        g_ref, g_var = gris_meme_contraste([lignes[0][0], lignes[0][1]])
+        vide = [Image.new("RGB", (n, n), (12, 12, 14)) for _ in lignes[0][2:]]
+        lignes.append([titre(g_ref, "image, gris"), titre(g_var, f"{noms[0]}, gris"), *vide])
     pl = Image.new("RGB", (len(lignes[0]) * (n + 6) - 6, len(lignes) * (n + 6) - 6), (0, 0, 0))
     for j, l in enumerate(lignes):
         for i, c in enumerate(l):

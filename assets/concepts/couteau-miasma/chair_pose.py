@@ -99,6 +99,15 @@ vi = np.zeros(len(me.loops), int)
 me.loops.foreach_get("vertex_index", vi)
 uv = np.c_[fib[vi, 1] / TEX_TUILE, fib[vi, 0] * TEX_ETIRE / TEX_TUILE]
 uvl.data.foreach_set("uv", uv.ravel())
+# UV « Plan » (étape 4) : coordonnées dans le plan de la face (u = X − X centre, v = Z − Z centre) ramenées au cadre
+# de la texture de fibres (plan.json) ; la projection sur le biseau ne touche pas X ni Z
+if os.path.exists(os.path.join(DOS, "plan.json")):
+    pl_ = json.load(open(os.path.join(DOS, "plan.json"), encoding="utf-8"))
+    co_ = np.zeros(len(me.vertices) * 3)
+    me.vertices.foreach_get("co", co_)
+    co_ = co_.reshape(-1, 3)[vi]
+    uvp_ = me.uv_layers.new(name="Plan")
+    uvp_.data.foreach_set("uv", np.c_[(co_[:, 0] - xc - pl_["u_min"]) / pl_["lu"], (co_[:, 2] - zc - pl_["v_min"]) / pl_["lv"]].ravel())
 # veines (étape 2) : chaque sommet est reposé sur la surface réelle de la lame (biseau droit compris) à la même
 # hauteur au-dessus d'elle ; près de l'œil la face est plane et rien ne bouge
 if E("CHAIR_PROJETER", "1") == "1":
@@ -289,6 +298,37 @@ if RIDES > 0:
     if nrm is not None:
         lk(nrm, bump.inputs["Normal"])
     nrm = bump.outputs["Normal"]
+FIB = os.path.join(DOS, "fibres.png")
+if os.path.exists(FIB) and E("CHAIR_FIBRES", "1") == "1":
+    # étape 4 : fibres (chair4.py) dans le plan de la face, UV « Plan » ; R = relief (0 sillon, 1 crête), G = masque
+    # (0 sur la membrane). Sillons plus sombres, crêtes plus claires et plus lisses : reflets en traits le long des fibres
+    PLAN = json.load(open(os.path.join(DOS, "plan.json"), encoding="utf-8"))
+    tf = nt.nodes.new("ShaderNodeTexImage")
+    tf.image = bpy.data.images.load(FIB)
+    tf.image.colorspace_settings.name = "Non-Color"
+    tf.extension = "EXTEND"
+    uvp = nt.nodes.new("ShaderNodeUVMap")
+    uvp.uv_map = "Plan"
+    lk(uvp.outputs["UV"], tf.inputs["Vector"])
+    sp = nt.nodes.new("ShaderNodeSeparateColor")
+    lk(tf.outputs["Color"], sp.inputs["Color"])
+    rel = op("MULTIPLY", op("SUBTRACT", sp.outputs[0], 0.5), sp.outputs[1])  # −0,5 à 0,5, nul hors chair
+    mulc = nt.nodes.new("ShaderNodeVectorMath")
+    mulc.operation = "SCALE"
+    lk(coul, mulc.inputs[0])
+    lk(op("ADD", 1.0, op("MULTIPLY", rel, 2 * float(E("CHAIR_FIB_COUL", "0.5")))), mulc.inputs["Scale"])
+    coul = mulc.outputs["Vector"]
+    lk(coul, b.inputs["Base Color"])
+    cl2 = nt.nodes.new("ShaderNodeClamp")
+    lk(op("SUBTRACT", cl_.outputs["Result"], op("MULTIPLY", rel, float(E("CHAIR_FIB_RUG", "0.15")))), cl2.inputs["Value"])
+    lk(cl2.outputs["Result"], b.inputs["Roughness"])
+    bf = nt.nodes.new("ShaderNodeBump")
+    bf.inputs["Strength"].default_value = float(E("CHAIR_FIB_FORCE", "1.0"))
+    bf.inputs["Distance"].default_value = float(E("CHAIR_FIB_D", "0.008"))
+    lk(rel, bf.inputs["Height"])
+    if nrm is not None:
+        lk(nrm, bf.inputs["Normal"])
+    nrm = bf.outputs["Normal"]
 if nrm is not None:
     lk(nrm, b.inputs["Normal"])
 b.inputs["Specular IOR Level"].default_value = float(E("CHAIR_SPECULAIRE", "0.5"))

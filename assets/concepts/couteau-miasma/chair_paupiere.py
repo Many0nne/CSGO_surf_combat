@@ -34,7 +34,8 @@ ENFONCE = E("CHAIR_ENFONCE", R * math.cos(math.radians(72)))  # 0,114 : le globe
 EPS = E("CHAIR_EPS", 0.004)  # épaisseur de la membrane au-dessus du globe (au-dessus de la cornée, à 1,003 R)
 G = E("CHAIR_PAS", 0.004)
 C3B_FLANC = float(os.environ.get("CHAIR3B_FLANC", "0.55"))  # 3B : la chair prend la couleur du flanc au-delà de ce u
-C3B = os.environ.get("CHAIR_3B", "0") == "1"  # étape 3B : une seule pièce tirée du dessin de la référence
+C4 = os.environ.get("CHAIR_4", "0") == "1"  # étape 4 : paupière tendue et fine, cordons effilés et fibreux (chair4.py)
+C3B = os.environ.get("CHAIR_3B", "0") == "1" or C4  # étape 3B : une seule pièce tirée du dessin de la référence
 VEINES = os.environ.get("CHAIR_VEINES", "0") == "1" or C3B  # étape 2 : la paupière part en veines sur toute la lame
 U0, U1, V0, V1 = (-1.30, 1.45, -3.30 if C3B else -2.80, 1.25) if VEINES else (-0.80, 0.80, -0.95, 0.95)
 # bord intérieur de la paupière (reprise 3, validé) : moitié droite, haut ; pointe à 0,565
@@ -44,9 +45,11 @@ CONTOUR = [(0.381, 0.0), (0.379, 0.05), (0.370, 0.10), (0.358, 0.15), (0.337, 0.
 # gauche, à l'ombre, est sous-estimé par la mesure de couleur : relevé à 0,075
 # reprise 1 : élargie au-delà de la mesure stricte (0,06 à 0,10), car la paupière est la pièce principale et les bases
 # des cordons, absentes ici, l'épaississaient
-W_D, W_G = E("CHAIR_W_D", 0.14), E("CHAIR_W_G", 0.12)
-W_HAUT, W_BAS = E("CHAIR_W_HAUT", 0.18), E("CHAIR_W_BAS", 0.14)
-H_CRETE = E("CHAIR_H_CRETE", 0.125)  # crête de la paupière, au-dessus de la bande rouge de l'œil (54° → 0,104)
+# étape 4 : liseré ramené à la mesure de l'image (beige strict médian 0,056), plus long dans les pointes (ogive)
+W_D, W_G = E("CHAIR_W_D", 0.062 if C4 else 0.14), E("CHAIR_W_G", 0.055 if C4 else 0.12)
+W_HAUT, W_BAS = E("CHAIR_W_HAUT", 0.10 if C4 else 0.18), E("CHAIR_W_BAS", 0.075 if C4 else 0.14)
+H_CRETE = E("CHAIR_H_CRETE", 0.072 if C4 else 0.125)
+U_ARETE = E("CHAIR4_U_ARETE", 0.10)  # étape 4 : arête nette sur ce début de largeur, puis pente douce vers l'extérieur  # crête de la paupière, au-dessus de la bande rouge de l'œil (54° → 0,104)
 K_H = E("CHAIR_K_H", 0.85)  # hauteur de crête ≤ K_H × largeur locale + 0,02 (s'abaisse et se pince vers les pointes)
 U_CRETE = E("CHAIR_U_CRETE", 0.42)  # position de la crête dans la largeur (0 bord intérieur, 1 bord extérieur)
 PLI_H1, PLI_H2 = E("CHAIR_PLI1", 0.026), E("CHAIR_PLI2", 0.016)  # plis de muqueuse dans les pointes (haut, bas)
@@ -153,12 +156,16 @@ def construire():
     th = np.arctan2(VV, UU)
     epais = 1 + 0.08 * np.cos(th) + 0.05 * np.sin(2 * th + 0.4)  # plus épaisse à droite, deux variations lentes
     hc = np.minimum(H_CRETE * epais, K_H * bw + 0.02)
-    hm = 0.9 * hc  # hauteur au bord intérieur (raccord avec la membrane, sans creux)
+    hm = (0.86 if C4 else 0.9) * hc  # hauteur au bord intérieur (raccord avec la membrane, sans creux)
     x1 = u / U_CRETE
     x2 = (u - U_CRETE) / (1 - U_CRETE)
     # bourrelet rond : montée douce côté œil, puis quart de cercle (crête arrondie, flanc qui tombe franchement)
     h_p = np.where(u < U_CRETE, hm + (hc - hm) * np.sin(0.5 * np.pi * np.clip(x1, 0, 1)),
                    hc * np.sqrt(np.clip(1 - np.clip(x2, 0, 1) ** 2, 0, 1)))
+    if C4:  # peau tendue : arête nette au bord de l'ouverture (marche sur la membrane), puis pente presque droite
+        y4 = np.clip((u - U_ARETE) / (1 - U_ARETE), 0, 1)
+        h_p = np.where(u < U_ARETE, hm + (hc - hm) * np.sin(0.5 * np.pi * np.clip(u / U_ARETE, 0, 1)),
+                       hc * (1 - y4) ** 1.15)
 
     # membrane : t de 0 (bord de la sclère, sur le globe) à 1 (bord intérieur de la paupière)
     mem = m_in & ~m_o
@@ -235,10 +242,16 @@ def construire():
     c_m = c_m * (1 - 0.5 * lisse((t - 0.82) / 0.18))[..., None]
     c_m = c_m * (1 - 0.55 * np.clip(pli_lp, 0, 1))[..., None]
     # raccord membrane → paupière sur 0,012 : le bord de la paupière vire au rouge côté œil
+    if C4:  # étape 4 : beige sur le liseré, beige rosé puis rose au pied, sans ombre peinte (pas de halo)
+        import chair4
+
+        k4 = lisse((u - E("CHAIR4_U_ROSE", 0.5)) / 0.40)[..., None]
+        c_p = C_CRETE * (1 - k4) + chair4.C_ROSE * k4
     k_b = np.exp(-d_in_dehors / 0.012)[..., None] * pau[..., None]
     c_p = c_p * (1 - 0.6 * k_b) + C_MEMB * 0.6 * k_b
     att[..., :3] = np.where(pau[..., None], c_p, c_m)
-    att[..., 3] = np.where(pau, E("CHAIR_RUG_PAUPIERE", 0.28), 0.2)  # peau lisse et humide ; muqueuse mouillée
+    # peau lisse et humide ; muqueuse mouillée (étape 4 : moins brillantes)
+    att[..., 3] = np.where(pau, E("CHAIR_RUG_PAUPIERE", 0.46 if C4 else 0.28), E("CHAIR_RUG_MEMBRANE", 0.32 if C4 else 0.2))
     att[..., 4], att[..., 5] = UU, VV
     att[..., 6] = np.where(pau, 0.0, 1.0)
     zones = np.zeros((NY, NX), np.int8)
@@ -250,7 +263,12 @@ def construire():
         # veines : posées hors de l'œil et de la membrane, coupées au plat de la lame et au biseau droit
         d_pau = ndi.distance_transform_edt(~m_out) * G
         c_base = C_FLANC  # flanc de la paupière, puis rouge sang dès 0,012
-        if C3B:
+        if C4:
+            import chair3b
+            import chair4
+
+            h_v, col_v, rug_v, dist_v, _, info["chair4"] = chair4.poser(UU, VV, G, m_out, m_in, d_pau, u, pau, bw, DOS)
+        elif C3B:
             import chair3b
 
             h_v, col_v, rug_v, dist_v, _, info["chair3b"] = chair3b.poser(UU, VV, G, m_out, m_in, d_pau, u)
@@ -262,7 +280,8 @@ def construire():
         h_v[m_in] = 0
         zv = h_v > h
         if C3B:  # la crête et l'ouverture de la paupière restent ; la chair reprend le flanc extérieur en hauteur
-            zv &= ~(pau & (u < U_CRETE + 0.1)) & ~mem
+            zv &= ~(pau & (u < (0.5 if C4 else U_CRETE + 0.1))) & ~mem
+        if C3B and not C4:
             # paupière fondue : là où la chair s'y attache, le flanc garde son beige jusqu'au pied (pas d'ombre peinte
             # ni de pied rose foncé), et la chair continue ce beige dehors
             k_c2 = (lisse((hn - 0.6) / 0.35) * (0.5 + 0.5 * conv))[..., None]
