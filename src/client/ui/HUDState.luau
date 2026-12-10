@@ -60,9 +60,8 @@ function HUDState.get(): Snapshot
 	return current
 end
 
--- Cette méthode permet de poser l'état client lorsque GameStateController change d'état (HUD de jeu, mort, menu…) ; au
--- retour au menu, le HUD masqué par le joueur redevient affiché, dans le même instantané (une partie ne commence
--- jamais HUD caché).
+-- Cette méthode permet de poser l'état client lorsque GameStateController change d'état ; au retour au menu, le HUD
+-- masqué redevient affiché (même instantané) ; les manches qui s'enchaînent sans passer par le menu le gardent masqué.
 function HUDState.setGameState(gameState: string)
 	if gameState == "MENU" then
 		setFields({ gameState = gameState, hidden = false })

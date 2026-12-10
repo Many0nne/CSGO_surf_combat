@@ -548,15 +548,15 @@ local function slotBinding(slot: number): KeyBinding
 		reset = function()
 			local patch: { [string]: any } = { slotKeys = table.clone(PlayerSettings.DEFAULT_SLOT_KEYS) }
 			if table.find(PlayerSettings.DEFAULT_SLOT_KEYS, LocalSettings.get().hudKey) then
-				patch.hudKey = PlayerSettings.DEFAULT_HUD_KEY
+				patch.hudKey = PlayerSettings.freeHudKey(PlayerSettings.DEFAULT_SLOT_KEYS)
 			end
 			return patch
 		end,
 	}
 end
 
--- Ligne de la touche qui masque le HUD en partie (HudToggle) : refusée si le jeu ou une arme s'en sert. Rétablie sur
--- DEFAULT_HUD_KEY, les touches d'armes reviennent aussi aux leurs si l'une l'occupait (une touche = une action).
+-- Ligne de la touche qui masque le HUD en partie (HudToggle) : refusée si le jeu ou une arme s'en sert. RÉTABLIR passe
+-- d'abord les lignes d'armes (touches par défaut), puis celle-ci reprend H (PlayerSettings.freeHudKey).
 local HUD_BINDING: KeyBinding = {
 	id = "hud",
 	current = function()
@@ -567,11 +567,7 @@ local HUD_BINDING: KeyBinding = {
 		return if key then { hudKey = key } else nil, reason
 	end,
 	reset = function()
-		local patch: { [string]: any } = { hudKey = PlayerSettings.DEFAULT_HUD_KEY }
-		if table.find(LocalSettings.get().slotKeys, PlayerSettings.DEFAULT_HUD_KEY) then
-			patch.slotKeys = table.clone(PlayerSettings.DEFAULT_SLOT_KEYS)
-		end
-		return patch
+		return { hudKey = PlayerSettings.freeHudKey(LocalSettings.get().slotKeys) }
 	end,
 }
 
@@ -659,20 +655,27 @@ local function buildKeysCategory(block: Frame)
 	-- peut arriver ou changer après la construction
 	local refreshers = {}
 	local slotRows: { { row: Frame, label: TextLabel } } = {}
+	local firstSlotRow = keys.rowCount
 	for slot = 1, math.min(#InventoryRules.SLOTS, PlayerSettings.MAX_ROWS) do
 		local refresh, row, label = addKeyBinding(keys, keyRowName(slot, ""), slotBinding(slot))
 		table.insert(refreshers, refresh)
 		table.insert(slotRows, { row = row, label = label })
 	end
 	-- Touche qui masque le HUD en partie (HudToggle), après les armes : jamais une touche d'arme, ni l'inverse
-	table.insert(refreshers, (addKeyBinding(keys, "Masquer le HUD", HUD_BINDING)))
+	local hudRefresh, hudRow = addKeyBinding(keys, "Masquer le HUD", HUD_BINDING)
+	table.insert(refreshers, hudRefresh)
 	-- Cette méthode permet de nommer chaque ligne d'après l'arme équipée de son emplacement lorsque l'équipement change ;
-	-- une saisie de touche ouverte sur une ligne masquée est annulée.
+	-- les lignes montrées se suivent sans trou (ligne du HUD comprise), une saisie sur une ligne masquée est annulée.
 	local function relabel()
 		local names = weaponNames()
+		local nextRow = firstSlotRow
 		for slot, entry in slotRows do
 			local name = names[slot]
 			entry.row.Visible = name ~= nil
+			if name then
+				entry.row.Position = UDim2.fromOffset(0, nextRow * ROW_HEIGHT)
+				nextRow += 1
+			end
 			if not name and capture and capture.id == "slot" .. slot then
 				endCapture()
 			end
@@ -680,6 +683,7 @@ local function buildKeysCategory(block: Frame)
 			Locale.apply(entry.label, KEY_ROW_TEMPLATE, { slot = slot, name = weapon })
 			entry.row.Name = keyRowName(slot, weapon)
 		end
+		hudRow.Position = UDim2.fromOffset(0, nextRow * ROW_HEIGHT)
 	end
 	relabel()
 	LocalInventory.onChanged(relabel)

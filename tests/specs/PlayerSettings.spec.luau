@@ -404,16 +404,24 @@ return function(T, Loader)
 			T.expectEqual(keysOf(s.slotKeys), keysOf(keys))
 		end)
 
-		T.it("rend aux armes leurs touches si l'une occupe H et que la touche du HUD y revient", function()
+		T.it("garde les touches d'armes d'une sauvegarde d'avant le réglage qui a une arme sur H", function()
 			local keys = table.clone(defaults)
 			keys[1] = "H"
-			local s = PlayerSettings.sanitize({ hudKey = "H", slotKeys = keys })
-			T.expectEqual(s.hudKey, "H")
-			T.expectEqual(keysOf(s.slotKeys), keysOf(defaults))
+			for _, raw in { { slotKeys = keys }, { hudKey = "H", slotKeys = keys }, { hudKey = "W", slotKeys = keys } } do
+				local s = PlayerSettings.sanitize(raw)
+				T.expectEqual(keysOf(s.slotKeys), keysOf(keys), "touches d'armes intactes")
+				-- A est réservée (déplacement) : première touche libre après H
+				T.expectEqual(s.hudKey, "B")
+			end
 			-- Arme sur H et touche du HUD libre ailleurs : rien ne change
 			local kept = PlayerSettings.sanitize({ hudKey = "G", slotKeys = keys })
 			T.expectEqual(kept.hudKey, "G")
 			T.expectEqual(keysOf(kept.slotKeys), keysOf(keys))
+		end)
+
+		T.it("freeHudKey : H s'il est libre, sinon la première touche proposée qu'aucune arme n'utilise", function()
+			T.expectEqual(PlayerSettings.freeHudKey(defaults), "H")
+			T.expectEqual(PlayerSettings.freeHudKey({ "H", "B", "C" }), "E")
 		end)
 
 		T.it("assignHudKey : accepte une touche libre, refuse réservée, non proposée ou d'arme", function()

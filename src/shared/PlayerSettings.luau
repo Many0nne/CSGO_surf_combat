@@ -200,6 +200,27 @@ function PlayerSettings.isReserved(keyName: string): boolean
 	return RESERVED[keyName] == true
 end
 
+-- Touches essayées, dans l'ordre, pour la touche du HUD quand la sienne est absente ou prise : H, puis les lettres et les
+-- touches F (les non proposées sont sautées)
+local HUD_KEY_FALLBACKS = { PlayerSettings.DEFAULT_HUD_KEY }
+for code = string.byte("A"), string.byte("Z") do
+	table.insert(HUD_KEY_FALLBACKS, string.char(code))
+end
+for n = 1, 12 do
+	table.insert(HUD_KEY_FALLBACKS, "F" .. n)
+end
+
+-- Cette méthode permet de choisir la touche du HUD lorsque la sienne manque ou qu'une arme la prend : H s'il est libre,
+-- sinon la première touche proposée qu'aucune arme n'utilise.
+function PlayerSettings.freeHudKey(slotKeys: { string }): string
+	for _, key in HUD_KEY_FALLBACKS do
+		if PlayerSettings.isBindable(key) and not table.find(slotKeys, key) then
+			return key
+		end
+	end
+	return PlayerSettings.DEFAULT_HUD_KEY
+end
+
 -- Cette méthode permet de borner un nombre reçu (type, NaN, bornes) lorsque des réglages sont validés.
 local function clampNumber(value: any, minVal: number, maxVal: number, default: number): number
 	if type(value) ~= "number" or value ~= value then
@@ -303,11 +324,12 @@ function PlayerSettings.sanitize(raw: any): Settings
 		settings.trainingDemo = raw.trainingDemo
 	end
 	settings.slotKeys = sanitizeKeys(raw.slotKeys)
-	-- Touche du HUD : valide et libre, sinon la touche par défaut (qui reprend alors sa place si une arme l'occupe)
+	-- Touche du HUD : valide et libre, sinon une touche libre (H d'abord) ; les touches d'armes ne bougent jamais (une
+	-- sauvegarde d'avant le réglage peut avoir une arme sur H)
 	if PlayerSettings.isBindable(raw.hudKey) and not table.find(settings.slotKeys, raw.hudKey) then
 		settings.hudKey = raw.hudKey
-	elseif table.find(settings.slotKeys, PlayerSettings.DEFAULT_HUD_KEY) then
-		settings.slotKeys = table.clone(PlayerSettings.DEFAULT_SLOT_KEYS)
+	else
+		settings.hudKey = PlayerSettings.freeHudKey(settings.slotKeys)
 	end
 	if Locale.isLanguage(raw.language) then
 		settings.language = raw.language

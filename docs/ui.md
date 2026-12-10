@@ -571,7 +571,8 @@ l'écran d'équipement ne montre que les tenues possédées, comme pour les arme
 
 - **Touche du HUD :** `H` par défaut (`PlayerSettings.DEFAULT_HUD_KEY`, réglage `hudKey`, Réglages > TOUCHES > « Masquer le
   HUD », ligne COMMANDES de l'écran Infos) bascule `HUDState.hidden` (`ui/HudToggle.luau`). État de session, jamais
-  sauvegardé : `HUDState.setGameState("MENU")` le remet à affiché dans le même instantané. La touche est ignorée hors
+  sauvegardé : `HUDState.setGameState("MENU")` le remet à affiché dans le même instantané ; les manches qui s'enchaînent
+  (RESULT → SPAWNING → IN_ROUND, sans menu) le gardent, et le timer réapparaît sur l'écran de fin. La touche est ignorée hors
   partie, menu en partie ouvert, saisie de texte ou entrée déjà traitée (`HUDRules.hudToggleAllowed`). Le masquage ne
   s'applique qu'en partie, vivant ou mort (`HUDRules.hudHidden`) : compteur de vitesse, barre d'armes, kill feed
   (`setHidden` de chacun, appelé par `GameStateController.applyHudHidden`), affichage des touches (`keyDisplayVisible`),
@@ -581,8 +582,9 @@ l'écran d'équipement ne montre que les tenues possédées, comme pour les arme
   plus `gui.Enabled`. Le kill feed caché continue de se remplir.
 - **Une touche = une action :** la touche du HUD ne peut pas être une touche d'arme (`slotKeys`) ni l'inverse. Réglages :
   refus « PRISE PAR LE HUD » (`PlayerSettings.assignKey(..., hudKey)`, raison `hud`) ou « PRISE PAR UNE ARME »
-  (`assignHudKey`, raison `slot`). Serveur (`sanitize`) : `hudKey` invalide ou déjà prise par une arme → `H` ; si une arme
-  occupe `H`, les touches d'armes repartent à leurs défauts. `hudKey` n'est pas dans `RESERVED` (liste statique, la touche
+  (`assignHudKey`, raison `slot`). Serveur (`sanitize`) : `hudKey` absente, invalide ou déjà prise par une arme →
+  `PlayerSettings.freeHudKey` (`H`, sinon la première lettre ou touche F libre) ; les touches d'armes ne bougent jamais (une
+  sauvegarde d'avant le réglage peut avoir une arme sur `H`). `hudKey` n'est pas dans `RESERVED` (liste statique, la touche
   est réglable) : le conflit se teste par comparaison. Une nouvelle touche réglable : un `KeyBinding` de `SettingsMenu`
   (`id`, `current`, `assign`, `reset`) passé à `addKeyBinding`, et sa règle de conflit dans `PlayerSettings`.
 

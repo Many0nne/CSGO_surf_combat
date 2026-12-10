@@ -101,9 +101,8 @@ local function applyGameHud()
 	end
 end
 
--- Cette méthode permet de cacher ou rendre le compteur de vitesse, la barre d'armes et le kill feed lorsque l'état du
--- HUD change (HUDRules.hudHidden : masqué par le joueur, seulement en partie) ; leur règle de visibilité reste celle
--- d'applyGameHud.
+-- Cette méthode permet de cacher ou rendre vitesse, barre d'armes et kill feed lorsque l'état du HUD change
+-- (HUDRules.hudHidden) ; leur visibilité de base reste celle d'applyGameHud.
 local function applyHudHidden(hud: HUDState.Snapshot)
 	local hidden = HUDRules.hudHidden(hud)
 	Speedometer.setHidden(hidden)
