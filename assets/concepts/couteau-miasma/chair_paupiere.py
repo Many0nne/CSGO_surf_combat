@@ -34,7 +34,8 @@ ENFONCE = E("CHAIR_ENFONCE", R * math.cos(math.radians(72)))  # 0,114 : le globe
 EPS = E("CHAIR_EPS", 0.004)  # épaisseur de la membrane au-dessus du globe (au-dessus de la cornée, à 1,003 R)
 G = E("CHAIR_PAS", 0.004)
 C3B_FLANC = float(os.environ.get("CHAIR3B_FLANC", "0.55"))  # 3B : la chair prend la couleur du flanc au-delà de ce u
-C4 = os.environ.get("CHAIR_4", "0") == "1"  # étape 4 : paupière tendue et fine, cordons effilés et fibreux (chair4.py)
+C5 = os.environ.get("CHAIR_5", "0") == "1"  # étape 5 : liseré plus fin, rouge-brun strié ; muqueuse amincie dans les pointes
+C4 = os.environ.get("CHAIR_4", "0") == "1" or C5  # étape 4 : paupière tendue et fine, cordons effilés et fibreux (chair4.py)
 C3B = os.environ.get("CHAIR_3B", "0") == "1" or C4  # étape 3B : une seule pièce tirée du dessin de la référence
 VEINES = os.environ.get("CHAIR_VEINES", "0") == "1" or C3B  # étape 2 : la paupière part en veines sur toute la lame
 U0, U1, V0, V1 = (-1.30, 1.45, -3.30 if C3B else -2.80, 1.25) if VEINES else (-0.80, 0.80, -0.95, 0.95)
@@ -46,9 +47,12 @@ CONTOUR = [(0.381, 0.0), (0.379, 0.05), (0.370, 0.10), (0.358, 0.15), (0.337, 0.
 # reprise 1 : élargie au-delà de la mesure stricte (0,06 à 0,10), car la paupière est la pièce principale et les bases
 # des cordons, absentes ici, l'épaississaient
 # étape 4 : liseré ramené à la mesure de l'image (beige strict médian 0,056), plus long dans les pointes (ogive)
-W_D, W_G = E("CHAIR_W_D", 0.062 if C4 else 0.14), E("CHAIR_W_G", 0.055 if C4 else 0.12)
+# étape 5 : plus fin encore sur les côtés ; le bord intérieur descend dans les pointes (K_IN_V) pour que la muqueuse
+# n'y soit plus qu'un filet, comme sur l'image (0,007 en haut et en bas)
+W_D, W_G = E("CHAIR_W_D", 0.048 if C5 else 0.062 if C4 else 0.14), E("CHAIR_W_G", 0.042 if C5 else 0.055 if C4 else 0.12)
 W_HAUT, W_BAS = E("CHAIR_W_HAUT", 0.10 if C4 else 0.18), E("CHAIR_W_BAS", 0.075 if C4 else 0.14)
-H_CRETE = E("CHAIR_H_CRETE", 0.072 if C4 else 0.125)
+H_CRETE = E("CHAIR_H_CRETE", 0.062 if C5 else 0.072 if C4 else 0.125)
+K_IN_V = E("CHAIR5_K_IN_V", 0.74 if C5 else 1.0)
 U_ARETE = E("CHAIR4_U_ARETE", 0.10)  # étape 4 : arête nette sur ce début de largeur, puis pente douce vers l'extérieur  # crête de la paupière, au-dessus de la bande rouge de l'œil (54° → 0,104)
 K_H = E("CHAIR_K_H", 0.85)  # hauteur de crête ≤ K_H × largeur locale + 0,02 (s'abaisse et se pince vers les pointes)
 U_CRETE = E("CHAIR_U_CRETE", 0.42)  # position de la crête dans la largeur (0 bord intérieur, 1 bord extérieur)
@@ -123,12 +127,14 @@ def ouverture():
 
 def construire():
     info = {"enfonce": round(ENFONCE, 4), "largeurs": {"droite": W_D, "gauche": W_G, "haut": W_HAUT, "bas": W_BAS}}
-    c_in = accolade()
+    c_in = accolade(kv_h=K_IN_V, kv_b=K_IN_V)
     xi, vi = CONTOUR[0][0], CONTOUR[-1][1]
     c_out = accolade((xi + W_D) / xi, (xi + W_G) / xi, (vi + W_HAUT) / vi, (vi + W_BAS) / vi)
     # irrégularité maîtrisée : ondulation lente du bord extérieur (≤ 0,015), trois termes placés une fois pour toutes
     th_o = np.arctan2(c_out[:, 1], c_out[:, 0])
     ond = 0.009 * np.sin(3 * th_o + 0.7) + 0.005 * np.sin(5 * th_o + 2.1)
+    if C5:  # étape 5 : largeur variable (0,025 à 0,065 sur les côtés), le liseré n'est plus un cadre régulier
+        ond = ond + 0.011 * np.sin(7 * th_o + 1.3) + 0.006 * np.sin(11 * th_o + 0.4)
     if VEINES and not C3B:  # festons : le bord avance aux départs des troncs et rentre entre eux (irrégulier)
         import chair_veines as cv
         veines, departs, info["veines"] = cv.preparer()
@@ -247,6 +253,16 @@ def construire():
 
         k4 = lisse((u - E("CHAIR4_U_ROSE", 0.5)) / 0.40)[..., None]
         c_p = C_CRETE * (1 - k4) + chair4.C_ROSE * k4
+    if C5:  # étape 5 : liseré rouge-brun (image, par quadrant : 127,84,81 / 82,47,51 / 59,29,27 / 84,43,45) ; le beige ne
+        # reste que par touches (plages de bruit, plus en haut à droite, là où l'image en a)
+        c_rb = np.array([E("CHAIR5_LIS_R", 88), E("CHAIR5_LIS_V", 48), E("CHAIR5_LIS_B", 45)]) / 255
+        rng5 = np.random.default_rng(6947)
+        bt = ndi.gaussian_filter(rng5.standard_normal((NY, NX)), 0.04 / G)
+        bt = bt / (bt.std() + 1e-9) + 0.8 * np.cos(np.arctan2(VV, UU) - np.radians(45))
+        k_be = (0.7 * lisse((bt - 0.9) / 0.6) * lisse((0.6 - u) / 0.3))[..., None]
+        c_p = c_rb * (1 - k_be) + C_CRETE * k_be
+        c_p = c_p * (1 - k4) + chair4.C_ROSE * k4
+        c_m = c_m * (np.array([84, 24, 26]) / 255 / C_MEMB)  # muqueuse plus sombre, peu visible
     k_b = np.exp(-d_in_dehors / 0.012)[..., None] * pau[..., None]
     c_p = c_p * (1 - 0.6 * k_b) + C_MEMB * 0.6 * k_b
     att[..., :3] = np.where(pau[..., None], c_p, c_m)
@@ -280,7 +296,7 @@ def construire():
         h_v[m_in] = 0
         zv = h_v > h
         if C3B:  # la crête et l'ouverture de la paupière restent ; la chair reprend le flanc extérieur en hauteur
-            zv &= ~(pau & (u < (0.5 if C4 else U_CRETE + 0.1))) & ~mem
+            zv &= ~(pau & (u < (0.25 if C5 else 0.5 if C4 else U_CRETE + 0.1))) & ~mem  # 5 : les racines mangent le liseré
         if C3B and not C4:
             # paupière fondue : là où la chair s'y attache, le flanc garde son beige jusqu'au pied (pas d'ombre peinte
             # ni de pied rose foncé), et la chair continue ce beige dehors

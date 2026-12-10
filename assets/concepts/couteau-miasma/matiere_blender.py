@@ -923,12 +923,12 @@ def ajouter_microveines(m, dos):
     fc = op(nt, "MULTIPLY", sc_.outputs[0], face_)
     fr = op(nt, "MULTIPLY", sc_.outputs[1], face_)
     src = b_.inputs["Base Color"].links[0].from_socket
-    coul_ = tuple(float(x) for x in E("CHAIR_MV_COUL", "0.085,0.012,0.032").split(","))
+    coul_ = tuple(float(x) for x in E("CHAIR_MV_COUL", "0.110,0.020,0.045" if os.environ.get("CHAIR_5") == "1" else "0.085,0.012,0.032").split(","))
     lien(nt, melange(nt, op(nt, "MULTIPLY", fc, float(E("CHAIR_MV_FORCE", "0.92"))), src, coul_, 600, -6000), b_.inputs["Base Color"])
     # relief : une bosse fine (la veine est posée sur la pierre), plus lisse (humide)
     nsrc = b_.inputs["Normal"].links[0].from_socket if b_.inputs["Normal"].links else None
     bp_ = nd(nt, "ShaderNodeBump", 600, -6200)
-    bp_.inputs["Strength"].default_value = float(E("CHAIR_MV_RELIEF", "1.6"))
+    bp_.inputs["Strength"].default_value = float(E("CHAIR_MV_RELIEF", "2.2" if os.environ.get("CHAIR_5") == "1" else "1.6"))
     bp_.inputs["Distance"].default_value = 0.002
     lien(nt, fr, bp_.inputs["Height"])
     if nsrc is not None:

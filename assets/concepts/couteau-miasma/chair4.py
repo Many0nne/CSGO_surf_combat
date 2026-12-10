@@ -49,12 +49,21 @@ FONTE = E("CHAIR4_FONTE", 0.025)  # fondu rose → rouge depuis le bord de la pa
 RUG_COLL, RUG_BRAS = E("CHAIR4_RUG_COLL", 0.48), E("CHAIR4_RUG_BRAS", 0.52)
 CIBLE = [0.048, 0.051, 0.043, 0.045, 0.032, 0.024]  # largeur de la référence transposée (3A) à 0 / 0,2 / 0,5 / 1 / 1,5 / 2
 
-K_COLL, K_BRAS = E("CHAIR4_K_COLL", 0.78), E("CHAIR4_K_BRAS", 0.48)  # les couleurs passent par le gain de la pose (× 2,4) : palette assombrie
+# étape 5 (CHAIR_5=1) : section en toit (crête au milieu), faisceau vertical, radicelles, bras plus clairs et plus violets
+C5 = os.environ.get("CHAIR_5", "0") == "1"
+TOIT = E("CHAIR5_TOIT", 1.0 if C5 else 0.0)  # 1 : h = H (1 − s)^P_TOIT, crête nette au milieu, flancs vers la pierre
+P_TOIT = E("CHAIR5_P_TOIT", 1.1)
+FAISC_BAS_U, FAISC_BAS_L = (-0.06, -0.02, 0.02, 0.06), (0.7, 1.15, 0.85, 0.65)
+FAISC_HAUT_U, FAISC_HAUT_L = (-0.035, 0.0, 0.035), (0.6, 0.6, 0.6)
+FAISC_R = E("CHAIR5_FAISC_R", 0.012)
+RADIC_PAR_Q = int(E("CHAIR5_RADIC_PAR_Q", 4))  # radicelles par quadrant
+RADIC_W0, RADIC_W1 = E("CHAIR5_RADIC_W0", 0.013), E("CHAIR5_RADIC_W1", 0.007)  # largeur aux attaches, au milieu
+K_COLL, K_BRAS = E("CHAIR4_K_COLL", 0.78), E("CHAIR4_K_BRAS", 0.62 if C5 else 0.48)  # les couleurs passent par le gain de la pose (× 2,4) : palette assombrie
 C_ROSE = np.array([104, 48, 46]) / 255  # pied de la paupière : rose rouge, sans halo clair
 C_COLL = K_COLL * np.array([84, 36, 36]) / 255
 C_WEB = K_COLL * np.array([70, 30, 32]) / 255  # palmure un peu plus sombre que les cordons
-C_BORD = K_BRAS * np.array([62, 20, 40]) / 255  # bordeaux
-C_VIOL = K_BRAS * np.array([52, 22, 50]) / 255  # bordeaux-violet
+C_BORD = K_BRAS * (np.array([60, 26, 44]) if C5 else np.array([62, 20, 40])) / 255  # bordeaux (5 : vers le violet de l'image)
+C_VIOL = K_BRAS * (np.array([52, 30, 56]) if C5 else np.array([52, 22, 50])) / 255  # bordeaux-violet
 C_BOUT = K_BRAS * np.array([34, 22, 32]) / 255
 
 
@@ -106,6 +115,95 @@ def voisins(n, ar):
         v[a].append(b)
         v[b].append(a)
     return v
+
+
+# Cette méthode permet d'ajouter au graphe le faisceau vertical (étape 5) : sous la pointe basse de la paupière, des
+# cordons serrés presque parallèles qui convergent puis s'écartent doucement ; au-dessus, quelques-uns jusqu'à la garde.
+def faisceau(uv, r_s, ar, dp, faisc, UU, VV, G, d_pau, ok_lame):
+    U0, V0 = UU[0, 0], VV[0, 0]
+    pau = (d_pau <= 0) & (np.abs(UU) < 0.1)
+    v_b, v_h = VV[pau].min(), VV[pau].max()
+    rng = np.random.default_rng(6945)
+    nu, nr, na = [], [], []
+    n0 = len(uv)
+    specs = [(-1, u0, L) for u0, L in zip(FAISC_BAS_U, FAISC_BAS_L)] + [(1, u0, L) for u0, L in zip(FAISC_HAUT_U, FAISC_HAUT_L)]
+    for sg, u0, L in specs:
+        ph = rng.uniform(0, 6.3)
+        prev = None
+        for t in np.arange(0, L, 0.003):
+            conv = 0.7 + 0.3 * abs(1 - min(t / 0.45, 2.0))  # se resserre vers 0,45 puis s'écarte
+            u = u0 * conv + 0.008 * np.sin(t * 7 + ph)
+            v = (v_b - t + 0.02) if sg < 0 else (v_h + t - 0.02)
+            p = np.array([u, v])
+            if echant(ok_lame, p[None], U0, V0, G)[0] < 0.5 and t > 0.05:
+                break
+            nu.append(p)
+            nr.append(FAISC_R * (1 - 0.25 * min(t / L, 1)))
+            k = n0 + len(nu) - 1
+            if prev is not None:
+                na.append((prev, k))
+            prev = k
+    nu = np.array(nu)
+    return (np.r_[uv, nu], np.r_[r_s, nr], np.r_[ar, np.array(na)], np.r_[dp, echant(d_pau, nu, U0, V0, G)],
+            np.r_[faisc, np.ones(len(nu), bool)])
+
+
+# Cette méthode permet de poser des radicelles (étape 5) : ponts très fins entre deux bras voisins séparés par de la
+# pierre (la ligne droite qui les joint ne touche aucune chair), légèrement courbes, plus fins au milieu ; ils ferment
+# des mailles. Renvoie hauteur et largeur sur la grille fine, et la liste des ponts.
+def radicelles(prep, Hf, UF, VF, G_):
+    uv, r, dp = prep["uv"], prep["r"], prep["dp"]
+    U0, V0 = UF[0, 0], VF[0, 0]
+    ok = (2 * r > 0.012) & (2 * r < 0.05) & (dp > 0.25) & (dp < 2.3) & ~prep["faisc"]
+    idx = np.nonzero(ok)[0]
+    rng = np.random.default_rng(6946)
+    rng.shuffle(idx)
+    occ = lambda q: ndi.map_coordinates((Hf > 0).astype(float), [[(q[1] - V0) / G_], [(q[0] - U0) / G_]], order=0)[0] > 0.5
+    ponts = []
+    par_q = {}
+    from scipy.spatial import cKDTree
+
+    arbre = cKDTree(uv[idx])
+    for i in idx:
+        qd = ("h" if uv[i, 1] > 0 else "b") + ("d" if uv[i, 0] > 0 else "g")
+        if par_q.get(qd, 0) >= RADIC_PAR_Q:
+            continue
+        for j in arbre.query_ball_point(uv[i], 0.17):
+            j = idx[j]
+            d = np.hypot(*(uv[j] - uv[i]))
+            if d < 0.06:
+                continue
+            mil = (uv[i] + uv[j]) / 2
+            if any(np.hypot(*(mil - (a + b) / 2)) < 0.12 for a, b in ponts):
+                continue
+            ts = np.linspace(0.0, 1.0, 24)
+            pts = uv[i] + ts[:, None] * (uv[j] - uv[i])
+            dedans = [occ(q) for q in pts]
+            # pierre entre les deux : on sort de la chair, puis on y rentre une seule fois
+            k1 = next((k for k, o in enumerate(dedans) if not o), None)
+            k2 = next((k for k in range(len(dedans) - 1, -1, -1) if not dedans[k]), None)
+            if k1 is None or k2 - k1 < 6 or not all(not o for o in dedans[k1 : k2 + 1]):
+                continue
+            ponts.append((uv[i].copy(), uv[j].copy()))
+            par_q[qd] = par_q.get(qd, 0) + 1
+            break
+    Hr, Wr = np.zeros(UF.shape), np.zeros(UF.shape)
+    for a, b in ponts:
+        nrm = np.array([-(b - a)[1], (b - a)[0]])
+        cb = rng.uniform(-0.2, 0.2)
+        for t in np.linspace(0, 1, int(np.hypot(*(b - a)) / 0.0015) + 2):
+            p = a + t * (b - a) + nrm * cb * 4 * t * (1 - t)
+            w = RADIC_W1 + (RADIC_W0 - RADIC_W1) * abs(2 * t - 1) ** 1.5
+            rr = w / 2
+            kk = int(np.ceil(rr / G_)) + 1
+            i, j = int(round((p[0] - U0) / G_)), int(round((p[1] - V0) / G_))
+            sl = (slice(max(j - kk, 0), j + kk + 1), slice(max(i - kk, 0), i + kk + 1))
+            s_ = np.hypot(UF[sl] - p[0], VF[sl] - p[1]) / rr
+            hd = K_HW * w * np.clip(1 - s_, 0, 1)
+            m_ = hd > Hr[sl]
+            Hr[sl] = np.where(m_, hd, Hr[sl])
+            Wr[sl] = np.where(m_, w, Wr[sl])
+    return Hr, Wr, ponts
 
 
 # Cette méthode permet de préparer les cordons : axes transposés, rayon lissé puis monotone depuis la paupière,
@@ -164,6 +262,9 @@ def preparer(UU, VV, G, d_pau, d_g, ok_lame):
         r_s = np.r_[r_s, np.array(nouv_r)]
         ar = np.r_[ar, np.array(nouv_ar)]
         dp = np.r_[dp, echant(d_pau, np.array(nouv_uv), U0, V0, G)]
+    faisc = np.zeros(len(uv), bool)
+    if C5:  # étape 5 : faisceau vertical (« tendon central ») au départ des deux pointes de la paupière
+        uv, r_s, ar, dp, faisc = faisceau(uv, r_s, ar, dp, faisc, UU, VV, G, d_pau, ok_lame)
     n = len(uv)
     vs = voisins(n, ar)
     L = np.maximum(np.hypot(*(uv[ar[:, 0]] - uv[ar[:, 1]]).T), 1e-5)
@@ -215,9 +316,10 @@ def preparer(UU, VV, G, d_pau, d_g, ok_lame):
         r_f = mono(r_s * k_cor) * eff
         rap = []
         for c, cible in zip(centres, CIBLE):
-            z = (np.abs(dp - c) < (0.04 if c < 0.1 else 0.06)) & (r_f > 0.002)
+            z = (np.abs(dp - c) < (0.04 if c < 0.1 else 0.06)) & (r_f > 0.002) & ~faisc
             rap.append(np.clip(cible / max(2 * np.median(r_f[z]), 1e-4), 0.5, 2.0) if z.sum() > 5 else 1.0)
         k_cor = k_cor * np.interp(dp, centres, rap)
+        k_cor[faisc] = 1.0  # le faisceau garde sa largeur propre
     r_f = mono(r_s * k_cor * k) * eff
     r_f = mono(r_f)  # effilement compris : aucune remontée vers l'extérieur
     H = np.minimum(K_HW * 2 * r_f, H_CAP * k)
@@ -237,7 +339,7 @@ def preparer(UU, VV, G, d_pau, d_g, ok_lame):
     info = {"points_axe": int(n), "part_recourbee": round(part, 3), "bouts_prolonges": len(bouts),
             "racines": len(racines), "composantes": int(nc)}
     return {"uv": uv, "r_dessin": r_s, "r_mono": r_m, "r": r_f, "H": H, "t": t, "dp": dp, "g": g, "reste": reste,
-            "ar": ar, "bouts": bouts, "k": k}, info
+            "ar": ar, "bouts": bouts, "k": k, "faisc": faisc}, info
 
 
 # Cette méthode permet de poser les cordons sur une grille (disques le long des axes, le plus haut gagne) : hauteur,
@@ -259,7 +361,10 @@ def cordons(prep, UU, VV, G):
             continue
         du, dv = UU[ja:jb, ia:ib] - u, VV[ja:jb, ia:ib] - v
         s2 = (du * du + dv * dv) / (rr * rr)
-        hd = hh * np.clip(1 - s2, 0, 1) ** SECTION
+        if TOIT:  # toit adouci : crête au milieu, flancs qui descendent jusqu'à la pierre
+            hd = hh * np.clip(1 - np.sqrt(s2), 0, 1) ** P_TOIT
+        else:
+            hd = hh * np.clip(1 - s2, 0, 1) ** SECTION
         mieux = hd > Hf[ja:jb, ia:ib]
         if not mieux.any():
             continue
@@ -332,6 +437,15 @@ def poser(UU, VV, G, m_out, m_in, d_pau, u_pau, pau, bw, dos):
     vf = VV[0, 0] + np.arange((NY - 1) * k2 + 1) * G_T
     UF, VF = np.meshgrid(uf, vf)
     Hf, Ac, Wf, Df, Tx, Ty, Cu, Cv = cordons(prep, UF, VF, G_T)
+    crete = np.where(Hf > 0, np.clip(1 - np.abs(Ac), 0, 1), 0.0)  # 1 sur la crête, 0 au pied (étape 5)
+    radic = np.zeros(UF.shape, bool)
+    if C5:  # radicelles : ponts fins entre bras voisins, plus bas que les cordons ; ils comptent comme bouts fins
+        Hr, Wr, ponts = radicelles(prep, Hf, UF, VF, G_T)
+        radic = (Hr > 0) & (Hr > Hf)
+        Hf = np.where(radic, Hr, Hf)
+        Wf = np.where(radic, Wr, Wf)
+        Df = np.where(radic, 1.0, Df)
+        info["radicelles"] = len(ponts)
     Hc = ndi.gaussian_filter(Hf, 0.7)[::k2, ::k2]
     Wc, Dc = Wf[::k2, ::k2], Df[::k2, ::k2]
     # masse (dessin plein de 3B reprise 1 sans élargissement, vrais trous seuls) et palmure
@@ -393,13 +507,15 @@ def poser(UU, VV, G, m_out, m_in, d_pau, u_pau, pau, bw, dos):
     a_s = ((UF - Cu) * -np.sin(th) + (VF - Cv) * np.cos(th)) / np.maximum(Wf / 2, 1e-4) + 0.08 * bruit(sh, 0.03, G_T, 31)
     f_s = 0.5 + 0.5 * np.cos(np.pi * n_s * a_s)
     w_s = ndi.gaussian_filter(((Hf > 0) & (Wf < 0.075) & (Wf > 0.008)).astype(float), 2.0) * lisse((dp_f - 0.03) / 0.08)
-    k_s = E("CHAIR4_K_SILLON", 0.5)
+    k_s = E("CHAIR4_K_SILLON", 0.2 if C5 else 0.5)  # étape 5 : sillons discrets (« pas un dos plat strié »)
     T = np.where(Hf > 0, T + w_s * k_s * (0.30 * (f_s - 0.5) * 2 - (T - 0.5) * 0.4), T)
-    T = np.where(pau_f,0.5 + 0.6 * (T - 0.5) * lisse((u_f - 0.04) / 0.08), T)  # arête nette côté œil, sans strie
+    k_p = E("CHAIR5_K_FIB_PAU", 1.6 if C5 else 0.6)  # étape 5 : liseré nettement strié
+    T = np.where(pau_f, 0.5 + k_p * (T - 0.5) * lisse((u_f - 0.04) / 0.08), T)  # arête nette côté œil, sans strie
     # palmure (hors cordons et paupière) : stries atténuées, on lit les tendons, pas un pelage
     T = np.where(~(Hf > 0) & ~pau_f, 0.5 + (T - 0.5) * E("CHAIR4_K_FIB_WEB", 0.25), T)
     masque_f = ~(zoom(m_in) > 0.5)
-    img = np.dstack([T, masque_f.astype(float), np.zeros(sh)])
+    # B : crête des bras (étape 5 : plus claire et plus lisse dans la matière), nulle sur la paupière et les radicelles
+    img = np.dstack([T, masque_f.astype(float), np.where(pau_f | radic, 0.0, crete) if C5 else np.zeros(sh)])
     Image.fromarray((np.clip(img[::-1], 0, 1) * 255).round().astype(np.uint8)).save(dos / "fibres.png")
     # emprise des bouts fins (largeur < 0,014) : peinte aussi sur la lame (relais si la décimation mange la pointe)
     np.save(dos / "bouts_fins.npy", ((Hf > 0) & (Wf < 0.014)).astype(np.uint8))
@@ -413,6 +529,7 @@ def poser(UU, VV, G, m_out, m_in, d_pau, u_pau, pau, bw, dos):
     np.savez_compressed(dos / "axes4.npz", uv=prep["uv"], r=prep["r"], r_mono=prep["r_mono"], r_dessin=prep["r_dessin"],
                         H=prep["H"], dp=prep["dp"], g=prep["g"], reste=prep["reste"], ar=prep["ar"])
     np.save(dos / "cordons.npy", cord & ~m_out)
+    np.save(dos / "radicelles.npy", radic[::k2, ::k2])
     info.update({"vrais_trous": n_trous, "surface_studs2": round(float(F.sum() * G * G), 3), "variante": VAR,
                  "k_base": K_BASE, "h_cordon_max": round(float(Hc.max()), 4)})
     dist = np.where(F, d_pau, 9.0)

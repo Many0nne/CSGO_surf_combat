@@ -19,8 +19,12 @@ from scipy import ndimage as ndi
 ICI = Path(__file__).parent
 NOM = sys.argv[1] if len(sys.argv) > 1 else "F_A"
 DOS = ICI / "chair" / NOM
+import os  # noqa: E402
+
 PAS = 0.004  # pas du tracé (studs)
-W0, W1 = 0.010, 0.004  # largeur au départ et au bout
+C5 = os.environ.get("CHAIR_5", "0") == "1"
+W0, W1 = (0.012, 0.005) if C5 else (0.010, 0.004)  # largeur au départ et au bout (5 : lisible à ×3)
+LISSE_TRACE = 3.0 if C5 else 0.0  # lissage du tracé (en pas)
 L_MIN, L_MAX = 0.15, 0.5
 lisse = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
 
@@ -128,6 +132,11 @@ def main():
         if len(pts) < 5:
             stats.append({"bout": b["uv"], "longueur": 0.0})
             continue
+        if LISSE_TRACE:  # étape 5 : courbes de veine, pas des zigzags de fissure ; départ raccordé dans le bout du bras
+            ps = np.c_[ndi.gaussian_filter1d(pts[:, 0], LISSE_TRACE, mode="nearest"), ndi.gaussian_filter1d(pts[:, 1], LISSE_TRACE, mode="nearest")]
+            ps[0] = pts[0]
+            amont = np.array([p - d * t for t in np.arange(0.02, 0, -PAS)])
+            pts = np.r_[amont, ps]
         poser(pts, mask, op_, pl)
         long_ = float(np.sum(np.hypot(*np.diff(pts, axis=0).T)))
         st = {"bout": [round(x, 3) for x in b["uv"]], "longueur": round(long_, 3), "fourche": None}

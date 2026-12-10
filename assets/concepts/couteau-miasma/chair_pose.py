@@ -316,11 +316,17 @@ if os.path.exists(FIB) and E("CHAIR_FIBRES", "1") == "1":
     mulc = nt.nodes.new("ShaderNodeVectorMath")
     mulc.operation = "SCALE"
     lk(coul, mulc.inputs[0])
-    lk(op("ADD", 1.0, op("MULTIPLY", rel, 2 * float(E("CHAIR_FIB_COUL", "0.5")))), mulc.inputs["Scale"])
+    # étape 5 : canal B = crête des bras (1 au milieu, 0 au pied) : plus claire (× 1 + CRETE_COUL) et plus lisse au milieu,
+    # le flanc s'assombrit un peu ; le reflet se pose en trait fin sur l'arête
+    cr2 = op("POWER", sp.outputs[2], 2.0)
+    k_cr = op("ADD", op("MULTIPLY", cr2, float(E("CHAIR_CRETE_COUL", "3.5"))), op("MULTIPLY", op("SUBTRACT", 1.0, sp.outputs[2]), -0.4))
+    k_cr = op("ADD", 1.0, op("MULTIPLY", k_cr, op("GREATER_THAN", sp.outputs[2], 0.001)))
+    lk(op("MULTIPLY", op("ADD", 1.0, op("MULTIPLY", rel, 2 * float(E("CHAIR_FIB_COUL", "0.5")))), k_cr), mulc.inputs["Scale"])
     coul = mulc.outputs["Vector"]
     lk(coul, b.inputs["Base Color"])
     cl2 = nt.nodes.new("ShaderNodeClamp")
-    lk(op("SUBTRACT", cl_.outputs["Result"], op("MULTIPLY", rel, float(E("CHAIR_FIB_RUG", "0.15")))), cl2.inputs["Value"])
+    rug_cr = op("MULTIPLY", op("POWER", sp.outputs[2], 4.0), float(E("CHAIR_CRETE_RUG", "0.40")))
+    lk(op("SUBTRACT", op("SUBTRACT", cl_.outputs["Result"], op("MULTIPLY", rel, float(E("CHAIR_FIB_RUG", "0.15")))), rug_cr), cl2.inputs["Value"])
     lk(cl2.outputs["Result"], b.inputs["Roughness"])
     bf = nt.nodes.new("ShaderNodeBump")
     bf.inputs["Strength"].default_value = float(E("CHAIR_FIB_FORCE", "1.0"))
