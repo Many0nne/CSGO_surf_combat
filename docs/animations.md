@@ -474,6 +474,27 @@ Compléments de l'étape S2c (Shoot2, images 2 à 4) :
 - **Lame large ou pointe à sa place : il faut choisir.** En visant la corne de la réf. (pied et pointe), la pointe tombe
   à 21-40 px mais la largeur retombe à 0,48-0,77 ; en visant la largeur, la pointe part à 217-255 px aux images 3 et 4.
 
+Main gantée (étape M1, `hand_mesh.py`, `hand_rig.py`, `hand_preview.py`, `hand_render.luau`) :
+
+- **Le repère de la main est celui du couteau au repos** (prise R8) : pendant les attaques la main est rigide avec le
+  couteau, les courbes de la chaîne ne changent pas (coûts de `chain_fit.py` recalculés identiques). L'index a deux
+  flexions autour de l'axe du manche ; replié (90°), sa première phalange traverse l'anneau, le couteau la suit et peut
+  tourner autour d'elle (`spin`).
+- **Le manche CGTrader est long** (Z de -0,85 à +0,85, Y ±0,28, centré derrière la ligne anneau → pied de lame, que
+  donnent `knife_points.json`) : le couvrir jusqu'à la racine de la lame comme le gant de la réf. donne une main de
+  0,21 de l'écran au repos, pour 0,15 au gant de la réf. et 0,16 au poing provisoire. Mesurer l'encombrement du mesh
+  (`knife_tris.npz`), pas les seuls repères, avant de dimensionner.
+- **L'axe de l'avant-bras passe 0,31 stud sous le manche et son bout est au manche** : paume vers le joueur (Stab), il
+  traversait la paume. L'avant-bras visible est raccourci de 0,25 et une manchette fixée à l'avant-bras couvre la coupe ;
+  le poignet de la main (section 0,78) s'y emboîte. Le pivot du poignet étant au manche, la section du poignet bouge
+  dans la manchette : 0,034 stud de débordement au plus sur les trois attaques.
+- **Aperçu sans Studio** : `hand_preview.py` pose la caméra Blender à l'origine (repère caméra du jeu = caméra Blender,
+  FOV vertical 90°) avec le vrai couteau, et mesure la part du manche visible par lancer de rayons (faces cachées par
+  le couteau lui-même exclues). Un tri par peintre en Python triait mal les grandes faces de l'avant-bras.
+- **Rendu Studio sans publier** : `hand_render.luau` construit chaque pièce en EditableMesh
+  (`CreateMeshPartAsync(Content.fromObject(...))`), triangles recentrés sur leur boîte (Studio centre la MeshPart sur
+  elle). Le fond rend bleuté (≈ 166, 195, 211) : relever le viewport sur une capture, pas par la couleur du fond.
+
 **Méthode rejetée (A1c à A1e, 09/12) : le couteau ajusté image par image.** Le couteau se retournait d'une image à
 l'autre (jusqu'à 169° en une image sur l'Inspect, 104 à 148° sur les autres pistes, saut de profondeur de 1,78 stud) :
 chaque image était résolue seule en 6 degrés de liberté sur une silhouette qui ne distingue pas face et tranche, le
