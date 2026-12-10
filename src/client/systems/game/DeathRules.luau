@@ -12,6 +12,7 @@ DeathRules.PUSH_BY_WEAPON = {
 	AWP = 45,
 	M9Bayonet = 14,
 	KaBar = 14,
+	Karambit = 14,
 }
 DeathRules.DEFAULT_PUSH = 20
 DeathRules.HEADSHOT_PUSH = 1.4

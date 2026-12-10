@@ -1,0 +1,22 @@
+{
+ "Karambit": {
+  "Karambit_Blade": {
+   "Color": "rbxassetid://94792995690447",
+   "Metal": "rbxassetid://79410361070187",
+   "Normal": "rbxassetid://98126881697274",
+   "Rough": "rbxassetid://135060075369528"
+  },
+  "Karambit_Frame": {
+   "Color": "rbxassetid://117285359348814",
+   "Metal": "rbxassetid://79410361070187",
+   "Normal": "rbxassetid://91804033071270",
+   "Rough": "rbxassetid://104845555862820"
+  },
+  "Karambit_Scales": {
+   "Color": "rbxassetid://133981570983465",
+   "Metal": "rbxassetid://111228988660527",
+   "Normal": "rbxassetid://79493616487888",
+   "Rough": "rbxassetid://137655276305765"
+  }
+ }
+}

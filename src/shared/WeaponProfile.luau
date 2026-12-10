@@ -15,6 +15,8 @@ export type Reference = { part: string, tip: Vector3, up: Vector3 }
 WeaponProfile.REFERENCES = {
 	AWP = { part = "Barrel", tip = Vector3.new(1, 0, 0), up = Vector3.new(0, 1, 0) },
 	KaBar = { part = "Handle", tip = Vector3.new(0, 0, -1), up = Vector3.new(0, 1, 0) },
+	-- Karambit (#695) : même repère d'export que le Ka-Bar (pointe à -Z local, dos à +Y), Handle = plaquettes
+	Karambit = { part = "Handle", tip = Vector3.new(0, 0, -1), up = Vector3.new(0, 1, 0) },
 	M9Bayonet = { part = "Handle", tip = Vector3.new(0, 0, 1), up = Vector3.new(1, 0, 0) },
 } :: { [string]: Reference }
 

@@ -333,6 +333,101 @@ l'export). Trois objets, un par matériau (lame, ferrures, cuir), donc trois Mes
 - **Dépliage** : lame à plat par côté (moitié droite de la texture pour x >= 0, marquage d'un seul côté), pièces de révolution
   en cylindre (u = angle, v = y), garde et fonds plats en planaire dans la zone médiane de la texture (sinon stries radiales).
 
+## Karambit : modèle CGTrader (#695)
+
+**Modèle en jeu : le « Karambit knife » de CGTrader, licence Royalty Free** (source, licence et modifications :
+`assets/karambit_knife/SOURCE.md`). Il est pris tel quel ; seuls l'échelle, l'orientation, le décimage et la découpe
+changent. Chaîne : `cgtrader_import.py` (pose dans le repère du jeu), `cgtrader_lod.py` (réduction), `export_cgtrader.py`
+(FBX), `cgtrader_maps.py` (cartes). Ids publiés : `assets/karambit_knife/texture_ids_cgtrader.json`.
+
+- **Publié** (créateur 434916384, 2026-12-09) : `Karambit_CG_Mesh` (Model, 4 MeshParts `Handle`, `Blade`, `Frame`,
+  `HandleStuds`) `129408120022401` ; une série de cartes pour les 4 pièces (atlas commun), Color `96670475351493`,
+  Metal `72401066432069`, Normal `118237287803023` (convention OpenGL, vérifiée en jeu sous lampe rasante),
+  Rough `90894189697166`.
+- **Remplacer le mesh d'un viewmodel sans refaire la pose** : `MeshPart:ApplyMesh` (instance, joints et
+  `SurfaceAppearance` gardés), `Size = MeshSize × 1,3` (échelle du couteau dans le viewmodel), positions relatives
+  reprises du Model inséré (× 1,3), puis `Handle` décalé de l'écart entre la nouvelle et l'ancienne origine (axes :
+  Blender (x, y, z) -> Roblox local (x, z, -y)) et `C1 = Handle⁻¹ · Part0 · C0`. **L'origine de l'ancien `Handle` est
+  celle du mesh publié** (`CENTER_IN` de `fit_rest.py`), pas celle d'un modèle Blender plus récent jamais publié : la
+  vérifier en prédisant la position relative d'une pièce existante (`Frame`) avant de décaler.
+- **Ancien modèle par script (R1-R12, historique git)** : `build_karambit.py` formes + UV, `make_textures.py` cartes PBR,
+  `render_materials.py` rendus Cycles avec la M9, `profile_fit.py` + `dump_tris.py` mesure du profil, `compose_board.py`
+  planches. Son profil avait été recalé sur « Karambit knife » de k4p1 (Printables 622790, BSD) ; Printables donne les
+  STL **sans compte** par son API GraphQL publique, Sketchfab, Thingiverse, Free3D, TurboSquid et CGTrader exigent un
+  compte (pour CGTrader, l'utilisateur télécharge le fichier dans `Downloads`).
+- **Mesure** : `blender -b --factory-startup --python assets/karambit_knife/dump_tris.py -- stl <ref.stl> <ref.npy> r` (ACP,
+  mm -> pouces, `r` = retourné de 180° autour de X), idem `-- script assets/karambit_knife/build_karambit.py <notre.npy>`, puis
+  `uv run assets/karambit_knife/profile_fit.py compare <ref.npy> <notre.npy> <planche.png>` : écart des contours dans les deux
+  sens (max, moyenne, 95e centile en mm), points > 2 mm en jaune. Le repère du modèle **est** celui de la référence alignée.
+- **Mise en place du modèle CGTrader** : `cgtrader_import.py` le pose dans le repère de l'ancien modèle (même longueur,
+  trou de l'anneau sur `RING_C`, incliné de -14° pour superposer le manche), pour garder la pose de repos telle quelle.
+- **Réduire un modèle acheté sans l'abîmer** (C2a, gros plans avant / après en lumière rasante) :
+  - le Decimate Collapse déplace les sommets : bosse au milieu d'une lame plate, stries étirées, même à budget doublé ;
+  - pour les surfaces planes par morceaux (lame, panneaux striés), utiliser la réduction planaire
+    (`bmesh.ops.dissolve_limit`, 1-2°, `delimit={"UV"}`), qui ne bouge aucun sommet, puis trianguler ;
+  - recopier les normales de l'original (DataTransfer `CUSTOM_NORMAL`) : `NEAREST_POLYNOR` sur une pièce planaire
+    (`POLYINTERP_NEAREST` y laisse des reflets en traînée sur les rainures), `POLYINTERP_NEAREST` sur une pièce
+    réduite par Collapse (`NEAREST_POLYNOR` y fait des plis).
+- **Soie percée** : `build_slab(..., holes=[...])` loft le contour et chaque trou, puis `bmesh.ops.triangle_fill` bouche les faces
+  planes en gérant le trou ; arêtes de ces faces marquées vives (sinon les longs triangles striaient l'ombrage).
+- **Ancienne publication, remplacée** (créateur 434916384, 2026-12-08) : `Karambit_Mesh` (Model, 3 MeshParts) `72591875063755`, depuis
+  `export_mesh.py` (studs, origine au centre des plaquettes). Images des `SurfaceAppearance` dans
+  `assets/karambit_knife/texture_ids.json` (lame, soie, plaquettes × Color, Rough, Metal, Normal ; le Metal de la lame
+  et de la soie est la même image), publiées par `tools/skins/publish_skin.py` sur un dossier `<x>/Karambit/Karambit_*.png`.
+- **Viewmodel sans animations** (pose de repos provisoire) : clone de `ViewModels.KaBar` (bras fins), dossier
+  `Animations` vidé, le rig affiche sa pose statique (C0/C1). La caméra du jeu est la `HumanoidRootPart`
+  (`PivotTo(cam.CFrame)`) : un aperçu fidèle = clone ancré, `PivotTo` sur une caméra `Scriptable` au FOV 90, capture
+  recadrée au centre en 16:9 (viewport de Studio ≈ 2,4:1). La main du KaBar au repos est cachée dans le bout de
+  l'avant-bras, à x 0,93 / y -0,71 en coordonnées écran ; une poignée courte y disparaît. Pour le karambit, le bras droit
+  a été tourné autour de l'épaule (25,8°, `RightShoulder.C1` recalculé) pour amener le poing à x 0,44 / y -0,61 (réf.
+  5:33). La Handle est posée dans le repère caméra, puis `C1 = Handle⁻¹ · RightHand · C0`.
+- **Tester une arme hors équipement** sans toucher à la sauvegarde (l'équiper passe par le DataStore réel) : en playtest,
+  une fois la partie lancée (le sac est vidé à l'apparition), cloner le Tool dans `Backpack`, puis `DebugPlaytest`.
+- **Rendu 3D de Studio tout blanc** (Edit et playtest, interface 2D visible) : ni l'éclairage ni l'atmosphère n'y sont
+  pour rien. Seul un redémarrage de Studio l'a corrigé (08/12/2026).
+- **Lame dépliée en bande** : u = position le long de la lame, v = hauteur au-dessus du tranchant (même échelle partout) ; la
+  texture lit `BLADE_PROFILE` pour placer la limite du biseau (40 % de la hauteur) sans projection.
+- **Essayer des cartes sans publier** (`EditableImage` + `Content.fromObject` sur une `SurfaceAppearance`) : marche en
+  mode Edit, refusé en playtest client (« EditableImage is not accessible », réglage Sécurité de l'expérience, non
+  touché). Studio a un **budget mémoire** pour ces images : passé le budget, une nouvelle image se crée sans erreur mais
+  ne s'affiche pas (la pièce garde l'ancien rendu). Les anciennes images restent vivantes via l'historique d'annulation :
+  réécrire les pixels dans les images existantes plutôt qu'en créer, et `:Destroy()` celles qui ne servent plus.
+  Peindre par lignes avec un `task.wait()` toutes les 8 lignes (256 px sans pause figent Studio).
+- **Teinte de l'acier sous l'éclairage du jeu** : `Ambient` et `OutdoorAmbient` sont violets (B > R > G) ; un gris neutre
+  sort rose-violet (saturation 0,22-0,26). Compensation dans la carte de couleur, sans toucher à l'éclairage :
+  R × 0,92, G × 1, B × 0,86 → saturation 0,04-0,10 (gros plan, repos au crépuscule). Mesure : masque vert néon de la lame
+  sur la même caméra, puis saturation HSV de la couleur moyenne et centiles de luminance (`assets/karambit_viewmodel/measure_blade.py`).
+- **Matière retenue (R3)** : celle de la lame de la M9, mesurée sur ses cartes (`fetch_viewmodel.py`) : plat revêtu
+  sombre (couleur 0,19, métal 0, rugosité 0,40), biseau du tranchant en acier brossé (0,53, métal 1, rugosité 0,32),
+  rien d'autre de clair. La réf. au repos (5:33) a la lame sombre avec seul le tranchant clair ; le gros plan Inspect
+  est éclairé et trompe. Pas de compensation de teinte : se comparer à la M9 posée à côté, même éclairage.
+- **Pose de repos** (`fit_rest.py`, R4) : d'abord le couteau seul, calé sur tout ce qui se voit sur la réf. (centre et
+  ergot de l'anneau, aspect de l'anneau ≈ 0,6, tranchant et dos de la lame, pointe), poids fort sur l'anneau et sur la
+  lame. **L'anneau fixe l'axe du manche** : sans lui (R3), la lame se superpose en 2D mais le couteau est tourné
+  autrement en 3D, et l'anneau finit dans le bras. Puis le bras, couteau figé : le manche traverse le bout de
+  l'avant-bras, côté haut de la section (phalanges), bout à ≤ 0,45 stud de l'axe du manche. Contrôle d'occultation par
+  rayons exacts contre la boîte de l'avant-bras (l'ancien `occlusion` de `build_poses.py` sous-estime).
+- **Relief des faces du manche (R10-R11)** : faces bouchées par `mathutils.geometry.delaunay_2d_cdt` (contour figé + grille
+  de points intérieurs, plus serrée là où le relief varie, + points posés de part et d'autre des bords des creux et des
+  panneaux pour des arêtes nettes sans marches), puis chaque point décalé selon `relief(y, z)`. La subdivision d'arêtes
+  des faces bouchées par `triangle_fill` donne des triangles effilés le long d'un dos cranté : à éviter. Un creux ne doit
+  ni dépasser l'épaisseur des plaquettes moins celle de la soie (sinon la soie perce le fond), ni toucher le bord du
+  manche (cassure). Contour vérifié sur la réf. de profil de l'utilisateur à < 1 % (`overlay.py` du brief R10).
+- **Skin de la lame (R6)** : en plein jour au lieu de capture, la matière M9 telle quelle sort gris-bleu (saturation
+  0,21, ambiance violette du jeu, le gris-bleu n'est pas une carte) ; couleur ×(1,07 ; 1,07 ; 0,845) et biseau de
+  0,08 po : saturation 0,04, luminance p10/p50/p90 0,19/0,34/0,40 pour 0,19/0,32/0,55 sur la réf. 5:33. Le liseré rouge
+  sur les faces tournées vers le bas vient du ciel orangé du jeu (il reste sans bras), pas d'une carte.
+- **Lame et FOV (R5)** : notre profil colle au karambit CS:GO de RataMojada (recalé sur le manche : écart max 1,7 mm,
+  même largeur de lame, même enroulement). Sur la réf. 5:33, la lame paraît moins enroulée qu'en jeu parce que CS:GO
+  rend le viewmodel à ≈ 47-54° de FOV vertical, le jeu à 90° : au FOV de CS:GO, le même modèle tombe à ≤ 15 px de tous
+  les relevés, à 90° la lame s'en écarte jusqu'à 29 px. Retoucher le profil pour la vue de repos le ferait diverger du
+  modèle CS:GO partout ailleurs.
+- **Bras fins et poing** : avec une section carrée à bout plat, couvrir tout le manche fait dépasser le bout du bras de
+  160 à 235 px (sur 1920) au-dessus du couteau ; le gant de la réf. dépasse d'≈ 70 px. Limiter le dépassement à 80 px ne
+  couvre que 72 à 76 % du manche (`fit_rest.py` : `KARAMBIT_ARM_ANGLE`, `KARAMBIT_MAX_OVER_PX`).
+- **Captures de la tenue** : jamais dans le spawn de ski2 (trop sombre). Décor de capture : caméra à (16, 800, 3313),
+  regard -Z, mur gris clair 400 × 300 à 40 studs devant, `ClockTime` 13.
+
 ## AWP : modèle procédural (#403)
 
 Source : `assets/awp/` (remplace `assets/sniper/Sniper.blend`, fusil générique à crosse en bois, qui ne sert plus qu'aux

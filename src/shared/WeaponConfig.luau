@@ -165,6 +165,59 @@ WeaponConfig.Weapons = {
 			Inspect = {},
 		},
 	},
+	-- Karambit (#695) : mêmes dégâts, cadences et portée que la M9, modèle et animations propres
+	-- (assets/karambit_knife). Réservé à l'admin pour l'instant (InventoryRules).
+	Karambit = {
+		Name = "Karambit",
+		Category = "COUTEAU",
+		Accuracy = 0.7,
+		Damage = 50,
+		RPM = 150,
+		FireDelay = 0.4, -- cadences du clic gauche, comme la M9
+		HitFireDelay = 0.5,
+		SecondaryDelay = 0.5,
+		Penetration = 0,
+		RunSpeedMultiplier = 1.0,
+		EquipTime = 1, -- comme la M9
+		ShootAnimTime = 0.4, -- verrou d'action, comme la M9
+		ShootAnimations = { "Shoot", "Shoot2" }, -- coups du clic gauche, joués en alternance
+		AttackFadeTime = 0, -- les coups partent sans fondu : la piste commence sur la pose de repos
+		-- Clic droit : estoc, mêmes dégâts et cadence que l'estoc de la M9.
+		SecondaryAttack = { Animation = "Stab", Damage = 65, FireDelay = 1, HitFireDelay = 1.1, AnimTime = 1 },
+		InspectAnimation = "Inspect", -- touche F : purement visuel, interrompu par une attaque
+		IsMelee = true,
+		MeleeRange = 7.5,
+		BackstabMultiplier = 2,
+		-- Handle = manche, origine au centre de sa boîte ; même repère de mesh que le Ka-Bar (pointe -Z, dos +Y).
+		-- Prise inversée reprise du viewmodel (#695, A1) : le manche traverse le poing (axe Z de la main), anneau côté
+		-- pouce (en haut), lame sous le poing et recourbée vers l'avant ; couteau avancé de 0,45 au bout des doigts. Rotation =
+		-- avant-bras fin → main R15 (X → -Z, Y → Y, Z → X) appliquée à la prise du viewmodel (assets/karambit_viewmodel).
+		ThirdPerson = {
+			Scale = 1,
+			Grip = CFrame.new(
+				0,
+				-0.45,
+				-0.2,
+				-0.99503,
+				-0.09851,
+				-0.01482,
+				-0.08974,
+				0.95099,
+				-0.2959,
+				0.04324,
+				-0.2931,
+				-0.9551
+			),
+			Pose = "Melee",
+		},
+		AnimationSounds = {
+			Equip = { "Equip" },
+			Shoot = {},
+			Shoot2 = {},
+			Stab = {},
+			Inspect = {},
+		},
+	},
 }
 
 -- Types d'attaque de mêlée envoyés par le client dans le remote MeleeDamage : le serveur en déduit dégâts et cadence.
@@ -204,6 +257,19 @@ function WeaponConfig.meleeCooldowns(cfg: any, attackKind: any, hit: boolean): (
 		return delay, delay
 	end
 	return delay, math.max(delay, cfg.SecondaryDelay or delay)
+end
+
+-- Fondu (s) d'un coup qui coupe l'Inspect : la piste du coup part du repos, alors que l'Inspect tient le couteau loin
+-- de lui (430 à 690 px sur le Karambit) ; sans fondu, la main sautait au repos en une image (#695).
+WeaponConfig.INSPECT_CUT_FADE = 0.12
+
+-- Cette méthode permet de choisir le fondu d'entrée d'un coup lorsqu'il part : celui de l'arme (AttackFadeTime, nil =
+-- défaut de Roblox) au repos, INSPECT_CUT_FADE seulement s'il coupe une inspection en cours.
+function WeaponConfig.attackFadeTime(cfg: any, inspecting: boolean): number?
+	if inspecting then
+		return WeaponConfig.INSPECT_CUT_FADE
+	end
+	return cfg.AttackFadeTime
 end
 
 return WeaponConfig
