@@ -328,6 +328,48 @@ if os.path.exists(FIB) and E("CHAIR_FIBRES", "1") == "1":
     rug_cr = op("MULTIPLY", op("POWER", sp.outputs[2], 4.0), float(E("CHAIR_CRETE_RUG", "0.40")))
     lk(op("SUBTRACT", op("SUBTRACT", cl_.outputs["Result"], op("MULTIPLY", rel, float(E("CHAIR_FIB_RUG", "0.15")))), rug_cr), cl2.inputs["Value"])
     lk(cl2.outputs["Result"], b.inputs["Roughness"])
+    CRX = os.path.join(DOS, "creux.png")
+    if os.path.exists(CRX) and E("CHAIR_6", "0") == "1":
+        # étape 6 (matière seule) : occlusion cuite (creux.png) vers un rouge-noir ; flancs des bras bordeaux sombre ;
+        # filet de crête gris-rosé désaturé ; vernis (coat) très lisse sur la seule ligne de crête (reflets fins)
+
+        # Cette méthode permet de mélanger deux couleurs (prises ou tuples) selon un facteur, en mode donné.
+        def mix6(fac, a_, b_, mode="MIX"):
+            n_ = nt.nodes.new("ShaderNodeMix")
+            n_.data_type, n_.blend_type = "RGBA", mode
+            for s_, v_ in ((n_.inputs[0], fac), (n_.inputs[6], a_), (n_.inputs[7], b_)):
+                if isinstance(v_, tuple):
+                    s_.default_value = (*v_, 1.0)
+                elif isinstance(v_, (int, float)):
+                    s_.default_value = v_
+                else:
+                    lk(v_, s_)
+            return n_.outputs[2]
+
+        t6 = nt.nodes.new("ShaderNodeTexImage")
+        t6.image = bpy.data.images.load(CRX)
+        t6.image.colorspace_settings.name = "Non-Color"
+        t6.extension = "EXTEND"
+        lk(uvp.outputs["UV"], t6.inputs["Vector"])
+        bwn = nt.nodes.new("ShaderNodeRGBToBW")
+        lk(t6.outputs["Color"], bwn.inputs["Color"])
+        bras6 = op("GREATER_THAN", sp.outputs[2], 0.001)
+        crete6 = sp.outputs[2]
+        # flancs : teinte bordeaux plus sombre (× FLANC sur les bras, d'autant plus loin de la crête)
+        k_fl = op("MULTIPLY", bras6, op("SUBTRACT", 1.0, op("POWER", crete6, 1.5)))
+        coul = mix6(k_fl, coul, tuple(float(x) for x in E("CHAIR6_FLANC", "0.70,0.78,0.84").split(",")), "MULTIPLY")
+        # creux : rouge-noir profond
+        k_ao = op("MINIMUM", op("MULTIPLY", bwn.outputs[0], float(E("CHAIR6_K_AO", "0.95"))), 1.0)
+        coul = mix6(k_ao, coul, tuple(float(x) for x in E("CHAIR6_CREUX", "0.010,0.0015,0.002").split(",")))
+        # filet de crête : gris-rosé désaturé, fin (puissance élevée de la crête)
+        k_f = op("MULTIPLY", op("MULTIPLY", op("POWER", crete6, float(E("CHAIR6_P_FILET", "4"))), bras6), float(E("CHAIR6_K_FILET", "1.0")))
+        coul = mix6(k_f, coul, tuple(float(x) for x in E("CHAIR6_FILET", "0.36,0.27,0.28").split(",")))
+        lk(coul, b.inputs["Base Color"])
+        # vernis sur la ligne de crête seule
+        k_c = op("MULTIPLY", op("MULTIPLY", op("POWER", crete6, float(E("CHAIR6_P_VERNIS", "8"))), bras6), float(E("CHAIR6_VERNIS", "1.0")))
+        lk(k_c, b.inputs["Coat Weight"])
+        b.inputs["Coat Roughness"].default_value = float(E("CHAIR6_VERNIS_RUG", "0.03"))
+        b.inputs["Coat IOR"].default_value = float(E("CHAIR6_VERNIS_IOR", "1.9"))  # reflets plus francs sur la crête
     bf = nt.nodes.new("ShaderNodeBump")
     bf.inputs["Strength"].default_value = float(E("CHAIR_FIB_FORCE", "1.0"))
     bf.inputs["Distance"].default_value = float(E("CHAIR_FIB_D", "0.008"))

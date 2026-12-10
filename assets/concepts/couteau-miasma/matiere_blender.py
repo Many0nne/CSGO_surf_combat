@@ -923,6 +923,9 @@ def ajouter_microveines(m, dos):
     fc = op(nt, "MULTIPLY", sc_.outputs[0], face_)
     fr = op(nt, "MULTIPLY", sc_.outputs[1], face_)
     src = b_.inputs["Base Color"].links[0].from_socket
+    if os.environ.get("CHAIR_6") == "1":  # étape 6 : ombre de contact cuite au pied de la chair (canal B), vers le noir
+        k_ct = op(nt, "MULTIPLY", op(nt, "MULTIPLY", sc_.outputs[2], face_), float(E("CHAIR6_CONTACT", "0.75")))
+        src = melange(nt, k_ct, src, (0.006, 0.004, 0.004), 500, -6100)
     coul_ = tuple(float(x) for x in E("CHAIR_MV_COUL", "0.110,0.020,0.045" if os.environ.get("CHAIR_5") == "1" else "0.085,0.012,0.032").split(","))
     lien(nt, melange(nt, op(nt, "MULTIPLY", fc, float(E("CHAIR_MV_FORCE", "0.92"))), src, coul_, 600, -6000), b_.inputs["Base Color"])
     # relief : une bosse fine (la veine est posée sur la pierre), plus lisse (humide)
@@ -941,6 +944,12 @@ def ajouter_microveines(m, dos):
 
 if CHAIR:
     ajouter_microveines(PIERRE, Path(CHAIR).parent)
+    # étape 6 : la chair fournit sa propre sclère (globe fixe : dégradé, vaisseaux, ombre de paupière cuits)
+    if (Path(CHAIR).parent / "oeil_sclere.png").exists() and "OeilSclere" in bpy.data.materials:
+        for n_ in bpy.data.materials["OeilSclere"].node_tree.nodes:
+            if n_.type == "TEX_IMAGE":
+                n_.image = bpy.data.images.load(str(Path(CHAIR).parent / "oeil_sclere.png"))
+                print("SCLERE remplacée", Path(CHAIR).parent / "oeil_sclere.png")
 affecte(pommeau, fabrique("PierreSombre", sombre=True))
 if "A" in ETAPES:
     affecte(lame, PIERRE)
