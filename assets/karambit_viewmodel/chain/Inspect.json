@@ -1,0 +1,53 @@
+{
+ "etat": "relevé de lecture pour S3, NON ajusté : ni clés ni points mesurés. Lu sur les images agrandies de la réf. (30 i/s), numéros d'image depuis `start`.",
+ "start": 321.8633,
+ "count": 236,
+ "bornes": "321,863 → 329,697 s (7,83 s). Le repos tient jusqu'à 321,83 s ; la main commence à descendre à 321,863 s. Le repos est retrouvé vers l'image 235 (329,70 s), pas à 329,57 s.",
+ "tours": [
+  {
+   "nom": "premier tour, avant la présentation",
+   "doigt": "index (anneau autour de l'index, main ouverte doigts vers le haut, paume vers le joueur)",
+   "images": [7, 19],
+   "angle": 360,
+   "sens": "à l'écran : bas → gauche → haut → haut à droite → droite → bas, soit le sens des aiguilles d'une montre vu par le joueur",
+   "main": "la main BOUGE pendant le tour : elle monte du bas à droite de l'écran vers le centre droit et se redresse (doigts vers le haut) ; elle se referme aux images 19-22"
+  },
+  {
+   "nom": "second tour, après la présentation",
+   "doigt": "index (anneau autour de l'index tendu vers la gauche, dos de la main visible)",
+   "images": [213, 222],
+   "angle": 360,
+   "sens": "à l'écran : bas → (passage dans la profondeur, couteau caché, images 214 à 216) → haut → gauche → bas, soit le sens inverse des aiguilles d'une montre vu par le joueur. C'est le même tour que celui de l'Equip (même pose de main, même sens)",
+   "main": "la main bouge peu pendant le tour (légère dérive vers le haut à droite) ; avant lui, le couteau pend immobile sous l'index pendant 5 images (209 à 213) ; la main se referme aux images 222-223"
+  }
+ ],
+ "tenue": {
+  "images": [27, 204],
+  "duree_s": 5.9,
+  "pose": "main dressée au centre droit, doigts repliés vers le joueur (paume vers la caméra), pouce à droite ; l'anneau dépasse EN HAUT du poing, vers (0,685 ; 0,33) ; le manche est dans le poing ; la lame sort par le BAS du poing et descend vers la gauche, pointe vers (0,475 ; 0,83) ; plat de la lame entièrement visible (c'est la pose qui montre le skin) ; manche du bras qui vient du bas à droite",
+  "mouvement": "presque immobile : entre les images 45 et 197 la pose ne change pas à l'œil sur les planches clairsemées (à mesurer avant d'ajuster)"
+ },
+ "notes": {
+  "0-1": "la main descend de 40 px, la main gauche sort du cadre",
+  "2-4": "le poing plonge en bas à droite et se retourne, anneau vers le haut à gauche",
+  "5-6": "la main s'ouvre, index tendu vers la gauche ; le couteau est caché dessous",
+  "7": "la main s'est redressée (doigts vers le haut) ; le couteau pend sous l'index, lame vers le bas",
+  "8-10": "le couteau part vers la gauche : d'abord vers le bas à gauche, plat visible (plaquettes du manche), puis à l'horizontale et raccourci",
+  "11": "couteau vers le haut, petit (raccourci)",
+  "12-15": "couteau dressé vers le haut à droite, long, vu par la tranche ; il grossit (il vient vers la caméra)",
+  "16-17": "le couteau bascule vers la droite : croissant large en haut à droite, puis à droite de la main, pointe vers le bas, plat de la lame visible",
+  "18-19": "le couteau pend sous la main, lame vers le bas ; les doigts se referment",
+  "20-22": "poing fermé, doigts vers le haut, couteau caché ; la main monte encore",
+  "23-26": "la lame apparaît sous le poing à gauche et grandit jusqu'à la pose de présentation",
+  "27-204": "tenue (voir `tenue`)",
+  "205-208": "le poignet bascule, la lame descend et se met à pointer vers le bas ; la main s'ouvre",
+  "209-213": "dos de la main visible, index tendu vers le haut à gauche ; le couteau pend sous l'index, droit, vu par la tranche ; la main se déplace lentement vers la droite et le haut",
+  "214-216": "le couteau est caché (il passe dans la profondeur) ; on ne voit que la main, index vers la gauche",
+  "217-219": "couteau dressé au-dessus de l'index, de plus en plus long, pointe vers le haut puis le haut à gauche",
+  "220": "le couteau bascule par-dessus vers la gauche : croissant large en haut à gauche",
+  "221": "croissant à gauche de la main, pointe vers le bas, plat visible",
+  "222-223": "le couteau pend, lame vers le bas ; la main se referme",
+  "224-226": "poing fermé, anneau en haut à gauche",
+  "227-235": "retour au repos en se remettant paume vers le bas ; la lame réapparaît à droite du poing vers l'image 228"
+ }
+}

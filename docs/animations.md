@@ -436,6 +436,26 @@ Compléments de l'étape S2 (Shoot2, Stab, et le Shoot repris) :
   "trf"` dans les relevés prend la région de confiance, aux itérations bornées. Les valeurs des clés sont bornées.
 - **Le verrou Studio peut disparaître en quelques minutes** (#697) : vérifier `-StudioStatus` juste avant le rendu.
 
+Compléments de l'étape S2b (lame visible) :
+
+- **Trois mesures de la lame, par image où la réf. la montre** (`Shoot_rapport.md`…) : longueur à l'écran anneau →
+  pointe rapportée à la réf. recalée, part de la lame non cachée par l'avant-bras (sans poing), et **largeur apparente
+  rapportée à celle du repos** (`blade_width`, cible `bw`, ou `bw_note` pour l'afficher sans la viser). Les deux
+  premières ne voient pas une lame petite parce que lointaine : sur Shoot2 elles valaient 1,08 et 1,00 à une image où la
+  lame ne faisait que 0,56 de sa largeur de repos, pour 1,2 sur la réf.
+- **Le FOV de 90° rapetisse ce qui part vers le fond.** Sur le revers (Shoot2), bras venant de la droite paume vers le
+  bas, la prise du repos met l'anneau à 1,5-2,1 studs de la caméra et la lame à 3,3 : elle paraît deux fois plus
+  petite que dans le viewmodel de CS:GO, au champ plus étroit. Même piège que pour l'AWP (« FOV » plus haut). Caler
+  les points de la réf. à l'écran ne suffit donc pas : il faut regarder la taille de la lame.
+- **Forcer la pointe vers la caméra (`tip_near`) ne règle rien** : la lame grossit, mais la manche part à 45° de la
+  réf., le poignet fléchit de 50 à 63° et la lame se retrouve par la tranche (variante `Shoot2B`, rejetée à l'œil).
+- **La flexion du poignet ne redresse pas une lame vue dans sa longueur** : quand l'axe du couteau est à 20-30° du rayon
+  de visée, le faire rouler ne change presque pas sa largeur apparente. Avant d'ajouter une cible, mesurer ce qui est
+  atteignable (largeur en fonction de la rotation autour de l'axe, anneau et pointe en place).
+- **Manche bornée à un coin** (`arm_in`) quand la réf. n'en montre qu'un bord.
+- `chain/Equip.json` et `chain/Inspect.json` ne sont que des **notes de lecture** (bornes, tours autour de l'index,
+  tenue) : aucun point mesuré, rien d'ajusté.
+
 **Méthode rejetée (A1c à A1e, 09/12) : le couteau ajusté image par image.** Le couteau se retournait d'une image à
 l'autre (jusqu'à 169° en une image sur l'Inspect, 104 à 148° sur les autres pistes, saut de profondeur de 1,78 stud) :
 chaque image était résolue seule en 6 degrés de liberté sur une silhouette qui ne distingue pas face et tranche, le

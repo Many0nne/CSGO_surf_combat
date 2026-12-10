@@ -1,0 +1,25 @@
+{
+ "etat": "relevé de lecture pour S3, NON ajusté : ni clés ni points mesurés. Lu sur les images agrandies de la réf. (30 i/s), numéros d'image depuis `start`.",
+ "start": 331.8667,
+ "count": 22,
+ "bornes": "331,867 → 332,567 s. La vidéo coupe le début du geste : 331,833 s est un fondu enchaîné avec le plan précédent, et la première image nette (image 0) montre déjà le couteau pendu à l'index tendu, main en place à droite. Le repos est atteint aux images 20-21.",
+ "tours": [
+  {
+   "doigt": "index (l'anneau est autour de l'index tendu, qui pointe vers la gauche et un peu vers le fond)",
+   "images": [1, 8],
+   "angle": 360,
+   "sens": "à l'écran : bas → (passage dans la profondeur, couteau caché, image 2) → haut → gauche → bas, soit le sens inverse des aiguilles d'une montre vu par le joueur",
+   "main": "la main ne se retourne pas et bouge peu pendant le tour : elle dérive de (0,80 ; 0,50) à (0,76 ; 0,52) ; seuls l'index (tendu) et les autres doigts (ouverts) diffèrent du poing"
+  }
+ ],
+ "notes": {
+  "0-1": "main à droite (0,80 ; 0,50), poignet qui vient du bas à droite, index tendu vers la gauche ; le couteau PEND sous l'index, lame vers le bas, vu par la tranche (trait vertical de (0,78 ; 0,47) à (0,78 ; 0,78)) ; l'anneau est au-dessus du doigt",
+  "2": "le couteau part dans la profondeur : il est caché ou très raccourci, on ne voit que l'anneau et un moignon vers (0,74 ; 0,45)",
+  "3-4": "couteau dressé au-dessus de l'index, pointe vers le haut à gauche (0,655 ; 0,23), toujours par la tranche",
+  "5": "couteau dressé, plus long et plus gros (il vient vers la caméra), pointe en (0,58 ; 0,10), un peu de plat visible",
+  "6-7": "le couteau a basculé par-dessus : croissant large (plat de la lame visible) qui part du doigt (0,72 ; 0,52), monte à gauche et redescend, pointe en (0,67 ; 0,78)",
+  "8": "le couteau pend de nouveau, lame vers le bas contre la paume (0,74 à 0,77 ; 0,55 à 0,80) ; la main se referme",
+  "9-11": "poing fermé sur le manche, anneau en haut à gauche du poing (0,78 ; 0,48), lame cachée dessous",
+  "12-21": "le poing descend vers le repos en se remettant paume vers le bas ; la lame réapparaît à droite du poing vers l'image 15"
+ }
+}
