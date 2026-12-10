@@ -60,7 +60,12 @@ end
 for _, name in TRACKS do
 	local id = ids[name]
 	assert(id, "id d'animation manquant : " .. name)
-	local anim = folder:FindFirstChild(name) or Instance.new("Animation")
+	-- une Animation relue garde son id sous AnimationContent (que Lune 0.9 n'expose pas) : la remplacer, pas la modifier
+	local old = folder:FindFirstChild(name)
+	if old then
+		old:Destroy()
+	end
+	local anim = Instance.new("Animation")
 	anim.Name = name
 	anim.AnimationId = "rbxassetid://" .. tostring(id)
 	anim.Parent = folder
