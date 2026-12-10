@@ -945,11 +945,13 @@ def ajouter_microveines(m, dos):
 if CHAIR:
     ajouter_microveines(PIERRE, Path(CHAIR).parent)
     # étape 6 : la chair fournit sa propre sclère (globe fixe : dégradé, vaisseaux, ombre de paupière cuits)
-    if (Path(CHAIR).parent / "oeil_sclere.png").exists() and "OeilSclere" in bpy.data.materials:
+    # jonction (étape 1) : MIASMA_SCLERE impose une sclère d'une autre variante (chair G_E1 + œil de H_N)
+    scl_ = Path(E("MIASMA_SCLERE", str(Path(CHAIR).parent / "oeil_sclere.png")))
+    if scl_.exists() and "OeilSclere" in bpy.data.materials:
         for n_ in bpy.data.materials["OeilSclere"].node_tree.nodes:
             if n_.type == "TEX_IMAGE":
-                n_.image = bpy.data.images.load(str(Path(CHAIR).parent / "oeil_sclere.png"))
-                print("SCLERE remplacée", Path(CHAIR).parent / "oeil_sclere.png")
+                n_.image = bpy.data.images.load(str(scl_))
+                print("SCLERE remplacée", scl_)
 affecte(pommeau, fabrique("PierreSombre", sombre=True))
 if "A" in ETAPES:
     affecte(lame, PIERRE)
@@ -1037,5 +1039,8 @@ if "oeil" in ETAPES and oeil_iris:
 sortie_blend = Path(OEIL).parent / "miasma_matiere_oeil.blend" if OEIL else ICI / "miasma_matiere.blend"
 if CHAIR:  # avec la chair, le fichier de travail va à côté d'elle
     sortie_blend = Path(CHAIR).parent / "miasma_matiere_chair.blend"
+if E("MIASMA_SORTIE_BLEND"):  # jonction : fichier de travail à part, la chair figée n'est pas réécrite
+    sortie_blend = Path(E("MIASMA_SORTIE_BLEND"))
+    sortie_blend.parent.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(sortie_blend))
 print("FIN")
