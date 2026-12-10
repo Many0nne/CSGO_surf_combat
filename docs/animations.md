@@ -491,6 +491,15 @@ Main gantée (étape M1, `hand_mesh.py`, `hand_rig.py`, `hand_preview.py`, `hand
 - **Aperçu sans Studio** : `hand_preview.py` pose la caméra Blender à l'origine (repère caméra du jeu = caméra Blender,
   FOV vertical 90°) avec le vrai couteau, et mesure la part du manche visible par lancer de rayons (faces cachées par
   le couteau lui-même exclues). Un tri par peintre en Python triait mal les grandes faces de l'avant-bras.
+- **M1b, relecture** : deux variantes qui ne diffèrent que par l'arrondi (chanfrein 0,025 / arrondi 0,10) sont
+  indiscernables à la caméra du jeu : ne pas en faire un choix. Un dos de main en enveloppe convexe à faces planes se lit
+  comme un carton plié (arête diagonale entre deux triangles d'un quadrilatère gauche) : sections en arc, biseau, et
+  **ombrage lisse** (normales par coin exportées de Blender, `set_sharp_from_angle(35°)`, `SetFaceNormals` côté Studio).
+  Pouce (replié / levé) et trois doigts (une charnière commune) sont des pièces articulées, comme l'index.
+- **Contour cyan et traits fins sur les captures** : c'est le survol de Studio (curseur posé sur le viewport) qui
+  entoure le modèle cloné, pièces invisibles comprises. `Locked = true` sur toutes les pièces du rendu le supprime.
+- **Mesurer ce qu'une pièce cache en pixels, pas en sommets** : les sommets d'un volume arrondi se concentrent sur les
+  arêtes ; sur Stab image 5, 12 % de la main cachée par sommets, 17 % par pixels (rendu masque avec / sans avant-bras).
 - **Rendu Studio sans publier** : `hand_render.luau` construit chaque pièce en EditableMesh
   (`CreateMeshPartAsync(Content.fromObject(...))`), triangles recentrés sur leur boîte (Studio centre la MeshPart sur
   elle). Le fond rend bleuté (≈ 166, 195, 211) : relever le viewport sur une capture, pas par la couleur du fond.

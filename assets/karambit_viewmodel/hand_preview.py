@@ -60,57 +60,52 @@ def knife_tris():
 	return tris
 
 
-def handle_visible(objs, shown, handle_pts, cam_pos):
-	"""Cette méthode permet de mesurer la part du manche que la main et l'avant-bras ne cachent pas : parmi les sommets du
-	manche dans le cadre et tournés vers la caméra (non cachés par le couteau lui-même), part dont le rayon depuis la caméra
-	ne touche ni la main ni l'avant-bras."""
-	from mathutils import Vector
+def world_trees(objs, names):
+	"""Cette méthode permet de construire un arbre de lancer de rayons (repère monde) par objet."""
 	from mathutils.bvhtree import BVHTree
 
 	dg = bpy.context.evaluated_depsgraph_get()
-	trees = []
-	knife_tree = None
-	for n in shown:
+	trees = {}
+	for n in names:
 		ev = objs[n].evaluated_get(dg)
 		me = ev.to_mesh()
 		mw = objs[n].matrix_world
-		tree = BVHTree.FromPolygons([mw @ v.co for v in me.vertices], [tuple(p.vertices) for p in me.polygons])  # repère monde
+		trees[n] = BVHTree.FromPolygons([mw @ v.co for v in me.vertices], [tuple(p.vertices) for p in me.polygons])
 		ev.to_mesh_clear()
-		if n == "Knife":
-			knife_tree = tree
-		else:
-			trees.append(tree)
+	return trees
+
+
+def hidden_share(points, own, blockers, cam_pos):
+	"""Cette méthode permet de mesurer la part des points cachés par les objets `blockers` : parmi les points dans le cadre
+	et tournés vers la caméra (aucun objet `own` ne les cache), part dont le rayon depuis la caméra touche un `blockers`.
+	Renvoie (part cachée, nombre de points comptés)."""
 	cam = bpy.context.scene.camera
 	inv = cam.matrix_world.inverted()
-	seen = vis = 0
-	for p in handle_pts:
+	seen = hid = 0
+	for p in points:
 		q = inv @ p
 		if q.z > -0.1 or abs(q.x / -q.z) > 16 / 9 or abs(q.y / -q.z) > 1:
 			continue
 		d = p - cam_pos
 		dist = d.length
 		d.normalize()
-		if knife_tree is not None and knife_tree.ray_cast(cam_pos, d, dist - 0.01)[0] is not None:
-			continue  # face cachée du manche (le couteau se cache lui-même) : hors de la mesure
+		if any(t.ray_cast(cam_pos, d, dist - 0.01)[0] is not None for t in own):
+			continue  # face cachée par l'objet lui-même : hors de la mesure
 		seen += 1
-		blocked = False
-		for t in trees:
-			hit = t.ray_cast(cam_pos, d, dist - 1e-3)
-			if hit[0] is not None:
-				blocked = True
-				break
-		vis += 0 if blocked else 1
-	return (vis / seen) if seen else None, seen
+		hid += 1 if any(t.ray_cast(cam_pos, d, dist - 1e-3)[0] is not None for t in blockers) else 0
+	return (hid / seen) if seen else None, seen
 
 
-def mesh_object(name, tris, color):
-	"""Cette méthode permet de créer un objet depuis des triangles (repère local)."""
+def mesh_object(name, tris, color, normals=None):
+	"""Cette méthode permet de créer un objet depuis des triangles (repère local), avec ses normales par coin s'il y en a."""
 	tris = np.asarray(tris, dtype=float)
 	verts = tris.reshape(-1, 3)
 	faces = [(3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(tris))]
 	me = bpy.data.meshes.new(name)
 	me.from_pydata(verts.tolist(), [], faces)
-	me.validate()
+	if normals is not None:
+		me.shade_smooth()
+		me.normals_split_custom_set(np.asarray(normals, dtype=float).reshape(-1, 3).tolist())
 	ob = bpy.data.objects.new(name, me)
 	ob.color = color
 	bpy.context.scene.collection.objects.link(ob)
@@ -138,6 +133,8 @@ def main():
 	spec = json.load(open(SHOTS, encoding="utf-8"))
 	hand_data = json.load(open(spec["hand"], encoding="utf-8"))
 	hand = hand_data["variants"][spec["variant"]]
+	hand_normals = hand_data.get("normals", {}).get(spec["variant"], {})
+	glove = {"C1": (0.80, 0.556, 0.41, 1), "C2": (0.24, 0.25, 0.27, 1)}[spec.get("color", "C1")]
 	scene = bpy.context.scene
 	scene.render.engine = "BLENDER_WORKBENCH"
 	scene.render.resolution_x, scene.render.resolution_y = 1280, 720
@@ -155,7 +152,11 @@ def main():
 		bev = objs[name].modifiers.new("biseau", "BEVEL")
 		bev.width, bev.segments = 0.08, 3
 	for name, tris in hand.items():
-		objs[name] = mesh_object(name, tris, COLORS["hand"])
+		objs[name] = mesh_object(name, tris, glove, hand_normals.get(name))
+	if spec.get("mask"):  # masque pour compter des pixels : main en rouge, le reste en bleu, aplats sans éclairage
+		scene.display.shading.light = "FLAT"
+		for name, ob in objs.items():
+			ob.color = (1, 0, 0, 1) if name in hand else (0, 0, 1, 1)
 	cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
 	scene.collection.objects.link(cam)
 	scene.camera = cam
@@ -172,10 +173,21 @@ def main():
 			if name in shot["parts"]:
 				ob.matrix_world = cf(shot["parts"][name])
 		bpy.context.view_layer.update()
+		shown = [n for n in shot["parts"] if n in objs]
+		trees = world_trees(objs, shown)
+		arms = [trees[n] for n in shown if n.startswith("RightLowerArm")]
+		hand_names = [n for n in shown if n not in ("Knife",) and not n.startswith("RightLowerArm")]
 		km = cf(shot["parts"]["Knife"])
 		pts = [km @ Vector(p) for p in handle_local]
-		frac, seen = handle_visible(objs, [n for n in shot["parts"] if n in objs], pts, cam.matrix_world.translation)
-		stats[shot["name"]] = {"handle_visible": frac, "handle_points_in_frame": seen}
+		frac, seen = hidden_share(pts, [trees["Knife"]], [trees[n] for n in shown if n != "Knife"], cam.matrix_world.translation)
+		stats[shot["name"]] = {"handle_visible": None if frac is None else 1 - frac, "handle_points": seen}
+		if hand_names:
+			hpts = []
+			for n in hand_names:
+				mw = objs[n].matrix_world
+				hpts += [mw @ Vector(p) for p in np.asarray(hand[n], dtype=float).reshape(-1, 3)[::7]]
+			hf, hs = hidden_share(hpts, [trees[n] for n in hand_names] + [trees["Knife"]], arms, cam.matrix_world.translation)
+			stats[shot["name"]].update({"hand_hidden_by_forearm": hf, "hand_points": hs})
 		scene.render.filepath = os.path.join(OUT_DIR, shot["name"] + ".png")
 		bpy.ops.render.render(write_still=True)
 	with open(os.path.join(OUT_DIR, os.path.splitext(os.path.basename(SHOTS))[0] + "_stats.json"), "w", encoding="utf-8") as fh:

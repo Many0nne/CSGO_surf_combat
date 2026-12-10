@@ -1,9 +1,10 @@
 -- hand_render.luau
--- Rendu de jugement de la main gantée du karambit (#695, M1) : à coller dans `execute_luau` (mode Edit), pendant que
+-- Rendu de jugement de la main gantée du karambit (#695, M1b) : à coller dans `execute_luau` (mode Edit), pendant que
 -- tools/anim/capture_server.py tourne sur le port 34990 avec le JSON de `hand_rig.py studio`.
 -- La main n'est publiée nulle part : ses pièces sont des EditableMesh construites ici à partir des triangles servis
--- (`__mesh_<variante>`), puis converties en MeshPart le temps du rendu.
--- Sans skin (couteau gris foncé uni), bras et main de la couleur des bras fins, fond gris clair, éclairage neutre.
+-- (`__mesh` : triangles et normales par coin, ombrage lisse), puis converties en MeshPart le temps du rendu.
+-- Sans skin (couteau gris foncé uni), avant-bras de la couleur des bras fins, gant (main et manchette) de la couleur
+-- donnée par la vue (`__color`), fond gris clair, éclairage neutre.
 -- Caméra retournée de 180° autour de l'axe de visée (notification Rojo dans un coin vide) : redresser les captures.
 -- Le rendu tourne dans un task.spawn : l'appel MCP rend la main tout de suite ; lire « [hand_render] » dans la console.
 
@@ -44,20 +45,26 @@ local function weldedToHandle(model)
 	return parts
 end
 
--- Cette méthode permet de construire une MeshPart depuis une soupe de triangles (sommets non partagés : faces planes).
-local function buildPiece(name, flat)
+-- Cette méthode permet de construire une MeshPart depuis une soupe de triangles et leurs normales par coin (ombrage
+-- lisse calculé dans Blender, arêtes vives comprises).
+local function buildPiece(name, flat, normals)
 	local mesh = AssetService:CreateEditableMesh()
 	for i = 1, #flat, 9 do
-		local a = mesh:AddVertex(Vector3.new(flat[i], flat[i + 1], flat[i + 2]))
-		local b = mesh:AddVertex(Vector3.new(flat[i + 3], flat[i + 4], flat[i + 5]))
-		local c = mesh:AddVertex(Vector3.new(flat[i + 6], flat[i + 7], flat[i + 8]))
-		mesh:AddTriangle(a, b, c)
+		local ids, nids = {}, {}
+		for k = 0, 2 do
+			local j = i + 3 * k
+			ids[k + 1] = mesh:AddVertex(Vector3.new(flat[j], flat[j + 1], flat[j + 2]))
+			nids[k + 1] = mesh:AddNormal(Vector3.new(normals[j], normals[j + 1], normals[j + 2]))
+		end
+		local face = mesh:AddTriangle(ids[1], ids[2], ids[3])
+		mesh:SetFaceNormals(face, nids)
 	end
 	local part = AssetService:CreateMeshPartAsync(Content.fromObject(mesh))
 	part.Name = name
 	part.Anchored = true
 	part.CanCollide = false
 	part.CastShadow = false
+	part.Locked = true
 	part.Material = Enum.Material.SmoothPlastic
 	part.Color = SKIN
 	return part
@@ -124,22 +131,19 @@ local function render()
 				d.Anchored = true
 				d.CanCollide = false
 				d.CastShadow = false
+				d.Locked = true -- pas de contour de survol de Studio si le curseur passe sur le viewport
 			end
 		end
+		game:GetService("Selection"):Set({})
 		local forearm = clone:FindFirstChild("RightLowerArm", true)
 		local forearmSize = forearm.Size
-		-- pièces de la main, par variante, rangées hors champ quand la vue ne les montre pas
+		-- pièces de la main, rangées hors champ quand la vue ne les montre pas
 		local pieces = {}
-		for key, meshes in frames do
-			local variant = string.match(key, "^__mesh_(%w+)$")
-			if variant then
-				pieces[variant] = {}
-				for name, mesh in meshes do
-					local part = buildPiece(name, mesh.v)
-					part.Parent = folder
-					pieces[variant][name] = part
-				end
-			end
+		for name, mesh in frames.__mesh do
+			local part = buildPiece(name, mesh.v, mesh.n)
+			part.Parent = folder
+			pieces[name] = part
+			task.wait()
 		end
 		local camCF = CFrame.new(0, 3000, 0)
 		local back = Instance.new("Part")
@@ -170,15 +174,15 @@ local function render()
 			local view = if frame.__view then camCF * CFrame.new(table.unpack(frame.__view)) else camCF
 			cam.CFrame = view * CFrame.Angles(0, 0, math.pi)
 			back.CFrame = view * CFrame.new(0, 0, -200)
-			for _, set in pieces do
-				for _, part in set do
-					part.CFrame = parked
-				end
+			local glove = if frame.__color then Color3.fromRGB(table.unpack(frame.__color)) else SKIN
+			for _, part in pieces do
+				part.CFrame = parked
+				part.Color = glove
 			end
 			forearm.Size = forearmSize - Vector3.new(0, frame.__cut or 0, 0)
 			for name, values in frame do
 				if string.sub(name, 1, 2) ~= "__" then
-					local target = (pieces[frame.__v] and pieces[frame.__v][name]) or clone:FindFirstChild(name, true)
+					local target = pieces[name] or clone:FindFirstChild(name, true)
 					target.CFrame = camCF * CFrame.new(table.unpack(values))
 				end
 			end
