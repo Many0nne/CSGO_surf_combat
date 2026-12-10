@@ -569,6 +569,27 @@ l'écran d'équipement ne montre que les tenues possédées, comme pour les arme
   setter `setMenuOpen` / `setScoped` recopié dans chaque élément (supprimés de `Crosshair` et `KeyDisplay`). Compteur de
   vitesse, barre d'armes et kill feed ne dépendent que de l'état client et restent poussés par `applyGameHud`.
 
+- **Touche du HUD :** `H` par défaut (`PlayerSettings.DEFAULT_HUD_KEY`, réglage `hudKey`, Réglages > TOUCHES > « Masquer le
+  HUD », ligne COMMANDES de l'écran Infos) bascule `HUDState.hidden` (`ui/HudToggle.luau`). État de session, jamais
+  sauvegardé : `HUDState.setGameState("MENU")` le remet à affiché dans le même instantané ; les manches qui s'enchaînent
+  (RESULT → SPAWNING → IN_ROUND, sans menu) le gardent, et le timer réapparaît sur l'écran de fin. La touche est ignorée hors
+  partie, menu en partie ouvert, saisie de texte ou entrée déjà traitée (`HUDRules.hudToggleAllowed`). Le masquage ne
+  s'applique qu'en partie, vivant ou mort (`HUDRules.hudHidden`) : compteur de vitesse, barre d'armes, kill feed
+  (`setHidden` de chacun, appelé par `GameStateController.applyHudHidden`), affichage des touches (`keyDisplayVisible`),
+  timer, rang et série (`RoundHUD.applyTimerLayer`, le timer reste au-dessus du menu en partie ouvert). Jamais masqués :
+  viseur, hitmarker, lunette, chat, écran de mort (compte à rebours compris), titre de la map en début de manche,
+  bandeau et écran de fin de manche, classement (Tab), démo du coin sur le serveur d'entraînement, menus. Clavier
+  seulement : pas de bouton de manette ni de commande tactile pour l'instant.
+  Piège : la barre d'armes cachée doit toujours changer d'arme, `acceptsInput` lit donc `inService` (barre en service) et
+  plus `gui.Enabled`. Le kill feed caché continue de se remplir.
+- **Une touche = une action :** la touche du HUD ne peut pas être une touche d'arme (`slotKeys`) ni l'inverse. Réglages :
+  refus « PRISE PAR LE HUD » (`PlayerSettings.assignKey(..., hudKey)`, raison `hud`) ou « PRISE PAR UNE ARME »
+  (`assignHudKey`, raison `slot`). Serveur (`sanitize`) : `hudKey` absente, invalide ou déjà prise par une arme →
+  `PlayerSettings.freeHudKey` (`H`, sinon la première lettre ou touche F libre) ; les touches d'armes ne bougent jamais (une
+  sauvegarde d'avant le réglage peut avoir une arme sur `H`). `hudKey` n'est pas dans `RESERVED` (liste statique, la touche
+  est réglable) : le conflit se teste par comparaison. Une nouvelle touche réglable : un `KeyBinding` de `SettingsMenu`
+  (`id`, `current`, `assign`, `reset`) passé à `addKeyBinding`, et sa règle de conflit dans `PlayerSettings`.
+
 - **Échelle du HUD (#250) :** réglage « Échelle du HUD » (Réglages > GRAPHISMES, `PlayerSettings.hudScale`, 50 à 100 %, défaut 100 %,
   pas d'agrandissement, validé par `sanitize`, facteur par `PlayerSettings.hudScaleFactor`). Une seule échelle pour les éléments de
   bord : compteur de vitesse, barre d'armes, affichage des touches, kill feed, timer et rang. Réticule, hitmarker,

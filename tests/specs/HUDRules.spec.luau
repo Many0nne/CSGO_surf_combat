@@ -143,6 +143,43 @@ return function(T, Loader)
 				T.expectEqual(HUDRules.keyDisplayVisible(hud({ gameState = state }), "simple"), false, state)
 			end
 		end)
+
+		T.it("masque les touches quand le joueur a masqué le HUD", function()
+			T.expectEqual(HUDRules.keyDisplayVisible(hud({ hidden = true }), "full"), false)
+			T.expectEqual(HUDRules.keyDisplayVisible(hud({ hidden = false }), "full"), true)
+		end)
+	end)
+
+	T.describe("HUDRules.hudHidden", function()
+		T.it("applique le masquage choisi par le joueur en partie, vivant ou mort", function()
+			T.expectEqual(HUDRules.hudHidden(hud({ hidden = true })), true)
+			T.expectEqual(HUDRules.hudHidden(hud({ hidden = true, gameState = "DEAD" })), true, "mort")
+			T.expectEqual(HUDRules.hudHidden(hud({ hidden = true, scoped = true })), true, "lunette")
+			T.expectEqual(HUDRules.hudHidden(hud({ hidden = true, menuOpen = true })), true, "menu en partie ouvert")
+		end)
+
+		T.it("n'applique rien sans masquage ni hors partie (menus, fin de manche, apparition)", function()
+			T.expectEqual(HUDRules.hudHidden(hud()), false, "champ absent")
+			T.expectEqual(HUDRules.hudHidden(hud({ hidden = false })), false)
+			for _, state in { "MENU", "INFOS", "SPAWNING", "RESULT" } do
+				T.expectEqual(HUDRules.hudHidden(hud({ hidden = true, gameState = state })), false, state)
+			end
+		end)
+
+		T.it("ne touche pas au viseur : le crosshair reste visible HUD masqué", function()
+			T.expectEqual(HUDRules.crosshairVisible(hud({ hidden = true }), true), true)
+		end)
+	end)
+
+	T.describe("HUDRules.hudToggleAllowed", function()
+		T.it("accepte la touche du HUD en partie, vivant ou mort, menu en partie fermé", function()
+			T.expectEqual(HUDRules.hudToggleAllowed(hud()), true)
+			T.expectEqual(HUDRules.hudToggleAllowed(hud({ gameState = "DEAD" })), true, "mort")
+			T.expectEqual(HUDRules.hudToggleAllowed(hud({ menuOpen = true })), false, "menu en partie ouvert")
+			for _, state in { "MENU", "INFOS", "SPAWNING", "RESULT" } do
+				T.expectEqual(HUDRules.hudToggleAllowed(hud({ gameState = state })), false, state)
+			end
+		end)
 	end)
 
 	T.describe("HUDRules.keyDisplayMode (#291)", function()

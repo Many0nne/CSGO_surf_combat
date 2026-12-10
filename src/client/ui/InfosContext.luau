@@ -22,6 +22,7 @@ function InfosContext.compose(): InfosRules.Context
 		defaultSlotKeys = PlayerSettings.DEFAULT_SLOT_KEYS,
 		wheel = settings.wheel,
 		autoBhop = settings.autoBhop,
+		hudKey = settings.hudKey,
 	}
 end
 
