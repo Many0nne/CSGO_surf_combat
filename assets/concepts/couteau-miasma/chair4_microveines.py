@@ -32,7 +32,7 @@ lisse = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
 # Cette méthode permet de lire la carte de relief posée (grille du plan, ligne 0 = v minimal) : relief centré réduit
 # localement (négatif = creux), face de l'œil, lame présente.
 def relief(pl):
-    im = np.asarray(Image.open(ICI / "chair" / "relief_face.png")).astype(float)
+    im = np.asarray(Image.open(os.environ.get("CHAIR_RELIEF", str(ICI / "chair" / "relief_face.png")))).astype(float)
     im = im[::-1] / (65535.0 if im.max() > 255 else 255.0)
     d = im[..., 0]
     face = (im[..., 1] > 0.5) & (im[..., 3] > 0.5 if im.shape[2] > 3 else True)

@@ -30,6 +30,26 @@ sc = bpy.context.scene
 for ob in [o for o in sc.objects if o.type == "LIGHT" or o.name.startswith("EchelleR15")]:
     bpy.data.objects.remove(ob)
 lame, bande, pommeau, poignee = (sc.objects[n] for n in ("Lame", "Bande", "Pommeau", "Poignee"))
+# jonction (#694) : MIASMA_MANCHE = jonction/J3/manche.json (jonction3_manche.py) remplace la poignée (sans bague, col
+# arrêté au haut de la lame) et la bande (descendue jusqu'à la lame) ; matériaux gardés
+if E("MIASMA_MANCHE"):
+    import json as _json
+
+    _mj = _json.loads(Path(E("MIASMA_MANCHE")).read_text(encoding="utf-8"))
+    for _ob, _cle in ((poignee, "Poignee"), (bande, "Bande")):
+        _vs, _fs = [], []
+        for _p in _mj[_cle]["parts"]:
+            _o = len(_vs)
+            _vs += _p["verts"]
+            _fs += [[i + _o for i in f] for f in _p["faces"]]
+        _me = bpy.data.meshes.new(_cle + "J")
+        _me.from_pydata(_vs, [], _fs)
+        for _m in _ob.data.materials:
+            _me.materials.append(_m)
+        for _poly in _me.polygons:
+            _poly.use_smooth = True
+        _ob.data = _me
+    print("MANCHE remplacé", E("MIASMA_MANCHE"))
 fantome = sc.objects["OeilFantome"]
 fantome.visible_shadow = False
 # œil posé (#694, étape œil) : MIASMA_OEIL = chemin de oeil/pose/<V>/oeil_<V>.blend (oeil_pose.py). L'œil remplace

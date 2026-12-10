@@ -58,6 +58,12 @@ FAISC_HAUT_U, FAISC_HAUT_L = (-0.035, 0.0, 0.035), (0.6, 0.6, 0.6)
 FAISC_R = E("CHAIR5_FAISC_R", 0.012)
 RADIC_PAR_Q = int(E("CHAIR5_RADIC_PAR_Q", 4))  # radicelles par quadrant
 RADIC_W0, RADIC_W1 = E("CHAIR5_RADIC_W0", 0.013), E("CHAIR5_RADIC_W1", 0.007)  # largeur aux attaches, au milieu
+# jonction (#694, étape 2 reprise 3) : CHAIR_JONCTION = chemin de jonction/J3/axes.json. Dans le couloir entre l'œil et
+# le manche, les bras du dessin et le faisceau du haut sont remplacés par l'élément continu (tige, bords de F1, arcades,
+# côtes, branches) ; les bras qui sortent du couloir sont rattachés à l'arcade la plus proche.
+JONC = os.environ.get("CHAIR_JONCTION", "")
+if JONC:
+    FAISC_HAUT_U, FAISC_HAUT_L = (), ()
 K_COLL, K_BRAS = E("CHAIR4_K_COLL", 0.78), E("CHAIR4_K_BRAS", 0.62 if C5 else 0.48)  # les couleurs passent par le gain de la pose (× 2,4) : palette assombrie
 C_ROSE = np.array([104, 48, 46]) / 255  # pied de la paupière : rose rouge, sans halo clair
 C_COLL = K_COLL * np.array([84, 36, 36]) / 255
@@ -146,6 +152,104 @@ def faisceau(uv, r_s, ar, dp, faisc, UU, VV, G, d_pau, ok_lame):
     nu = np.array(nu)
     return (np.r_[uv, nu], np.r_[r_s, nr], np.r_[ar, np.array(na)], np.r_[dp, echant(d_pau, nu, U0, V0, G)],
             np.r_[faisc, np.ones(len(nu), bool)])
+
+
+# Cette méthode permet de lire le couloir de la jonction (polygone u, v entre les deux arcades, du bas des épaules au-
+# dessus du manche) et les éléments de jonction/J3/axes.json.
+def jonction_lire():
+    J = json.loads(Path(JONC).read_text(encoding="utf-8"))
+    ag = [p[:2] for p in J["elements"]["arcade gauche"]]
+    ad = [p[:2] for p in J["elements"]["arcade droite"]]
+    haut = max(p[1] for p in ag + ad) + 0.25
+    poly = np.array(ag + [[ag[-1][0], haut], [ad[-1][0], haut]] + ad[::-1])
+    return J, poly
+
+
+# Cette méthode permet de tester si des points (u, v) sont dans un polygone (règle pair-impair).
+def dans_poly(p, poly):
+    x, y = p[:, 0], p[:, 1]
+    ins = np.zeros(len(p), bool)
+    for (x0, y0), (x1, y1) in zip(poly, np.roll(poly, -1, axis=0)):
+        c = ((y0 > y) != (y1 > y)) & (x < (x1 - x0) * (y - y0) / (y1 - y0 + 1e-12) + x0)
+        ins ^= c
+    return ins
+
+
+# Cette méthode permet de remplacer, dans le couloir œil → manche, les bras du dessin par l'élément continu : retire les
+# points du couloir, ajoute tige, bords de F1, arcades, côtes et branches (rééchantillonnés tous les 0,004, rayon et
+# relief visés), soude les extrémités communes, rattache à l'arcade la plus proche les bras coupés par le couloir.
+def jonction(uv, r_s, ar, dp, faisc, UU, VV, G, d_pau):
+    U0, V0 = UU[0, 0], VV[0, 0]
+    J, poly = jonction_lire()
+    dedans = dans_poly(uv, poly) & (uv[:, 1] > 0.30)
+    garde = ~dedans
+    nouv = -np.ones(len(uv), int)
+    nouv[garde] = np.arange(garde.sum())
+    coupes = [int(nouv[a] if garde[a] else nouv[b]) for a, b in ar if garde[a] != garde[b]]
+    ar = np.array([[nouv[a], nouv[b]] for a, b in ar if garde[a] and garde[b]])
+    uv, r_s, dp, faisc = uv[garde], r_s[garde], dp[garde], faisc[garde]
+    n0 = len(uv)
+    P, R, Hj, A = [], [], [], []
+    cle = {}
+
+    # Cette méthode permet d'ajouter un point (ou de retrouver un point soudé au même endroit).
+    def point(u, v, r, h):
+        k = (round(u, 4), round(v, 4))
+        if k in cle:
+            return cle[k]
+        P.append((u, v))
+        R.append(r)
+        Hj.append(h)
+        cle[k] = n0 + len(P) - 1
+        return cle[k]
+
+    # Cette méthode permet d'ajouter une polyligne (u, v, largeur, relief) rééchantillonnée et chaînée.
+    def chaine(pts):
+        pts = np.array(pts, float)
+        s = np.r_[0, np.cumsum(np.hypot(*np.diff(pts[:, :2], axis=0).T))]
+        n = max(2, int(np.ceil(s[-1] / 0.004)) + 1)
+        t = np.linspace(0, s[-1], n)
+        q = np.c_[[np.interp(t, s, pts[:, j]) for j in range(4)]].T
+        q[0], q[-1] = pts[0], pts[-1]
+        idx = [point(a, b, w / 2, h) for a, b, w, h in q]
+        A.extend(zip(idx[:-1], idx[1:]))
+        return idx
+
+    par_nom = {}
+    for nom, pts in J["elements"].items():
+        par_nom[nom] = chaine(pts)
+    for nom, b in J["branches"].items():
+        nd = J["noeuds"][b["depuis"]]
+        pts = [[nd[0], nd[1], nd[2], b["pts"][0][3]]] + b["pts"]
+        chaine(pts)
+    P, R, Hj = np.array(P), np.array(R), np.array(Hj)
+    # côtes : leur bout rejoint le point de tige / bord de F1 le plus proche
+    toutes = np.r_[uv, P]
+    for nom in [k for k in J["elements"] if k.startswith("cote")]:
+        bout = par_nom[nom][-1]
+        cand = [cle[k] for k in cle if cle[k] != bout]
+        d = np.hypot(*(toutes[cand] - toutes[bout]).T)
+        A.append((bout, cand[int(np.argmin(d))]))
+    # bras coupés : rattachés au point d'arcade le plus proche (≤ 0,08)
+    arc = sorted(set(par_nom["arcade gauche"]) | set(par_nom["arcade droite"]))
+    attaches = 0
+    for c in set(coupes):
+        d = np.hypot(*(toutes[arc] - uv[c]).T)
+        if d.min() < 0.08:
+            A.append((c, arc[int(np.argmin(d))]))
+            attaches += 1
+    uv = np.r_[uv, P]
+    r_s = np.r_[r_s, R]
+    ar = np.r_[ar.reshape(-1, 2), np.array(A)]
+    dp_n = echant(d_pau, P, U0, V0, G)
+    for nom, idx in par_nom.items():  # le départ de chaque élément (sur la paupière) est une racine : pas un bout effilé
+        dp_n[idx[0] - n0] = 0.0
+    dp = np.r_[dp, dp_n]
+    faisc = np.r_[faisc, np.ones(len(P), bool)]
+    h_j = np.r_[np.full(n0, np.inf), Hj]
+    neuf = np.r_[np.zeros(n0, bool), np.ones(len(P), bool)]
+    print("JONCTION retires", int(dedans.sum()), "ajoutes", len(P), "bras rattaches", attaches, "/", len(set(coupes)))
+    return uv, r_s, ar, dp, faisc, h_j, neuf
 
 
 # Cette méthode permet de poser des radicelles (étape 5) : ponts très fins entre deux bras voisins séparés par de la
@@ -265,6 +369,9 @@ def preparer(UU, VV, G, d_pau, d_g, ok_lame):
     faisc = np.zeros(len(uv), bool)
     if C5:  # étape 5 : faisceau vertical (« tendon central ») au départ des deux pointes de la paupière
         uv, r_s, ar, dp, faisc = faisceau(uv, r_s, ar, dp, faisc, UU, VV, G, d_pau, ok_lame)
+    h_j, neuf = np.full(len(uv), np.inf), np.zeros(len(uv), bool)
+    if JONC:  # jonction : l'élément continu remplace le haut du couloir œil → manche
+        uv, r_s, ar, dp, faisc, h_j, neuf = jonction(uv, r_s, ar, dp, faisc, UU, VV, G, d_pau)
     n = len(uv)
     vs = voisins(n, ar)
     L = np.maximum(np.hypot(*(uv[ar[:, 0]] - uv[ar[:, 1]]).T), 1e-5)
@@ -294,6 +401,7 @@ def preparer(UU, VV, G, d_pau, d_g, ok_lame):
         if dehors:
             reste[i] = max(reste[q] + Ld[(i, q)] for q in dehors)
     k = 1 + (K_BASE - 1) * (1 - lisse((dp - D_BASE) / 0.2))
+    k[neuf] = 1.0  # l'élément de jonction garde ses largeurs relevées
     eff = np.clip(reste / L_TAPER, 0, 1) ** P_TAPER
     ordre = np.argsort(g)
 
@@ -323,6 +431,8 @@ def preparer(UU, VV, G, d_pau, d_g, ok_lame):
     r_f = mono(r_s * k_cor * k) * eff
     r_f = mono(r_f)  # effilement compris : aucune remontée vers l'extérieur
     H = np.minimum(K_HW * 2 * r_f, H_CAP * k)
+    if JONC:  # relief visé de l'élément de jonction, puis aucune remontée le long d'un chemin depuis la paupière
+        H = mono(np.minimum(H, h_j))
     # direction de l'axe : axe principal des voisins à deux pas
     t = np.zeros((n, 2))
     for i in range(n):
@@ -429,6 +539,15 @@ def poser(UU, VV, G, m_out, m_in, d_pau, u_pau, pau, bw, dos):
     import chair_veines as cv
 
     ok_lame, d_g, _ = cv.masque_lame(UU, VV)
+    if JONC:  # la face est ouverte jusqu'au haut de la lame, seulement près de l'élément de jonction
+        J, _ = jonction_lire()
+        pts = np.array([p[:2] for e in J["elements"].values() for p in e] + [p[:2] for b in J["branches"].values()
+                                                                               for p in b["pts"]])
+        from scipy.spatial import cKDTree
+
+        d_j, _ = cKDTree(pts).query(np.c_[UU.ravel(), VV.ravel()])
+        ok_haut, _, _ = cv.masque_lame(UU, VV, v_max=1.50)
+        ok_lame = np.maximum(ok_lame, ok_haut * (d_j.reshape(UU.shape) < 0.12))
     prep, info = preparer(UU, VV, G, d_pau, d_g, ok_lame)
     # cordons sur la grille fine (pas G_T, alignée : la grille grossière en est un point sur deux)
     NY, NX = UU.shape

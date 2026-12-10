@@ -17,9 +17,14 @@ ARGS = sys.argv[sys.argv.index("--") + 1 :]
 ICI, VAR, MODE = Path(ARGS[0]), ARGS[1], ARGS[2]
 VUES = ARGS[3].split(",") if len(ARGS) > 3 else ["34", "face", "dos", "profil"]
 MAX_TRI = 6000
-bpy.ops.wm.open_mainfile(filepath=str(ICI / "jonction" / "J1" / "miasma_jonction.blend"))
+import os  # noqa: E402
+
+# J3 (reprise 3) : scène de base (chair J3, manche sans bague) et brins dans jonction/J3 ; sinon étape 1 + jonction/J2/<v>
+DOS_V = ICI / "jonction" / "J3" if VAR == "J3" else ICI / "jonction" / "J2" / VAR
+BASE = DOS_V / "miasma_jonction.blend" if VAR == "J3" else ICI / "jonction" / "J1" / "miasma_jonction.blend"
+bpy.ops.wm.open_mainfile(filepath=str(BASE))
 sc = bpy.context.scene
-d = np.load(ICI / "jonction" / "J2" / VAR / "souche.npz")
+d = np.load(DOS_V / "souche.npz")
 me = bpy.data.meshes.new("Racines")
 me.from_pydata(d["v"].tolist(), [], d["f"].tolist())
 me.validate()
@@ -43,7 +48,7 @@ for p in me.polygons:
     p.use_smooth = True
 ntri = sum(len(p.vertices) - 2 for p in me.polygons)
 me.calc_loop_triangles()  # maillage final (décimé) pour les mesures
-np.savez_compressed(ICI / "jonction" / "J2" / VAR / "racines_finale.npz",
+np.savez_compressed(DOS_V / "racines_finale.npz",
                     v=np.array([x.co[:] for x in me.vertices], np.float32),
                     f=np.array([t.vertices[:] for t in me.loop_triangles], np.int32))
 print("RACINES triangles", n0, "->", ntri)
@@ -52,6 +57,10 @@ argile.use_nodes = True
 b_ = next(n for n in argile.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
 b_.inputs["Base Color"].default_value = (0.13, 0.125, 0.12, 1)  # argile au niveau de valeur de la pierre
 b_.inputs["Roughness"].default_value = 0.6
+if MODE == "co":  # couleur : brins teintés comme les bras de la chair vers leurs bouts (bordeaux-violet, crête lisse)
+    b_.inputs["Base Color"].default_value = (0.040, 0.016, 0.024, 1)
+    b_.inputs["Roughness"].default_value = 0.42
+    MODE = "cy"
 ob.data.materials.append(argile)
 cam = sc.camera
 cam34 = (cam.location.copy(), cam.rotation_euler.copy(), cam.data.lens, cam.data.type)
@@ -102,6 +111,8 @@ for vue in VUES:
         sc.render.use_border = False
         if vue == "face":
             ortho((0, 1, 0), (0, 0, 1), (0, 0, -0.12), 1.6)
+        elif vue == "oeilmanche":  # de face, de l'œil (bas) au manche (haut)
+            ortho((0, 1, 0), (0, 0, 1), (-0.03, 0, -0.62), 2.3)
         elif vue == "dos":
             ortho((0, -1, 0), (0, 0, 1), (0, 0, -0.12), 1.6)
         elif vue == "profil":  # de droite (+X), un peu plongeant pour passer au-dessus du coin droit
@@ -118,5 +129,5 @@ for vue in VUES:
     print("RENDU", vue)
     sc.render.use_border = False
 (ICI / "controle" / f"jonction2_{VAR}_cadres.json").write_text(json.dumps(cadres, indent=1), encoding="utf-8")
-bpy.ops.wm.save_as_mainfile(filepath=str(ICI / "jonction" / "J2" / VAR / "racines.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=str(DOS_V / "racines.blend"))
 print("FIN", ntri)

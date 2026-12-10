@@ -39,6 +39,7 @@ C4 = os.environ.get("CHAIR_4", "0") == "1" or C5  # étape 4 : paupière tendue 
 C3B = os.environ.get("CHAIR_3B", "0") == "1" or C4  # étape 3B : une seule pièce tirée du dessin de la référence
 VEINES = os.environ.get("CHAIR_VEINES", "0") == "1" or C3B  # étape 2 : la paupière part en veines sur toute la lame
 U0, U1, V0, V1 = (-1.30, 1.45, -3.30 if C3B else -2.80, 1.25) if VEINES else (-0.80, 0.80, -0.95, 0.95)
+V1 = E("CHAIR_V1", V1)  # jonction (#694) : grille prolongée jusqu'au haut de la lame (1,48)
 # bord intérieur de la paupière (reprise 3, validé) : moitié droite, haut ; pointe à 0,565
 CONTOUR = [(0.381, 0.0), (0.379, 0.05), (0.370, 0.10), (0.358, 0.15), (0.337, 0.20), (0.315, 0.25), (0.281, 0.30),
            (0.233, 0.35), (0.165, 0.40), (0.100, 0.45), (0.056, 0.49), (0.026, 0.52), (0.009, 0.545), (0.0, 0.565)]
@@ -290,7 +291,8 @@ def construire():
             h_v, col_v, rug_v, dist_v, _, info["chair3b"] = chair3b.poser(UU, VV, G, m_out, m_in, d_pau, u)
         else:
             h_v, col_v, dist_v = cv.poser(veines, UU, VV, G, d_pau, (c_base, C_V_SANG, C_V_BORD, C_V_VIOL, C_V_BOUT))
-        ok, _, _ = cv.masque_lame(UU, VV)
+        # jonction : la face reste ouverte jusqu'au haut de la lame (chair4 ne pose rien au-delà de 1,17 hors couloir)
+        ok, _, _ = cv.masque_lame(UU, VV, v_max=1.50 if os.environ.get("CHAIR_JONCTION") else 1.17)
         ok = ndi.gaussian_filter(ok, 0.012 / G)
         h_v = h_v * np.clip((ok - 0.3) / 0.5, 0, 1)
         h_v[m_in] = 0

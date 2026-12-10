@@ -1,0 +1,263 @@
+{
+ "emprise_nappe": {
+  "mi_hauteur_Z_-0,32": {
+   "image": 0.595,
+   "nous_face": 0.697
+  },
+  "pied_du_manche_Z_-0,08": {
+   "image": 0.531,
+   "nous_face": 0.621
+  }
+ },
+ "elements": {
+  "tige": {
+   "largeur_depart_fin": [
+    0.138,
+    0.062
+   ],
+   "relief_depart_fin": [
+    0.0115,
+    0.0186
+   ],
+   "relief_carte_max": 0.0221,
+   "remontee_max_largeur": 0.853,
+   "remontee_max_relief": 0.761,
+   "ecart_axe_max": 0.0
+  },
+  "F1 bord gauche": {
+   "largeur_depart_fin": [
+    0.078,
+    0.016
+   ],
+   "relief_depart_fin": [
+    0.0187,
+    0.0094
+   ],
+   "relief_carte_max": 0.0187,
+   "remontee_max_largeur": 0.333,
+   "remontee_max_relief": 1.064,
+   "ecart_axe_max": 0.0
+  },
+  "F1 bord droit": {
+   "largeur_depart_fin": [
+    0.094,
+    0.032
+   ],
+   "relief_depart_fin": [
+    0.0188,
+    0.0148
+   ],
+   "relief_carte_max": 0.0188,
+   "remontee_max_largeur": 2.533,
+   "remontee_max_relief": 0.469,
+   "ecart_axe_max": 0.0
+  },
+  "arcade gauche": {
+   "largeur_depart_fin": [
+    0.0,
+    0.046
+   ],
+   "relief_depart_fin": [
+    0.0,
+    0.0231
+   ],
+   "relief_carte_max": 0.0765,
+   "remontee_max_largeur": 181999.0,
+   "remontee_max_relief": 76457.827,
+   "ecart_axe_max": 0.0
+  },
+  "arcade droite": {
+   "largeur_depart_fin": [
+    0.182,
+    0.042
+   ],
+   "relief_depart_fin": [
+    0.0644,
+    0.0228
+   ],
+   "relief_carte_max": 0.0644,
+   "remontee_max_largeur": 0.912,
+   "remontee_max_relief": 0.872,
+   "ecart_axe_max": 0.0
+  },
+  "cote 1": {
+   "largeur_depart_fin": [
+    0.182,
+    0.082
+   ],
+   "relief_depart_fin": [
+    0.0557,
+    0.0084
+   ],
+   "relief_carte_max": 0.0557,
+   "remontee_max_largeur": 0.422,
+   "remontee_max_relief": 0.396,
+   "ecart_axe_max": 0.0
+  },
+  "cote 2": {
+   "largeur_depart_fin": [
+    0.182,
+    0.0
+   ],
+   "relief_depart_fin": [
+    0.0425,
+    0.0013
+   ],
+   "relief_carte_max": 0.0596,
+   "remontee_max_largeur": 0.542,
+   "remontee_max_relief": 1.43,
+   "ecart_axe_max": 0.0
+  },
+  "cote 3": {
+   "largeur_depart_fin": [
+    0.182,
+    0.0
+   ],
+   "relief_depart_fin": [
+    0.049,
+    0.0011
+   ],
+   "relief_carte_max": 0.0585,
+   "remontee_max_largeur": 0.978,
+   "remontee_max_relief": 1.192,
+   "ecart_axe_max": 0.0
+  },
+  "cote 4": {
+   "largeur_depart_fin": [
+    0.142,
+    0.106
+   ],
+   "relief_depart_fin": [
+    0.0556,
+    0.0029
+   ],
+   "relief_carte_max": 0.0573,
+   "remontee_max_largeur": 0.281,
+   "remontee_max_relief": 0.951,
+   "ecart_axe_max": 0.0
+  },
+  "cote 5": {
+   "largeur_depart_fin": [
+    0.122,
+    0.094
+   ],
+   "relief_depart_fin": [
+    0.0712,
+    0.0036
+   ],
+   "relief_carte_max": 0.0712,
+   "remontee_max_largeur": 0.264,
+   "remontee_max_relief": 0.199,
+   "ecart_axe_max": 0.0
+  },
+  "lien gauche": {
+   "largeur_depart_fin": [
+    0.022,
+    0.098
+   ],
+   "relief_depart_fin": [
+    0.0141,
+    0.0232
+   ],
+   "remontee_max_largeur": 97999.0
+  },
+  "lien droit": {
+   "largeur_depart_fin": [
+    0.022,
+    0.056
+   ],
+   "relief_depart_fin": [
+    0.0141,
+    0.023
+   ],
+   "remontee_max_largeur": 2.091
+  },
+  "griffe haute": {
+   "largeur_depart_fin": [
+    0.106,
+    0.0
+   ],
+   "relief_depart_fin": [
+    0.0231,
+    0.0
+   ],
+   "remontee_max_largeur": 0.0
+  },
+  "griffe basse": {
+   "largeur_depart_fin": [
+    0.048,
+    0.0
+   ],
+   "relief_depart_fin": [
+    0.0231,
+    0.0
+   ],
+   "remontee_max_largeur": 1.25
+  },
+  "empattement": {
+   "largeur_depart_fin": [
+    0.042,
+    0.0
+   ],
+   "relief_depart_fin": [
+    0.023,
+    0.0
+   ],
+   "remontee_max_largeur": 1.762
+  },
+  "B1 centre": {
+   "largeur_depart_fin": [
+    0.04,
+    0.012
+   ],
+   "relief_depart_fin": [
+    0.02,
+    0.001
+   ],
+   "pointe_Z": 0.361,
+   "tour_deg": 57.8
+  },
+  "B2 droite, fait le tour": {
+   "largeur_depart_fin": [
+    0.036,
+    0.011
+   ],
+   "relief_depart_fin": [
+    0.018,
+    0.001
+   ],
+   "pointe_Z": 0.393,
+   "tour_deg": 134.1
+  },
+  "B3 gauche": {
+   "largeur_depart_fin": [
+    0.036,
+    0.011
+   ],
+   "relief_depart_fin": [
+    0.018,
+    0.001
+   ],
+   "pointe_Z": 0.33,
+   "tour_deg": 45.0
+  },
+  "B4 bord gauche, fait le tour": {
+   "largeur_depart_fin": [
+    0.032,
+    0.01
+   ],
+   "relief_depart_fin": [
+    0.016,
+    0.001
+   ],
+   "pointe_Z": 0.407,
+   "tour_deg": 128.0
+  }
+ },
+ "noeud_N_largeur": 0.118,
+ "pointe_paupiere_notre": {
+  "Z": -0.815,
+  "largeur": 0.11,
+  "relief": 0.024
+ }
+}

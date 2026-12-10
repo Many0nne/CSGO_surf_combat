@@ -86,6 +86,6 @@ sc.view_settings.view_transform = "Standard"
 sc.render.image_settings.file_format = "PNG"
 sc.render.image_settings.color_depth = "16"
 sc.world = bpy.data.worlds.new("Noir")
-sc.render.filepath = os.path.join(os.path.dirname(DOS), "relief_face.png")
+sc.render.filepath = os.environ.get("CHAIR_RELIEF", os.path.join(os.path.dirname(DOS), "relief_face.png"))  # jonction : propre à la variante
 bpy.ops.render.render(write_still=True)
 print("RELIEF", sc.render.filepath, pl["nx"], pl["ny"], round(math.degrees(0), 1))
