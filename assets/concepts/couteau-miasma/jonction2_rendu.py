@@ -42,6 +42,10 @@ bpy.ops.object.modifier_apply(modifier=md.name)
 for p in me.polygons:
     p.use_smooth = True
 ntri = sum(len(p.vertices) - 2 for p in me.polygons)
+me.calc_loop_triangles()  # maillage final (décimé) pour les mesures
+np.savez_compressed(ICI / "jonction" / "J2" / VAR / "racines_finale.npz",
+                    v=np.array([x.co[:] for x in me.vertices], np.float32),
+                    f=np.array([t.vertices[:] for t in me.loop_triangles], np.int32))
 print("RACINES triangles", n0, "->", ntri)
 argile = bpy.data.materials.new("Argile")
 argile.use_nodes = True
