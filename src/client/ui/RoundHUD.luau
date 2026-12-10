@@ -280,10 +280,12 @@ local function buildStreak(anchor: Frame)
 end
 
 -- Cette méthode permet d'afficher ou masquer l'indicateur de série lorsque la série ou le menu en partie change : visible
--- dès le double kill, jamais sous le menu en partie (le titre « MENU » est juste sous le timer).
+-- dès le double kill, jamais sous le menu en partie (le titre « MENU » est juste sous le timer) ni HUD masqué par le
+-- joueur (HUDRules.hudHidden).
 local function applyStreakVisible()
 	if streakRow then
-		streakRow.Visible = streakShown and not HUDRules.roundTimerOverMenu(HUDState.get())
+		local hud = HUDState.get()
+		streakRow.Visible = streakShown and not HUDRules.roundTimerOverMenu(hud) and not HUDRules.hudHidden(hud)
 	end
 end
 
@@ -1012,16 +1014,19 @@ local function paintCredits()
 end
 
 -- Cette méthode permet de poser le timer au-dessus du menu en partie, ou de le rendre au HUD, lorsque l'état du HUD
--- (HUDState) change ou que le HUD de round s'affiche ou se masque (HUDRules.roundTimerOverMenu).
+-- (HUDState) change ou que le HUD de round s'affiche ou se masque (HUDRules.roundTimerOverMenu). Timer et rang absents
+-- sur un serveur d'entraînement, et HUD masqué par le joueur (HUDRules.hudHidden) hors menu en partie.
 local function applyTimerLayer()
 	if not timerLayer then
 		return
 	end
-	local overMenu = HUDRules.roundTimerOverMenu(HUDState.get())
+	local hud = HUDState.get()
+	local overMenu = HUDRules.roundTimerOverMenu(hud)
 	local parent = if overMenu then timerOverMenuRoot else hudRoot
 	if timerLayer.Parent ~= parent then
 		timerLayer.Parent = parent
 	end
+	timerLayer.Visible = not training and (overMenu or not HUDRules.hudHidden(hud))
 	timerOverMenuGui.Enabled = overMenu and gui.Enabled
 	applyStreakVisible()
 end
@@ -1157,9 +1162,7 @@ end
 -- (#345) : manche sans fin, sans score ; l'écran de mort reste.
 function RoundHUD.setTraining(enabled: boolean)
 	training = enabled
-	if timerLayer then
-		timerLayer.Visible = not enabled
-	end
+	applyTimerLayer()
 	if enabled and leaderboard then
 		leaderboard.Visible = false
 	end

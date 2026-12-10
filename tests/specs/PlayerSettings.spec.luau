@@ -363,6 +363,68 @@ return function(T, Loader)
 				T.expectEqual(reason, "invalid", key)
 			end
 		end)
+
+		T.it("refuse la touche du HUD pour une arme (une touche = une action)", function()
+			local keys, reason = PlayerSettings.assignKey(defaults, 1, "H", "H")
+			T.expectEqual(keys, nil)
+			T.expectEqual(reason, "hud")
+			local moved = PlayerSettings.assignKey(defaults, 1, "H", "G")
+			T.expectEqual(moved and moved[1], "H", "touche du HUD ailleurs : H est libre")
+		end)
+	end)
+
+	T.describe("PlayerSettings : touche du HUD (hudKey)", function()
+		local defaults = PlayerSettings.DEFAULT_SLOT_KEYS
+
+		T.it("vaut H par défaut, touche libre (ni réservée, ni d'arme)", function()
+			T.expectEqual(PlayerSettings.DEFAULT_HUD_KEY, "H")
+			T.expectEqual(PlayerSettings.defaults().hudKey, "H")
+			T.expectEqual(PlayerSettings.isBindable("H"), true)
+			T.expectEqual(table.find(defaults, "H"), nil)
+			T.expectEqual(PlayerSettings.sanitize(nil).hudKey, "H")
+			T.expectEqual(PlayerSettings.sanitize({ sensitivity = 0.25 }).hudKey, "H", "champ absent")
+		end)
+
+		T.it("garde une touche valide et libre", function()
+			T.expectEqual(PlayerSettings.sanitize({ hudKey = "G" }).hudKey, "G")
+			T.expectEqual(PlayerSettings.sanitize({ hudKey = "F6" }).hudKey, "F6")
+		end)
+
+		T.it("remet H pour une touche réservée, non proposée ou d'un autre type", function()
+			for _, key in { "W", "P", "F3", "Space", "Tab", "Unknown", 42, true } do
+				T.expectEqual(PlayerSettings.sanitize({ hudKey = key }).hudKey, "H", tostring(key))
+			end
+		end)
+
+		T.it("remet H si une arme a la même touche, sans toucher aux armes", function()
+			local keys = table.clone(defaults)
+			keys[1] = "G"
+			local s = PlayerSettings.sanitize({ hudKey = "G", slotKeys = keys })
+			T.expectEqual(s.hudKey, "H")
+			T.expectEqual(keysOf(s.slotKeys), keysOf(keys))
+		end)
+
+		T.it("rend aux armes leurs touches si l'une occupe H et que la touche du HUD y revient", function()
+			local keys = table.clone(defaults)
+			keys[1] = "H"
+			local s = PlayerSettings.sanitize({ hudKey = "H", slotKeys = keys })
+			T.expectEqual(s.hudKey, "H")
+			T.expectEqual(keysOf(s.slotKeys), keysOf(defaults))
+			-- Arme sur H et touche du HUD libre ailleurs : rien ne change
+			local kept = PlayerSettings.sanitize({ hudKey = "G", slotKeys = keys })
+			T.expectEqual(kept.hudKey, "G")
+			T.expectEqual(keysOf(kept.slotKeys), keysOf(keys))
+		end)
+
+		T.it("assignHudKey : accepte une touche libre, refuse réservée, non proposée ou d'arme", function()
+			T.expectEqual((PlayerSettings.assignHudKey(defaults, "G")), "G")
+			T.expectEqual((PlayerSettings.assignHudKey(defaults, "H")), "H")
+			for _, case in { { "W", "reserved" }, { "P", "reserved" }, { "Space", "invalid" }, { "One", "slot" } } do
+				local key, reason = PlayerSettings.assignHudKey(defaults, case[1])
+				T.expectEqual(key, nil, case[1])
+				T.expectEqual(reason, case[2], case[1])
+			end
+		end)
 	end)
 
 	T.describe("PlayerSettings.wheelStep", function()

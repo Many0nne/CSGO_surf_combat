@@ -53,7 +53,7 @@ local PREVIEW_DARK = Color3.fromRGB(28, 30, 34) -- mur ou sol dans l'ombre
 type Row = { reset: () -> (), sync: (PlayerSettings.Settings) -> () }
 type Category = { title: string, rows: Frame, width: number, list: { Row }, rowCount: number }
 -- Saisie d'une touche en cours : emplacement, choix affiché, rappel qui remet la ligne au repos
-type Capture = { slot: number, finish: () -> () }
+type Capture = { id: string, finish: () -> () }
 
 local page: MenuPage.Page?
 local open = false
@@ -77,7 +77,8 @@ local syncing = false
 local capture: Capture?
 -- Cadre mis à l'échelle de l'écran (UIKit.scaledRoot) : l'aperçu du viseur annule son échelle
 local scaledRoot: Frame?
-local keyHandlers: { [number]: (Enum.KeyCode) -> () } = {}
+-- Traitement de la touche pressée pendant une saisie, par ligne de touche (KeyBinding.id)
+local keyHandlers: { [string]: (Enum.KeyCode) -> () } = {}
 
 -- Cette méthode permet d'enregistrer un réglage choisi par le joueur lorsqu'une ligne change de valeur, sauf pendant
 -- la construction de l'écran ou le report des réglages chargés.
@@ -432,11 +433,30 @@ local function keyRowName(slot: number, weaponLabel: string): string
 	return Locale.translate("fr", KEY_ROW_TEMPLATE, { slot = slot, name = weaponLabel })
 end
 
--- Cette méthode permet d'ajouter la ligne d'un emplacement de la barre d'armes (nom de l'arme, touche à cliquer) lorsque
--- l'écran est construit : un clic sur la touche attend la suivante, Échap annule, une touche du jeu est refusée.
-local function addKeyBinding(category: Category, slot: number, weaponLabel: string): (() -> (), Frame, TextLabel)
+-- Raison d'un refus de touche (PlayerSettings.assignKey / assignHudKey) → message affiché un instant sur la ligne ;
+-- toute autre raison : TOUCHE NON PROPOSÉE
+local KEY_REFUSALS = {
+	reserved = "RÉSERVÉE AU JEU",
+	hud = "PRISE PAR LE HUD",
+	slot = "PRISE PAR UNE ARME",
+}
+
+-- Ligne de touche réglable (emplacement d'arme, masquage du HUD) : `id` unique de la ligne, `current` donne la touche
+-- affichée, `assign` le changement de réglages d'une touche choisie (ou nil et la raison du refus), `reset` celui du
+-- retour aux touches par défaut.
+type KeyBinding = {
+	id: string,
+	current: () -> string,
+	assign: (keyName: string) -> ({ [string]: any }?, string?),
+	reset: () -> { [string]: any },
+}
+
+-- Cette méthode permet d'ajouter une ligne de touche réglable (nom, touche à cliquer) lorsque l'écran est construit : un
+-- clic sur la touche attend la suivante, Échap annule, une touche refusée (jeu, autre action) affiche la raison.
+local function addKeyBinding(category: Category, name: string, binding: KeyBinding): (() -> (), Frame, TextLabel)
 	assert(page, "SettingsMenu : la page doit exister avant ses lignes")
-	local row, label = makeRow(category, keyRowName(slot, weaponLabel))
+	local id = binding.id
+	local row, label = makeRow(category, name)
 	local choice: MenuShot.Choice
 	local hint = UIKit.text({
 		Name = "Hint",
@@ -452,14 +472,15 @@ local function addKeyBinding(category: Category, slot: number, weaponLabel: stri
 	})
 	local hintToken = 0
 
+	-- Cette méthode permet de reposer la touche affichée lorsque les réglages changent, sauf pendant la saisie de la ligne.
 	local function refresh()
-		if not (capture and capture.slot == slot) then
-			setChoiceText(choice, LocalSettings.keyText(LocalSettings.get().slotKeys[slot]))
+		if not (capture and capture.id == id) then
+			setChoiceText(choice, LocalSettings.keyText(binding.current()))
 		end
 	end
 
 	choice = page.choice({
-		text = LocalSettings.keyText(LocalSettings.get().slotKeys[slot]),
+		text = LocalSettings.keyText(binding.current()),
 		size = VALUE_SIZE,
 		anchor = Vector2.new(1, 0.5),
 		position = UDim2.fromScale(1, 0.5),
@@ -467,7 +488,7 @@ local function addKeyBinding(category: Category, slot: number, weaponLabel: stri
 		action = function()
 			endCapture()
 			capture = {
-				slot = slot,
+				id = id,
 				finish = function()
 					hint.Text = ""
 					choice.setSelected(false)
@@ -479,18 +500,18 @@ local function addKeyBinding(category: Category, slot: number, weaponLabel: stri
 		end,
 	})
 
-	-- Cette méthode permet de traiter la touche pressée pendant la saisie de cet emplacement : touche acceptée (échange
-	-- éventuel avec un autre emplacement), ou refus affiché un instant en gardant la saisie ouverte.
+	-- Cette méthode permet de traiter la touche pressée pendant la saisie de cette ligne : touche acceptée (échange
+	-- éventuel entre deux emplacements), ou refus affiché un instant en gardant la saisie ouverte.
 	local function onKey(keyCode: Enum.KeyCode)
-		local keys, reason = PlayerSettings.assignKey(LocalSettings.get().slotKeys, slot, keyCode.Name)
-		if keys then
+		local patch, reason = binding.assign(keyCode.Name)
+		if patch then
 			endCapture()
-			LocalSettings.update({ slotKeys = keys })
+			LocalSettings.update(patch)
 			return
 		end
 		hintToken += 1
 		local token = hintToken
-		Locale.apply(hint, if reason == "reserved" then "RÉSERVÉE AU JEU" else "TOUCHE NON PROPOSÉE")
+		Locale.apply(hint, (KEY_REFUSALS :: any)[reason] or "TOUCHE NON PROPOSÉE")
 		task.delay(KEY_HINT_TIME, function()
 			if token == hintToken then
 				hint.Text = ""
@@ -499,16 +520,60 @@ local function addKeyBinding(category: Category, slot: number, weaponLabel: stri
 	end
 
 	table.insert(category.list, {
-		-- Toutes les touches ensemble : remettre un seul emplacement pourrait laisser un doublon après des échanges
 		reset = function()
 			endCapture()
-			LocalSettings.update({ slotKeys = table.clone(PlayerSettings.DEFAULT_SLOT_KEYS) })
+			LocalSettings.update(binding.reset())
 		end,
 		sync = function() end, -- suivi par LocalSettings.onChanged (refresh)
 	})
-	keyHandlers[slot] = onKey
+	keyHandlers[id] = onKey
 	return refresh, row, label
 end
+
+-- Cette méthode permet de décrire la ligne d'un emplacement de la barre d'armes lorsque la catégorie TOUCHES est
+-- construite : une touche refusée si le jeu ou le HUD s'en sert, échangée si un autre emplacement l'avait.
+local function slotBinding(slot: number): KeyBinding
+	return {
+		id = "slot" .. slot,
+		current = function()
+			return LocalSettings.get().slotKeys[slot]
+		end,
+		assign = function(keyName)
+			local settings = LocalSettings.get()
+			local keys, reason = PlayerSettings.assignKey(settings.slotKeys, slot, keyName, settings.hudKey)
+			return if keys then { slotKeys = keys } else nil, reason
+		end,
+		-- Toutes les touches ensemble : remettre un seul emplacement pourrait laisser un doublon après des échanges ; la
+		-- touche du HUD revient à la sienne si une touche d'arme par défaut l'occupait
+		reset = function()
+			local patch: { [string]: any } = { slotKeys = table.clone(PlayerSettings.DEFAULT_SLOT_KEYS) }
+			if table.find(PlayerSettings.DEFAULT_SLOT_KEYS, LocalSettings.get().hudKey) then
+				patch.hudKey = PlayerSettings.DEFAULT_HUD_KEY
+			end
+			return patch
+		end,
+	}
+end
+
+-- Ligne de la touche qui masque le HUD en partie (HudToggle) : refusée si le jeu ou une arme s'en sert. Rétablie sur
+-- DEFAULT_HUD_KEY, les touches d'armes reviennent aussi aux leurs si l'une l'occupait (une touche = une action).
+local HUD_BINDING: KeyBinding = {
+	id = "hud",
+	current = function()
+		return LocalSettings.get().hudKey
+	end,
+	assign = function(keyName)
+		local key, reason = PlayerSettings.assignHudKey(LocalSettings.get().slotKeys, keyName)
+		return if key then { hudKey = key } else nil, reason
+	end,
+	reset = function()
+		local patch: { [string]: any } = { hudKey = PlayerSettings.DEFAULT_HUD_KEY }
+		if table.find(LocalSettings.get().slotKeys, PlayerSettings.DEFAULT_HUD_KEY) then
+			patch.slotKeys = table.clone(PlayerSettings.DEFAULT_SLOT_KEYS)
+		end
+		return patch
+	end,
+}
 
 -- Cette méthode permet d'afficher les lignes de la catégorie choisie et de marquer son onglet (boîte ambrée) lorsque le
 -- joueur clique sur une catégorie ou rouvre l'écran.
@@ -595,10 +660,12 @@ local function buildKeysCategory(block: Frame)
 	local refreshers = {}
 	local slotRows: { { row: Frame, label: TextLabel } } = {}
 	for slot = 1, math.min(#InventoryRules.SLOTS, PlayerSettings.MAX_ROWS) do
-		local refresh, row, label = addKeyBinding(keys, slot, "")
+		local refresh, row, label = addKeyBinding(keys, keyRowName(slot, ""), slotBinding(slot))
 		table.insert(refreshers, refresh)
 		table.insert(slotRows, { row = row, label = label })
 	end
+	-- Touche qui masque le HUD en partie (HudToggle), après les armes : jamais une touche d'arme, ni l'inverse
+	table.insert(refreshers, (addKeyBinding(keys, "Masquer le HUD", HUD_BINDING)))
 	-- Cette méthode permet de nommer chaque ligne d'après l'arme équipée de son emplacement lorsque l'équipement change ;
 	-- une saisie de touche ouverte sur une ligne masquée est annulée.
 	local function relabel()
@@ -606,7 +673,7 @@ local function buildKeysCategory(block: Frame)
 		for slot, entry in slotRows do
 			local name = names[slot]
 			entry.row.Visible = name ~= nil
-			if not name and capture and capture.slot == slot then
+			if not name and capture and capture.id == "slot" .. slot then
 				endCapture()
 			end
 			local weapon = if name then HUDRules.weaponLabel(name) else ""
@@ -1027,7 +1094,7 @@ function SettingsMenu.handleCaptureInput(inp: InputObject): boolean
 		endCapture()
 		return true
 	elseif inp.UserInputType == Enum.UserInputType.Keyboard then
-		keyHandlers[active.slot](inp.KeyCode)
+		keyHandlers[active.id](inp.KeyCode)
 		return true
 	elseif inp.UserInputType == Enum.UserInputType.MouseButton1 then
 		-- Le clic annule la saisie et garde son effet (autre choix cliqué)

@@ -54,6 +54,8 @@ export type FeedLine = {
 
 local gui: ScreenGui? = nil
 local hud: Feed? = nil
+local shown = false -- règle HUDRules.killFeedVisible, posée par GameStateController
+local hidden = false -- HUD masqué par le joueur (HUDRules.hudHidden) : le feed continue de se remplir, sans s'afficher
 
 local escape = HUDRules.escapeRichText
 
@@ -311,12 +313,22 @@ end
 -- Cette méthode permet d'afficher ou masquer le feed du HUD lorsque l'état client change (HUDRules.killFeedVisible) ;
 -- masqué, il est vidé pour ne pas montrer d'anciennes morts à la partie suivante.
 function KillFeed.setVisible(show: boolean)
+	shown = show
 	if not gui or not hud then
 		return
 	end
-	gui.Enabled = show
+	gui.Enabled = shown and not hidden
 	if not show then
 		KillFeed.clear(hud)
+	end
+end
+
+-- Cette méthode permet de masquer le feed du HUD, ou de le rendre à sa visibilité, lorsque le joueur masque ou montre
+-- le HUD de partie (touche `hudKey`) ; les lignes ne sont pas vidées.
+function KillFeed.setHidden(isHidden: boolean)
+	hidden = isHidden
+	if gui then
+		gui.Enabled = shown and not hidden
 	end
 end
 

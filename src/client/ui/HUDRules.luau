@@ -198,13 +198,27 @@ end
 
 -- État du HUD (#223), tenu par HUDState : état client (GameStateController), menu en partie ouvert (InGameMenu, Réglages
 -- compris), lunette affichée (ScopeOverlay), HUD de jeu d'un rejeu (#586, joueur rejoué en vie). La mort est l'état
--- client DEAD.
+-- client DEAD. HUD masqué par le joueur (touche `hudKey`, HudToggle) : `hidden`, appliqué selon hudHidden.
 export type HUDSnapshot = {
 	gameState: string,
 	menuOpen: boolean,
 	scoped: boolean,
 	replay: boolean?,
+	hidden: boolean?,
 }
+
+-- Cette méthode permet de savoir si la touche du HUD peut basculer le masquage lorsqu'elle est pressée : en partie,
+-- vivant ou mort (IN_ROUND, DEAD), menu en partie fermé.
+function HUDRules.hudToggleAllowed(hud: HUDSnapshot): boolean
+	return (hud.gameState == "IN_ROUND" or hud.gameState == "DEAD") and not hud.menuOpen
+end
+
+-- Cette méthode permet de savoir si le masquage du HUD choisi par le joueur s'applique lorsque l'état du HUD change :
+-- seulement en partie (IN_ROUND, DEAD). Masqués : vitesse, barre d'armes, kill feed, affichage des touches, timer, rang
+-- et série ; jamais le viseur, le hitmarker, la lunette, le chat, l'écran de mort, la fin de manche ni les menus.
+function HUDRules.hudHidden(hud: HUDSnapshot): boolean
+	return hud.hidden == true and (hud.gameState == "IN_ROUND" or hud.gameState == "DEAD")
+end
 
 -- Cette méthode permet de savoir si le crosshair de la visée simplifiée (#195) est affiché lorsque le réglage ou l'état du
 -- HUD changent : réglage actif, HUD de jeu visible (donc ni menu principal, ni mort, ni résultat), ni lunette ni menu ouvert.
@@ -306,9 +320,13 @@ function HUDRules.keyDisplayMode(setting: string, beginner: boolean): string
 end
 
 -- Cette méthode permet de savoir si l'affichage des touches est montré lorsque le réglage ou l'état du HUD changent : mode
--- actif, HUD de jeu visible (donc ni menu, ni mort, ni résultat), menu en partie fermé ; la lunette ne le masque pas.
+-- actif, HUD de jeu visible (donc ni menu, ni mort, ni résultat), menu en partie fermé, HUD non masqué par le joueur
+-- (hudHidden) ; la lunette ne le masque pas.
 function HUDRules.keyDisplayVisible(hud: HUDSnapshot, mode: string): boolean
-	return (mode == "simple" or mode == "full") and HUDRules.gameHudVisible(hud.gameState) and not hud.menuOpen
+	return (mode == "simple" or mode == "full")
+		and HUDRules.gameHudVisible(hud.gameState)
+		and not hud.menuOpen
+		and not HUDRules.hudHidden(hud)
 end
 
 -- Affichage des touches : côté d'une touche et écart entre deux (px), marge au bas de l'écran
