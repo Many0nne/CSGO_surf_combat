@@ -47,10 +47,11 @@ hr = _load("hand_rig")
 bp, pf = cf.bp, cf.pf
 W, H, FPS = 1280, 720, 30
 SCALE = np.array([1, 1, 1, 1, 1, 60, 60, 60], dtype=float)
-W_PT = {"idx": 4.0, "R": 4.0, "T": 3.0, "thumb": 2.0, "G": 3.0}
+W_PT = {"idx": 4.0, "R": 4.0, "T": 3.0, "B": 2.0, "thumb": 2.0, "G": 3.0, "F": 3.0}
 W_ARM, W_FACE = 3.0, 3.0
 W_ACC_POS, W_ACC_DEPTH, W_ACC_ROT, W_ACC_PARAM = 1.2, 4.0, 2.0, np.array([5.0, 5.0, 2.0, 2.0, 2.0])
 W_SPIN_ACC = 4.0
+W_DZ = 40.0  # respiration de la tenue (rapport de profondeurs)
 
 
 def load_track(name):
@@ -58,6 +59,16 @@ def load_track(name):
 	data = json.load(open(os.path.join(HERE, "chain", f"{name}.json"), encoding="utf-8"))
 	data["frames"] = {int(k): v for k, v in data["frames"].items()}
 	return data
+
+
+def sleeve_far(end, d):
+	"""Cette méthode permet de lire l'angle à l'écran de la manche sur 3 studs depuis le poignet (coupée au plan proche) :
+	chain_fit.sleeve_angle ne regarde que 1,6 stud, et un avant-bras qui vient vers la caméra en montant y paraît juste
+	alors qu'il se retourne vers le haut plus loin dans l'image."""
+	length = 3.0
+	if d[2] > 1e-6:
+		length = min(length, max(0.2, (-end[2] - 0.35) / d[2]))
+	return pf.screen_angle(end, end + d * length)
 
 
 def curve(keys, ts):
@@ -72,8 +83,9 @@ def curve(keys, ts):
 class HandTrack:
 	"""Cette classe permet d'ajuster toutes les clés d'une piste avec la main contre les relevés de la réf."""
 
-	def __init__(self, name, hand_json, sign=1.0):
-		"""Cette méthode permet de préparer la chaîne, la main, les relevés recalés sur le repos et les clés libres."""
+	def __init__(self, name, hand_json, sign=None):
+		"""Cette méthode permet de préparer la chaîne, la main, les relevés recalés sur le repos, les tours et les clés
+		libres. `sign` (nombre ou liste, un par tour) remplace le sens des tours écrit dans les relevés."""
 		self.name = name
 		self.chain = cf.Chain(os.environ["RIG"], os.environ["KNIFE_POINTS"])
 		self.hand = hr.Hand(hand_json, self.chain.kp)
@@ -82,14 +94,26 @@ class HandTrack:
 		self.n = self.track["count"] + self.entry
 		self.t = np.arange(self.n, dtype=float) - self.entry  # numéros d'image de la réf.
 		self.knots = np.array(self.track["knots"], dtype=float)
-		self.sign = sign
+		self.rest_start = bool(self.track.get("rest_start", False))
 		self.joints = {k: curve(v, self.t) for k, v in self.track["joints"].items()}
-		sp = self.track["spin"]
-		self.tour = sp["tour"]
-		self.turns = sp.get("turns", 1)
-		self.close = sp["close"]
+		self.tours = self.read_tours(sign)
 		self.targets = self.calibrate()
 		self.cuff_setup(json.load(open(hand_json, encoding="utf-8")))
+
+	def read_tours(self, sign):
+		"""Cette méthode permet de lire les tours : bornes, nombre de tours, sens, et fenêtre où le couteau pend à l'index
+		(l'écart de suspension y monte puis redescend à 0 quand la main se referme). Ancienne forme : `spin` (un tour)."""
+		if "spin_tours" in self.track:
+			tours = [dict(t) for t in self.track["spin_tours"]]
+		else:
+			sp = self.track["spin"]
+			tours = [{"frames": sp["tour"], "turns": sp.get("turns", 1), "sign": 1.0, "hang": [-1e9, -1e9, *sp["close"]]}]
+		signs = sign if isinstance(sign, (list, tuple)) else ([sign] * len(tours) if sign is not None else None)
+		for i, t in enumerate(tours):
+			if signs is not None:
+				t["sign"] = float(signs[i])
+			t.setdefault("turns", 1)
+		return tours
 
 	def cuff_setup(self, data):
 		"""Cette méthode permet de préparer le contrôle du poignet dans la manchette : coins de la section du poignet de la
@@ -114,58 +138,77 @@ class HandTrack:
 
 	def calibrate(self):
 		"""Cette méthode permet de recaler les relevés sur le repos du rig, comme chain_fit : points décalés de l'écart
-		entre notre anneau au repos et celui de la réf. (dernière image), vecteur anneau → pointe mis à notre échelle."""
+		entre notre anneau au repos et celui de la réf. (image `calib`, par défaut la dernière), vecteurs vers la pointe et
+		le pied de lame mis à notre échelle."""
 		c = self.chain
-		last = self.track["frames"][self.track["count"] - 1]
+		ref = self.track["frames"][self.track.get("calib", self.track["count"] - 1)]
 		ours = {k: pf.safe_project(bp.point(c.rest_knife, p)) for k, p in (("R", c.kp.ring), ("T", c.kp.tip))}
 		asp = np.array([16.0, 9.0])
-		shift = ours["R"] - np.array(last["R"])
-		ratio = np.linalg.norm((ours["T"] - ours["R"]) * asp) / np.linalg.norm((np.array(last["T"]) - np.array(last["R"])) * asp)
+		shift = ours["R"] - np.array(ref["R"])
+		ratio = np.linalg.norm((ours["T"] - ours["R"]) * asp) / np.linalg.norm((np.array(ref["T"]) - np.array(ref["R"])) * asp)
 		out = {}
 		for i, rel in self.track["frames"].items():
 			t = dict(rel)
-			for key in ("R", "idx", "thumb", "G"):
+			for key in ("R", "idx", "thumb", "G", "F"):
 				if key in rel:
 					t[key] = (np.array(rel[key]) + shift).tolist()
-			if "T" in rel:
-				base = np.array(rel["R"]) if "R" in rel else np.array(rel["T"])
-				t["T"] = (base + shift + (np.array(rel["T"]) - base) * ratio).tolist()
+			for key in ("T", "B"):
+				if key in rel:
+					base = np.array(rel["R"]) if "R" in rel else np.array(rel[key])
+					t[key] = (base + shift + (np.array(rel[key]) - base) * ratio).tolist()
 			out[i] = t
 		self.shift, self.ratio = shift, ratio
 		return out
 
-	def n_chain(self):
-		"""Cette méthode permet de donner le nombre de clés libres de la chaîne (la dernière est le repos)."""
-		return len(self.knots) - 1
+	def free_knots(self):
+		"""Cette méthode permet de donner les indices des clés libres (la dernière est le repos, et la première aussi si la
+		piste part du repos)."""
+		return list(range(1 if self.rest_start else 0, len(self.knots) - 1))
+
+	def layout(self):
+		"""Cette méthode permet de donner la place de chaque groupe dans le vecteur optimisé : clés de la chaîne, puis
+		par tour les parts du tour par image et l'écart de suspension."""
+		nc = len(self.free_knots()) * 8
+		spans, pos = [], nc
+		for t in self.tours:
+			steps = t["frames"][1] - t["frames"][0]
+			spans.append((pos, pos + steps, pos + steps))
+			pos += steps + 1
+		return nc, spans, pos
 
 	def unpack(self, x):
-		"""Cette méthode permet de séparer le vecteur optimisé : clés de la chaîne, écarts du tour, écart de suspension."""
-		nc = self.n_chain() * 8
+		"""Cette méthode permet de séparer le vecteur optimisé : valeurs de toutes les clés de la chaîne, et par tour les
+		logits et l'écart de suspension."""
+		nc, spans, _ = self.layout()
 		keys = np.clip(np.nan_to_num(x[:nc].reshape(-1, 8)), -cf.BOUND, cf.BOUND) * SCALE
-		vals = np.vstack([keys, self.chain.rest])
-		steps = self.tour[1] - self.tour[0]
-		logits = x[nc : nc + steps]
-		off = float(np.clip(x[nc + steps], -1.5, 1.5)) * 60
-		return vals, logits, off
+		vals = np.tile(self.chain.rest, (len(self.knots), 1))
+		vals[self.free_knots()] = keys
+		tours = [(x[a:b], float(np.clip(x[o], -1.5, 1.5)) * 60) for a, b, o in spans]
+		return vals, tours
 
-	def spin(self, logits, off, ts):
-		"""Cette méthode permet de donner l'angle du couteau autour de l'index : 360° × tours, monotone sur le tour
-		(incréments positifs, part de chaque image = softmax des logits), plus un écart constant ramené à 0 à la fermeture."""
-		a, b = self.tour
-		w = np.exp(logits - logits.max())
-		cum = np.concatenate([[0.0], np.cumsum(w / w.sum())])
-		g = PchipInterpolator(np.arange(a, b + 1, dtype=float), cum)(np.clip(ts, a, b))
-		c0, c1 = self.close
-		u = np.clip((ts - c0) / (c1 - c0), 0, 1)
-		fade = 1 - (3 * u**2 - 2 * u**3)
-		return self.sign * 360.0 * self.turns * g + off * fade
+	def spin(self, tours, ts):
+		"""Cette méthode permet de donner l'angle du couteau autour de l'index : pour chaque tour, 360° × tours, monotone
+		(incréments positifs, part de chaque image = softmax des logits), plus un écart de suspension qui monte quand la
+		main s'ouvre et redescend à 0 quand elle se referme."""
+		total = np.zeros(len(ts))
+		for t, (logits, off) in zip(self.tours, tours):
+			a, b = t["frames"]
+			w = np.exp(logits - logits.max())
+			cum = np.concatenate([[0.0], np.cumsum(w / w.sum())])
+			g = PchipInterpolator(np.arange(a, b + 1, dtype=float), cum)(np.clip(ts, a, b))
+			h0, h1, c0, c1 = t["hang"]
+			up = np.clip((ts - h0) / (h1 - h0), 0, 1) if h1 > h0 else np.ones(len(ts))
+			down = np.clip((ts - c0) / (c1 - c0), 0, 1)
+			win = (3 * up**2 - 2 * up**3) * (1 - (3 * down**2 - 2 * down**3))
+			total += t["sign"] * 360.0 * t["turns"] * g + off * win
+		return total
 
 	def poses(self, x, ts=None):
 		"""Cette méthode permet d'échantillonner les courbes et de construire main, avant-bras, couteau et pièces."""
 		ts = self.t if ts is None else np.asarray(ts, dtype=float)
-		vals, logits, off = self.unpack(x)
+		vals, tours = self.unpack(x)
 		ps = cf.sample(self.knots, vals, ts)
-		spins = self.spin(logits, off, ts)
+		spins = self.spin(tours, ts)
 		joints = self.joints if ts is self.t else {k: curve(v, ts) for k, v in self.track["joints"].items()}
 		out = []
 		for i, p in enumerate(ps):
@@ -183,17 +226,25 @@ class HandTrack:
 			"idx": bp.point(q["pieces"]["IndexBout"], np.array([0.0, -0.23, 0.0])),
 			"R": bp.point(q["knife"], kp.ring),
 			"T": bp.point(q["knife"], kp.tip),
+			"B": bp.point(q["knife"], kp.base),
 			"thumb": bp.point(q["pieces"]["Pouce"], np.array([0.0, -0.5, 0.0])),
 			"G": bp.point(q["hand"], self.chain.grip),
+			"F": bp.point(q["pieces"]["DoigtsBout"], np.array([0.0, -0.30, 0.35])),
 		}
 
-	def residuals(self, x):
-		"""Cette méthode permet de calculer tous les écarts : relevés, manche, face, lame cachée, hors-champ de l'entrée,
-		limites du poignet, régularité de la chaîne, du couteau et du tour."""
-		qs = self.poses(x)
+	def residuals(self, x, frames=None):
+		"""Cette méthode permet de calculer les écarts sur les images `frames` (indices de piste contigus, toutes par
+		défaut) : relevés, manche, face, lame cachée, respiration, hors-champ de l'entrée, limites du poignet, manchette,
+		régularité de la chaîne, du couteau et des tours."""
+		idx = np.arange(self.n) if frames is None else np.arange(frames[0], frames[1] + 1)
+		qs = self.poses(x) if frames is None else self.poses(x, self.t[idx])
 		out = []
 		ends, rots = [], []
-		for k, q in enumerate(qs):
+		ref_depth = {}
+		for k, q in zip(idx, qs):
+			i = int(self.t[k])
+			ref_depth[i] = -self.points(q)["R"][2]
+		for k, q in zip(idx, qs):
 			i = int(self.t[k])
 			rel = self.targets.get(i, {})
 			pts = self.points(q)
@@ -212,10 +263,25 @@ class HandTrack:
 				out.append(math.radians(da) * W_ARM * rel.get("w_arm", 1.0))
 			else:
 				out.append(0.0)
+			if "arm" in rel and self.track.get("arm_far"):  # la manche sur 3 studs : vue de loin, elle ne doit pas se retourner
+				da = (sleeve_far(end, d) - rel["arm"] + 180) % 360 - 180
+				out.append(math.radians(da) * W_ARM * rel.get("w_arm", 1.0))
+			else:
+				out.append(0.0)
 			face = cf.face_of(q["knife"], pts["R"])
 			out.append((face - rel["face"]) * W_FACE if "face" in rel else 0.0)
 			out.append(max(0.0, rel["face_abs"] - abs(face)) * W_FACE if "face_abs" in rel else 0.0)
 			out.append(max(0.0, rel["tip_far"] - (pts["R"][2] - pts["T"][2])) * 3.0 if "tip_far" in rel else 0.0)
+			if "rt" in rel:
+				r, t = pf.safe_project(pts["R"]), pf.safe_project(pts["T"])
+				a = math.degrees(math.atan2((t[1] - r[1]) * 9, (t[0] - r[0]) * 16))
+				out.append(math.radians((a - rel["rt"] + 180) % 360 - 180) * 2.0)
+			else:
+				out.append(0.0)
+			if "dz" in rel and rel["dz_ref"] in ref_depth:  # respiration de la tenue : profondeur relative à une image
+				out.append((ref_depth[i] / ref_depth[rel["dz_ref"]] - rel["dz"]) * W_DZ)
+			else:
+				out.append(0.0)
 			if i in self.track.get("entry_off", []):  # entrée inventée : main et couteau sous le bord bas, à droite
 				g = self.chain.off_groups(q["knife"], q["lower"])
 				out += [cf.group_inside(g[0], 0.02) * cf.W_OFF, cf.group_inside(g[1], 0.01) * cf.W_OFF]
@@ -225,6 +291,9 @@ class HandTrack:
 			out.append(max(0.0, abs(p[6]) - cf.FLEX_MAX) * 0.5)
 			out.append(max(0.0, abs(p[7]) - cf.DEV_MAX) * 0.5)
 			out += [p[6] * 0.03, p[7] * 0.03]
+			if "roll_range" in self.track:  # pronation-supination plausible (sinon l'avant-bras passe par le long chemin)
+				lo, hi = self.track["roll_range"]
+				out.append((max(0.0, p[5] - hi) + max(0.0, lo - p[5])) * 0.5)
 			shoulder = end + d * (bp.LOWER_LEN + bp.UPPER_LEN)
 			out.append(cf.inside(bp.project(shoulder), 0.1) * 8 if -shoulder[2] > bp.NEAR else 0.0)
 			out.append(max(0.0, 0.8 + pts["R"][2]) * 20)
@@ -232,46 +301,100 @@ class HandTrack:
 			out.append(max(0.0, cf.forearm_width(end, d) - cf.WIDTH_CAP) * 60)
 			out.append(max(0.0, d[1] - self.chain.rest_lower[1, 1] - cf.ELBOW_RISE) * cf.W_ELBOW)
 			out.append(max(0.0, self.cuff_out(q) - 0.04) * 30)  # le poignet reste dans la manchette (jeu toléré 0,04)
+		m = len(qs)
 		ends = np.array(ends)
 		ps = np.array([q["p"] for q in qs])
-		omega = [Rotation.from_matrix(rots[i].T @ rots[i + 1]).as_rotvec() for i in range(self.n - 1)]
-		hand_rot = [Rotation.from_matrix(qs[i]["hand"][:3, :3].T @ qs[i + 1]["hand"][:3, :3]).as_rotvec() for i in range(self.n - 1)]
+		hand_rot = [Rotation.from_matrix(qs[i]["hand"][:3, :3].T @ qs[i + 1]["hand"][:3, :3]).as_rotvec() for i in range(m - 1)]
 		spins = np.array([q["spin"] for q in qs])
-		for i in range(1, self.n - 1):
+		for i in range(1, m - 1):
 			acc = ends[i + 1] - 2 * ends[i] + ends[i - 1]
 			out += [acc[0] * W_ACC_POS, acc[1] * W_ACC_POS, acc[2] * W_ACC_DEPTH]
 			out += list((hand_rot[i] - hand_rot[i - 1]) * W_ACC_ROT)
 			out += list((ps[i + 1, 3:] - 2 * ps[i, 3:] + ps[i - 1, 3:]) / SCALE[3:] * W_ACC_PARAM)
 			out.append(math.radians(spins[i + 1] - 2 * spins[i] + spins[i - 1]) * W_SPIN_ACC)
-		_, logits, _ = self.unpack(x)
-		out += list(logits * 0.05)  # sans relevé, une vitesse de tour égale
+		_, tours = self.unpack(x)
+		for (logits, _), t in zip(tours, self.tours):
+			if frames is None or (t["frames"][0] + self.entry <= frames[1] and t["frames"][1] + self.entry >= frames[0]):
+				out += list(logits * 0.05)  # sans relevé, une vitesse de tour égale
 		return np.nan_to_num(np.array(out), nan=1e3, posinf=1e3, neginf=-1e3)
 
 	def start(self, init_pose=None):
-		"""Cette méthode permet de proposer un départ : la pose de démonstration (index tendu) sur le tour, le repos
-		ensuite, une entrée décalée vers le bas à droite."""
+		"""Cette méthode permet de proposer un départ. Avec `init` dans les relevés ([image début, image fin, 8 scalaires]
+		par tronçon) : ces poses sur leurs tronçons, interpolées ailleurs entre elles et le repos. Sinon (Equip) : la pose
+		de démonstration sur le tour, le repos ensuite, une entrée décalée vers le bas à droite."""
 		c = self.chain
 		vals = []
-		p0 = np.array(init_pose) if init_pose is not None else c.rest.copy()
-		for kt in self.knots[:-1]:
-			if kt < self.tour[1] + 1:
-				p = p0.copy()
-				if kt < 0:
-					p[0] += 0.6 * (-kt)
-					p[1] -= 0.7 * (-kt)
-			else:
-				u = (kt - (self.tour[1] + 1)) / (self.knots[-1] - (self.tour[1] + 1))
-				p = p0 + (c.rest - p0) * u
-			vals.append(p / SCALE)
-		steps = self.tour[1] - self.tour[0]
-		return np.concatenate([np.array(vals).ravel(), np.zeros(steps), [0.0]])
+		if "init" in self.track:
+			anchors = [(self.knots[0], c.rest)] if self.rest_start else []
+			for a, b, p in self.track["init"]:
+				anchors += [(float(a), np.array(p)), (float(b), np.array(p))]
+			anchors.append((self.knots[-1], c.rest))
+			anchors.sort(key=lambda v: v[0])
+			at = np.array([v[0] for v in anchors])
+			av = np.array([v[1] for v in anchors])
+			for j in self.free_knots():
+				kt = self.knots[j]
+				vals.append(np.array([np.interp(kt, at, av[:, c_]) for c_ in range(8)]) / SCALE)
+		else:
+			t0 = self.tours[0]["frames"][1]
+			p0 = np.array(init_pose) if init_pose is not None else c.rest.copy()
+			for j in self.free_knots():
+				kt = self.knots[j]
+				if kt < t0 + 1:
+					p = p0.copy()
+					if kt < 0:
+						p[0] += 0.6 * (-kt)
+						p[1] -= 0.7 * (-kt)
+				else:
+					u = (kt - (t0 + 1)) / (self.knots[-1] - (t0 + 1))
+					p = p0 + (c.rest - p0) * u
+				vals.append(p / SCALE)
+		parts = [np.array(vals).ravel()]
+		for t in self.tours:
+			parts += [np.zeros(t["frames"][1] - t["frames"][0]), [0.0]]
+		return np.concatenate(parts)
 
 	def solve(self, x0):
-		"""Cette méthode permet d'ajuster toutes les clés ensemble (région de confiance, itérations bornées)."""
+		"""Cette méthode permet d'ajuster les clés : d'un bloc, ou par tronçons (`stages` des relevés : images de la réf.
+		[début, fin] ; seules les clés de la chaîne et les tours qui touchent le tronçon varient, et seules ses images
+		sont calculées). Région de confiance, itérations bornées."""
 		budget = int(os.environ.get("MAX_NFEV", "200"))
-		sol = least_squares(self.residuals, x0, max_nfev=budget, diff_step=1e-6)
-		print(f"coût {sol.cost:.3f}, {sol.nfev} évaluations, arrêt {sol.status}", flush=True)
-		return sol.x, sol.cost
+		x = x0.copy()
+		stages = self.track.get("stages")
+		if not stages:
+			sol = least_squares(self.residuals, x, max_nfev=budget, diff_step=1e-6)
+			print(f"coût {sol.cost:.3f}, {sol.nfev} évaluations, arrêt {sol.status}", flush=True)
+			return sol.x, sol.cost
+		nc, spans, _ = self.layout()
+		free = self.free_knots()
+		cost = 0.0
+		for a, b in stages:
+			ka, kb = a + self.entry, b + self.entry
+			sel = []
+			for j, kn in enumerate(free):
+				if a <= self.knots[kn] <= b:
+					sel += list(range(j * 8, j * 8 + 8))
+			for (s0, s1, o), t in zip(spans, self.tours):
+				if t["frames"][0] <= b and t["frames"][1] >= a:
+					sel += list(range(s0, s1)) + [o]
+			sel = np.array(sel)
+			lo = max(0, int(np.searchsorted(self.knots, a)) - 2)
+			hi = min(len(self.knots) - 1, int(np.searchsorted(self.knots, b)) + 2)
+			frames = (max(0, int(self.knots[lo]) + self.entry), min(self.n - 1, int(self.knots[hi]) + self.entry))
+
+			def part(xa, sel=sel, frames=frames, base=x.copy()):
+				"""Cette méthode permet de calculer les écarts du tronçon quand seules ses clés varient."""
+				full = base.copy()
+				full[sel] = xa
+				return self.residuals(full, frames)
+
+			sol = least_squares(part, x[sel], max_nfev=budget, diff_step=1e-6)
+			x[sel] = sol.x
+			cost = sol.cost
+			print(f"tronçon {a}-{b} (images {frames[0]}-{frames[1]}, {len(sel)} inconnues) : coût {sol.cost:.3f}, {sol.nfev} évaluations, arrêt {sol.status}", flush=True)
+		full = 0.5 * float(np.sum(self.residuals(x) ** 2))
+		print(f"coût total {full:.3f}", flush=True)
+		return x, full
 
 
 def metrics(ht, qs):
@@ -288,7 +411,7 @@ def metrics(ht, qs):
 		px = {key: cf.px(v) for key, v in pts.items()}
 		end, d = pf.fist_end(q["lower"]), q["lower"][:3, 1]
 		row = {"k": k, "i": i, "depth": float(-pts["R"][2]), "flex": float(q["p"][6]), "dev": float(q["p"][7]), "roll": float(q["p"][5])}
-		row.update({"spin": q["spin"], "mcp": q["mcp"], "thumb": q["thumb"], "arm": cf.sleeve_angle(end, d), "face": cf.face_of(q["knife"], pts["R"])})
+		row.update({"spin": q["spin"], "mcp": q["mcp"], "thumb": q["thumb"], "arm": cf.sleeve_angle(end, d), "arm_far": sleeve_far(end, d), "face": cf.face_of(q["knife"], pts["R"])})
 		row["ring_finger"] = ht.hand.ring_on_finger(q["hand"], q["mcp"], q["pip"], q["spin"])
 		row["cuff_out"] = ht.cuff_out(q)
 		row["rt"] = math.degrees(math.atan2(px["T"][1] - px["R"][1], px["T"][0] - px["R"][0]))
@@ -315,7 +438,7 @@ def metrics(ht, qs):
 	return rows
 
 
-def fit(name, hand_json, out, sign=1.0):
+def fit(name, hand_json, out, sign=None):
 	"""Cette méthode permet d'ajuster une piste et d'écrire les poses, les courbes et les mesures."""
 	ht = HandTrack(name, hand_json, sign)
 	init = None
@@ -332,7 +455,7 @@ def fit(name, hand_json, out, sign=1.0):
 	rows = metrics(ht, qs)
 	data = {
 		"name": name,
-		"sign": sign,
+		"sign": [t["sign"] for t in ht.tours],
 		"start": ht.track["start"] - ht.entry / FPS,
 		"entry": ht.entry,
 		"count": ht.n,
@@ -477,25 +600,35 @@ def compose(name, poses_json, ref_dir, cap_dir, deliv):
 	ff = imageio_ffmpeg.get_ffmpeg_exe()
 	video = os.path.join(deliv, f"{name}_cote_a_cote.mp4")
 	proc = subprocess.Popen([ff, "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "1280x400", "-r", "30", "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", video], stdin=subprocess.PIPE)
-	seq = [(k, "vitesse réelle") for _ in range(3) for k in list(range(n)) + [n - 1] * 10] + [(k, "image par image") for k in range(n) for _ in range(15)]
+	# COMPOSE_REPEAT : passes à vitesse réelle ; COMPOSE_SLOW : tronçons ralentis (images de la réf. « a-b,c-d ») ;
+	# COMPOSE_BOARDS : planches « nom:début:fin:pas,... » (images de la réf.), sinon une planche de toute la piste
+	repeat = int(os.environ.get("COMPOSE_REPEAT", "3"))
+	slow = [tuple(int(v) + entry for v in r.split("-")) for r in os.environ.get("COMPOSE_SLOW", f"{-entry}-{n - 1 - entry}").split(",")]
+	seq = [(k, "vitesse réelle") for _ in range(repeat) for k in list(range(n)) + [n - 1] * 10]
+	seq += [(k, "image par image") for a, b in slow for k in range(a, b + 1) for _ in range(15)]
 	for k, lab in seq:
 		frame = pairs[k].copy()
 		ImageDraw.Draw(frame).text((560, 372), lab, fill=(255, 255, 255), font=font)
 		proc.stdin.write(frame.tobytes())
 	proc.stdin.close()
 	proc.wait()
+	boards = [(b.split(":")[0], int(b.split(":")[1]), int(b.split(":")[2]), int(b.split(":")[3])) for b in os.environ.get("COMPOSE_BOARDS", "").split(",") if b]
+	if not boards:
+		boards = [("", -entry, n - 1 - entry, 1)]
 	cols = 3
-	b = Image.new("RGB", (1280 * cols, 400 * ((n + cols - 1) // cols)), (20, 20, 22))
-	for j, t in enumerate(pairs):
-		b.paste(t, ((j % cols) * 1280, (j // cols) * 400))
-	b.save(os.path.join(deliv, f"{name}_planche.jpg"), quality=82)
+	for label, a, b, step in boards:
+		sel = [pairs[i + entry] for i in range(a, b + 1, step)]
+		img = Image.new("RGB", (1280 * cols, 400 * ((len(sel) + cols - 1) // cols)), (20, 20, 22))
+		for j, t in enumerate(sel):
+			img.paste(t, ((j % cols) * 1280, (j // cols) * 400))
+		img.save(os.path.join(deliv, f"{name}_planche{'_' + label if label else ''}.jpg"), quality=82)
 	print("ok", video)
 
 
 if __name__ == "__main__":
 	cmd = sys.argv[1]
 	if cmd == "fit":
-		fit(sys.argv[2], sys.argv[3], sys.argv[4], float(sys.argv[5]) if len(sys.argv) > 5 else 1.0)
+		fit(sys.argv[2], sys.argv[3], sys.argv[4], [float(v) for v in sys.argv[5].split(",")] if len(sys.argv) > 5 else None)
 	elif cmd == "shots":
 		shots(*sys.argv[2:7])
 	elif cmd == "report":

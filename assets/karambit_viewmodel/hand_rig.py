@@ -34,6 +34,7 @@ _spec.loader.exec_module(pf)
 bp = pf.bp
 
 COLORS = {"C1": (204, 142, 105), "C2": (62, 64, 70)}  # C1 : bras fins (CharacterConfig.SKIN_COLOR) ; C2 : gant anthracite
+FINGER_SPLAY = float(os.environ.get("FINGER_SPLAY", "0"))  # écart des trois doigts tendus (degrés), nul poing fermé
 HAND_PIECES = ("Main", "Doigts", "DoigtsBout", "IndexBase", "IndexBout", "Pouce", "Manchette")
 
 
@@ -87,7 +88,10 @@ class Hand:
 		pip = self.fist_pip if pip is None else pip
 		base = hand @ trans(self.mcp) @ rot_z(mcp)
 		tip = base @ trans([0.0, -self.base_len, 0.0]) @ rot_z(pip)
-		fingers = hand @ trans(self.fingers_mcp) @ rot_z(self.fingers_closed[0] * curl)
+		# doigts ouverts : écartés de l'index (vers l'auriculaire) pour laisser tourner le couteau autour de lui
+		splay = np.eye(4)
+		splay[:3, :3] = Rotation.from_euler("x", FINGER_SPLAY * (1.0 - curl), degrees=True).as_matrix()
+		fingers = hand @ trans(self.fingers_mcp) @ splay @ rot_z(self.fingers_closed[0] * curl)
 		fingers_tip = fingers @ trans([0.0, -self.fingers_len, 0.0]) @ rot_z(self.fingers_closed[1] * curl)
 		down = np.array([0.0, -1.0, 0.0])  # le pouce est modélisé le long de -Y
 		r0 = arc(down, self.thumb_folded)

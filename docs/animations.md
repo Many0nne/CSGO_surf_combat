@@ -518,6 +518,20 @@ Main gantée (étape M1, `hand_mesh.py`, `hand_rig.py`, `hand_preview.py`, `hand
     t·sin(angle)), et débord du poignet pénalisé dans l'ajustement. La « dalle » vue en relecture est la manchette :
     l'avant-bras fin (carré de 0,85) est plus épais que le poignet de la main (0,72), et l'épaulement entre les deux se
     voit de face quel que soit le profil de la manchette (boîte, entonnoir, bande, entonnoir inversé : même lecture).
+- **S3b, Inspect** (`chain/Inspect.json`, 236 images) : plusieurs tours (`spin_tours` : bornes, sens, fenêtre de
+  suspension), piste au repos aux deux bouts, ajustement par tronçons (`stages` : seules les clés et les images du
+  tronçon sont calculées, sinon une itération prenait plusieurs minutes). Ce qui a compté :
+  - **Borner le roulis de l'avant-bras** (`roll_range`) : sans borne, l'avant-bras passait par le long chemin entre le
+    premier tour, la tenue et le second tour (près de 300° en 8 images), d'où des sauts de 90 à 110°/image et la manche à
+    54° de la réf. Ramener aussi les poses de départ dans la borne (-200° et +160° sont la même pose, pas le même chemin).
+  - **Mesurer la tenue avant de l'ajuster** : suivi automatique du gant (masque sombre, centre, point haut, aire) sur
+    toutes les images ; la réf. monte jusqu'à l'image 50 puis reste à ±2 px, et seule l'aire respire (±2 %, période ≈ 50
+    images), reprise comme une profondeur relative (`dz`, racine du rapport des aires).
+  - **Doigts tendus et tour du couteau sont incompatibles avec nos doigts** : de la longueur de l'index, ils traversent
+    le plan où le couteau tourne ; contacts sur 5 à 15 images à 50-70 % de flexion, aucun à 85 %. L'écart des doigts
+    (abduction) ajoute des contacts avec le couteau pendu.
+  - **Juger une planche réduite avec prudence** : un avant-bras vu sur une vignette de 0,3 a paru partir vers le haut ;
+    en pleine taille, il descendait comme la réf. Mesurer (angle sur 1,6 et 3 studs) avant de corriger.
 - **Rendu Studio sans publier** : `hand_render.luau` construit chaque pièce en EditableMesh
   (`CreateMeshPartAsync(Content.fromObject(...))`), triangles recentrés sur leur boîte (Studio centre la MeshPart sur
   elle). Le fond rend bleuté (≈ 166, 195, 211) : relever le viewport sur une capture, pas par la couleur du fond.
