@@ -456,6 +456,24 @@ Compléments de l'étape S2b (lame visible) :
 - `chain/Equip.json` et `chain/Inspect.json` ne sont que des **notes de lecture** (bornes, tours autour de l'index,
   tenue) : aucun point mesuré, rien d'ajusté.
 
+Compléments de l'étape S2c (Shoot2, images 2 à 4) :
+
+- **Caler ce qui se lit, pas l'anneau et la pointe**, là où le FOV fausse la taille : cibles `G` (centre du manche, place
+  du poing), `bw` (largeur de lame), `face_max` (jamais par la tranche), `rt` (angle anneau → pointe en tolérance
+  large), `depth` (la lame ne grossit pas en se rapprochant), manche pesée (`w_arm`).
+- **Chercher d'abord la pose image par image, depuis une grille de départs**, quand l'ajustement global ne sort pas de
+  son bassin : le balayage a trouvé en quelques minutes une pose tenant toutes les priorités, et montré ce qui bloquait
+  (40 à 49° de pronation de plus qu'au repos, alors que le roulis de la piste était borné à 15°). Ces poses servent de
+  départ (`init`) à l'ajustement global, qui en tire un mouvement continu ; prises telles quelles, leurs poignets
+  sautent d'une image à l'autre.
+- **Une borne tirée d'une lecture à l'œil se desserre quand elle bloque** : « la main reste paume vers le bas » était
+  juste, la valeur de la borne trop serrée.
+- **Largeur « rapportée au repos » lue sur la réf. : cible à ± 20 % seulement.** Visée à 1,0 / 1,2 / 1,3, la lame
+  sort 1,5 à 2 fois plus grande que celle de la réf. sans le poing. Viser plutôt le bas de la fourchette, et juger sur
+  la vignette réf. / nous en pleine taille.
+- **Lame large ou pointe à sa place : il faut choisir.** En visant la corne de la réf. (pied et pointe), la pointe tombe
+  à 21-40 px mais la largeur retombe à 0,48-0,77 ; en visant la largeur, la pointe part à 217-255 px aux images 3 et 4.
+
 **Méthode rejetée (A1c à A1e, 09/12) : le couteau ajusté image par image.** Le couteau se retournait d'une image à
 l'autre (jusqu'à 169° en une image sur l'Inspect, 104 à 148° sur les autres pistes, saut de profondeur de 1,78 stud) :
 chaque image était résolue seule en 6 degrés de liberté sur une silhouette qui ne distingue pas face et tranche, le

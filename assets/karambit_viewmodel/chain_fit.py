@@ -46,7 +46,7 @@ FIST_SIZE = (0.9, 1.0, 1.0)  # poing provisoire (épaisseur, dos → ventre, lon
 WIDTH_CAP = 0.15  # largeur apparente maximale de l'avant-bras (fraction de l'écran) : repos 0,138
 FLEX_MAX, DEV_MAX = 70.0, 30.0  # limites du poignet (degrés)
 ROLL_RANGE = (-5.0, 190.0)  # supination depuis le repos (paume vers le bas, 0) jusqu'à paume vers le haut (180) ; garde-fou
-W_POINT = {"R": 4.0, "T": 4.0, "B": 2.0}  # poids des relevés (unité : 1/16 de la largeur d'écran, soit 80 px sur 1280)
+W_POINT = {"R": 4.0, "T": 4.0, "B": 2.0, "G": 4.0}  # poids des relevés (unité : 1/16 de la largeur d'écran, soit 80 px sur 1280)
 W_ARM = 3.0  # angle de la manche (radians)
 W_ACC_POS, W_ACC_DEPTH, W_ACC_ROT = 1.2, 4.0, 2.5  # régularité (par image²) : poignet, profondeur, rotation du couteau
 W_ACC_PARAM = np.array([5.0, 5.0, 2.0, 2.0, 2.0])  # idem sur les courbes : bascule de l'avant-bras (rad), roulis, flexion, déviation (/60°)
@@ -54,6 +54,7 @@ W_OFF, W_LIMIT, W_NEUTRAL = 25.0, 0.2, 0.04
 W_FACE = 3.0  # face visible de la lame (cosinus)
 W_DEPTH = 0.6
 BOUND = np.array([25.0, 25.0, 25.0, 2.6, 2.6, 4.5, 2.0, 1.0])  # bornes des clés : studs (l'arc hors champ du Shoot va à 10 studs sur le côté), radians, puis angles / 60°
+W_RT, W_DEPTH_SET = 1.5, 2.0  # angle anneau → pointe en tolérance large (radians), profondeur imposée de l'anneau (studs)
 W_BW = 6.0  # largeur apparente de la lame (rapport à sa largeur au repos)
 W_VIS_LEN, W_VIS = 12.0, 10.0  # lame visible : longueur à l'écran (rapport à la réf.), longueur cachée par l'avant-bras (studs)
 W_LINE = 8.0  # clé intermédiaire : écart de profondeur à la droite qui joint les deux images voisines (studs)
@@ -325,7 +326,7 @@ class Fit:
 			rots.append(knife[:3, :3])
 			pts = {"R": bp.point(knife, kp.ring), "T": bp.point(knife, kp.tip), "B": bp.point(knife, kp.base), "G": bp.point(knife, c.grip)}
 			scr = {k: pf.safe_project(v) for k, v in pts.items()}
-			for key in ("R", "T", "B"):
+			for key in ("R", "T", "B", "G"):  # G : centre du manche, là où la réf. montre le poing
 				if key in rel:
 					w = W_POINT[key] * rel.get("w", 1.0) * rel.get("w_" + key, 1.0)
 					out += [(scr[key][0] - rel[key][0]) * 16 * w, (scr[key][1] - rel[key][1]) * 9 * w]
@@ -348,6 +349,15 @@ class Fit:
 			out.append(max(0.0, rel["tip_far"] - (pts["R"][2] - pts["T"][2])) * 3.0 if "tip_far" in rel else 0.0)
 			# l'inverse, lu à la taille de la lame : grosse à l'écran, donc la pointe vient vers la caméra, plus près que l'anneau
 			out.append(max(0.0, rel["tip_near"] - (pts["T"][2] - pts["R"][2])) * 3.0 if "tip_near" in rel else 0.0)
+			# là où on cale ce qui se lit plutôt que l'anneau et la pointe : angle à l'écran anneau → pointe (tolérance large),
+			# face de la lame bornée (jamais par la tranche), profondeur de l'anneau (la lame ne grossit pas en se rapprochant)
+			if "rt" in rel:
+				a_rt = math.degrees(math.atan2((scr["T"][1] - scr["R"][1]) * 9, (scr["T"][0] - scr["R"][0]) * 16))
+				out.append(math.radians((a_rt - rel["rt"] + 180) % 360 - 180) * W_RT)
+			else:
+				out.append(0.0)
+			out.append(max(0.0, face_of(knife, pts["G"]) - rel["face_max"]) * W_FACE * 2 if "face_max" in rel else 0.0)
+			out.append((-pts["R"][2] - rel["depth"]) * W_DEPTH_SET if "depth" in rel else 0.0)
 			if rel.get("vis"):  # lame visible : longueur à l'écran ≥ 0,8 de la réf. recalée, lame non cachée par l'avant-bras
 				ref_len = np.linalg.norm((np.array(rel["T"]) - np.array(rel["R"])) * [16, 9])
 				out.append(max(0.0, 0.88 - np.linalg.norm((scr["T"] - scr["R"]) * [16, 9]) / ref_len) * W_VIS_LEN)
@@ -358,12 +368,14 @@ class Fit:
 			out.append((blade_width(knife, kp) / self.rest_bw - rel["bw"]) * W_BW if "bw" in rel else 0.0)
 			if "arm_in" in rel:  # manche visible seulement dans un coin : u ≤ arm_in[0], v ≥ arm_in[1]
 				worst = 0.0
-				for q in c.off_groups(knife, lower)[2]:
+				e0, d0 = pf.fist_end(lower), lower[:3, 1]
+				hx0, hz0 = lower[:3, 0] * bp.ARM_WIDTH / 2, lower[:3, 2] * bp.ARM_WIDTH / 2
+				for q in [e0 + d0 * t + hx0 * sx + hz0 * sz for t in np.arange(0.0, 4.21, 0.15) for sx in (-1, 1) for sz in (-1, 1)]:
 					if -q[2] > 0.3:
 						u, v = bp.project(q)
 						if 0 <= u <= 1 and 0 <= v <= 1:
 							worst = max(worst, u - rel["arm_in"][0], rel["arm_in"][1] - v)
-				out.append(max(0.0, worst) * W_OFF)
+				out.append(max(0.0, worst) * W_OFF * 2)
 			else:
 				out.append(0.0)
 			if "off" in rel:  # réf. vide : couteau, coins du poing et avant-bras hors du cadre (`arm_ok` : la manche reste visible)
@@ -379,7 +391,7 @@ class Fit:
 			out.append(max(0.0, 0.8 + pts["R"][2]) * 20)  # rien contre la caméra ni derrière
 			out.append(max(0.0, 0.8 + end[2]) * 20)
 			out.append(max(0.0, abs(p[6]) - rel.get("flex_max", FLEX_MAX)) * W_LIMIT * (5.0 if "flex_max" in rel else 1.0))
-			out.append(max(0.0, abs(p[7]) - DEV_MAX) * W_LIMIT)
+			out.append(max(0.0, abs(p[7]) - rel.get("dev_max", DEV_MAX)) * W_LIMIT * (5.0 if "dev_max" in rel else 1.0))
 			out.append((max(0.0, p[5] - self.roll_range[1]) + max(0.0, self.roll_range[0] - p[5])) * W_LIMIT)
 			free_wrist = 0.25 if rel.get("wrist_free") else 1.0  # poignet laissé plus libre là où la lame doit se dégager du bras
 			out += [p[6] * W_NEUTRAL * free_wrist, p[7] * W_NEUTRAL * free_wrist]
@@ -468,6 +480,10 @@ class Fit:
 			vals = np.vstack([self.chain.rest, np.array(old["x"]).reshape(-1, 8) * self.scale, self.chain.rest])
 			x = (sample(np.array(old["knots"]), vals, self.knots[1:-1]) / self.scale).ravel()  # clés déplacées : relues sur les courbes
 		inner = [float(k) for k in self.knots[1:-1]]
+		for j, k in enumerate(inner):  # `init` : pose de départ trouvée à part (les 8 scalaires), qui prime sur la reprise
+			rel = self.track["frames"].get(int(k), {}) if float(k).is_integer() else {}
+			if "init" in rel:
+				x[j * 8 : j * 8 + 8] = np.array(rel["init"]) / self.scale
 		budget = int(os.environ.get("MAX_NFEV", "60"))
 		cost = None
 		for stage in self.track.get("stages", []) + [inner]:
@@ -520,6 +536,14 @@ def metrics(chain, track, ps, poses, targets=None):
 		if "R" in rel and "T" in rel:
 			a, b = np.array(rel["R"]) * [W, H], np.array(rel["T"]) * [W, H]
 			row["rt_ref"] = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
+		elif "rt" in rel:
+			row["rt_ref"] = rel["rt"]
+		if "G" in rel:
+			row["err_G"] = float(np.linalg.norm(px(bp.point(knife, chain.grip)) - np.array(rel["G"]) * [W, H]))
+		if "bw" in rel or "bw_note" in rel:
+			vis0 = blade_cover(knife, lower, kp.blade)[0]
+			if vis0 is not None:
+				row["blade_vis"] = float(vis0)
 		for key, q in (("R", r2), ("T", t2)):
 			if key in rel:
 				row["err_" + key] = float(np.linalg.norm(q - np.array(rel[key]) * [W, H]))
@@ -626,8 +650,8 @@ def table(name, track, rows):
 	lines = [
 		f"### {name} ({len(rows)} images, {track['start']:.2f} s)",
 		"",
-		"| image | rotation 3D (°/image) | variation (°) | inversion | profondeur anneau (studs) | saut de profondeur | déplacement du poing (studs) | entre les images : écart de profondeur à la droite (studs) | anneau → pointe réf. / nous (°) | écart anneau / pointe, brut (px sur 1280) | idem, relevés recalés sur notre repos | lame : longueur à l'écran / réf. recalée (≥ 0,8) | lame non cachée par l'avant-bras, sans poing (≥ 0,7) | largeur apparente de la lame, rapport au repos, réf. / nous | face visible réf. / nous | manche réf. / nous (°) | roulis / flexion / déviation (°) | note |",
-		"|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+		"| image | rotation 3D (°/image) | variation (°) | inversion | profondeur anneau (studs) | saut de profondeur | déplacement du poing (studs) | entre les images : écart de profondeur à la droite (studs) | poing : écart au relevé (px sur 1280) | anneau → pointe réf. / nous (°) | écart anneau / pointe, brut (px sur 1280) | idem, relevés recalés sur notre repos | lame : longueur à l'écran / réf. recalée (≥ 0,8) | lame non cachée par l'avant-bras, sans poing (≥ 0,7) | largeur apparente de la lame, rapport au repos, réf. / nous | face visible réf. / nous | manche réf. / nous (°) | roulis / flexion / déviation (°) | note |",
+		"|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
 	]
 	for r in rows:
 		note = "hors champ" if r["off"] else ""
@@ -636,7 +660,7 @@ def table(name, track, rows):
 		rt = f"{g(r, 'rt_ref')} / {r['rt']:.0f}" if not r["off"] else "—"
 		arm = f"{g(r, 'arm_ref')} / {r['arm']:.0f}" if not r["off"] else "—"
 		lines.append(
-			f"| {r['i']} | {g(r, 'rot', '{:.1f}')} | {g(r, 'jerk', '{:.1f}')} | {'OUI' if r.get('reverse') else ''} | {r['depth']:.2f} | {g(r, 'ddepth', '{:+.2f}')} | {g(r, 'dpos', '{:.2f}')} | {g(r, 'between', '{:.2f}')} | {rt} | {g(r, 'err_R')} / {g(r, 'err_T')} | {g(r, 'cal_R')} / {g(r, 'cal_T')} | {g(r, 'len_ratio', '{:.2f}')} | {g(r, 'blade_vis', '{:.2f}')} | {g(r, 'bw_ref', '{:.2f}')} / {r['blade_w']:.2f} | {g(r, 'face_ref', '{:+.1f}')} / {r['face']:+.2f} | {arm} | {r['roll']:.0f} / {r['flex']:.0f} / {r['dev']:.0f} | {note} |"
+			f"| {r['i']} | {g(r, 'rot', '{:.1f}')} | {g(r, 'jerk', '{:.1f}')} | {'OUI' if r.get('reverse') else ''} | {r['depth']:.2f} | {g(r, 'ddepth', '{:+.2f}')} | {g(r, 'dpos', '{:.2f}')} | {g(r, 'between', '{:.2f}')} | {g(r, 'err_G')} | {rt} | {g(r, 'err_R')} / {g(r, 'err_T')} | {g(r, 'cal_R')} / {g(r, 'cal_T')} | {g(r, 'len_ratio', '{:.2f}')} | {g(r, 'blade_vis', '{:.2f}')} | {g(r, 'bw_ref', '{:.2f}')} / {r['blade_w']:.2f} | {g(r, 'face_ref', '{:+.1f}')} / {r['face']:+.2f} | {arm} | {r['roll']:.0f} / {r['flex']:.0f} / {r['dev']:.0f} | {note} |"
 		)
 	return "\n".join(lines)
 
