@@ -577,7 +577,9 @@ l'écran d'équipement ne montre que les tenues possédées, comme pour les arme
   s'applique qu'en partie, vivant ou mort (`HUDRules.hudHidden`) : compteur de vitesse, barre d'armes, kill feed
   (`setHidden` de chacun, appelé par `GameStateController.applyHudHidden`), affichage des touches (`keyDisplayVisible`),
   timer, rang et série (`RoundHUD.applyTimerLayer`, le timer reste au-dessus du menu en partie ouvert). Jamais masqués :
-  viseur, hitmarker, lunette, chat, écran de mort, bandeau et écran de fin de manche, classement (Tab), menus.
+  viseur, hitmarker, lunette, chat, écran de mort (compte à rebours compris), titre de la map en début de manche,
+  bandeau et écran de fin de manche, classement (Tab), démo du coin sur le serveur d'entraînement, menus. Clavier
+  seulement : pas de bouton de manette ni de commande tactile pour l'instant.
   Piège : la barre d'armes cachée doit toujours changer d'arme, `acceptsInput` lit donc `inService` (barre en service) et
   plus `gui.Enabled`. Le kill feed caché continue de se remplir.
 - **Une touche = une action :** la touche du HUD ne peut pas être une touche d'arme (`slotKeys`) ni l'inverse. Réglages :

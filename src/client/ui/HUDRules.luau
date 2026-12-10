@@ -213,10 +213,8 @@ function HUDRules.hudToggleAllowed(hud: HUDSnapshot): boolean
 	return (hud.gameState == "IN_ROUND" or hud.gameState == "DEAD") and not hud.menuOpen
 end
 
--- Masquage du HUD par le joueur : vitesse, barre d'armes, kill feed, affichage des touches, timer, rang et série ; jamais
--- le viseur, le hitmarker, la lunette, le chat, l'écran de mort, la fin de manche ni les menus.
--- Cette méthode permet de savoir si ce masquage s'applique lorsque l'état du HUD change : seulement en partie (IN_ROUND,
--- DEAD).
+-- Cette méthode permet de savoir si le HUD masqué par le joueur s'applique lorsque l'état du HUD change : seulement en
+-- partie (IN_ROUND, DEAD) ; éléments masqués ou non : docs/ui.md « Touche du HUD ».
 function HUDRules.hudHidden(hud: HUDSnapshot): boolean
 	return hud.hidden == true and (hud.gameState == "IN_ROUND" or hud.gameState == "DEAD")
 end
