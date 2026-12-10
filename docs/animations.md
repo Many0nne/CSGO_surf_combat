@@ -545,6 +545,28 @@ Main gantée (étape M1, `hand_mesh.py`, `hand_rig.py`, `hand_preview.py`, `hand
     l'enveloppe en vallée, soit un seul aller-retour, à vitesse bornée (0,25/image). Clé à chaque image = maximum
     sur ± 0,5 image. Le couteau ne dépend pas de la flexion : `hand_fit.py refresh` recalcule poses, coût et mesures
     sans réajuster.
+- **S4, intégration de la main** (`hand_export.py`, `hand_fbx.py`, `hand_install.luau`) :
+  - **Rig** (`hand_export.py rig` → `rig_main.json`) : sept MeshParts de la main dans le modèle `RightArm` (exclu
+    du modèle 3P par `WeaponThirdPerson`, ignoré par `dressArms` qui choisit ses pièces par nom).
+  - **Motor6D** : chaque Motor6D a pour repère d'articulation au repos celui de la pièce enfant
+    (C0 = Part0⁻¹·J, C1 = Part1⁻¹·J), si bien qu'une charnière de doigt est une rotation pure. Le couteau est porté
+    par `IndexBase` (Motor6D `Handle`), repère à l'anneau avec Z sur son axe : entre deux clés, Roblox le fait tourner
+    autour du doigt (anneau à 0,04 stud de l'index).
+  - **Bras** : l'avant-bras est raccourci de la coupe de la manchette (4,625 → 4,385). Le bras, hors champ, est
+    reposé dans l'axe de l'avant-bras comme dans les pistes, sinon il sauterait de 0,54 stud au retour au repos.
+  - **Pistes** (`hand_export.py anim`, puis `make_rbxm.luau`) : une clé par image plus les `keys_extra`.
+    `hand_export.py check` recompose ce que Roblox joue (interpolation joint par joint, 4 sous-images par image) :
+    clés à ≤ 1e-3 stud ; attaques à ≤ 0,05 stud des sous-images validées en S2 ; contacts couteau / main seulement
+    pendant les ouvertures et fermetures (vues pour `hand_collide.py`).
+  - **Couleur du gant** : `GLOVE` dans `hand_install.luau` (C1 ou C2), seul endroit à changer.
+  - **Il faut publier avant de jouer** : `rbxtemp://` est refusé en playtest, et une MeshPart a besoin d'un MeshId.
+    1. Publier `hand/KarambitGlove.fbx` en `Model` (7 meshes), et relever le MeshId et la taille native de chaque
+       pièce (`asset-delivery-api`, puis `rojo build` d'un projet qui ne contient que lui).
+    2. Publier les 5 pistes (`tools/anim/publish.sh assets/karambit_viewmodel/export Karambit_ …`).
+    3. Écrire les ids dans `hand/ids.json`, puis lancer `hand_install.luau` sur le XML du viewmodel, Studio déconnecté.
+  - **Couper l'Inspect** : une attaque (`AttackFadeTime` 0) coupe l'Inspect sans fondu. La piste d'attaque part du
+    repos, donc la main saute de 430 à 690 px en une image pendant la tenue. Un changement d'arme masque le viewmodel :
+    pas de saut visible.
 - **Rendu Studio sans publier** : `hand_render.luau` construit chaque pièce en EditableMesh
   (`CreateMeshPartAsync(Content.fromObject(...))`), triangles recentrés sur leur boîte (Studio centre la MeshPart sur
   elle). Le fond rend bleuté (≈ 166, 195, 211) : relever le viewport sur une capture, pas par la couleur du fond.
