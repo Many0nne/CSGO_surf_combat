@@ -259,4 +259,17 @@ function WeaponConfig.meleeCooldowns(cfg: any, attackKind: any, hit: boolean): (
 	return delay, math.max(delay, cfg.SecondaryDelay or delay)
 end
 
+-- Fondu (s) d'un coup qui coupe l'Inspect : la piste du coup part du repos, alors que l'Inspect tient le couteau loin
+-- de lui (430 à 690 px sur le Karambit) ; sans fondu, la main sautait au repos en une image (#695).
+WeaponConfig.INSPECT_CUT_FADE = 0.12
+
+-- Cette méthode permet de choisir le fondu d'entrée d'un coup lorsqu'il part : celui de l'arme (AttackFadeTime, nil =
+-- défaut de Roblox) au repos, INSPECT_CUT_FADE seulement s'il coupe une inspection en cours.
+function WeaponConfig.attackFadeTime(cfg: any, inspecting: boolean): number?
+	if inspecting then
+		return WeaponConfig.INSPECT_CUT_FADE
+	end
+	return cfg.AttackFadeTime
+end
+
 return WeaponConfig

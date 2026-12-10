@@ -1,7 +1,8 @@
 # hand_fbx.py
-# FBX des pièces de la main gantée du Karambit (#695, S4), à publier en Model (tools/publish_asset.sh) : un objet par
-# pièce, triangles et normales par coin de la variante B de hand.json (hand_mesh.py), recentrés sur leur boîte (Studio
-# centre une MeshPart sur la sienne : hand_export.py place les pièces avec ce même centre).
+# FBX des pièces de la main gantée du Karambit (#695, S4) : un objet par pièce, triangles et normales par coin de la
+# variante B de hand.json (hand_mesh.py), recentrés sur leur boîte. OUTIL DE TRAVAIL SEULEMENT : la main aide à créer
+# les animations (poses de l'index, du pouce, des doigts) ; elle n'est jamais publiée ni livrée dans le viewmodel
+# (décision de l'utilisateur, 10/12 : en jeu, le bras fin de base seul). Sert à l'ouvrir dans Blender ou à la montrer.
 # Usage : blender -b --factory-startup --python assets/karambit_viewmodel/hand_fbx.py -- <hand.json> <sortie.fbx>
 # Axes du dépôt (docs/assets.md) : Roblox (x, y, z) = Blender (x, z, -y), et rotation de 180° autour de Z avant l'export
 # (l'importeur Roblox donne (-x, z, y) depuis un FBX brut), comme tools/export_mesh_fbx.py.

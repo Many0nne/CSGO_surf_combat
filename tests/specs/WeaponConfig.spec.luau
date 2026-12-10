@@ -56,6 +56,16 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it("fond un coup qui coupe l'Inspect (0,12 s), et seulement dans ce cas (#695)", function()
+			for _, name in { "M9Bayonet", "KaBar", "Karambit" } do
+				local cfg = WeaponConfig.Weapons[name]
+				T.expectEqual(WeaponConfig.attackFadeTime(cfg, false), 0, name .. " : coup au repos, sans fondu")
+				T.expectEqual(WeaponConfig.attackFadeTime(cfg, true), 0.12, name .. " : coup pendant l'Inspect")
+			end
+			local awp = WeaponConfig.Weapons.AWP
+			T.expectEqual(WeaponConfig.attackFadeTime(awp, false), nil, "AWP : fondu par défaut de Roblox, inchangé")
+		end)
+
 		T.it("allonge la cadence d'un coup de couteau qui touche, comme CS:GO", function()
 			local PRIMARY, SECONDARY = WeaponConfig.AttackKind.PRIMARY, WeaponConfig.AttackKind.SECONDARY
 			for _, name in { "M9Bayonet", "KaBar" } do
