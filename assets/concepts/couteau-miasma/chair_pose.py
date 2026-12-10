@@ -351,7 +351,7 @@ if os.path.exists(FIB) and E("CHAIR_FIBRES", "1") == "1":
         t6.image.colorspace_settings.name = "Non-Color"
         t6.extension = "EXTEND"
         lk(uvp.outputs["UV"], t6.inputs["Vector"])
-        bwn = nt.nodes.new("ShaderNodeRGBToBW")
+        bwn = nt.nodes.new("ShaderNodeSeparateColor")  # R = creux, G = éclats cuits (reprise 1)
         lk(t6.outputs["Color"], bwn.inputs["Color"])
         bras6 = op("GREATER_THAN", sp.outputs[2], 0.001)
         crete6 = sp.outputs[2]
@@ -364,6 +364,12 @@ if os.path.exists(FIB) and E("CHAIR_FIBRES", "1") == "1":
         # filet de crête : gris-rosé désaturé, fin (puissance élevée de la crête)
         k_f = op("MULTIPLY", op("MULTIPLY", op("POWER", crete6, float(E("CHAIR6_P_FILET", "4"))), bras6), float(E("CHAIR6_K_FILET", "1.0")))
         coul = mix6(k_f, coul, tuple(float(x) for x in E("CHAIR6_FILET", "0.36,0.27,0.28").split(",")))
+        # éclats cuits : la couleur du filet monte vers un blanc rosé, avec une petite émission (l'éclat est dans la
+        # texture ; en jeu il se lit comme un point clair sur la crête)
+        k_e = op("MULTIPLY", bwn.outputs[1], float(E("CHAIR6_K_ECLAT", "0")))
+        coul = mix6(op("MINIMUM", k_e, 1.0), coul, (0.85, 0.74, 0.76))
+        lk(op("MULTIPLY", k_e, float(E("CHAIR6_ECLAT_EMISSION", "0"))), b.inputs["Emission Strength"])
+        b.inputs["Emission Color"].default_value = (1.0, 0.86, 0.88, 1.0)
         lk(coul, b.inputs["Base Color"])
         # vernis sur la ligne de crête seule
         k_c = op("MULTIPLY", op("MULTIPLY", op("POWER", crete6, float(E("CHAIR6_P_VERNIS", "8"))), bras6), float(E("CHAIR6_VERNIS", "1.0")))

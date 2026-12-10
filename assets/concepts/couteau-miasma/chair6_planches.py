@@ -52,5 +52,23 @@ def oeil():
     print(OUT / "chair6_oeil.png", pl.size)
 
 
+# Cette méthode permet de faire la planche de l'œil de la reprise 1 : image | M1 | N, puis N pupille en haut à 14°.
+def oeil_r1():
+    cx, cy = REL["centre"]
+    h = DEMI / S
+    ref = Image.open(OUT / "reference_redressee.png").convert("RGB").crop((cx - h, cy - h, cx + h, cy + h)).resize((T, T), Image.LANCZOS)
+    l1 = [titre(ref, "image x6"), titre(rendu("chair6_H_M1_face_centre"), "M1"), titre(rendu("chair6_H_N_face_centre"), "N")]
+    l2 = [titre(rendu("chair6_H_N_face_centre"), "N, pupille au repos"), titre(rendu("chair6_H_N_face_haut"), "N, pupille en haut 14°")]
+    pl = Image.new("RGB", (3 * (T + 6) - 6, 2 * (T + 6) - 6), (0, 0, 0))
+    for i, c in enumerate(l1):
+        pl.paste(c, (i * (T + 6), 0))
+    for i, c in enumerate(l2):
+        pl.paste(c, (i * (T + 6), T + 6))
+    pl.save(OUT / "chair6r1_oeil.png")
+    print(OUT / "chair6r1_oeil.png", pl.size)
+
+
 if __name__ == "__main__":
-    oeil()
+    import sys
+
+    oeil_r1() if len(sys.argv) > 1 and sys.argv[1] == "oeil_r1" else oeil()

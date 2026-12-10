@@ -40,7 +40,25 @@ def chair(rgb, bras, lis, dist):
     return {"creux_rvb": [int(v) for v in np.median(rgb[creux] * 255, axis=0)], "creux_lum": round(float(np.median(L[creux])), 3),
             "filets_saturation": round(float(np.median(hsv[..., 1][filets])), 3), "filets_rvb": [int(v) for v in np.median(rgb[filets] * 255, axis=0)],
             "satures": round(float((L[ch] > 0.85).mean()), 4), "contraste_p90_p10": round(float(np.percentile(L[ch], 90) - np.percentile(L[ch], 10)), 3),
-            "rvb_bras_0,3": m5.rvb(rgb, bras, dist, 0.25, 0.35)}
+            "rvb_bras_0,3": m5.rvb(rgb, bras, dist, 0.25, 0.35), "rvb_bras_1,0": m5.rvb(rgb, bras, dist, 0.9, 1.1),
+            # reprise 1 : saturation des flancs ; part du bras occupée par le filet clair (luminance ≥ p75 des crêtes)
+            "flancs_saturation": round(float(np.median(hsv[..., 1][bras & (s_ > 0.15) & (s_ < 0.6) & (dist > 0.1)])), 3),
+            "filet_part_du_bras": round(float((bras & (dist > 0.1) & (L >= np.percentile(L[cr], 75))).sum() / max((bras & (dist > 0.1)).sum(), 1)), 3)}
+
+
+# Cette méthode permet de mesurer l'ombre de paupière : luminance médiane du haut de la sclère (bande juste sous le bord
+# supérieur, 70 à 95 % du chemin limbe → bord, de 60 à 120°) rapportée à celle du blanc voisin (25 à 50 %).
+def ombre_haut(rgb):
+    n = rgb.shape[0]
+    L = lum(rgb)
+    s = LARG / n
+    yy, xx = np.mgrid[0:n, 0:n]
+    r = np.hypot(xx - n / 2, yy - n / 2) * s
+    a = np.degrees(np.arctan2(-(yy - n / 2), xx - n / 2)) % 360
+    sect = (a > 60) & (a < 120)
+    t = (r - 0.155) / (0.34 - 0.155)
+    haut, blanc = sect & (t > 0.7) & (t < 0.95), sect & (t > 0.25) & (t < 0.5)
+    return round(float(np.median(L[haut]) / max(np.median(L[blanc]), 1e-6)), 3)
 
 
 # Cette méthode permet de mesurer la sclère le long de 144 rayons : du limbe (fin de l'iris) au bord (début de la bande
@@ -92,13 +110,13 @@ if __name__ == "__main__":
     out = {}
     rgb = m4.image_face(N)
     bras, lis, dist = m5.image_masques()
-    out["image"] = {"chair": chair(rgb, bras, lis, dist), "sclere": sclere(rgb)}
+    out["image"] = {"chair": chair(rgb, bras, lis, dist), "sclere": sclere(rgb), "ombre_haut": ombre_haut(rgb)}
     for a in sys.argv[2:]:
         pref, nom = a.split(":")
         r = m4.rendu_face(OUT / f"{pref}_{nom}_face_centre.png")
         if r.shape[0] != N:
             r = np.asarray(Image.fromarray((r * 255).astype(np.uint8)).resize((N, N), Image.LANCZOS)).astype(float) / 255
         b2, l2, d2 = m5.rendu_masques(nom)
-        out[f"{pref}:{nom}"] = {"chair": chair(r, b2, l2, d2), "sclere": sclere(r)}
+        out[f"{pref}:{nom}"] = {"chair": chair(r, b2, l2, d2), "sclere": sclere(r), "ombre_haut": ombre_haut(r)}
     (OUT / sys.argv[1]).write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(out, ensure_ascii=False))

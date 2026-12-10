@@ -30,6 +30,15 @@ RAPPORTS = json.loads((ICI / "controle" / "chair6_base.json").read_text(encoding
 # second recalage (facultatif) : mesure de la sclère d'une passe précédente de M1 (controle/chair6_corr.json)
 _c = ICI / "controle" / "chair6_corr.json"
 CORR = json.loads(_c.read_text(encoding="utf-8"))["chair6_it:H_M1"]["sclere"] if _c.exists() else None
+# reprise 1 (variante N) : voile rose-rouge, vaisseaux fondus, croissant marqué, éclats cuits sur les crêtes ; recalages
+# successifs de la sclère sur les mesures de M1 final puis des passes de N (chair6r1_corr.json)
+R1 = NOM.startswith("H_N")
+CORRS = [CORR] if CORR else []
+if R1:
+    CORRS.append(json.loads((ICI / "controle" / "chair6_mesures.json").read_text(encoding="utf-8"))["chair6:H_M1"]["sclere"])
+    _c2 = ICI / "controle" / "chair6r1_corr.json"
+    if _c2.exists():
+        CORRS += [v["sclere"] for v in json.loads(_c2.read_text(encoding="utf-8"))]
 
 
 # Cette méthode permet de recopier la géométrie figée de G_E1 dans le dossier de la variante.
@@ -59,7 +68,19 @@ def creux():
     c = ndi.gaussian_filter(c, 1.0) * chair
     fib = np.asarray(Image.open(DOS / "fibres.png")).astype(float)[::-1] / 255
     c = np.clip(c + 0.35 * np.clip(0.45 - fib[..., 0], 0, 1) * chair, 0, 1)  # fond des sillons
-    Image.fromarray((np.clip(c[::-1] * min(FORCE, 1.4), 0, 1) * 255).round().astype(np.uint8)).save(DOS / "creux.png")
+    c = np.clip(c * min(FORCE, 1.4), 0, 1)
+    # reprise 1 : éclats cuits (canal G) : petits points et traits courts sur les crêtes près de l'œil (≤ 0,6 du centre),
+    # là où le vernis seul ne donne pas de reflet saturé ; tiennent aussi en jeu (texture)
+    ecl = np.zeros_like(c)
+    if R1:
+        UF = pl["u_min"] + (np.arange(pl["nx"]) + 0.5) * g
+        VF = pl["v_min"] + (np.arange(pl["ny"]) + 0.5) * g
+        rr = np.hypot(*np.meshgrid(UF, VF))
+        b = ndi.gaussian_filter(np.random.default_rng(6948).standard_normal(c.shape), 0.004 / g)
+        pts = b > np.percentile(b, 97.5)
+        ecl = (fib[..., 2] > 0.8) * pts * lisse((0.65 - rr) / 0.25) * chair
+        ecl = np.clip(ndi.gaussian_filter(ecl.astype(float), 0.8) * 2.5, 0, 1)
+    Image.fromarray((np.dstack([c, ecl, np.zeros_like(c)])[::-1] * 255).round().astype(np.uint8)).save(DOS / "creux.png")
     # ombre de contact sur la pierre (hors chair), qui s'éteint sur ~0,015
     d_out = ndi.distance_transform_edt(~chair) * g
     contact = np.exp(-d_out / (0.015 * FORCE)) * ~chair
@@ -88,10 +109,18 @@ def sclere():
     vas = np.clip((fond - lum - 0.05) / 0.12, 0, 1) * (im[..., 0] > im[..., 1] * 1.2)
     large = np.clip(ndi.gaussian_filter(ndi.grey_dilation(vas, size=(3, 3)), 1.2) * 1.3, 0, 1)
     c_vas = np.array([0.42, 0.06, 0.07])
-    out = im * (1 - 0.55 * large[..., None]) + c_vas * 0.55 * large[..., None]
     # profil par anneaux : fraction t du limbe (0,155) au bord (ouverture, 0,31 sur les côtés, 0,34 en haut et en bas)
     bord = 0.31 + 0.033 * np.abs(np.sin(np.radians(phi)))
     t = np.clip((r_proj - 0.155) / (bord - 0.155), 0, 1.3)
+    if R1:  # vaisseaux fondus dans le voile : tous effacés (fond lissé), puis seulement les troncs du pourtour, flous
+        fond_rgb = np.stack([ndi.median_filter(im[..., k], size=21) for k in range(3)], -1)
+        base = im * (1 - vas[..., None]) + fond_rgb * vas[..., None]
+        garde = lisse((t - 0.4) / 0.35)
+        tronc = ndi.grey_opening(vas, size=(2, 2)) * garde  # les branches les plus fines disparaissent
+        large = np.clip(ndi.gaussian_filter(ndi.grey_dilation(tronc, size=(3, 3)), 2.2) * 1.6, 0, 1)
+        out = base * (1 - 0.5 * large[..., None]) + c_vas * 0.5 * large[..., None]
+    else:
+        out = im * (1 - 0.55 * large[..., None]) + c_vas * 0.55 * large[..., None]
     img, e1 = RAPPORTS["image"]["sclere"], RAPPORTS["chair5:G_E1"]["sclere"]
     quad = {"droite": 0, "haut": 90, "gauche": 180, "bas": 270}
     mult = np.zeros((n, n, 3))
@@ -99,8 +128,9 @@ def sclere():
     for q, a in quad.items():
         rap = np.array([np.array(img[q][j]) / np.maximum(np.array(e1[q][j]), 1) for j in range(4)])  # 4 × 3
         rap = np.clip(rap, 0.25, 1.4)
-        if CORR and q in CORR:  # second recalage : rapport image / passe précédente de la même variante
-            rap = rap * np.clip(np.array([np.array(img[q][j]) / np.maximum(np.array(CORR[q][j]), 1) for j in range(4)]), 0.7, 1.4)
+        for co in CORRS:  # recalages : rapport image / passe précédente (cumulés)
+            if q in co and all(co[q]):
+                rap = rap * np.clip(np.array([np.array(img[q][j]) / np.maximum(np.array(co[q][j]), 1) for j in range(4)]), 0.7, 1.4)
         # anneaux un peu plus sombres en M2 (pourtour 25 % plus sombre)
         rap = rap * np.array([1, 1, 1 - 0.25 * (FORCE - 1) * 2, 1 - 0.25 * (FORCE - 1) * 4])[:, None]
         tc = np.array([0.125, 0.375, 0.625, 0.875])
@@ -113,8 +143,13 @@ def sclere():
     out = out * (1 - k_t + k_t * mult)
     # croissant d'ombre sous la paupière supérieure : sur le haut (φ 20 à 160°), du bord vers l'intérieur
     larg = 0.18 * FORCE
-    cr = lisse((t - (1 - larg)) / larg) * np.clip(np.sin(np.radians(phi)), 0, 1) ** 1.5
-    out = out * (1 - 0.55 * cr[..., None]) + np.array([0.18, 0.05, 0.05]) * 0.55 * cr[..., None] * 0.4
+    if R1:  # croissant marqué, visible : plein dès t = 0,85 (sous le bord de la paupière), ~22 % du rayon, bord flou
+        larg = 0.22
+        cr = lisse((t - 0.66) / 0.2) * np.clip(np.sin(np.radians(phi)), 0, 1) ** 1.2
+        out = out * (1 - 0.62 * cr[..., None]) + np.array([0.22, 0.07, 0.06]) * 0.62 * cr[..., None] * 0.35
+    else:
+        cr = lisse((t - (1 - larg)) / larg) * np.clip(np.sin(np.radians(phi)), 0, 1) ** 1.5
+        out = out * (1 - 0.55 * cr[..., None]) + np.array([0.18, 0.05, 0.05]) * 0.55 * cr[..., None] * 0.4
     Image.fromarray((np.clip(out, 0, 1) * 255).round().astype(np.uint8)).save(DOS / "oeil_sclere.png")
     return {"vaisseaux_part": round(float((large > 0.3).mean()), 3), "croissant_largeur_t": larg}
 

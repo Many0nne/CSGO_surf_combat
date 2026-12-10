@@ -1,0 +1,11 @@
+{
+ "force": 1.0,
+ "creux": {
+  "creux_moyen_sur_chair": 0.143,
+  "creux_p90": 0.509
+ },
+ "sclere": {
+  "vaisseaux_part": 0.079,
+  "croissant_largeur_t": 0.22
+ }
+}
