@@ -195,7 +195,12 @@ end
 -- Cette méthode permet de construire le mini-clavier 3D d'une liste de touches lorsque le HUD ou une démo (écran
 -- Apprendre, aide de première partie, #285) montre des touches : redimensionne `container` à la taille du clavier
 -- projeté (HUDRules.keyDisplayFootprint) et renvoie, dans l'ordre des entrées, le libellé et le peintre de chaque touche.
-function KeyDisplay.buildKeyboard(container: Frame, entries: { HUDRules.KeyDisplayEntry }): { Keycap }
+-- noPlate : touches seules, sans la plaque sombre du clavier (touche isolée du tutoriel, #702 : un seul contour).
+function KeyDisplay.buildKeyboard(
+	container: Frame,
+	entries: { HUDRules.KeyDisplayEntry },
+	noPlate: boolean?
+): { Keycap }
 	local width, height = HUDRules.keyDisplayFootprint(entries)
 	container.Size = UDim2.fromOffset(width, height)
 	if #entries == 0 then
@@ -227,9 +232,11 @@ function KeyDisplay.buildKeyboard(container: Frame, entries: { HUDRules.KeyDispl
 	local margin, plateHeight = VIEW.plateMargin, VIEW.plateHeight
 	local plateCenter = Vector3.new((minX + maxX) / 2, -plateHeight / 2, maxZ / 2)
 	local plateWidth, plateDepth = maxX - minX + 2 * margin, maxZ + 2 * margin
-	for _, part in roundedSlab(viewport, plateCenter, plateWidth, plateDepth, plateHeight) do
-		part.Color = PLATE_COLOR
-		part.Transparency = PLATE_TRANSPARENCY
+	if not noPlate then
+		for _, part in roundedSlab(viewport, plateCenter, plateWidth, plateDepth, plateHeight) do
+			part.Color = PLATE_COLOR
+			part.Transparency = PLATE_TRANSPARENCY
+		end
 	end
 
 	-- Cadrage : de face et plongeant, la caméra vise le centre du clavier projeté (même emprise que keyDisplayFootprint)

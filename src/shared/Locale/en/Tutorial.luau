@@ -12,7 +12,8 @@ return {
 	["EN L'AIR"] = "IN THE AIR",
 	["SUIS L'ARÊTE"] = "FOLLOW THE EDGE",
 	["LÂCHE"] = "RELEASE",
-	["FIGÉ"] = "FROZEN",
+	["AVANCE"] = "MOVE FORWARD",
+	["LÂCHE EN L'AIR"] = "RELEASE IN THE AIR",
 	-- Réussite, fin et échec
 	["RÉUSSI"] = "NICE",
 	["TUTORIEL TERMINÉ"] = "TUTORIAL COMPLETE",

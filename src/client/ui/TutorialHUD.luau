@@ -2,7 +2,8 @@
 -- (retour de l'utilisateur : « des indications visuelles plus simples que juste du texte ») :
 -- - en haut au centre : l'étape (ambre), la consigne en pictogrammes (TutorialGlyphs : keycaps, souris et flèche),
 --   deux à quatre mots au plus dessous si l'image ne suffit pas, puis le compteur (SAUTS 3/5, VITESSE 38 / 50) ;
--- - sous le réticule : l'indice en pictogrammes, dans une bande sombre bordée d'ambre (variante B : « FIGÉ ») ;
+-- - en bas, au-dessus des touches du HUD : l'indice en pictogrammes, sur un fond sombre sans bord (un seul contour par
+--   touche : celui de la touche elle-même, retour de l'utilisateur sur les cadres empilés) ;
 -- - au centre : « RÉUSSI » à chaque étape réussie.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,6 +22,7 @@ local WIDTH = 900
 local SHADOW = 3
 local HINT_Y = 0.73 -- bande de l'indice, en bas, juste au-dessus des touches du HUD (part de la hauteur)
 local HINT_SCALE = 0.7 -- indice plus petit que la consigne : il ne doit pas cacher la piste
+local HINT_BACKGROUND = 0.45 -- transparence du fond sombre de l'indice (sans bord : la touche a son propre contour)
 local FLASH_TIME = 1.1 -- s
 
 local TutorialHUD = {}
@@ -34,7 +36,6 @@ local progress: TextLabel
 local hintBand: Frame
 local hintGlyphs: Frame
 local hintCaption: TextLabel
-local frozenText: TextLabel
 local flashText: TextLabel
 local flashShadow: TextLabel
 local flashToken = 0
@@ -123,11 +124,11 @@ local function build()
 		Size = UDim2.fromOffset(0, 0),
 		AutomaticSize = Enum.AutomaticSize.XY,
 		BackgroundColor3 = C.Panel,
-		BackgroundTransparency = 0.15,
+		BackgroundTransparency = HINT_BACKGROUND,
 		Visible = false,
 		Parent = root,
 	})
-	UIKit.stroke(hintBand, C.Accent, 2)
+	UIKit.create("UICorner", { CornerRadius = UDim.new(0, 10), Parent = hintBand })
 	UIKit.create("UIScale", { Scale = HINT_SCALE, Parent = hintBand })
 	UIKit.padding(hintBand, 8, 18, 8, 18)
 	UIKit.create("UIListLayout", {
@@ -154,18 +155,6 @@ local function build()
 		LayoutOrder = 2,
 		Parent = hintBand,
 	})
-	frozenText = UIKit.text({
-		Name = "Frozen",
-		FontFace = F.DisplayMedium,
-		TextSize = UITheme.TextSize.Title,
-		TextColor3 = C.Bone,
-		AutomaticSize = Enum.AutomaticSize.XY,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		LayoutOrder = 3,
-		Visible = false,
-		Parent = hintBand,
-	})
-	Locale.apply(frozenText, "FIGÉ")
 
 	flashText, flashShadow = UIKit.shadowedText(root, {
 		Name = "Flash",
@@ -223,8 +212,8 @@ function TutorialHUD.setProgress(fr: string, args: { [string]: any }?)
 end
 
 -- Cette méthode permet de montrer (clé, pictogrammes, deux à quatre mots) ou de retirer (nil) l'indice en direct
--- lorsque le suivi des indices change ; frozen ajoute « FIGÉ » (variante B). La même clé ne reconstruit rien.
-function TutorialHUD.setHint(key: string?, glyphs: { TutorialGlyphs.Item }?, captionFr: string?, frozen: boolean?)
+-- lorsque le suivi des indices change. La même clé ne reconstruit rien.
+function TutorialHUD.setHint(key: string?, glyphs: { TutorialGlyphs.Item }?, captionFr: string?)
 	if not gui then
 		return
 	end
@@ -237,7 +226,6 @@ function TutorialHUD.setHint(key: string?, glyphs: { TutorialGlyphs.Item }?, cap
 		end
 		return
 	end
-	frozenText.Visible = frozen == true
 	if key == hintKey then
 		return
 	end
@@ -250,7 +238,7 @@ function TutorialHUD.setHint(key: string?, glyphs: { TutorialGlyphs.Item }?, cap
 	if not hintBand.Visible then
 		hintBand.Visible = true
 		hintBand.BackgroundTransparency = 1
-		UIKit.tween(hintBand, Motion.Hover, { BackgroundTransparency = 0.15 })
+		UIKit.tween(hintBand, Motion.Hover, { BackgroundTransparency = HINT_BACKGROUND })
 	end
 end
 

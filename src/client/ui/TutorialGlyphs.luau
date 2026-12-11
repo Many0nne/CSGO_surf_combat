@@ -3,6 +3,8 @@
 -- clavier du joueur), allumées (à tenir), pulsées (à presser maintenant) ou barrées de rouge (à lâcher) ; souris
 -- (UIKit.mouseIcon) avec une flèche courbe du côté où tourner, animée, barrée si c'est le mauvais côté ; signe « + »,
 -- flèche droite ; alternance de deux groupes (Q + souris à gauche, puis D + souris à droite).
+-- Un seul contour par touche (retour de l'utilisateur : cadres empilés « horribles à lire ») : la keycap sans la plaque
+-- sombre du clavier, et au plus le cadre ambre de son état.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -32,6 +34,7 @@ export type Item = {
 local KEY_SCALE = 1.7 -- keycaps du HUD agrandis
 local ARROW_THICKNESS = 7 -- px : flèches de la souris (lisibles d'un coup d'œil)
 local MOUSE_BODY_SHARE = 0.72 -- part de la hauteur d'un keycap couverte par le corps de la souris
+local LIT_INSET = 24 -- px retirés à l'emprise d'une touche pour son cadre ambre (plus de plaque autour)
 local ARROW_COLOR = C.Accent
 local STRIKE_COLOR = C.Danger
 local PULSE_PERIOD = 0.5 -- s : touche pulsée (enfoncée la moitié du temps)
@@ -84,7 +87,7 @@ local function key(parent: Frame, action: string, state: KeyState, order: number
 	local inner = UIKit.frame({ Name = "Cap", BackgroundTransparency = 1, Parent = holder })
 	UIKit.create("UIScale", { Scale = KEY_SCALE, Parent = inner })
 	local entry = entryOf(action)
-	local caps = if entry then KeyDisplay.buildKeyboard(inner, { entry }) else {}
+	local caps = if entry then KeyDisplay.buildKeyboard(inner, { entry }, true) else {}
 	local size = inner.Size
 	holder.Size = UDim2.fromOffset(size.X.Offset * KEY_SCALE, size.Y.Offset * KEY_SCALE)
 	local cap = caps[1]
@@ -107,7 +110,7 @@ local function key(parent: Frame, action: string, state: KeyState, order: number
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.new(1, 6, 1, 6),
+		Size = UDim2.new(1, -LIT_INSET, 1, -LIT_INSET), -- serré sur la touche : l'emprise garde la marge de la plaque
 		Parent = holder,
 	})
 	UIKit.create("UICorner", { CornerRadius = UDim.new(0, 8), Parent = frame })

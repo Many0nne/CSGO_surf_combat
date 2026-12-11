@@ -1,8 +1,7 @@
 -- Indices du tutoriel (#702), règles pures et testées (tests/specs/TutorialHints.spec.luau) : à chaque tick, le geste du
 -- joueur (touches tenues, sens où tourne la souris, sol ou air) donne l'erreur la plus utile à corriger, ou rien ; un
--- suivi la montre seulement si elle dure (pas de clignotement) et la retire peu après sa correction.
--- Variante B (« figer ») : une erreur faite en l'air fige le mouvement jusqu'à ce que le joueur fasse le bon geste
--- (fixes), le temps de lire la consigne ; le mouvement reprend alors avec sa vitesse.
+-- suivi la montre seulement si elle dure (pas de clignotement) et la retire peu après sa correction. L'indice ne fige
+-- jamais le jeu (variante A retenue par l'utilisateur) ; TutorialSteps décide s'il a le droit de s'afficher.
 
 local TutorialHints = {}
 
@@ -41,20 +40,8 @@ TutorialHints.STOPPED_SPEED = 10
 -- Suivi : une erreur s'affiche après SHOW_DELAY d'affilée, reste CLEAR_DELAY après sa correction
 TutorialHints.SHOW_DELAY = 0.35
 TutorialHints.CLEAR_DELAY = 0.6
--- Indices qui figent le mouvement en variante B (erreurs faites en l'air), et temps sans nouveau gel après une reprise
-TutorialHints.FREEZING = {
-	RELEASE_FORWARD = true,
-	PRESS_SIDE = true,
-	SAME_SIDE = true,
-	HOLD_RIGHT = true,
-	RELEASE_FORWARD_RAMP = true,
-	ALONG_RAMP = true,
-}
--- Surf : écart du regard (°) à l'axe de la rampe au-delà duquel l'indice part, et en deçà duquel la variante figée
--- reprend. La rampe tolère -12° à +20° (mesuré, #702) : l'indice prévient avant la limite, sans parler pour rien.
+-- Surf : écart du regard (°) à l'axe de la rampe au-delà duquel l'indice part
 TutorialHints.AIM_OFF = 10
-TutorialHints.AIM_OK = 5
-TutorialHints.FREEZE_COOLDOWN = 2
 
 -- Cette méthode permet de trouver l'erreur à montrer au bhop lorsque le joueur est au sol ou à l'arrêt.
 local function bhopHint(g: Gesture): Hint?
@@ -124,23 +111,6 @@ function TutorialHints.classify(g: Gesture): Hint?
 		return strafeHint(g)
 	end
 	return surfHint(g)
-end
-
--- Cette méthode permet de savoir si le geste corrige un indice figé (variante B) lorsque le mouvement est gelé : la
--- consigne est suivie, le mouvement peut reprendre.
-function TutorialHints.fixes(hint: Hint, g: Gesture): boolean
-	if hint == "HOLD_RIGHT" or hint == "RELEASE_FORWARD_RAMP" then
-		return g.right and not g.left and not g.forward
-	elseif hint == "ALONG_RAMP" then
-		return math.abs(g.aim) < TutorialHints.AIM_OK
-	end
-	local turningRight = g.yawRate > TutorialHints.TURNING
-	local turningLeft = g.yawRate < -TutorialHints.TURNING
-	local sameSide = (g.right and not g.left and turningRight) or (g.left and not g.right and turningLeft)
-	if hint == "RELEASE_FORWARD" then
-		return not g.forward and (g.left or g.right)
-	end
-	return not g.forward and sameSide
 end
 
 export type Tracker = {

@@ -681,8 +681,6 @@ TutorialService.init(tutorialRmt, {
 		return InventoryRules.outfitOf(InventoryStore.equipped(player))
 	end,
 	teleport = CharacterSync.teleport,
-	restartGuard = CharacterSync.restartGuard,
-	pauseGuard = CharacterSync.pauseGuard,
 	syncTools = InventoryStore.syncTools,
 	isNewcomer = StatsStore.isNewcomer,
 	analytics = Analytics.tutorialStep,

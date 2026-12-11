@@ -9,15 +9,13 @@ local TutorialRules = {}
 TutorialRules.ATTRIBUTE = "InTutorial"
 -- Messages du remote Tutorial, toujours suivis d'une étape ("" si aucune).
 -- Client → serveur : READY (client prêt, le serveur le fait entrer s'il doit voir le tutoriel), RESET (repartir du
--- départ de l'étape), DONE (étape réussie), REPLAY (rejouer depuis APPRENDRE), RESUME (reprise après un indice figé :
--- l'anti-vol repart de là). Serveur → client : START (entrée dans le tutoriel), STAGE (placé au départ d'une étape),
--- FINISH (tutoriel fini, le client entre dans la manche), FAILED (personnage impossible à charger, retour au menu).
+-- départ de l'étape), DONE (étape réussie), REPLAY (rejouer depuis APPRENDRE). Serveur → client : START (entrée dans le
+-- tutoriel), STAGE (placé au départ d'une étape), FINISH (tutoriel fini, le client entre dans la manche), FAILED
+-- (personnage impossible à charger, retour au menu).
 TutorialRules.READY = "ready"
 TutorialRules.RESET = "reset"
 TutorialRules.DONE = "done"
 TutorialRules.REPLAY = "replay"
-TutorialRules.RESUME = "resume"
-TutorialRules.FREEZE = "freeze" -- client → serveur : figé en l'air (variante B), anti-vol suspendu jusqu'à RESUME
 TutorialRules.START = "start"
 TutorialRules.STAGE = "stage"
 TutorialRules.FINISH = "finish"
@@ -27,8 +25,6 @@ TutorialRules.CLIENT_MESSAGES = {
 	TutorialRules.RESET,
 	TutorialRules.DONE,
 	TutorialRules.REPLAY,
-	TutorialRules.RESUME,
-	TutorialRules.FREEZE,
 }
 TutorialRules.STAGE_ARGS = { "", "bhop", "strafe", "surf" }
 

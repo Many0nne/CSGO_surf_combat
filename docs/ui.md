@@ -1282,6 +1282,16 @@ Zone isolée (`TutorialLayout`, construite par `TutorialService`) : bhop, air st
   dans la même image ([Q] + souris ↶ | [D] + souris ↷). L'indice en direct est petit, en bas, au-dessus des touches du
   HUD de mouvement (`HINT_Y` 0,73 : à 0,79 il recouvrait la touche Z). Touche à tenir : cadre ambre (la couleur
   d'appui de `KeyDisplay` est rouge, comme le trait qui barre).
+- **Un seul contour par touche** (« double encadré horrible à lire ») : keycap sans la plaque sombre du clavier
+  (`KeyDisplay.buildKeyboard(…, noPlate)`), cadre ambre serré dessus (`LIT_INSET`), bande d'indice sans bord (fond
+  sombre arrondi seulement).
+- **Une consigne à la fois** (`TutorialSteps`, testé) : bhop [Z] avance → [ESPACE] ; air strafe [Z barrée] (acquis
+  après 0,3 s en l'air sans Z) → [Q] + souris | [D] + souris ; surf [D] + arête. Un sous-geste acquis l'est pour tout
+  le passage (une chute ne le remontre pas) et ne revient qu'en indice d'erreur ; un indice sur un sous-geste pas encore
+  montré, ou qui redit la consigne affichée, se tait. Le compteur (sauts, vitesse) n'apparaît que sous le dernier
+  sous-geste de l'étape.
+- **Indice sans gel** : la variante B (le jeu figé en l'air jusqu'au bon geste, anti-vol suspendu) est retirée,
+  décision de l'utilisateur.
 - **Habillage : de vraies pièces de map, pas d'accessoires inventés** (thèmes B « toits » et C « ligne » abandonnés).
   `TutorialDressing` clone le quai nord de Radoub (façade du hangar 04, bandeaux, bornes ; ni sols, ni rampes, ni
   portique, ni cabine qui barreraient la piste) derrière les murets : le bhop a la largeur du quai (54), façade à
@@ -1299,7 +1309,7 @@ Zone isolée (`TutorialLayout`, construite par `TutorialService`) : bhop, air st
   regard tourné de θ vers le vide n'appuie plus sur la face dès v > AIR_SPEED_CAP / sin θ : tolérance 0 à +4°.
 - **Studio** : `DebugTutorial` (Player, Server) = étape ; `DebugTutorialProbe` (Player, Client) = geste joué, « +geste »
   dans le vrai parcours, « geste@3.0 » fige le joueur à 3 s (capture vue joueur à mi-rampe : la caméra imposée de
-  `screen_capture` est ignorée en Play) ; `DebugTutorialShowHint` = clé d'indice forcée ; `DebugTutorialSurf`
+  `screen_capture` est ignorée en Play ; figé en l'air, il produit une ligne « vol » au journal, sans suite) ; `DebugTutorialShowHint` = clé d'indice forcée ; `DebugTutorialSurf`
   (Workspace) = cotes du surf à chaud.
 
 ## Reste à faire

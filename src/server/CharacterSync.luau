@@ -71,8 +71,6 @@ local tracks: { [Player]: Track } = {}
 -- Numéro de la dernière correction envoyée à chaque joueur : croissant sur toute la session (même à travers les
 -- réapparitions), pour qu'un accusé de réception ancien ne valide jamais une correction plus récente.
 local correctionSeqs: { [Player]: number } = {}
--- Joueurs du tutoriel figés en l'air (#702, variante B) : noclip et vol suspendus jusqu'à la reprise (restartGuard)
-local pausedGuards: { [Player]: boolean } = {}
 
 -- Historique des positions acceptées par personnage (Model : joueurs et bots, vide à chaque réapparition), pour le
 -- rembobinage (#173). Supprimé à la destruction du personnage (mort, départ, bot retiré), clés faibles en filet.
@@ -279,7 +277,6 @@ function CharacterSync.teleport(player: Player, pos: Vector3): boolean
 	end
 	local now = os.clock()
 	local track = trackFor(player, char, root, now)
-	pausedGuards[player] = nil
 	root.CFrame = CFrame.new(pos) * root.CFrame.Rotation
 	track.lastPos = pos
 	track.spawnPos = pos
@@ -289,29 +286,12 @@ function CharacterSync.teleport(player: Player, pos: Vector3): boolean
 	return true
 end
 
--- Cette méthode permet de faire repartir l'enveloppe du vol de la dernière position acceptée lorsqu'un joueur du
--- tutoriel (#702) reprend après un indice figé (variante B) : resté immobile en l'air le temps de la consigne, il serait
--- sinon jugé « au-dessus de la trajectoire balistique ».
-function CharacterSync.restartGuard(player: Player)
-	pausedGuards[player] = nil
-	local track = tracks[player]
-	if track and track.char == player.Character then
-		MovementGuardRules.restart(track.guard.flight, os.clock(), track.lastPos.Y)
-	end
-end
-
--- Cette méthode permet de suspendre le noclip et le vol d'un joueur du tutoriel (#702) lorsqu'il est figé en l'air le
--- temps d'une consigne (variante B) : immobile en l'air, il serait jugé « en vol » ; restartGuard reprend.
-function CharacterSync.pauseGuard(player: Player)
-	pausedGuards[player] = true
-end
-
 -- Cette méthode permet de juger un paquet accepté par le seau avec les règles du noclip et du vol lorsque la map est
 -- prête ; renvoie true si le paquet est refusé (mode bloquant), false s'il est accepté, puis true s'il a été
 -- signalé (violation au journal seul, position appliquée quand même).
 local function judgeGuard(player: Player, track: Track, pos: Vector3, now: number): (boolean, boolean)
 	local geo = geometry
-	if not geo or pausedGuards[player] then
+	if not geo then
 		return false, false
 	end
 	local startedAt = os.clock()
@@ -512,7 +492,6 @@ function CharacterSync.init(
 	Players.PlayerRemoving:Connect(function(player)
 		tracks[player] = nil
 		correctionSeqs[player] = nil
-		pausedGuards[player] = nil
 	end)
 	-- Mesure en Studio seulement (#382) : l'attribut Workspace DebugFlightLostMax remplace FLIGHT_LOST_MAX (0 =
 	-- ancienne règle, temps d'arrivée seul), nil le remet ; un require depuis le MCP chargerait une autre instance

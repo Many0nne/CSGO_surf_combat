@@ -4,9 +4,10 @@
 --   étape (arrivée, chute, étape suivante), regard vers la piste, consigne affichée (TutorialHUD).
 -- - À chaque pas du mouvement : règle de réussite (TutorialRules) ; réussie, « RÉUSSI » puis DONE au serveur, qui place
 --   à l'étape suivante ou finit (FINISH → entrée dans la manche, GameStateController.finishTutorial).
--- - À chaque image : indice en direct (TutorialHints). Variante A : bande d'indice seule. Variante B : une erreur faite
---   en l'air fige le mouvement (MovementController.setFrozen) jusqu'au bon geste, puis RESUME au serveur (anti-vol).
--- Studio : attribut joueur `DebugTutorialHint` = "A" | "B" choisit la variante (défaut VARIANT).
+-- - Consigne : un sous-geste à la fois (TutorialSteps), remplacé par le suivant dès que le joueur l'a fait, jamais
+--   réaffiché ensuite, même après une chute (progression gardée pour tout le tutoriel).
+-- - À chaque image : indice en direct (TutorialHints), dans une bande, sans jamais figer le jeu ; seulement sur un
+--   sous-geste déjà montré, et jamais pour redire la consigne affichée (TutorialSteps.allowsHint).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -16,51 +17,43 @@ local NetworkProtocol = require(Shared:WaitForChild("NetworkProtocol"))
 local TutorialHints = require(Shared:WaitForChild("TutorialHints"))
 local TutorialLayout = require(Shared:WaitForChild("TutorialLayout"))
 local TutorialRules = require(Shared:WaitForChild("TutorialRules"))
+local TutorialSteps = require(Shared:WaitForChild("TutorialSteps"))
 local TutorialGlyphs = require(script.Parent.Parent.Parent.ui.TutorialGlyphs)
 local TutorialHUD = require(script.Parent.Parent.Parent.ui.TutorialHUD)
 
 local TutorialClient = {}
 
--- Variante de l'indice par défaut ("A" : en direct ; "B" : figé en l'air)
-TutorialClient.VARIANT = "A"
-local DEBUG_HINT_ATTRIBUTE = "DebugTutorialHint"
 local DEBUG_SHOW_HINT_ATTRIBUTE = "DebugTutorialShowHint"
 local SUCCESS_PAUSE = 1.2 -- s de « RÉUSSI » avant de passer à l'étape suivante
 local YAW_SMOOTHING = 0.12 -- s : constante de temps du lissage de la rotation de la caméra
-local RESUME_DELAY = 0.1 -- s entre RESUME (anti-vol remis à zéro) et la reprise du mouvement
--- s sans indice après le départ d'une étape : le temps de lire la consigne (sinon « AVANCE AVEC Z » la doublait dès
--- l'arrivée, constaté en Studio)
+-- s sans indice après le départ d'une étape ou une nouvelle consigne : le temps de la lire (sinon « AVANCE AVEC Z » la
+-- doublait dès l'arrivée, constaté en Studio)
 local HINT_GRACE = 2.5
 local FAILED_NOTICE = "TUTORIEL IMPOSSIBLE À CHARGER, RÉESSAIE"
 
 type Deps = {
 	gameState: any, -- GameStateController (enterTutorial, finishTutorial, failTutorial)
 	fpsCamera: any, -- FPSCamera (setAngles, getCameraYaw)
-	movement: any, -- MovementController (onStep, getVelocity, isGrounded, isSurfing, setFrozen)
+	movement: any, -- MovementController (onStep, getVelocity, isGrounded, isSurfing)
 	input: any, -- InputModule (isHeld)
 }
 
--- Consigne de chaque étape, en pictogrammes (TutorialGlyphs) et deux à quatre mots au plus (retour de l'utilisateur :
--- des images plutôt que des phrases)
-type Instruction = { name: string, glyphs: { TutorialGlyphs.Item }, caption: string? }
-local INSTRUCTIONS: { [string]: Instruction } = {
-	bhop = {
-		name = "BHOP",
-		glyphs = {
-			{ kind = "key", action = "forward", state = "hold" },
-			{ kind = "plus" },
-			{ kind = "key", action = "jump", state = "hold" },
-		},
-		caption = "GARDE ENFONCÉ",
+-- Nom de chaque étape, au-dessus de la consigne
+local STAGE_NAMES = { bhop = "BHOP", strafe = "AIR STRAFE", surf = "SURF" }
+
+-- Consigne de chaque sous-geste (TutorialSteps), en pictogrammes (TutorialGlyphs) et deux à quatre mots au plus (retour
+-- de l'utilisateur : des images plutôt que des phrases, un geste à la fois)
+type Instruction = { glyphs: { TutorialGlyphs.Item }, caption: string? }
+local INSTRUCTIONS: { [TutorialSteps.Step]: Instruction } = {
+	["bhop.forward"] = { glyphs = { { kind = "key", action = "forward", state = "hold" } }, caption = "AVANCE" },
+	["bhop.jump"] = { glyphs = { { kind = "key", action = "jump", state = "hold" } }, caption = "GARDE ENFONCÉ" },
+	["strafe.release"] = {
+		glyphs = { { kind = "key", action = "forward", state = "release" } },
+		caption = "LÂCHE EN L'AIR",
 	},
-	-- En l'air : Z lâché, Espace tenu | Q + souris à gauche | D + souris à droite, les deux côtés dans la même image
-	-- (la symétrie se comprend d'un coup, retour du relecteur)
-	strafe = {
-		name = "AIR STRAFE",
+	-- Q + souris à gauche | D + souris à droite, les deux côtés dans la même image (la symétrie se comprend d'un coup)
+	["strafe.turn"] = {
 		glyphs = {
-			{ kind = "key", action = "forward", state = "release" },
-			{ kind = "key", action = "jump", state = "hold" },
-			{ kind = "separator" },
 			{ kind = "key", action = "left", state = "hold" },
 			{ kind = "plus" },
 			{ kind = "mouse", turn = "left" },
@@ -69,16 +62,10 @@ local INSTRUCTIONS: { [string]: Instruction } = {
 			{ kind = "plus" },
 			{ kind = "mouse", turn = "right" },
 		},
-		caption = "EN L'AIR",
 	},
-	-- Z lâché (tenu, il fait glisser hors de la rampe), D tenu, regard dans l'axe (les chevrons ambrés de la crête)
-	surf = {
-		name = "SURF",
-		glyphs = {
-			{ kind = "key", action = "forward", state = "release" },
-			{ kind = "key", action = "right", state = "hold" },
-			{ kind = "arrow", dir = "up" },
-		},
+	-- D tenu, regard dans l'axe (les chevrons ambrés de la crête) ; Z tenue n'est montrée qu'en indice
+	["surf.ride"] = {
+		glyphs = { { kind = "key", action = "right", state = "hold" }, { kind = "arrow", dir = "up" } },
 		caption = "SUIS L'ARÊTE",
 	},
 }
@@ -142,9 +129,8 @@ local tracker = TutorialHints.newTracker()
 local groundTime = 0
 local yawRate, lastYaw = 0, nil :: number?
 local succeeded = false
-local frozenHint: TutorialHints.Hint? = nil
-local resuming = false
-local lastUnfreeze = -math.huge
+local steps = TutorialSteps.newState() -- sous-gestes acquis, pour tout le tutoriel (remis à zéro à START)
+local shownStep: TutorialSteps.Step? = nil
 local shownProgress = ""
 local measuring = false -- sonde de mesure en cours (Studio) : pas de DONE
 local placedAt = 0 -- os.clock du dernier départ d'étape (HINT_GRACE)
@@ -155,35 +141,6 @@ local placedListeners: { (TutorialLayout.Stage) -> () } = {}
 local function send(message: string, stage: string?)
 	if remote then
 		remote:FireServer(message, stage or "")
-	end
-end
-
--- Cette méthode permet de lire la variante d'indice en vigueur lorsque l'erreur en l'air pourrait figer le mouvement.
-local function variant(): string
-	local value = Players.LocalPlayer:GetAttribute(DEBUG_HINT_ATTRIBUTE)
-	if RunService:IsStudio() and (value == "A" or value == "B") then
-		return value
-	end
-	return TutorialClient.VARIANT
-end
-
--- Cette méthode permet de lever le gel lorsque le geste est corrigé ou que le joueur est replacé.
-local function unfreeze(sendResume: boolean)
-	local d = deps
-	if not frozenHint or not d then
-		return
-	end
-	frozenHint = nil
-	lastUnfreeze = os.clock()
-	if sendResume then
-		resuming = true
-		send(TutorialRules.RESUME)
-		task.delay(RESUME_DELAY, function()
-			resuming = false
-			d.movement.setFrozen(false)
-		end)
-	else
-		d.movement.setFrozen(false)
 	end
 end
 
@@ -226,30 +183,48 @@ function TutorialClient.onPlaced(listener: (TutorialLayout.Stage) -> ()): () -> 
 	end
 end
 
--- Cette méthode permet de repartir du départ d'une étape lorsque le serveur y place le joueur : suivi, indices et gel
--- remis à zéro, regard vers la piste, consigne.
+-- Cette méthode permet d'afficher la consigne du sous-geste en cours lorsque l'étape démarre ou qu'un sous-geste vient
+-- d'être acquis (le suivant le remplace) ; rien si c'est déjà lui.
+local function showStep(stage: TutorialLayout.Stage)
+	local step = TutorialSteps.current(steps, stage)
+	if step == shownStep then
+		return
+	end
+	shownStep = step
+	shownProgress = ""
+	placedAt = os.clock()
+	tracker = TutorialHints.newTracker()
+	TutorialHUD.setHint(nil)
+	local text = INSTRUCTIONS[step]
+	local index = table.find(TutorialLayout.STAGES, stage) or 1
+	TutorialHUD.show("ÉTAPE {n}/3 · {name}", { n = index, name = STAGE_NAMES[stage] }, text.glyphs, text.caption)
+end
+
+-- Cette méthode permet de repartir du départ d'une étape lorsque le serveur y place le joueur : suivi et indices remis
+-- à zéro (pas les sous-gestes acquis), regard vers la piste, consigne.
 local function placed(stage: TutorialLayout.Stage)
 	local d = deps :: Deps
 	currentStage = stage
 	progress = TutorialRules.newProgress(stage)
-	tracker = TutorialHints.newTracker()
 	groundTime, yawRate, lastYaw = 0, 0, nil
 	succeeded = false
-	shownProgress = ""
-	placedAt = os.clock()
-	unfreeze(false)
+	steps.airFree = 0
 	local yaw, pitch = TutorialLayout.startAngles(stage)
 	d.fpsCamera.setAngles(yaw, pitch)
-	local text = INSTRUCTIONS[stage]
-	local index = table.find(TutorialLayout.STAGES, stage) or 1
-	TutorialHUD.show("ÉTAPE {n}/3 · {name}", { n = index, name = text.name }, text.glyphs, text.caption)
+	shownStep = nil
+	showStep(stage)
 	for _, listener in table.clone(placedListeners) do
 		task.spawn(listener, stage)
 	end
 end
 
--- Cette méthode permet de réécrire la progression de l'étape lorsque son compte change (sans réécrire à chaque image).
+-- Cette méthode permet de réécrire la progression de l'étape lorsque son compte change (sans réécrire à chaque image) ;
+-- seulement sous le dernier sous-geste de l'étape (le compteur de sauts n'a pas de sens tant qu'on apprend Z).
 local function showProgress(p: TutorialRules.Progress, speed: number)
+	local stageSteps = TutorialSteps.BY_STAGE[p.stage]
+	if shownStep ~= stageSteps[#stageSteps] then
+		return
+	end
 	local fr, args, key
 	if p.stage == "bhop" then
 		fr, args = "SAUTS {n}/{total}", { n = p.chain, total = TutorialRules.BHOP_CHAIN }
@@ -288,10 +263,22 @@ local function onStep(hrp: BasePart, dt: number)
 		speed = speed,
 		inGoal = TutorialLayout.inGoal(hrp.Position),
 	})
+	-- Sous-geste fait : le suivant remplace la consigne
+	if
+		TutorialSteps.observe(steps, p.stage, {
+			dt = dt,
+			onGround = onGround,
+			forward = d.input.isHeld("forward"),
+			speed = speed,
+		})
+	then
+		showStep(p.stage)
+	end
 	showProgress(p, speed)
 	if ok then
 		succeeded = true
 		local stage = p.stage
+		TutorialSteps.completeStage(steps, stage)
 		TutorialHUD.flash(if stage == "surf" then "TUTORIEL TERMINÉ" else "RÉUSSI")
 		task.delay(SUCCESS_PAUSE, function()
 			if active and currentStage == stage and not measuring then
@@ -302,7 +289,7 @@ local function onStep(hrp: BasePart, dt: number)
 end
 
 -- Cette méthode permet de suivre le geste à chaque image lorsque le joueur est dans une étape : rotation lissée de la
--- caméra, indice à montrer, gel et reprise (variante B).
+-- caméra, indice à montrer.
 local function onRender(dt: number)
 	local d = deps
 	local p = progress
@@ -343,32 +330,17 @@ local function onRender(dt: number)
 		local fake = table.clone(gesture)
 		fake.right, fake.left, fake.yawRate = true, false, -90
 		local key, glyphs, caption = hintGlyphs(forced :: any, fake)
-		TutorialHUD.setHint("debug" .. key, glyphs, caption, false)
-		return
-	end
-	if frozenHint then
-		if not resuming and TutorialHints.fixes(frozenHint, gesture) then
-			TutorialHUD.setHint(nil)
-			unfreeze(true)
-		end
+		TutorialHUD.setHint("debug" .. key, glyphs, caption)
 		return
 	end
 	local seen = if os.clock() - placedAt < HINT_GRACE then nil else TutorialHints.classify(gesture)
-	local shown = TutorialHints.update(tracker, seen, dt)
-	local canFreeze = variant() == "B"
-		and shown ~= nil
-		and TutorialHints.FREEZING[shown] == true
-		and not gesture.onGround
-		and os.clock() - lastUnfreeze >= TutorialHints.FREEZE_COOLDOWN
-	if canFreeze then
-		frozenHint = shown
-		d.movement.setFrozen(true)
-		-- Immobile en l'air : l'anti-vol du serveur est suspendu jusqu'à RESUME
-		send(TutorialRules.FREEZE)
+	if seen and not TutorialSteps.allowsHint(steps, p.stage, seen) then
+		seen = nil
 	end
+	local shown = TutorialHints.update(tracker, seen, dt)
 	if shown then
 		local key, glyphs, caption = hintGlyphs(shown, gesture)
-		TutorialHUD.setHint(key, glyphs, caption, canFreeze or frozenHint ~= nil)
+		TutorialHUD.setHint(key, glyphs, caption)
 	else
 		TutorialHUD.setHint(nil)
 	end
@@ -379,7 +351,6 @@ local function stop()
 	active = false
 	currentStage = nil
 	progress = nil
-	unfreeze(false)
 	TutorialHUD.hide()
 end
 
@@ -406,6 +377,8 @@ local function onMessage(message: any, stage: any)
 			return
 		end
 		active = true
+		-- Nouveau passage (première visite ou REJOUER) : tous les sous-gestes sont remontrés
+		steps = TutorialSteps.newState()
 		placed(stage)
 	elseif message == TutorialRules.STAGE and active then
 		placed(stage)

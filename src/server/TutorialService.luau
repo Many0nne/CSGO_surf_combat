@@ -43,10 +43,6 @@ export type Deps = {
 	outfit: (Player) -> string?,
 	-- Replace un joueur vivant à une position décidée par le serveur (CharacterSync.teleport)
 	teleport: (Player, Vector3) -> boolean,
-	-- Fait repartir l'anti-vol de la dernière position acceptée (CharacterSync.restartGuard)
-	restartGuard: (Player) -> (),
-	-- Suspend l'anti-vol pendant un gel de la variante B (CharacterSync.pauseGuard)
-	pauseGuard: (Player) -> (),
 	-- Ancienneté lue dans les statistiques (StatsStore.isNewcomer) : nil tant qu'inconnue
 	isNewcomer: (Player) -> boolean?,
 	-- Sac du joueur selon son personnage (InventoryStore.syncTools : vidé pour un personnage du tutoriel)
@@ -369,14 +365,6 @@ local function onMessage(player: Player, message: string, stage: string)
 		onDone(player, stage)
 	elseif message == TutorialRules.REPLAY then
 		TutorialService.start(player, "bhop", true)
-	elseif message == TutorialRules.RESUME then
-		if stages[player] then
-			d.restartGuard(player)
-		end
-	elseif message == TutorialRules.FREEZE then
-		if stages[player] then
-			d.pauseGuard(player)
-		end
 	end
 end
 
