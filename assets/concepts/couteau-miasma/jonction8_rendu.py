@@ -66,6 +66,12 @@ for vue in VUES:
         ortho((0, 1, 0), (0, 0, 1), (-0.066, 0, -1.365 + 0.66), 0.55, 900, 900)
     elif vue == "dos":
         ortho((0, -1, 0), (0, 0, 1), (0.0, 0, 0.12), 1.0, 900, 900)
+    elif vue == "gp_bande":  # gros plan d'une veine du bandage (reprise 11), vue radiale à θ −50°, Z 0,13
+        th_ = math.radians(-50)
+        ortho(Vector((-math.sin(th_), math.cos(th_), 0)), (0, 0, 1), (0.17 * math.sin(th_), -0.17 * math.cos(th_), 0.13),
+              0.22, 800, 800)
+    elif vue == "gp_bras":  # gros plan d'un bras latéral de l'œil, de face, à la même échelle
+        ortho((0, 1, 0), (0, 0, 1), (-0.066 - 0.53, 0, -1.365 + 0.56), 0.22, 800, 800)
     elif vue == "profilg":  # de gauche (−X), un peu plongeant (reprise 9)
         ortho(Vector((math.cos(math.radians(15)), 0, -math.sin(math.radians(15)))), (0, 0, 1), (0, 0, 0.05), 1.2, 900, 900)
     elif vue == "profil":  # de droite (+X), un peu plongeant
