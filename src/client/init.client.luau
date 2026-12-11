@@ -250,7 +250,12 @@ PerfReplay.init({
 	gameState = GameStateController,
 })
 -- Tutoriel jouable (#702) : entrée décidée par le serveur, placements au départ des étapes
-TutorialClient.init({ gameState = GameStateController, fpsCamera = FPSCamera })
+TutorialClient.init({
+	gameState = GameStateController,
+	fpsCamera = FPSCamera,
+	movement = MovementController,
+	input = InputModule,
+})
 -- Sonde de mesure du tutoriel : attribut joueur `DebugTutorialProbe` dans Studio (docs/ui.md « Tutoriel »).
 TutorialProbe.init({
 	player = player,

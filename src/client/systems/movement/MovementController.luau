@@ -35,6 +35,12 @@ local correctionCount = 0 -- corrections du serveur appliquées depuis le démar
 -- État du dernier pas lu par le tutoriel (#702) : au sol au début du pas (avant le saut de ce pas), et sur une face de
 -- surf à la fin du pas
 local lastGrounded, lastSurfing = false, false
+-- Appelés à la fin de chaque pas, après la physique (tutoriel #702 : règles de réussite et indices) ; non exclusifs,
+-- contrairement au tickHook des outils de parcours
+type StepListener = (hrp: BasePart, dt: number) -> ()
+local stepListeners: { StepListener } = {}
+-- Mouvement figé (tutoriel #702, indice en variante B) : aucun pas simulé ni position envoyée, vitesse gardée
+local frozen = false
 
 -- Cette méthode permet de compter les corrections du serveur appliquées lorsque le rejeu d'un parcours attend la
 -- téléportation qu'il a demandée (#379).
@@ -77,6 +83,25 @@ end
 -- juge l'étape du surf.
 function MovementController.isSurfing(): boolean
 	return lastSurfing
+end
+
+-- Cette méthode permet d'être appelé à la fin de chaque pas simulé lorsque le tutoriel (#702) juge le geste ; renvoie
+-- la fonction qui retire l'écoute.
+function MovementController.onStep(listener: StepListener): () -> ()
+	table.insert(stepListeners, listener)
+	return function()
+		local index = table.find(stepListeners, listener)
+		if index then
+			table.remove(stepListeners, index)
+		end
+	end
+end
+
+-- Cette méthode permet de figer (ou de reprendre) le mouvement lorsque le tutoriel (#702, variante B) montre une
+-- consigne en l'air : plus aucun pas ni envoi de position, la caméra tourne toujours, la vitesse est gardée pour la
+-- reprise. Sans effet sur la physique elle-même.
+function MovementController.setFrozen(on: boolean)
+	frozen = on
 end
 
 -- Cette méthode permet de lire le nombre de pas et le temps simulés depuis le démarrage lorsque la sonde de saccades
@@ -255,6 +280,9 @@ function MovementController.init(char: Model, hrp: BasePart, hum: Humanoid, spee
 		lastSurfing = isAirborneState and motor.surfNormal ~= nil
 		stepCount += 1
 		simulatedTime += dt
+		for _, listener in stepListeners do
+			listener(hrp, dt)
+		end
 	end
 
 	-- Sur le rendu, juste avant la caméra (priorité Camera) : la physique joue les ticks fixes (64 Hz) contenus dans
@@ -272,6 +300,12 @@ function MovementController.init(char: Model, hrp: BasePart, hum: Humanoid, spee
 			-- La simulation repart toujours de la position simulée, pas de celle affichée ni de l'écho serveur
 			if ownCFrame and hrp.CFrame ~= ownCFrame then
 				hrp.CFrame = ownCFrame
+			end
+			-- Figé (tutoriel #702) : immobile là où il est, sans rattraper le temps passé à la reprise ni rien envoyer
+			if frozen then
+				tickAccumulator = 0
+				prevCFrame = hrp.CFrame
+				return
 			end
 			motor:syncFromRoot()
 			local ticks, alpha

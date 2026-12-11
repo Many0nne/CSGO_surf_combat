@@ -19,6 +19,8 @@ local TICK = 1 / 64
 local START_WAIT = 3 -- s au plus pour être replacé au départ
 local SETTLE = 0.4 -- s posé au départ avant de jouer (correction appliquée, au sol)
 local KICKOFF = 0.4 -- s de course (Z) avant d'air strafer
+-- Saut « au bord » de la plateforme de départ du surf (repère de l'étape), 3 studs avant son bord
+local EDGE_Z = TutorialLayout.SURF.start.z - TutorialLayout.SURF.start.size.Z / 2 + 3
 
 type Deps = {
 	player: Player,
@@ -34,11 +36,34 @@ type View = { t: number, velocity: Vector3, onGround: boolean, surfing: boolean,
 type Gesture = { held: { [string]: boolean }, presses: { [string]: boolean }, yaw: number, pitch: number }
 type Pattern = { stage: TutorialLayout.Stage, duration: number, play: (View, any) -> Gesture }
 
--- Cette méthode permet de calculer le cap (degrés) d'une vitesse horizontale lorsqu'un geste aligne la caméra dessus
--- (cap 0 = -Z, positif vers +X).
+-- Cette méthode permet de calculer le cap (degrés) d'une vitesse horizontale du monde, relatif à l'avant des pistes,
+-- lorsqu'un geste aligne la caméra dessus (les gestes donnent des caps relatifs, 0 = avant de la piste).
 local function headingOf(v: Vector3): number
-	return math.deg(math.atan2(v.X, -v.Z))
+	return math.deg(math.atan2(v.X, -v.Z)) - TutorialLayout.YAW
 end
+
+-- Cette méthode permet de fabriquer un geste de surf lorsqu'une variante le joue : Z jusqu'à la rampe, puis `onRamp`
+-- donne touches et cap (relatif) une fois la rampe touchée.
+local function surfGesture(onRamp: (View, any) -> ({ [string]: boolean }, number))
+	return function(v: View, memo: any): Gesture
+		memo.surfed = memo.surfed or v.surfing
+		if memo.surfed then
+			local held, yaw = onRamp(v, memo)
+			return { held = held, presses = {}, yaw = yaw, pitch = -10 }
+		end
+		return { held = { forward = true }, presses = {}, yaw = 0, pitch = -18 }
+	end
+end
+
+-- Centre de la plateforme d'arrivée du surf, dans le repère de l'étape (regard « vers l'arrivée »)
+local GOAL_CENTER = Vector3.new(
+	TutorialLayout.SURF.goal.x,
+	0,
+	TutorialLayout.SURF.ramp.zStart
+		- TutorialLayout.SURF.ramp.run
+		- TutorialLayout.SURF.gap
+		- TutorialLayout.SURF.goal.length / 2
+)
 
 -- Cette méthode permet de fabriquer un geste d'air strafe alterné lorsqu'une variante le joue : touche D puis Q tous les
 -- `period` secondes, caméra tournée à `rate` degrés/s du côté `side` (1 = même côté que la touche, -1 = opposé),
@@ -116,53 +141,84 @@ local PATTERNS: { [string]: Pattern } = {
 			return { held = { forward = true, jump = true }, presses = {}, yaw = 0, pitch = 0 }
 		end,
 	},
-	-- Surf : Z jusqu'à la rampe, puis D tenu (vers la rampe), regard le long de la rampe (correct) ; aucune touche sur la
-	-- rampe ; Q (côté opposé) ; saut au bord sans la rampe, Z tenu ; bhop Z + Espace ; saut au bord puis air strafe
-	-- synchrone pour tenter d'atteindre l'arrivée sans surfer
+	["strafe-w-long"] = { stage = "strafe", duration = 20, play = alternating(120, 0.6, 1, true, true) },
+	-- Surf (regard baissé de 18° au départ, comme le joueur) : Z jusqu'à la rampe, puis sur la rampe :
+	-- surf-ok : D, regard le long de la rampe ; surf-goal : D, regard vers le centre de l'arrivée (débutant qui lit
+	-- « jusqu'au bout ») ; surf-dw : D + Z ; surf-release : D lâché à mi-rampe ; surf-in / surf-out : D, regard tourné
+	-- de 20° vers la rampe / vers le vide ; surf-none : aucune touche ; surf-wrong : Q ; surf-jump : saut au bord ;
+	-- surf-bhop : Z + Espace ; surf-airstrafe : saut au bord puis air strafe synchrone (raccourci tenté)
 	["surf-ok"] = {
 		stage = "surf",
 		duration = 12,
-		play = function(v: View, memo: any)
-			memo.surfed = memo.surfed or v.surfing
-			if memo.surfed then
-				return { held = { right = true }, presses = {}, yaw = 0, pitch = 0 }
-			end
-			return { held = { forward = true }, presses = {}, yaw = 0, pitch = 0 }
-		end,
+		play = surfGesture(function()
+			return { right = true }, 0
+		end),
+	},
+	["surf-goal"] = {
+		stage = "surf",
+		duration = 12,
+		play = surfGesture(function(v: View)
+			local to = GOAL_CENTER - Vector3.new(v.pos.X, 0, v.pos.Z)
+			return { right = true }, math.deg(math.atan2(to.X, -to.Z))
+		end),
+	},
+	["surf-dw"] = {
+		stage = "surf",
+		duration = 12,
+		play = surfGesture(function()
+			return { right = true, forward = true }, 0
+		end),
+	},
+	["surf-release"] = {
+		stage = "surf",
+		duration = 12,
+		play = surfGesture(function(v: View)
+			local mid = TutorialLayout.SURF.ramp.zStart - TutorialLayout.SURF.ramp.run / 2
+			return { right = v.pos.Z > mid }, 0
+		end),
+	},
+	["surf-in"] = {
+		stage = "surf",
+		duration = 12,
+		play = surfGesture(function()
+			return { right = true }, 20
+		end),
+	},
+	["surf-out"] = {
+		stage = "surf",
+		duration = 12,
+		play = surfGesture(function()
+			return { right = true }, -20
+		end),
 	},
 	["surf-none"] = {
 		stage = "surf",
 		duration = 12,
-		play = function(v: View, memo: any)
-			memo.surfed = memo.surfed or v.surfing
-			return { held = { forward = not memo.surfed }, presses = {}, yaw = 0, pitch = 0 }
-		end,
+		play = surfGesture(function()
+			return {}, 0
+		end),
 	},
 	["surf-wrong"] = {
 		stage = "surf",
 		duration = 12,
-		play = function(v: View, memo: any)
-			memo.surfed = memo.surfed or v.surfing
-			if memo.surfed then
-				return { held = { left = true }, presses = {}, yaw = 0, pitch = 0 }
-			end
-			return { held = { forward = true }, presses = {}, yaw = 0, pitch = 0 }
-		end,
+		play = surfGesture(function()
+			return { left = true }, 0
+		end),
 	},
 	["surf-jump"] = {
 		stage = "surf",
 		duration = 12,
 		play = function(v: View, memo: any)
-			local press = not memo.jumped and v.onGround and v.pos.Z <= -17
+			local press = not memo.jumped and v.onGround and v.pos.Z <= EDGE_Z
 			memo.jumped = memo.jumped or press
-			return { held = { forward = true }, presses = { jump = press }, yaw = 0, pitch = 0 }
+			return { held = { forward = true }, presses = { jump = press }, yaw = 0, pitch = -18 }
 		end,
 	},
 	["surf-bhop"] = {
 		stage = "surf",
 		duration = 12,
 		play = function()
-			return { held = { forward = true, jump = true }, presses = {}, yaw = 0, pitch = 0 }
+			return { held = { forward = true, jump = true }, presses = {}, yaw = 0, pitch = -18 }
 		end,
 	},
 	["surf-airstrafe"] = {
@@ -170,9 +226,9 @@ local PATTERNS: { [string]: Pattern } = {
 		duration = 12,
 		play = function(v: View, memo: any)
 			if not memo.jumped then
-				local press = v.onGround and v.pos.Z <= -17
+				local press = v.onGround and v.pos.Z <= EDGE_Z
 				memo.jumped = press
-				return { held = { forward = true }, presses = { jump = press }, yaw = 0, pitch = 0 }
+				return { held = { forward = true }, presses = { jump = press }, yaw = 0, pitch = -18 }
 			end
 			memo.airT = (memo.airT or 0) + TICK
 			memo.yaw = memo.yaw or 0
@@ -187,7 +243,11 @@ local TutorialProbe = {}
 
 -- Cette méthode permet de jouer un geste depuis le départ de son étape lorsque l'attribut est posé, puis d'écrire son
 -- bilan ; rend clavier, souris et mouvement au joueur dans tous les cas.
-local function run(deps: Deps, name: string)
+-- Un nom précédé de « + » joue le geste dans le vrai parcours : pas de retour au départ, le tutoriel passe à l'étape
+-- suivante à la réussite (déroulé chronométré), le geste s'arrête au changement d'étape.
+local function run(deps: Deps, rawName: string)
+	local advance = string.sub(rawName, 1, 1) == "+"
+	local name = if advance then string.sub(rawName, 2) else rawName
 	local pattern = PATTERNS[name]
 	if not pattern then
 		local names = {}
@@ -208,24 +268,27 @@ local function run(deps: Deps, name: string)
 		print("[TutorialProbe] refusé : pas de personnage")
 		return
 	end
-	-- Départ : replacé par le serveur, puis posé SETTLE secondes
-	local placed = false
-	local stopListening = deps.tutorial.onPlaced(function()
-		placed = true
-	end)
-	deps.tutorial.reset()
-	local waitedAt = os.clock()
-	while not placed and os.clock() - waitedAt < START_WAIT do
-		task.wait()
+	-- Départ : replacé par le serveur, puis posé SETTLE secondes (parcours réel : déjà au départ, sans attente)
+	if not advance then
+		local placed = false
+		local stopListening = deps.tutorial.onPlaced(function()
+			placed = true
+		end)
+		deps.tutorial.reset()
+		local waitedAt = os.clock()
+		while not placed and os.clock() - waitedAt < START_WAIT do
+			task.wait()
+		end
+		stopListening()
+		if not placed then
+			print("[TutorialProbe] refusé : pas replacé au départ")
+			return
+		end
+		task.wait(SETTLE)
 	end
-	stopListening()
-	if not placed then
-		print("[TutorialProbe] refusé : pas replacé au départ")
-		return
-	end
-	task.wait(SETTLE)
+	local startedClock = workspace:GetServerTimeNow()
 
-	local origin = TutorialLayout.stageOrigin(pattern.stage)
+	local airAt: { [number]: number } = {} -- premier instant en l'air à 45 et à 50 studs/s (strafe)
 	local progress = TutorialRules.newProgress(pattern.stage)
 	local memo = {}
 	local t, groundTime = 0, 0
@@ -242,14 +305,26 @@ local function run(deps: Deps, name: string)
 		if finished then
 			return
 		end
+		if advance and deps.tutorial.stage() ~= pattern.stage then
+			outcome = "étape suivante"
+			finished = true
+			return
+		end
 		local velocity = deps.movement.getVelocity()
 		local onGround = deps.movement.isGrounded()
 		local surfing = deps.movement.isSurfing()
 		groundTime = if onGround then groundTime + TICK else 0
 		local pos = hrp.Position
-		local localPos = pos - origin
+		local localPos = TutorialLayout.toLocal(pattern.stage, pos)
 		minY = math.min(minY, localPos.Y)
 		local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+		if not onGround then
+			for _, threshold in { 45, 50 } do
+				if speed >= threshold and not airAt[threshold] then
+					airAt[threshold] = t
+				end
+			end
+		end
 		local ok = TutorialRules.tick(progress, {
 			dt = TICK,
 			onGround = onGround,
@@ -287,7 +362,7 @@ local function run(deps: Deps, name: string)
 			groundTime = groundTime,
 		}
 		local gesture = pattern.play(view, memo)
-		deps.fpsCamera.setAngles(gesture.yaw, gesture.pitch)
+		deps.fpsCamera.setAngles(gesture.yaw + TutorialLayout.YAW, gesture.pitch)
 		deps.input.applyVirtual(gesture.held, gesture.presses)
 		t += TICK
 	end
@@ -298,6 +373,8 @@ local function run(deps: Deps, name: string)
 	end
 	deps.input.setVirtual(true)
 	deps.fpsCamera.setScripted(true)
+	-- Le tutoriel ne passe pas à l'étape suivante pendant la mesure
+	deps.tutorial.setMeasuring(not advance)
 	local startedAt = os.clock()
 	while not finished and os.clock() - startedAt < pattern.duration + 10 do
 		task.wait()
@@ -305,11 +382,17 @@ local function run(deps: Deps, name: string)
 	deps.movement.setTickHook(nil)
 	deps.input.setVirtual(false)
 	deps.fpsCamera.setScripted(false)
+	deps.tutorial.setMeasuring(false)
 
+	-- Cette méthode permet d'écrire l'instant où un seuil a été atteint en l'air lorsque le bilan est composé.
+	local function at(threshold: number): string
+		local value = airAt[threshold]
+		return if value then string.format("%.2f s", value) else "jamais"
+	end
 	print(
 		string.format(
 			"[TutorialProbe] %s : %s après %.2f s ; réussite %s ; vitesse max %.1f studs/s (course %d) ; série bhop %d ; "
-				.. "surf vu %s ; y min %.1f",
+				.. "surf vu %s ; y min %.1f ; en l'air 45 : %s, 50 : %s",
 			name,
 			outcome,
 			t,
@@ -318,7 +401,17 @@ local function run(deps: Deps, name: string)
 			MovementConfig.RUN_SPEED,
 			progress.chain,
 			tostring(progress.surfed),
-			minY
+			minY,
+			at(45),
+			at(50)
+		)
+	)
+	print(
+		string.format(
+			"[TutorialProbe] %s horloge serveur %.2f → %.2f",
+			rawName,
+			startedClock,
+			workspace:GetServerTimeNow()
 		)
 	)
 	print("[TutorialProbe] " .. name .. " vitesse (t:studs/s) " .. table.concat(trace, " "))
@@ -343,6 +436,7 @@ function TutorialProbe.init(deps: Deps)
 			deps.movement.setTickHook(nil)
 			deps.input.setVirtual(false)
 			deps.fpsCamera.setScripted(false)
+			deps.tutorial.setMeasuring(false)
 		end
 		busy = false
 		deps.player:SetAttribute(ATTRIBUTE, nil)

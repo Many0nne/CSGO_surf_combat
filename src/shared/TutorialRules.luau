@@ -7,11 +7,40 @@ local TutorialRules = {}
 
 -- Attribut posé par le serveur sur un personnage du tutoriel : ni classement, ni relais aux autres, ni cible des bots
 TutorialRules.ATTRIBUTE = "InTutorial"
--- Messages du remote Tutorial. Client → serveur : RESET (repartir du départ de l'étape). Serveur → client : START
--- (entrée dans le tutoriel, avec l'étape), STAGE (placé au départ d'une étape : chute, étape suivante, recommencer).
+-- Messages du remote Tutorial, toujours suivis d'une étape ("" si aucune).
+-- Client → serveur : READY (client prêt, le serveur le fait entrer s'il doit voir le tutoriel), RESET (repartir du
+-- départ de l'étape), DONE (étape réussie), REPLAY (rejouer depuis APPRENDRE), RESUME (reprise après un indice figé :
+-- l'anti-vol repart de là). Serveur → client : START (entrée dans le tutoriel), STAGE (placé au départ d'une étape),
+-- FINISH (tutoriel fini, le client entre dans la manche), FAILED (personnage impossible à charger, retour au menu).
+TutorialRules.READY = "ready"
 TutorialRules.RESET = "reset"
+TutorialRules.DONE = "done"
+TutorialRules.REPLAY = "replay"
+TutorialRules.RESUME = "resume"
 TutorialRules.START = "start"
 TutorialRules.STAGE = "stage"
+TutorialRules.FINISH = "finish"
+TutorialRules.FAILED = "failed"
+TutorialRules.CLIENT_MESSAGES = {
+	TutorialRules.READY,
+	TutorialRules.RESET,
+	TutorialRules.DONE,
+	TutorialRules.REPLAY,
+	TutorialRules.RESUME,
+}
+TutorialRules.STAGE_ARGS = { "", "bhop", "strafe", "surf" }
+
+-- Première visite : enregistrement du tutoriel (TutorialStore) lu "done" (fait), "none" (jamais écrit) ou "unknown"
+-- (lecture en échec, Studio sans accès aux API compris) ; statsFresh = StatsStore.isNewcomer (true : aucune stat
+-- enregistrée, false : joueur existant, nil : chargement en échec).
+export type Record = "done" | "none" | "unknown"
+
+-- Cette méthode permet de décider si un joueur qui arrive doit passer par le tutoriel lorsque ses données sont lues :
+-- seulement un compte neuf (ni tutoriel fait, ni statistiques) ; au moindre doute, pas de tutoriel (un ancien joueur
+-- ne doit jamais s'y retrouver à cause d'une lecture en échec).
+function TutorialRules.needsTutorial(record: Record, statsFresh: boolean?): boolean
+	return record == "none" and statsFresh == true
+end
 
 -- Bhop : sauts enchaînés à la suite, chacun repartant du sol en moins de BHOP_GROUND_MAX (fenêtre du bhop,
 -- MovementConfig.BHOP_LAND_WINDOW) et à au moins BHOP_MIN_SPEED (on avance : un bhop sur place ne compte pas). Seuil

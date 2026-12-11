@@ -4,45 +4,54 @@ return function(T, Loader)
 	local Config = loader:require("src/shared/MovementConfig")
 
 	-- Cette méthode permet de retrouver une pièce du plan par son nom et son étape lorsque le test en vérifie une.
-	local function find(name: string, x: number): any
+	local function find(name: string, stage: string): any
 		for _, part in Layout.parts() do
-			if part.name == name and math.abs(part.cframe.Position.X - x) < 200 then
+			if part.name == name and Layout.stageAt(part.cframe.Position) == stage then
 				return part
 			end
 		end
 		return nil
 	end
 
-	local surfX = Layout.stageOrigin("surf").X
-
 	T.describe("TutorialLayout rampe de surf", function()
-		local ramp = find("Ramp", surfX)
+		local ramp = find("Ramp", "surf")
 
-		T.it("a une face surfable tournée vers la gauche (normale entre mur et sol marchable)", function()
+		T.it("a une face surfable tournée vers la gauche de la piste (normale entre mur et sol marchable)", function()
 			T.expectEqual(ramp ~= nil, true)
 			local size = ramp.size
 			local normal = ramp.cframe:VectorToWorldSpace(Vector3.new(0, size.Z, -size.Y).Unit)
 			T.expectEqual(normal.Y < Config.SURF_NORMAL_Y, true)
 			T.expectEqual(normal.Y > Config.SURF_NORMAL_MIN, true)
-			T.expectEqual(normal.X < -0.7, true)
+			local localNormal = Layout.stageFrame("surf"):VectorToObjectSpace(normal)
+			T.expectEqual(localNormal.X < -0.7, true)
 			-- Pente dans les 50-62° conseillés (docs/maps.md)
 			local slope = math.deg(math.acos(normal.Y))
 			T.expectEqual(slope >= 50 and slope <= 62, true)
 		end)
 
+		T.it("descend sur sa longueur : crête au début sous la plateforme de départ, plus bas au bout", function()
+			local r = Layout.SURF.ramp
+			-- X local vers l'avant et vers le bas : le début de la rampe est en -X local
+			local ridgeStart = ramp.cframe * Vector3.new(-ramp.size.X / 2, ramp.size.Y / 2, ramp.size.Z / 2)
+			local ridgeEnd = ramp.cframe * Vector3.new(ramp.size.X / 2, ramp.size.Y / 2, ramp.size.Z / 2)
+			local a, b = Layout.toLocal("surf", ridgeStart), Layout.toLocal("surf", ridgeEnd)
+			T.expectNear(a.Y, r.ridgeStart, 1e-3)
+			T.expectNear(a.Z, r.zStart, 1e-3)
+			T.expectNear(a.X, 0, 1e-3)
+			T.expectNear(b.Y, r.ridgeStart - r.drop, 1e-3)
+			T.expectNear(b.Z, r.zStart - r.run, 1e-3)
+		end)
+
 		T.it(
-			"descend sur sa longueur : crête au début juste sous la plateforme de départ, plus bas au bout",
+			"passe sous la plateforme de départ, qui avance au-dessus de son début (rampe visible du départ)",
 			function()
-				local r = Layout.SURF.ramp
-				local origin = Layout.stageOrigin("surf")
-				-- X local vers l'avant (-Z) et vers le bas : le début de la rampe est en -X local
-				local ridgeStart = ramp.cframe * Vector3.new(-ramp.size.X / 2, ramp.size.Y / 2, ramp.size.Z / 2)
-				local ridgeEnd = ramp.cframe * Vector3.new(ramp.size.X / 2, ramp.size.Y / 2, ramp.size.Z / 2)
-				T.expectNear((ridgeStart - origin).Y, r.ridgeStart, 1e-3)
-				T.expectNear((ridgeStart - origin).Z, r.zStart, 1e-3)
-				T.expectNear((ridgeStart - origin).X, 0, 1e-3)
-				T.expectNear((ridgeEnd - origin).Y, r.ridgeStart - r.drop, 1e-3)
-				T.expectNear((ridgeEnd - origin).Z, r.zStart - r.run, 1e-3)
+				local s = Layout.SURF
+				local startEdge = s.start.z - s.start.size.Z / 2
+				T.expectEqual(startEdge < s.ramp.zStart - 10, true)
+				-- Crête sous le dessous de la plateforme à son bord, sans la toucher
+				local r = s.ramp
+				local ridgeAtEdge = r.ridgeStart - r.drop * (r.zStart - startEdge) / r.run
+				T.expectEqual(ridgeAtEdge < -s.start.size.Y - 2, true)
 			end
 		)
 	end)
@@ -61,6 +70,26 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("TutorialLayout îlots", function()
+		T.it("sépare les îlots d'au moins 3 000 studs, tous loin des maps", function()
+			for i, a in Layout.STAGES do
+				local pa = Layout.stageFrame(a).Position
+				T.expectEqual(pa.Z > 20000, true)
+				for j, b in Layout.STAGES do
+					if i < j then
+						T.expectEqual((Layout.stageFrame(b).Position - pa).Magnitude >= 3000, true)
+					end
+				end
+			end
+		end)
+
+		T.it("tourne l'avant des pistes dos au soleil couchant", function()
+			local forward = Layout.stageFrame("bhop").LookVector
+			local sun = Vector3.new(-0.917, 0, -0.399)
+			T.expectEqual(forward:Dot(sun) < -0.95, true)
+		end)
+	end)
+
 	T.describe("TutorialLayout départs et sorties", function()
 		T.it("pose chaque départ au-dessus d'un sol, dans son étape, sans être sorti", function()
 			for _, stage in Layout.STAGES do
@@ -68,34 +97,34 @@ return function(T, Loader)
 				T.expectEqual(Layout.stageAt(pos), stage)
 				T.expectEqual(Layout.isOut(stage, pos), false)
 				T.expectEqual(Layout.inGoal(pos), false)
-				local floorName = if stage == "surf" then "Start" else "Floor"
-				local floor = find(floorName, pos.X)
-				local top = floor.cframe.Position.Y + floor.size.Y / 2
-				T.expectNear(pos.Y - top, Layout.ROOT_ABOVE_FLOOR, 1e-3)
+				local floor = find(if stage == "surf" then "Start" else "Floor", stage)
 				local local_ = floor.cframe:PointToObjectSpace(pos)
+				T.expectNear(local_.Y - floor.size.Y / 2, Layout.ROOT_ABOVE_FLOOR, 1e-3)
 				T.expectEqual(math.abs(local_.X) < floor.size.X / 2, true)
 				T.expectEqual(math.abs(local_.Z) < floor.size.Z / 2, true)
 			end
 		end)
 
 		T.it("sort après une chute ou au bout de la piste", function()
-			local bhop = Layout.startCFrame("bhop").Position
-			T.expectEqual(Layout.isOut("bhop", bhop - Vector3.new(0, 40, 0)), true)
-			T.expectEqual(Layout.isOut("bhop", bhop - Vector3.new(0, 0, Layout.BHOP.length - 10)), true)
-			T.expectEqual(Layout.isOut("bhop", bhop - Vector3.new(0, 0, 200)), false)
-			local surf = Layout.startCFrame("surf").Position
-			T.expectEqual(Layout.isOut("surf", surf - Vector3.new(0, 60, 0)), false)
-			T.expectEqual(Layout.isOut("surf", surf - Vector3.new(0, 200, 0)), true)
+			local frame = Layout.stageFrame("bhop")
+			T.expectEqual(Layout.isOut("bhop", frame * Vector3.new(0, -40, 0)), true)
+			T.expectEqual(Layout.isOut("bhop", frame * Vector3.new(0, 5, -(Layout.BHOP.length - 10))), true)
+			T.expectEqual(Layout.isOut("bhop", frame * Vector3.new(0, 5, -200)), false)
+			local surf = Layout.stageFrame("surf")
+			T.expectEqual(Layout.isOut("surf", surf * Vector3.new(0, -60, 0)), false)
+			T.expectEqual(Layout.isOut("surf", surf * Vector3.new(0, -200, 0)), true)
 		end)
 
-		T.it("reconnaît une racine posée sur la plateforme d'arrivée", function()
-			local origin = Layout.stageOrigin("surf")
+		T.it("reconnaît une racine posée sur la plateforme d'arrivée, marge comprise", function()
 			local s = Layout.SURF
 			local z = s.ramp.zStart - s.ramp.run - s.gap - 20
-			local onPad = origin + Vector3.new(s.goal.x, Layout.goalTop() + Layout.ROOT_ABOVE_FLOOR, z)
+			local frame = Layout.stageFrame("surf")
+			local onPad = frame * Vector3.new(s.goal.x, Layout.goalTop() + Layout.ROOT_ABOVE_FLOOR, z)
 			T.expectEqual(Layout.inGoal(onPad), true)
-			T.expectEqual(Layout.inGoal(onPad + Vector3.new(0, 30, 0)), false)
-			T.expectEqual(Layout.inGoal(onPad + Vector3.new(0, 0, 40)), false)
+			T.expectEqual(Layout.inGoal(frame * Vector3.new(s.goal.x, Layout.goalTop() + 35, z)), false)
+			local beforePad = frame * Vector3.new(s.goal.x, Layout.goalTop() + 5, z + 25)
+			T.expectEqual(Layout.inGoal(beforePad), false)
+			T.expectEqual(Layout.inGoal(beforePad, 6), true)
 		end)
 
 		T.it("ne reconnaît aucune étape près des maps", function()

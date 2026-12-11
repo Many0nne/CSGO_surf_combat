@@ -279,6 +279,16 @@ function CharacterSync.teleport(player: Player, pos: Vector3): boolean
 	return true
 end
 
+-- Cette méthode permet de faire repartir l'enveloppe du vol de la dernière position acceptée lorsqu'un joueur du
+-- tutoriel (#702) reprend après un indice figé (variante B) : resté immobile en l'air le temps de la consigne, il serait
+-- sinon jugé « au-dessus de la trajectoire balistique ».
+function CharacterSync.restartGuard(player: Player)
+	local track = tracks[player]
+	if track and track.char == player.Character then
+		MovementGuardRules.restart(track.guard.flight, os.clock(), track.lastPos.Y)
+	end
+end
+
 -- Cette méthode permet de juger un paquet accepté par le seau avec les règles du noclip et du vol lorsque la map est
 -- prête ; renvoie true si le paquet est refusé (mode bloquant), false s'il est accepté, puis true s'il a été
 -- signalé (violation au journal seul, position appliquée quand même).

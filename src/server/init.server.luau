@@ -657,6 +657,8 @@ local function onCharacterAdded(player: Player, char: Model)
 	task.defer(function()
 		if char.Parent and player.Character == char then
 			Analytics.spawned(player)
+			-- Sorti du tutoriel (#702) : étape En partie de son funnel
+			TutorialService.noteInGame(player)
 		end
 	end)
 	char.Destroying:Connect(function()
@@ -679,6 +681,9 @@ TutorialService.init(tutorialRmt, {
 		return InventoryRules.outfitOf(InventoryStore.equipped(player))
 	end,
 	teleport = CharacterSync.teleport,
+	restartGuard = CharacterSync.restartGuard,
+	isNewcomer = StatsStore.isNewcomer,
+	analytics = Analytics.tutorialStep,
 })
 -- Bruits de pas (#146) : détectés sur chaque position acceptée (joueurs et bots), relayés aux autres clients et
 -- entendus par les bots

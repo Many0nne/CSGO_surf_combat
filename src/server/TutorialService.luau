@@ -1,35 +1,51 @@
 -- Tutoriel jouable (#702) : zone isolée sur le même serveur, construite au démarrage dans Workspace.Tutorial
 -- (TutorialLayout), où un joueur apparaît hors de la manche pour apprendre le bhop, l'air strafe et le surf.
--- Isolement : son personnage porte l'attribut TutorialRules.ATTRIBUTE ; il n'est pas un personnage « en jeu »
--- (Participants.characterOf rend nil : ni classement, ni cible des bots, ni point d'apparition à éviter, ni détruit en
--- fin de manche), ses positions ne sont pas relayées aux autres clients (CharacterSync), et init.server ne lui donne ni
--- armes, ni gains, ni piste du clip de la partie. Le mouvement reste celui du jeu ; le serveur le replace au départ de
--- l'étape quand il sort (chute, bout de piste) par CharacterSync.teleport, comme une correction sans violation.
+-- Entrée : automatique à la première visite (TutorialRules.needsTutorial : ni tutoriel fait dans TutorialStore, ni
+-- statistiques), une fois le client prêt (message READY) ; ou REJOUER depuis APPRENDRE (REPLAY). Pas de sortie avant la
+-- fin : après le surf, le tutoriel est noté fait, le personnage retiré, et le client entre dans la manche par la
+-- demande d'apparition normale (manche en cours, ou nouvelle avec bots).
+-- Isolement : son personnage porte l'attribut TutorialRules.ATTRIBUTE et n'est pas un personnage « en jeu »
+-- (Participants.markTutorial : ni classement, ni cible des bots, ni point d'apparition à éviter, ni détruit en fin de
+-- manche), ses positions ne sont pas relayées aux autres clients (CharacterSync), et init.server ne lui donne ni armes,
+-- ni gains, ni piste du clip de la partie. Le mouvement reste celui du jeu ; le serveur le replace au départ de l'étape
+-- quand il sort (chute, bout de piste) par CharacterSync.teleport, comme une correction sans violation.
 -- Studio : attribut Player `DebugTutorial` = "bhop" | "strafe" | "surf" (contexte Server) fait entrer le joueur dans le
--- tutoriel à cette étape, ou l'y déplace ; nil l'en sort.
+-- tutoriel à cette étape, ou l'y déplace ; nil l'en sort. Première visite simulée : TutorialStore.DEBUG_ATTRIBUTE.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
+local AnalyticsRules = require(ReplicatedStorage.Shared.AnalyticsRules)
 local CharacterAppearance = require(ReplicatedStorage.Shared.CharacterAppearance)
 local CollisionGroups = require(ReplicatedStorage.Shared.CollisionGroups)
 local TutorialLayout = require(ReplicatedStorage.Shared.TutorialLayout)
 local TutorialRules = require(ReplicatedStorage.Shared.TutorialRules)
 local CheatLog = require(ServerScriptService.Server.CheatLog)
 local Participants = require(ServerScriptService.Server.Participants)
+local TutorialStore = require(ServerScriptService.Server.TutorialStore)
 
 local TutorialService = {}
 
 -- Attribut de debug du Player (Studio)
 local DEBUG_ATTRIBUTE = "DebugTutorial"
+-- Attente au plus (s) des statistiques du joueur pour décider de sa première visite
+local STATS_WAIT = 20
+-- Marge (studs) du contrôle serveur de l'arrivée du surf : la position acceptée a un peu de retard sur le client
+local GOAL_MARGIN = 8
 
 export type Deps = {
 	-- Tenue équipée (#521) : posée sur le personnage du tutoriel comme en partie
 	outfit: (Player) -> string?,
 	-- Replace un joueur vivant à une position décidée par le serveur (CharacterSync.teleport)
 	teleport: (Player, Vector3) -> boolean,
+	-- Fait repartir l'anti-vol de la dernière position acceptée (CharacterSync.restartGuard)
+	restartGuard: (Player) -> (),
+	-- Ancienneté lue dans les statistiques (StatsStore.isNewcomer) : nil tant qu'inconnue
+	isNewcomer: (Player) -> boolean?,
+	-- Étape du funnel Tutoriel (Analytics.tutorialStep)
+	analytics: (Player, AnalyticsRules.Step, boolean?) -> (),
 }
 
 local deps: Deps? = nil
@@ -38,14 +54,27 @@ local remote: RemoteEvent? = nil
 -- CharacterAdded)
 local stages: { [Player]: TutorialLayout.Stage } = {}
 local loading: { [Player]: boolean } = {}
+local replays: { [Player]: boolean } = {}
+-- Première visite : client prêt (READY reçu), décision prise (true : à faire entrer), entrée déjà faite
+local ready: { [Player]: boolean } = {}
+local decisions: { [Player]: boolean } = {}
+local entered: { [Player]: boolean } = {}
+-- Sortis du tutoriel, en attente de leur apparition dans la manche (étape En partie du funnel)
+local awaitingGame: { [Player]: boolean } = {}
 
--- Couleurs de la maquette (#702, étape 1) : gris du béton des maps, arêtes et but ambrés (UITheme.Colors.Accent)
+-- Couleurs de la maquette (#702) : gris du béton des maps, arêtes et but ambrés (UITheme.Colors.Accent)
 local COLORS = {
 	floor = Color3.fromRGB(110, 108, 104),
 	wall = Color3.fromRGB(88, 86, 84),
 	ramp = Color3.fromRGB(128, 124, 118),
 	goal = Color3.fromRGB(255, 176, 46),
 	edge = Color3.fromRGB(255, 176, 46),
+}
+-- Étape du funnel atteinte par la réussite de chaque étape du tutoriel
+local DONE_STEPS = {
+	bhop = AnalyticsRules.Tutorial.BHOP,
+	strafe = AnalyticsRules.Tutorial.STRAFE,
+	surf = AnalyticsRules.Tutorial.SURF,
 }
 
 -- Cette méthode permet de construire la zone du tutoriel dans Workspace lorsque le serveur démarre : pièces ancrées du
@@ -82,10 +111,10 @@ local function buildZone(): Model
 	return model
 end
 
--- Cette méthode permet de prévenir le client d'un placement lorsque le serveur pose son personnage au départ d'une étape.
-local function notify(player: Player, message: string, stage: TutorialLayout.Stage)
+-- Cette méthode permet de prévenir le client lorsque le serveur pose son personnage, finit ou rate son tutoriel.
+local function notify(player: Player, message: string, stage: string?)
 	if remote and player.Parent then
-		remote:FireClient(player, message, stage)
+		remote:FireClient(player, message, stage or "")
 	end
 end
 
@@ -108,6 +137,11 @@ function TutorialService.moveTo(player: Player, stage: TutorialLayout.Stage): bo
 		return false
 	end
 	stages[player] = stage
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return false
+	end
 	if not d.teleport(player, TutorialLayout.startCFrame(stage).Position) then
 		return false
 	end
@@ -115,20 +149,26 @@ function TutorialService.moveTo(player: Player, stage: TutorialLayout.Stage): bo
 	return true
 end
 
--- Cette méthode permet de faire entrer un joueur dans le tutoriel à une étape lorsqu'il arrive pour la première fois
--- (ou par le debug) : personnage chargé hors de la manche, marqué, habillé, posé au départ. Refusé s'il a déjà un
--- personnage ou un chargement en vol ; renvoie true si le chargement est lancé.
-function TutorialService.start(player: Player, stage: TutorialLayout.Stage): boolean
+-- Cette méthode permet de faire entrer un joueur dans le tutoriel à une étape lorsqu'il arrive pour la première fois,
+-- le rejoue ou par le debug : personnage chargé hors de la manche, marqué, habillé, posé au départ. Refusé s'il a déjà
+-- un personnage ou un chargement en vol ; renvoie true si le chargement est lancé. Un échec de chargement renvoie le
+-- client au menu (FAILED).
+function TutorialService.start(player: Player, stage: TutorialLayout.Stage, replay: boolean?): boolean
 	local d = deps
 	-- Un personnage détruit (fin de manche, retour au menu) peut rester référencé par Player.Character
 	local current = player.Character
-	if not d or loading[player] or (current and current.Parent) then
+	if not d or loading[player] or stages[player] or (current and current.Parent) then
 		return false
 	end
 	stages[player] = stage
 	loading[player] = true
+	replays[player] = replay == true
+	entered[player] = true
 	-- Avant le chargement : le client quitte le menu et attend ce personnage (au menu, il l'ignorerait)
 	notify(player, TutorialRules.START, stage)
+	if stage == "bhop" then
+		d.analytics(player, AnalyticsRules.Tutorial.START, replay)
+	end
 	local conn: RBXScriptConnection
 	conn = player.CharacterAdded:Connect(function(char)
 		conn:Disconnect()
@@ -147,13 +187,14 @@ function TutorialService.start(player: Player, stage: TutorialLayout.Stage): boo
 		conn:Disconnect()
 		stages[player] = nil
 		warn("[TutorialService] LoadCharacterAsync a échoué pour " .. player.Name .. " :", err)
+		notify(player, TutorialRules.FAILED)
 		return false
 	end
 	return true
 end
 
--- Cette méthode permet de sortir un joueur du tutoriel lorsqu'il le finit (ou par le debug) : personnage détruit, plus
--- marqué ; la suite (manche) passe par la demande d'apparition normale.
+-- Cette méthode permet de sortir un joueur du tutoriel lorsqu'il le finit (ou par le debug) : plus marqué en premier
+-- (sa demande d'apparition sera acceptée), puis personnage détruit.
 function TutorialService.leave(player: Player)
 	if not stages[player] then
 		return
@@ -165,6 +206,42 @@ function TutorialService.leave(player: Player)
 	end
 end
 
+-- Cette méthode permet de finir le tutoriel lorsque le surf est réussi : noté fait (première visite), personnage
+-- retiré, puis le client entre dans la manche (FINISH).
+local function finish(player: Player)
+	if not replays[player] then
+		task.spawn(TutorialStore.markDone, player)
+	end
+	TutorialService.leave(player)
+	awaitingGame[player] = true
+	notify(player, TutorialRules.FINISH)
+end
+
+-- Cette méthode permet de traiter une étape annoncée réussie par le client lorsqu'elle arrive : seulement l'étape en
+-- cours ; le surf est recoupé avec la dernière position acceptée (sur l'arrivée). Étape suivante, ou fin.
+local function onDone(player: Player, stage: string)
+	local d = deps
+	local current = stages[player]
+	if not d or not current or current ~= stage then
+		return
+	end
+	if current == "surf" then
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not root or not TutorialLayout.inGoal(root.Position, GOAL_MARGIN) then
+			warn("[TutorialService] surf annoncé réussi hors de l'arrivée pour " .. player.Name .. " : ignoré")
+			return
+		end
+	end
+	d.analytics(player, DONE_STEPS[current])
+	local nextStage = TutorialRules.nextStage(current)
+	if nextStage then
+		TutorialService.moveTo(player, nextStage)
+	else
+		finish(player)
+	end
+end
+
 -- Cette méthode permet de juger une position acceptée d'un personnage du tutoriel lorsque CharacterSync la pose : sortie
 -- de l'étape (chute, bout de piste) → retour au départ.
 function TutorialService.onAccepted(char: Model, pos: Vector3)
@@ -173,6 +250,55 @@ function TutorialService.onAccepted(char: Model, pos: Vector3)
 	if player and stage and TutorialLayout.isOut(stage, pos) then
 		TutorialService.moveTo(player, stage)
 	end
+end
+
+-- Cette méthode permet d'appeler l'étape En partie du funnel lorsqu'un joueur sorti du tutoriel apparaît dans la manche.
+function TutorialService.noteInGame(player: Player)
+	if awaitingGame[player] and deps then
+		awaitingGame[player] = nil
+		deps.analytics(player, AnalyticsRules.Tutorial.IN_GAME)
+	end
+end
+
+-- Cette méthode permet de faire entrer un joueur à sa première visite lorsque la décision est prise et son client prêt
+-- (dans un ordre ou dans l'autre), une seule fois par session.
+local function tryFirstVisit(player: Player)
+	if ready[player] and decisions[player] and not entered[player] then
+		TutorialService.start(player, "bhop")
+	end
+end
+
+-- Cette méthode permet de décider de la première visite d'un joueur lorsqu'il arrive : enregistrement du tutoriel, puis
+-- ancienneté des statistiques (attendue au plus STATS_WAIT) ; profil de debug en Studio.
+local function decide(player: Player)
+	local d = deps
+	if not d then
+		return
+	end
+	local record = TutorialStore.load(player)
+	local fresh: boolean? = nil
+	local profile = TutorialStore.debugProfile()
+	if profile then
+		fresh = profile == "new"
+	elseif record == "none" then
+		local since = os.clock()
+		fresh = d.isNewcomer(player)
+		while fresh == nil and player.Parent and os.clock() - since < STATS_WAIT do
+			task.wait(0.25)
+			fresh = d.isNewcomer(player)
+		end
+	end
+	decisions[player] = TutorialRules.needsTutorial(record, fresh)
+	print(
+		string.format(
+			"[TutorialService] %s : tutoriel %s, stats %s → %s",
+			player.Name,
+			record,
+			if fresh == nil then "inconnues" elseif fresh then "vides" else "présentes",
+			if decisions[player] then "première visite" else "menu"
+		)
+	)
+	tryFirstVisit(player)
 end
 
 -- Cette méthode permet d'appliquer l'attribut de debug d'un joueur lorsqu'il change (Studio) : entrée, déplacement
@@ -195,23 +321,46 @@ local function applyDebug(player: Player)
 	end
 end
 
--- Cette méthode permet de brancher le tutoriel lorsque le serveur démarre : zone construite, remote Tutorial (RESET),
--- départs nettoyés, attribut de debug (Studio).
+-- Cette méthode permet de traiter un message du client lorsqu'il passe la garde commune.
+local function onMessage(player: Player, message: string, stage: string)
+	local d = deps
+	if not d then
+		return
+	end
+	if message == TutorialRules.READY then
+		ready[player] = true
+		tryFirstVisit(player)
+	elseif message == TutorialRules.RESET then
+		local current = stages[player]
+		if current then
+			TutorialService.moveTo(player, current)
+		end
+	elseif message == TutorialRules.DONE then
+		onDone(player, stage)
+	elseif message == TutorialRules.REPLAY then
+		TutorialService.start(player, "bhop", true)
+	elseif message == TutorialRules.RESUME then
+		if stages[player] then
+			d.restartGuard(player)
+		end
+	end
+end
+
+-- Cette méthode permet de brancher le tutoriel lorsque le serveur démarre : zone construite, remote Tutorial, décision
+-- de première visite à chaque arrivée, départs nettoyés, attribut de debug (Studio).
 function TutorialService.init(tutorialRemote: RemoteEvent, dependencies: Deps)
 	deps = dependencies
 	remote = tutorialRemote
 	buildZone()
-	tutorialRemote.OnServerEvent:Connect(function(player, message)
-		if not CheatLog.admit(player, tutorialRemote.Name, message) then
+	tutorialRemote.OnServerEvent:Connect(function(player, message, stage)
+		if not CheatLog.admit(player, tutorialRemote.Name, message, stage) then
 			return
 		end
-		local stage = stages[player]
-		if message == TutorialRules.RESET and stage then
-			TutorialService.moveTo(player, stage)
-		end
+		onMessage(player, message, stage)
 	end)
-	-- Cette méthode permet de suivre l'attribut de debug d'un joueur lorsqu'il arrive (Studio seulement).
+	-- Cette méthode permet de suivre un joueur qui arrive : décision de première visite, attribut de debug (Studio).
 	local function watch(player: Player)
+		task.spawn(decide, player)
 		if RunService:IsStudio() then
 			player:GetAttributeChangedSignal(DEBUG_ATTRIBUTE):Connect(function()
 				applyDebug(player)
@@ -225,6 +374,11 @@ function TutorialService.init(tutorialRemote: RemoteEvent, dependencies: Deps)
 	Players.PlayerRemoving:Connect(function(player)
 		stages[player] = nil
 		loading[player] = nil
+		replays[player] = nil
+		ready[player] = nil
+		decisions[player] = nil
+		entered[player] = nil
+		awaitingGame[player] = nil
 	end)
 end
 

@@ -236,8 +236,13 @@ RemoteGuard.RULES = {
 		burst = 3,
 		args = { RemoteGuard.enum({ TrainingRules.JOIN, TrainingRules.LEAVE }) },
 	},
-	-- Tutoriel (#702) : repartir du départ de l'étape (bouton ou sonde de mesure) ; ignoré hors tutoriel
-	[N.TUTORIAL] = { rate = 2, burst = 4, args = { RemoteGuard.enum({ TutorialRules.RESET }) } },
+	-- Tutoriel (#702) : message et étape ("" si aucune) ; un message hors de propos (pas dans le tutoriel, autre étape)
+	-- est ignoré par TutorialService
+	[N.TUTORIAL] = {
+		rate = 3,
+		burst = 6,
+		args = { RemoteGuard.enum(TutorialRules.CLIENT_MESSAGES), RemoteGuard.enum(TutorialRules.STAGE_ARGS) },
+	},
 	-- Id de la caisse à ouvrir (#332) ; existence et droit (admin ou Studio) vérifiés ensuite par CrateService
 	[N.OPEN_CRATE] = { rate = 1, burst = 3, args = { RemoteGuard.string(InventoryRules.MAX_ID_LENGTH) } },
 	-- Id de la caisse à acheter (#393) ; existence, prix, solde et achat déjà en vol vérifiés ensuite par CrateService

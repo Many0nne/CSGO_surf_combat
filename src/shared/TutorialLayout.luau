@@ -1,22 +1,31 @@
--- Plan de la zone du tutoriel (#702) : trois espaces côte à côte, loin des maps jouées et au-dessus de leur hauteur de
--- mort, construits par le serveur au démarrage (TutorialZone) dans Workspace.Tutorial. Règle pure : pièces (boîtes et
--- coins), départ de chaque étape, sortie de zone (retour au départ) et but du surf, testés
--- (tests/specs/TutorialLayout.spec.luau). Repère de chaque étape : origine au bord de départ, on avance vers -Z (cap 0).
+-- Plan de la zone du tutoriel (#702) : trois îlots, un par étape, loin des maps jouées et au-dessus de leur hauteur de
+-- mort, construits par le serveur au démarrage (TutorialService) dans Workspace.Tutorial. Règle pure : pièces (boîtes
+-- et coins), départ de chaque étape, sortie de zone (retour au départ) et but du surf, testés
+-- (tests/specs/TutorialLayout.spec.luau).
+-- Repère d'une étape (stageFrame) : origine au bord de départ, on avance vers -Z local. Les îlots sont espacés de
+-- ISLAND_SPACING (aucun ne se voit depuis un autre, brume du crépuscule) et tournés le dos au soleil couchant : sa
+-- lueur (Atmosphere.Glare, soleil à 1,4° au-dessus de l'horizon) éblouissait le joueur sur la gauche (#702, étape 1).
 --
 -- 1. bhop : piste droite, murets de chaque côté, quelques sauts enchaînés Espace tenu.
 -- 2. strafe : piste large et plate (sans pente ni boost : seul l'air strafe fait gagner de la vitesse).
--- 3. surf : plateforme de départ, rampe au milieu, plateforme d'arrivée en face, vide entre les trois. La rampe est un
---    coin incliné (face de surf à 57° vers la gauche, mur vertical à droite), qui descend sur sa longueur : un joueur
---    qui reste dessus en tenant D (vers la rampe) arrive au bout assez vite pour franchir le trou ; un saut, un bhop ou
---    une glissade sans tenir la rampe tombe dans le vide (mesures : docs/ui.md « Tutoriel »).
+-- 3. surf : plateforme de départ qui avance au-dessus du début de la rampe, rampe au milieu, plateforme d'arrivée en
+--    face, vide entre les trois. La rampe est un coin incliné (face de surf à 58° vers la gauche, mur vertical à
+--    droite), qui descend sur sa longueur : un joueur qui reste dessus en tenant D (vers la rampe) arrive au bout assez
+--    vite pour franchir le trou ; un saut, un bhop ou une glissade sans tenir la rampe tombe dans le vide (mesures :
+--    docs/ui.md « Tutoriel »).
 
 local TutorialLayout = {}
 
 -- Nom du modèle construit dans Workspace
 TutorialLayout.FOLDER = "Tutorial"
--- Origine de la zone : loin de toute map (Ski2, la plus grande, tient dans ±2 500 studs), au-dessus des hauteurs de
+-- Origine du premier îlot : loin de toute map (Ski2, la plus loin, s'arrête vers z = 4 070), au-dessus des hauteurs de
 -- mort, et hors de vue des joueurs en partie (brume du crépuscule)
 TutorialLayout.ORIGIN = Vector3.new(0, 600, 30000)
+-- Cap caméra (degrés, 0 = -Z du monde, positif vers +X) de l'avant de chaque piste : à l'opposé du soleil de 17,9 h
+-- (MapBuild.SUN, horizontal -0,917 / -0,399), soleil dans le dos
+TutorialLayout.YAW = 113.5
+-- Écart entre deux îlots (studs), sur le côté des pistes
+TutorialLayout.ISLAND_SPACING = 4000
 -- Racine posée au-dessus du sol au départ : pieds du rig à 4,765 studs sous la racine (SpawnCheck), 0,24 de marge
 TutorialLayout.ROOT_ABOVE_FLOOR = 5
 
@@ -34,14 +43,16 @@ export type PartSpec = {
 	role: Role,
 }
 
--- Cotes (studs). Course au sol 30 studs/s (couteau ou mains vides), un saut dure 0,75 s (≈ 23 studs).
-local BHOP = { offsetX = 0, width = 48, length = 520, wall = 12 }
-local STRAFE = { offsetX = 320, width = 240, length = 900, wall = 16 }
+-- Cotes (studs). Course au sol 30 studs/s (mains vides), un saut dure 0,75 s (≈ 23 studs).
+local BHOP = { index = 0, width = 48, length = 520, wall = 12 }
+local STRAFE = { index = 1, width = 300, length = 900, wall = 16 }
 local SURF = {
-	offsetX = 760,
-	start = { x = -10, z = 0, size = Vector3.new(40, 4, 40) }, -- dessus à y = 0
+	index = 2,
+	-- Plateforme de départ : dessus à y = 0, de z = +20 à z = -44, son bord avance de 20 studs au-dessus du début de la
+	-- rampe (crête 6 studs sous son dessous) : la rampe se voit depuis le départ
+	start = { x = -10, z = -12, size = Vector3.new(40, 4, 64) },
 	ramp = {
-		zStart = -24, -- début de la rampe (bord de la plateforme de départ à z = -20)
+		zStart = -24, -- début de la rampe, sous la plateforme de départ
 		run = 260, -- longueur à l'horizontale
 		ridgeStart = -10, -- crête au début, sous le dessus de la plateforme de départ
 		drop = 60, -- descente de la crête sur la longueur
@@ -51,19 +62,29 @@ local SURF = {
 	gap = 30, -- vide entre le bout de la rampe et la plateforme d'arrivée
 	goal = { x = -10, length = 100, width = 100, below = 35, wall = 30 }, -- dessus 35 studs sous la crête de fin
 }
+-- Tangage de la caméra au départ (degrés) : surf regard baissé vers la rampe et l'arrivée, sinon à l'horizontale
+local START_PITCH = { bhop = 0, strafe = 0, surf = -18 }
 -- Marge de chute sous le sol d'une étape avant le retour au départ
 local FALL_MARGIN = 30
 
--- Cette méthode permet de placer un point du repère d'une étape dans le monde lorsqu'on construit ou teste la zone.
-local function stageOrigin(stage: Stage): Vector3
-	local x = if stage == "bhop" then BHOP.offsetX elseif stage == "strafe" then STRAFE.offsetX else SURF.offsetX
-	return TutorialLayout.ORIGIN + Vector3.new(x, 0, 0)
+local SIDE = Vector3.new(-0.399, 0, 0.917) -- à angle droit de l'avant des pistes : les îlots s'alignent de ce côté
+
+-- Cette méthode permet de donner le repère d'une étape (origine au bord de départ, avant vers -Z local) lorsqu'on
+-- construit, place ou juge dans la zone.
+local function stageFrame(stage: Stage): CFrame
+	local index = if stage == "bhop" then BHOP.index elseif stage == "strafe" then STRAFE.index else SURF.index
+	local origin = TutorialLayout.ORIGIN + SIDE * (TutorialLayout.ISLAND_SPACING * index)
+	return CFrame.new(origin) * CFrame.Angles(0, -math.rad(TutorialLayout.YAW), 0)
 end
 
--- Cette méthode permet de donner une pièce en boîte alignée sur les axes (centre dans le repère de l'étape) lorsque le
--- plan est décrit.
+-- Cette méthode permet de ramener une position du monde dans le repère d'une étape lorsqu'une règle la compare au plan.
+local function toLocal(stage: Stage, pos: Vector3): Vector3
+	return stageFrame(stage):PointToObjectSpace(pos)
+end
+
+-- Cette méthode permet de donner une pièce en boîte (centre dans le repère de l'étape) lorsque le plan est décrit.
 local function box(stage: Stage, name: string, center: Vector3, size: Vector3, role: Role): PartSpec
-	return { name = name, shape = "block", cframe = CFrame.new(stageOrigin(stage) + center), size = size, role = role }
+	return { name = name, shape = "block", cframe = stageFrame(stage) * CFrame.new(center), size = size, role = role }
 end
 
 -- Cette méthode permet d'ajouter le sol et les murets d'une piste rectangulaire (bhop, strafe) lorsque le plan est
@@ -80,7 +101,7 @@ local function track(parts: { PartSpec }, stage: Stage, dims: { width: number, l
 end
 
 -- Cette méthode permet de calculer le repère de la rampe de surf lorsque le plan est décrit : CFrame et taille du coin
--- (X local = longueur vers -Z, Z local = vers la crête, à droite), et l'angle de descente sur la longueur.
+-- (X local = longueur vers l'avant, Z local = vers la crête, à droite), et l'angle de descente sur la longueur.
 local function rampFrame(): (CFrame, Vector3, number)
 	local r = SURF.ramp
 	local descent = math.atan2(r.drop, r.run)
@@ -90,10 +111,10 @@ local function rampFrame(): (CFrame, Vector3, number)
 	local ridgeMid = Vector3.new(0, r.ridgeStart - r.drop / 2, r.zStart - r.run / 2)
 	-- Crête = arête haute du coin (Y local +, Z local +) ; LookVector = -Z local
 	local center = ridgeMid - axes.UpVector * (r.height / 2) + axes.LookVector * (r.halfWidth / 2)
-	return CFrame.new(stageOrigin("surf") + center) * axes, Vector3.new(length, r.height, r.halfWidth), descent
+	return stageFrame("surf") * CFrame.new(center) * axes, Vector3.new(length, r.height, r.halfWidth), descent
 end
 
--- Cette méthode permet de lister les pièces de la zone lorsque le serveur la construit (TutorialZone).
+-- Cette méthode permet de lister les pièces de la zone lorsque le serveur la construit (TutorialService).
 function TutorialLayout.parts(): { PartSpec }
 	local parts: { PartSpec } = {}
 	track(parts, "bhop", BHOP)
@@ -146,19 +167,25 @@ function TutorialLayout.goalTop(): number
 end
 
 -- Cette méthode permet de donner le CFrame de la racine au départ d'une étape lorsque le joueur y est placé (arrivée,
--- chute, étape suivante) : posée au-dessus du sol, regard vers -Z.
+-- chute, étape suivante) : posée au-dessus du sol, tournée vers l'avant de la piste.
 function TutorialLayout.startCFrame(stage: Stage): CFrame
 	local local_ = if stage == "surf"
-		then Vector3.new(SURF.start.x, TutorialLayout.ROOT_ABOVE_FLOOR, SURF.start.z + 10)
+		then Vector3.new(SURF.start.x, TutorialLayout.ROOT_ABOVE_FLOOR, 10)
 		else Vector3.new(0, TutorialLayout.ROOT_ABOVE_FLOOR, 0)
-	return CFrame.new(stageOrigin(stage) + local_)
+	return stageFrame(stage) * CFrame.new(local_)
+end
+
+-- Cette méthode permet de donner l'orientation de la caméra au départ d'une étape (cap et tangage en degrés) lorsque
+-- le client y est placé.
+function TutorialLayout.startAngles(stage: Stage): (number, number)
+	return TutorialLayout.YAW, START_PITCH[stage]
 end
 
 -- Cette méthode permet de savoir si une position (racine, monde) est sortie de l'étape lorsque le serveur juge une
 -- position acceptée : chute sous le sol de l'étape, ou bout de piste atteint sans réussir (bhop, strafe) ; le joueur
 -- repart alors du départ.
 function TutorialLayout.isOut(stage: Stage, pos: Vector3): boolean
-	local p = pos - stageOrigin(stage)
+	local p = toLocal(stage, pos)
 	if stage == "surf" then
 		return p.Y < TutorialLayout.goalTop() - FALL_MARGIN
 	end
@@ -168,32 +195,31 @@ function TutorialLayout.isOut(stage: Stage, pos: Vector3): boolean
 end
 
 -- Cette méthode permet de savoir si une position (racine, monde) est sur la plateforme d'arrivée du surf lorsque la
--- règle de réussite le demande : au-dessus de son dessus (racine à hauteur de corps), dans son emprise.
-function TutorialLayout.inGoal(pos: Vector3): boolean
-	local p = pos - stageOrigin("surf")
+-- règle de réussite le demande : au-dessus de son dessus (racine à hauteur de corps), dans son emprise ; margin élargit
+-- l'emprise (le serveur juge une position un peu en retard).
+function TutorialLayout.inGoal(pos: Vector3, margin: number?): boolean
+	local m = margin or 0
+	local p = toLocal("surf", pos)
 	local g = SURF.goal
 	local zNear = SURF.ramp.zStart - SURF.ramp.run - SURF.gap
 	local top = TutorialLayout.goalTop()
-	return math.abs(p.X - g.x) <= g.width / 2
-		and p.Z <= zNear
-		and p.Z >= zNear - g.length
-		and p.Y >= top
-		and p.Y <= top + 8
+	return math.abs(p.X - g.x) <= g.width / 2 + m
+		and p.Z <= zNear + m
+		and p.Z >= zNear - g.length - m
+		and p.Y >= top - m
+		and p.Y <= top + 8 + m
 end
 
--- Cette méthode permet de retrouver l'étape dont une position (monde) est la plus proche lorsque le serveur juge une
--- position sans savoir encore où est le joueur (debug) ; nil hors de la zone.
+-- Cette méthode permet de retrouver l'étape dont une position (monde) est sur l'îlot lorsque le serveur ou un outil
+-- juge une position sans savoir où est le joueur ; nil hors de la zone.
 function TutorialLayout.stageAt(pos: Vector3): Stage?
-	local p = pos - TutorialLayout.ORIGIN
-	if math.abs(p.Z + 400) > 700 or p.Y > 200 or p.Y < -300 then
-		return nil
+	for _, stage in TutorialLayout.STAGES do
+		local p = toLocal(stage, pos)
+		if math.abs(p.X) < 400 and p.Z < 100 and p.Z > -1100 and p.Y < 200 and p.Y > -300 then
+			return stage
+		end
 	end
-	if p.X < (BHOP.offsetX + STRAFE.offsetX) / 2 then
-		return "bhop"
-	elseif p.X < (STRAFE.offsetX + SURF.offsetX) / 2 then
-		return "strafe"
-	end
-	return "surf"
+	return nil
 end
 
 -- Cotes exposées aux tests et aux sondes de mesure
@@ -201,6 +227,7 @@ TutorialLayout.SURF = SURF
 TutorialLayout.BHOP = BHOP
 TutorialLayout.STRAFE = STRAFE
 TutorialLayout.rampFrame = rampFrame
-TutorialLayout.stageOrigin = stageOrigin
+TutorialLayout.stageFrame = stageFrame
+TutorialLayout.toLocal = toLocal
 
 return TutorialLayout

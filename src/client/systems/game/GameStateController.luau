@@ -35,6 +35,7 @@ local BeginnerRules = require(script.Parent.BeginnerRules)
 local InfosRules = require(script.Parent.Parent.Parent.ui.InfosRules)
 local LocalSettings = require(script.Parent.Parent.settings.LocalSettings)
 local TrainingClient = require(script.Parent.TrainingClient)
+local TutorialClient = require(script.Parent.TutorialClient)
 local PartyClient = require(script.Parent.PartyClient)
 local HighlightPlayer = require(script.Parent.Parent.highlight.HighlightPlayer)
 local HighlightClipRules = require(Shared:WaitForChild("HighlightClipRules"))
@@ -75,6 +76,9 @@ local leaveRemote: RemoteEvent?
 local spawnAttempt: SpawnRequestRules.Attempt? = nil
 -- Attente de la réapparition programmée (#245) : suivie tant que l'état est DEAD, nil sinon
 local deadWatch: SpawnRequestRules.DeadWatch? = nil
+-- Tutoriel en cours (#702) : état IN_ROUND (HUD de mouvement, caméra FPS), sans HUD de manche, bannière de fin, kill
+-- feed ni retour au menu ; son personnage retiré ne fait pas passer en DEAD
+local tutorialActive = false
 
 -- ── Caméra ─────────────────────────────────────────────────────────────────
 
@@ -223,11 +227,12 @@ local function applyState(newState: State)
 		PerfMarkers.run("spawn : infos", InfosScreen.hide)
 		PerfMarkers.run("spawn : apprendre", LearnScreen.hide)
 		PerfMarkers.run("spawn : volets", Transition.open)
-		PerfMarkers.run("spawn : RoundHUD", RoundHUD.show)
+		-- Tutoriel (#702) : ni timer, ni rang, ni nom de map
+		PerfMarkers.run("spawn : RoundHUD", if tutorialActive then RoundHUD.hide else RoundHUD.show)
 		PerfMarkers.run("spawn : RoundHUD respawn", RoundHUD.hideRespawning)
 		deactivateMenuCamera()
 		-- Arrivée sur une map pas encore annoncée (première manche, ou map changée par la rotation, #594) : son nom
-		local title = HUDRules.mapTitle(MapSelection.currentName(), lastMapTitle)
+		local title = if tutorialActive then nil else HUDRules.mapTitle(MapSelection.currentName(), lastMapTitle)
 		if title then
 			lastMapTitle = MapSelection.currentName()
 			RoundHUD.showMapTitle(title)
@@ -290,7 +295,7 @@ local function onCharacterAdded(char: Model)
 		humDiedConn:Disconnect()
 	end
 	humDiedConn = humanoid.Died:Connect(function()
-		if state == "IN_ROUND" then
+		if state == "IN_ROUND" and not tutorialActive then
 			setState("DEAD")
 		end
 	end)
@@ -305,7 +310,8 @@ local function onCharacterAdded(char: Model)
 end
 
 local function onCharacterRemoving(_char: Model)
-	if state == "IN_ROUND" then
+	-- Tutoriel (#702) : son personnage est retiré à la fin, le client entre alors dans la manche (finishTutorial)
+	if state == "IN_ROUND" and not tutorialActive then
 		setState("DEAD")
 	end
 	-- En RESULT la destruction vient de endRound() côté serveur — pas de transition
@@ -318,8 +324,8 @@ end
 -- personnage est retrouvé par son tag (BotCharacters, #139).
 local function onPlayerDied(data: any)
 	local death = HUDRules.readDeath(data, localPlayer.UserId)
-	-- Hors partie (menu, spawn), rien à montrer
-	if not death or not HUDRules.killFeedVisible(state) then
+	-- Hors partie (menu, spawn, tutoriel #702), rien à montrer
+	if not death or not HUDRules.killFeedVisible(state) or tutorialActive then
 		return
 	end
 	local victimChar = BotCharacters.characterOf(death.victimId, death.victimIsBot)
@@ -494,8 +500,9 @@ local function listenToRemotes()
 	-- RoundResult : { outcome, winnerId, scores, clip? } (#295, #499), lu par HUDRules.readRoundResult
 	local roundResultRmt = NetworkProtocol.getRemote(N.ROUND_RESULT)
 	roundResultRmt.OnClientEvent:Connect(function(data: any)
-		-- Hors partie (menu, infos, spawn en cours), ignorer : RESULT bloquerait la promotion vers IN_ROUND (#110)
-		if not HUDRules.acceptsRoundResult(state) then
+		-- Hors partie (menu, infos, spawn en cours), ignorer : RESULT bloquerait la promotion vers IN_ROUND (#110) ;
+		-- tutoriel (#702) : la manche des autres ne le concerne pas
+		if not HUDRules.acceptsRoundResult(state) or tutorialActive then
 			return
 		end
 		if resultTimer then
@@ -556,6 +563,9 @@ function GameStateController.enterTutorial(): boolean
 	if state ~= "MENU" and state ~= "INFOS" then
 		return false
 	end
+	tutorialActive = true
+	-- Pas de sortie avant la fin : MENU PRINCIPAL retiré du menu en partie (Réglages gardés)
+	InGameMenu.setLeaveVisible(false)
 	setState("SPAWNING")
 	-- Personnage déjà arrivé (ignoré au menu) : repris tout de suite
 	local char = localPlayer.Character
@@ -566,10 +576,47 @@ function GameStateController.enterTutorial(): boolean
 	return true
 end
 
+-- Cette méthode permet de sortir du tutoriel (#702) en gardant le joueur hors du menu : mouvement et caméra coupés,
+-- comportement de partie normal rendu.
+local function endTutorial()
+	tutorialActive = false
+	InGameMenu.setLeaveVisible(true)
+	stopCharFn()
+	boundChar = nil
+end
+
+-- Cette méthode permet d'entrer dans la manche lorsque le tutoriel est fini (#702, message FINISH) : volets fermés et
+-- demande d'apparition suivie comme JOUER (manche en cours rejointe, ou nouvelle avec bots), sans passer par le menu.
+function GameStateController.finishTutorial()
+	if not tutorialActive then
+		return
+	end
+	endTutorial()
+	startSpawnRequest()
+end
+
+-- Cette méthode permet de revenir au menu avec un message lorsque le personnage du tutoriel n'a pas pu être chargé
+-- (#702, message FAILED).
+function GameStateController.failTutorial(notice: string)
+	if not tutorialActive then
+		return
+	end
+	endTutorial()
+	setState("MENU")
+	Transition.open()
+	MainMenu.showNotice(notice)
+end
+
+-- Cette méthode permet de savoir si le joueur est dans le tutoriel (#702) lorsqu'un écran s'y adapte.
+function GameStateController.inTutorial(): boolean
+	return tutorialActive
+end
+
 -- Cette méthode permet de revenir au menu principal lorsque le joueur choisit MENU PRINCIPAL dans le menu en partie
 -- (#157) : le serveur le retire du round (score, personnage), le client repasse au menu sans attendre sa réponse.
 local function leaveRound()
-	if not InGameMenuRules.available(state) then
+	-- Tutoriel (#702) : pas de sortie avant la fin (le choix est aussi retiré du menu)
+	if not InGameMenuRules.available(state) or tutorialActive then
 		return
 	end
 	-- Mouvement et caméra FPS coupés dès le clic (#217) : plus aucune entrée de jeu jusqu'à la destruction du personnage
@@ -731,10 +778,20 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 		onNotice = MainMenu.showNotice,
 	})
 	PartyClient.init(onPartyGo, openLobby, MainMenu.showNotice)
-	LearnScreen.init(function() -- fermer Apprendre
-		LearnScreen.hide()
-		MainMenu.setPage("home")
-	end, { label = TrainingClient.actionLabel(), action = TrainingClient.request })
+	LearnScreen.init(
+		function() -- fermer Apprendre
+			LearnScreen.hide()
+			MainMenu.setPage("home")
+		end,
+		{ label = TrainingClient.actionLabel(), action = TrainingClient.request },
+		if training
+			then nil
+			else {
+				-- Tutoriel jouable (#702) : relancé seulement par ce choix, jamais à l'ouverture d'APPRENDRE
+				label = "REJOUER LE TUTORIEL",
+				action = fromMenu(TutorialClient.replay),
+			}
+	)
 	RoundHUD.init()
 	RoundHUD.setTraining(training)
 	-- Série de kills montrée sous le timer (#364), comptée par l'annonceur

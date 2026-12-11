@@ -63,6 +63,10 @@ local backdrop: Frame
 local resumeChoice
 local view: View = "closed"
 local refreshToggle: () -> () = function() end -- relit le libellé du choix de plus (Deps.toggle)
+-- Action qui quitte la partie et son écart, masqués pendant le tutoriel (#702)
+local leaveChoice: any = nil
+local leaveGap: Frame? = nil
+local leaveVisible = true
 -- Souris voulue par le jeu (FPSCamera, mort, réapparition) pendant que le menu la tient libre, rendue à la fermeture
 local wantedBehavior = Enum.MouseBehavior.LockCenter
 local wantedIcon = false
@@ -262,14 +266,14 @@ local function buildChoices(
 		end
 	end
 	-- Écart avant l'action qui quitte la partie
-	UIKit.frame({
+	leaveGap = UIKit.frame({
 		Name = "Gap",
 		BackgroundTransparency = 1,
 		LayoutOrder = 4,
 		Size = UDim2.fromOffset(1, LEAVE_GAP - CHOICE_GAP * 2),
 		Parent = column,
 	})
-	built.choice({
+	leaveChoice = built.choice({
 		text = leaveLabel,
 		size = CHOICE_SIZE,
 		layoutOrder = 5,
@@ -315,6 +319,7 @@ function InGameMenu.init(newDeps: Deps)
 	local built = MenuPage.new("InGameMenu", 3, TITLE)
 	page = built
 	buildChoices(built, newDeps.leaveLabel or "MENU PRINCIPAL", newDeps.toggle)
+	InGameMenu.setLeaveVisible(leaveVisible)
 
 	UserInputService.InputBegan:Connect(onInputBegan)
 	if RunService:IsStudio() then
@@ -339,6 +344,18 @@ end
 -- gardé entre la mort et la réapparition.
 function InGameMenu.onGameState(gameState: string)
 	setView(InGameMenuRules.onGameState(view, gameState))
+end
+
+-- Cette méthode permet de montrer ou de retirer l'action qui quitte la partie (MENU PRINCIPAL) lorsque le tutoriel
+-- (#702) commence ou finit : pas de sortie avant la fin, Réglages gardés.
+function InGameMenu.setLeaveVisible(visible: boolean)
+	leaveVisible = visible
+	if leaveChoice then
+		leaveChoice.button.Visible = visible
+	end
+	if leaveGap then
+		leaveGap.Visible = visible
+	end
 end
 
 -- Cette méthode permet de savoir si le menu en partie couvre le jeu lorsqu'un module doit ignorer ses entrées (barre
