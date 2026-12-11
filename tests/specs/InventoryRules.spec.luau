@@ -18,7 +18,7 @@ return function(T, Loader)
 		T.it("une tenue équipée et possédée n'est pas résolue : corps d'origine", function()
 			local resolved = Rules.resolveEquipped({ outfit = { weapon = MERCURE } }, admin)
 			T.expectEqual(Rules.outfitOf(resolved), nil)
-			T.expectEqual(Rules.outfitOf(Rules.decodeEquipped("weapon.awp,weapon.kabar," .. MERCURE, admin)), nil)
+			T.expectEqual(Rules.outfitOf(Rules.decodeEquipped("weapon.awp,weapon.m9bayonet," .. MERCURE, admin)), nil)
 		end)
 
 		T.it("équiper une tenue ou revenir à l'origine est refusé, l'équipement n'est pas touché", function()
@@ -33,7 +33,7 @@ return function(T, Loader)
 		T.it("une tenue déjà enregistrée est gardée à la sauvegarde, sans effet en jeu", function()
 			local equipped = { outfit = { weapon = MERCURE } }
 			T.expectEqual(Rules.sanitizeEquipped(equipped).outfit.weapon, MERCURE)
-			T.expectEqual(Rules.encodeEquipped(Rules.resolveEquipped(equipped, admin)), "weapon.awp,weapon.kabar")
+			T.expectEqual(Rules.encodeEquipped(Rules.resolveEquipped(equipped, admin)), "weapon.awp,weapon.m9bayonet")
 		end)
 	end)
 
