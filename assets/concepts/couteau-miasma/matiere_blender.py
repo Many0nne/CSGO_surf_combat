@@ -976,6 +976,8 @@ affecte(pommeau, fabrique("PierreSombre", sombre=True))
 if "A" in ETAPES:
     affecte(lame, PIERRE)
     rendu(E("MIASMA_NOM", "etape2_A_34"))
+if "scene" in ETAPES:  # jonction (reprise 8) : la scène de la pierre A est seulement enregistrée, sans rendu
+    affecte(lame, PIERRE)
 if "B" in ETAPES:
     affecte(lame, matiere_obsidienne("ObsidienneB"))
     affecte(pommeau, matiere_obsidienne("ObsidienneB_pommeau"))

@@ -158,6 +158,8 @@ def faisceau(uv, r_s, ar, dp, faisc, UU, VV, G, d_pau, ok_lame):
 # dessus du manche) et les éléments de jonction/J3/axes.json.
 def jonction_lire():
     J = json.loads(Path(JONC).read_text(encoding="utf-8"))
+    if "couloir" in J:  # reprise 8 : couloir donné tel quel (polygone u, v), pas d'arcades
+        return J, np.array(J["couloir"], float)
     ag = [p[:2] for p in J["elements"]["arcade gauche"]]
     ad = [p[:2] for p in J["elements"]["arcade droite"]]
     haut = max(p[1] for p in ag + ad) + 0.25
@@ -175,14 +177,63 @@ def dans_poly(p, poly):
     return ins
 
 
+# Cette méthode permet de donner, pour chaque u du plan de la chair, le v du haut de la lame sous le manche (ligne
+# relevée de jonction/J3/manche.json, prolongée en ligne droite) lorsque la jonction le demande (« haut_lame »), sinon None.
+def haut_lame_v(UU):
+    if not JONC:
+        return None
+    J = json.loads(Path(JONC).read_text(encoding="utf-8"))
+    if "haut_lame" not in J:
+        return None
+    hl = json.loads(Path(J["haut_lame"]).read_text(encoding="utf-8"))["haut_lame"]
+    X, Z = np.array(hl["X"]), np.array(hl["Z"])
+    oc = json.loads((ICI / "forme_mesh.json").read_text(encoding="utf-8"))["globe"]["centre"]
+    x = UU + oc[0]
+    pg, pd = np.polyfit(X[:4], Z[:4], 1), np.polyfit(X[-4:], Z[-4:], 1)
+    z = np.where(x < X[0], np.polyval(pg, x), np.where(x > X[-1], np.polyval(pd, x), np.interp(x, X, Z)))
+    return z - oc[2]
+
+
+# Cette méthode permet de donner la zone du plan au-dessus du haut de la lame près du manche (|X| < 0,35), où la chair
+# ne doit rien poser lorsque la jonction le demande, sinon None.
+def coupe_haut_lame(UU, VV):
+    vt = haut_lame_v(UU)
+    if vt is None:
+        return None
+    oc = json.loads((ICI / "forme_mesh.json").read_text(encoding="utf-8"))["globe"]["centre"]
+    return (VV > vt) & (np.abs(UU + oc[0]) < 0.35)
+
+
 # Cette méthode permet de remplacer, dans le couloir œil → manche, les bras du dessin par l'élément continu : retire les
 # points du couloir, ajoute tige, bords de F1, arcades, côtes et branches (rééchantillonnés tous les 0,004, rayon et
 # relief visés), soude les extrémités communes, rattache à l'arcade la plus proche les bras coupés par le couloir.
 def jonction(uv, r_s, ar, dp, faisc, UU, VV, G, d_pau):
     U0, V0 = UU[0, 0], VV[0, 0]
     J, poly = jonction_lire()
-    dedans = dans_poly(uv, poly) & (uv[:, 1] > 0.30)
+    dedans = dans_poly(uv, poly) & (uv[:, 1] > J.get("couloir_v_min", 0.30))
     garde = ~dedans
+    if J.get("moignon_max"):  # reprise 8 : un bras coupé par le couloir dont il ne reste qu'un moignon est retiré
+        vk = [[] for _ in range(len(uv))]
+        for a, b in ar:
+            if garde[a] and garde[b]:
+                vk[a].append(b)
+                vk[b].append(a)
+        for a, b in ar:
+            if garde[a] == garde[b]:
+                continue
+            c = a if garde[a] else b
+            chemin, prec, cur, long_ = [c], -1, c, 0.0
+            while len(vk[cur]) == 1 or (len(vk[cur]) == 2 and prec >= 0):
+                suiv = [q for q in vk[cur] if q != prec]
+                if not suiv:
+                    break
+                prec, cur = cur, suiv[0]
+                long_ += float(np.hypot(*(uv[cur] - uv[prec])))
+                if len(vk[cur]) != 2:
+                    break
+                chemin.append(cur)
+            if long_ < J["moignon_max"]:
+                garde[chemin] = False
     nouv = -np.ones(len(uv), int)
     nouv[garde] = np.arange(garde.sum())
     coupes = [int(nouv[a] if garde[a] else nouv[b]) for a, b in ar if garde[a] != garde[b]]
@@ -218,10 +269,14 @@ def jonction(uv, r_s, ar, dp, faisc, UU, VV, G, d_pau):
     par_nom = {}
     for nom, pts in J["elements"].items():
         par_nom[nom] = chaine(pts)
+    nouveaux_bouts = []
     for nom, b in J["branches"].items():
         nd = J["noeuds"][b["depuis"]]
         pts = [[nd[0], nd[1], nd[2], b["pts"][0][3]]] + b["pts"]
-        chaine(pts)
+        idx_b = chaine(pts)
+        if b.get("bout"):  # reprise 8 : pointe d'une branche (prolongée par les micro-veines comme les autres bouts)
+            d_ = np.array(pts[-1][:2]) - np.array(pts[-2][:2])
+            nouveaux_bouts.append((idx_b[-1], (d_ / max(np.linalg.norm(d_), 1e-9)).tolist()))
     P, R, Hj = np.array(P), np.array(R), np.array(Hj)
     # côtes : leur bout rejoint le point de tige / bord de F1 le plus proche
     toutes = np.r_[uv, P]
@@ -230,18 +285,26 @@ def jonction(uv, r_s, ar, dp, faisc, UU, VV, G, d_pau):
         cand = [cle[k] for k in cle if cle[k] != bout]
         d = np.hypot(*(toutes[cand] - toutes[bout]).T)
         A.append((bout, cand[int(np.argmin(d))]))
-    # bras coupés : rattachés au point d'arcade le plus proche (≤ 0,08)
-    arc = sorted(set(par_nom["arcade gauche"]) | set(par_nom["arcade droite"]))
+    # bras coupés : rattachés au point d'arcade le plus proche (≤ 0,08) ; reprise 8 : aux éléments nommés dans
+    # « rattache », les plus proches d'abord, au plus « rattache_max » (les autres finissent effilés au bord du couloir)
+    noms_r = J.get("rattache", ["arcade gauche", "arcade droite"])
+    arc = sorted(set().union(*[set(par_nom[n_]) for n_ in noms_r])) if noms_r else []
     attaches = 0
+    cands = []
     for c in set(coupes):
-        d = np.hypot(*(toutes[arc] - uv[c]).T)
-        if d.min() < 0.08:
-            A.append((c, arc[int(np.argmin(d))]))
-            attaches += 1
+        if arc:
+            d = np.hypot(*(toutes[arc] - uv[c]).T)
+            if d.min() < 0.08:
+                cands.append((float(d.min()), c, arc[int(np.argmin(d))]))
+    for _, c, a_ in sorted(cands)[: int(J.get("rattache_max", 10 ** 6))]:
+        A.append((c, a_))
+        attaches += 1
     uv = np.r_[uv, P]
     r_s = np.r_[r_s, R]
     ar = np.r_[ar.reshape(-1, 2), np.array(A)]
     dp_n = echant(d_pau, P, U0, V0, G)
+    if J.get("h_veine"):  # reprise 8 : un élément qui naît dans la paupière n'a qu'une racine, son premier point
+        dp_n = np.maximum(dp_n, 0.031)
     for nom, idx in par_nom.items():  # le départ de chaque élément (sur la paupière) est une racine : pas un bout effilé
         dp_n[idx[0] - n0] = 0.0
     dp = np.r_[dp, dp_n]
@@ -259,6 +322,8 @@ def jonction(uv, r_s, ar, dp, faisc, UU, VV, G, d_pau):
             if dr.get("param"):
                 LPARAM[i] = k_ / max(len(idx) - 1, 1)
     print("JONCTION retires", int(dedans.sum()), "ajoutes", len(P), "bras rattaches", attaches, "/", len(set(coupes)))
+    global JONC_NOUV, JONC_BOUTS
+    JONC_NOUV, JONC_BOUTS = nouv, nouveaux_bouts  # renumérotation des points gardés, pointes des nouvelles branches
     return uv, r_s, ar, dp, faisc, h_j, neuf
 
 
@@ -384,6 +449,9 @@ def preparer(UU, VV, G, d_pau, d_g, ok_lame):
     DOME, LPARAM = np.zeros(len(uv), bool), np.full(len(uv), -1.0)
     if JONC:  # jonction : l'élément continu remplace le haut du couloir œil → manche
         uv, r_s, ar, dp, faisc, h_j, neuf = jonction(uv, r_s, ar, dp, faisc, UU, VV, G, d_pau)
+        # bouts : indices renumérotés (les points du couloir sont retirés), plus les pointes des nouvelles branches
+        bouts = [{"i": int(JONC_NOUV[b["i"]]), "dir": b["dir"]} for b in bouts if JONC_NOUV[b["i"]] >= 0]
+        bouts += [{"i": int(i_), "dir": d_} for i_, d_ in JONC_BOUTS]
     n = len(uv)
     vs = voisins(n, ar)
     L = np.maximum(np.hypot(*(uv[ar[:, 0]] - uv[ar[:, 1]]).T), 1e-5)
@@ -444,7 +512,11 @@ def preparer(UU, VV, G, d_pau, d_g, ok_lame):
     r_f = mono(r_f)  # effilement compris : aucune remontée vers l'extérieur
     H = np.minimum(K_HW * 2 * r_f, H_CAP * k)
     if JONC:  # relief visé de l'élément de jonction, puis aucune remontée le long d'un chemin depuis la paupière
-        H = mono(np.where(neuf, h_j, H))  # relief visé tel quel (pas de plafond des bras : la langue est plus haute)
+        if json.loads(Path(JONC).read_text(encoding="utf-8")).get("h_veine"):
+            # reprise 8 : relief visé, plafonné par la règle des veines (≤ K_HW × largeur effilée) : pointes comprises
+            H = mono(np.where(neuf, np.minimum(h_j, K_HW * 2 * r_f), H))
+        else:
+            H = mono(np.where(neuf, h_j, H))  # relief visé tel quel (pas de plafond des bras : la langue est plus haute)
     # direction de l'axe : axe principal des voisins à deux pas
     t = np.zeros((n, 2))
     for i in range(n):
@@ -569,6 +641,9 @@ def poser(UU, VV, G, m_out, m_in, d_pau, u_pau, pau, bw, dos):
         d_j, _ = cKDTree(pts).query(np.c_[UU.ravel(), VV.ravel()])
         ok_haut, _, _ = cv.masque_lame(UU, VV, v_max=1.50)
         ok_lame = np.maximum(ok_lame, ok_haut * (d_j.reshape(UU.shape) < 0.12))
+        coupe = coupe_haut_lame(UU, VV)
+        if coupe is not None:  # reprise 8 : rien au-dessus du haut de la lame près du manche (le bandage prend le relais)
+            ok_lame = ok_lame * ~coupe
     prep, info = preparer(UU, VV, G, d_pau, d_g, ok_lame)
     # cordons sur la grille fine (pas G_T, alignée : la grille grossière en est un point sur deux)
     NY, NX = UU.shape
@@ -594,6 +669,11 @@ def poser(UU, VV, G, m_out, m_in, d_pau, u_pau, pau, bw, dos):
     trous, n_trous = chair3b.vrais_trous(UU, VV, G, d_g, m_in)
     M = ndi.binary_fill_holes(F0 | m_out) & ~m_in & ~trous
     M = morphology.remove_small_objects(M, max_size=30)
+    if JONC:  # reprise 8 : pas de palmure héritée du dessin dans le couloir (les bras retirés n'y laissent pas de nappe)
+        J_, poly_ = jonction_lire()
+        if "couloir" in J_:
+            dc_ = dans_poly(np.c_[UU.ravel(), VV.ravel()], poly_).reshape(UU.shape) & (VV > J_.get("couloir_v_min", 0.30))
+            M &= ~dc_
     ferme = M & ~F0 & ~m_out  # fentes et petits creux enfermés : comblés
     zone_web = (M & (d_pau < D_WEB + 0.08)) | ferme
     w_web = ndi.gaussian_filter(zone_web.astype(float), 1.5) * (1 - lisse((d_pau - D_WEB) / 0.08) * ~ferme)

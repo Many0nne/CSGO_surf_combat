@@ -293,6 +293,8 @@ def construire():
             h_v, col_v, dist_v = cv.poser(veines, UU, VV, G, d_pau, (c_base, C_V_SANG, C_V_BORD, C_V_VIOL, C_V_BOUT))
         # jonction : la face reste ouverte jusqu'au haut de la lame (chair4 ne pose rien au-delà de 1,17 hors couloir)
         ok, _, _ = cv.masque_lame(UU, VV, v_max=1.50 if os.environ.get("CHAIR_JONCTION") else 1.17)
+        if C4 and chair4.coupe_haut_lame(UU, VV) is not None:  # reprise 8 : coupe nette au haut de la lame sous le manche
+            ok = ok * ~chair4.coupe_haut_lame(UU, VV)
         ok = ndi.gaussian_filter(ok, 0.012 / G)
         h_v = h_v * np.clip((ok - 0.3) / 0.5, 0, 1)
         h_v[m_in] = 0
