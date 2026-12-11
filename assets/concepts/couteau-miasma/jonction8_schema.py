@@ -34,7 +34,7 @@ def disques(dr, polys, x0, y1, col):
 
 lignes = []
 for V in sys.argv[1:] or ["A", "B"]:
-    D = ICI / "jonction" / f"J8{V}"
+    D = ICI / "jonction" / (V if V.startswith("J") else f"J8{V}")
     J = json.loads((D / "axes.json").read_text(encoding="utf-8"))
     M = json.loads((D / "manche_arbre.json").read_text(encoding="utf-8"))
     u0, u1, v0, v1 = -0.70, 0.85, 0.40, 1.56
@@ -45,7 +45,7 @@ for V in sys.argv[1:] or ["A", "B"]:
     dr.line([((u - u0) * K, (v1 - z) * K) for u, z in zip(us, zt)], fill=(230, 200, 40), width=3)
     disques(dr, list(J["elements"].values()), u0, v1, (190, 70, 80))
     disques(dr, [b["pts"] for b in J["branches"].values()], u0, v1, (150, 60, 120))
-    dr.text((8, 8), f"J8{V} lame", fill=(255, 230, 0), font=F)
+    dr.text((8, 8), f"{V} lame", fill=(255, 230, 0), font=F)
     per = 2 * math.pi * 0.168
     s0, s1, z0, z1 = -per / 2 - 0.05, per / 2 + 0.05, -0.12, 0.72
     ib = Image.new("RGB", (int((s1 - s0) * K), int((z1 - z0) * K)), (40, 40, 44))
@@ -57,7 +57,7 @@ for V in sys.argv[1:] or ["A", "B"]:
     for b in M["branches"].values():
         polys.append([[((p[0] + per / 2) % per) - per / 2, p[1], p[2]] for p in b["pts"]])
     disques(db, polys, s0, z1, (150, 60, 120))
-    db.text((8, 8), f"J8{V} bandage déroulé (dos aux bords)", fill=(255, 230, 0), font=F)
+    db.text((8, 8), f"{V} bandage déroulé (dos aux bords)", fill=(255, 230, 0), font=F)
     h = max(im.height, ib.height)
     l_ = Image.new("RGB", (im.width + ib.width + 10, h), (20, 20, 20))
     l_.paste(im, (0, 0))

@@ -8,8 +8,9 @@ B="/c/Program Files/Blender Foundation/Blender 5.2/blender.exe"
 R="$(pwd -W)"
 export PYTHONIOENCODING=utf-8 CHAIR_5=1
 for V in ${1//,/ }; do
-  MIASMA_CHAIR="$R/chair/J8$V/bourrelet_J8$V.blend" MIASMA_MANCHE="$R/jonction/J3/manche.json" \
-    MIASMA_SCLERE="$R/chair/H_N/oeil_sclere.png" MIASMA_SORTIE_BLEND="$R/jonction/J8$V/base.blend" \
+  N="$V"; [[ "$V" == J* ]] || N="J8$V"
+  MIASMA_CHAIR="$R/chair/$N/bourrelet_$N.blend" MIASMA_MANCHE="$R/jonction/J3/manche.json" \
+    MIASMA_SCLERE="$R/chair/H_N/oeil_sclere.png" MIASMA_SORTIE_BLEND="$R/jonction/$N/base.blend" \
     "$B" -b --factory-startup --python "$R/matiere_blender.py" -- "$R" scene 2>&1 | grep -E "MANCHE|SCLERE|FIN|Traceback"
   "$B" -b --factory-startup --python "$R/jonction8_scene.py" -- "$R" "$V" 2>&1 | grep -E "SCENE|FIBRES|Traceback"
   for M in ${2//,/ }; do

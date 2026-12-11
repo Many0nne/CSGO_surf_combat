@@ -12,8 +12,9 @@ from mathutils import Vector
 
 ARGS = sys.argv[sys.argv.index("--") + 1 :]
 ICI, VAR, MODE = Path(ARGS[0]), ARGS[1], ARGS[2]
+NOMV = VAR if VAR.startswith("J") else f"J8{VAR}"  # « A » → J8A ; un nom complet (J9) tel quel
 VUES = ARGS[3].split(",") if len(ARGS) > 3 else ["oeilmanche", "ramif", "34", "34z", "dos", "profil"]
-bpy.ops.wm.open_mainfile(filepath=str(ICI / "jonction" / f"J8{VAR}" / "miasma_jonction.blend"))
+bpy.ops.wm.open_mainfile(filepath=str(ICI / "jonction" / NOMV / "miasma_jonction.blend"))
 sc = bpy.context.scene
 cam = sc.camera
 cam34 = (cam.location.copy(), cam.rotation_euler.copy(), cam.data.lens, cam.data.type)
@@ -65,6 +66,8 @@ for vue in VUES:
         ortho((0, 1, 0), (0, 0, 1), (-0.066, 0, -1.365 + 0.66), 0.55, 900, 900)
     elif vue == "dos":
         ortho((0, -1, 0), (0, 0, 1), (0.0, 0, 0.12), 1.0, 900, 900)
+    elif vue == "profilg":  # de gauche (−X), un peu plongeant (reprise 9)
+        ortho(Vector((math.cos(math.radians(15)), 0, -math.sin(math.radians(15)))), (0, 0, 1), (0, 0, 0.05), 1.2, 900, 900)
     elif vue == "profil":  # de droite (+X), un peu plongeant
         ortho(Vector((-math.cos(math.radians(15)), 0, -math.sin(math.radians(15)))), (0, 0, 1), (0, 0, 0.05), 1.2, 900, 900)
     sc.render.filepath = str(ICI / "controle" / f"jonction8_{VAR}_{MODE}_{vue}.png")

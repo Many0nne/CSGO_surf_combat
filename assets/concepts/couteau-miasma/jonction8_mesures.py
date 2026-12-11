@@ -49,11 +49,11 @@ nais = (AE["dp"] > 0.03) & (AE["dp"] < 0.08) & (2 * AE["r"] > 0.02)
 m["bras_lateral_G_E1_naissance"] = {"largeur_mediane": round(float(np.median(2 * AE["r"][nais])), 3),
                                      "relief_median": round(float(np.median(AE["H"][nais])), 4)}
 for V in ("A", "B"):
-    D = ICI / "jonction" / f"J8{V}"
-    if not (D / "axes.json").exists() or not (ICI / "chair" / f"J8{V}" / "hauteur.npy").exists():
+    D = ICI / "jonction" / (V if V.startswith("J") else f"J8{V}")
+    if not (D / "axes.json").exists() or not (ICI / "chair" / (V if V.startswith("J") else f"J8{V}") / "hauteur.npy").exists():
         continue
     J = json.loads((D / "axes.json").read_text(encoding="utf-8"))
-    H = np.load(ICI / "chair" / f"J8{V}" / "hauteur.npy")
+    H = np.load(ICI / "chair" / (V if V.startswith("J") else f"J8{V}") / "hauteur.npy")
     mv = {}
     for nom, pts in J["elements"].items():
         p = np.array([q[:2] for q in pts])
@@ -91,6 +91,6 @@ for V in ("A", "B"):
                          "depassement_max_hors_bandage": VM["depassement_max_hors_bandage"],
                          "relief_max": VM["relief_max"], "tour_s": VM["tour_s_min_max"], "perimetre": VM["perimetre"],
                          "recalage_couleur": VM["recalage_couleur"], "triangles": VM["triangles"]}
-    m[f"J8{V}"] = mv
+    m[(V if V.startswith("J") else f"J8{V}")] = mv
 (ICI / "jonction" / "J8_mesures.json").write_text(json.dumps(m, indent=1, ensure_ascii=False), encoding="utf-8")
 print(json.dumps(m, ensure_ascii=False))

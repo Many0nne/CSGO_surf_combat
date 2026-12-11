@@ -26,8 +26,9 @@ import chair4  # noqa: E402
 
 ICI = Path(__file__).parent
 VAR = sys.argv[1] if len(sys.argv) > 1 else "A"
-D = ICI / "jonction" / f"J8{VAR}"
-DC = ICI / "chair" / f"J8{VAR}"
+NOMV = VAR if VAR.startswith("J") else f"J8{VAR}"  # « A » → J8A ; un nom complet (J9) tel quel
+D = ICI / "jonction" / NOMV
+DC = ICI / "chair" / NOMV
 A = json.loads((D / "manche_arbre.json").read_text(encoding="utf-8"))
 FORME = json.loads((ICI / "forme_mesh.json").read_text(encoding="utf-8"))
 OC = FORME["globe"]["centre"]
@@ -180,6 +181,12 @@ def poser(nom, t_dep):
         Dp.append(t_dep + seg[k])
     for e in enfants.get(nom + ">", []):
         poser(e, t_dep + seg[-1])
+    # reprise 9 : filles nées le long de la branche (anneaux), à la distance de couleur de leur point de naissance
+    for n_, b_ in A.get("sur_branche", {}).items():
+        if b_ == nom:
+            k_ = int(np.argmin(np.hypot(*(pts[:, :2] - np.array(nds[n_][:2])).T)))
+            for e in enfants.get(n_, []):
+                poser(e, t_dep + seg[k_])
 
 
 for r_ in racines:
@@ -224,6 +231,11 @@ yb = -rb_ * np.cos(th)
 devant = np.abs(th) < 1.1
 t_c = np.clip((ZZ - (zt - W_R)) / W_R, 0, 1)
 yf = face_y(xc, ZZ)
+TOUR = bool(A.get("conge_tour"))  # reprise 9 : congé sur tout le tour (dos : face arrière, symétrique ; côtés : dans
+if TOUR:  # l'épaisseur de la lame, la veine descend droit et s'y enfonce)
+    yf = np.where(np.cos(th) >= 0, yf, -yf)
+    yf = np.where(np.abs(yb) < np.abs(yf), yb, yf)
+    devant = np.ones_like(devant)
 y_conge = yf + (yb - yf) * t_c * t_c * (3 - 2 * t_c)  # tangent à la face en bas, au bandage en haut
 x_conge = (R_B + (rb_ - R_B) * t_c) * np.sin(th)
 sur_bande = ZZ >= zt
@@ -307,15 +319,59 @@ plan = {"u_min": float(UF[0, 0] - G_T / 2), "v_min": float(VF[0, 0] - G_T / 2), 
         "lv": float(UF.shape[0] * G_T)}
 uvp = np.c_[(SS[large] - plan["u_min"]) / plan["lu"], (ZZ[large] - plan["v_min"]) / plan["lv"]]
 lin = lambda a: np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)
+fibv = np.c_[SS[large], ZZ[large]]
+if A.get("dos_lame"):  # reprise 9 : veines le long du bord haut de la lame au dos (face arrière), même code cordons
+    pg_, pd_ = np.polyfit(HX[:4], HZ[:4], 1), np.polyfit(HX[-4:], HZ[-4:], 1)
+    ztop_e = lambda x: np.where(x < HX[0], np.polyval(pg_, x), np.where(x > HX[-1], np.polyval(pd_, x), np.interp(x, HX, HZ)))
+    Pq, Rq, Hq, Tq, Dq = [], [], [], [], []
+    for pts_ in A["dos_lame"]:
+        q_ = np.array(pts_, float)
+        sg = np.r_[0, np.cumsum(np.hypot(*np.diff(q_[:, :2], axis=0).T))]
+        for k in range(len(q_)):
+            eff = np.clip((sg[-1] - sg[k]) / chair4.L_TAPER, 0, 1) ** chair4.P_TAPER
+            r = q_[k, 2] / 2 * eff
+            d = q_[min(k + 1, len(q_) - 1), :2] - q_[max(k - 1, 0), :2]
+            Pq.append(q_[k, :2])
+            Rq.append(r)
+            Hq.append(min(q_[k, 3], chair4.K_HW * 2 * r))
+            Tq.append(d / (np.linalg.norm(d) + 1e-9))
+            Dq.append(1.05 + sg[k])
+    prep_d = {"uv": np.array(Pq), "r": np.array(Rq), "H": np.array(Hq), "t": np.array(Tq), "dp": np.array(Dq),
+              "dome": np.zeros(len(Pq), bool), "lparam": np.full(len(Pq), -1.0)}
+    UD, ZD = np.meshgrid(np.arange(-0.36, 0.36, G_T), np.arange(-0.12, 0.16, G_T))
+    Hd, _, Wd, Dd, _, _, _, _ = chair4.cordons(prep_d, UD, ZD, G_T)
+    hd = ndi.gaussian_filter(Hd, 1.2) * np.clip(1 - (ZD - ztop_e(UD)) / 0.006, 0, 1)  # s'efface juste au-dessus du bord
+    yd = -face_y(UD, ZD)  # face arrière (lame symétrique)
+    offd = hd - 0.016 * (1 - np.clip(hd / 0.012, 0, 1))
+    Vd = np.dstack([UD, yd + offd, ZD])
+    domd = ndi.binary_dilation(hd > 0.0015, iterations=2) & (ZD <= ztop_e(UD) + 0.006)
+    idd = -np.ones(hd.shape, int)
+    idd[domd] = np.arange(domd.sum()) + len(verts)
+    qd = domd[:-1, :-1] & domd[1:, :-1] & domd[:-1, 1:] & domd[1:, 1:]
+    jj, ii = np.nonzero(qd)
+    a0, a1, a2, a3 = idd[jj, ii], idd[jj, ii + 1], idd[jj + 1, ii + 1], idd[jj + 1, ii]
+    fd = np.r_[np.c_[a0, a2, a1], np.c_[a0, a3, a2]]  # normale vers +Y (dos)
+    td = Dd
+    cbd = chair4.C_BORD + (chair4.C_VIOL - chair4.C_BORD) * lisse((td - 0.6) / 0.6)[..., None]
+    _, ind_ = ndi.distance_transform_edt(~(hd > 0.0015), return_indices=True)
+    wl = Wd[ind_[0], ind_[1]]
+    kb = lisse((0.03 - wl) / 0.02)[..., None]
+    cold = np.clip((cbd * (1 - kb) + chair4.C_BOUT * kb) * k_rap, 0, 1)[ind_[0], ind_[1]]
+    verts = np.r_[verts, Vd[domd]]
+    faces = np.r_[faces, fd]
+    colv = np.r_[colv, cold[domd]]
+    uvp = np.r_[uvp, np.full((domd.sum(), 2), -0.01)]  # hors de la carte de fibres (bord : sans strie)
+    fibv = np.r_[fibv, np.c_[UD[domd], ZD[domd]]]
+    print("DOS_LAME", int(domd.sum()), "sommets")
 np.savez_compressed(D / "veines_manche.npz", v=verts.astype(np.float32), f=faces.astype(np.int32),
                     couleur=lin(colv).astype(np.float32), rugo=np.full(len(verts), chair4.RUG_BRAS, np.float32),
-                    fib=np.c_[SS[large], ZZ[large]].astype(np.float32), uvp=uvp.astype(np.float32))
+                    fib=fibv.astype(np.float32), uvp=uvp.astype(np.float32))
 # mesures : dépassement hors du bandage, plus haut point, triangles
 rv = np.hypot(verts[:, 0], verts[:, 1])
 th_v = np.arctan2(verts[:, 0], -verts[:, 1])
-sur = verts[:, 2] > ztop(verts[:, 0]) + 0.01
+sur = (verts[:, 2] > ztop(verts[:, 0]) + 0.01) & (np.arange(len(verts)) < int(large.sum()))  # bandage seul (pas le dos de la lame)
 dep = rv[sur] - rho(th_v[sur], verts[sur, 2]) if sur.any() else np.zeros(1)
-info = {"triangles": int(len(faces)), "z_max": round(float(verts[dom0[large], 2].max()), 3) if dom.any() else None,
+info = {"triangles": int(len(faces)), "z_max": round(float(verts[:int(large.sum())][dom0[large], 2].max()), 3) if dom.any() else None,
         "depassement_max_hors_bandage": round(float(dep.max()), 4), "relief_max": round(float(h.max()), 4),
         "recalage_couleur": np.round(k_rap, 3).tolist(), "passages": info_c,
         "fourches": A["info"]["bande"]["fourches"], "pointes": A["info"]["bande"]["pointes"],

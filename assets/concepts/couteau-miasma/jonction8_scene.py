@@ -12,7 +12,8 @@ import numpy as np
 
 ARGS = sys.argv[sys.argv.index("--") + 1 :]
 ICI, VAR = Path(ARGS[0]), ARGS[1]
-D = ICI / "jonction" / f"J8{VAR}"
+NOMV = VAR if VAR.startswith("J") else f"J8{VAR}"  # « A » → J8A ; un nom complet (J9) tel quel
+D = ICI / "jonction" / NOMV
 bpy.ops.wm.open_mainfile(filepath=str(D / "base.blend"))
 sc = bpy.context.scene
 assert sc.objects["Lame"].data.materials[0].name == "PierreA", "base sans la pierre A (étape « scene »)"
