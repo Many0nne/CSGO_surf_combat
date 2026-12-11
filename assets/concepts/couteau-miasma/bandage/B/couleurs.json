@@ -1,0 +1,130 @@
+{
+ "actuel": {
+  "34": {
+   "cuir_plat": [
+    56,
+    48,
+    43
+   ],
+   "cuir_plat_pixels": 6359,
+   "tranches": null,
+   "tranches_pixels": 0,
+   "pierre": [
+    57,
+    55,
+    55
+   ],
+   "pierre_pixels": 85777,
+   "chair": [
+    75,
+    46,
+    53
+   ],
+   "chair_pixels": 17680
+  },
+  "face": {
+   "cuir_plat": [
+    57,
+    49,
+    45
+   ],
+   "cuir_plat_pixels": 148291,
+   "tranches": null,
+   "tranches_pixels": 0,
+   "pierre": [
+    67,
+    65,
+    63
+   ],
+   "pierre_pixels": 23421,
+   "chair": [
+    60,
+    37,
+    51
+   ],
+   "chair_pixels": 39057
+  },
+  "34m": {
+   "cuir_plat": [
+    57,
+    48,
+    44
+   ],
+   "cuir_plat_pixels": 249761,
+   "tranches": null,
+   "tranches_pixels": 0,
+   "pierre": null,
+   "pierre_pixels": 0,
+   "chair": null,
+   "chair_pixels": 0
+  }
+ },
+ "B": {
+  "34": {
+   "cuir_plat": [
+    46,
+    43,
+    41
+   ],
+   "cuir_plat_pixels": 6371,
+   "tranches": null,
+   "tranches_pixels": 1,
+   "pierre": [
+    57,
+    55,
+    55
+   ],
+   "pierre_pixels": 85777,
+   "chair": [
+    75,
+    46,
+    53
+   ],
+   "chair_pixels": 17680
+  },
+  "face": {
+   "cuir_plat": [
+    47,
+    43,
+    41
+   ],
+   "cuir_plat_pixels": 148078,
+   "tranches": [
+    11,
+    7,
+    7
+   ],
+   "tranches_pixels": 1229,
+   "pierre": [
+    67,
+    65,
+    63
+   ],
+   "pierre_pixels": 23421,
+   "chair": [
+    60,
+    37,
+    51
+   ],
+   "chair_pixels": 39057
+  },
+  "34m": {
+   "cuir_plat": [
+    46,
+    43,
+    41
+   ],
+   "cuir_plat_pixels": 253601,
+   "tranches": [
+    18,
+    12,
+    12
+   ],
+   "tranches_pixels": 1148,
+   "pierre": null,
+   "pierre_pixels": 0,
+   "chair": null,
+   "chair_pixels": 0
+  }
+ }
+}
