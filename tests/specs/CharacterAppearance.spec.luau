@@ -106,8 +106,21 @@ return function(T, Loader)
 				return if name == "Outfits" then outfits else nil
 			end,
 		}
-		local CharacterAppearance = Loader.new({ ReplicatedStorage = replicatedStorage, StarterPlayer = {} })
-			:require("src/shared/CharacterAppearance")
+		local appearanceLoader = Loader.new({ ReplicatedStorage = replicatedStorage, StarterPlayer = {} })
+		local CharacterAppearance = appearanceLoader:require("src/shared/CharacterAppearance")
+		local Inventory = appearanceLoader:require("src/shared/InventoryRules")
+
+		T.it("tenues retirées (#704) : jamais de carte sur les bras, même si une tenue est demandée", function()
+			local viewmodel = Instance.new("Model")
+			local lower = Instance.new("MeshPart")
+			lower.Name = "RightLowerArm"
+			lower.Parent = viewmodel
+			T.expectEqual(Inventory.OUTFITS_ENABLED, false)
+			CharacterAppearance.dressArms(viewmodel, "outfit.mercure")
+			T.expect(lower:FindFirstChildWhichIsA("SurfaceAppearance") == nil, "bras d'origine")
+		end)
+
+		Inventory.OUTFITS_ENABLED = true -- le reste de la suite vérifie le mécanisme gardé pour la refonte
 
 		T.it("habille l'avant-bras (MeshPart) et laisse la main invisible (Part) sans carte", function()
 			local viewmodel = Instance.new("Model")

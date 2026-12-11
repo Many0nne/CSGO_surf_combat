@@ -3,6 +3,42 @@
 return function(T, Loader)
 	local Rules = Loader.new({}):require("src/shared/InventoryRules")
 
+	-- Interrupteur des tenues (#704) : éteint dans le jeu, ces règles ne montrent, ne résolvent ni n'acceptent aucune
+	-- tenue, même stockée ou équipée (corps d'origine). Les specs suivantes allument l'interrupteur pour garder testé le
+	-- mécanisme conservé pour la refonte.
+	T.describe("InventoryRules : tenues retirées (#704)", function()
+		local MERCURE = "outfit.mercure"
+		local admin = Rules.resolve(nil, true)
+
+		T.it("éteint par défaut : aucune tenue listée", function()
+			T.expectEqual(Rules.OUTFITS_ENABLED, false)
+			T.expectEqual(#Rules.outfits(), 0)
+		end)
+
+		T.it("une tenue équipée et possédée n'est pas résolue : corps d'origine", function()
+			local resolved = Rules.resolveEquipped({ outfit = { weapon = MERCURE } }, admin)
+			T.expectEqual(Rules.outfitOf(resolved), nil)
+			T.expectEqual(Rules.outfitOf(Rules.decodeEquipped("weapon.awp,weapon.m9bayonet," .. MERCURE, admin)), nil)
+		end)
+
+		T.it("équiper une tenue ou revenir à l'origine est refusé, l'équipement n'est pas touché", function()
+			local equipped, reason = Rules.equip({}, admin, Rules.OUTFIT_SLOT, MERCURE, nil)
+			T.expectEqual(equipped, nil)
+			T.expectEqual(reason, "disabled")
+			local back, backReason = Rules.equip({}, admin, Rules.OUTFIT_SLOT, "", nil)
+			T.expectEqual(back, nil)
+			T.expectEqual(backReason, "disabled")
+		end)
+
+		T.it("une tenue déjà enregistrée est gardée à la sauvegarde, sans effet en jeu", function()
+			local equipped = { outfit = { weapon = MERCURE } }
+			T.expectEqual(Rules.sanitizeEquipped(equipped).outfit.weapon, MERCURE)
+			T.expectEqual(Rules.encodeEquipped(Rules.resolveEquipped(equipped, admin)), "weapon.awp,weapon.m9bayonet")
+		end)
+	end)
+
+	Rules.OUTFITS_ENABLED = true
+
 	-- Cette méthode permet de lister les ids d'un ensemble possédé, triés, lorsqu'un test compare un inventaire.
 	local function ids(owned): { string }
 		local list = {}
