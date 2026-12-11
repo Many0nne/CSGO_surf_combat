@@ -30,6 +30,8 @@ local TutorialService = {}
 
 -- Attribut de debug du Player (Studio)
 local DEBUG_ATTRIBUTE = "DebugTutorial"
+-- Attribut de debug du Workspace (Studio) : cotes du surf réglées à chaud
+local SURF_DEBUG_ATTRIBUTE = "DebugTutorialSurf"
 -- Attente au plus (s) des statistiques du joueur pour décider de sa première visite
 local STATS_WAIT = 20
 -- Marge (studs) du contrôle serveur de l'arrivée du surf : la position acceptée a un peu de retard sur le client
@@ -81,13 +83,12 @@ local DONE_STEPS = {
 
 -- Cette méthode permet de construire la zone du tutoriel dans Workspace lorsque le serveur démarre : pièces ancrées du
 -- plan, décor (but, arêtes) sans collision ni requête (docs/maps.md « Décor sans collision »).
+-- Reconstruite (Studio, DebugTutorialSurf) dans le même modèle : CharacterSync garde ce modèle dans sa géométrie.
 local function buildZone(): Model
 	local existing = workspace:FindFirstChild(TutorialLayout.FOLDER)
-	if existing then
-		existing:Destroy()
-	end
-	local model = Instance.new("Model")
+	local model: Model = if existing and existing:IsA("Model") then existing else Instance.new("Model")
 	model.Name = TutorialLayout.FOLDER
+	model:ClearAllChildren()
 	for _, spec in TutorialLayout.parts() do
 		local part: BasePart = if spec.shape == "wedge" then Instance.new("WedgePart") else Instance.new("Part")
 		part.Name = spec.name
@@ -365,6 +366,18 @@ function TutorialService.init(tutorialRemote: RemoteEvent, dependencies: Deps)
 	deps = dependencies
 	remote = tutorialRemote
 	buildZone()
+	-- Studio : cotes du surf réglées à chaud (attribut Workspace DebugTutorialSurf = "clé=valeur,…", cf.
+	-- TutorialLayout.setSurf), zone reconstruite ; le client applique les mêmes cotes (TutorialClient)
+	if RunService:IsStudio() then
+		workspace:GetAttributeChangedSignal(SURF_DEBUG_ATTRIBUTE):Connect(function()
+			local text = workspace:GetAttribute(SURF_DEBUG_ATTRIBUTE)
+			if type(text) == "string" then
+				TutorialLayout.setSurf(TutorialLayout.parseSurf(text))
+				buildZone()
+				print("[TutorialService] surf réglé : " .. text)
+			end
+		end)
+	end
 	tutorialRemote.OnServerEvent:Connect(function(player, message, stage)
 		if not CheatLog.admit(player, tutorialRemote.Name, message, stage) then
 			return

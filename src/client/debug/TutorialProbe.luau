@@ -55,15 +55,12 @@ local function surfGesture(onRamp: (View, any) -> ({ [string]: boolean }, number
 	end
 end
 
--- Centre de la plateforme d'arrivée du surf, dans le repère de l'étape (regard « vers l'arrivée »)
-local GOAL_CENTER = Vector3.new(
-	TutorialLayout.SURF.goal.x,
-	0,
-	TutorialLayout.SURF.ramp.zStart
-		- TutorialLayout.SURF.ramp.run
-		- TutorialLayout.SURF.gap
-		- TutorialLayout.SURF.goal.length / 2
-)
+-- Cette méthode permet de donner le centre de la plateforme d'arrivée du surf (repère de l'étape) lorsqu'un geste
+-- regarde « vers l'arrivée » ; relu à chaque appel (cotes réglables à chaud dans Studio).
+local function goalCenter(): Vector3
+	local s = TutorialLayout.SURF
+	return Vector3.new(s.goal.x, 0, s.ramp.zStart - s.ramp.run - s.gap - s.goal.length / 2)
+end
 
 -- Cette méthode permet de fabriquer un geste d'air strafe alterné lorsqu'une variante le joue : touche D puis Q tous les
 -- `period` secondes, caméra tournée à `rate` degrés/s du côté `side` (1 = même côté que la touche, -1 = opposé),
@@ -161,7 +158,7 @@ local PATTERNS: { [string]: Pattern } = {
 		stage = "surf",
 		duration = 12,
 		play = surfGesture(function(v: View)
-			local to = GOAL_CENTER - Vector3.new(v.pos.X, 0, v.pos.Z)
+			local to = goalCenter() - Vector3.new(v.pos.X, 0, v.pos.Z)
 			return { right = true }, math.deg(math.atan2(to.X, -to.Z))
 		end),
 	},
@@ -206,6 +203,20 @@ local PATTERNS: { [string]: Pattern } = {
 		duration = 12,
 		play = surfGesture(function()
 			return { right = true }, -4
+		end),
+	},
+	["surf-in12"] = {
+		stage = "surf",
+		duration = 12,
+		play = surfGesture(function()
+			return { right = true }, 12
+		end),
+	},
+	["surf-out12"] = {
+		stage = "surf",
+		duration = 12,
+		play = surfGesture(function()
+			return { right = true }, -12
 		end),
 	},
 	["surf-in10"] = {

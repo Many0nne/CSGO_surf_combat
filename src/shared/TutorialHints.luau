@@ -30,6 +30,7 @@ export type Gesture = {
 	jumpHeld: boolean,
 	yawRate: number, -- vitesse de rotation de la caméra (°/s, positif vers la droite), lissée
 	aim: number, -- cap de la caméra par rapport à l'avant de la piste (°, -180 à 180, positif vers la droite)
+	backward: boolean, -- vitesse horizontale vers l'arrière de la caméra (produit scalaire négatif)
 }
 
 -- Seuils : rotation franche ou à l'arrêt (°/s), séjour au sol qui casse le bhop (s), vitesse « à l'arrêt » (studs/s)
@@ -86,7 +87,9 @@ local function strafeHint(g: Gesture): Hint?
 		end
 		return nil
 	end
-	if (g.right and g.yawRate < -TutorialHints.TURNING) or (g.left and g.yawRate > TutorialHints.TURNING) then
+	-- En marche arrière (rebond sur un mur), la souris du côté opposé à la touche est le bon geste : pas d'indice
+	local opposite = (g.right and g.yawRate < -TutorialHints.TURNING) or (g.left and g.yawRate > TutorialHints.TURNING)
+	if opposite and not g.backward then
 		return "SAME_SIDE"
 	end
 	if math.abs(g.yawRate) < TutorialHints.STILL then

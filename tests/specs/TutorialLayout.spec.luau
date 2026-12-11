@@ -70,6 +70,18 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("TutorialLayout.parseSurf", function()
+		T.it("lit les cotes connues et ignore le reste", function()
+			local values = Layout.parseSurf("height=60, halfWidth = 39,run=200,inconnu=3,drop=abc,goalX=-30")
+			T.expectEqual(values.height, 60)
+			T.expectEqual(values.halfWidth, 39)
+			T.expectEqual(values.run, 200)
+			T.expectEqual(values.goalX, -30)
+			T.expectEqual(values.inconnu, nil)
+			T.expectEqual(values.drop, nil)
+		end)
+	end)
+
 	T.describe("TutorialLayout îlots", function()
 		T.it("sépare les îlots d'au moins 3 000 studs, tous loin des maps", function()
 			for i, a in Layout.STAGES do

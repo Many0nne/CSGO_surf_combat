@@ -16,6 +16,7 @@ return function(T, Loader)
 			jumpHeld = true,
 			yawRate = 120,
 			aim = 0,
+			backward = false,
 		}
 		for key, value in over do
 			g[key] = value
@@ -32,6 +33,11 @@ return function(T, Loader)
 		T.it("signale la souris du côté opposé à la touche", function()
 			T.expectEqual(Hints.classify(gesture({ yawRate = -120 })), "SAME_SIDE")
 			T.expectEqual(Hints.classify(gesture({ right = false, left = true, yawRate = 90 })), "SAME_SIDE")
+		end)
+
+		T.it("ne signale pas la souris opposée en marche arrière (vitesse vers l'arrière de la caméra)", function()
+			T.expectEqual(Hints.classify(gesture({ yawRate = -120, backward = true })), nil)
+			T.expectEqual(Hints.classify(gesture({ right = false, left = true, yawRate = 90, backward = true })), nil)
 		end)
 
 		T.it("signale Z tenu en l'air avant tout le reste", function()

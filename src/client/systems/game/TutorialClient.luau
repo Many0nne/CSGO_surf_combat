@@ -256,18 +256,22 @@ local function onRender(dt: number)
 		yawRate += (delta / dt - yawRate) * alpha
 	end
 	lastYaw = yaw
+	local raw = d.movement.getVelocity()
+	local velocity = Vector3.new(raw.X, 0, raw.Z)
 	local gesture: TutorialHints.Gesture = {
 		stage = p.stage,
 		onGround = d.movement.isGrounded(),
 		groundTime = groundTime,
 		surfing = d.movement.isSurfing(),
-		speed = Vector3.new(d.movement.getVelocity().X, 0, d.movement.getVelocity().Z).Magnitude,
+		speed = velocity.Magnitude,
 		forward = d.input.isHeld("forward"),
 		left = d.input.isHeld("left"),
 		right = d.input.isHeld("right"),
 		jumpHeld = d.input.isHeld("jump"),
 		yawRate = yawRate,
 		aim = (yaw - TutorialLayout.YAW + 180) % 360 - 180,
+		-- Avant de la caméra : cap 0 = -Z, positif vers +X (InputModule.getWishDir)
+		backward = velocity:Dot(Vector3.new(math.sin(math.rad(yaw)), 0, -math.cos(math.rad(yaw)))) < 0,
 	}
 	if frozenHint then
 		if not resuming and TutorialHints.fixes(frozenHint, gesture) then
@@ -334,6 +338,15 @@ end
 -- démarre, puis de prévenir le serveur que le client est prêt (première visite).
 function TutorialClient.init(newDeps: Deps)
 	deps = newDeps
+	-- Studio : mêmes cotes du surf que le serveur quand elles sont réglées à chaud (TutorialService)
+	if RunService:IsStudio() then
+		workspace:GetAttributeChangedSignal("DebugTutorialSurf"):Connect(function()
+			local text = workspace:GetAttribute("DebugTutorialSurf")
+			if type(text) == "string" then
+				TutorialLayout.setSurf(TutorialLayout.parseSurf(text))
+			end
+		end)
+	end
 	newDeps.movement.onStep(onStep)
 	RunService.RenderStepped:Connect(onRender)
 	task.spawn(function()

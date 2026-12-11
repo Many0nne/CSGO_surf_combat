@@ -236,6 +236,46 @@ function TutorialLayout.stageAt(pos: Vector3): Stage?
 	return nil
 end
 
+-- Cotes du surf réglables par setSurf : nom de la clé → table et champ de SURF
+local SURF_KEYS = {
+	height = { "ramp", "height" },
+	halfWidth = { "ramp", "halfWidth" },
+	run = { "ramp", "run" },
+	drop = { "ramp", "drop" },
+	gap = { "", "gap" },
+	below = { "goal", "below" },
+	goalWidth = { "goal", "width" },
+	goalLength = { "goal", "length" },
+	goalX = { "goal", "x" },
+	startX = { "start", "x" },
+}
+
+-- Cette méthode permet de lire des cotes du surf écrites « clé=valeur,clé=valeur » lorsque Studio les règle à chaud
+-- (attribut Workspace DebugTutorialSurf, réglage de la rampe par mesure) ; clés inconnues et valeurs non numériques
+-- ignorées.
+function TutorialLayout.parseSurf(text: string): { [string]: number }
+	local result = {}
+	for key, value in string.gmatch(text, "([%a]+)%s*=%s*([%-%d%.]+)") do
+		local number = tonumber(value)
+		if SURF_KEYS[key] and number then
+			result[key] = number
+		end
+	end
+	return result
+end
+
+-- Cette méthode permet de changer des cotes du surf lorsque Studio règle la rampe à chaud (serveur et client
+-- appliquent les mêmes valeurs ; parts() et les règles suivent).
+function TutorialLayout.setSurf(values: { [string]: number })
+	for key, value in values do
+		local path = SURF_KEYS[key]
+		if path then
+			local target = if path[1] == "" then SURF else (SURF :: any)[path[1]]
+			target[path[2]] = value
+		end
+	end
+end
+
 -- Cotes exposées aux tests et aux sondes de mesure
 TutorialLayout.SURF = SURF
 TutorialLayout.BHOP = BHOP
