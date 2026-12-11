@@ -44,7 +44,13 @@ VUES = {"34": None,
         "dos": lambda: ortho((0, -1, 0), (0, 0, 1), (-0.08, 0, -2.6), 6.6, 700, 1200),
         "profil": lambda: ortho((-1, 0, 0), (0, 0, 1), (0, 0, -2.6), 6.6, 700, 1200),
         "gp1": lambda: ortho(Vector((-0.35, 1, 0.15)), (0, 0, 1), (-0.63, 0, -3.55), 0.9, 900, 900),
-        "gp2": lambda: ortho(Vector((-0.35, 1, -0.25)), (0, 0, 1), (-1.25, 0, 0.15), 1.1, 900, 900)}
+        "gp2": lambda: ortho(Vector((-0.35, 1, -0.25)), (0, 0, 1), (-1.25, 0, 0.15), 1.1, 900, 900),
+        # reprise 1 : entaille (n° 8, 3/4 de face), groupe de petits éclats (n° 1 à 3), coin haut gauche
+        "gpE": lambda: ortho(Vector((-0.45, -1, 0.2)), (0, 0, 1), (-0.63, 0, -3.55), 0.8, 900, 900),
+        "gpF": lambda: ortho(Vector((-0.45, -1, 0.15)), (0, 0, 1), (-1.40, 0, -0.30), 0.6, 900, 900),
+        "gpC": lambda: ortho(Vector((-0.4, -1, 0.35)), (0, 0, 1), (-1.15, 0, 0.45), 0.7, 900, 900)}
+if len(ARGS) > 2:  # liste de vues demandée
+    VUES = {k: v for k, v in VUES.items() if k in ARGS[2].split(",")}
 for vue, place in VUES.items():
     if place is None:
         cam.location, cam.rotation_euler, cam.data.lens, cam.data.type = cam34
