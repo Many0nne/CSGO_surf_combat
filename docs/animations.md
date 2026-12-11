@@ -17,7 +17,7 @@ avait été sautée.
 **Aucune clé n'est posée sans vidéo de référence.** « Pas de vidéo de cette arme » n'est pas une exception : on prend
 l'arme de la même famille dans `references/` (index plus bas), une vidéo d'un autre jeu ou d'un film pour le geste, ou
 dix secondes filmées au téléphone par l'utilisateur (caméra fixe, un stylo ou l'objet réel à la main). Une planche
-dessinée par Claude est une supposition, pas une référence : le Ka-Bar v3 (2026-11-11) a été fait « d'une planche
+dessinée par Claude est une supposition, pas une référence : le Ka-Bar v3 (2026-11-11, retiré en #703) a été fait « d'une planche
 validée, sans vidéo », avec le couteau CT de CS:GO disponible dans la même famille : balayage qui reste dans la moitié
 droite de l'écran au lieu de traverser le cadre bras tendu, lame vue par la tranche, estoc latéral. Sans référence,
 Claude interpole des poses : il n'a aucun modèle de l'anticipation, du profil de vitesse, de la profondeur ni des
@@ -48,7 +48,8 @@ ce tableau avait été relevée par erreur). Positions en fraction du cadre 16:9
 d'écran, temps depuis le début du geste, profondeur estimée par la largeur du gant (rapport au repos). Ces nombres sont les
 cibles par défaut d'un geste de couteau, original ou non ; `dump_frames.py` les contrôle (voir « Contrôler le résultat »).
 Une arme d'une autre famille se mesure de la même façon avant d'écrire sa première clé. Les trajectoires complètes sont
-dans `assets/kabar_viewmodel/build_viewmodel.py` (`*_ROWS`).
+dans l'ancien `assets/kabar_viewmodel/build_viewmodel.py` (`*_ROWS`), retiré en #703 : historique git
+(`git show baf50b49:assets/kabar_viewmodel/build_viewmodel.py`).
 
 | Geste | Mesures sur la référence |
 |---|---|
@@ -173,7 +174,7 @@ se déduit jamais de la longueur d'une piste, et une piste ne s'étire ni ne s'a
 - **Piste plus longue que le verrou :** l'action suivante la coupe (tir et coup : `ViewmodelSystem.playAnimation`, fondu
   de l'arme ; lunette : `ViewmodelSystem.cutEquip`, sans fondu, l'arme est masquée). C'est
   ce que fait CS:GO (« animation-cancel » du deploy des couteaux dans `weapon_knife.cpp`).
-- **Piste plus courte :** l'arme reste au repos jusqu'à la fin du verrou (Ka-Bar : Equip de 0,85 s, verrou de 1 s).
+- **Piste plus courte :** l'arme reste au repos jusqu'à la fin du verrou (ancien Ka-Bar : Equip de 0,85 s, verrou de 1 s).
 - **Couper sans fondu une piste finie** passe par `TrackStop.stop(track, 0)` (#368) : Roblox ignore `Stop(0)` pendant le
   fondu de fin naturel.
 - **Sources des valeurs CS:GO :** `items_game.txt` de CS:GO (`cycletime`), code du jeu (`weapon_knife.cpp` :
@@ -322,9 +323,12 @@ Si un clone reste dans `Workspace` après une erreur de rendu, supprimer `__Anim
 - Ces mesures prouvent que le rig joue bien ce qui est prévu, **pas que le mouvement est beau**. Seule la vidéo côte à
   côte répond à cette question.
 
-## Ka-Bar : refait sur le couteau CT
+## Ka-Bar (retiré en #703) : refait sur le couteau CT
 
-Refonte du 2026-11-11, à partir du couteau CT par défaut (`build_viewmodel.py`, lignes `*_ROWS`).
+Refonte du 2026-11-11, à partir du couteau CT par défaut (`build_viewmodel.py`, lignes `*_ROWS`). Le Ka-Bar, ses
+sources (`assets/kabar_viewmodel/`, `assets/kabar_knife/`) et ses `.rbxm` ont été retirés du jeu en #703 (la M9 est
+le couteau de base) : cette section reste comme retour d'expérience, les fichiers sont dans l'historique git
+(`baf50b49`). Les leçons valent pour tout couteau.
 
 - **Le bon segment :** « DEFAULT CT KNIFE » de 387,0 à 402,9 s. Avant 387,0 s c'est le Butterfly, sur lequel une première
   version de la grammaire avait été relevée. Lire l'étiquette du couteau sur la vidéo avant de mesurer.
@@ -340,7 +344,7 @@ Refonte du 2026-11-11, à partir du couteau CT par défaut (`build_viewmodel.py`
 - **Variantes rejetées :** repos décalé en bas à droite (B) et bascule de l'Inspect à 32° (B). L'utilisateur était
   indifférent : les valeurs mesurées sur le CT (A) sont gardées. `KABAR_REST_SHIFT` et `KABAR_INSPECT_TILT` restent
   pour rendre des variantes.
-- **Rig de repos changé = `KaBar.rbxm` à mettre à jour**, sinon les pistes (calculées avec les nouveaux C1) jouent faux.
+- **Rig de repos changé = le `.rbxm` du viewmodel à mettre à jour** (ici `KaBar.rbxm`), sinon les pistes (calculées avec les nouveaux C1) jouent faux.
   Dans Studio, appliquer `export/kabar_rig.json` au viewmodel : C1 des Motor6D (Handle : `Q⁻¹ · C1`, voir
   `docs/assets.md`), CFrames de repos depuis la `HumanoidRootPart` (Handle : `repos · Q`, `Blade` et `Fittings` gardent
   leur décalage), ids des animations. Contrôle : `Part1 = Part0 · C0 · C1⁻¹` à 0 près. Puis, sans jamais réécrire le
@@ -663,7 +667,7 @@ Repris du retour d'expérience de la M9 (`docs/notes/retex-viewmodel-m9.md`).
 ## Bras fins (#664, #680)
 
 **Les bras du jeu** : un avant-bras droit et continu du bord de l'écran à l'arme, sans coude visible, arêtes légèrement
-arrondies, couleur peau, **sans main visible**. AWP, M9 et Ka-Bar les portent depuis #680 (bras redessinés, mouvement
+arrondies, couleur peau, **sans main visible**. AWP et M9 les portent depuis #680 (le Ka-Bar aussi, retiré en #703) (bras redessinés, mouvement
 de l'arme inchangé : voir « Passer une arme aux bras fins » plus bas). Viewmodel de test :
 `ArmsTestRig` (fusil provisoire en blocs, sans Tool, jamais donné aux joueurs ni listé dans le catalogue).
 `verify_place.luau` le déclare banc d'essai (`TEST_VIEWMODELS`) : pas de pièce de référence de profil exigée, et échec si
@@ -799,7 +803,7 @@ Pièges et mesures :
 - **Instances Lune :** chaque accès rend un nouvel objet ; comparer par `IsDescendantOf` ou par nom.
 - **Pics de vitesse attendus :** un pic de l'avant-bras qui coïncide (± 1 image) avec un pic de l'arme ou de la prise
   (recul, culasse lâchée d'un coup) suit l'arme : `rapport.txt` ne le compte pas.
-- **Torsion héritée :** à l'estoc du Ka-Bar, le couteau se retourne dans la main en une image ; l'avant-bras fait 400°
+- **Torsion héritée :** à l'estoc de l'ancien Ka-Bar, le couteau se retourne dans la main en une image ; l'avant-bras fait 400°
   (l'ancien bras R15 : 387°). Un roulis purement transporté (section qui ne roule plus avec la main) l'enlève, mais
   montre les coins de la section carrée (`check` à défaut) : non retenu.
 - **Résultat (07/12) :** arme identique à 0,0001 stud / 0,001° près sur les 17 pistes, `check` sans défaut sur chaque
@@ -892,5 +896,5 @@ déplacement R15. Méthode retenue faute de vidéo de référence : une planche 
   une sortie à droite (Shoot), une torsion de 320° (Shoot2) et une profondeur ×1,25 (Stab).
 - `track_blade.py` suppose une caméra fixe et une lame sur fond dégagé. Ses seuils (texte incrusté, ciel, largeur par la
   tranche) sont réglés sur la vidéo de la M9 et sont à revoir pour une autre vidéo.
-- L'Equip de la M9 reste sur sa trajectoire relevée à la main (`EQUIP_TRACK`, `sample_track`). Le Ka-Bar est entièrement
-  sur des lignes mesurées image par image (`*_ROWS`).
+- L'Equip de la M9 reste sur sa trajectoire relevée à la main (`EQUIP_TRACK`, `sample_track`). L'ancien Ka-Bar (retiré en #703) était
+  entièrement sur des lignes mesurées image par image (`*_ROWS`).

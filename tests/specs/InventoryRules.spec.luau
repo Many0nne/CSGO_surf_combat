@@ -101,11 +101,11 @@ return function(T, Loader)
 	end)
 
 	T.describe("InventoryRules : items possédés", function()
-		T.it("joueur normal et bot : Ka-Bar et AWP", function()
+		T.it("joueur normal et bot : M9 et AWP (#703)", function()
 			local owned = Rules.resolve(nil, false)
-			T.expectEqual(table.concat(ids(owned), ","), "weapon.awp,weapon.kabar")
-			T.expectEqual(table.concat(Rules.ownedTools(owned), ","), "AWP,KaBar")
-			T.expect(not Rules.ownsTool(owned, "M9Bayonet"), "pas de M9 Bayonet")
+			T.expectEqual(table.concat(ids(owned), ","), "weapon.awp,weapon.m9bayonet")
+			T.expectEqual(table.concat(Rules.ownedTools(owned), ","), "AWP,M9Bayonet")
+			T.expect(Rules.ownsTool(owned, "M9Bayonet"), "M9 Bayonet")
 			T.expect(not Rules.ownsTool(owned, "Karambit"), "pas de karambit (#695 : admin seulement)")
 		end)
 
@@ -113,12 +113,12 @@ return function(T, Loader)
 			local owned = Rules.resolve(nil, true)
 			T.expectEqual(#ids(owned), #Rules.ITEMS)
 			T.expect(Rules.ownsTool(owned, "M9Bayonet"), "M9 Bayonet")
-			T.expectEqual(table.concat(Rules.ownedTools(owned), ","), "AWP,KaBar,Karambit,M9Bayonet")
+			T.expectEqual(table.concat(Rules.ownedTools(owned), ","), "AWP,Karambit,M9Bayonet")
 		end)
 
 		T.it("ajoute les items sauvegardés connus, ignore les inconnus", function()
-			local owned = Rules.resolve({ "weapon.m9bayonet", "skin.awp.futur" }, false)
-			T.expect(owned["weapon.m9bayonet"] == true, "M9 sauvegardée")
+			local owned = Rules.resolve({ "weapon.karambit", "skin.awp.futur" }, false)
+			T.expect(owned["weapon.karambit"] == true, "karambit sauvegardé")
 			T.expect(owned["skin.awp.futur"] == nil, "id inconnu sans effet")
 			T.expect(owned["weapon.awp"] == true, "défaut toujours là")
 		end)
@@ -133,7 +133,7 @@ return function(T, Loader)
 			local stored, canSave = Rules.loadOutcome(false, nil)
 			T.expectEqual(#stored, 0)
 			T.expectEqual(canSave, false)
-			T.expectEqual(table.concat(ids(Rules.resolve(stored, false)), ","), "weapon.awp,weapon.kabar")
+			T.expectEqual(table.concat(ids(Rules.resolve(stored, false)), ","), "weapon.awp,weapon.m9bayonet")
 		end)
 
 		T.it("nouveau joueur (aucune donnée) : rien de sauvegardé, écriture permise", function()
@@ -187,11 +187,11 @@ return function(T, Loader)
 		T.it("sauvegarde : réunit les ids déjà enregistrés et ceux de la session", function()
 			local written = Rules.mergeForSave(
 				{ schemaVersion = 1, items = { "weapon.m9bayonet", "skin.awp.futur" } },
-				{ "weapon.kabar" }
+				{ "weapon.karambit" }
 			)
 			T.expect(written ~= nil, "écriture")
 			T.expectEqual(written.schemaVersion, Rules.SCHEMA_VERSION)
-			T.expectEqual(table.concat(written.items, ","), "skin.awp.futur,weapon.kabar,weapon.m9bayonet")
+			T.expectEqual(table.concat(written.items, ","), "skin.awp.futur,weapon.karambit,weapon.m9bayonet")
 		end)
 
 		T.it("sauvegarde : une session en retard n'efface pas un item enregistré entre-temps", function()
@@ -211,9 +211,9 @@ return function(T, Loader)
 		end)
 
 		T.it("sauvegarde : premier enregistrement, et annulée sur un format inconnu ou plus récent", function()
-			T.expectEqual(table.concat(Rules.mergeForSave(nil, { "weapon.kabar" }).items, ","), "weapon.kabar")
+			T.expectEqual(table.concat(Rules.mergeForSave(nil, { "weapon.karambit" }).items, ","), "weapon.karambit")
 			T.expectEqual(Rules.mergeForSave({ schemaVersion = Rules.SCHEMA_VERSION + 1, items = {} }, {}), nil)
-			T.expectEqual(Rules.mergeForSave("texte", { "weapon.kabar" }), nil)
+			T.expectEqual(Rules.mergeForSave("texte", { "weapon.karambit" }), nil)
 		end)
 
 		T.it("grant : ajoute un item connu une seule fois", function()
@@ -230,34 +230,34 @@ return function(T, Loader)
 	T.describe("InventoryRules : sac et attribut", function()
 		T.it("donne les Tools équipés absents et retire tous les autres", function()
 			local wanted = Rules.equippedTools(Rules.resolveEquipped(nil, Rules.resolve(nil, false)))
-			local give, remove = Rules.toolChanges(wanted, { "AWP", "M9Bayonet", "Inconnu" })
-			T.expectEqual(table.concat(give, ","), "KaBar")
-			T.expectEqual(table.concat(remove, ","), "M9Bayonet,Inconnu")
+			local give, remove = Rules.toolChanges(wanted, { "AWP", "Karambit", "Inconnu" })
+			T.expectEqual(table.concat(give, ","), "M9Bayonet")
+			T.expectEqual(table.concat(remove, ","), "Karambit,Inconnu")
 		end)
 
 		T.it("sac d'un admin : un sniper et un seul couteau (#280), pas tout le catalogue", function()
 			local owned = Rules.resolve(nil, true)
 			local wanted = Rules.equippedTools(Rules.resolveEquipped(nil, owned))
-			local give, remove = Rules.toolChanges(wanted, { "AWP", "KaBar", "M9Bayonet" })
+			local give, remove = Rules.toolChanges(wanted, { "AWP", "M9Bayonet", "Karambit" })
 			T.expectEqual(#give, 0)
-			T.expectEqual(table.concat(remove, ","), "M9Bayonet")
-			local equipped = Rules.equip({}, owned, "knife", "weapon.m9bayonet", nil)
+			T.expectEqual(table.concat(remove, ","), "Karambit")
+			local equipped = Rules.equip({}, owned, "knife", "weapon.karambit", nil)
 			T.expectEqual(
 				table.concat(Rules.equippedTools(Rules.resolveEquipped(equipped, owned)), ","),
-				"AWP,M9Bayonet"
+				"AWP,Karambit"
 			)
 		end)
 
 		T.it("attribut : aller-retour, ids inconnus ignorés, défaut sans attribut", function()
-			local owned = Rules.resolve({ "weapon.m9bayonet" }, false)
+			local owned = Rules.resolve({ "weapon.karambit" }, false)
 			local text = Rules.encode(owned)
-			T.expectEqual(text, "weapon.awp,weapon.kabar,weapon.m9bayonet")
+			T.expectEqual(text, "weapon.awp,weapon.karambit,weapon.m9bayonet")
 			T.expectEqual(table.concat(ids(Rules.decode(text)), ","), text)
-			T.expectEqual(table.concat(ids(Rules.decode("weapon.m9bayonet,inconnu")), ","), text)
-			T.expectEqual(table.concat(ids(Rules.decode(nil)), ","), "weapon.awp,weapon.kabar")
+			T.expectEqual(table.concat(ids(Rules.decode("weapon.karambit,inconnu")), ","), text)
+			T.expectEqual(table.concat(ids(Rules.decode(nil)), ","), "weapon.awp,weapon.m9bayonet")
 			T.expectEqual(
 				table.concat(ids(Rules.decode("")), ","),
-				"weapon.awp,weapon.kabar",
+				"weapon.awp,weapon.m9bayonet",
 				"défaut toujours possédé"
 			)
 		end)
@@ -269,7 +269,7 @@ return function(T, Loader)
 		local function withSkins()
 			local skinned = Loader.new({}):require("src/shared/InventoryRules")
 			table.insert(skinned.ITEMS, { id = "skin.awp.test", type = "skin", weapon = "weapon.awp" })
-			table.insert(skinned.ITEMS, { id = "skin.kabar.test", type = "skin", weapon = "weapon.kabar" })
+			table.insert(skinned.ITEMS, { id = "skin.karambit.test", type = "skin", weapon = "weapon.karambit" })
 			skinned.reindex()
 			return skinned
 		end
@@ -302,10 +302,10 @@ return function(T, Loader)
 			T.expectEqual(Rules.slotOfTool("Inconnu"), nil)
 		end)
 
-		T.it("rien de choisi : équipement par défaut (AWP, Ka-Bar, d'origine)", function()
+		T.it("rien de choisi : équipement par défaut (AWP, M9, d'origine)", function()
 			local resolved = Rules.resolveEquipped(nil, Rules.resolve(nil, true))
 			T.expectEqual(resolved.sniper.weapon, "weapon.awp")
-			T.expectEqual(resolved.knife.weapon, "weapon.kabar")
+			T.expectEqual(resolved.knife.weapon, "weapon.m9bayonet")
 			T.expectEqual(resolved.knife.skin, nil)
 		end)
 
@@ -317,8 +317,8 @@ return function(T, Loader)
 				end
 				return table.concat(names, ",")
 			end
-			T.expectEqual(tools(Rules.weaponsForSlot(Rules.resolve(nil, false), "knife")), "KaBar")
-			T.expectEqual(tools(Rules.weaponsForSlot(Rules.resolve(nil, true), "knife")), "KaBar,Karambit,M9Bayonet")
+			T.expectEqual(tools(Rules.weaponsForSlot(Rules.resolve(nil, false), "knife")), "M9Bayonet")
+			T.expectEqual(tools(Rules.weaponsForSlot(Rules.resolve(nil, true), "knife")), "Karambit,M9Bayonet")
 			T.expectEqual(tools(Rules.weaponsForSlot(Rules.resolve(nil, true), "sniper")), "AWP")
 			-- Skins (#268, #337, #417, #433, #436, communs ÉPURE, TARTAN, BANCHE, puis PARQUET, CANNAGE,
 			-- TÔLE LARMÉE #482, rares CAPITON, VITRAIL, LAQUE #487, exceptionnel MARQUETERIE #492, #508, REQUIEM #623, ARDOISE et IREZUMI
@@ -332,12 +332,12 @@ return function(T, Loader)
 		end)
 
 		T.it("équipe une arme possédée de l'emplacement, sans toucher à l'autre emplacement", function()
-			local owned = Rules.resolve({ "weapon.m9bayonet" }, false)
+			local owned = Rules.resolve({ "weapon.karambit" }, false)
 			local before = { sniper = { weapon = "weapon.awp" } }
-			local equipped, reason = Rules.equip(before, owned, "knife", "weapon.m9bayonet", nil)
+			local equipped, reason = Rules.equip(before, owned, "knife", "weapon.karambit", nil)
 			T.expectEqual(reason, nil)
 			assert(equipped)
-			T.expectEqual(equipped.knife.weapon, "weapon.m9bayonet")
+			T.expectEqual(equipped.knife.weapon, "weapon.karambit")
 			T.expectEqual(equipped.sniper.weapon, "weapon.awp")
 			T.expect(before.knife == nil, "copie : l'équipement reçu n'est pas modifié")
 		end)
@@ -346,9 +346,9 @@ return function(T, Loader)
 			"refuse un item non possédé, une arme d'un autre emplacement, un id inconnu ou un emplacement inconnu",
 			function()
 				local owned = Rules.resolve(nil, false)
-				local _, notOwned = Rules.equip({}, owned, "knife", "weapon.m9bayonet", nil)
+				local _, notOwned = Rules.equip({}, owned, "knife", "weapon.karambit", nil)
 				T.expectEqual(notOwned, "not_owned")
-				local _, wrongSlot = Rules.equip({}, owned, "sniper", "weapon.kabar", nil)
+				local _, wrongSlot = Rules.equip({}, owned, "sniper", "weapon.m9bayonet", nil)
 				T.expectEqual(wrongSlot, "wrong_slot")
 				local _, unknown = Rules.equip({}, owned, "knife", "weapon.inconnue", nil)
 				T.expectEqual(unknown, "unknown")
@@ -364,8 +364,8 @@ return function(T, Loader)
 			function()
 				local R = withSkins()
 				T.expect(Rules.item("skin.awp.test") == nil, "catalogue du module partagé intact")
-				local owned = R.resolve({ "skin.awp.test", "skin.kabar.test" }, false)
-				local _, wrongSkin = R.equip({}, owned, "sniper", "weapon.awp", "skin.kabar.test")
+				local owned = R.resolve({ "skin.awp.test", "skin.karambit.test" }, false)
+				local _, wrongSkin = R.equip({}, owned, "sniper", "weapon.awp", "skin.karambit.test")
 				T.expectEqual(wrongSkin, "wrong_skin")
 				local _, notOwned = R.equip({}, R.resolve(nil, false), "sniper", "weapon.awp", "skin.awp.test")
 				T.expectEqual(notOwned, "not_owned")
@@ -382,15 +382,49 @@ return function(T, Loader)
 			end
 		)
 
+		T.it(
+			"#703 : le Ka-Bar retiré du catalogue, un joueur qui l'avait équipé retombe sur la M9 sans skin",
+			function()
+				T.expectEqual(Rules.item("weapon.kabar"), nil, "plus au catalogue")
+				T.expect(not Rules.ownsTool(Rules.resolve(nil, true), "KaBar"), "plus de Tool KaBar, admin compris")
+				-- Données enregistrées avant le retrait : inventaire et équipement citent `weapon.kabar`
+				local stored, canSave, equipped = Rules.loadOutcome(true, {
+					schemaVersion = 2,
+					items = { "weapon.kabar" },
+					equipped = { knife = { weapon = "weapon.kabar", skin = "skin.kabar.vieux" } },
+				})
+				T.expectEqual(canSave, true)
+				local owned = Rules.resolve(stored, false)
+				T.expect(owned["weapon.kabar"] == nil, "id inconnu ignoré")
+				T.expectEqual(table.concat(ids(owned), ","), "weapon.awp,weapon.m9bayonet")
+				local resolved = Rules.resolveEquipped(equipped, owned)
+				T.expectEqual(resolved.knife.weapon, "weapon.m9bayonet")
+				T.expectEqual(resolved.knife.skin, nil)
+				T.expectEqual(table.concat(Rules.equippedTools(resolved), ","), "AWP,M9Bayonet")
+				-- L'id inconnu n'est pas perdu à la sauvegarde (aucune migration à écrire)
+				T.expectEqual(table.concat(Rules.sanitizeStored(stored), ","), "weapon.kabar")
+			end
+		)
+
+		T.it("#703 : un skin M9 possédé s'équipe sur la M9 de base, sans admin", function()
+			local owned = Rules.resolve({ "skin.m9bayonet.email" }, false)
+			local equipped, reason = Rules.equip({}, owned, "knife", "weapon.m9bayonet", "skin.m9bayonet.email")
+			T.expectEqual(reason, nil)
+			assert(equipped)
+			T.expectEqual(Rules.resolveEquipped(equipped, owned).knife.skin, "skin.m9bayonet.email")
+			local _, notOwned = Rules.equip({}, owned, "knife", "weapon.m9bayonet", "skin.m9bayonet.topo")
+			T.expectEqual(notOwned, "not_owned")
+		end)
+
 		T.it("un choix qui n'est plus possédé laisse la place au défaut, sans être effacé", function()
 			local admin = Rules.resolve(nil, true)
-			local equipped = assert(Rules.equip({}, admin, "knife", "weapon.m9bayonet", nil))
-			-- Rôle admin retiré : la M9 n'est plus possédée
+			local equipped = assert(Rules.equip({}, admin, "knife", "weapon.karambit", nil))
+			-- Rôle admin retiré : le karambit n'est plus possédé
 			local resolved = Rules.resolveEquipped(equipped, Rules.resolve(nil, false))
-			T.expectEqual(resolved.knife.weapon, "weapon.kabar")
-			T.expectEqual(equipped.knife.weapon, "weapon.m9bayonet", "choix enregistré gardé")
+			T.expectEqual(resolved.knife.weapon, "weapon.m9bayonet")
+			T.expectEqual(equipped.knife.weapon, "weapon.karambit", "choix enregistré gardé")
 			-- Rôle rendu : le choix revient
-			T.expectEqual(Rules.resolveEquipped(equipped, admin).knife.weapon, "weapon.m9bayonet")
+			T.expectEqual(Rules.resolveEquipped(equipped, admin).knife.weapon, "weapon.karambit")
 		end)
 
 		T.it(
@@ -398,11 +432,11 @@ return function(T, Loader)
 			function()
 				local owned = Rules.resolve(nil, true)
 				local resolved = Rules.resolveEquipped({
-					sniper = { weapon = "weapon.kabar" },
-					knife = { weapon = "weapon.m9bayonet", skin = "skin.awp.inconnu" },
+					sniper = { weapon = "weapon.m9bayonet" },
+					knife = { weapon = "weapon.karambit", skin = "skin.awp.inconnu" },
 				}, owned)
 				T.expectEqual(resolved.sniper.weapon, "weapon.awp")
-				T.expectEqual(resolved.knife.weapon, "weapon.m9bayonet")
+				T.expectEqual(resolved.knife.weapon, "weapon.karambit")
 				T.expectEqual(resolved.knife.skin, nil, "skin inconnu : d'origine")
 			end
 		)
@@ -410,7 +444,7 @@ return function(T, Loader)
 		T.it("assainit l'équipement relu : formes inattendues ignorées", function()
 			local equipped = Rules.sanitizeEquipped({
 				sniper = { weapon = "weapon.awp", skin = 12 },
-				knife = "weapon.kabar",
+				knife = "weapon.m9bayonet",
 				pistol = { weapon = "weapon.awp" },
 			})
 			T.expectEqual(equipped.sniper.weapon, "weapon.awp")
@@ -442,46 +476,46 @@ return function(T, Loader)
 		end)
 
 		T.it("sauvegarde : écrit l'équipement de la session, sinon garde celui déjà enregistré", function()
-			local old = { schemaVersion = 1, items = {}, equipped = { knife = { weapon = "weapon.m9bayonet" } } }
+			local old = { schemaVersion = 1, items = {}, equipped = { knife = { weapon = "weapon.karambit" } } }
 			local kept = Rules.mergeForSave(old, {}, nil)
 			assert(kept and kept.equipped)
-			T.expectEqual(kept.equipped.knife.weapon, "weapon.m9bayonet")
-			local replaced = Rules.mergeForSave(old, {}, { knife = { weapon = "weapon.kabar" } })
+			T.expectEqual(kept.equipped.knife.weapon, "weapon.karambit")
+			local replaced = Rules.mergeForSave(old, {}, { knife = { weapon = "weapon.m9bayonet" } })
 			assert(replaced and replaced.equipped)
-			T.expectEqual(replaced.equipped.knife.weapon, "weapon.kabar")
+			T.expectEqual(replaced.equipped.knife.weapon, "weapon.m9bayonet")
 			-- Emplacement d'une version plus récente (même schéma) : recopié, pas effacé
 			local future = Rules.mergeForSave(
 				{ schemaVersion = 1, equipped = { pistol = { weapon = "weapon.deagle" } } },
 				{},
-				{ knife = { weapon = "weapon.kabar" } }
+				{ knife = { weapon = "weapon.m9bayonet" } }
 			)
 			assert(future and future.equipped)
 			T.expectEqual(future.equipped.pistol.weapon, "weapon.deagle")
-			T.expectEqual(future.equipped.knife.weapon, "weapon.kabar")
+			T.expectEqual(future.equipped.knife.weapon, "weapon.m9bayonet")
 			-- Session qui n'a choisi que le sniper : le couteau écrit par un autre serveur reste
 			local partial = Rules.mergeForSave(old, {}, { sniper = { weapon = "weapon.awp" } })
 			assert(partial and partial.equipped)
 			T.expectEqual(partial.equipped.sniper.weapon, "weapon.awp")
-			T.expectEqual(partial.equipped.knife.weapon, "weapon.m9bayonet")
-			local none = Rules.mergeForSave(nil, { "weapon.kabar" }, nil)
+			T.expectEqual(partial.equipped.knife.weapon, "weapon.karambit")
+			local none = Rules.mergeForSave(nil, { "weapon.karambit" }, nil)
 			assert(none)
 			T.expectEqual(none.equipped, nil, "rien de choisi : pas de clé `equipped`")
 		end)
 
 		T.it("attribut : aller-retour, repli sur le défaut pour un item non possédé ou un texte absent", function()
 			local admin = Rules.resolve(nil, true)
-			local resolved = Rules.resolveEquipped({ knife = { weapon = "weapon.m9bayonet" } }, admin)
+			local resolved = Rules.resolveEquipped({ knife = { weapon = "weapon.karambit" } }, admin)
 			local text = Rules.encodeEquipped(resolved)
-			T.expectEqual(text, "weapon.awp,weapon.m9bayonet")
-			T.expectEqual(Rules.decodeEquipped(text, admin).knife.weapon, "weapon.m9bayonet")
-			T.expectEqual(Rules.decodeEquipped(text, Rules.resolve(nil, false)).knife.weapon, "weapon.kabar")
+			T.expectEqual(text, "weapon.awp,weapon.karambit")
+			T.expectEqual(Rules.decodeEquipped(text, admin).knife.weapon, "weapon.karambit")
+			T.expectEqual(Rules.decodeEquipped(text, Rules.resolve(nil, false)).knife.weapon, "weapon.m9bayonet")
 			T.expectEqual(Rules.decodeEquipped(nil, admin).sniper.weapon, "weapon.awp")
 			-- Attribut malformé (vide, séparateurs seuls, emplacements en trop, nombre) : défaut, sans erreur
-			for _, bad in { "", ",", ":", ",weapon.m9bayonet,weapon.awp,x", "weapon.kabar,weapon.awp", 42 } do
+			for _, bad in { "", ",", ":", ",weapon.m9bayonet,weapon.awp,x", "weapon.m9bayonet,weapon.awp", 42 } do
 				local decoded = Rules.decodeEquipped(bad, admin)
 				T.expectEqual(decoded.sniper.weapon, "weapon.awp", "sniper : " .. tostring(bad))
 			end
-			T.expectEqual(Rules.decodeEquipped(",weapon.m9bayonet", admin).knife.weapon, "weapon.m9bayonet")
+			T.expectEqual(Rules.decodeEquipped(",weapon.karambit", admin).knife.weapon, "weapon.karambit")
 			T.expectEqual(
 				Rules.encodeEquipped({ sniper = { weapon = "weapon.awp", skin = "skin.awp.x" } }),
 				"weapon.awp:skin.awp.x,"
@@ -495,7 +529,7 @@ return function(T, Loader)
 		T.it("rien de choisi : tenue d'origine, et la tenue n'entre pas dans le sac", function()
 			local resolved = Rules.resolveEquipped(nil, Rules.resolve(nil, true))
 			T.expectEqual(Rules.outfitOf(resolved), nil)
-			T.expectEqual(table.concat(Rules.equippedTools(resolved), ","), "AWP,KaBar")
+			T.expectEqual(table.concat(Rules.equippedTools(resolved), ","), "AWP,M9Bayonet")
 		end)
 
 		T.it("équiper une tenue possédée (admin), refuser une tenue non possédée ou inconnue", function()
@@ -504,7 +538,7 @@ return function(T, Loader)
 			T.expect(equipped ~= nil, "tenue possédée équipée")
 			local resolved = Rules.resolveEquipped(equipped, admin)
 			T.expectEqual(Rules.outfitOf(resolved), MERCURE)
-			T.expectEqual(table.concat(Rules.equippedTools(resolved), ","), "AWP,KaBar", "armes inchangées")
+			T.expectEqual(table.concat(Rules.equippedTools(resolved), ","), "AWP,M9Bayonet", "armes inchangées")
 			local none, reason = Rules.equip({}, Rules.resolve(nil, false), Rules.OUTFIT_SLOT, MERCURE, nil)
 			T.expectEqual(none, nil)
 			T.expectEqual(reason, "not_owned")
@@ -547,10 +581,10 @@ return function(T, Loader)
 			local admin = Rules.resolve(nil, true)
 			local resolved = Rules.resolveEquipped({ outfit = { weapon = MERCURE } }, admin)
 			local text = Rules.encodeEquipped(resolved)
-			T.expectEqual(text, "weapon.awp,weapon.kabar," .. MERCURE)
+			T.expectEqual(text, "weapon.awp,weapon.m9bayonet," .. MERCURE)
 			T.expectEqual(Rules.outfitOf(Rules.decodeEquipped(text, admin)), MERCURE)
-			T.expectEqual(Rules.encodeEquipped(Rules.resolveEquipped(nil, admin)), "weapon.awp,weapon.kabar")
-			T.expectEqual(Rules.outfitOf(Rules.decodeEquipped("weapon.awp,weapon.kabar", admin)), nil)
+			T.expectEqual(Rules.encodeEquipped(Rules.resolveEquipped(nil, admin)), "weapon.awp,weapon.m9bayonet")
+			T.expectEqual(Rules.outfitOf(Rules.decodeEquipped("weapon.awp,weapon.m9bayonet", admin)), nil)
 			T.expectEqual(Rules.outfitOf(Rules.decodeEquipped(text, Rules.resolve(nil, false))), nil, "non possédée")
 		end)
 	end)
@@ -561,7 +595,7 @@ return function(T, Loader)
 		T.it("rien de choisi : aucun effet, et l'effet n'entre pas dans le sac", function()
 			local resolved = Rules.resolveEquipped(nil, Rules.resolve(nil, true))
 			T.expectEqual(Rules.effectOf(resolved), nil)
-			T.expectEqual(table.concat(Rules.equippedTools(resolved), ","), "AWP,KaBar")
+			T.expectEqual(table.concat(Rules.equippedTools(resolved), ","), "AWP,M9Bayonet")
 		end)
 
 		T.it("équiper un effet possédé quel que soit le skin, refuser un effet non possédé ou inconnu", function()
@@ -596,16 +630,19 @@ return function(T, Loader)
 			local admin = Rules.resolve(nil, true)
 			local resolved = Rules.resolveEquipped({ effect = { weapon = PAN } }, admin)
 			local text = Rules.encodeEquipped(resolved)
-			T.expectEqual(text, "weapon.awp,weapon.kabar,," .. PAN)
+			T.expectEqual(text, "weapon.awp,weapon.m9bayonet,," .. PAN)
 			local decoded = Rules.decodeEquipped(text, admin)
 			T.expectEqual(Rules.effectOf(decoded), PAN)
 			T.expectEqual(Rules.outfitOf(decoded), nil)
 			local both =
 				Rules.resolveEquipped({ outfit = { weapon = "outfit.mercure" }, effect = { weapon = PAN } }, admin)
 			local bothText = Rules.encodeEquipped(both)
-			T.expectEqual(bothText, "weapon.awp,weapon.kabar,outfit.mercure," .. PAN)
+			T.expectEqual(bothText, "weapon.awp,weapon.m9bayonet,outfit.mercure," .. PAN)
 			T.expectEqual(Rules.outfitOf(Rules.decodeEquipped(bothText, admin)), "outfit.mercure")
-			T.expectEqual(Rules.effectOf(Rules.decodeEquipped("weapon.awp,weapon.kabar,outfit.mercure", admin)), nil)
+			T.expectEqual(
+				Rules.effectOf(Rules.decodeEquipped("weapon.awp,weapon.m9bayonet,outfit.mercure", admin)),
+				nil
+			)
 			T.expectEqual(Rules.effectOf(Rules.decodeEquipped(text, Rules.resolve(nil, false))), nil, "non possédé")
 		end)
 
@@ -636,10 +673,10 @@ return function(T, Loader)
 		T.it("donne le skin équipé de l'arme d'un Tool, nil pour d'origine ou une arme hors équipement", function()
 			local resolved = {
 				sniper = { weapon = "weapon.awp", skin = "skin.awp.balise" },
-				knife = { weapon = "weapon.kabar" },
+				knife = { weapon = "weapon.m9bayonet" },
 			}
 			T.expectEqual(Rules.skinOfTool(resolved, "AWP"), "skin.awp.balise")
-			T.expectEqual(Rules.skinOfTool(resolved, "KaBar"), nil)
+			T.expectEqual(Rules.skinOfTool(resolved, "Karambit"), nil)
 			T.expectEqual(Rules.skinOfTool(resolved, "M9Bayonet"), nil)
 			T.expectEqual(Rules.skinOfTool(resolved, "Inconnu"), nil)
 		end)

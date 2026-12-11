@@ -221,7 +221,7 @@ Les sons sont des `Sound` du dossier `Sounds` du viewmodel (`assets/rbx/ViewMode
 - **Essayer un son :** changer `SoundId` de `ReplicatedStorage.ViewModels.AWP.Sounds.Shoot` en mode Edit (MCP), faire
   écouter, puis exporter (procédure « Mettre à jour un `.rbxm` » ci-dessus). En Play, le viewmodel déjà cloné sous la
   caméra garde l'ancien id : modifier aussi ses copies côté client (`workspace`, `Sound` nommés `Shoot`).
-- **Export partiel `ViewModels` :** il réécrit aussi les viewmodels non modifiés (`KaBar.rbxm`, `M9Bayonet.rbxm`) avec
+- **Export partiel `ViewModels` :** il réécrit aussi les viewmodels non modifiés (`Karambit.rbxm`, `M9Bayonet.rbxm`) avec
   quelques octets d'écart. Ne commiter que le viewmodel modifié.
 
 ## Douille éjectée (#237)
@@ -315,10 +315,11 @@ Retirer une pièce sans changer le reste de la géométrie (#434) ne demande ni 
 ensuite toutes les propriétés des pièces restantes avant et après (même `MeshContent`, tailles, pivots), Studio
 déconnecté de ce serveur Rojo.
 
-## Modèle d'arme procédural dans Blender (couteau Ka-Bar)
+## Modèle d'arme procédural dans Blender (méthode du Ka-Bar, retiré en #703)
 
-Source : `assets/kabar_knife/` (`build_knife.py` forme + UV, `make_textures.py` cartes PBR, `render_board.py` planche).
-Dans Blender : `TEX_DIR = ".../assets/kabar_knife/textures"`, puis `exec` de `build_knife.py` **avant** `make_textures.py`
+Sources retirées avec le Ka-Bar (#703), à relire dans l'historique git (`git show baf50b49:assets/kabar_knife/build_knife.py`) :
+`build_knife.py` forme + UV, `make_textures.py` cartes PBR, `render_board.py` planche.
+Dans Blender : `TEX_DIR` vers le dossier des textures, puis `exec` de `build_knife.py` **avant** `make_textures.py`
 (le second réutilise les constantes du premier), puis `render_board.py`. Unité du modèle : le pouce (à recaler sur la M9 à
 l'export). Trois objets, un par matériau (lame, ferrures, cuir), donc trois MeshParts et trois `SurfaceAppearance`.
 
@@ -374,10 +375,10 @@ changent. Chaîne : `cgtrader_import.py` (pose dans le repère du jeu), `cgtrade
   `export_mesh.py` (studs, origine au centre des plaquettes). Images des `SurfaceAppearance` dans
   `assets/karambit_knife/texture_ids.json` (lame, soie, plaquettes × Color, Rough, Metal, Normal ; le Metal de la lame
   et de la soie est la même image), publiées par `tools/skins/publish_skin.py` sur un dossier `<x>/Karambit/Karambit_*.png`.
-- **Viewmodel sans animations** (pose de repos provisoire) : clone de `ViewModels.KaBar` (bras fins), dossier
+- **Viewmodel sans animations** (pose de repos provisoire) : clone d'un viewmodel à bras fins (`ViewModels.M9Bayonet`), dossier
   `Animations` vidé, le rig affiche sa pose statique (C0/C1). La caméra du jeu est la `HumanoidRootPart`
   (`PivotTo(cam.CFrame)`) : un aperçu fidèle = clone ancré, `PivotTo` sur une caméra `Scriptable` au FOV 90, capture
-  recadrée au centre en 16:9 (viewport de Studio ≈ 2,4:1). La main du KaBar au repos est cachée dans le bout de
+  recadrée au centre en 16:9 (viewport de Studio ≈ 2,4:1). La main de l'ancien Ka-Bar au repos était cachée dans le bout de
   l'avant-bras, à x 0,93 / y -0,71 en coordonnées écran ; une poignée courte y disparaît. Pour le karambit, le bras droit
   a été tourné autour de l'épaule (25,8°, `RightShoulder.C1` recalculé) pour amener le poing à x 0,44 / y -0,61 (réf.
   5:33). La Handle est posée dans le repère caméra, puis `C1 = Handle⁻¹ · RightHand · C0`.
@@ -1212,7 +1213,7 @@ la config (`IsMelee`), pas par le nom de l'arme ; seuls quelques endroits nommen
    identique en jeu ; refaire `ThirdPerson.Grip` pour le nouveau mesh, `tools/anim/poses3p/`), et une poussée dans
    `DeathRules.PUSH_BY_WEAPON` (sinon `DEFAULT_PUSH`).
 6. **Endroits qui nomment la M9**, à décider selon que le couteau la remplace ou s'y ajoute : `BotCombatRules.KNIFE`
-   (couteau des bots, pris dans l'inventaire par défaut : Ka-Bar depuis #267). L'accueil du menu prend tout seul les
+   (couteau des bots, pris dans l'inventaire par défaut : la M9 depuis #703, le Ka-Bar de #267 à #703). L'accueil du menu prend tout seul les
    Tools possédés de `ReplicatedStorage.Tools` (`MenuScene`, attribut `WeaponName`) et tient un couteau le long du corps (`MenuPoses.Melee`, tenue M2, avec la prise du jeu). Une nouvelle arme à
    distance demande sa tenue de menu (`MenuPoses`, tenue M1 de `tools/anim/poses3p/poses.js`).
 7. **Profil (vignettes, shop)** : une arme vendue au shop a une entrée dans `WeaponProfile.REFERENCES` (pièce dont les
@@ -1221,12 +1222,12 @@ la config (`IsMelee`), pas par le nom de l'arme ; seuls quelques endroits nommen
 8. `rojo build` + `tools/rbxm/verify_place.luau` (signale un Tool sans entrée de config), puis le helper de playtest sur
    le nouveau Tool.
 
-### Retour d'expérience : le Ka-Bar (3 MeshParts)
+### Retour d'expérience : le Ka-Bar (3 MeshParts, retiré en #703)
 
 Mesh et textures déjà publiés (créateur 434916384) : `KaBar_Mesh` (Model) `83975015198873` ; images des `SurfaceAppearance`
 (`ColorMap`, `MetalnessMap`, `NormalMap`, `RoughnessMap`) : lame `124191312180866`, `74907094682910`, `94195951916794`,
 `140077592249861` ; ferrures `118493701544171`, `97521279426765`, `139401042642764`, `117522299042669` ; manche
-`133923595339041`, `97532613922522`, `73079325706533`, `87566334772377`. `assets/kabar_viewmodel/export_mesh.py` refait le FBX.
+`133923595339041`, `97532613922522`, `73079325706533`, `87566334772377`. Le script `export_mesh.py` qui refaisait le FBX est dans l'historique git (`baf50b49:assets/kabar_viewmodel/`).
 
 - **Un couteau en plusieurs matières = plusieurs MeshParts** : `Handle` (le manche, qui porte le Motor6D `Handle`) et des pièces
   soudées par `WeldConstraint` (`Blade`, `Fittings`). Le 3P clone toutes les pièces du viewmodel et les soude à `Handle`.
@@ -1236,6 +1237,6 @@ Mesh et textures déjà publiés (créateur 434916384) : `KaBar_Mesh` (Model) `8
 - **Le FBX exporte aussi le cube de la scène par défaut** (`--factory-startup`) : le supprimer avant l'export (fait dans `export_mesh.py`).
 - **`insert_asset` d'un Model publié** rend les MeshParts à leur disposition d'origine (pièces à rotation identique) : on y lit les
   décalages relatifs avant d'assembler.
-- **Pas d'export complet pendant que Rojo est connecté** : un petit serveur local qui n'écrit que `KaBar.rbxm` évite de réécrire
+- **Pas d'export complet pendant que Rojo est connecté** : un petit serveur local qui n'écrit qu'un seul `.rbxm` (celui du viewmodel modifié) évite de réécrire
   les autres armes. Le MCP Studio n'autorise que `localhost:34990` (liste HTTP de l'Assistant) : y faire tourner aussi le serveur
   de capture des animations (`CAPTURE_PORT=34990`, voir `docs/animations.md`), pas le 34991 par défaut.
