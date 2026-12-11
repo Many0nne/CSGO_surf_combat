@@ -439,15 +439,6 @@ end
 -- démarre, puis de prévenir le serveur que le client est prêt (première visite).
 function TutorialClient.init(newDeps: Deps)
 	deps = newDeps
-	-- Studio : mêmes cotes du surf que le serveur quand elles sont réglées à chaud (TutorialService)
-	if RunService:IsStudio() then
-		workspace:GetAttributeChangedSignal("DebugTutorialSurf"):Connect(function()
-			local text = workspace:GetAttribute("DebugTutorialSurf")
-			if type(text) == "string" then
-				TutorialLayout.setSurf(TutorialLayout.parseSurf(text))
-			end
-		end)
-	end
 	newDeps.movement.onStep(onStep)
 	RunService.RenderStepped:Connect(onRender)
 	task.spawn(function()
