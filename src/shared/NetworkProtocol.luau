@@ -80,6 +80,10 @@ Protocol.Names = {
 	-- Mode entraînement (#345), cf. server/TrainingService : client → serveur ("join" depuis APPRENDRE, "leave" depuis le
 	-- serveur d'entraînement), puis serveur → client (réponse, TrainingRules.Status) ; le serveur téléporte le joueur
 	TRAINING = "Training",
+	-- Tutoriel jouable (#702), cf. server/TutorialService : client → serveur (TutorialRules.RESET : repartir du départ de
+	-- l'étape), serveur → client (TutorialRules.START : entrée dans le tutoriel ; TutorialRules.STAGE : placé au départ
+	-- d'une étape), avec l'étape
+	TUTORIAL = "Tutorial",
 	-- Analytics (#527), cf. server/analytics/Analytics : client → serveur, écran courant du joueur (une valeur de
 	-- AnalyticsRules.SCREENS) envoyé à chaque changement ; le serveur en tire les funnels et l'endroit d'un départ
 	ANALYTICS_SCREEN = "AnalyticsScreen",

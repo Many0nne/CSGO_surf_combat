@@ -45,6 +45,8 @@ local PerfOverlay = require(script.debug.PerfOverlay)
 local PerfBench = require(script.debug.PerfBench)
 local PerfRecorder = require(script.debug.PerfRecorder)
 local PerfReplay = require(script.debug.PerfReplay)
+local TutorialProbe = require(script.debug.TutorialProbe)
+local TutorialClient = require(script.systems.game.TutorialClient)
 local MatchRecorder = require(script.debug.MatchRecorder)
 local MatchReplay = require(script.debug.MatchReplay)
 local InputModule = require(script.input.InputModule)
@@ -246,4 +248,14 @@ PerfReplay.init({
 	movement = MovementController,
 	input = InputModule,
 	gameState = GameStateController,
+})
+-- Tutoriel jouable (#702) : entrée décidée par le serveur, placements au départ des étapes
+TutorialClient.init({ gameState = GameStateController, fpsCamera = FPSCamera })
+-- Sonde de mesure du tutoriel : attribut joueur `DebugTutorialProbe` dans Studio (docs/ui.md « Tutoriel »).
+TutorialProbe.init({
+	player = player,
+	fpsCamera = FPSCamera,
+	movement = MovementController,
+	input = InputModule,
+	tutorial = TutorialClient,
 })

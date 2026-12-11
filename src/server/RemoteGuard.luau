@@ -16,6 +16,7 @@ local MathRules = require(ReplicatedStorage.Shared.MathRules)
 local NetworkProtocol = require(ReplicatedStorage.Shared.NetworkProtocol)
 local PartyRules = require(ReplicatedStorage.Shared.PartyRules)
 local TrainingRules = require(ReplicatedStorage.Shared.TrainingRules)
+local TutorialRules = require(ReplicatedStorage.Shared.TutorialRules)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 
 local RemoteGuard = {}
@@ -235,6 +236,8 @@ RemoteGuard.RULES = {
 		burst = 3,
 		args = { RemoteGuard.enum({ TrainingRules.JOIN, TrainingRules.LEAVE }) },
 	},
+	-- Tutoriel (#702) : repartir du départ de l'étape (bouton ou sonde de mesure) ; ignoré hors tutoriel
+	[N.TUTORIAL] = { rate = 2, burst = 4, args = { RemoteGuard.enum({ TutorialRules.RESET }) } },
 	-- Id de la caisse à ouvrir (#332) ; existence et droit (admin ou Studio) vérifiés ensuite par CrateService
 	[N.OPEN_CRATE] = { rate = 1, burst = 3, args = { RemoteGuard.string(InventoryRules.MAX_ID_LENGTH) } },
 	-- Id de la caisse à acheter (#393) ; existence, prix, solde et achat déjà en vol vérifiés ensuite par CrateService

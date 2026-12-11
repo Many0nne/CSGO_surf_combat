@@ -32,6 +32,9 @@ type TickHook = (hrp: BasePart) -> ()
 local tickHook: TickHook? = nil
 local activeMotor: CharacterMotor.CharacterMotor? = nil -- moteur du personnage courant (setVelocity)
 local correctionCount = 0 -- corrections du serveur appliquées depuis le démarrage (rejeu : téléportation arrivée)
+-- État du dernier pas lu par le tutoriel (#702) : au sol au début du pas (avant le saut de ce pas), et sur une face de
+-- surf à la fin du pas
+local lastGrounded, lastSurfing = false, false
 
 -- Cette méthode permet de compter les corrections du serveur appliquées lorsque le rejeu d'un parcours attend la
 -- téléportation qu'il a demandée (#379).
@@ -62,6 +65,18 @@ end
 -- au déplacement réellement rendu.
 function MovementController.getVelocity(): Vector3
 	return lastVelocity
+end
+
+-- Cette méthode permet de savoir si le dernier pas a commencé au sol (avant son éventuel saut) lorsque le tutoriel
+-- (#702) compte les sauts enchaînés ; un auto-bhop ne passe qu'un pas au sol.
+function MovementController.isGrounded(): boolean
+	return lastGrounded
+end
+
+-- Cette méthode permet de savoir si le personnage était sur une face de surf au dernier pas lorsque le tutoriel (#702)
+-- juge l'étape du surf.
+function MovementController.isSurfing(): boolean
+	return lastSurfing
 end
 
 -- Cette méthode permet de lire le nombre de pas et le temps simulés depuis le démarrage lorsque la sonde de saccades
@@ -131,6 +146,7 @@ function MovementController.init(char: Model, hrp: BasePart, hum: Humanoid, spee
 
 		-- 3. Transitions d'état
 		local _, isGroundedState, isAirborneState = motor:updateState(gnd, crouchInfo.isCrouching)
+		lastGrounded = isGroundedState
 
 		-- 4. Saut (coyote + buffer + normal) — consomme isJumpPressed() en interne
 		local shouldJump, jumpPressed = CoyoteJump.update(gnd.onGround, dt)
@@ -236,6 +252,7 @@ function MovementController.init(char: Model, hrp: BasePart, hum: Humanoid, spee
 		})
 
 		motor:endTick(isGroundedState)
+		lastSurfing = isAirborneState and motor.surfNormal ~= nil
 		stepCount += 1
 		simulatedTime += dt
 	end

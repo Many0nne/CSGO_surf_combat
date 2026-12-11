@@ -550,6 +550,22 @@ function GameStateController.requestPlay(): boolean
 	return true
 end
 
+-- Cette méthode permet d'attendre le personnage du tutoriel (#702) lorsque le serveur l'y fait entrer : volets fermés
+-- comme une apparition, sans demande d'apparition (le serveur charge le personnage lui-même) ; rien hors du menu.
+function GameStateController.enterTutorial(): boolean
+	if state ~= "MENU" and state ~= "INFOS" then
+		return false
+	end
+	setState("SPAWNING")
+	-- Personnage déjà arrivé (ignoré au menu) : repris tout de suite
+	local char = localPlayer.Character
+	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+	if char and humanoid and humanoid.Health > 0 then
+		task.spawn(onCharacterAdded, char)
+	end
+	return true
+end
+
 -- Cette méthode permet de revenir au menu principal lorsque le joueur choisit MENU PRINCIPAL dans le menu en partie
 -- (#157) : le serveur le retire du round (score, personnage), le client repasse au menu sans attendre sa réponse.
 local function leaveRound()

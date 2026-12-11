@@ -17,6 +17,8 @@ local Participants = {}
 
 local byId: { [number]: Participant } = {}
 local byPlayer: { [Player]: Participant } = {}
+-- Personnages du tutoriel (#702), jamais en jeu
+local tutorialCharacters: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 -- Cette méthode permet de retrouver (ou d'inscrire) le participant d'un joueur lorsqu'il arrive ou agit.
 function Participants.fromPlayer(player: Player): Participant
@@ -58,11 +60,23 @@ function Participants.get(id: number): Participant?
 end
 
 -- Cette méthode permet de lire le personnage actuel d'un participant lorsqu'on a besoin de sa position ou de son arme.
+-- Un personnage du tutoriel (#702, markTutorial) n'est pas en jeu : nil, pour que ni la manche (classement, fin de
+-- manche), ni les bots, ni le choix des points d'apparition ne le voient.
 function Participants.characterOf(participant: Participant): Model?
 	if participant.player then
-		return participant.player.Character
+		local character = participant.player.Character
+		if character and tutorialCharacters[character] then
+			return nil
+		end
+		return character :: Model?
 	end
 	return participant.character
+end
+
+-- Cette méthode permet de marquer un personnage comme celui du tutoriel (#702) lorsque TutorialService le charge :
+-- characterOf ne le rend plus (oublié avec le personnage, clés faibles).
+function Participants.markTutorial(character: Model)
+	tutorialCharacters[character] = true
 end
 
 -- Cette méthode permet d'associer son personnage à un bot lorsqu'il apparaît (nil à sa disparition).
