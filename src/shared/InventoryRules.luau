@@ -108,7 +108,6 @@ InventoryRules.Type = {
 -- Catalogue : tous les items du jeu. Ajouter une arme = une ligne ici (et son Tool dans assets/rbx/Tools).
 InventoryRules.ITEMS = {
 	{ id = "weapon.awp", type = "weapon", tool = "AWP", slot = "sniper" },
-	{ id = "weapon.kabar", type = "weapon", tool = "KaBar", slot = "knife" },
 	-- Karambit (#695) : réservé à l'admin pour l'instant (il a tout le catalogue) ; ni DEFAULT_ITEMS, ni boutique, ni caisse
 	{ id = "weapon.karambit", type = "weapon", tool = "Karambit", slot = "knife" },
 	{ id = "weapon.m9bayonet", type = "weapon", tool = "M9Bayonet", slot = "knife" },
@@ -545,10 +544,11 @@ InventoryRules.ITEMS = {
 	-- du tireur ; son rendu reste dans ShotEffects / TemperFlakes, désactivé (ShotEffectRules.STYLES), cf. #567
 } :: { Item }
 
--- Inventaire de tout joueur (et des bots), sauvegardé ou non : Ka-Bar et AWP
-InventoryRules.DEFAULT_ITEMS = { "weapon.awp", "weapon.kabar" }
+-- Inventaire de tout joueur (et des bots), sauvegardé ou non : AWP et M9 (#703 : le Ka-Bar a été retiré, la M9 est le
+-- couteau de base ; un `weapon.kabar` encore sauvegardé est un id inconnu, ignoré par `resolve`)
+InventoryRules.DEFAULT_ITEMS = { "weapon.awp", "weapon.m9bayonet" }
 -- Équipement par défaut (#280), pris dans l'inventaire par défaut : il est donc toujours possédé
-InventoryRules.DEFAULT_EQUIPPED = { sniper = "weapon.awp", knife = "weapon.kabar" } :: { [string]: string }
+InventoryRules.DEFAULT_EQUIPPED = { sniper = "weapon.awp", knife = "weapon.m9bayonet" } :: { [string]: string }
 
 local byId: { [string]: Item } = {}
 -- Id de l'arme dont le Tool porte ce nom : la possession d'un Tool se lit sans parcourir le catalogue (tir, equip)

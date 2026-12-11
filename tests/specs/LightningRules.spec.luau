@@ -174,10 +174,10 @@ return function(T, Loader)
 		end)
 
 		T.it("le style d'un tireur se lit sur ses attributs, l'effet devant être possédé", function()
-			local equipped = "weapon.awp:skin.awp.maquis,weapon.kabar,,effect.pan"
+			local equipped = "weapon.awp:skin.awp.maquis,weapon.m9bayonet,,effect.pan"
 			T.expectEqual(ShotEffectRules.styleOfPlayer(equipped, "effect.pan"), "pan")
 			T.expectEqual(ShotEffectRules.styleOfPlayer(equipped, ""), nil)
-			T.expectEqual(ShotEffectRules.styleOfPlayer("weapon.awp,weapon.kabar", "effect.pan"), nil)
+			T.expectEqual(ShotEffectRules.styleOfPlayer("weapon.awp,weapon.m9bayonet", "effect.pan"), nil)
 			T.expectEqual(ShotEffectRules.styleOfPlayer(nil, nil), nil)
 		end)
 	end)
