@@ -12,12 +12,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local KeyBindings = require(Shared:WaitForChild("KeyBindings"))
 local NetworkProtocol = require(Shared:WaitForChild("NetworkProtocol"))
 local TutorialHints = require(Shared:WaitForChild("TutorialHints"))
 local TutorialLayout = require(Shared:WaitForChild("TutorialLayout"))
 local TutorialRules = require(Shared:WaitForChild("TutorialRules"))
-local LocalSettings = require(script.Parent.Parent.settings.LocalSettings)
+local TutorialGlyphs = require(script.Parent.Parent.Parent.ui.TutorialGlyphs)
 local TutorialHUD = require(script.Parent.Parent.Parent.ui.TutorialHUD)
 
 local TutorialClient = {}
@@ -40,28 +39,103 @@ type Deps = {
 	input: any, -- InputModule (isHeld)
 }
 
--- Consigne et nom de chaque étape (gabarits français ; touches en paramètres)
-local STAGE_TEXT: { [string]: { name: string, instruction: string } } = {
-	bhop = { name = "BHOP", instruction = "AVANCE AVEC {fwd} ET GARDE ESPACE ENFONCÉ" },
+-- Consigne de chaque étape, en pictogrammes (TutorialGlyphs) et deux à quatre mots au plus (retour de l'utilisateur :
+-- des images plutôt que des phrases)
+type Instruction = { name: string, glyphs: { TutorialGlyphs.Item }, caption: string? }
+local INSTRUCTIONS: { [string]: Instruction } = {
+	bhop = {
+		name = "BHOP",
+		glyphs = {
+			{ kind = "key", action = "forward", state = "hold" },
+			{ kind = "plus" },
+			{ kind = "key", action = "jump", state = "hold" },
+		},
+		caption = "GARDE ENFONCÉ",
+	},
+	-- En l'air : Z lâché, Espace tenu, Q + souris à gauche puis D + souris à droite, tour à tour
 	strafe = {
 		name = "AIR STRAFE",
-		instruction = "EN L'AIR, LÂCHE {fwd} : TIENS {left} OU {right} ET TOURNE LA SOURIS DU MÊME CÔTÉ",
+		glyphs = {
+			{ kind = "key", action = "forward", state = "release" },
+			{ kind = "key", action = "jump", state = "hold" },
+			{
+				kind = "alternate",
+				period = 0.9,
+				a = {
+					{ kind = "key", action = "left", state = "hold" },
+					{ kind = "plus" },
+					{ kind = "mouse", turn = "left" },
+				},
+				b = {
+					{ kind = "key", action = "right", state = "hold" },
+					{ kind = "plus" },
+					{ kind = "mouse", turn = "right" },
+				},
+			},
+		},
+		caption = "EN L'AIR",
 	},
-	-- Z lâché : tenu sur la rampe, il fait glisser hors de la rampe (D + Z mesuré : chute à 2,4 s, #702)
-	-- Regard droit devant : la rampe tolère -12° à +20° (mesuré, #702) ; Z lâché (tenu, il fait glisser hors de la rampe)
-	surf = { name = "SURF", instruction = "SAUTE SUR LA RAMPE, LÂCHE {fwd}, TIENS {right} ET REGARDE DROIT DEVANT" },
+	-- Z lâché (tenu, il fait glisser hors de la rampe), D tenu, regard dans l'axe (les chevrons ambrés de la crête)
+	surf = {
+		name = "SURF",
+		glyphs = {
+			{ kind = "key", action = "forward", state = "release" },
+			{ kind = "key", action = "right", state = "hold" },
+			{ kind = "arrow", dir = "up" },
+		},
+		caption = "SUIS L'ARÊTE",
+	},
 }
-local HINT_TEXT: { [TutorialHints.Hint]: string } = {
-	HOLD_SPACE = "GARDE ESPACE ENFONCÉ",
-	FORWARD = "AVANCE AVEC {fwd}",
-	RELEASE_FORWARD = "LÂCHE {fwd} EN L'AIR",
-	PRESS_SIDE = "TIENS {left} OU {right} DU CÔTÉ OÙ TU TOURNES",
-	SAME_SIDE = "TOURNE LA SOURIS DU CÔTÉ DE LA TOUCHE",
-	TURN_MOUSE = "TOURNE LA SOURIS EN DOUCEUR",
-	HOLD_RIGHT = "TIENS {right} POUR RESTER SUR LA RAMPE",
-	RELEASE_FORWARD_RAMP = "LÂCHE {fwd} SUR LA RAMPE",
-	ALONG_RAMP = "REGARDE LE LONG DE L'ARÊTE AMBRÉE",
-}
+
+-- Cette méthode permet de donner l'indice d'une erreur en pictogrammes (clé de l'affichage, pictogrammes, mots) lorsque
+-- le suivi le montre ; le côté (touche tenue, sens de la souris) vient du geste.
+local function hintGlyphs(
+	hint: TutorialHints.Hint,
+	g: TutorialHints.Gesture
+): (string, { TutorialGlyphs.Item }, string?)
+	local keySide = if g.left and not g.right then "left" else "right"
+	local mouseSide: "left" | "right" = if keySide == "left" then "left" else "right"
+	local wrongSide: "left" | "right" = if mouseSide == "left" then "right" else "left"
+	if hint == "HOLD_SPACE" then
+		return hint, { { kind = "key", action = "jump", state = "press" } }, "GARDE ENFONCÉ"
+	elseif hint == "FORWARD" then
+		return hint, { { kind = "key", action = "forward", state = "press" } }, nil
+	elseif hint == "RELEASE_FORWARD" or hint == "RELEASE_FORWARD_RAMP" then
+		return hint, { { kind = "key", action = "forward", state = "release" } }, "LÂCHE"
+	elseif hint == "PRESS_SIDE" then
+		-- Souris qui tourne d'un côté : la touche de ce côté, pulsée
+		local turn: "left" | "right" = if g.yawRate < 0 then "left" else "right"
+		return hint .. turn,
+			{
+				{ kind = "key", action = turn, state = "press" },
+				{ kind = "plus" },
+				{ kind = "mouse", turn = turn },
+			},
+			nil
+	elseif hint == "SAME_SIDE" then
+		-- La touche tenue, la souris du mauvais côté barrée, puis la bonne
+		return hint .. keySide,
+			{
+				{ kind = "key", action = keySide, state = "hold" },
+				{ kind = "mouse", turn = wrongSide, crossed = true },
+				{ kind = "arrow", dir = "right" },
+				{ kind = "mouse", turn = mouseSide },
+			},
+			nil
+	elseif hint == "TURN_MOUSE" then
+		return hint .. keySide,
+			{
+				{ kind = "key", action = keySide, state = "hold" },
+				{ kind = "plus" },
+				{ kind = "mouse", turn = mouseSide },
+			},
+			nil
+	elseif hint == "HOLD_RIGHT" then
+		return hint, { { kind = "key", action = "right", state = "press" } }, nil
+	end
+	-- ALONG_RAMP : dans l'axe, le long de l'arête
+	return hint, { { kind = "arrow", dir = "up" } }, "SUIS L'ARÊTE"
+end
 
 local deps: Deps? = nil
 local remote: RemoteEvent? = nil
@@ -80,18 +154,6 @@ local measuring = false -- sonde de mesure en cours (Studio) : pas de DONE
 local placedAt = 0 -- os.clock du dernier départ d'étape (HINT_GRACE)
 -- Appelés à chaque placement au départ d'une étape (sonde de mesure)
 local placedListeners: { (TutorialLayout.Stage) -> () } = {}
-
--- Cette méthode permet de lire la lettre d'une action de mouvement sur le clavier du joueur (Z ou W…) lorsqu'un texte
--- la cite.
-local function keyOf(action: string): string
-	local keys = (KeyBindings.KEYS :: any)[action]
-	return if keys and keys[1] then LocalSettings.keyText(keys[1]) else action
-end
-
--- Cette méthode permet de réunir les touches citées par les textes lorsqu'une consigne ou un indice s'affiche.
-local function keyArgs(): { [string]: any }
-	return { fwd = keyOf("forward"), left = keyOf("left"), right = keyOf("right") }
-end
 
 -- Cette méthode permet d'envoyer un message au serveur lorsque le client prévient, demande ou recommence.
 local function send(message: string, stage: string?)
@@ -182,9 +244,9 @@ local function placed(stage: TutorialLayout.Stage)
 	unfreeze(false)
 	local yaw, pitch = TutorialLayout.startAngles(stage)
 	d.fpsCamera.setAngles(yaw, pitch)
-	local text = STAGE_TEXT[stage]
+	local text = INSTRUCTIONS[stage]
 	local index = table.find(TutorialLayout.STAGES, stage) or 1
-	TutorialHUD.show("ÉTAPE {n}/3 · {name}", { n = index, name = text.name }, text.instruction, keyArgs())
+	TutorialHUD.show("ÉTAPE {n}/3 · {name}", { n = index, name = text.name }, text.glyphs, text.caption)
 	for _, listener in table.clone(placedListeners) do
 		task.spawn(listener, stage)
 	end
@@ -194,14 +256,16 @@ end
 local function showProgress(p: TutorialRules.Progress, speed: number)
 	local fr, args, key
 	if p.stage == "bhop" then
-		fr, args = "SAUTS ENCHAÎNÉS {n}/{total}", { n = p.chain, total = TutorialRules.BHOP_CHAIN }
+		fr, args = "SAUTS {n}/{total}", { n = p.chain, total = TutorialRules.BHOP_CHAIN }
 		key = "b" .. p.chain
 	elseif p.stage == "strafe" then
 		local shown = math.floor(speed + 0.5)
 		fr, args = "VITESSE {v} / {target}", { v = shown, target = TutorialRules.STRAFE_SPEED }
 		key = "s" .. shown
 	else
-		fr, args, key = "ATTEINS LA PLATEFORME D'EN FACE", nil, "surf"
+		-- Surf : la vitesse, qu'il faut garder pour remonter jusqu'à l'arrivée
+		local shown = math.floor(speed + 0.5)
+		fr, args, key = "VITESSE {v}", { v = shown }, "v" .. shown
 	end
 	if key ~= shownProgress then
 		shownProgress = key
@@ -293,7 +357,12 @@ local function onRender(dt: number)
 		-- Immobile en l'air : l'anti-vol du serveur est suspendu jusqu'à RESUME
 		send(TutorialRules.FREEZE)
 	end
-	TutorialHUD.setHint(if shown then HINT_TEXT[shown] else nil, keyArgs(), canFreeze)
+	if shown then
+		local key, glyphs, caption = hintGlyphs(shown, gesture)
+		TutorialHUD.setHint(key, glyphs, caption, canFreeze or frozenHint ~= nil)
+	else
+		TutorialHUD.setHint(nil)
+	end
 end
 
 -- Cette méthode permet de sortir du tutoriel côté client lorsque le serveur le finit ou que le chargement échoue.

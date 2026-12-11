@@ -59,7 +59,7 @@ end
 -- regarde « vers l'arrivée » ; relu à chaque appel (cotes réglables à chaud dans Studio).
 local function goalCenter(): Vector3
 	local s = TutorialLayout.SURF
-	return Vector3.new(s.goal.x, 0, s.ramp.zStart - s.ramp.run - s.gap - s.goal.length / 2)
+	return Vector3.new(s.goal.x, 0, TutorialLayout.goalNearZ() - s.goal.length / 2)
 end
 
 -- Cette méthode permet de fabriquer un geste d'air strafe alterné lorsqu'une variante le joue : touche D puis Q tous les
@@ -173,7 +173,7 @@ local PATTERNS: { [string]: Pattern } = {
 		stage = "surf",
 		duration = 12,
 		play = surfGesture(function(v: View)
-			local mid = TutorialLayout.SURF.ramp.zStart - TutorialLayout.SURF.ramp.run / 2
+			local mid = TutorialLayout.lowestRidge().Z
 			return { right = v.pos.Z > mid }, 0
 		end),
 	},
@@ -340,6 +340,7 @@ local function run(deps: Deps, rawName: string)
 	local trace = {}
 	local nextTrace = 0
 	local minY = math.huge
+	local speedAtLow, speedAtSuccess = 0, 0
 
 	-- Cette méthode permet de jouer un tick du geste lorsque le mouvement simule un pas : lecture de l'état du pas
 	-- précédent, règle de réussite, puis touches et caméra de ce pas.
@@ -359,6 +360,10 @@ local function run(deps: Deps, rawName: string)
 		local pos = hrp.Position
 		local localPos = TutorialLayout.toLocal(pattern.stage, pos)
 		minY = math.min(minY, localPos.Y)
+		-- Surf : vitesse au passage du creux de la crête (bas de la descente)
+		if pattern.stage == "surf" and speedAtLow == 0 and localPos.Z <= TutorialLayout.lowestRidge().Z then
+			speedAtLow = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+		end
 		local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 		if not onGround then
 			for _, threshold in { 45, 50 } do
@@ -375,6 +380,7 @@ local function run(deps: Deps, rawName: string)
 			inGoal = TutorialLayout.inGoal(pos),
 		})
 		if ok and not successAt then
+			speedAtSuccess = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 			successAt = t
 		end
 		if t >= nextTrace then
@@ -434,7 +440,7 @@ local function run(deps: Deps, rawName: string)
 	print(
 		string.format(
 			"[TutorialProbe] %s : %s après %.2f s ; réussite %s ; vitesse max %.1f studs/s (course %d) ; série bhop %d ; "
-				.. "sur la face %.2f s ; y min %.1f ; en l'air 45 : %s, 50 : %s",
+				.. "sur la face %.2f s ; y min %.1f ; en l'air 45 : %s, 50 : %s ; au creux %.0f, à l'arrivée %.0f studs/s",
 			name,
 			outcome,
 			t,
@@ -445,7 +451,9 @@ local function run(deps: Deps, rawName: string)
 			progress.surfTime,
 			minY,
 			at(45),
-			at(50)
+			at(50),
+			speedAtLow,
+			speedAtSuccess
 		)
 	)
 	print(

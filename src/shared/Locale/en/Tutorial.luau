@@ -1,26 +1,18 @@
 -- Traductions anglaises (#518, cf. Locale) : texte français affiché -> texte anglais.
--- Tutoriel jouable (#702 : TutorialClient, TutorialHUD, action d'APPRENDRE).
+-- Tutoriel jouable (#702 : TutorialClient, TutorialHUD, action d'APPRENDRE). Consignes et indices en pictogrammes : il ne
+-- reste que des mots courts.
 return {
-	-- Étapes et consignes
+	-- Étapes, compteurs
 	["ÉTAPE {n}/3 · {name}"] = "STEP {n}/3 · {name}",
-	["AVANCE AVEC {fwd} ET GARDE ESPACE ENFONCÉ"] = "MOVE WITH {fwd} AND KEEP SPACE HELD",
-	["EN L'AIR, LÂCHE {fwd} : TIENS {left} OU {right} ET TOURNE LA SOURIS DU MÊME CÔTÉ"] = "IN THE AIR, RELEASE {fwd}: HOLD {left} OR {right} AND TURN THE MOUSE THE SAME WAY",
-	["SAUTE SUR LA RAMPE, LÂCHE {fwd}, TIENS {right} ET REGARDE DROIT DEVANT"] = "DROP ONTO THE RAMP, RELEASE {fwd}, HOLD {right} AND LOOK STRAIGHT AHEAD",
-	-- Progression
-	["SAUTS ENCHAÎNÉS {n}/{total}"] = "CHAINED JUMPS {n}/{total}",
+	["SAUTS {n}/{total}"] = "JUMPS {n}/{total}",
 	["VITESSE {v} / {target}"] = "SPEED {v} / {target}",
-	["ATTEINS LA PLATEFORME D'EN FACE"] = "REACH THE PLATFORM ACROSS",
-	-- Indices
-	["GARDE ESPACE ENFONCÉ"] = "KEEP SPACE HELD",
-	["AVANCE AVEC {fwd}"] = "MOVE WITH {fwd}",
-	["LÂCHE {fwd} EN L'AIR"] = "RELEASE {fwd} IN THE AIR",
-	["TIENS {left} OU {right} DU CÔTÉ OÙ TU TOURNES"] = "HOLD {left} OR {right} ON THE SIDE YOU TURN",
-	["TOURNE LA SOURIS DU CÔTÉ DE LA TOUCHE"] = "TURN THE MOUSE TOWARD THE KEY YOU HOLD",
-	["TOURNE LA SOURIS EN DOUCEUR"] = "TURN THE MOUSE SMOOTHLY",
-	["TIENS {right} POUR RESTER SUR LA RAMPE"] = "HOLD {right} TO STAY ON THE RAMP",
-	["LÂCHE {fwd} SUR LA RAMPE"] = "RELEASE {fwd} ON THE RAMP",
-	["REGARDE LE LONG DE L'ARÊTE AMBRÉE"] = "LOOK ALONG THE AMBER EDGE",
-	["FIGÉ : FAIS LE GESTE POUR REPRENDRE"] = "FROZEN: DO THE MOVE TO RESUME",
+	["VITESSE {v}"] = "SPEED {v}",
+	-- Mots sous les pictogrammes
+	["GARDE ENFONCÉ"] = "KEEP HELD",
+	["EN L'AIR"] = "IN THE AIR",
+	["SUIS L'ARÊTE"] = "FOLLOW THE EDGE",
+	["LÂCHE"] = "RELEASE",
+	["FIGÉ"] = "FROZEN",
 	-- Réussite, fin et échec
 	["RÉUSSI"] = "NICE",
 	["TUTORIEL TERMINÉ"] = "TUTORIAL COMPLETE",

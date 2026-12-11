@@ -68,15 +68,55 @@ local entered: { [Player]: boolean } = {}
 -- Sortis du tutoriel, en attente de leur apparition dans la manche (étape En partie du funnel)
 local awaitingGame: { [Player]: boolean } = {}
 
--- Couleurs de la maquette (#702) : gris du béton des maps, arêtes et but ambrés (UITheme.Colors.Accent)
-local COLORS = {
-	floor = Color3.fromRGB(110, 108, 104),
-	glass = Color3.fromRGB(160, 170, 180),
-	wall = Color3.fromRGB(88, 86, 84),
-	ramp = Color3.fromRGB(128, 124, 118),
-	goal = Color3.fromRGB(255, 176, 46),
-	edge = Color3.fromRGB(255, 176, 46),
+-- Habillage (#702, étape 2C) : un thème donne à chaque rôle du plan sa matière et sa couleur. Pas de MaterialVariant
+-- (assets/rbx/Materials est vide) : matières de base, palettes reprises des maps. Repères (arrivée, arête, chevrons) en
+-- ambre sourd et mat : le jaune néon de la maquette était « trop fort pour les yeux » (retour de l'utilisateur).
+-- Studio : attribut Workspace `DebugTutorialTheme` = QUAI | TOITS | LIGNE pour comparer, zone reconstruite.
+type Look = { color: Color3, material: Enum.Material }
+local rgb = Color3.fromRGB
+local M = Enum.Material
+local AMBER = rgb(196, 140, 44) -- ambre de l'UI (242, 169, 0) éteint, mat
+local THEMES: { [string]: { [string]: Look } } = {
+	-- A : quai de Radoub (chantier naval récent : blanc cassé, bleu chantier, jaune sécurité, acier sombre)
+	QUAI = {
+		floor = { color = rgb(196, 192, 182), material = M.Concrete },
+		wall = { color = rgb(38, 86, 146), material = M.SmoothPlastic },
+		ramp = { color = rgb(168, 168, 162), material = M.Concrete },
+		glass = { color = rgb(150, 175, 200), material = M.Glass },
+		prop = { color = rgb(64, 70, 78), material = M.Metal },
+		propAccent = { color = rgb(206, 164, 46), material = M.SmoothPlastic },
+		stripe = { color = rgb(206, 164, 46), material = M.SmoothPlastic },
+		goal = { color = AMBER, material = M.SmoothPlastic },
+		edge = { color = AMBER, material = M.SmoothPlastic },
+	},
+	-- B : toits de Dizzy (ville au crépuscule : ardoise, enduit ocre, caissons de clim)
+	TOITS = {
+		floor = { color = rgb(86, 82, 90), material = M.Slate },
+		wall = { color = rgb(160, 126, 96), material = M.Concrete },
+		ramp = { color = rgb(122, 118, 124), material = M.Slate },
+		glass = { color = rgb(150, 170, 190), material = M.Glass },
+		prop = { color = rgb(118, 122, 128), material = M.Metal },
+		propAccent = { color = rgb(52, 54, 58), material = M.SmoothPlastic },
+		stripe = { color = rgb(222, 212, 196), material = M.SmoothPlastic },
+		goal = { color = AMBER, material = M.SmoothPlastic },
+		edge = { color = AMBER, material = M.SmoothPlastic },
+	},
+	-- C : « Ligne de mire » (la matière de l'interface : sombre, lignes os, ambre)
+	LIGNE = {
+		floor = { color = rgb(40, 42, 47), material = M.SmoothPlastic },
+		wall = { color = rgb(27, 31, 36), material = M.SmoothPlastic },
+		ramp = { color = rgb(64, 66, 72), material = M.SmoothPlastic },
+		glass = { color = rgb(120, 130, 145), material = M.Glass },
+		prop = { color = rgb(50, 53, 60), material = M.SmoothPlastic },
+		propAccent = { color = rgb(243, 233, 220), material = M.SmoothPlastic },
+		stripe = { color = rgb(243, 233, 220), material = M.SmoothPlastic },
+		goal = { color = AMBER, material = M.SmoothPlastic },
+		edge = { color = AMBER, material = M.SmoothPlastic },
+	},
 }
+local DEFAULT_THEME = "QUAI"
+local THEME_DEBUG_ATTRIBUTE = "DebugTutorialTheme"
+local currentTheme = DEFAULT_THEME
 -- Étape du funnel atteinte par la réussite de chaque étape du tutoriel
 local DONE_STEPS = {
 	bhop = AnalyticsRules.Tutorial.BHOP,
@@ -92,24 +132,23 @@ local function buildZone(): Model
 	local model: Model = if existing and existing:IsA("Model") then existing else Instance.new("Model")
 	model.Name = TutorialLayout.FOLDER
 	model:ClearAllChildren()
+	local theme = THEMES[currentTheme] or THEMES[DEFAULT_THEME]
 	for _, spec in TutorialLayout.parts() do
 		local part: BasePart = if spec.shape == "wedge" then Instance.new("WedgePart") else Instance.new("Part")
 		part.Name = spec.name
 		part.Anchored = true
 		part.Size = spec.size
 		part.CFrame = spec.cframe
-		part.Color = COLORS[spec.role]
-		part.Material = Enum.Material.Concrete
+		local look = theme[spec.role]
+		part.Color = look.color
+		part.Material = look.material
 		part.TopSurface = Enum.SurfaceType.Smooth
 		part.BottomSurface = Enum.SurfaceType.Smooth
-		local decor = spec.role == "goal" or spec.role == "edge"
-		if decor then
-			part.Material = Enum.Material.Neon
+		if TutorialLayout.DECOR_ROLES[spec.role] then
 			part.CanCollide = false
 			part.CanQuery = false
 			part.CanTouch = false
 			part.CastShadow = false
-			part.Transparency = if spec.role == "goal" then 0.55 else 0
 		elseif spec.role == "glass" then
 			-- Sol solide mais translucide : la rampe, en contrebas, reste visible depuis le départ
 			part.Material = Enum.Material.Glass
@@ -386,6 +425,12 @@ function TutorialService.init(tutorialRemote: RemoteEvent, dependencies: Deps)
 				buildZone()
 				print("[TutorialService] surf réglé : " .. text)
 			end
+		end)
+		workspace:GetAttributeChangedSignal(THEME_DEBUG_ATTRIBUTE):Connect(function()
+			local name = workspace:GetAttribute(THEME_DEBUG_ATTRIBUTE)
+			currentTheme = if type(name) == "string" and THEMES[name] then name else DEFAULT_THEME
+			buildZone()
+			print("[TutorialService] thème : " .. currentTheme)
 		end)
 	end
 	tutorialRemote.OnServerEvent:Connect(function(player, message, stage)

@@ -1,37 +1,45 @@
--- Écran du tutoriel jouable (#702), par-dessus le HUD de mouvement (vitesse, touches) : en haut au centre l'étape
--- (ambre), la consigne (os, titrage du HUD à ombre décalée) et la progression ; sous le réticule l'indice en direct,
--- dans une bande ambrée (variante B : avec la ligne « figé ») ; au centre « RÉUSSI » à chaque étape réussie.
--- Textes en français passés à Locale (paramètres de touches entre accolades).
+-- Écran du tutoriel jouable (#702), par-dessus le HUD de mouvement (vitesse, touches). Images d'abord, texte minimal
+-- (retour de l'utilisateur : « des indications visuelles plus simples que juste du texte ») :
+-- - en haut au centre : l'étape (ambre), la consigne en pictogrammes (TutorialGlyphs : keycaps, souris et flèche),
+--   deux à quatre mots au plus dessous si l'image ne suffit pas, puis le compteur (SAUTS 3/5, VITESSE 38 / 50) ;
+-- - sous le réticule : l'indice en pictogrammes, dans une bande sombre bordée d'ambre (variante B : « FIGÉ ») ;
+-- - au centre : « RÉUSSI » à chaque étape réussie.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local UITheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("UITheme"))
+local TutorialGlyphs = require(script.Parent.TutorialGlyphs)
 local UIKit = require(script.Parent.UIKit)
 
 local C = UITheme.Colors
 local F = UITheme.Fonts
 local Motion = UITheme.Motion
 
-local TOP = 64 -- haut du bloc de consigne (px à 720 de haut)
+local TOP = 52 -- haut du bloc de consigne (px à 720 de haut)
 local WIDTH = 900
 local SHADOW = 3
-local HINT_Y = 0.62 -- bande de l'indice, sous le réticule (part de la hauteur)
+local HINT_Y = 0.64 -- bande de l'indice, sous le réticule (part de la hauteur)
 local FLASH_TIME = 1.1 -- s
 
 local TutorialHUD = {}
 
 local gui: ScreenGui? = nil
 local stepLabel: TextLabel
-local instruction: TextLabel
-local instructionShadow: TextLabel
+local glyphSlot: Frame
+local caption: TextLabel
+local captionShadow: TextLabel
 local progress: TextLabel
 local hintBand: Frame
-local hintText: TextLabel
+local hintGlyphs: Frame
+local hintCaption: TextLabel
 local frozenText: TextLabel
 local flashText: TextLabel
 local flashShadow: TextLabel
 local flashToken = 0
+local glyphHandle: TutorialGlyphs.Handle? = nil
+local hintHandle: TutorialGlyphs.Handle? = nil
+local hintKey: string? = nil -- clé de l'indice affiché : on ne reconstruit pas les pictogrammes à chaque image
 
 -- Cette méthode permet de construire l'écran lorsqu'il sert pour la première fois.
 local function build()
@@ -53,8 +61,15 @@ local function build()
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, TOP),
-		Size = UDim2.fromOffset(WIDTH, 150),
+		Size = UDim2.fromOffset(WIDTH, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
 		Parent = root,
+	})
+	UIKit.create("UIListLayout", {
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 6),
+		Parent = block,
 	})
 	stepLabel = UIKit.text({
 		Name = "Step",
@@ -63,18 +78,31 @@ local function build()
 		TextColor3 = C.Accent,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.new(1, 0, 0, 26),
+		LayoutOrder = 1,
 		Parent = block,
 	})
-	instruction, instructionShadow = UIKit.shadowedText(block, {
-		Name = "Text",
+	glyphSlot = UIKit.frame({
+		Name = "Glyphs",
+		BackgroundTransparency = 1,
+		AutomaticSize = Enum.AutomaticSize.XY,
+		Size = UDim2.fromOffset(0, 0),
+		LayoutOrder = 2,
+		Parent = block,
+	})
+	local captionHolder = UIKit.frame({
+		Name = "CaptionHolder",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 32),
+		LayoutOrder = 3,
+		Parent = block,
+	})
+	caption, captionShadow = UIKit.shadowedText(captionHolder, {
+		Name = "Caption",
 		FontFace = F.Display,
 		TextSize = UITheme.TextSize.H2,
 		TextColor3 = C.Bone,
-		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		Position = UDim2.fromOffset(0, 30),
-		Size = UDim2.new(1, 0, 0, 76),
+		Size = UDim2.fromScale(1, 1),
 	}, SHADOW)
 	progress = UIKit.text({
 		Name = "Progress",
@@ -82,8 +110,8 @@ local function build()
 		TextSize = UITheme.TextSize.Title,
 		TextColor3 = C.TextSoft,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		Position = UDim2.fromOffset(0, 110),
 		Size = UDim2.new(1, 0, 0, 28),
+		LayoutOrder = 4,
 		Parent = block,
 	})
 
@@ -91,40 +119,51 @@ local function build()
 		Name = "Hint",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, HINT_Y),
-		Size = UDim2.fromOffset(0, 46),
+		Size = UDim2.fromOffset(0, 0),
 		AutomaticSize = Enum.AutomaticSize.XY,
-		BackgroundColor3 = C.Accent,
+		BackgroundColor3 = C.Panel,
+		BackgroundTransparency = 0.15,
 		Visible = false,
 		Parent = root,
 	})
-	UIKit.padding(hintBand, 8, 22, 8, 22)
+	UIKit.stroke(hintBand, C.Accent, 2)
+	UIKit.padding(hintBand, 8, 18, 8, 18)
 	UIKit.create("UIListLayout", {
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 4),
 		Parent = hintBand,
 	})
-	hintText = UIKit.text({
-		Name = "Text",
+	hintGlyphs = UIKit.frame({
+		Name = "Glyphs",
+		BackgroundTransparency = 1,
+		AutomaticSize = Enum.AutomaticSize.XY,
+		Size = UDim2.fromOffset(0, 0),
+		LayoutOrder = 1,
+		Parent = hintBand,
+	})
+	hintCaption = UIKit.text({
+		Name = "Caption",
 		FontFace = F.Display,
-		TextSize = UITheme.TextSize.H2,
-		TextColor3 = C.Black,
+		TextSize = UITheme.TextSize.Title,
+		TextColor3 = C.Accent,
 		AutomaticSize = Enum.AutomaticSize.XY,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		LayoutOrder = 1,
+		LayoutOrder = 2,
 		Parent = hintBand,
 	})
 	frozenText = UIKit.text({
 		Name = "Frozen",
 		FontFace = F.DisplayMedium,
 		TextSize = UITheme.TextSize.Title,
-		TextColor3 = C.Black,
+		TextColor3 = C.Bone,
 		AutomaticSize = Enum.AutomaticSize.XY,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		LayoutOrder = 2,
+		LayoutOrder = 3,
 		Visible = false,
 		Parent = hintBand,
 	})
-	Locale.apply(frozenText, "FIGÉ : FAIS LE GESTE POUR REPRENDRE")
+	Locale.apply(frozenText, "FIGÉ")
 
 	flashText, flashShadow = UIKit.shadowedText(root, {
 		Name = "Flash",
@@ -140,13 +179,33 @@ local function build()
 	flashShadow.Visible = false
 end
 
+-- Cette méthode permet de poser (ou d'effacer, nil) un court texte lorsqu'il accompagne des pictogrammes.
+local function setText(label: TextLabel, fr: string?, args: { [string]: any }?)
+	if fr then
+		Locale.apply(label, fr, args)
+		label.Visible = true
+	else
+		label.Text = ""
+		label.Visible = false
+	end
+end
+
 -- Cette méthode permet d'afficher l'écran d'une étape lorsque le joueur est placé à son départ : numéro et nom de
--- l'étape, consigne (gabarit français et ses paramètres), progression vide, pas d'indice.
-function TutorialHUD.show(stepFr: string, stepArgs: { [string]: any }, instructionFr: string, args: { [string]: any })
+-- l'étape, consigne en pictogrammes et deux à quatre mots au plus, compteur vide, pas d'indice.
+function TutorialHUD.show(
+	stepFr: string,
+	stepArgs: { [string]: any },
+	glyphs: { TutorialGlyphs.Item },
+	captionFr: string?
+)
 	build()
 	Locale.apply(stepLabel, stepFr, stepArgs)
-	Locale.apply(instruction, instructionFr, args)
-	Locale.apply(instructionShadow, instructionFr, args)
+	if glyphHandle then
+		glyphHandle.destroy()
+	end
+	glyphHandle = TutorialGlyphs.render(glyphSlot, glyphs)
+	setText(caption, captionFr)
+	setText(captionShadow, captionFr)
 	progress.Text = ""
 	TutorialHUD.setHint(nil)
 	if gui then
@@ -161,22 +220,35 @@ function TutorialHUD.setProgress(fr: string, args: { [string]: any }?)
 	end
 end
 
--- Cette méthode permet de montrer (texte français et paramètres) ou de retirer (nil) l'indice en direct lorsque le
--- suivi des indices change ; frozen ajoute la ligne de la variante figée.
-function TutorialHUD.setHint(fr: string?, args: { [string]: any }?, frozen: boolean?)
+-- Cette méthode permet de montrer (clé, pictogrammes, deux à quatre mots) ou de retirer (nil) l'indice en direct
+-- lorsque le suivi des indices change ; frozen ajoute « FIGÉ » (variante B). La même clé ne reconstruit rien.
+function TutorialHUD.setHint(key: string?, glyphs: { TutorialGlyphs.Item }?, captionFr: string?, frozen: boolean?)
 	if not gui then
 		return
 	end
-	if not fr then
+	if not key or not glyphs then
 		hintBand.Visible = false
+		hintKey = nil
+		if hintHandle then
+			hintHandle.destroy()
+			hintHandle = nil
+		end
 		return
 	end
-	Locale.apply(hintText, fr, args)
 	frozenText.Visible = frozen == true
+	if key == hintKey then
+		return
+	end
+	hintKey = key
+	if hintHandle then
+		hintHandle.destroy()
+	end
+	hintHandle = TutorialGlyphs.render(hintGlyphs, glyphs)
+	setText(hintCaption, captionFr)
 	if not hintBand.Visible then
 		hintBand.Visible = true
 		hintBand.BackgroundTransparency = 1
-		UIKit.tween(hintBand, Motion.Hover, { BackgroundTransparency = 0 })
+		UIKit.tween(hintBand, Motion.Hover, { BackgroundTransparency = 0.15 })
 	end
 end
 

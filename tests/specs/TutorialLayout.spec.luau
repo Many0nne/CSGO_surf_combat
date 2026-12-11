@@ -30,17 +30,33 @@ return function(T, Loader)
 			T.expectEqual(slope >= 50 and slope <= 65, true)
 		end)
 
-		T.it("descend sur sa longueur : crête au début sous la plateforme de départ, plus bas au bout", function()
-			local r = Layout.SURF.ramp
-			-- X local vers l'avant et vers le bas : le début de la rampe est en -X local
-			local ridgeStart = ramp.cframe * Vector3.new(-ramp.size.X / 2, ramp.size.Y / 2, ramp.size.Z / 2)
-			local ridgeEnd = ramp.cframe * Vector3.new(ramp.size.X / 2, ramp.size.Y / 2, ramp.size.Z / 2)
-			local a, b = Layout.toLocal("surf", ridgeStart), Layout.toLocal("surf", ridgeEnd)
-			T.expectNear(a.Y, r.ridgeStart, 1e-3)
-			T.expectNear(a.Z, r.zStart, 1e-3)
-			T.expectNear(a.X, 0, 1e-3)
-			T.expectNear(b.Y, r.ridgeStart - r.drop, 1e-3)
-			T.expectNear(b.Z, r.zStart - r.run, 1e-3)
+		T.it(
+			"descend pour l'élan puis remonte : crête au début sous la plateforme, creux, bout plus haut que le creux",
+			function()
+				local r = Layout.SURF.ramp
+				local points = Layout.ridgePoints()
+				T.expectEqual(#points, #r.profile + 1)
+				T.expectNear(points[1].Y, r.ridgeStart, 1e-3)
+				T.expectNear(points[1].Z, r.zStart, 1e-3)
+				local lowest = Layout.lowestRidge()
+				T.expectEqual(lowest.Y < points[1].Y - 40, true)
+				T.expectEqual(points[#points].Y > lowest.Y + 15, true)
+				-- Premier coin : sa crête part du premier point
+				local a = Layout.toLocal(
+					"surf",
+					ramp.cframe * Vector3.new(-ramp.size.X / 2, ramp.size.Y / 2, ramp.size.Z / 2)
+				)
+				T.expectNear(a.Y, r.ridgeStart, 1e-3)
+				T.expectNear(a.Z, r.zStart, 1e-3)
+				T.expectNear(a.X, 0, 1e-3)
+			end
+		)
+
+		T.it("a des plis doux (au plus 20° de pente d'un segment au suivant)", function()
+			local profile = Layout.SURF.ramp.profile
+			for i = 2, #profile do
+				T.expectEqual(math.abs(profile[i].pitch - profile[i - 1].pitch) <= 20, true)
+			end
 		end)
 
 		T.it(
@@ -49,9 +65,8 @@ return function(T, Loader)
 				local s = Layout.SURF
 				local startEdge = s.start.z - s.start.size.Z / 2
 				T.expectEqual(startEdge < s.ramp.zStart - 10, true)
-				-- Crête sous le dessous de la plateforme à son bord, sans la toucher
-				local r = s.ramp
-				local ridgeAtEdge = r.ridgeStart - r.drop * (r.zStart - startEdge) / r.run
+				local first = s.ramp.profile[1]
+				local ridgeAtEdge = s.ramp.ridgeStart + (s.ramp.zStart - startEdge) * math.tan(math.rad(first.pitch))
 				T.expectEqual(ridgeAtEdge < -s.start.size.Y - 2, true)
 			end
 		)
@@ -63,26 +78,29 @@ return function(T, Loader)
 			function()
 				local s = Layout.SURF
 				local startEdge = s.start.z - s.start.size.Z / 2
-				local goalNear = s.ramp.zStart - s.ramp.run - s.gap
-				T.expectEqual(startEdge - goalNear >= 100, true)
+				T.expectEqual(startEdge - Layout.goalNearZ() >= 100, true)
 			end
 		)
 
-		T.it("met le dessus de l'arrivée sous le bas de la face de la rampe (on y descend en sortant)", function()
-			local r = Layout.SURF.ramp
-			T.expectEqual(Layout.goalTop() < r.ridgeStart - r.drop - r.height, true)
-		end)
+		T.it(
+			"met l'arrivée bien au-dessus du bas de la face au creux (on ne l'atteint pas en glissant vers le bas)",
+			function()
+				T.expectEqual(Layout.goalTop() > Layout.lowestRidge().Y - Layout.SURF.ramp.height + 50, true)
+			end
+		)
 	end)
 
 	T.describe("TutorialLayout.parseSurf", function()
-		T.it("lit les cotes connues et ignore le reste", function()
-			local values = Layout.parseSurf("height=60, halfWidth = 39,run=200,inconnu=3,drop=abc,goalX=-30")
+		T.it("lit les cotes connues, le profil, et ignore le reste", function()
+			local values = Layout.parseSurf("height=60, halfWidth = 39,profile=-20:100/10.5:50,inconnu=3,goalX=-30")
 			T.expectEqual(values.height, 60)
 			T.expectEqual(values.halfWidth, 39)
-			T.expectEqual(values.run, 200)
 			T.expectEqual(values.goalX, -30)
 			T.expectEqual(values.inconnu, nil)
-			T.expectEqual(values.drop, nil)
+			T.expectEqual(#values.profile, 2)
+			T.expectEqual(values.profile[1].pitch, -20)
+			T.expectEqual(values.profile[2].pitch, 10.5)
+			T.expectEqual(values.profile[2].run, 50)
 		end)
 	end)
 
@@ -128,12 +146,15 @@ return function(T, Loader)
 			T.expectEqual(Layout.isOut("bhop", frame * Vector3.new(0, 5, -200)), false)
 			local surf = Layout.stageFrame("surf")
 			T.expectEqual(Layout.isOut("surf", surf * Vector3.new(0, -60, 0)), false)
-			T.expectEqual(Layout.isOut("surf", surf * Vector3.new(0, Layout.goalTop() - 40, 0)), true)
+			T.expectEqual(
+				Layout.isOut("surf", surf * Vector3.new(0, Layout.lowestRidge().Y - Layout.SURF.ramp.height - 40, 0)),
+				true
+			)
 		end)
 
 		T.it("reconnaît une racine posée sur la plateforme d'arrivée, marge comprise", function()
 			local s = Layout.SURF
-			local z = s.ramp.zStart - s.ramp.run - s.gap - 20
+			local z = Layout.goalNearZ() - 20
 			local frame = Layout.stageFrame("surf")
 			local onPad = frame * Vector3.new(s.goal.x, Layout.goalTop() + Layout.ROOT_ABOVE_FLOOR, z)
 			T.expectEqual(Layout.inGoal(onPad), true)
