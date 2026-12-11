@@ -1,4 +1,4 @@
--- Inventaire des joueurs (#267), décidé par le serveur : items possédés = inventaire par défaut (Ka-Bar, AWP) + items
+-- Inventaire des joueurs (#267), décidé par le serveur : items possédés = inventaire par défaut (M9, AWP) + items
 -- sauvegardés (DataStore `PlayerInventory_v1`) + tout le catalogue pour un admin (`Roles`, #266). Règles pures dans
 -- `InventoryRules`. Le serveur ne place dans le sac que les Tools possédés, copiés de `ReplicatedStorage.Tools` (le
 -- StarterPack est vide : rien n'est donné d'office), à chaque apparition et à chaque changement d'inventaire ; un Tool

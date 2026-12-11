@@ -398,7 +398,10 @@ return function(T, Loader)
 		end)
 
 		T.it("un outil hors catalogue passe après les emplacements, même s'il précède dans l'alphabet", function()
-			T.expectEqual(table.concat(HUDRules.slotOrder({ "Inconnu", "KaBar", "AWP" }), ","), "AWP,KaBar,Inconnu")
+			T.expectEqual(
+				table.concat(HUDRules.slotOrder({ "Inconnu", "Karambit", "AWP" }), ","),
+				"AWP,Karambit,Inconnu"
+			)
 		end)
 	end)
 

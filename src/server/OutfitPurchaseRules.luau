@@ -38,6 +38,9 @@ OutfitPurchaseRules.OWNED = "owned"
 -- Cette méthode permet de lire la commande d'une tenue dans le catalogue lorsque le client en demande l'achat : refus
 -- `unknown` (id inconnu ou item qui n'est pas une tenue) ou `unavailable` (tenue sans prix valide : pas en vente).
 function OutfitPurchaseRules.order(outfitId: any): (Purchase?, string?)
+	if not InventoryRules.OUTFITS_ENABLED then
+		return nil, "unavailable" -- tenues retirées du jeu (#704) : aucune n'est en vente
+	end
 	local item = if type(outfitId) == "string" then InventoryRules.item(outfitId) else nil
 	if not item or item.type ~= InventoryRules.Type.OUTFIT then
 		return nil, "unknown"

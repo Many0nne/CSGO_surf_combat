@@ -80,6 +80,10 @@ InventoryRules.ATTRIBUTE = "OwnedItems"
 InventoryRules.EQUIPPED_ATTRIBUTE = "EquippedItems"
 -- Emplacements, dans l'ordre de la barre d'armes et des touches (1 · SNIPER, 2 · COUTEAU)
 InventoryRules.SLOTS = { "sniper", "knife" } :: { Slot }
+-- Interrupteur central des tenues de personnage (#704, retirées du jeu le temps de leur refonte : #521). Faux : plus
+-- aucune tenue n'est résolue, listée, vendue, équipable ni dessinée (corps d'origine partout, onglet TENUE et portant du
+-- shop absents) ; le code, le catalogue et les assets `assets/rbx/Outfits` restent, une tenue déjà stockée est ignorée.
+InventoryRules.OUTFITS_ENABLED = false
 -- Emplacement de la tenue de personnage (#521), à part des armes : il n'entre ni dans le sac ni dans la barre d'armes
 InventoryRules.OUTFIT_SLOT = "outfit"
 -- Choix enregistré « tenue d'origine » : un id absent du catalogue, pour qu'un retour à l'origine écrase une tenue
@@ -104,7 +108,6 @@ InventoryRules.Type = {
 -- Catalogue : tous les items du jeu. Ajouter une arme = une ligne ici (et son Tool dans assets/rbx/Tools).
 InventoryRules.ITEMS = {
 	{ id = "weapon.awp", type = "weapon", tool = "AWP", slot = "sniper" },
-	{ id = "weapon.kabar", type = "weapon", tool = "KaBar", slot = "knife" },
 	-- Karambit (#695) : réservé à l'admin pour l'instant (il a tout le catalogue) ; ni DEFAULT_ITEMS, ni boutique, ni caisse
 	{ id = "weapon.karambit", type = "weapon", tool = "Karambit", slot = "knife" },
 	{ id = "weapon.m9bayonet", type = "weapon", tool = "M9Bayonet", slot = "knife" },
@@ -541,10 +544,11 @@ InventoryRules.ITEMS = {
 	-- du tireur ; son rendu reste dans ShotEffects / TemperFlakes, désactivé (ShotEffectRules.STYLES), cf. #567
 } :: { Item }
 
--- Inventaire de tout joueur (et des bots), sauvegardé ou non : Ka-Bar et AWP
-InventoryRules.DEFAULT_ITEMS = { "weapon.awp", "weapon.kabar" }
+-- Inventaire de tout joueur (et des bots), sauvegardé ou non : AWP et M9 (#703 : le Ka-Bar a été retiré, la M9 est le
+-- couteau de base ; un `weapon.kabar` encore sauvegardé est un id inconnu, ignoré par `resolve`)
+InventoryRules.DEFAULT_ITEMS = { "weapon.awp", "weapon.m9bayonet" }
 -- Équipement par défaut (#280), pris dans l'inventaire par défaut : il est donc toujours possédé
-InventoryRules.DEFAULT_EQUIPPED = { sniper = "weapon.awp", knife = "weapon.kabar" } :: { [string]: string }
+InventoryRules.DEFAULT_EQUIPPED = { sniper = "weapon.awp", knife = "weapon.m9bayonet" } :: { [string]: string }
 
 local byId: { [string]: Item } = {}
 -- Id de l'arme dont le Tool porte ce nom : la possession d'un Tool se lit sans parcourir le catalogue (tir, equip)
@@ -891,7 +895,7 @@ function InventoryRules.resolveEquipped(equipped: Equipped?, owned: Owned): Equi
 		end
 	end
 	-- Tenue (#521) : le choix s'il est une tenue possédée, sinon rien (tenue d'origine)
-	local outfit = equipped and equipped[InventoryRules.OUTFIT_SLOT]
+	local outfit = InventoryRules.OUTFITS_ENABLED and equipped and equipped[InventoryRules.OUTFIT_SLOT]
 	local item = outfit and byId[outfit.weapon]
 	if item and item.type == "outfit" and owned[item.id] then
 		resolved[InventoryRules.OUTFIT_SLOT] = { weapon = item.id }
@@ -935,6 +939,9 @@ end
 -- Cette méthode permet de valider le choix d'une tenue (#521) lorsque le joueur clique dans l'emplacement TENUE :
 -- nouvel équipement (copie), ou nil et le motif ; nil, "" ou OUTFIT_NONE remettent la tenue d'origine.
 function InventoryRules.equipOutfit(equipped: Equipped, owned: Owned, outfitId: any): (Equipped?, string?)
+	if not InventoryRules.OUTFITS_ENABLED then
+		return nil, "disabled" -- tenues retirées (#704) : aucun choix enregistré, retour à l'origine compris
+	end
 	local chosen = InventoryRules.OUTFIT_NONE
 	if outfitId ~= nil and outfitId ~= "" and outfitId ~= InventoryRules.OUTFIT_NONE then
 		local item = type(outfitId) == "string" and byId[outfitId]
@@ -1009,7 +1016,7 @@ end
 function InventoryRules.outfits(): { Item }
 	local list: { Item } = {}
 	for _, entry in InventoryRules.ITEMS do
-		if entry.type == "outfit" then
+		if entry.type == "outfit" and InventoryRules.OUTFITS_ENABLED then
 			table.insert(list, entry)
 		end
 	end

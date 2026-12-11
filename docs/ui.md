@@ -966,8 +966,8 @@ caisse. Sous-titre « CAISSE · 10 SKINS · UN PAR OUVERTURE ».
   sa référence** (#444) : `tools/rbxm/verify_place.luau` fait échouer la CI si un viewmodel n'en a pas, ou si sa pièce
   n'est pas une MeshPart visible enfant direct (seules celles-là sont clonées par les rendus). Ajouter une arme =
   ajouter sa ligne. Sans Studio, la référence se déduit du script Blender de l'arme : dans les meshes exportés par
-  `tools/export_mesh_fbx.py`, Roblox = (x, z, -y) Blender (Ka-Bar : pointe +Y et dos +Z dans `build_knife.py`, donc
-  pointe -Z et haut +Y de Handle), à recouper avec la position des pièces relevée dans la place (`rojo build`, Lune).
+  `tools/export_mesh_fbx.py`, Roblox = (x, z, -y) Blender (ancien Ka-Bar, retiré en #703 : pointe +Y et dos +Z dans `build_knife.py`, donc
+  pointe -Z et haut +Y de Handle, repère gardé par le Karambit), à recouper avec la position des pièces relevée dans la place (`rojo build`, Lune).
 
 Cotes (studs) et placement : `tools/shop/board.py` (scène B, vues d'ensemble V2, V2n, V6 ; `sheet.py <sortie> ensemble
 <dossier>` pour la planche), rendu par `tools/map/render_dizzy.py` (commandes en tête

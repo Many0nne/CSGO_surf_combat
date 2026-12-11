@@ -38,7 +38,7 @@ return function(T, Loader)
 			local weapons = WeaponConfig.Weapons
 			T.expectNear(weapons.AWP.EquipTime, 1.267, 1e-9, "AWP : séquence draw de 38 images à 30 i/s")
 			T.expectEqual(weapons.M9Bayonet.EquipTime, 1, "couteaux : hardcoded_knife_deploy_time")
-			T.expectEqual(weapons.KaBar.EquipTime, 1)
+			T.expectEqual(weapons.Karambit.EquipTime, 1)
 		end)
 
 		T.it("n'a ni chargeur, ni réserve, ni rechargement : seule la cadence limite les tirs", function()
@@ -57,7 +57,7 @@ return function(T, Loader)
 		end)
 
 		T.it("fond un coup qui coupe l'Inspect (0,12 s), et seulement dans ce cas (#695)", function()
-			for _, name in { "M9Bayonet", "KaBar", "Karambit" } do
+			for _, name in { "M9Bayonet", "Karambit" } do
 				local cfg = WeaponConfig.Weapons[name]
 				T.expectEqual(WeaponConfig.attackFadeTime(cfg, false), 0, name .. " : coup au repos, sans fondu")
 				T.expectEqual(WeaponConfig.attackFadeTime(cfg, true), 0.12, name .. " : coup pendant l'Inspect")
@@ -68,7 +68,7 @@ return function(T, Loader)
 
 		T.it("allonge la cadence d'un coup de couteau qui touche, comme CS:GO", function()
 			local PRIMARY, SECONDARY = WeaponConfig.AttackKind.PRIMARY, WeaponConfig.AttackKind.SECONDARY
-			for _, name in { "M9Bayonet", "KaBar" } do
+			for _, name in { "M9Bayonet", "Karambit" } do
 				local cfg = WeaponConfig.Weapons[name]
 				-- Cette méthode permet de lire les deux délais (clic gauche, clic droit) d'un coup lorsqu'on les compare.
 				local function cooldowns(kind, hit): { number }
@@ -90,9 +90,9 @@ return function(T, Loader)
 	end)
 
 	T.describe("WeaponConfig : couteaux", function()
-		T.it("donne au Ka-Bar les mêmes dégâts, cadence et portée que la M9", function()
-			local m9, kabar = WeaponConfig.Weapons.M9Bayonet, WeaponConfig.Weapons.KaBar
-			T.expect(kabar ~= nil, "KaBar absent de WeaponConfig.Weapons")
+		T.it("donne au Karambit les mêmes dégâts, cadence et portée que la M9", function()
+			local m9, karambit = WeaponConfig.Weapons.M9Bayonet, WeaponConfig.Weapons.Karambit
+			T.expect(karambit ~= nil, "Karambit absent de WeaponConfig.Weapons")
 			for _, key in
 				{
 					"Damage",
@@ -104,16 +104,16 @@ return function(T, Loader)
 					"ShootAnimTime",
 				}
 			do
-				T.expectEqual(kabar[key], m9[key], key)
+				T.expectEqual(karambit[key], m9[key], key)
 			end
-			T.expectEqual(kabar.SecondaryAttack.Damage, m9.SecondaryAttack.Damage)
-			T.expectEqual(kabar.SecondaryAttack.FireDelay, m9.SecondaryAttack.FireDelay)
-			T.expectEqual(kabar.SecondaryAttack.HitFireDelay, m9.SecondaryAttack.HitFireDelay)
-			T.expectEqual(kabar.EquipTime, m9.EquipTime)
+			T.expectEqual(karambit.SecondaryAttack.Damage, m9.SecondaryAttack.Damage)
+			T.expectEqual(karambit.SecondaryAttack.FireDelay, m9.SecondaryAttack.FireDelay)
+			T.expectEqual(karambit.SecondaryAttack.HitFireDelay, m9.SecondaryAttack.HitFireDelay)
+			T.expectEqual(karambit.EquipTime, m9.EquipTime)
 		end)
 
 		T.it("décrit chaque piste jouée par un couteau (coups, estoc, inspection) dans AnimationSounds", function()
-			for _, name in { "M9Bayonet", "KaBar" } do
+			for _, name in { "M9Bayonet", "Karambit" } do
 				local cfg = WeaponConfig.Weapons[name]
 				local played =
 					{ cfg.SecondaryAttack.Animation, cfg.InspectAnimation, table.unpack(cfg.ShootAnimations) }

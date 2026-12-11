@@ -3,12 +3,12 @@
 return function(T, Loader)
 	local Rules = Loader.new({}):require("src/client/systems/inventory/SkinPreloadRules")
 
-	-- Le viewmodel d'un Tool porte son nom, sauf le KaBar qui réutilise celui de la M9 (arbitraire, pour le test)
+	-- Le viewmodel d'un Tool porte son nom, sauf le Karambit qui réutilise celui de la M9 (arbitraire, pour le test)
 	local function viewmodelOf(toolName: string): string
-		return if toolName == "KaBar" then "M9Bayonet" else toolName
+		return if toolName == "Karambit" then "M9Bayonet" else toolName
 	end
 
-	local OWNED = "weapon.awp,weapon.kabar,weapon.m9bayonet,skin.awp.circuit,skin.awp.ciselure,skin.m9bayonet.email"
+	local OWNED = "weapon.awp,weapon.m9bayonet,skin.awp.circuit,skin.awp.ciselure,skin.m9bayonet.email"
 
 	T.describe("SkinPreloadRules.skinsOf", function()
 		T.it("liste le skin de chaque emplacement équipé", function()
@@ -22,7 +22,7 @@ return function(T, Loader)
 		end)
 
 		T.it("ne demande rien pour des armes d'origine ou un attribut absent", function()
-			T.expectEqual(#Rules.skinsOf(OWNED, "weapon.awp,weapon.kabar", viewmodelOf), 0)
+			T.expectEqual(#Rules.skinsOf(OWNED, "weapon.awp,weapon.m9bayonet", viewmodelOf), 0)
 			T.expectEqual(#Rules.skinsOf(nil, nil, viewmodelOf), 0)
 			T.expectEqual(#Rules.skinsOf(OWNED, 42, viewmodelOf), 0)
 		end)
@@ -41,7 +41,7 @@ return function(T, Loader)
 		end)
 
 		T.it("ne demande pas le skin d'une arme sans skin équipé", function()
-			local list = Rules.skinsOf(OWNED, "weapon.awp:skin.awp.circuit,weapon.kabar", viewmodelOf)
+			local list = Rules.skinsOf(OWNED, "weapon.awp:skin.awp.circuit,weapon.m9bayonet", viewmodelOf)
 			T.expectEqual(#list, 1)
 		end)
 	end)
