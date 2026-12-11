@@ -1,0 +1,54 @@
+{
+ "face": {
+  "points_bande_10": 8522,
+  "part_support_visible": 0.115,
+  "silhouette": {
+   "centre": [
+    0,
+    0.06
+   ],
+   "echelle": 0.8,
+   "res": [
+    900,
+    900
+   ],
+   "vise": [
+    0.0,
+    1.0,
+    1.6292068494294654e-07
+   ]
+  }
+ },
+ "34": {
+  "points_bande_10": 380,
+  "part_support_visible": 0.087
+ },
+ "dos": {
+  "points_bande_10": 8210,
+  "part_support_visible": 0.151,
+  "silhouette": {
+   "centre": [
+    0,
+    0.06
+   ],
+   "echelle": 0.8,
+   "res": [
+    900,
+    900
+   ],
+   "vise": [
+    -1.1399865765455465e-14,
+    -1.0,
+    7.549790126404332e-08
+   ]
+  }
+ },
+ "profil_droit": {
+  "points_bande_10": 5237,
+  "part_support_visible": 0.058
+ },
+ "profil_gauche": {
+  "points_bande_10": 3208,
+  "part_support_visible": 0.013
+ }
+}
