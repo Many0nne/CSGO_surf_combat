@@ -1273,6 +1273,29 @@ français si « fr… », anglais sinon). Changer de langue bascule tous les éc
   Le texte reçu est en texte riche échappé par TextChatService : `ChatRules.unescape`, puis rééchappé pour nos
   balises (`HUDRules.escapeRichText`).
 
+## Tutoriel jouable (#702)
+
+Zone isolée (`TutorialLayout`, construite par `TutorialService`) : bhop, air strafe, surf, puis entrée en partie.
+
+- **Consignes en images** (retour de l'utilisateur) : keycaps (`KeyDisplay`), souris (`UIKit.mouseIcon`) de la hauteur
+  d'une touche avec une flèche courbe épaisse, « + », séparateur ; deux à quatre mots au plus. Strafe : les deux côtés
+  dans la même image ([Q] + souris ↶ | [D] + souris ↷). L'indice en direct est petit, en bas, au-dessus des touches du
+  HUD de mouvement (`HINT_Y` 0,73 : à 0,79 il recouvrait la touche Z). Touche à tenir : cadre ambre (la couleur
+  d'appui de `KeyDisplay` est rouge, comme le trait qui barre).
+- **Habillage : de vraies pièces de map, pas d'accessoires inventés** (thèmes B « toits » et C « ligne » abandonnés).
+  `TutorialDressing` clone le quai nord de Radoub (façade du hangar 04, bandeaux, bornes ; ni sols, ni rampes, ni
+  portique, ni cabine qui barreraient la piste) derrière les murets : le bhop a la largeur du quai (54), façade à
+  gauche et bornes à droite ; le strafe a la façade des deux côtés, répétée. Murets bas (4) en béton préfabriqué de
+  Radoub, couronnement ambre mat. Surf : rampe aux couleurs de Ski2, départ en caillebotis (lames de tôle larmée sans
+  collision au-dessus d'un sol invisible : le mouvement ne doit pas passer entre deux lames), arrivée en dalle épaisse
+  (10) à bandeau d'acier et cadre ambre.
+- **Profil du surf** (`SURF.ramp.profile`, P2) : passage du creux à 109 studs/s, arrivée à 83 (sonde `surf-ok`) ; un
+  regard tourné de θ vers le vide n'appuie plus sur la face dès v > AIR_SPEED_CAP / sin θ : tolérance 0 à +4°.
+- **Studio** : `DebugTutorial` (Player, Server) = étape ; `DebugTutorialProbe` (Player, Client) = geste joué, « +geste »
+  dans le vrai parcours, « geste@3.0 » fige le joueur à 3 s (capture vue joueur à mi-rampe : la caméra imposée de
+  `screen_capture` est ignorée en Play) ; `DebugTutorialShowHint` = clé d'indice forcée ; `DebugTutorialSurf`
+  (Workspace) = cotes du surf à chaud.
+
 ## Reste à faire
 
 - Piste écartée pour l'instant sur le compteur : chiffres en images usées comme le titrage, et inclinaison qui augmente avec la vitesse.

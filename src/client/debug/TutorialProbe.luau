@@ -18,6 +18,7 @@ local ATTRIBUTE = "DebugTutorialProbe"
 local TICK = 1 / 64
 local START_WAIT = 3 -- s au plus pour être replacé au départ
 local SETTLE = 0.4 -- s posé au départ avant de jouer (correction appliquée, au sol)
+local FREEZE_HOLD = 8 -- s figé par « geste@t » avant de rendre le mouvement
 local KICKOFF = 0.4 -- s de course (Z) avant d'air strafer
 -- Saut « au bord » de la plateforme de départ du surf (repère de l'étape), 3 studs avant son bord
 local EDGE_Z = TutorialLayout.SURF.start.z - TutorialLayout.SURF.start.size.Z / 2 + 3
@@ -302,6 +303,10 @@ local TutorialProbe = {}
 -- Un nom précédé de « + » joue le geste dans le vrai parcours : pas de retour au départ, le tutoriel passe à l'étape
 -- suivante à la réussite (déroulé chronométré), le geste s'arrête au changement d'étape.
 local function run(deps: Deps, rawName: string)
+	-- « geste@1.8 » fige le joueur 1,8 s après le départ, le temps d'une capture vue joueur (FREEZE_HOLD s)
+	local base, freezeText = string.match(rawName, "^(.-)@([%d%.]+)$")
+	local freezeAt = if freezeText then tonumber(freezeText) else nil
+	rawName = base or rawName
 	local advance = string.sub(rawName, 1, 1) == "+"
 	local name = if advance then string.sub(rawName, 2) else rawName
 	local pattern = PATTERNS[name]
@@ -413,6 +418,15 @@ local function run(deps: Deps, rawName: string)
 		end
 		if t >= pattern.duration then
 			finished = true
+			return
+		end
+		if freezeAt and t >= freezeAt then
+			outcome = "figé pour une capture"
+			finished = true
+			deps.movement.setFrozen(true)
+			task.delay(FREEZE_HOLD, function()
+				deps.movement.setFrozen(false)
+			end)
 			return
 		end
 		local view: View = {

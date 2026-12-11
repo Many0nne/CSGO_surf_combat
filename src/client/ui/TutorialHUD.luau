@@ -19,7 +19,8 @@ local Motion = UITheme.Motion
 local TOP = 52 -- haut du bloc de consigne (px à 720 de haut)
 local WIDTH = 900
 local SHADOW = 3
-local HINT_Y = 0.64 -- bande de l'indice, sous le réticule (part de la hauteur)
+local HINT_Y = 0.73 -- bande de l'indice, en bas, juste au-dessus des touches du HUD (part de la hauteur)
+local HINT_SCALE = 0.7 -- indice plus petit que la consigne : il ne doit pas cacher la piste
 local FLASH_TIME = 1.1 -- s
 
 local TutorialHUD = {}
@@ -68,7 +69,7 @@ local function build()
 	UIKit.create("UIListLayout", {
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, 6),
+		Padding = UDim.new(0, 14), -- espace régulier : titre, pictogrammes, mots, compteur
 		Parent = block,
 	})
 	stepLabel = UIKit.text({
@@ -127,6 +128,7 @@ local function build()
 		Parent = root,
 	})
 	UIKit.stroke(hintBand, C.Accent, 2)
+	UIKit.create("UIScale", { Scale = HINT_SCALE, Parent = hintBand })
 	UIKit.padding(hintBand, 8, 18, 8, 18)
 	UIKit.create("UIListLayout", {
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,

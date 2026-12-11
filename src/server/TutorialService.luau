@@ -24,6 +24,7 @@ local TutorialLayout = require(ReplicatedStorage.Shared.TutorialLayout)
 local TutorialRules = require(ReplicatedStorage.Shared.TutorialRules)
 local CheatLog = require(ServerScriptService.Server.CheatLog)
 local Participants = require(ServerScriptService.Server.Participants)
+local TutorialDressing = require(ServerScriptService.Server.TutorialDressing)
 local TutorialStore = require(ServerScriptService.Server.TutorialStore)
 
 local TutorialService = {}
@@ -68,55 +69,26 @@ local entered: { [Player]: boolean } = {}
 -- Sortis du tutoriel, en attente de leur apparition dans la manche (étape En partie du funnel)
 local awaitingGame: { [Player]: boolean } = {}
 
--- Habillage (#702, étape 2C) : un thème donne à chaque rôle du plan sa matière et sa couleur. Pas de MaterialVariant
--- (assets/rbx/Materials est vide) : matières de base, palettes reprises des maps. Repères (arrivée, arête, chevrons) en
--- ambre sourd et mat : le jaune néon de la maquette était « trop fort pour les yeux » (retour de l'utilisateur).
--- Studio : attribut Workspace `DebugTutorialTheme` = QUAI | TOITS | LIGNE pour comparer, zone reconstruite.
+-- Habillage (#702, étape 2D) : un seul thème, le quai de Radoub. Chaque rôle du plan prend la matière et la couleur
+-- relevées sur les pièces des maps (sol du quai, béton préfabriqué, bandeaux et caillebotis d'acier de Radoub ; rampes
+-- de Ski2) ; les façades et bornes sont des pièces de Radoub clonées (TutorialDressing). Repères (arrivée, arête,
+-- chevrons, couronnement) en ambre sourd et mat : le jaune néon était « trop fort pour les yeux » (utilisateur).
 type Look = { color: Color3, material: Enum.Material }
 local rgb = Color3.fromRGB
 local M = Enum.Material
 local AMBER = rgb(196, 140, 44) -- ambre de l'UI (242, 169, 0) éteint, mat
-local THEMES: { [string]: { [string]: Look } } = {
-	-- A : quai de Radoub (chantier naval récent : blanc cassé, bleu chantier, jaune sécurité, acier sombre)
-	QUAI = {
-		floor = { color = rgb(196, 192, 182), material = M.Concrete },
-		wall = { color = rgb(38, 86, 146), material = M.SmoothPlastic },
-		ramp = { color = rgb(168, 168, 162), material = M.Concrete },
-		glass = { color = rgb(150, 175, 200), material = M.Glass },
-		prop = { color = rgb(64, 70, 78), material = M.Metal },
-		propAccent = { color = rgb(206, 164, 46), material = M.SmoothPlastic },
-		stripe = { color = rgb(206, 164, 46), material = M.SmoothPlastic },
-		goal = { color = AMBER, material = M.SmoothPlastic },
-		edge = { color = AMBER, material = M.SmoothPlastic },
-	},
-	-- B : toits de Dizzy (ville au crépuscule : ardoise, enduit ocre, caissons de clim)
-	TOITS = {
-		floor = { color = rgb(86, 82, 90), material = M.Slate },
-		wall = { color = rgb(160, 126, 96), material = M.Concrete },
-		ramp = { color = rgb(122, 118, 124), material = M.Slate },
-		glass = { color = rgb(150, 170, 190), material = M.Glass },
-		prop = { color = rgb(118, 122, 128), material = M.Metal },
-		propAccent = { color = rgb(52, 54, 58), material = M.SmoothPlastic },
-		stripe = { color = rgb(222, 212, 196), material = M.SmoothPlastic },
-		goal = { color = AMBER, material = M.SmoothPlastic },
-		edge = { color = AMBER, material = M.SmoothPlastic },
-	},
-	-- C : « Ligne de mire » (la matière de l'interface : sombre, lignes os, ambre)
-	LIGNE = {
-		floor = { color = rgb(40, 42, 47), material = M.SmoothPlastic },
-		wall = { color = rgb(27, 31, 36), material = M.SmoothPlastic },
-		ramp = { color = rgb(64, 66, 72), material = M.SmoothPlastic },
-		glass = { color = rgb(120, 130, 145), material = M.Glass },
-		prop = { color = rgb(50, 53, 60), material = M.SmoothPlastic },
-		propAccent = { color = rgb(243, 233, 220), material = M.SmoothPlastic },
-		stripe = { color = rgb(243, 233, 220), material = M.SmoothPlastic },
-		goal = { color = AMBER, material = M.SmoothPlastic },
-		edge = { color = AMBER, material = M.SmoothPlastic },
-	},
+local LOOKS: { [string]: Look } = {
+	floor = { color = rgb(158, 154, 146), material = M.Concrete }, -- Radoub Floors/quay
+	collider = { color = rgb(158, 154, 146), material = M.Concrete }, -- invisible
+	wall = { color = rgb(196, 192, 184), material = M.Concrete }, -- Radoub Walls/precast
+	ramp = { color = rgb(96, 124, 160), material = M.SmoothPlastic }, -- Ski2 Ramps
+	grating = { color = rgb(70, 74, 82), material = M.DiamondPlate }, -- Radoub Ramps/surf (tôle larmée)
+	trim = { color = rgb(62, 70, 82), material = M.Metal }, -- Radoub Dressing/Facades (bandeaux)
+	stripe = { color = AMBER, material = M.SmoothPlastic },
+	coping = { color = AMBER, material = M.SmoothPlastic },
+	goal = { color = AMBER, material = M.SmoothPlastic },
+	edge = { color = AMBER, material = M.SmoothPlastic },
 }
-local DEFAULT_THEME = "QUAI"
-local THEME_DEBUG_ATTRIBUTE = "DebugTutorialTheme"
-local currentTheme = DEFAULT_THEME
 -- Étape du funnel atteinte par la réussite de chaque étape du tutoriel
 local DONE_STEPS = {
 	bhop = AnalyticsRules.Tutorial.BHOP,
@@ -132,14 +104,13 @@ local function buildZone(): Model
 	local model: Model = if existing and existing:IsA("Model") then existing else Instance.new("Model")
 	model.Name = TutorialLayout.FOLDER
 	model:ClearAllChildren()
-	local theme = THEMES[currentTheme] or THEMES[DEFAULT_THEME]
 	for _, spec in TutorialLayout.parts() do
 		local part: BasePart = if spec.shape == "wedge" then Instance.new("WedgePart") else Instance.new("Part")
 		part.Name = spec.name
 		part.Anchored = true
 		part.Size = spec.size
 		part.CFrame = spec.cframe
-		local look = theme[spec.role]
+		local look = LOOKS[spec.role]
 		part.Color = look.color
 		part.Material = look.material
 		part.TopSurface = Enum.SurfaceType.Smooth
@@ -148,15 +119,15 @@ local function buildZone(): Model
 			part.CanCollide = false
 			part.CanQuery = false
 			part.CanTouch = false
-			part.CastShadow = false
-		elseif spec.role == "glass" then
-			-- Sol solide mais translucide : la rampe, en contrebas, reste visible depuis le départ
-			part.Material = Enum.Material.Glass
-			part.Transparency = 0.6
+			part.CastShadow = spec.role == "grating" or spec.role == "trim"
+		elseif spec.role == "collider" then
+			-- Sol solide invisible sous le caillebotis : la rampe, en contrebas, se voit entre les lames
+			part.Transparency = 1
 			part.CastShadow = false
 		end
 		part.Parent = model
 	end
+	TutorialDressing.build(model)
 	model.Parent = workspace
 	return model
 end
@@ -425,12 +396,6 @@ function TutorialService.init(tutorialRemote: RemoteEvent, dependencies: Deps)
 				buildZone()
 				print("[TutorialService] surf réglé : " .. text)
 			end
-		end)
-		workspace:GetAttributeChangedSignal(THEME_DEBUG_ATTRIBUTE):Connect(function()
-			local name = workspace:GetAttribute(THEME_DEBUG_ATTRIBUTE)
-			currentTheme = if type(name) == "string" and THEMES[name] then name else DEFAULT_THEME
-			buildZone()
-			print("[TutorialService] thème : " .. currentTheme)
 		end)
 	end
 	tutorialRemote.OnServerEvent:Connect(function(player, message, stage)

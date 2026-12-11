@@ -8,12 +8,13 @@
 --
 -- 1. bhop : piste droite, murets de chaque côté, quelques sauts enchaînés Espace tenu.
 -- 2. strafe : piste large et plate (sans pente ni boost : seul l'air strafe fait gagner de la vitesse).
--- 3. surf : plateforme de départ (translucide, la rampe se voit à travers), rampe en creux (une descente pour prendre de
+-- 3. surf : plateforme de départ (caillebotis ajouré, la rampe se voit à travers), rampe en creux (une descente pour prendre de
 --    l'élan, puis une remontée), plateforme d'arrivée au bout de la remontée, plus haute que le creux, vide partout
 --    ailleurs. La rampe est une suite de coins (face de surf vers la gauche, mur vertical à droite) : seul un joueur qui
 --    tient la rampe en gardant sa vitesse (D tenu, regard dans l'axe) remonte jusqu'à l'arrivée ; se laisser glisser
 --    vers le bas de la face fait tomber dans le vide (mesures : docs/ui.md « Tutoriel »).
--- Décor : accessoires contre les murets, marquages au sol sans collision ni requête ; les lignes droites restent libres.
+-- Décor : murets bas couronnés, marquages au sol sans collision ni requête ; façades et bornes reprises du quai nord de
+-- Radoub (TutorialDressing) derrière les murets ; les lignes droites restent libres.
 
 local TutorialLayout = {}
 
@@ -33,11 +34,12 @@ TutorialLayout.ROOT_ABOVE_FLOOR = 5
 export type Stage = "bhop" | "strafe" | "surf"
 TutorialLayout.STAGES = { "bhop", "strafe", "surf" } :: { Stage }
 
--- Rôle d'une pièce, que le thème (TutorialService) traduit en matière et couleur :
--- floor, wall, ramp (solides) ; glass : sol solide translucide (départ du surf) ; goal : repère de l'arrivée, edge :
--- arête de la crête, stripe : marquage au sol (ces trois-là sans collision ni requête) ; prop / propAccent :
--- accessoires de décor contre les murets (solides, hors des lignes de course)
-export type Role = "floor" | "glass" | "wall" | "ramp" | "goal" | "edge" | "stripe" | "prop" | "propAccent"
+-- Rôle d'une pièce, que l'habillage (TutorialService) traduit en matière et couleur :
+-- floor, wall, ramp (solides) ; collider : sol solide invisible (départ du surf, sous son caillebotis) ; goal : repère
+-- de l'arrivée, edge : arête de la crête, stripe : marquage au sol, coping : couronnement des murets, grating : lames du
+-- caillebotis, trim : bandeau d'acier du bord de l'arrivée (ces six-là sans collision ni requête). Les façades et les
+-- bornes du quai sont des pièces de Radoub clonées par le serveur (TutorialDressing), pas des pièces du plan.
+export type Role = "floor" | "collider" | "wall" | "ramp" | "goal" | "edge" | "stripe" | "coping" | "grating" | "trim"
 export type PartSpec = {
 	name: string,
 	shape: "block" | "wedge",
@@ -45,11 +47,15 @@ export type PartSpec = {
 	size: Vector3,
 	role: Role,
 }
-TutorialLayout.DECOR_ROLES = { goal = true, edge = true, stripe = true }
+TutorialLayout.DECOR_ROLES = { goal = true, edge = true, stripe = true, coping = true, grating = true, trim = true }
 
--- Cotes (studs). Course au sol 30 studs/s (mains vides), un saut dure 0,75 s (≈ 23 studs).
-local BHOP = { index = 0, width = 48, length = 520, wall = 12 }
-local STRAFE = { index = 1, width = 300, length = 900, wall = 16 }
+-- Cotes (studs). Course au sol 30 studs/s (mains vides), un saut dure 0,75 s (≈ 23 studs). Largeur du bhop = celle du
+-- quai nord de Radoub entre la façade et les bornes (TutorialDressing) ; murets bas, à hauteur de parapet.
+local BHOP = { index = 0, width = 54, length = 520, wall = 4 }
+local STRAFE = { index = 1, width = 300, length = 900, wall = 4 }
+-- Couronnement des murets : déborde de chaque côté, épaisseur
+local COPING_OVERHANG = 0.4
+local COPING_HEIGHT = 0.5
 local SURF = {
 	index = 2,
 	-- Plateforme de départ : dessus à y = 0, de z = +20 à z = -44, son bord avance de 20 studs au-dessus du début de la
@@ -77,7 +83,7 @@ local SURF = {
 	-- Vide entre le bout de la rampe et la plateforme d'arrivée
 	gap = 12,
 	-- Arrivée : dessus `drop` studs sous la crête de fin, centrée en x sur la face
-	goal = { x = -35, length = 160, width = 220, drop = 50, wall = 40 },
+	goal = { x = -35, length = 160, width = 220, drop = 50, wall = 4 },
 }
 -- Recouvrement (studs) de deux segments de rampe à leur pli : comble le jour en V qu'y laissent deux coins inclinés
 local RAMP_OVERLAP = 12
@@ -87,8 +93,13 @@ local START_PITCH = { bhop = 0, strafe = 0, surf = -30 }
 local START_FROM_EDGE = 10
 -- Marge de chute sous le sol d'une étape avant le retour au départ
 local FALL_MARGIN = 30
--- Décor des pistes : un accessoire contre un muret tous les PROP_SPACING studs, côtés alternés
-local PROP_SPACING = 60
+-- Caillebotis du départ du surf : une lame (largeur) tous les GRATING_PITCH studs, cadre de GRATING_FRAME de large
+local GRATING_PITCH = 1.2
+local GRATING_SLAT = 0.45
+local GRATING_FRAME = 1.6
+-- Arrivée du surf : épaisseur de la dalle, hauteur du bandeau d'acier de son bord
+local GOAL_THICKNESS = 10
+local GOAL_TRIM = 1.2
 -- Surf : un chevron le long de la crête tous les CHEVRON_SPACING studs
 local CHEVRON_SPACING = 18
 
@@ -112,18 +123,35 @@ local function box(stage: Stage, name: string, center: Vector3, size: Vector3, r
 	return { name = name, shape = "block", cframe = stageFrame(stage) * CFrame.new(center), size = size, role = role }
 end
 
--- Cette méthode permet d'ajouter le sol, les murets et le décor d'une piste rectangulaire (bhop, strafe) lorsque le
--- plan est décrit : sol de dessus y = 0, du bord de départ (z = 10) jusqu'à z = -length, murets sur les quatre côtés,
--- bandes au sol le long des murets, un accessoire contre un muret tous les PROP_SPACING (côtés alternés).
+-- Cette méthode permet d'ajouter un muret et sa ligne de couronnement (boîte centrée, repère de l'étape) lorsque le plan
+-- décrit le bord d'une piste ou de l'arrivée.
+local function wall(parts: { PartSpec }, stage: Stage, name: string, center: Vector3, size: Vector3)
+	table.insert(parts, box(stage, name, center, size, "wall"))
+	local o = COPING_OVERHANG * 2
+	table.insert(
+		parts,
+		box(
+			stage,
+			name .. "Coping",
+			center + Vector3.new(0, size.Y / 2 + COPING_HEIGHT / 2, 0),
+			Vector3.new(size.X + o, COPING_HEIGHT, size.Z + o),
+			"coping"
+		)
+	)
+end
+
+-- Cette méthode permet d'ajouter le sol, les murets et les marquages d'une piste rectangulaire (bhop, strafe) lorsque le
+-- plan est décrit : sol de dessus y = 0, du bord de départ (z = 10) jusqu'à z = -length, murets bas couronnés sur les
+-- quatre côtés, bandes au sol le long des murets. Le décor (façades, bornes) vient de Radoub (TutorialDressing).
 local function track(parts: { PartSpec }, stage: Stage, dims: { width: number, length: number, wall: number })
 	local w, l, h = dims.width, dims.length, dims.wall
 	local zMid = (10 - l) / 2
 	local span = l + 10
 	table.insert(parts, box(stage, "Floor", Vector3.new(0, -2, zMid), Vector3.new(w, 4, span), "floor"))
-	table.insert(parts, box(stage, "WallLeft", Vector3.new(-w / 2 - 1, h / 2, zMid), Vector3.new(2, h, span), "wall"))
-	table.insert(parts, box(stage, "WallRight", Vector3.new(w / 2 + 1, h / 2, zMid), Vector3.new(2, h, span), "wall"))
-	table.insert(parts, box(stage, "WallBack", Vector3.new(0, h / 2, 11), Vector3.new(w + 4, h, 2), "wall"))
-	table.insert(parts, box(stage, "WallEnd", Vector3.new(0, h / 2, -l - 1), Vector3.new(w + 4, h, 2), "wall"))
+	wall(parts, stage, "WallLeft", Vector3.new(-w / 2 - 1, h / 2, zMid), Vector3.new(2, h, span))
+	wall(parts, stage, "WallRight", Vector3.new(w / 2 + 1, h / 2, zMid), Vector3.new(2, h, span))
+	wall(parts, stage, "WallBack", Vector3.new(0, h / 2, 11), Vector3.new(w + 4, h, 2))
+	wall(parts, stage, "WallEnd", Vector3.new(0, h / 2, -l - 1), Vector3.new(w + 4, h, 2))
 	-- Bandes au sol à 3 studs des murets, et lignes en travers tous les 100 studs (repères de distance)
 	for _, side in { -1, 1 } do
 		table.insert(
@@ -134,27 +162,64 @@ local function track(parts: { PartSpec }, stage: Stage, dims: { width: number, l
 	for z = -100, -l + 50, -100 do
 		table.insert(parts, box(stage, "Mark", Vector3.new(0, 0.05, z), Vector3.new(w - 12, 0.1, 0.8), "stripe"))
 	end
-	local i = 0
-	for z = -30, -l + 30, -PROP_SPACING do
-		i += 1
-		local side = if i % 2 == 0 then 1 else -1
-		-- Deux tailles qui alternent : caisse basse, puis pile haute à bandeau
-		local tall = i % 3 == 0
-		local size = if tall then Vector3.new(5, h + 6, 8) else Vector3.new(4, 5, 7)
-		local x = side * (w / 2 - size.X / 2 - 0.2)
-		table.insert(parts, box(stage, "Prop", Vector3.new(x, size.Y / 2, z), size, "prop"))
-		if tall then
-			table.insert(
-				parts,
-				box(
-					stage,
-					"PropBand",
-					Vector3.new(x, size.Y - 2, z),
-					size + Vector3.new(0.2, -size.Y + 1.2, 0.2),
-					"propAccent"
-				)
+end
+
+-- Cette méthode permet d'ajouter la plateforme de départ du surf lorsque le plan est décrit : un sol solide invisible
+-- (le mouvement ne doit pas passer entre deux lames) sous un caillebotis de lames en travers et son cadre, ajouré pour
+-- laisser voir la rampe en contrebas.
+local function grating(parts: { PartSpec }, center: Vector3, size: Vector3)
+	table.insert(parts, box("surf", "Start", center, size, "collider"))
+	local top = center.Y + size.Y / 2
+	local barY = top - 0.4
+	local inner = size - Vector3.new(GRATING_FRAME * 2, 0, GRATING_FRAME * 2)
+	for _, side in { -1, 1 } do
+		table.insert(
+			parts,
+			box(
+				"surf",
+				"StartFrame",
+				center + Vector3.new(side * (size.X / 2 - GRATING_FRAME / 2), size.Y / 2 - 0.6, 0),
+				Vector3.new(GRATING_FRAME, 1.2, size.Z),
+				"trim"
 			)
-		end
+		)
+		table.insert(
+			parts,
+			box(
+				"surf",
+				"StartFrame",
+				center + Vector3.new(0, size.Y / 2 - 0.6, side * (size.Z / 2 - GRATING_FRAME / 2)),
+				Vector3.new(inner.X, 1.2, GRATING_FRAME),
+				"trim"
+			)
+		)
+	end
+	-- Lames en travers de la marche (le long de X), et deux longerons dessous
+	local count = math.floor(inner.Z / GRATING_PITCH)
+	local first = center.Z - (count - 1) * GRATING_PITCH / 2
+	for i = 0, count - 1 do
+		table.insert(
+			parts,
+			box(
+				"surf",
+				"StartSlat",
+				Vector3.new(center.X, barY, first + i * GRATING_PITCH),
+				Vector3.new(inner.X, 0.8, GRATING_SLAT),
+				"grating"
+			)
+		)
+	end
+	for _, side in { -1, 1 } do
+		table.insert(
+			parts,
+			box(
+				"surf",
+				"StartBeam",
+				Vector3.new(center.X + side * inner.X / 4, barY - 1, center.Z),
+				Vector3.new(0.8, 1.2, inner.Z),
+				"grating"
+			)
+		)
 	end
 end
 
@@ -233,7 +298,7 @@ function TutorialLayout.parts(): { PartSpec }
 
 	local s = SURF
 	local startCenter = Vector3.new(s.start.x, -s.start.size.Y / 2, s.start.z)
-	table.insert(parts, box("surf", "Start", startCenter, s.start.size, "glass"))
+	grating(parts, startCenter, s.start.size)
 	local points = ridgePoints()
 	for i = 1, #points - 1 do
 		local cf, size = segmentFrame(points[i], points[i + 1], i > 1, i < #points - 1)
@@ -265,21 +330,48 @@ function TutorialLayout.parts(): { PartSpec }
 	local top = TutorialLayout.goalTop()
 	local zNear = TutorialLayout.goalNearZ()
 	local zMid = zNear - g.length / 2
-	table.insert(
-		parts,
-		box("surf", "Goal", Vector3.new(g.x, top - 2, zMid), Vector3.new(g.width, 4, g.length), "floor")
-	)
+	-- Vraie plateforme : dalle épaisse, bandeau d'acier sur ses quatre chants, muret couronné au fond
 	table.insert(
 		parts,
 		box(
 			"surf",
-			"GoalWall",
-			Vector3.new(g.x, top + g.wall / 2, zNear - g.length - 1),
-			Vector3.new(g.width, g.wall, 2),
-			"wall"
+			"Goal",
+			Vector3.new(g.x, top - GOAL_THICKNESS / 2, zMid),
+			Vector3.new(g.width, GOAL_THICKNESS, g.length),
+			"floor"
 		)
 	)
-	-- Repère de l'arrivée : un cadre au sol plutôt qu'une dalle pleine (le jaune plein était trop fort)
+	local trimY = top - GOAL_TRIM / 2 + 0.05
+	for _, side in { -1, 1 } do
+		table.insert(
+			parts,
+			box(
+				"surf",
+				"GoalTrim",
+				Vector3.new(g.x + side * (g.width / 2 + 0.3), trimY, zMid),
+				Vector3.new(0.6, GOAL_TRIM, g.length + 1.2),
+				"trim"
+			)
+		)
+		table.insert(
+			parts,
+			box(
+				"surf",
+				"GoalTrim",
+				Vector3.new(g.x, trimY, zMid + side * (g.length / 2 + 0.3)),
+				Vector3.new(g.width + 1.2, GOAL_TRIM, 0.6),
+				"trim"
+			)
+		)
+	end
+	wall(
+		parts,
+		"surf",
+		"GoalWall",
+		Vector3.new(g.x, top + g.wall / 2, zNear - g.length - 1),
+		Vector3.new(g.width, g.wall, 2)
+	)
+	-- Repère de l'arrivée : un cadre au sol, à 8 studs du bord (le jaune plein était trop fort)
 	local innerX, innerZ = g.width - 16, g.length - 16
 	for _, side in { -1, 1 } do
 		table.insert(

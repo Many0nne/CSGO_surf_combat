@@ -18,7 +18,7 @@ local TutorialGlyphs = {}
 
 export type KeyState = "hold" | "press" | "release"
 export type Item = {
-	kind: "key" | "mouse" | "plus" | "arrow" | "alternate",
+	kind: "key" | "mouse" | "plus" | "arrow" | "alternate" | "separator",
 	action: string?, -- key : forward | left | right | jump
 	state: KeyState?, -- key
 	turn: ("left" | "right")?, -- mouse
@@ -30,7 +30,8 @@ export type Item = {
 }
 
 local KEY_SCALE = 1.7 -- keycaps du HUD agrandis
-local MOUSE_SCALE = 3.2
+local ARROW_THICKNESS = 7 -- px : flèches de la souris (lisibles d'un coup d'œil)
+local MOUSE_BODY_SHARE = 0.72 -- part de la hauteur d'un keycap couverte par le corps de la souris
 local ARROW_COLOR = C.Accent
 local STRIKE_COLOR = C.Danger
 local PULSE_PERIOD = 0.5 -- s : touche pulsée (enfoncée la moitié du temps)
@@ -56,6 +57,16 @@ local function entryOf(action: string): HUDRules.KeyDisplayEntry?
 		end
 	end
 	return nil
+end
+
+-- Cette méthode permet de lire la hauteur (px) d'un keycap seul agrandi lorsque la souris doit avoir la même.
+local function keyHeight(): number
+	local entry = entryOf("forward")
+	if not entry then
+		return 100
+	end
+	local _, height = HUDRules.keyDisplayFootprint({ entry })
+	return height * KEY_SCALE
 end
 
 -- Cette méthode permet de barrer un pictogramme d'un trait rouge en diagonale lorsqu'il montre ce qu'il ne faut pas
@@ -119,7 +130,10 @@ end
 -- Cette méthode permet de dessiner la souris et sa flèche courbe (au-dessus, vers le côté où tourner) lorsqu'une ligne de
 -- pictogrammes montre un mouvement de souris ; la souris penche vers ce côté, en va-et-vient.
 local function mouse(parent: Frame, turn: "left" | "right", crossed: boolean, order: number): (Frame, (number) -> ())
-	local width, height = 92, 96
+	-- Même hauteur qu'un keycap : le corps de la souris (dessiné sur MouseBodyHeight de son icône, centré) couvre les
+	-- MOUSE_BODY_SHARE bas du cadre, la flèche part au-dessus et descend sur ses côtés
+	local height = keyHeight()
+	local width = math.floor(height * 0.95)
 	local holder = UIKit.frame({
 		Name = "Mouse_" .. turn,
 		BackgroundTransparency = 1,
@@ -127,30 +141,33 @@ local function mouse(parent: Frame, turn: "left" | "right", crossed: boolean, or
 		LayoutOrder = order,
 		Parent = parent,
 	})
+	local scale = height * MOUSE_BODY_SHARE / UIKit.MouseBodyHeight
+	local below = (UIKit.MouseIconSize.Y - UIKit.MouseBodyHeight) / 2 * scale -- vide sous le corps dans l'icône
 	local body = UIKit.frame({
 		Name = "Body",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.fromScale(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, below),
 		Size = UDim2.fromOffset(UIKit.MouseIconSize.X, UIKit.MouseIconSize.Y),
 		Parent = holder,
 	})
-	UIKit.create("UIScale", { Scale = MOUSE_SCALE / 1.25, Parent = body })
+	UIKit.create("UIScale", { Scale = scale, Parent = body })
 	UIKit.mouseIcon(body, "wheelClick", C.Bone)
-	-- Flèche : arc de 4 segments au-dessus de la souris, du centre vers le côté, pointe en bout
+	-- Flèche : arc de 5 segments au-dessus de la souris, du centre vers le côté, pointe en bout
 	local sign = if turn == "right" then 1 else -1
-	local cx, cy, radius = width / 2, 34, 30
+	local cx, cy, radius = width / 2, height * 0.36, width * 0.36
 	local color = if crossed then C.BoneMuted else ARROW_COLOR
 	local last = Vector2.new(cx, cy - radius)
-	for i = 1, 4 do
-		local angle = math.rad(90 - i * 22)
+	for i = 1, 5 do
+		local angle = math.rad(90 - i * 18)
 		local point = Vector2.new(cx + sign * math.cos(angle) * radius, cy - math.sin(angle) * radius)
-		UIKit.line(holder, last.X, last.Y, point.X, point.Y, 4, color)
+		UIKit.line(holder, last.X, last.Y, point.X, point.Y, ARROW_THICKNESS, color)
 		last = point
 	end
 	-- Pointe : deux traits qui partent du bout de l'arc, vers l'arrière
-	UIKit.line(holder, last.X, last.Y, last.X - sign * 10, last.Y - 4, 4, color)
-	UIKit.line(holder, last.X, last.Y, last.X - sign * 2, last.Y - 12, 4, color)
+	local head = radius * 0.45
+	UIKit.line(holder, last.X, last.Y, last.X - sign * head, last.Y - head * 0.25, ARROW_THICKNESS, color)
+	UIKit.line(holder, last.X, last.Y, last.X - sign * head * 0.2, last.Y - head, ARROW_THICKNESS, color)
 	if crossed then
 		strike(holder, width, height)
 	end
@@ -237,6 +254,23 @@ local function build(parent: Frame, items: { Item }, owned: { (number) -> () })
 			plus(parent, i)
 		elseif item.kind == "arrow" then
 			arrow(parent, item.dir or "up", i)
+		elseif item.kind == "separator" then
+			-- Trait vertical entre deux groupes (les deux côtés du strafe)
+			local slot = UIKit.frame({
+				Name = "Separator",
+				BackgroundTransparency = 1,
+				Size = UDim2.fromOffset(24, keyHeight()),
+				LayoutOrder = i,
+				Parent = parent,
+			})
+			UIKit.frame({
+				Name = "Bar",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.new(0, 3, 0.8, 0),
+				BackgroundColor3 = C.BoneMuted,
+				Parent = slot,
+			})
 		elseif item.kind == "alternate" then
 			-- Deux groupes à la même place, montrés tour à tour
 			local slot = UIKit.frame({

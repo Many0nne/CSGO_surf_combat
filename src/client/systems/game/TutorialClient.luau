@@ -24,6 +24,7 @@ local TutorialClient = {}
 -- Variante de l'indice par défaut ("A" : en direct ; "B" : figé en l'air)
 TutorialClient.VARIANT = "A"
 local DEBUG_HINT_ATTRIBUTE = "DebugTutorialHint"
+local DEBUG_SHOW_HINT_ATTRIBUTE = "DebugTutorialShowHint"
 local SUCCESS_PAUSE = 1.2 -- s de « RÉUSSI » avant de passer à l'étape suivante
 local YAW_SMOOTHING = 0.12 -- s : constante de temps du lissage de la rotation de la caméra
 local RESUME_DELAY = 0.1 -- s entre RESUME (anti-vol remis à zéro) et la reprise du mouvement
@@ -52,26 +53,21 @@ local INSTRUCTIONS: { [string]: Instruction } = {
 		},
 		caption = "GARDE ENFONCÉ",
 	},
-	-- En l'air : Z lâché, Espace tenu, Q + souris à gauche puis D + souris à droite, tour à tour
+	-- En l'air : Z lâché, Espace tenu | Q + souris à gauche | D + souris à droite, les deux côtés dans la même image
+	-- (la symétrie se comprend d'un coup, retour du relecteur)
 	strafe = {
 		name = "AIR STRAFE",
 		glyphs = {
 			{ kind = "key", action = "forward", state = "release" },
 			{ kind = "key", action = "jump", state = "hold" },
-			{
-				kind = "alternate",
-				period = 0.9,
-				a = {
-					{ kind = "key", action = "left", state = "hold" },
-					{ kind = "plus" },
-					{ kind = "mouse", turn = "left" },
-				},
-				b = {
-					{ kind = "key", action = "right", state = "hold" },
-					{ kind = "plus" },
-					{ kind = "mouse", turn = "right" },
-				},
-			},
+			{ kind = "separator" },
+			{ kind = "key", action = "left", state = "hold" },
+			{ kind = "plus" },
+			{ kind = "mouse", turn = "left" },
+			{ kind = "separator" },
+			{ kind = "key", action = "right", state = "hold" },
+			{ kind = "plus" },
+			{ kind = "mouse", turn = "right" },
 		},
 		caption = "EN L'AIR",
 	},
@@ -340,6 +336,16 @@ local function onRender(dt: number)
 		backward = velocity.Magnitude > 15
 			and velocity.Unit:Dot(Vector3.new(math.sin(math.rad(yaw)), 0, -math.cos(math.rad(yaw)))) < -0.5,
 	}
+	-- Studio : un indice forcé (attribut joueur DebugTutorialShowHint = nom de l'indice) reste affiché, D tenu et souris
+	-- vers la gauche, pour le juger à l'œil et le capturer
+	local forced = if RunService:IsStudio() then Players.LocalPlayer:GetAttribute(DEBUG_SHOW_HINT_ATTRIBUTE) else nil
+	if type(forced) == "string" then
+		local fake = table.clone(gesture)
+		fake.right, fake.left, fake.yawRate = true, false, -90
+		local key, glyphs, caption = hintGlyphs(forced :: any, fake)
+		TutorialHUD.setHint("debug" .. key, glyphs, caption, false)
+		return
+	end
 	if frozenHint then
 		if not resuming and TutorialHints.fixes(frozenHint, gesture) then
 			TutorialHUD.setHint(nil)
