@@ -42,6 +42,8 @@ export type Deps = {
 	teleport: (Player, Vector3) -> boolean,
 	-- Fait repartir l'anti-vol de la dernière position acceptée (CharacterSync.restartGuard)
 	restartGuard: (Player) -> (),
+	-- Suspend l'anti-vol pendant un gel de la variante B (CharacterSync.pauseGuard)
+	pauseGuard: (Player) -> (),
 	-- Ancienneté lue dans les statistiques (StatsStore.isNewcomer) : nil tant qu'inconnue
 	isNewcomer: (Player) -> boolean?,
 	-- Étape du funnel Tutoriel (Analytics.tutorialStep)
@@ -166,9 +168,6 @@ function TutorialService.start(player: Player, stage: TutorialLayout.Stage, repl
 	entered[player] = true
 	-- Avant le chargement : le client quitte le menu et attend ce personnage (au menu, il l'ignorerait)
 	notify(player, TutorialRules.START, stage)
-	if stage == "bhop" then
-		d.analytics(player, AnalyticsRules.Tutorial.START, replay)
-	end
 	local conn: RBXScriptConnection
 	conn = player.CharacterAdded:Connect(function(char)
 		conn:Disconnect()
@@ -181,7 +180,13 @@ function TutorialService.start(player: Player, stage: TutorialLayout.Stage, repl
 			root.CFrame = TutorialLayout.startCFrame(stages[player] or stage)
 		end
 	end)
-	local ok, err = pcall(player.LoadCharacterAsync, player)
+	-- Studio : attribut Workspace DebugSpawnFail (comme SpawnManager, #245) = chargement en échec, pour voir le retour au
+	-- menu avec son message
+	local forcedFail = RunService:IsStudio() and workspace:GetAttribute("DebugSpawnFail") == true
+	local ok, err = false, "DebugSpawnFail"
+	if not forcedFail then
+		ok, err = pcall(player.LoadCharacterAsync, player)
+	end
 	loading[player] = nil
 	if not ok then
 		conn:Disconnect()
@@ -189,6 +194,10 @@ function TutorialService.start(player: Player, stage: TutorialLayout.Stage, repl
 		warn("[TutorialService] LoadCharacterAsync a échoué pour " .. player.Name .. " :", err)
 		notify(player, TutorialRules.FAILED)
 		return false
+	end
+	-- Après le chargement : un échec ne compte pas comme un passage (constaté en Studio, Début compté deux fois)
+	if stage == "bhop" then
+		d.analytics(player, AnalyticsRules.Tutorial.START, replay)
 	end
 	return true
 end
@@ -342,6 +351,10 @@ local function onMessage(player: Player, message: string, stage: string)
 	elseif message == TutorialRules.RESUME then
 		if stages[player] then
 			d.restartGuard(player)
+		end
+	elseif message == TutorialRules.FREEZE then
+		if stages[player] then
+			d.pauseGuard(player)
 		end
 	end
 end

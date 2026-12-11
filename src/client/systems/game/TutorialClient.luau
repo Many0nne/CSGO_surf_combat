@@ -28,6 +28,9 @@ local DEBUG_HINT_ATTRIBUTE = "DebugTutorialHint"
 local SUCCESS_PAUSE = 1.2 -- s de « RÉUSSI » avant de passer à l'étape suivante
 local YAW_SMOOTHING = 0.12 -- s : constante de temps du lissage de la rotation de la caméra
 local RESUME_DELAY = 0.1 -- s entre RESUME (anti-vol remis à zéro) et la reprise du mouvement
+-- s sans indice après le départ d'une étape : le temps de lire la consigne (sinon « AVANCE AVEC Z » la doublait dès
+-- l'arrivée, constaté en Studio)
+local HINT_GRACE = 2.5
 local FAILED_NOTICE = "TUTORIEL IMPOSSIBLE À CHARGER, RÉESSAIE"
 
 type Deps = {
@@ -44,7 +47,9 @@ local STAGE_TEXT: { [string]: { name: string, instruction: string } } = {
 		name = "AIR STRAFE",
 		instruction = "EN L'AIR, LÂCHE {fwd} : TIENS {left} OU {right} ET TOURNE LA SOURIS DU MÊME CÔTÉ",
 	},
-	surf = { name = "SURF", instruction = "SAUTE SUR LA RAMPE, PUIS TIENS {right} JUSQU'AU BOUT" },
+	-- Z lâché : tenu sur la rampe, il fait glisser hors de la rampe (D + Z mesuré : chute à 2,4 s, #702)
+	-- Souris immobile : le regard part dans l'axe de la rampe, et 10° d'écart font rater (mesuré, #702)
+	surf = { name = "SURF", instruction = "SAUTE SUR LA RAMPE, LÂCHE {fwd}, TIENS {right} ET NE BOUGE PAS LA SOURIS" },
 }
 local HINT_TEXT: { [TutorialHints.Hint]: string } = {
 	HOLD_SPACE = "GARDE ESPACE ENFONCÉ",
@@ -54,6 +59,8 @@ local HINT_TEXT: { [TutorialHints.Hint]: string } = {
 	SAME_SIDE = "TOURNE LA SOURIS DU CÔTÉ DE LA TOUCHE",
 	TURN_MOUSE = "TOURNE LA SOURIS EN DOUCEUR",
 	HOLD_RIGHT = "TIENS {right} POUR RESTER SUR LA RAMPE",
+	RELEASE_FORWARD_RAMP = "LÂCHE {fwd} SUR LA RAMPE",
+	ALONG_RAMP = "REGARDE LE LONG DE L'ARÊTE AMBRÉE",
 }
 
 local deps: Deps? = nil
@@ -70,6 +77,7 @@ local resuming = false
 local lastUnfreeze = -math.huge
 local shownProgress = ""
 local measuring = false -- sonde de mesure en cours (Studio) : pas de DONE
+local placedAt = 0 -- os.clock du dernier départ d'étape (HINT_GRACE)
 -- Appelés à chaque placement au départ d'une étape (sonde de mesure)
 local placedListeners: { (TutorialLayout.Stage) -> () } = {}
 
@@ -170,6 +178,7 @@ local function placed(stage: TutorialLayout.Stage)
 	groundTime, yawRate, lastYaw = 0, 0, nil
 	succeeded = false
 	shownProgress = ""
+	placedAt = os.clock()
 	unfreeze(false)
 	local yaw, pitch = TutorialLayout.startAngles(stage)
 	d.fpsCamera.setAngles(yaw, pitch)
@@ -258,6 +267,7 @@ local function onRender(dt: number)
 		right = d.input.isHeld("right"),
 		jumpHeld = d.input.isHeld("jump"),
 		yawRate = yawRate,
+		aim = (yaw - TutorialLayout.YAW + 180) % 360 - 180,
 	}
 	if frozenHint then
 		if not resuming and TutorialHints.fixes(frozenHint, gesture) then
@@ -266,7 +276,8 @@ local function onRender(dt: number)
 		end
 		return
 	end
-	local shown = TutorialHints.update(tracker, TutorialHints.classify(gesture), dt)
+	local seen = if os.clock() - placedAt < HINT_GRACE then nil else TutorialHints.classify(gesture)
+	local shown = TutorialHints.update(tracker, seen, dt)
 	local canFreeze = variant() == "B"
 		and shown ~= nil
 		and TutorialHints.FREEZING[shown] == true
@@ -275,6 +286,8 @@ local function onRender(dt: number)
 	if canFreeze then
 		frozenHint = shown
 		d.movement.setFrozen(true)
+		-- Immobile en l'air : l'anti-vol du serveur est suspendu jusqu'à RESUME
+		send(TutorialRules.FREEZE)
 	end
 	TutorialHUD.setHint(if shown then HINT_TEXT[shown] else nil, keyArgs(), canFreeze)
 end

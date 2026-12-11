@@ -682,6 +682,7 @@ TutorialService.init(tutorialRmt, {
 	end,
 	teleport = CharacterSync.teleport,
 	restartGuard = CharacterSync.restartGuard,
+	pauseGuard = CharacterSync.pauseGuard,
 	isNewcomer = StatsStore.isNewcomer,
 	analytics = Analytics.tutorialStep,
 })

@@ -59,11 +59,17 @@ local SURF = {
 		height = 30, -- hauteur de la face sous la crête
 		halfWidth = 19.5, -- largeur de la face à l'horizontale (pente atan(30 / 19,5) = 57°)
 	},
-	gap = 30, -- vide entre le bout de la rampe et la plateforme d'arrivée
-	goal = { x = -10, length = 100, width = 100, below = 35, wall = 30 }, -- dessus 35 studs sous la crête de fin
+	-- Vide entre le bout de la rampe et la plateforme d'arrivée : court, un regard tourné de 10° vers la rampe freine et
+	-- sort du bout à 18 studs/s (mesuré, #702)
+	gap = 15,
+	-- Dessus 35 studs sous la crête de fin. Large et profonde, mur haut : un regard décalé de 20° le long de la rampe
+	-- sort à 52 ou 168 studs/s au lieu de 106 (mesuré, #702), l'arrivée rattrape une partie de ces écarts
+	goal = { x = -10, length = 160, width = 160, below = 35, wall = 60 },
 }
 -- Tangage de la caméra au départ (degrés) : surf regard baissé vers la rampe et l'arrivée, sinon à l'horizontale
 local START_PITCH = { bhop = 0, strafe = 0, surf = -18 }
+-- Départ du surf : distance (studs) au bord de la plateforme
+local START_FROM_EDGE = 10
 -- Marge de chute sous le sol d'une étape avant le retour au départ
 local FALL_MARGIN = 30
 
@@ -125,8 +131,10 @@ function TutorialLayout.parts(): { PartSpec }
 	table.insert(parts, box("surf", "Start", startCenter, s.start.size, "floor"))
 	local rampCf, rampSize = rampFrame()
 	table.insert(parts, { name = "Ramp", shape = "wedge", cframe = rampCf, size = rampSize, role = "ramp" })
-	-- Arête ambrée le long de la crête, posée juste au-dessus (décor)
-	local ridgeCf = rampCf * CFrame.new(0, rampSize.Y / 2, -rampSize.Z / 2)
+	-- Arête ambrée le long de la crête, posée juste au-dessus (décor, repère du regard). Piste rejetée (#702) : un
+	-- rebord vertical sur la crête pour retenir un regard tourné vers la rampe ; le joueur restait coincé dans l'angle
+	-- face/rebord, vitesse affichée qui monte sans avancer.
+	local ridgeCf = rampCf * CFrame.new(0, rampSize.Y / 2, rampSize.Z / 2)
 	table.insert(parts, {
 		name = "RampEdge",
 		shape = "block",
@@ -169,8 +177,14 @@ end
 -- Cette méthode permet de donner le CFrame de la racine au départ d'une étape lorsque le joueur y est placé (arrivée,
 -- chute, étape suivante) : posée au-dessus du sol, tournée vers l'avant de la piste.
 function TutorialLayout.startCFrame(stage: Stage): CFrame
+	-- Surf : départ à START_FROM_EDGE du bord de la plateforme, sinon elle cache la rampe et l'arrivée (en contrebas,
+	-- sous la ligne de son bord vue de plus loin ; constaté à 54 studs du bord)
 	local local_ = if stage == "surf"
-		then Vector3.new(SURF.start.x, TutorialLayout.ROOT_ABOVE_FLOOR, 10)
+		then Vector3.new(
+			SURF.start.x,
+			TutorialLayout.ROOT_ABOVE_FLOOR,
+			SURF.start.z - SURF.start.size.Z / 2 + START_FROM_EDGE
+		)
 		else Vector3.new(0, TutorialLayout.ROOT_ABOVE_FLOOR, 0)
 	return stageFrame(stage) * CFrame.new(local_)
 end

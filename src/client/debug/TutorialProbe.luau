@@ -142,6 +142,9 @@ local PATTERNS: { [string]: Pattern } = {
 		end,
 	},
 	["strafe-w-long"] = { stage = "strafe", duration = 20, play = alternating(120, 0.6, 1, true, true) },
+	-- Gestes ratés tenus 40 s, pour capturer l'indice qu'ils déclenchent (souris du côté opposé, Z gardé)
+	["cap-opposite"] = { stage = "strafe", duration = 40, play = alternating(120, 0.6, -1, true, false) },
+	["cap-forward"] = { stage = "strafe", duration = 40, play = alternating(120, 0.6, 1, true, true) },
 	-- Surf (regard baissé de 18° au départ, comme le joueur) : Z jusqu'à la rampe, puis sur la rampe :
 	-- surf-ok : D, regard le long de la rampe ; surf-goal : D, regard vers le centre de l'arrivée (débutant qui lit
 	-- « jusqu'au bout ») ; surf-dw : D + Z ; surf-release : D lâché à mi-rampe ; surf-in / surf-out : D, regard tourné
@@ -189,6 +192,34 @@ local PATTERNS: { [string]: Pattern } = {
 		duration = 12,
 		play = surfGesture(function()
 			return { right = true }, -20
+		end),
+	},
+	["surf-in4"] = {
+		stage = "surf",
+		duration = 12,
+		play = surfGesture(function()
+			return { right = true }, 4
+		end),
+	},
+	["surf-out4"] = {
+		stage = "surf",
+		duration = 12,
+		play = surfGesture(function()
+			return { right = true }, -4
+		end),
+	},
+	["surf-in10"] = {
+		stage = "surf",
+		duration = 12,
+		play = surfGesture(function()
+			return { right = true }, 10
+		end),
+	},
+	["surf-out10"] = {
+		stage = "surf",
+		duration = 12,
+		play = surfGesture(function()
+			return { right = true }, -10
 		end),
 	},
 	["surf-none"] = {

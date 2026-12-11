@@ -17,6 +17,7 @@ TutorialRules.RESET = "reset"
 TutorialRules.DONE = "done"
 TutorialRules.REPLAY = "replay"
 TutorialRules.RESUME = "resume"
+TutorialRules.FREEZE = "freeze" -- client → serveur : figé en l'air (variante B), anti-vol suspendu jusqu'à RESUME
 TutorialRules.START = "start"
 TutorialRules.STAGE = "stage"
 TutorialRules.FINISH = "finish"
@@ -27,6 +28,7 @@ TutorialRules.CLIENT_MESSAGES = {
 	TutorialRules.DONE,
 	TutorialRules.REPLAY,
 	TutorialRules.RESUME,
+	TutorialRules.FREEZE,
 }
 TutorialRules.STAGE_ARGS = { "", "bhop", "strafe", "surf" }
 
@@ -49,8 +51,10 @@ end
 TutorialRules.BHOP_CHAIN = 5
 TutorialRules.BHOP_GROUND_MAX = 0.1
 TutorialRules.BHOP_MIN_SPEED = 4
--- Air strafe : vitesse horizontale en l'air à tenir STRAFE_HOLD secondes (pas un pic d'un tick)
-TutorialRules.STRAFE_SPEED = 45
+-- Air strafe : vitesse horizontale en l'air à tenir STRAFE_HOLD secondes (pas un pic d'un tick). 50 (1,67 × la course,
+-- #702) : le geste humain lent (Q/D et souris du même côté, 120 °/s) l'atteint en 4,8 s, « Z gardé » ne l'atteint pas
+-- en 20 s (mesures : docs/ui.md « Tutoriel »)
+TutorialRules.STRAFE_SPEED = 50
 TutorialRules.STRAFE_HOLD = 0.1
 
 export type Stage = "bhop" | "strafe" | "surf"

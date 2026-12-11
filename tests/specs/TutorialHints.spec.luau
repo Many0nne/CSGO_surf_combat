@@ -15,6 +15,7 @@ return function(T, Loader)
 			right = true,
 			jumpHeld = true,
 			yawRate = 120,
+			aim = 0,
 		}
 		for key, value in over do
 			g[key] = value
@@ -53,6 +54,26 @@ return function(T, Loader)
 			local running = gesture({ stage = "bhop", onGround = true, groundTime = 1, forward = true, speed = 30 })
 			T.expectEqual(Hints.classify(running), "HOLD_SPACE")
 			T.expectEqual(Hints.classify(gesture({ stage = "bhop", forward = true, right = false })), nil)
+		end)
+
+		T.it("au surf : Z lâché d'abord, puis regard le long de la rampe", function()
+			local ramp = { stage = "surf", surfing = true, yawRate = 0 }
+			local function on(over)
+				local g = table.clone(ramp)
+				for key, value in over do
+					g[key] = value
+				end
+				return gesture(g)
+			end
+			T.expectEqual(Hints.classify(on({ forward = true })), "RELEASE_FORWARD_RAMP")
+			T.expectEqual(Hints.classify(on({ forward = true, right = false })), "RELEASE_FORWARD_RAMP")
+			T.expectEqual(Hints.classify(on({ aim = 20 })), "ALONG_RAMP")
+			T.expectEqual(Hints.classify(on({ aim = -20 })), "ALONG_RAMP")
+			T.expectEqual(Hints.classify(on({ aim = 4 })), nil)
+			T.expectEqual(Hints.fixes("ALONG_RAMP", on({ aim = 4 })), false)
+			T.expectEqual(Hints.fixes("ALONG_RAMP", on({ aim = 2 })), true)
+			T.expectEqual(Hints.fixes("RELEASE_FORWARD_RAMP", on({ forward = true })), false)
+			T.expectEqual(Hints.fixes("RELEASE_FORWARD_RAMP", on({})), true)
 		end)
 
 		T.it("au surf : D tenu sur la rampe, rien avant", function()

@@ -14,6 +14,8 @@ export type Hint =
 	| "SAME_SIDE" -- souris tournée du côté opposé à la touche
 	| "TURN_MOUSE" -- Q ou D sans tourner la souris
 	| "HOLD_RIGHT" -- sur la rampe sans tenir D
+	| "RELEASE_FORWARD_RAMP" -- Z tenu sur la rampe : il fait glisser hors de la rampe (mesuré, #702)
+	| "ALONG_RAMP" -- regard tourné vers la rampe ou vers le vide : freine ou fait sortir de la rampe
 
 -- Geste d'un tick, vu par les indices
 export type Gesture = {
@@ -27,6 +29,7 @@ export type Gesture = {
 	right: boolean,
 	jumpHeld: boolean,
 	yawRate: number, -- vitesse de rotation de la caméra (°/s, positif vers la droite), lissée
+	aim: number, -- cap de la caméra par rapport à l'avant de la piste (°, -180 à 180, positif vers la droite)
 }
 
 -- Seuils : rotation franche ou à l'arrêt (°/s), séjour au sol qui casse le bhop (s), vitesse « à l'arrêt » (studs/s)
@@ -38,7 +41,19 @@ TutorialHints.STOPPED_SPEED = 10
 TutorialHints.SHOW_DELAY = 0.35
 TutorialHints.CLEAR_DELAY = 0.6
 -- Indices qui figent le mouvement en variante B (erreurs faites en l'air), et temps sans nouveau gel après une reprise
-TutorialHints.FREEZING = { RELEASE_FORWARD = true, PRESS_SIDE = true, SAME_SIDE = true, HOLD_RIGHT = true }
+TutorialHints.FREEZING = {
+	RELEASE_FORWARD = true,
+	PRESS_SIDE = true,
+	SAME_SIDE = true,
+	HOLD_RIGHT = true,
+	RELEASE_FORWARD_RAMP = true,
+	ALONG_RAMP = true,
+}
+-- Surf : écart du regard (°) à l'axe de la rampe au-delà duquel l'indice part (10° font déjà rater, mesuré : D pousse
+-- alors en avant ou en arrière plus que AIR_SPEED_CAP), et
+-- en deçà duquel la variante figée reprend
+TutorialHints.AIM_OFF = 5
+TutorialHints.AIM_OK = 2.5
 TutorialHints.FREEZE_COOLDOWN = 2
 
 -- Cette méthode permet de trouver l'erreur à montrer au bhop lorsque le joueur est au sol ou à l'arrêt.
@@ -80,10 +95,20 @@ local function strafeHint(g: Gesture): Hint?
 	return nil
 end
 
--- Cette méthode permet de trouver l'erreur à montrer au surf : sur la rampe sans tenir D (ou avec Q).
+-- Cette méthode permet de trouver l'erreur à montrer au surf, sur la rampe : Z tenu, puis D pas tenu (ou Q), puis
+-- regard écarté de l'axe de la rampe.
 local function surfHint(g: Gesture): Hint?
-	if g.surfing and (not g.right or g.left) then
+	if not g.surfing then
+		return nil
+	end
+	if g.forward then
+		return "RELEASE_FORWARD_RAMP"
+	end
+	if not g.right or g.left then
 		return "HOLD_RIGHT"
+	end
+	if math.abs(g.aim) > TutorialHints.AIM_OFF then
+		return "ALONG_RAMP"
 	end
 	return nil
 end
@@ -102,8 +127,10 @@ end
 -- Cette méthode permet de savoir si le geste corrige un indice figé (variante B) lorsque le mouvement est gelé : la
 -- consigne est suivie, le mouvement peut reprendre.
 function TutorialHints.fixes(hint: Hint, g: Gesture): boolean
-	if hint == "HOLD_RIGHT" then
-		return g.right and not g.left
+	if hint == "HOLD_RIGHT" or hint == "RELEASE_FORWARD_RAMP" then
+		return g.right and not g.left and not g.forward
+	elseif hint == "ALONG_RAMP" then
+		return math.abs(g.aim) < TutorialHints.AIM_OK
 	end
 	local turningRight = g.yawRate > TutorialHints.TURNING
 	local turningLeft = g.yawRate < -TutorialHints.TURNING
