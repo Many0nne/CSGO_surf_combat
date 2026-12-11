@@ -4,7 +4,7 @@
 #   Lame (telle quelle, PierreA + PierreCasse en une seule matière), Chair (Bourrelet décimé), VeinesManche (refaites
 #   depuis les axes des veines J12, pas adaptatif, section à 5 points ouverte dessous : le dessous est enfoui),
 #   Bande (Bande + Poignee), Pommeau, OeilGlobe / OeilIris / OeilCornee (tels quels, pivot au centre de la sphère).
-#   blender -b --factory-startup --python roblox1_bas.py -- <dossier> [cible_veines] [cible_chair]
+#   blender -b --factory-startup --python roblox1_bas.py -- <dossier> [cible_veines] [cible_chair, 0 : chair/J10/bourrelet_roblox]
 #   → roblox/miasma_roblox.blend, roblox/bas.json
 import json
 import sys
@@ -74,12 +74,27 @@ bpy.context.view_layer.objects.active = bande
 bpy.ops.object.join()
 bas["Bande"] = bande
 
-# ── Chair : Bourrelet décimé (effondrement d'arêtes) ──
-chair = copie_bas("Bourrelet_H", "Chair")
+# ── Chair ──
+# reprise 2 : refaite par le générateur (chair_pose.py sur le champ de hauteur dense de J10, CHAIR_TRIANGLES,
+# CHAIR_SORTIE_NOM=roblox → chair/J10/bourrelet_roblox.blend) ; le Bourrelet haut est la même pose à 16 000
+SRC_CHAIR = ICI / "chair" / "J10" / "bourrelet_roblox.blend"
+if CIBLE_CHAIR == 0:
+    with bpy.data.libraries.load(str(SRC_CHAIR), link=False) as (src_l, dst_l):
+        dst_l.objects = ["Bourrelet"]
+    chair = dst_l.objects[0]
+    BAS.objects.link(chair)
+    chair.name, chair.data.name = "Chair", "Chair"
+    chair.parent = H["Bourrelet"].parent
+    chair.matrix_world = H["Bourrelet"].matrix_world.copy()
+    chair.data.materials.clear()
+    chair.data.materials.append(H["Bourrelet"].data.materials[0])
+    bas["Chair"] = chair
+else:
+    chair = copie_bas("Bourrelet_H", "Chair")
 dec = chair.modifiers.new("Dec", "DECIMATE")
 dec.decimate_type = "COLLAPSE"
 dec.use_collapse_triangulate = True
-dec.ratio = CIBLE_CHAIR / ntri(chair)
+dec.ratio = CIBLE_CHAIR / ntri(chair) if CIBLE_CHAIR else 1.0  # 0 : chair du générateur, pas de décimation
 # l'œil (paupière fine, racines proches) garde plus de faces que les longues veines de la lame : poids 1 jusqu'à 0,42 du
 # centre de l'œil (plan XZ), décroissant jusqu'à 0,3 à 0,75
 oc = sc.objects["OeilCentre"].matrix_world.translation
@@ -100,11 +115,12 @@ bas["Chair"] = chair
 C = np.load(R / "veines_courbes.npz")
 BURY = float(C["consts"][0])
 S_TOP = np.array([-1.0, -0.5, 0.0, 0.5, 1.0])
+DEPART, PAS_DEPART = 0.06, 0.015  # reprise 3 : les 0,06 du départ (fondu dans la mère) gardent un point tous les 0,015
 
 
 # Cette méthode permet de choisir les points gardés le long d'une veine lorsque l'écart à la corde (position), à la
 # largeur, au relief et à la torsion du repère reste sous la tolérance k ; bouts et effilement toujours gardés.
-def points_gardes(P, W, Hh, Bv, k):
+def points_gardes(P, W, Hh, Bv, k, lv=None):
     m = len(P)
     garde, a = [0], 0
     while a < m - 1:
@@ -114,6 +130,8 @@ def points_gardes(P, W, Hh, Bv, k):
             seg = P[jj] - P[a]
             L = np.linalg.norm(seg)
             if L > 0.09 * k ** 0.5:
+                break
+            if lv is not None and lv[jj] < DEPART and L > PAS_DEPART:  # départ enfoui dans la mère : pas serré
                 break
             t = np.linspace(0, 1, jj - a + 1)[1:-1]
             mid = P[a + 1 : jj]
@@ -146,10 +164,15 @@ def veines_bas(k):
         B /= np.linalg.norm(B, axis=1, keepdims=True) + 1e-12
         Nn = np.cross(B, T)
         i0 = len(verts)
-        # veines « biais » : elles enveloppent la tranche de la lame, leur dessous se voit → section fermée comme J12
-        ferme = str(C["nom"][iv]) == "biais"
-        g = points_gardes(P, W, Hh, B, k * (0.3 if ferme else 1.0))  # biais : pas serré, elles tiennent la tranche
-        s_top = np.linspace(-1, 1, 9) if ferme else S_TOP  # section plus fine sur la tranche (couverture)
+        nom_v = str(C["nom"][iv])
+        biais = nom_v == "biais"  # elles enveloppent la tranche de la lame : pas serré, section fine
+        gros = nom_v in ("tresse", "tresse_face", "grosse")  # reprise 3 : section à 7 points
+        # dessous fermé comme J12 là où il se voit : biais (tranche) et brins de tresse / grosses veines (passent les uns
+        # par-dessus les autres)
+        ferme = biais or gros
+        g = points_gardes(P, W, Hh, B, k * (0.5 if biais else (0.6 if gros else 1.0)), C["l"][o - m : o])
+        # filles (fines, 38) : 3 points (crête et flancs), l'arrondi passe dans la carte de normales
+        s_top = np.linspace(-1, 1, 7) if (biais or gros) else (np.array([-1.0, 0.0, 1.0]) if nom_v == "fille" else S_TOP)
         ring = len(s_top) + (2 if ferme else 0)
         for kk in g:
             w2, hk = max(W[kk], 0.002) / 2, Hh[kk]

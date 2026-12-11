@@ -1,5 +1,5 @@
 {
- "k_veines": 2.062,
+ "k_veines": 1.969,
  "triangles": {
   "Lame": 4920,
   "Pommeau": 728,
@@ -7,8 +7,8 @@
   "OeilIris": 720,
   "OeilCornee": 832,
   "Bande": 3048,
-  "Chair": 4300,
-  "VeinesManche": 4592
+  "Chair": 8000,
+  "VeinesManche": 6950
  },
  "triangles_haut": {
   "Lame": 4920,
@@ -21,6 +21,6 @@
   "OeilIris": 720,
   "OeilCornee": 832
  },
- "total_bas": 19938,
+ "total_bas": 25996,
  "total_haut": 181254
 }

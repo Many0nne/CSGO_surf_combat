@@ -55,6 +55,13 @@ for bas, hauts in PAIRES.items():
     for nz, z0, z1 in ZONES.get(bas, []):
         m = (vh[:, 2] >= z0) & (vh[:, 2] < z1)
         res[bas]["zone_" + nz] = {"max": round(float(d_hb[m].max()), 4), "p99": round(float(np.percentile(d_hb[m], 99)), 4)}
+    if bas == "Chair":  # pourtour de l'œil (paupière, 0,33 à 0,50 du centre dans le plan XZ) et racines proches (0,50 à 0,80)
+        oc = sc.objects["OeilCentre"].matrix_world.translation
+        dxz = np.hypot(vh[:, 0] - oc.x, vh[:, 2] - oc.z)
+        for nz, r0, r1 in (("pourtour_oeil", 0.33, 0.50), ("racines_oeil", 0.50, 0.80)):
+            m = (dxz >= r0) & (dxz < r1)
+            res[bas]["zone_" + nz] = {"max": round(float(d_hb[m].max()), 4), "p99": round(float(np.percentile(d_hb[m], 99)), 4),
+                                      "med": round(float(np.median(d_hb[m])), 4)}
     print("ECART", bas, json.dumps(res[bas]))
 
 # ── veines : veine par veine ──
@@ -64,7 +71,7 @@ vB = np.array([tuple(obB.matrix_world @ v.co) for v in obB.data.vertices])
 fveine = np.zeros(len(obB.data.polygons), int)
 obB.data.attributes["veine"].data.foreach_get("value", fveine)
 polysB = [tuple(p.vertices) for p in obB.data.polygons]
-par_type, bouts, o_h, o_c = {}, [], 0, 0
+par_type, bouts, o_h, o_c, trop = {}, [], 0, 0, []
 for iv, m in enumerate(C["n"]):
     nom = str(C["nom"][iv])
     nv_h = 16 * m + 2  # 16 points par anneau en J12, plus deux bouts
@@ -78,6 +85,13 @@ for iv, m in enumerate(C["n"]):
     tp = par_type.setdefault(nom, {"max": 0.0, "p99": []})
     tp["max"] = max(tp["max"], round(float(d.max()), 4))
     tp["p99"].append(float(np.percentile(d, 99)))
+    # bas → haut (géométrie en trop : dents) : sommets bas de la veine contre la veine haute complète
+    ring_h = [(r * 16 + j, r * 16 + (j + 1) % 16, (r + 1) * 16 + (j + 1) % 16, (r + 1) * 16 + j) for r in range(m - 1) for j in range(16)]
+    ring_h += [(16 * m, (j + 1) % 16, j) for j in range(16)] + [(16 * m + 1, (m - 1) * 16 + j, (m - 1) * 16 + (j + 1) % 16) for j in range(16)]
+    th = BVHTree.FromPolygons([Vector(v) for v in bloc], ring_h)
+    vb_i = sorted({i for f in pl for i in f})
+    db = np.array([th.find_nearest(Vector(vB[i]))[3] for i in vb_i])
+    trop.append((float(db.max()), nom, iv, [round(float(x), 3) for x in vB[vb_i[int(db.argmax())]]]))
     if C["pointe"][iv]:
         bout = bloc[16 * m + 1]  # sommet du bout (éventail de fin)
         bouts.append(float(t.find_nearest(Vector(bout))[3]))
@@ -85,6 +99,9 @@ for iv, m in enumerate(C["n"]):
 for tp in par_type.values():
     tp["p99"] = round(max(tp["p99"]), 4)
 res["veines_par_type"] = par_type
+trop.sort(reverse=True)
+res["veines_en_trop_pires"] = [{"ecart": round(t_[0], 4), "type": t_[1], "veine": t_[2], "ou": t_[3]} for t_ in trop[:10]]
+print("TROP", json.dumps(res["veines_en_trop_pires"]))
 res["bouts_pointes"] = {"n": len(bouts), "ecart_max": round(max(bouts), 4), "ecart_med": round(float(np.median(bouts)), 4),
                         "plus_de_0_01": int(sum(b > 0.01 for b in bouts))}
 # arêtes libres des veines basses (hors bords enfouis voulus) : nombre de bords ouverts par veine attendu = 2 côtés
