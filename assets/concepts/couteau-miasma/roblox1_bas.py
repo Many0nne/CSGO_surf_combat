@@ -7,11 +7,15 @@
 #   blender -b --factory-startup --python roblox1_bas.py -- <dossier> [cible_veines] [cible_chair, 0 : chair/J10/bourrelet_roblox]
 #   → roblox/miasma_roblox.blend, roblox/bas.json
 import json
+import math
 import sys
 from pathlib import Path
 
+import bmesh
 import bpy
 import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 ARGS = sys.argv[sys.argv.index("--") + 1 :]
 ICI = Path(ARGS[0])
@@ -58,21 +62,37 @@ for nom in ("Lame", "Pommeau", "OeilGlobe", "OeilIris", "OeilCornee"):
     bas[nom] = copie_bas(nom + "_H", nom)
 bas["OeilCornee"].parent = bas["OeilIris"]  # garde le lien cornée → iris (matrice parent inverse copiée)
 bas["OeilCornee"].matrix_parent_inverse = H["OeilCornee"].matrix_parent_inverse.copy()
-lame = bas["Lame"]
-for p in lame.data.polygons:
-    p.material_index = 0  # une seule matière (les deux pierres seront cuites dans une carte)
-while len(lame.data.materials) > 1:
-    lame.data.materials.pop(index=1)
+lame = bas["Lame"]  # garde PierreA et PierreCasse jusqu'à la cuisson (une seule carte, une seule MeshPart à l'export)
 
-# ── Bande : bande de cuir + âme ──
-bande = copie_bas("Bande_H", "Bande")
-ame = copie_bas("Poignee_H", "BandeAme")
-bpy.ops.object.select_all(action="DESELECT")
-bande.select_set(True)
-ame.select_set(True)
-bpy.context.view_layer.objects.active = bande
-bpy.ops.object.join()
-bas["Bande"] = bande
+# ── Bande : bande de cuir + âme, gardées séparées jusqu'à l'export (même carte, une seule MeshPart) : l'occlusion
+# locale du cuir ne voit que son objet, une âme jointe assombrissait les tours du bas à la cuisson ──
+bas["Bande"] = copie_bas("Bande_H", "Bande")
+# normales vers l'extérieur (étape 2) : dans la scène haute, les tours du bas (Z < 0,5) ont leurs faces visibles tournées
+# vers le manche (99 % sous 0,25) ; Cycles les retourne vers la caméra au rendu, mais la cuisson (occlusion) et Roblox
+# (une seule face affichée) non
+_bm = bmesh.new()
+_bm.from_mesh(bas["Bande"].data)
+bmesh.ops.recalc_face_normals(_bm, faces=_bm.faces[:])
+# puis par visibilité : rayons depuis l'extérieur (tour complet, trois inclinaisons) ; une face touchée en premier plus
+# souvent par son envers que par son endroit est retournée (dessous de rabats, croisements que le recalcul laisse)
+_bm.faces.ensure_lookup_table()
+_t = BVHTree.FromBMesh(_bm)
+_vote = np.zeros(len(_bm.faces))
+for _k in range(360):
+    _th = math.radians(_k)
+    for _inc in (-0.5, 0.0, 0.5):
+        _d = Vector((math.cos(_th), math.sin(_th), _inc)).normalized()
+        for _z in np.arange(-0.05, 1.46, 0.01):
+            _o = Vector((0, 0, float(_z))) + _d * 1.0
+            _hit = _t.ray_cast(_o, -_d, 2.0)
+            if _hit[0] is not None:
+                _vote[_hit[2]] += 1 if _hit[1].dot(_d) > 0 else -1
+_inv = [f for f in _bm.faces if _vote[f.index] < 0]
+bmesh.ops.reverse_faces(_bm, faces=_inv)
+print("BANDE faces retournées par visibilité", len(_inv))
+_bm.to_mesh(bas["Bande"].data)
+_bm.free()
+bas["BandeAme"] = copie_bas("Poignee_H", "BandeAme")
 
 # ── Chair ──
 # reprise 2 : refaite par le générateur (chair_pose.py sur le champ de hauteur dense de J10, CHAIR_TRIANGLES,
@@ -154,6 +174,8 @@ def points_gardes(P, W, Hh, Bv, k, lv=None):
 # triangles) ; section à 5 points en dôme comme J12, sans dessous, bouts fermés en éventail.
 def veines_bas(k):
     verts, faces, fv = [], [], []
+    uvf = UV_FACE
+    uvf.clear()
     o = 0
     for iv, m in enumerate(C["n"]):
         P, N, W, Hh = C["P"][o : o + m], C["N"][o : o + m], C["W"][o : o + m], C["H"][o : o + m]
@@ -184,25 +206,41 @@ def veines_bas(k):
                     verts.append(P[kk] + B[kk] * s * w2 * 0.9 - Nn[kk] * BURY * 1.5)
         mg = len(g)
         n_cote = ring if ferme else ring - 1
+        # UV en bande (étape 2) : u = distance parcourue autour de l'anneau (fermé : le tour complet, couture au dessous),
+        # v = abscisse le long de la veine ; à l'échelle du monde, une bande par veine
+        U = []
+        for q in range(mg):
+            pts_ = np.array(verts[i0 + q * ring : i0 + (q + 1) * ring] + ([verts[i0 + q * ring]] if ferme else []))
+            U.append(np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts_, axis=0), axis=1))])
+        Vv = C["l"][o - m : o][g]
+        uv_ = lambda q, j, wrap=False: (float(U[q][ring] if wrap else U[q][j]), float(Vv[q]))  # noqa: E731
         for q in range(mg - 1):
             a, b = i0 + q * ring, i0 + (q + 1) * ring
             for j in range(n_cote):
                 j2 = (j + 1) % ring
+                w_ = j2 == 0
                 faces.append((a + j, a + j2, b + j2))
                 faces.append((a + j, b + j2, b + j))
-        for a, kk, rev in ((i0, g[0], True), (i0 + (mg - 1) * ring, g[-1], False)):
+                uvf.append((uv_(q, j), uv_(q, j2, w_), uv_(q + 1, j2, w_)))
+                uvf.append((uv_(q, j), uv_(q + 1, j2, w_), uv_(q + 1, j)))
+        for a, q, kk, rev in ((i0, 0, g[0], True), (i0 + (mg - 1) * ring, mg - 1, g[-1], False)):
             c = len(verts)
             ctr = np.mean([verts[a + j] for j in range(ring)], axis=0)
-            verts.append(ctr + (-T[kk] if rev else T[kk]) * 0.35 * max(W[kk], 0.002))
+            dl = 0.35 * max(W[kk], 0.002)
+            verts.append(ctr + (-T[kk] if rev else T[kk]) * dl)
+            uc = (float(U[q][-1]) / 2, float(Vv[q]) + (-dl if rev else dl))
             for j0 in range(n_cote):
                 j, j1 = j0, (j0 + 1) % ring
+                w_ = j1 == 0
                 faces.append((c, a + j1, a + j) if rev else (c, a + j, a + j1))
+                uvf.append((uc, uv_(q, j1, w_), uv_(q, j)) if rev else (uc, uv_(q, j), uv_(q, j1, w_)))
         fv += [iv] * (len(faces) - len(fv))
     VEINE_FACE[:] = fv
     return np.array(verts), np.array(faces)
 
 
 VEINE_FACE = []
+UV_FACE = []  # UV par coin de triangle, dans l'ordre des faces
 
 
 # recherche de la tolérance qui tient le budget
@@ -218,6 +256,7 @@ vv, ff = veines_bas(K_VEINES)
 me = bpy.data.meshes.new("VeinesManche")
 me.from_pydata(vv.tolist(), [], ff.tolist())
 me.attributes.new("veine", "INT", "FACE").data.foreach_set("value", VEINE_FACE)
+me.uv_layers.new(name="UVRoblox").data.foreach_set("uv", np.array(UV_FACE, float).ravel())
 me.validate()
 for p in me.polygons:
     p.use_smooth = True

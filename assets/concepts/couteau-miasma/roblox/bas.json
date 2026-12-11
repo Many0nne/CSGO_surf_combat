@@ -6,7 +6,8 @@
   "OeilGlobe": 798,
   "OeilIris": 720,
   "OeilCornee": 832,
-  "Bande": 3048,
+  "Bande": 2992,
+  "BandeAme": 56,
   "Chair": 8000,
   "VeinesManche": 6950
  },
