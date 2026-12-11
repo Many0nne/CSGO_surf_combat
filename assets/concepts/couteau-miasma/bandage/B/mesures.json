@@ -1,30 +1,44 @@
 {
  "variante": "B",
- "montees_lanière_principale": 9,
- "tour_de_depart_a_plat": true,
- "angle_local_min_max_deg": [
-  0.3,
-  32.8
+ "tours_lanière_principale": "1 d'ancrage + 3 en hélice",
+ "angle_moyen_par_tour_deg": [
+  2.2,
+  19.6,
+  12.5,
+  16.9
  ],
+ "angle_local_min_max_deg": [
+  0.1,
+  23.6
+ ],
+ "ecart_type_bord_haut_bas_avant_arretB": [
+  0.012,
+  0.0121
+ ],
+ "ecart_type_bord_haut_bas_reprise1": [
+  0.0034,
+  0.0034
+ ],
+ "accidents_a_la_main": 8,
  "passages_biais_15deg_par_vue": {
-  "face": 7,
-  "dos": 4,
-  "profil_droit": 5,
-  "profil_gauche": 5
+  "face": 4,
+  "dos": 3,
+  "profil_droit": 4,
+  "profil_gauche": 6
  },
- "ecart_max_entre_tours": 0.186,
- "largeur_principale_min": 0.182,
+ "ecart_max_entre_tours": 0.357,
+ "largeur_principale_min": 0.214,
  "croisements_en_X": 2,
  "largeur_min_max": [
-  0.056,
-  0.257
+  0.087,
+  0.236
  ],
  "epaisseur": 0.0145,
- "depassement_croisements_hors_silhouette": 0.0062,
- "relief_max_zone_prise_sur_ame": 0.0309,
- "z_min_nouvelles_pieces": 0.366,
+ "depassement_croisements_hors_silhouette": 0.0083,
+ "relief_max_zone_prise_sur_ame": 0.0295,
+ "z_min_nouvelles_pieces": 0.37,
  "z_max": 1.415,
- "triangles_bande": 3042,
+ "triangles_bande": 2814,
  "triangles_bas_garde": 864,
  "lame_coin_aretes_non_manifold": 0
 }

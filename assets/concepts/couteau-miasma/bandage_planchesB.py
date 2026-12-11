@@ -68,7 +68,11 @@ pile([cote([carte(o(v, vue), f"{t}, {nv}", 800) for vue, nv in VUES]) for v, t i
 cote([carte(o(v, "raccord"), f"{t}, raccord", 700) for v, t in VS]).save(C / "bandageB_raccord.png")
 
 # ── mesures de couleur ──
-CLASSES = {"cuir_plat": (255, 0, 0), "tranches": (0, 255, 0), "pierre": (0, 0, 255), "chair": (255, 255, 0)}
+CLASSES = {"cuir_plat": (255, 0, 0), "lisere": (0, 255, 255), "tranches": (0, 255, 0), "pierre": (0, 0, 255),
+           "chair": (255, 255, 0)}
+# vignette : l'arme entière avant | B réduite à 160 px de haut (lit-on encore des lanières en biais ?)
+vig = [carte(o(v, "34"), t, 900) for v, t in VS]
+cote([i.resize((round(i.width * 160 / i.height), 160), Image.LANCZOS) for i in vig]).save(C / "bandageB_vignette.png")
 mes = {}
 for v, _ in VS:
     mes[v] = {}

@@ -28,35 +28,39 @@ else:
     sh = sc.display.shading
     sh.light, sh.color_type, sh.single_color = "STUDIO", "SINGLE", (0.62, 0.60, 0.58)
     sh.show_cavity, sh.cavity_type, sh.show_shadows = True, "BOTH", True
-if MODE == "masque":  # plat du cuir rouge, tranches vert, pierre (PierreA) bleu, chair jaune, reste noir
-    sh.light, sh.color_type = "FLAT", "MATERIAL"
+if MODE == "masque":  # plat du cuir rouge, liseré cyan, tranches vert, pierre (PierreA) bleu, chair jaune, reste noir
+    # couleurs par coin (attribut « masque ») : le liseré se lit entre les sommets « bord » (cyan pur seulement)
+    sh.light, sh.color_type = "FLAT", "VERTEX"
     sh.show_cavity, sh.show_shadows = False, False
-    mats = {}
-    for nom_, col_ in (("M_noir", (0, 0, 0, 1)), ("M_cuir", (1, 0, 0, 1)), ("M_tranche", (0, 1, 0, 1)),
-                       ("M_pierre", (0, 0, 1, 1)), ("M_chair", (1, 1, 0, 1))):
-        mats[nom_] = bpy.data.materials.new(nom_)
-        mats[nom_].diffuse_color = col_
     for ob_ in sc.objects:
         if ob_.type != "MESH":
             continue
-        anciens = [m_.name if m_ else "" for m_ in ob_.data.materials]
-        idx = [p_.material_index for p_ in ob_.data.polygons]
-        tr_ = ob_.data.attributes.get("tranche")
+        me_ = ob_.data
+        anciens = [m_.name if m_ else "" for m_ in me_.materials]
+        tr_ = me_.attributes.get("tranche")
         tr_ = [d_.value for d_ in tr_.data] if tr_ is not None and tr_.domain == "FACE" else None
-        ob_.data.materials.clear()
-        for nom_ in mats:
-            ob_.data.materials.append(mats[nom_])
-        for i_, p_ in enumerate(ob_.data.polygons):
-            a_ = anciens[idx[i_]] if idx[i_] < len(anciens) else ""
-            if ob_.name in ("Bande", "Poignee"):
-                k_ = (2 if tr_[i_] > 0.75 else 0 if tr_[i_] > 0.25 else 1) if tr_ is not None else 1
-            elif a_ == "PierreA":
-                k_ = 3
-            elif a_.startswith("Chair"):
-                k_ = 4
-            else:
-                k_ = 0
-            p_.material_index = k_
+        bo_ = me_.attributes.get("bord")
+        bo_ = [d_.value for d_ in bo_.data] if bo_ is not None and bo_.domain == "POINT" else None
+        at_ = me_.color_attributes.new("masque", "FLOAT_COLOR", "CORNER")
+        me_.color_attributes.active_color = at_
+        for i_, p_ in enumerate(me_.polygons):
+            a_ = anciens[p_.material_index] if p_.material_index < len(anciens) else ""
+            for li_ in p_.loop_indices:
+                v_ = me_.loops[li_].vertex_index
+                if ob_.name in ("Bande", "Poignee"):
+                    if tr_ is not None and tr_[i_] > 0.75:
+                        c_ = (0, 1, 0, 1)
+                    elif bo_ is not None and bo_[v_] > 0.99:
+                        c_ = (0, 1, 1, 1)
+                    else:
+                        c_ = (1, 0, 0, 1)
+                elif a_ == "PierreA":
+                    c_ = (0, 0, 1, 1)
+                elif a_.startswith("Chair"):
+                    c_ = (1, 1, 0, 1)
+                else:
+                    c_ = (0, 0, 0, 1)
+                at_.data[li_].color = c_
 sc.render.film_transparent = True
 SUF = "" if MODE == "wb" else f"_{MODE}"
 

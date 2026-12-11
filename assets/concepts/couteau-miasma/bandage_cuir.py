@@ -76,9 +76,9 @@ def cuir_use():
     nt = m.node_tree
     bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
     tc = nd(nt, "ShaderNodeTexCoord", -2200, 0)
-    geo = nd(nt, "ShaderNodeNewGeometry", -2200, -400)
     a_tr = nd(nt, "ShaderNodeAttribute", -2200, 400, attribute_name="tranche").outputs["Fac"]
     a_pli = nd(nt, "ShaderNodeAttribute", -2200, 600, attribute_name="pli").outputs["Fac"]
+    a_bord = nd(nt, "ShaderNodeAttribute", -2200, 800, attribute_name="bord").outputs["Fac"]
     sep = nd(nt, "ShaderNodeSeparateXYZ", -2000, 200)
     nt.links.new(tc.outputs["Object"], sep.inputs[0])
     # grain fin : pores (Voronoi) et peau (bruit fin)
@@ -87,41 +87,43 @@ def cuir_use():
     nt.links.new(tc.outputs["Object"], vo.inputs["Vector"])
     pores = seuil(nt, vo.outputs["Distance"], 0.05, 0.45, -1700, -100)
     peau = bruit(nt, tc, 90.0, 6.0, -1900, -300)
-    grain = op(nt, "MULTIPLY", op(nt, "ADD", op(nt, "MULTIPLY", pores, 0.6), op(nt, "MULTIPLY", peau, 0.4)), 1.0)
-    # marbrure : plaques plus claires / plus sombres de vieux cuir
+    grain = op(nt, "ADD", op(nt, "MULTIPLY", pores, 0.6), op(nt, "MULTIPLY", peau, 0.4))
+    # plat : brun-gris moyen, un peu chaud, marbré de plaques plus claires / plus sombres
     marb = seuil(nt, bruit(nt, tc, 6.0, 3.0, -1900, 100), 0.38, 0.66, -1700, 100)
-    col = mel(nt, marb, (0.026, 0.021, 0.018), (0.052, 0.044, 0.037), x=-1500, y=100)
-    col = mel(nt, op(nt, "MULTIPLY", op(nt, "SUBTRACT", 1.0, grain), 0.35), col, (0.018, 0.015, 0.013), x=-1300, y=100)
-    # usure claire : arêtes du dessus (Bevel contre normale vraie) et crêtes des plis, rongée par un bruit
-    bev = nd(nt, "ShaderNodeBevel", -1900, -500, samples=8)
-    bev.inputs["Radius"].default_value = 0.006
-    dot = nd(nt, "ShaderNodeVectorMath", -1700, -500, operation="DOT_PRODUCT")
-    nt.links.new(bev.outputs["Normal"], dot.inputs[0])
-    nt.links.new(geo.outputs["Normal"], dot.inputs[1])
-    arete = seuil(nt, op(nt, "SUBTRACT", 1.0, dot.outputs["Value"]), 0.004, 0.035, -1500, -500)
+    col = mel(nt, marb, (0.058, 0.040, 0.030), (0.094, 0.068, 0.052), x=-1500, y=100)
+    col = mel(nt, op(nt, "MULTIPLY", op(nt, "SUBTRACT", 1.0, grain), 0.30), col, (0.036, 0.027, 0.022), x=-1300, y=100)
     ronge = seuil(nt, bruit(nt, tc, 28.0, 4.0, -1700, -700), 0.42, 0.6, -1500, -700)
-    usure = op(nt, "MULTIPLY", op(nt, "MAXIMUM", arete, op(nt, "MULTIPLY", seuil(nt, a_pli, 0.25, 0.8), 0.8)), ronge)
-    usure = op(nt, "MULTIPLY", usure, op(nt, "SUBTRACT", 1.0, a_tr))
-    col = mel(nt, op(nt, "MULTIPLY", usure, 0.85), col, (0.125, 0.105, 0.090), x=-1100, y=100)
+    # usure claire des crêtes de pli
+    usure = op(nt, "MULTIPLY", op(nt, "MULTIPLY", seuil(nt, a_pli, 0.25, 0.8), 0.8), ronge)
+    col = mel(nt, op(nt, "MULTIPLY", usure, 0.7), col, (0.12, 0.095, 0.078), x=-1100, y=100)
+    # liseré d'usure clair continu le long de chaque bord (rang « bord » à 0,010 du bord) : × 2 sur la couleur, ≈ 1,5 rendu
+    lis_b = op(nt, "MULTIPLY", seuil(nt, a_bord, 0.90, 0.99, -1700, 800), op(nt, "SUBTRACT", 1.0, a_tr))
+    lis_b = op(nt, "MULTIPLY", lis_b, op(nt, "ADD", 0.8, op(nt, "MULTIPLY", ronge, 0.2)))
+    col = mel(nt, lis_b, col, (2.1, 2.0, 1.9), mode="MULTIPLY", x=-1000, y=100)
     # craquelures légères dans les plis de tension (Voronoi, distance au bord)
     vc = nd(nt, "ShaderNodeTexVoronoi", -1900, -900, feature="DISTANCE_TO_EDGE")
     vc.inputs["Scale"].default_value = 75.0
     nt.links.new(tc.outputs["Object"], vc.inputs["Vector"])
     fente = op(nt, "SUBTRACT", 1.0, seuil(nt, vc.outputs["Distance"], 0.0, 0.05, -1700, -900))
     craq = op(nt, "MULTIPLY", fente, op(nt, "MULTIPLY", seuil(nt, a_pli, 0.2, 0.7), ronge))
-    col = mel(nt, op(nt, "MULTIPLY", craq, 0.8), col, (0.010, 0.008, 0.007), x=-900, y=100)
+    col = mel(nt, op(nt, "MULTIPLY", craq, 0.8), col, (0.016, 0.012, 0.010), x=-900, y=100)
     # taches sombres vers le bas (là où la chair touche), un peu rougies
     bas = seuil(nt, sep.outputs["Z"], 0.80, 0.40, -1700, 300)
     tache = op(nt, "MULTIPLY", bas, seuil(nt, bruit(nt, tc, 5.0, 4.0, -1900, 300), 0.45, 0.62))
-    col = mel(nt, op(nt, "MULTIPLY", tache, 0.75), col, (0.020, 0.009, 0.008), x=-700, y=100)
-    # tranches et bouts : plus sombres, liseré brun-rouge par endroits sur la coupe
+    col = mel(nt, op(nt, "MULTIPLY", tache, 0.7), col, (0.030, 0.014, 0.012), x=-700, y=100)
+    # tranches et bouts : brun-rouge sombre (pas noir), plus rouge par endroits sur la coupe
     lis = seuil(nt, bruit(nt, tc, 16.0, 3.0, -1900, 500), 0.46, 0.56, -1700, 500)
-    c_tr = mel(nt, lis, (0.012, 0.009, 0.008), (0.085, 0.024, 0.014), x=-900, y=400)
+    c_tr = mel(nt, lis, (0.034, 0.013, 0.009), (0.075, 0.022, 0.014), x=-900, y=400)
     col = mel(nt, a_tr, col, c_tr, x=-500, y=100)
+    # ombre de contact sous chaque recouvrement (occlusion locale, cuisable)
+    ao = nd(nt, "ShaderNodeAmbientOcclusion", -700, -200, samples=16, only_local=True)
+    ao.inputs["Distance"].default_value = 0.035
+    fac_ao = op(nt, "ADD", 0.15, op(nt, "MULTIPLY", ao.outputs["AO"], 0.85))
+    col = mel(nt, 1.0, col, fac_ao, mode="MULTIPLY", x=-300, y=100)
     nt.links.new(col, bsdf.inputs["Base Color"])
     # rugosité : mat et sec ; usure un peu plus lisse, coupe plus sèche
     rug = op(nt, "ADD", 0.80, op(nt, "MULTIPLY", grain, 0.06))
-    rug = op(nt, "SUBTRACT", rug, op(nt, "MULTIPLY", usure, 0.16))
+    rug = op(nt, "SUBTRACT", rug, op(nt, "MULTIPLY", op(nt, "MAXIMUM", usure, lis_b), 0.14))
     rug = op(nt, "ADD", rug, op(nt, "MULTIPLY", a_tr, 0.08))
     nt.links.new(rug, bsdf.inputs["Roughness"])
     bsdf.inputs["Specular IOR Level"].default_value = 0.3

@@ -125,20 +125,27 @@ def lisse(x):
     return x * x * (3 - 2 * x)
 
 
-# Cette méthode permet de construire la ligne médiane de la lanière principale : un premier tour qui monte de « plat »
-# régulièrement, puis des montées (position en tours depuis le départ, hauteur, largeur en tours) lissées, placées à la
-# main tout autour du manche ; une légère ondulation de la main par-dessus.
-def montee(th0, z0, plat, montees, f_fin, n_par_tour=24):
-    th, z = [], []
-    for k in range(int(f_fin * n_par_tour) + 1):
-        f = k / n_par_tour
-        zz = z0 + plat * min(f, 1.0)
-        for fp, h, om in montees:
-            zz += h * lisse((f - fp + om / 2) / om)
-        zz += 0.004 * math.sin(2 * math.pi * f * 1.7 + 0.6) * min(f, 1.0)
+# Cette méthode permet de construire la ligne médiane de la lanière principale en hélice franche : un tour d'ancrage qui
+# monte de « plat », puis une montée continue dont l'angle (°) varie lentement selon angle_f(f) (f en tours depuis le
+# départ), jusqu'à la hauteur z_fin ; pas de palier.
+def helice(th0, z0, plat, angle_f, z_fin, n_par_tour=24):
+    th, z = [th0], [z0]
+    f = 0.0
+    while z[-1] < z_fin:
+        f += 1 / n_par_tour
+        dz = plat / n_par_tour if f <= 1 else math.tan(math.radians(angle_f(f))) * 2 * math.pi * RU / n_par_tour
         th.append(th0 + 2 * math.pi * f)
-        z.append(zz)
+        z.append(min(z[-1] + dz, z_fin))
     return np.array(th), np.array(z)
+
+
+# Cette méthode permet de construire une lanière de croisement : un trait d'hélice en sens inverse (θ décroissant), à
+# angle constant, centré sur l'angle th_c à la hauteur z_c, sur une étendue (en tours) donnée.
+def croisement(th_c, z_c, angle, etendue, n_par_tour=24):
+    u = np.linspace(-etendue / 2, etendue / 2, int(etendue * n_par_tour) + 1)
+    th = th_c - 2 * math.pi * u
+    z = z_c + math.tan(math.radians(angle)) * 2 * math.pi * RU * u
+    return th, z
 
 
 # Cette méthode permet de construire la ligne médiane d'une lanière tour par tour : chaque tour monte de son pas, une
@@ -201,8 +208,9 @@ def laniere(th, z, L):
     tg = np.c_[ds, dz] / np.hypot(ds, dz)[:, None]
     nrm = np.c_[-tg[:, 1], tg[:, 0]]  # en travers (s, z), vers le haut
     nrm[nrm[:, 1] < 0] *= -1
-    w = L["w0"] * (1 + 0.11 * np.sin(2 * math.pi * s / 0.53 + g) + 0.07 * np.sin(2 * math.pi * s / 0.21 + 2 * g))
-    c = 0.009 * np.sin(2 * math.pi * s / 0.29 + 3 * g)  # le centre ondule : les deux bords ne sont pas parallèles
+    o_ = L.get("ond", 1.0)  # ondulation des bords (1 = arrêt B, 0,28 = reprise 1 : bords presque droits)
+    w = L["w0"] * (1 + o_ * (0.11 * np.sin(2 * math.pi * s / 0.53 + g) + 0.07 * np.sin(2 * math.pi * s / 0.21 + 2 * g)))
+    c = o_ * 0.009 * np.sin(2 * math.pi * s / 0.29 + 3 * g)  # le centre ondule : les bords ne sont pas parallèles
     vr = np.zeros(n)
     if L.get("vrille") is not None:  # vrille : la lanière se tord sur elle-même (étroite, doublée, pli en biais)
         vr = np.exp(-((s - L["vrille"]) / 0.035) ** 2)
@@ -217,15 +225,25 @@ def laniere(th, z, L):
     lev = np.array([L["soulev"](x) for x in s]) if L.get("soulev") else np.zeros(n)
     zc = z + c * nrm[:, 1]
     L.update(th=th, zc=zc, w=w, s=s, nz=nrm[:, 1], ep=ep)
-    us = np.array([-1.0, -0.3, 0.3, 1.0])
+    # dessus à 6 points en travers : un rang à 0,010 du bord porte le liseré d'usure (attribut « bord »)
+    us = np.array([-1.0, -0.93, -0.3, 0.3, 0.93, 1.0])
     top = np.zeros((n, len(us), 3))
     bas = np.zeros((n, 2, 3))
     vpli = np.zeros((n, len(us)))
+    vbord = np.zeros((n, len(us)))
     biais = L.get("biais", 0.0)
     for k in range(n):
         for m, u in enumerate(us):
-            ret = bord(s[k], -1 if u < 0 else 1, L) if abs(u) == 1 else 0.0
-            off = c[k] + u * (w[k] / 2 - ret)
+            cote = -1 if u < 0 else 1
+            bordu = abs(u) > 0.9  # bord ou rang du liseré
+            ret = bord(s[k], cote, L) if bordu else 0.0
+            if bordu:  # le rang du liseré suit le bord (entailles comprises) à 0,010 en dedans
+                off = c[k] + cote * (w[k] / 2 - ret - (0.0 if abs(u) == 1 else 0.010))
+            else:
+                off = c[k] + u * (w[k] / 2)
+            # bord légèrement relevé, posé à la main : (s, côté, hauteur, demi-longueur)
+            rel = sum(h_ * max(0.0, 1 - abs(s[k] - s0) / dm) for s0, c0, h_, dm in L.get("releve", ()) if c0 == cote)
+            rel = rel * (1.0 if abs(u) == 1 else 0.6) if bordu else 0.0
             sk = (biais * u) if k == n - 1 else 0.0  # bout coupé en biais
             th_ = th[k] + (nrm[k, 0] * off + tg[k, 0] * sk) / RU
             z_ = max(z[k] + nrm[k, 1] * off + tg[k, 1] * sk, Z_BAS)
@@ -236,19 +254,22 @@ def laniere(th, z, L):
             under = base + sous
             pli_n = sum(math.exp(-((s[k] - p_) / L["pli_l"]) ** 2) for p_ in L["plis"])
             pli = L["pli_h"] * pli_n + ep[k] * 0.9 * vr[k] * (1 - 0.5 * u)  # vrille : épaisseur doublée d'un côté
-            r = under + ep[k] + lev[k] + ((pli + 0.0015) * (1 - u * u) if abs(u) < 1 else ep[k] * 0.9 * vr[k] * (1 - 0.5 * u))
-            rb = under + lev[k]
+            r = under + ep[k] + lev[k] + rel + ((pli + 0.0015) * (1 - u * u) if abs(u) < 1
+                                                 else ep[k] * 0.9 * vr[k] * (1 - 0.5 * u))
+            rb = under + lev[k] + rel
             if L.get("cap") is not None:  # tassée : pas plus haut que le contour du manche, à peine au-dessus du dessous
                 r = max(min(r, L["cap"](z_)), under + 0.0018)
                 rb = min(rb, r - 0.0015)
             top[k, m] = (r * math.sin(th_), -r * math.cos(th_), z_)
             vpli[k, m] = min(pli_n, 1.0) * (1 - u * u) + vr[k]
+            vbord[k, m] = 1.0 if bordu else 0.0
             if abs(u) == 1:
                 bas[k, 0 if u < 0 else 1] = (rb * math.sin(th_), -rb * math.cos(th_), z_)
     POSES.append(L)
     L["top"], L["nrm"], L["tg"] = top, nrm, tg
     V = list(top.reshape(-1, 3)) + list(bas.reshape(-1, 3))
     P_ = list(vpli.reshape(-1)) + [0.0] * (2 * n)
+    B_ = list(vbord.reshape(-1)) + [1.0] * (2 * n)
     nu = len(us)
     it = lambda k, m: k * nu + m
     ib = lambda k, c_: n * nu + k * 2 + c_
@@ -277,35 +298,37 @@ def laniere(th, z, L):
         F.append(tuple(ring if sg < 0 else ring[::-1]))
         Tr.append(1.0)
         Out.append(-sg * lon(k))
-    cols.append((np.array(V), F, Tr, P_, Out))
+    cols.append((np.array(V), F, Tr, P_, Out, B_))
     return L
 
 
 # ── tracé posé à la main ──
-# lanière principale : départ au dos (θ = π), un tour presque à plat (que le tour suivant recouvre presque entièrement),
-# puis neuf montées raides tout autour du manche, espacées d'un demi-tour à cinq huitièmes de tour (jamais deux montées
-# entières dans un même tour : la bande couvre toujours l'âme). Position f en tours : fraction 0 = dos, 0,25 = côté
-# gauche, 0,5 = face, 0,75 = côté droit.
-MONTEES = [(1.5, 0.085, 0.30),  # face
-           (2.0, 0.070, 0.25),  # dos
-           (2.625, 0.085, 0.30),  # face-droite
-           (3.125, 0.080, 0.35),  # dos-gauche
-           (3.75, 0.085, 0.28),  # droite
-           (4.25, 0.075, 0.30),  # gauche
-           (4.875, 0.085, 0.25),  # dos-droite
-           (5.375, 0.080, 0.32),  # face-gauche
-           (6.0, 0.085, 0.30)]  # dos
+# lanière principale (reprise 1) : départ au dos (θ = π), un tour d'ancrage presque à plat, puis une hélice franche dont
+# l'angle varie lentement d'un tour à l'autre (11 à 21°) : diagonales longues et continues, recouvrement variable par
+# le pas ; bords presque droits (ondulation divisée par 3,5).
+W_M = 0.225
 Z0 = Z_BAS + 0.115
-th_m, z_m = montee(math.pi, Z0, 0.03, MONTEES, 6.3)
-z_m = np.minimum(z_m, Z_HAUT - W / 2 - 0.006)
-s_tot = abscisse(th_m, z_m)[-1]
-ent_m = [(s_ou(th_m, z_m, 0.4, 0.7, 0.9), -1, 0.018, 0.02), (s_ou(th_m, z_m, -0.9, 0.9, 1.1), -1, 0.016, 0.018),
-         (s_ou(th_m, z_m, 2.4, 0.6, 0.8), -1, 0.02, 0.02), (s_ou(th_m, z_m, -2.0, 1.0, 1.2), -1, 0.03, 0.009),
-         (s_ou(th_m, z_m, 1.2, 0.85, 1.05), -1, 0.028, 0.008), (s_ou(th_m, z_m, 0.0, 1.2, 1.32), 1, 0.018, 0.02)]
+
+
+# Cette méthode permet de donner l'angle (°) de l'hélice principale au tour f (variation lente, posée à la main).
+def angle_main(f):
+    return 16.0 + 5.0 * math.sin(2 * math.pi * (f - 1) / 2.4 + 0.3)
+
+
+th_m, z_m = helice(math.pi, Z0, 0.03, angle_main, Z_HAUT - W_M / 2 - 0.012)
+# accidents posés à la main (6 à 8 en tout) : 3 entailles en V, 2 petites déchirures, 2 bords relevés (+ l'entaille du
+# tour de départ)
+ent_m = [(s_ou(th_m, z_m, 0.3, 0.70, 0.95), -1, 0.020, 0.022),  # entaille en V, face
+         (s_ou(th_m, z_m, 2.6, 0.85, 1.10), -1, 0.018, 0.020),  # entaille en V, dos-droite
+         (s_ou(th_m, z_m, -1.6, 1.00, 1.25), 1, 0.016, 0.018),  # entaille en V, gauche (bord haut)
+         (s_ou(th_m, z_m, -0.6, 0.95, 1.20), -1, 0.030, 0.008),  # petite déchirure, face-gauche
+         (s_ou(th_m, z_m, 1.7, 0.60, 0.85), -1, 0.026, 0.007)]  # petite déchirure, droite
+rel_m = [(s_ou(th_m, z_m, 1.0, 1.05, 1.30), -1, 0.004, 0.05),  # bord relevé, face-droite
+         (s_ou(th_m, z_m, -2.4, 0.55, 0.80), -1, 0.0035, 0.045)]  # bord relevé, dos-gauche
 
 
 # Cette méthode permet de relever le bord bas du tour de départ (premier tour seulement) : dents irrégulières de 0,003
-# à 0,010 et une entaille en V de 0,022 presque de face.
+# à 0,010 et une entaille en V de 0,010 presque de face.
 def bord_bas_depart(s):
     if s > 1.0:
         return 0.0
@@ -315,10 +338,11 @@ def bord_bas_depart(s):
     return d * lisse((1.0 - s) / 0.1)
 
 
-MAIN = laniere(th_m, z_m, {"graine": 0, "w0": W, "entailles": ent_m, "plis": [0.62, 2.4, 4.3], "pli_h": 0.0015,
-                           "pli_l": 0.014, "bord_bas": bord_bas_depart, "effile_fin": 0.12})
-# croisements : deux lanières plus étroites enroulées en sens inverse sur un tour, raides sur la face → deux X ;
-# tassées sur la bande (pas plus de deux épaisseurs au-dessus de l'âme) et effilées aux bouts
+MAIN = laniere(th_m, z_m, {"graine": 0, "w0": W_M, "ond": 0.28, "entailles": ent_m, "releve": rel_m,
+                           "plis": [0.9, 2.3, 3.6], "pli_h": 0.0015, "pli_l": 0.014, "bord_bas": bord_bas_depart,
+                           "effile_fin": 0.12})
+# croisements : deux lanières larges (0,14) en sens inverse, à 30°, qui traversent toute la face → deux X d'un coup
+# d'œil ; plafonnées au contour de la lanière principale + 0,008 et à 0,034 au-dessus de l'âme, bouts effilés
 _zt = MAIN["top"][..., 2].reshape(-1)
 _rt = np.hypot(MAIN["top"][..., 0], MAIN["top"][..., 1]).reshape(-1)
 _zb = np.arange(0.30, 1.50, 0.01)
@@ -326,23 +350,23 @@ _env = np.array([_rt[np.abs(_zt - zb) < 0.02].max() if (np.abs(_zt - zb) < 0.02)
 
 
 # Cette méthode permet de donner le rayon plafond d'un croisement à la hauteur z : le contour de la lanière principale
-# (le plus grand rayon à cette hauteur) plus 0,003.
+# plus 0,008, sans dépasser 0,034 au-dessus de l'âme.
 def CAP(z):
-    return float(np.interp(z, _zb, _env)) + 0.003
+    return min(float(np.interp(z, _zb, _env)) + 0.008, R_AME + 0.034)
 
 
-CR_BAS = laniere(*mediane(math.pi, 0.42, [(0.17, 0.0, 0.5, (0.003, 1.0))], -1, 24),
-                 {"graine": 1, "w0": 0.09, "t_fac": 0.8, "entailles": [], "plis": [], "pli_h": 0, "pli_l": 0.01,
-                  "cap": CAP, "effile": 0.08})
-CR_HAUT = laniere(*mediane(math.pi, Z_PH + 0.059, [(0.13, 0.0, 0.5, (0.003, 2.0))], -1, 24),
-                  {"graine": 3, "w0": 0.08, "t_fac": 0.8, "entailles": [], "plis": [], "pli_h": 0, "pli_l": 0.01,
-                   "cap": CAP, "effile": 0.08})
+CR_BAS = laniere(*croisement(0.0, 0.64, 30.0, 0.7),
+                 {"graine": 1, "w0": 0.14, "ond": 0.3, "t_fac": 0.75, "entailles": [], "plis": [], "pli_h": 0,
+                  "pli_l": 0.01, "cap": CAP, "effile": 0.08})
+CR_HAUT = laniere(*croisement(0.0, 1.10, 28.0, 0.7),
+                  {"graine": 3, "w0": 0.13, "ond": 0.3, "t_fac": 0.75, "entailles": [], "plis": [], "pli_h": 0,
+                   "pli_l": 0.01, "cap": CAP, "effile": 0.08})
 # bout libre : la fin de la lanière ressort au-dessus du dernier tour, couchée en biais vers le bas, se décolle, vrille
 # une fois et finit coupée en biais
 th_b = th_m[-1] + np.linspace(0.10, 1.25, 14)
 z_b = np.minimum(z_m[-1], Z_HAUT - 0.09) - np.linspace(0, 0.08, 14)
 z_b = np.maximum(z_b, Z_PH + 0.075)
-BOUT = laniere(th_b, z_b, {"graine": 2, "w0": 0.13, "entailles": [], "plis": [], "pli_h": 0, "pli_l": 0.01,
+BOUT = laniere(th_b, z_b, {"graine": 2, "w0": 0.13, "ond": 0.4, "entailles": [], "plis": [], "pli_h": 0, "pli_l": 0.01,
                            "soulev": lambda s: 0.016 * (s / 0.19) ** 2, "biais": 0.05, "vrille": 0.07, "dessous": True})
 
 # ── objet Bande : bas gardé + pièces, attributs tranche (faces) et pli (sommets) ──
@@ -350,11 +374,13 @@ bm = bmesh.new()
 bm.from_mesh(bande.data)
 lt = bm.faces.layers.float.new("tranche")
 lp = bm.verts.layers.float.new("pli")
-for V_, F_, Tr_, P_, Out_ in cols:
+lb = bm.verts.layers.float.new("bord")
+for V_, F_, Tr_, P_, Out_, B_ in cols:
     vs = []
-    for p, pv in zip(V_, P_):
+    for p, pv, bv in zip(V_, P_, B_):
         v = bm.verts.new(tuple(map(float, p)))
         v[lp] = float(pv)
+        v[lb] = float(bv)
         vs.append(v)
     for f, tr, out in zip(F_, Tr_, Out_):
         try:
@@ -413,8 +439,27 @@ for L in (CR_BAS, CR_HAUT):
             dep = max(dep, float(math.hypot(p[0], p[1]) - r_main[proche].max()))
 ang_m = angles(MAIN)
 ws = np.concatenate([L["w"] for L in POSES])
-info = {"variante": VAR, "montees_lanière_principale": len(MONTEES), "tour_de_depart_a_plat": True,
+# angle moyen par tour (le premier est le tour d'ancrage)
+nt_ = len(ang_m) // 24
+par_tour = [round(float(ang_m[i * 24:(i + 1) * 24].mean()), 1) for i in range(nt_)]
+if len(ang_m) % 24 > 3:
+    par_tour.append(round(float(ang_m[nt_ * 24:].mean()), 1))
+
+
+# Cette méthode permet de mesurer l'écart-type (sur toute la lanière principale) du bord par rapport à une droite
+# parallèle à la ligne médiane, pour une ondulation donnée (accidents posés à la main exclus).
+def ecart_type_bord(ond):
+    s_ = MAIN["s"]
+    w_ = W_M * (1 + ond * (0.11 * np.sin(2 * math.pi * s_ / 0.53) + 0.07 * np.sin(2 * math.pi * s_ / 0.21)))
+    c_ = ond * 0.009 * np.sin(2 * math.pi * s_ / 0.29)
+    return round(float(np.std(c_ + w_ / 2 - W_M / 2)), 4), round(float(np.std(c_ - w_ / 2 + W_M / 2)), 4)
+
+
+info = {"variante": VAR, "tours_lanière_principale": f"1 d'ancrage + {len(par_tour) - 1} en hélice",
+        "angle_moyen_par_tour_deg": par_tour,
         "angle_local_min_max_deg": [round(float(ang_m.min()), 1), round(float(ang_m.max()), 1)],
+        "ecart_type_bord_haut_bas_avant_arretB": ecart_type_bord(1.0), "ecart_type_bord_haut_bas_reprise1":
+            ecart_type_bord(0.28), "accidents_a_la_main": len(ent_m) + len(rel_m) + 1,
         "passages_biais_15deg_par_vue": {"face": passages(0.0), "dos": passages(math.pi),
                                           "profil_droit": passages(math.pi / 2), "profil_gauche": passages(-math.pi / 2)},
         "ecart_max_entre_tours": round(ecart, 3), "largeur_principale_min": round(float(MAIN["w"].min()), 3),
