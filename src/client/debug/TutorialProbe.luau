@@ -63,9 +63,8 @@ local function goalCenter(): Vector3
 	return Vector3.new(s.goal.x, 0, TutorialLayout.goalNearZ() - s.goal.length / 2)
 end
 
--- Cette méthode permet de fabriquer un geste d'air strafe alterné lorsqu'une variante le joue : touche D puis Q tous les
--- `period` secondes, caméra tournée à `rate` degrés/s du côté `side` (1 = même côté que la touche, -1 = opposé),
--- Espace tenu ; w = Z gardé en l'air.
+-- Cette méthode permet de fabriquer un geste d'air strafe alterné lorsqu'une variante le joue : D puis Q tous les
+-- `period` s, caméra à `rate` °/s du côté `side` (1 = même que la touche), Espace tenu, w = Z gardé.
 local function alternating(rate: number, period: number, side: number, keys: boolean, w: boolean)
 	return function(v: View, memo: any): Gesture
 		memo.yaw = memo.yaw or 0
@@ -301,9 +300,7 @@ local PATTERNS: { [string]: Pattern } = {
 local TutorialProbe = {}
 
 -- Cette méthode permet de jouer un geste depuis le départ de son étape lorsque l'attribut est posé, puis d'écrire son
--- bilan ; rend clavier, souris et mouvement au joueur dans tous les cas.
--- Un nom précédé de « + » joue le geste dans le vrai parcours : pas de retour au départ, le tutoriel passe à l'étape
--- suivante à la réussite (déroulé chronométré), le geste s'arrête au changement d'étape.
+-- bilan (« +geste » : dans le vrai parcours, jusqu'à l'étape suivante ; « geste@t » : figé à t).
 local function run(deps: Deps, rawName: string)
 	-- « geste@1.8 » fige le joueur 1,8 s après le départ, le temps d'une capture vue joueur (FREEZE_HOLD s)
 	local base, freezeText = string.match(rawName, "^(.-)@([%d%.]+)$")

@@ -70,8 +70,7 @@ function TutorialSteps.current(state: State, stage: Stage): Step
 end
 
 -- Cette méthode permet de faire avancer les sous-gestes d'un pas du mouvement lorsque le client le juge ; renvoie le
--- sous-geste acquis à ce pas (nil sinon). Les derniers sous-gestes d'une étape s'acquièrent par sa réussite
--- (completeStage).
+-- sous-geste acquis (les derniers d'une étape s'acquièrent par sa réussite, completeStage).
 function TutorialSteps.observe(state: State, stage: Stage, s: Sample): Step?
 	local step = TutorialSteps.current(state, stage)
 	if state.acquired[step] then

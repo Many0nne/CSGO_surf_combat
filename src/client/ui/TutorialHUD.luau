@@ -85,10 +85,8 @@ local FADED: { [string]: { string } } = {
 	UIStroke = { "Transparency" },
 }
 
--- Cette méthode permet de fondre un élément et tout son contenu (amount 0 = visible, 1 = effacé) lorsqu'il entre ou
--- sort : chaque transparence part de sa valeur de base (retenue en attribut au premier passage). CanvasGroup écarté :
--- son GroupTransparency restait sans effet ici (keycaps et flèche entières à 0,95, constaté en Studio). Rend la
--- dernière interpolation lancée (nil sans info : appliqué tout de suite).
+-- Cette méthode permet de fondre un élément et son contenu (0 visible, 1 effacé) lorsqu'il entre ou sort, depuis la
+-- transparence de base de chaque propriété ; rend la dernière interpolation (CanvasGroup sans effet ici).
 local function fade(root: Instance, amount: number, info: TweenInfo?): Tween?
 	local last: Tween? = nil
 	local items = root:GetDescendants()
@@ -325,9 +323,8 @@ local function enterContent()
 	tween(content, T_IN, { Position = UDim2.fromOffset(0, 0) })
 end
 
--- Cette méthode permet d'afficher la consigne d'une étape lorsque le joueur est placé à son départ ou qu'un sous-geste
--- est acquis. Même étape, consigne affichée : l'ancienne sort (fondu, glissement vers le haut) puis la nouvelle entre,
--- sans trou ni chevauchement. Nouvelle étape : titre et consigne entrent en fondu. Compteur vide, pas d'indice.
+-- Cette méthode permet d'afficher la consigne d'une étape lorsque le joueur y est placé ou qu'un sous-geste est acquis :
+-- même étape, l'ancienne sort puis la nouvelle entre ; nouvelle étape, titre et consigne en fondu.
 function TutorialHUD.show(
 	stepFr: string,
 	stepArgs: { [string]: any },

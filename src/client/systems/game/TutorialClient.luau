@@ -11,6 +11,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local NetworkProtocol = require(Shared:WaitForChild("NetworkProtocol"))
@@ -34,6 +35,7 @@ local FALL_VEIL_MAX = 1.5 -- s au plus de noir après une chute sans replacement
 local VEIL_AHEAD = 25 -- studs avant le seuil de sortie : le noir précède le replacement (toujours sous la rampe, sous le sol)
 local SPAWN_WAIT = 5 -- s au plus d'attente du personnage de la manche, noir tenu
 local SPAWN_SETTLE = 0.15 -- s après son arrivée (caméra et HUD posés) avant de lever le noir
+local DONE_WAIT = 3 -- s d'attente d'une réponse au DONE (STAGE, FINISH) avant de lever le noir quoi qu'il arrive
 local YAW_SMOOTHING = 0.12 -- s : constante de temps du lissage de la rotation de la caméra
 -- s sans indice après le départ d'une étape ou une nouvelle consigne : le temps de la lire (sinon « AVANCE AVEC Z » la
 -- doublait dès l'arrivée, constaté en Studio)
@@ -138,6 +140,7 @@ local tracker = TutorialHints.newTracker()
 local groundTime = 0
 local jumped = false -- le joueur a quitté le sol depuis le départ de l'étape (rappel d'Espace au strafe)
 local fellOut = false -- sortie de piste vue : voile noir lancé jusqu'au replacement
+local placedCount = 0 -- génération : un placement par le serveur (départ, chute, étape suivante) l'incrémente
 local yawRate, lastYaw = 0, nil :: number?
 local succeeded = false
 local steps = TutorialSteps.newState() -- sous-gestes acquis, pour tout le tutoriel (remis à zéro à START)
@@ -215,6 +218,7 @@ end
 -- à zéro (pas les sous-gestes acquis), regard vers la piste, consigne.
 local function placed(stage: TutorialLayout.Stage)
 	local d = deps :: Deps
+	placedCount += 1
 	currentStage = stage
 	progress = TutorialRules.newProgress(stage)
 	groundTime, yawRate, lastYaw = 0, 0, nil
@@ -307,12 +311,21 @@ local function onStep(hrp: BasePart, dt: number)
 		local stage = p.stage
 		TutorialSteps.completeStage(steps, stage)
 		TutorialHUD.flash(if stage == "surf" then "TUTORIEL TERMINÉ" else "RÉUSSI")
+		-- Génération du départ : une chute puis un retour sur la même étape ne doit pas envoyer un DONE périmé
+		local placedAt_ = placedCount
 		task.delay(SUCCESS_PAUSE, function()
-			if active and currentStage == stage and not measuring then
+			if active and placedCount == placedAt_ and not measuring then
 				-- Fondu au noir, puis le serveur téléporte (étape suivante) ou fait entrer dans la manche pendant le noir
 				TutorialHUD.fadeToBlack(VEIL_IN)
-				if active and currentStage == stage then
+				if active and placedCount == placedAt_ then
 					send(TutorialRules.DONE, stage)
+					-- Filet : sans réponse du serveur (STAGE ou FINISH), le noir se lève et le joueur repart du départ
+					task.delay(DONE_WAIT, function()
+						if active and placedCount == placedAt_ then
+							send(TutorialRules.RESET, stage)
+							TutorialHUD.fadeFromBlack(VEIL_OUT)
+						end
+					end)
 				else
 					TutorialHUD.fadeFromBlack(VEIL_OUT)
 				end
@@ -380,12 +393,19 @@ local function onRender(dt: number)
 	end
 end
 
+-- Cette méthode permet de couper (ou rendre) le bouton Réinitialiser du menu Échap lorsque le joueur entre dans le
+-- tutoriel (ou en sort) : une mort y recharge le personnage, inutile de l'inviter.
+local function allowReset(on: boolean)
+	pcall(StarterGui.SetCore, StarterGui, "ResetButtonCallback", on)
+end
+
 -- Cette méthode permet de sortir du tutoriel côté client lorsque le serveur le finit ou que le chargement échoue.
 local function stop()
 	active = false
 	currentStage = nil
 	progress = nil
 	TutorialHUD.hide()
+	allowReset(true)
 end
 
 -- Cette méthode permet de traiter un message du serveur lorsqu'il arrive.
@@ -410,10 +430,11 @@ local function onMessage(message: any, stage: any)
 			TutorialHUD.fadeFromBlack(VEIL_FINISH)
 		end)
 		return
-	elseif message == TutorialRules.FAILED then
+	elseif message == TutorialRules.FAILED or message == TutorialRules.LEAVE then
 		stop()
 		TutorialHUD.fadeFromBlack(VEIL_OUT)
-		d.gameState.failTutorial(FAILED_NOTICE)
+		-- LEAVE (sortie par le debug) : retour au menu sans message
+		d.gameState.failTutorial(if message == TutorialRules.FAILED then FAILED_NOTICE else nil)
 		return
 	end
 	if not table.find(TutorialLayout.STAGES, stage) then
@@ -421,9 +442,12 @@ local function onMessage(message: any, stage: any)
 	end
 	if message == TutorialRules.START then
 		if not d.gameState.enterTutorial() then
+			-- Pas au menu (apparition, mort, fin de manche) : le serveur annule l'entrée, sinon JOUER restait bloqué
+			send(TutorialRules.DECLINE)
 			return
 		end
 		active = true
+		allowReset(false)
 		-- Nouveau passage (première visite ou REJOUER) : tous les sous-gestes sont remontrés
 		steps = TutorialSteps.newState()
 		placed(stage)

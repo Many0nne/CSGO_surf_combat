@@ -130,8 +130,7 @@ function TutorialHints.newTracker(): Tracker
 end
 
 -- Cette méthode permet d'avancer le suivi d'un tick lorsque le client a classé le geste ; renvoie l'indice à afficher
--- (nil : rien). Une erreur doit durer SHOW_DELAY pour apparaître ; la montrée reste CLEAR_DELAY après sa correction,
--- sauf si une autre erreur la remplace.
+-- (montré après SHOW_DELAY, gardé CLEAR_DELAY après sa correction sauf si une autre erreur le remplace).
 function TutorialHints.update(t: Tracker, seen: Hint?, dt: number): Hint?
 	if seen and seen == t.shown then
 		t.clearTime = 0

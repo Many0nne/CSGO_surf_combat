@@ -141,4 +141,34 @@ return function(T, Loader)
 			T.expectEqual(TutorialRules.nextStage("surf"), nil)
 		end)
 	end)
+
+	T.describe("TutorialRules entrée (revue #711)", function()
+		local free = { ready = true, loading = false, inTutorial = false, hasCharacter = false, spawning = false }
+		local function with(over)
+			local s = table.clone(free)
+			for k, v in over do
+				s[k] = v
+			end
+			return s
+		end
+
+		T.it("laisse entrer un joueur libre", function()
+			T.expectEqual(TutorialRules.startRefusal(free), nil)
+		end)
+
+		T.it(
+			"refuse pendant un chargement de la manche (JOUER restait bloqué), avec un personnage, ou déjà dedans",
+			function()
+				T.expectEqual(TutorialRules.startRefusal(with({ spawning = true })), "spawning")
+				T.expectEqual(TutorialRules.startRefusal(with({ hasCharacter = true })), "has-character")
+				T.expectEqual(TutorialRules.startRefusal(with({ loading = true })), "in-tutorial")
+				T.expectEqual(TutorialRules.startRefusal(with({ inTutorial = true })), "in-tutorial")
+				T.expectEqual(TutorialRules.startRefusal(with({ ready = false })), "not-ready")
+			end
+		)
+
+		T.it("accepte la réponse DECLINE du client (garde du remote)", function()
+			T.expectEqual(table.find(TutorialRules.CLIENT_MESSAGES, TutorialRules.DECLINE) ~= nil, true)
+		end)
+	end)
 end

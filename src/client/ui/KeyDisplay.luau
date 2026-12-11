@@ -192,10 +192,8 @@ local function roundedSlab(parent: Instance, center: Vector3, width: number, dep
 	return parts
 end
 
--- Cette méthode permet de construire le mini-clavier 3D d'une liste de touches lorsque le HUD ou une démo (écran
--- Apprendre, aide de première partie, #285) montre des touches : redimensionne `container` à la taille du clavier
--- projeté (HUDRules.keyDisplayFootprint) et renvoie, dans l'ordre des entrées, le libellé et le peintre de chaque touche.
--- noPlate : touches seules, sans la plaque sombre du clavier (touche isolée du tutoriel, #702 : un seul contour).
+-- Cette méthode permet de construire le mini-clavier 3D d'une liste de touches lorsqu'un écran en montre (container
+-- redimensionné, libellé et peintre de chaque touche) ; noPlate : sans la plaque sombre (tutoriel #702).
 function KeyDisplay.buildKeyboard(
 	container: Frame,
 	entries: { HUDRules.KeyDisplayEntry },

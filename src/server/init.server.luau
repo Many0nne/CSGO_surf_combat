@@ -684,6 +684,7 @@ TutorialService.init(tutorialRmt, {
 	syncTools = InventoryStore.syncTools,
 	isNewcomer = StatsStore.isNewcomer,
 	analytics = Analytics.tutorialStep,
+	isSpawning = SpawnManager.isSpawning,
 })
 -- Bruits de pas (#146) : détectés sur chaque position acceptée (joueurs et bots), relayés aux autres clients et
 -- entendus par les bots

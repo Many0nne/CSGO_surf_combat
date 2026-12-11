@@ -9,23 +9,51 @@ local TutorialRules = {}
 TutorialRules.ATTRIBUTE = "InTutorial"
 -- Messages du remote Tutorial, toujours suivis d'une étape ("" si aucune).
 -- Client → serveur : READY (client prêt, le serveur le fait entrer s'il doit voir le tutoriel), RESET (repartir du
--- départ de l'étape), DONE (étape réussie), REPLAY (rejouer depuis APPRENDRE). Serveur → client : START (entrée dans le
--- tutoriel), STAGE (placé au départ d'une étape), FINISH (tutoriel fini, le client entre dans la manche), FAILED
--- (personnage impossible à charger, retour au menu).
+-- départ de l'étape), DONE (étape réussie), REPLAY (rejouer depuis APPRENDRE), DECLINE (START refusé : client hors du
+-- menu, le serveur annule l'entrée). Serveur → client : START (entrée dans le tutoriel), STAGE (placé au départ d'une
+-- étape ; aussi la réponse à un DONE refusé), FINISH (tutoriel fini, le client entre dans la manche), FAILED
+-- (personnage impossible à charger ou perdu, retour au menu), LEAVE (sortie par le debug, retour au menu sans message).
 TutorialRules.READY = "ready"
 TutorialRules.RESET = "reset"
 TutorialRules.DONE = "done"
 TutorialRules.REPLAY = "replay"
+TutorialRules.DECLINE = "decline"
 TutorialRules.START = "start"
 TutorialRules.STAGE = "stage"
 TutorialRules.FINISH = "finish"
 TutorialRules.FAILED = "failed"
+TutorialRules.LEAVE = "leave"
 TutorialRules.CLIENT_MESSAGES = {
 	TutorialRules.READY,
 	TutorialRules.RESET,
 	TutorialRules.DONE,
 	TutorialRules.REPLAY,
+	TutorialRules.DECLINE,
 }
+
+-- État d'un joueur au moment de le faire entrer dans le tutoriel
+export type StartState = {
+	ready: boolean, -- dépendances branchées
+	loading: boolean, -- chargement du tutoriel déjà en vol
+	inTutorial: boolean,
+	hasCharacter: boolean, -- personnage présent dans le Workspace (vivant ou non)
+	spawning: boolean, -- chargement de SpawnManager en vol (apparition dans la manche)
+}
+
+-- Cette méthode permet de dire pourquoi un joueur ne peut pas entrer dans le tutoriel lorsque le serveur l'y ferait
+-- entrer (nil : il peut) ; un chargement de la manche en vol bloquait sinon JOUER pour la session (revue #711).
+function TutorialRules.startRefusal(s: StartState): string?
+	if not s.ready then
+		return "not-ready"
+	elseif s.loading or s.inTutorial then
+		return "in-tutorial"
+	elseif s.hasCharacter then
+		return "has-character"
+	elseif s.spawning then
+		return "spawning"
+	end
+	return nil
+end
 TutorialRules.STAGE_ARGS = { "", "bhop", "strafe", "surf" }
 
 -- Première visite : enregistrement du tutoriel (TutorialStore) lu "done" (fait), "none" (jamais écrit) ou "unknown"
@@ -34,8 +62,7 @@ TutorialRules.STAGE_ARGS = { "", "bhop", "strafe", "surf" }
 export type Record = "done" | "none" | "unknown"
 
 -- Cette méthode permet de décider si un joueur qui arrive doit passer par le tutoriel lorsque ses données sont lues :
--- seulement un compte neuf (ni tutoriel fait, ni statistiques) ; au moindre doute, pas de tutoriel (un ancien joueur
--- ne doit jamais s'y retrouver à cause d'une lecture en échec).
+-- seulement un compte neuf (ni tutoriel fait, ni statistiques) ; au moindre doute, non.
 function TutorialRules.needsTutorial(record: Record, statsFresh: boolean?): boolean
 	return record == "none" and statsFresh == true
 end
@@ -129,9 +156,8 @@ local function tickStrafe(p: Progress, s: Sample)
 	return p.fastTime >= TutorialRules.STRAFE_HOLD
 end
 
--- Cette méthode permet de juger le surf lorsque le joueur se pose : sur la plateforme d'arrivée, après être resté
--- SURF_MIN_TIME sur la rampe. Le contact de surf n'est vu que par instants pendant une glissade (0,23 à 0,36 s comptés
--- sur une descente de 2 s, mesuré) : est « sur la rampe » tout tick à moins de SURF_GRACE du dernier contact.
+-- Cette méthode permet de juger le surf lorsque le joueur se pose sur l'arrivée après SURF_MIN_TIME sur la rampe (tout
+-- tick à moins de SURF_GRACE du dernier contact compte : le contact n'est vu que par instants).
 local function tickSurf(p: Progress, s: Sample)
 	p.surfed = p.surfed or s.surfing
 	if s.surfing then

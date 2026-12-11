@@ -76,10 +76,8 @@ end
 CharacterSyncRules.SPAWN_GRACE = 2
 CharacterSyncRules.SPAWN_STALE_DISTANCE = 100
 
--- Cette méthode permet de savoir si un paquet est parti de l'ancien personnage lorsqu'il arrive juste après un
--- changement de personnage (sortie du tutoriel #702, réapparition) : aucun paquet encore accepté pour le nouveau,
--- arrivé moins de SPAWN_GRACE s après sa création et à plus de SPAWN_STALE_DISTANCE de son point d'apparition. Un tel
--- paquet est ignoré sans être jugé ; passé la fenêtre, tout paquet est jugé normalement (pas de blocage sans fin).
+-- Cette méthode permet de savoir si un paquet vient de l'ancien personnage lorsqu'il arrive juste après un changement
+-- (sortie du tutoriel #702) : avant tout paquet accepté, dans SPAWN_GRACE, loin du point d'apparition (docs/anticheat.md).
 function CharacterSyncRules.isFromPreviousCharacter(
 	accepted: boolean,
 	age: number,

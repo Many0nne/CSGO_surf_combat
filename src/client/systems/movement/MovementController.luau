@@ -97,9 +97,8 @@ function MovementController.onStep(listener: StepListener): () -> ()
 	end
 end
 
--- Cette méthode permet de figer (ou de reprendre) le mouvement lorsque le tutoriel (#702, variante B) montre une
--- consigne en l'air : plus aucun pas ni envoi de position, la caméra tourne toujours, la vitesse est gardée pour la
--- reprise. Sans effet sur la physique elle-même.
+-- Cette méthode permet de figer (ou de reprendre) le mouvement lorsqu'un outil de débogage le demande (sonde du
+-- tutoriel, capture vue joueur) : plus aucun pas ni envoi de position, vitesse gardée.
 function MovementController.setFrozen(on: boolean)
 	frozen = on
 end

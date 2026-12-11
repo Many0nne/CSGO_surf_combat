@@ -595,16 +595,18 @@ function GameStateController.finishTutorial()
 	startSpawnRequest()
 end
 
--- Cette méthode permet de revenir au menu avec un message lorsque le personnage du tutoriel n'a pas pu être chargé
--- (#702, message FAILED).
-function GameStateController.failTutorial(notice: string)
+-- Cette méthode permet de revenir au menu lorsque le tutoriel s'arrête avant la fin (#702) : avec un message si son
+-- personnage est perdu (FAILED), sans message pour une sortie par le debug (LEAVE).
+function GameStateController.failTutorial(notice: string?)
 	if not tutorialActive then
 		return
 	end
 	endTutorial()
 	setState("MENU")
 	Transition.open()
-	MainMenu.showNotice(notice)
+	if notice then
+		MainMenu.showNotice(notice)
+	end
 end
 
 -- Cette méthode permet de savoir si le joueur est dans le tutoriel (#702) lorsqu'un écran s'y adapte.

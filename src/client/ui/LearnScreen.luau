@@ -126,9 +126,8 @@ local function render()
 	addDemos(InfosContext.compose())
 end
 
--- Cette méthode permet de construire l'écran et sa zone de contenu lorsque le client démarre ; `train` pose l'action
--- d'entraînement (#345 : S'ENTRAÎNER, ou QUITTER L'ENTRAÎNEMENT sur un serveur d'entraînement) après RETOUR, et
--- `replay` celle qui relance le tutoriel jouable (#702 : REJOUER LE TUTORIEL), jamais lancé à l'ouverture de l'écran.
+-- Cette méthode permet de construire l'écran lorsque le client démarre ; `train` pose l'action d'entraînement (#345)
+-- après RETOUR, `replay` celle de REJOUER LE TUTORIEL (#702).
 function LearnScreen.init(
 	onClose: () -> (),
 	train: { label: string, action: () -> () }?,

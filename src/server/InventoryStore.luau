@@ -133,8 +133,7 @@ local function hasTimeFor(duration: number): boolean
 end
 
 -- Cette méthode permet de lire ou d'écrire le DataStore avec trois essais espacés lorsque le réseau ou les quotas
--- refusent une requête ; à l'arrêt, aucun essai ne part s'il ne peut pas finir avant closeDeadline. Renvoie la réussite
--- et le résultat.
+-- refusent une requête (aucun essai à l'arrêt après closeDeadline) ; renvoie la réussite et le résultat.
 local function withRetry(fn: () -> any): (boolean, any)
 	if not hasTimeFor(0) then
 		return false, nil

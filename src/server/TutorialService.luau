@@ -35,6 +35,8 @@ local DEBUG_ATTRIBUTE = "DebugTutorial"
 local STATS_WAIT = 20
 -- Marge (studs) du contrôle serveur de l'arrivée du surf : la position acceptée a un peu de retard sur le client
 local GOAL_MARGIN = 8
+-- Délai (s) entre la mort d'un personnage du tutoriel et son rechargement au départ de l'étape
+local RELOAD_DELAY = 1
 
 export type Deps = {
 	-- Tenue équipée (#521) : posée sur le personnage du tutoriel comme en partie
@@ -47,6 +49,8 @@ export type Deps = {
 	syncTools: (Player) -> (),
 	-- Étape du funnel Tutoriel (Analytics.tutorialStep)
 	analytics: (Player, AnalyticsRules.Step, boolean?) -> (),
+	-- Chargement de la manche en vol (SpawnManager.isSpawning) : pas d'entrée dans le tutoriel par-dessus
+	isSpawning: (Player) -> boolean,
 }
 
 local deps: Deps? = nil
@@ -163,36 +167,73 @@ function TutorialService.moveTo(player: Player, stage: TutorialLayout.Stage): bo
 	return true
 end
 
--- Cette méthode permet de faire entrer un joueur dans le tutoriel à une étape lorsqu'il arrive pour la première fois,
--- le rejoue ou par le debug : personnage chargé hors de la manche, marqué, habillé, posé au départ. Refusé s'il a déjà
--- un personnage ou un chargement en vol ; renvoie true si le chargement est lancé. Un échec de chargement renvoie le
--- client au menu (FAILED).
-function TutorialService.start(player: Player, stage: TutorialLayout.Stage, replay: boolean?): boolean
-	local d = deps
-	-- Un personnage détruit (fin de manche, retour au menu) peut rester référencé par Player.Character
-	local current = player.Character
-	if not d or loading[player] or stages[player] or (current and current.Parent) then
-		return false
+-- Cette méthode permet de sortir un joueur du tutoriel lorsqu'il le finit, le refuse ou par le debug : plus marqué en
+-- premier (sa demande d'apparition sera acceptée), puis personnage détruit.
+function TutorialService.leave(player: Player)
+	if not stages[player] then
+		return
 	end
-	stages[player] = stage
+	stages[player] = nil
+	local char = player.Character
+	if char and char:GetAttribute(TutorialRules.ATTRIBUTE) then
+		char:Destroy()
+	end
+end
+
+-- Cette méthode permet de perdre le tutoriel d'un joueur lorsque son personnage ne peut plus y jouer (chargement en
+-- échec, personnage détruit par autre chose que leave) : sortie, puis retour du client au menu (FAILED).
+local function lose(player: Player, reason: string)
+	warn("[TutorialService] tutoriel perdu pour " .. player.Name .. " : " .. reason)
+	TutorialService.leave(player)
+	notify(player, TutorialRules.FAILED)
+end
+
+local loadCharacter: (Player) -> boolean
+
+-- Cette méthode permet de brancher le personnage du tutoriel lorsqu'il arrive. Branchements gardés (revue #711) :
+-- marquage, tenue, collisions, sac vide, mort (rechargé à l'étape), destruction ; ni arme 3P, ni clip, ni gains.
+local function bindCharacter(player: Player, char: Model, stage: TutorialLayout.Stage)
+	local d = deps :: Deps
+	char:SetAttribute(TutorialRules.ATTRIBUTE, true)
+	Participants.markTutorial(char)
+	CharacterAppearance.apply(char, d.outfit(player))
+	CollisionGroups.assignCharacter(char)
+	-- Sans armes : le nouveau sac a pu être rempli avant le marquage ; resynchronisé une fois marqué (sac vidé)
+	task.spawn(d.syncTools, player)
+	local root = char:WaitForChild("HumanoidRootPart", 5) :: BasePart?
+	if root then
+		root.CFrame = TutorialLayout.startCFrame(stages[player] or stage)
+	end
+	-- Mort (Réinitialiser du menu Échap) : rechargé au départ de l'étape en cours, CharacterSync.teleport refusant un mort
+	local humanoid = char:WaitForChild("Humanoid", 5) :: Humanoid?
+	if humanoid then
+		humanoid.Died:Connect(function()
+			task.delay(RELOAD_DELAY, function()
+				if stages[player] and not loading[player] and player.Character == char and player.Parent then
+					if loadCharacter(player) then
+						notify(player, TutorialRules.STAGE, stages[player])
+					end
+				end
+			end)
+		end)
+	end
+	-- Détruit par autre chose que leave ou un rechargement (stages encore posé) : le tutoriel est perdu
+	char.Destroying:Connect(function()
+		if stages[player] and not loading[player] and player.Character == char then
+			task.defer(lose, player, "personnage détruit")
+		end
+	end)
+end
+
+-- Cette méthode permet de charger le personnage du tutoriel lorsqu'un joueur y entre ou y meurt ; renvoie false (client
+-- renvoyé au menu) si le chargement échoue ou si le joueur a renoncé (DECLINE) pendant le chargement.
+loadCharacter = function(player: Player): boolean
+	local stage = stages[player] :: TutorialLayout.Stage
 	loading[player] = true
-	replays[player] = replay == true
-	entered[player] = true
-	-- Avant le chargement : le client quitte le menu et attend ce personnage (au menu, il l'ignorerait)
-	notify(player, TutorialRules.START, stage)
 	local conn: RBXScriptConnection
 	conn = player.CharacterAdded:Connect(function(char)
 		conn:Disconnect()
-		char:SetAttribute(TutorialRules.ATTRIBUTE, true)
-		Participants.markTutorial(char)
-		CharacterAppearance.apply(char, d.outfit(player))
-		CollisionGroups.assignCharacter(char)
-		-- Sans armes : le nouveau sac a pu être rempli avant le marquage ; resynchronisé une fois marqué (sac vidé)
-		task.spawn(d.syncTools, player)
-		local root = char:WaitForChild("HumanoidRootPart", 5) :: BasePart?
-		if root then
-			root.CFrame = TutorialLayout.startCFrame(stages[player] or stage)
-		end
+		bindCharacter(player, char, stage)
 	end)
 	-- Studio : attribut Workspace DebugSpawnFail (comme SpawnManager, #245) = chargement en échec, pour voir le retour au
 	-- menu avec son message
@@ -204,9 +245,42 @@ function TutorialService.start(player: Player, stage: TutorialLayout.Stage, repl
 	loading[player] = nil
 	if not ok then
 		conn:Disconnect()
-		stages[player] = nil
-		warn("[TutorialService] LoadCharacterAsync a échoué pour " .. player.Name .. " :", err)
-		notify(player, TutorialRules.FAILED)
+		lose(player, "LoadCharacterAsync : " .. tostring(err))
+		return false
+	end
+	-- Refusé par le client pendant le chargement (DECLINE) : le personnage chargé ne doit pas rester
+	if not stages[player] then
+		local char = player.Character
+		if char and char:GetAttribute(TutorialRules.ATTRIBUTE) then
+			char:Destroy()
+		end
+		return false
+	end
+	return true
+end
+
+-- Cette méthode permet de faire entrer un joueur dans le tutoriel à une étape (première visite, REJOUER, debug) lorsqu'il
+-- est libre (TutorialRules.startRefusal) ; renvoie true si son personnage est chargé.
+function TutorialService.start(player: Player, stage: TutorialLayout.Stage, replay: boolean?): boolean
+	local d = deps
+	-- Un personnage détruit (fin de manche, retour au menu) peut rester référencé par Player.Character
+	local current = player.Character
+	local refusal = TutorialRules.startRefusal({
+		ready = d ~= nil,
+		loading = loading[player] == true,
+		inTutorial = stages[player] ~= nil,
+		hasCharacter = current ~= nil and current.Parent ~= nil,
+		spawning = d ~= nil and d.isSpawning(player),
+	})
+	if refusal or not d then
+		return false
+	end
+	stages[player] = stage
+	replays[player] = replay == true
+	entered[player] = true
+	-- Avant le chargement : le client quitte le menu et attend ce personnage (hors du menu, il répond DECLINE)
+	notify(player, TutorialRules.START, stage)
+	if not loadCharacter(player) then
 		return false
 	end
 	-- Après le chargement : un échec ne compte pas comme un passage (constaté en Studio, Début compté deux fois)
@@ -214,19 +288,6 @@ function TutorialService.start(player: Player, stage: TutorialLayout.Stage, repl
 		d.analytics(player, AnalyticsRules.Tutorial.START, replay)
 	end
 	return true
-end
-
--- Cette méthode permet de sortir un joueur du tutoriel lorsqu'il le finit (ou par le debug) : plus marqué en premier
--- (sa demande d'apparition sera acceptée), puis personnage détruit.
-function TutorialService.leave(player: Player)
-	if not stages[player] then
-		return
-	end
-	stages[player] = nil
-	local char = player.Character
-	if char and char:GetAttribute(TutorialRules.ATTRIBUTE) then
-		char:Destroy()
-	end
 end
 
 -- Cette méthode permet de finir le tutoriel lorsque le surf est réussi : noté fait (première visite), personnage
@@ -252,7 +313,9 @@ local function onDone(player: Player, stage: string)
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if not root or not TutorialLayout.inGoal(root.Position, GOAL_MARGIN) then
-			warn("[TutorialService] surf annoncé réussi hors de l'arrivée pour " .. player.Name .. " : ignoré")
+			-- Refusé : le client, au noir, attend une réponse ; il repart du départ de l'étape (STAGE)
+			warn("[TutorialService] surf annoncé réussi hors de l'arrivée pour " .. player.Name .. " : refusé")
+			TutorialService.moveTo(player, current)
 			return
 		end
 	end
@@ -329,7 +392,10 @@ end
 local function applyDebug(player: Player)
 	local value = player:GetAttribute(DEBUG_ATTRIBUTE)
 	if value == nil then
-		TutorialService.leave(player)
+		if stages[player] then
+			TutorialService.leave(player)
+			notify(player, TutorialRules.LEAVE)
+		end
 		return
 	end
 	if not table.find(TutorialLayout.STAGES, value) then
@@ -340,7 +406,9 @@ local function applyDebug(player: Player)
 	if stages[player] and player.Character then
 		TutorialService.moveTo(player, stage)
 	elseif not TutorialService.start(player, stage) then
-		warn("[TutorialService] DebugTutorial : revenir au menu d'abord (personnage déjà en jeu)")
+		warn(
+			"[TutorialService] DebugTutorial : revenir au menu d'abord (personnage ou chargement de la manche en cours)"
+		)
 	end
 end
 
@@ -362,6 +430,10 @@ local function onMessage(player: Player, message: string, stage: string)
 		onDone(player, stage)
 	elseif message == TutorialRules.REPLAY then
 		TutorialService.start(player, "bhop", true)
+	elseif message == TutorialRules.DECLINE then
+		-- START refusé par le client (pas au menu) : entrée annulée, personnage détruit s'il est déjà là (sinon à la fin
+		-- du chargement, loadCharacter)
+		TutorialService.leave(player)
 	end
 end
 

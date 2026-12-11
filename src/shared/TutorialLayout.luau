@@ -145,9 +145,8 @@ local function wall(parts: { PartSpec }, stage: Stage, name: string, center: Vec
 	)
 end
 
--- Cette méthode permet d'ajouter le sol, les murets et les marquages d'une piste rectangulaire (bhop, strafe) lorsque le
--- plan est décrit : sol de dessus y = 0, du bord de départ (z = 10) jusqu'à z = -length, murets bas couronnés sur les
--- quatre côtés, bandes au sol le long des murets. Le décor (façades, bornes) vient de Radoub (TutorialDressing).
+-- Cette méthode permet d'ajouter le sol (dessus y = 0, de z = 10 à -length), les murets couronnés et les marquages d'une
+-- piste rectangulaire (bhop, strafe) lorsque le plan est décrit ; le décor vient de TutorialDressing.
 local function track(parts: { PartSpec }, stage: Stage, dims: { width: number, length: number, wall: number })
 	local w, l, h = dims.width, dims.length, dims.wall
 	-- Tronçons d'au plus SEGMENT_MAX studs : une pièce Roblox ne dépasse pas 2048 (au-delà, elle est tronquée)
@@ -181,9 +180,8 @@ local function track(parts: { PartSpec }, stage: Stage, dims: { width: number, l
 	end
 end
 
--- Cette méthode permet d'ajouter la plateforme de départ du surf lorsque le plan est décrit : un sol solide invisible
--- (le mouvement ne doit pas passer entre deux barres) sous une grille fine en croix et son cadre, ajourée pour laisser
--- voir la rampe en contrebas.
+-- Cette méthode permet d'ajouter la plateforme de départ du surf lorsque le plan est décrit : sol solide invisible sous
+-- une grille fine ajourée (la rampe se voit en contrebas, le mouvement ne passe pas entre deux barres).
 local function grating(parts: { PartSpec }, center: Vector3, size: Vector3)
 	table.insert(parts, box("surf", "Start", center, size, "collider"))
 	local top = center.Y + size.Y / 2
@@ -254,9 +252,8 @@ local function ridgePoints(): { Vector3 }
 	return points
 end
 
--- Cette méthode permet de calculer le coin d'un segment de rampe entre deux points de crête lorsque le plan est décrit :
--- CFrame et taille (X local = longueur vers l'avant, Z local = vers la crête, à droite), prolongé de RAMP_OVERLAP aux
--- plis intérieurs.
+-- Cette méthode permet de calculer le coin d'un segment de rampe entre deux points de crête lorsque le plan est décrit
+-- (X local vers l'avant, Z local vers la crête), prolongé de RAMP_OVERLAP aux plis intérieurs.
 local function segmentFrame(a: Vector3, b: Vector3, extendStart: boolean, extendEnd: boolean): (CFrame, Vector3)
 	local r = SURF.ramp
 	local dir = (b - a).Unit
@@ -435,10 +432,8 @@ function TutorialLayout.startAngles(stage: Stage): (number, number)
 	return TutorialLayout.YAW, START_PITCH[stage]
 end
 
--- Cette méthode permet de savoir si une position (racine, monde) est sortie de l'étape lorsque le serveur juge une
--- position acceptée : chute sous la rampe et l'arrivée (surf), sous le sol ou au bout de la piste (bhop, strafe) ; le
--- joueur repart alors du départ. ahead (studs) avance les seuils : le client lance le fondu au noir avant que le
--- serveur ne replace (sans quoi le replacement tombait avant le noir).
+-- Cette méthode permet de savoir si une position est sortie de l'étape (chute, bout de piste) lorsque le serveur la
+-- juge ; ahead (studs) avance les seuils pour que le client lance le fondu au noir avant le replacement.
 function TutorialLayout.isOut(stage: Stage, pos: Vector3, ahead: number?): boolean
 	local a = ahead or 0
 	local p = toLocal(stage, pos)
@@ -451,9 +446,8 @@ function TutorialLayout.isOut(stage: Stage, pos: Vector3, ahead: number?): boole
 	return p.Y < -FALL_MARGIN + a or p.Z < -dims.length + 25 + a
 end
 
--- Cette méthode permet de savoir si une position (racine, monde) est sur la plateforme d'arrivée du surf lorsque la
--- règle de réussite le demande : au-dessus de son dessus (racine à hauteur de corps), dans son emprise ; margin élargit
--- l'emprise (le serveur juge une position un peu en retard).
+-- Cette méthode permet de savoir si une position (racine) est posée sur l'arrivée du surf lorsque la règle de réussite
+-- le demande ; margin élargit l'emprise (le serveur juge une position un peu en retard).
 function TutorialLayout.inGoal(pos: Vector3, margin: number?): boolean
 	local m = margin or 0
 	local p = toLocal("surf", pos)
