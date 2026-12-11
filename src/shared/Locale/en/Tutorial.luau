@@ -5,7 +5,7 @@ return {
 	["ÉTAPE {n}/3 · {name}"] = "STEP {n}/3 · {name}",
 	["AVANCE AVEC {fwd} ET GARDE ESPACE ENFONCÉ"] = "MOVE WITH {fwd} AND KEEP SPACE HELD",
 	["EN L'AIR, LÂCHE {fwd} : TIENS {left} OU {right} ET TOURNE LA SOURIS DU MÊME CÔTÉ"] = "IN THE AIR, RELEASE {fwd}: HOLD {left} OR {right} AND TURN THE MOUSE THE SAME WAY",
-	["SAUTE SUR LA RAMPE, LÂCHE {fwd}, TIENS {right} ET NE BOUGE PAS LA SOURIS"] = "DROP ONTO THE RAMP, RELEASE {fwd}, HOLD {right} AND KEEP THE MOUSE STILL",
+	["SAUTE SUR LA RAMPE, LÂCHE {fwd}, TIENS {right} ET REGARDE DROIT DEVANT"] = "DROP ONTO THE RAMP, RELEASE {fwd}, HOLD {right} AND LOOK STRAIGHT AHEAD",
 	-- Progression
 	["SAUTS ENCHAÎNÉS {n}/{total}"] = "CHAINED JUMPS {n}/{total}",
 	["VITESSE {v} / {target}"] = "SPEED {v} / {target}",

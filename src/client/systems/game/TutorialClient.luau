@@ -48,8 +48,8 @@ local STAGE_TEXT: { [string]: { name: string, instruction: string } } = {
 		instruction = "EN L'AIR, LÂCHE {fwd} : TIENS {left} OU {right} ET TOURNE LA SOURIS DU MÊME CÔTÉ",
 	},
 	-- Z lâché : tenu sur la rampe, il fait glisser hors de la rampe (D + Z mesuré : chute à 2,4 s, #702)
-	-- Souris immobile : le regard part dans l'axe de la rampe, et 10° d'écart font rater (mesuré, #702)
-	surf = { name = "SURF", instruction = "SAUTE SUR LA RAMPE, LÂCHE {fwd}, TIENS {right} ET NE BOUGE PAS LA SOURIS" },
+	-- Regard droit devant : la rampe tolère -12° à +20° (mesuré, #702) ; Z lâché (tenu, il fait glisser hors de la rampe)
+	surf = { name = "SURF", instruction = "SAUTE SUR LA RAMPE, LÂCHE {fwd}, TIENS {right} ET REGARDE DROIT DEVANT" },
 }
 local HINT_TEXT: { [TutorialHints.Hint]: string } = {
 	HOLD_SPACE = "GARDE ESPACE ENFONCÉ",

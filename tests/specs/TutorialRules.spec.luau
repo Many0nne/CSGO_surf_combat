@@ -97,6 +97,24 @@ return function(T, Loader)
 			T.expectEqual(run(p, 1, { onGround = true, surfing = false, speed = 90, inGoal = true }), true)
 		end)
 
+		T.it("refuse le but atteint après avoir seulement touché la face (moins de SURF_MIN_TIME)", function()
+			local p = TutorialRules.newProgress("surf")
+			-- Un contact d'un tick (saut puis air strafe qui frôle la face), puis 1 s en l'air
+			run(p, 1, { onGround = false, surfing = true, speed = 60, inGoal = false })
+			run(p, 64, { onGround = false, surfing = false, speed = 60, inGoal = false }) -- 1 tick + 0,25 s de grâce < SURF_MIN_TIME
+			T.expectEqual(run(p, 5, { onGround = true, surfing = false, speed = 60, inGoal = true }), false)
+		end)
+
+		T.it("compte une glissade où le contact n'est vu que par instants (un tick sur huit)", function()
+			local p = TutorialRules.newProgress("surf")
+			for _ = 1, 16 do
+				run(p, 1, { onGround = false, surfing = true, speed = 90, inGoal = false })
+				run(p, 7, { onGround = false, surfing = false, speed = 90, inGoal = false })
+			end
+			T.expectEqual(p.surfTime >= TutorialRules.SURF_MIN_TIME, true)
+			T.expectEqual(run(p, 1, { onGround = true, surfing = false, speed = 90, inGoal = true }), true)
+		end)
+
 		T.it("refuse le but atteint sans être passé par une face de surf", function()
 			local p = TutorialRules.newProgress("surf")
 			T.expectEqual(run(p, 10, { onGround = true, surfing = false, speed = 30, inGoal = true }), false)

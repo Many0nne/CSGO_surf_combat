@@ -50,11 +50,10 @@ TutorialHints.FREEZING = {
 	RELEASE_FORWARD_RAMP = true,
 	ALONG_RAMP = true,
 }
--- Surf : écart du regard (°) à l'axe de la rampe au-delà duquel l'indice part (10° font déjà rater, mesuré : D pousse
--- alors en avant ou en arrière plus que AIR_SPEED_CAP), et
--- en deçà duquel la variante figée reprend
-TutorialHints.AIM_OFF = 5
-TutorialHints.AIM_OK = 2.5
+-- Surf : écart du regard (°) à l'axe de la rampe au-delà duquel l'indice part, et en deçà duquel la variante figée
+-- reprend. La rampe tolère -12° à +20° (mesuré, #702) : l'indice prévient avant la limite, sans parler pour rien.
+TutorialHints.AIM_OFF = 10
+TutorialHints.AIM_OK = 5
 TutorialHints.FREEZE_COOLDOWN = 2
 
 -- Cette méthode permet de trouver l'erreur à montrer au bhop lorsque le joueur est au sol ou à l'arrêt.

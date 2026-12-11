@@ -27,6 +27,7 @@ local StarterPack = game:GetService("StarterPack")
 local EconomyRules = require(ReplicatedStorage.Shared.EconomyRules)
 local DailyRewardRules = require(ReplicatedStorage.Shared.DailyRewardRules)
 local InventoryRules = require(ReplicatedStorage.Shared.InventoryRules)
+local TutorialRules = require(ReplicatedStorage.Shared.TutorialRules)
 local WalletRules = require(ReplicatedStorage.Shared.WalletRules)
 local CheatLog = require(ServerScriptService.Server.CheatLog)
 local Participants = require(ServerScriptService.Server.Participants)
@@ -218,7 +219,9 @@ function InventoryStore.syncTools(player: Player)
 	for _, tool in tools do
 		table.insert(names, tool.Name)
 	end
-	local wanted = InventoryRules.equippedTools(InventoryStore.equipped(player))
+	-- Tutoriel (#702) : sans armes, sac vidé (le nouveau sac de son personnage déclenche aussi cette synchronisation)
+	local inTutorial = character:GetAttribute(TutorialRules.ATTRIBUTE) == true
+	local wanted = if inTutorial then {} else InventoryRules.equippedTools(InventoryStore.equipped(player))
 	local give, remove = InventoryRules.toolChanges(wanted, names)
 	for _, tool in tools do
 		if table.find(remove, tool.Name) then

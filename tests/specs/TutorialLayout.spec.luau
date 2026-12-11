@@ -24,9 +24,10 @@ return function(T, Loader)
 			T.expectEqual(normal.Y > Config.SURF_NORMAL_MIN, true)
 			local localNormal = Layout.stageFrame("surf"):VectorToObjectSpace(normal)
 			T.expectEqual(localNormal.X < -0.7, true)
-			-- Pente dans les 50-62° conseillés (docs/maps.md)
+			-- Pente proche des 50-62° conseillés (docs/maps.md) : 63° une fois la rampe inclinée de 34° dans l'axe, mesurée
+			-- surfable en Studio (#702)
 			local slope = math.deg(math.acos(normal.Y))
-			T.expectEqual(slope >= 50 and slope <= 62, true)
+			T.expectEqual(slope >= 50 and slope <= 65, true)
 		end)
 
 		T.it("descend sur sa longueur : crête au début sous la plateforme de départ, plus bas au bout", function()
@@ -57,12 +58,15 @@ return function(T, Loader)
 	end)
 
 	T.describe("TutorialLayout surf sans raccourci", function()
-		T.it("met la plateforme d'arrivée à plus de 250 studs du bord de départ", function()
-			local s = Layout.SURF
-			local startEdge = s.start.z - s.start.size.Z / 2
-			local goalNear = s.ramp.zStart - s.ramp.run - s.gap
-			T.expectEqual(startEdge - goalNear >= 250, true)
-		end)
+		T.it(
+			"met la plateforme d'arrivée à plus de 100 studs du bord de départ (saut, bhop et air strafe mesurés en Studio)",
+			function()
+				local s = Layout.SURF
+				local startEdge = s.start.z - s.start.size.Z / 2
+				local goalNear = s.ramp.zStart - s.ramp.run - s.gap
+				T.expectEqual(startEdge - goalNear >= 100, true)
+			end
+		)
 
 		T.it("met le dessus de l'arrivée sous le bas de la face de la rampe (on y descend en sortant)", function()
 			local r = Layout.SURF.ramp
@@ -124,7 +128,7 @@ return function(T, Loader)
 			T.expectEqual(Layout.isOut("bhop", frame * Vector3.new(0, 5, -200)), false)
 			local surf = Layout.stageFrame("surf")
 			T.expectEqual(Layout.isOut("surf", surf * Vector3.new(0, -60, 0)), false)
-			T.expectEqual(Layout.isOut("surf", surf * Vector3.new(0, -200, 0)), true)
+			T.expectEqual(Layout.isOut("surf", surf * Vector3.new(0, Layout.goalTop() - 40, 0)), true)
 		end)
 
 		T.it("reconnaît une racine posée sur la plateforme d'arrivée, marge comprise", function()

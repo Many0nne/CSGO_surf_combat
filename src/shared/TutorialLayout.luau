@@ -33,8 +33,9 @@ export type Stage = "bhop" | "strafe" | "surf"
 TutorialLayout.STAGES = { "bhop", "strafe", "surf" } :: { Stage }
 
 -- Rôle d'une pièce : sol et murs (matière grise), rampe de surf, but (repère lumineux, sans collision ni requête),
--- arête (décor ambré sans collision ni requête)
-export type Role = "floor" | "wall" | "ramp" | "goal" | "edge"
+-- arête (décor ambré sans collision ni requête) ; glass : sol translucide (départ du surf : la rampe, en contrebas, se voit
+-- à travers)
+export type Role = "floor" | "glass" | "wall" | "ramp" | "goal" | "edge"
 export type PartSpec = {
 	name: string,
 	shape: "block" | "wedge",
@@ -50,24 +51,28 @@ local SURF = {
 	index = 2,
 	-- Plateforme de départ : dessus à y = 0, de z = +20 à z = -44, son bord avance de 20 studs au-dessus du début de la
 	-- rampe (crête 6 studs sous son dessous) : la rampe se voit depuis le départ
-	start = { x = -10, z = -12, size = Vector3.new(40, 4, 64) },
+	-- Départ au-dessus du milieu de la face (x = -halfWidth / 2) : de la marge pour dériver vers le haut comme vers le bas
+	start = { x = -36, z = -12, size = Vector3.new(40, 4, 64) },
+	-- Tolérance du regard (#702) : le joueur dérive sur la face d'environ tan(écart) × longueur parcourue (vers la crête
+	-- si son regard part vers la rampe, vers le bas sinon). Rampe courte et pentue dans l'axe (moins de longueur à
+	-- dériver, et la descente paie la montée), face très haute (de la place des deux côtés) : D tenu réussit avec un
+	-- regard écarté de ±12° (et +20°). Avant : 260 de long, 60 de descente, face de 30 : ±4° vers la rampe ratait.
 	ramp = {
 		zStart = -24, -- début de la rampe, sous la plateforme de départ
-		run = 260, -- longueur à l'horizontale
+		run = 120, -- longueur à l'horizontale
 		ridgeStart = -10, -- crête au début, sous le dessus de la plateforme de départ
-		drop = 60, -- descente de la crête sur la longueur
-		height = 30, -- hauteur de la face sous la crête
-		halfWidth = 19.5, -- largeur de la face à l'horizontale (pente atan(30 / 19,5) = 57°)
+		drop = 80, -- descente de la crête sur la longueur (34°)
+		height = 110, -- hauteur de la face sous la crête
+		halfWidth = 71, -- largeur de la face à l'horizontale (pente atan(110 / 71) = 57°)
 	},
-	-- Vide entre le bout de la rampe et la plateforme d'arrivée : court, un regard tourné de 10° vers la rampe freine et
-	-- sort du bout à 18 studs/s (mesuré, #702)
+	-- Vide entre le bout de la rampe et la plateforme d'arrivée
 	gap = 15,
-	-- Dessus 35 studs sous la crête de fin. Large et profonde, mur haut : un regard décalé de 20° le long de la rampe
-	-- sort à 52 ou 168 studs/s au lieu de 106 (mesuré, #702), l'arrivée rattrape une partie de ces écarts
-	goal = { x = -10, length = 160, width = 160, below = 35, wall = 60 },
+	-- Dessus sous le bas de la face de fin ; large, profonde et décalée vers le bas de la face, mur haut : rattrape une
+	-- sortie basse (regard vers le vide) comme une sortie rapide
+	goal = { x = -50, length = 240, width = 280, below = 115, wall = 60 },
 }
 -- Tangage de la caméra au départ (degrés) : surf regard baissé vers la rampe et l'arrivée, sinon à l'horizontale
-local START_PITCH = { bhop = 0, strafe = 0, surf = -18 }
+local START_PITCH = { bhop = 0, strafe = 0, surf = -30 }
 -- Départ du surf : distance (studs) au bord de la plateforme
 local START_FROM_EDGE = 10
 -- Marge de chute sous le sol d'une étape avant le retour au départ
@@ -128,7 +133,7 @@ function TutorialLayout.parts(): { PartSpec }
 
 	local s = SURF
 	local startCenter = Vector3.new(s.start.x, -s.start.size.Y / 2, s.start.z)
-	table.insert(parts, box("surf", "Start", startCenter, s.start.size, "floor"))
+	table.insert(parts, box("surf", "Start", startCenter, s.start.size, "glass"))
 	local rampCf, rampSize = rampFrame()
 	table.insert(parts, { name = "Ramp", shape = "wedge", cframe = rampCf, size = rampSize, role = "ramp" })
 	-- Arête ambrée le long de la crête, posée juste au-dessus (décor, repère du regard). Piste rejetée (#702) : un

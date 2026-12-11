@@ -51,7 +51,7 @@ local function surfGesture(onRamp: (View, any) -> ({ [string]: boolean }, number
 			local held, yaw = onRamp(v, memo)
 			return { held = held, presses = {}, yaw = yaw, pitch = -10 }
 		end
-		return { held = { forward = true }, presses = {}, yaw = 0, pitch = -18 }
+		return { held = { forward = true }, presses = {}, yaw = 0, pitch = -38 }
 	end
 end
 
@@ -253,14 +253,14 @@ local PATTERNS: { [string]: Pattern } = {
 		play = function(v: View, memo: any)
 			local press = not memo.jumped and v.onGround and v.pos.Z <= EDGE_Z
 			memo.jumped = memo.jumped or press
-			return { held = { forward = true }, presses = { jump = press }, yaw = 0, pitch = -18 }
+			return { held = { forward = true }, presses = { jump = press }, yaw = 0, pitch = -38 }
 		end,
 	},
 	["surf-bhop"] = {
 		stage = "surf",
 		duration = 12,
 		play = function()
-			return { held = { forward = true, jump = true }, presses = {}, yaw = 0, pitch = -18 }
+			return { held = { forward = true, jump = true }, presses = {}, yaw = 0, pitch = -38 }
 		end,
 	},
 	["surf-airstrafe"] = {
@@ -270,7 +270,7 @@ local PATTERNS: { [string]: Pattern } = {
 			if not memo.jumped then
 				local press = v.onGround and v.pos.Z <= EDGE_Z
 				memo.jumped = press
-				return { held = { forward = true }, presses = { jump = press }, yaw = 0, pitch = -18 }
+				return { held = { forward = true }, presses = { jump = press }, yaw = 0, pitch = -38 }
 			end
 			memo.airT = (memo.airT or 0) + TICK
 			memo.yaw = memo.yaw or 0
@@ -434,7 +434,7 @@ local function run(deps: Deps, rawName: string)
 	print(
 		string.format(
 			"[TutorialProbe] %s : %s après %.2f s ; réussite %s ; vitesse max %.1f studs/s (course %d) ; série bhop %d ; "
-				.. "surf vu %s ; y min %.1f ; en l'air 45 : %s, 50 : %s",
+				.. "sur la face %.2f s ; y min %.1f ; en l'air 45 : %s, 50 : %s",
 			name,
 			outcome,
 			t,
@@ -442,7 +442,7 @@ local function run(deps: Deps, rawName: string)
 			progress.maxSpeed,
 			MovementConfig.RUN_SPEED,
 			progress.chain,
-			tostring(progress.surfed),
+			progress.surfTime,
 			minY,
 			at(45),
 			at(50)

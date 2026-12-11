@@ -48,6 +48,8 @@ export type Deps = {
 	pauseGuard: (Player) -> (),
 	-- Ancienneté lue dans les statistiques (StatsStore.isNewcomer) : nil tant qu'inconnue
 	isNewcomer: (Player) -> boolean?,
+	-- Sac du joueur selon son personnage (InventoryStore.syncTools : vidé pour un personnage du tutoriel)
+	syncTools: (Player) -> (),
 	-- Étape du funnel Tutoriel (Analytics.tutorialStep)
 	analytics: (Player, AnalyticsRules.Step, boolean?) -> (),
 }
@@ -69,6 +71,7 @@ local awaitingGame: { [Player]: boolean } = {}
 -- Couleurs de la maquette (#702) : gris du béton des maps, arêtes et but ambrés (UITheme.Colors.Accent)
 local COLORS = {
 	floor = Color3.fromRGB(110, 108, 104),
+	glass = Color3.fromRGB(160, 170, 180),
 	wall = Color3.fromRGB(88, 86, 84),
 	ramp = Color3.fromRGB(128, 124, 118),
 	goal = Color3.fromRGB(255, 176, 46),
@@ -107,6 +110,11 @@ local function buildZone(): Model
 			part.CanTouch = false
 			part.CastShadow = false
 			part.Transparency = if spec.role == "goal" then 0.55 else 0
+		elseif spec.role == "glass" then
+			-- Sol solide mais translucide : la rampe, en contrebas, reste visible depuis le départ
+			part.Material = Enum.Material.Glass
+			part.Transparency = 0.6
+			part.CastShadow = false
 		end
 		part.Parent = model
 	end
@@ -176,6 +184,8 @@ function TutorialService.start(player: Player, stage: TutorialLayout.Stage, repl
 		Participants.markTutorial(char)
 		CharacterAppearance.apply(char, d.outfit(player))
 		CollisionGroups.assignCharacter(char)
+		-- Sans armes : le nouveau sac a pu être rempli avant le marquage ; resynchronisé une fois marqué (sac vidé)
+		task.spawn(d.syncTools, player)
 		local root = char:WaitForChild("HumanoidRootPart", 5) :: BasePart?
 		if root then
 			root.CFrame = TutorialLayout.startCFrame(stages[player] or stage)

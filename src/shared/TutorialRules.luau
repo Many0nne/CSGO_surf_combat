@@ -56,6 +56,11 @@ TutorialRules.BHOP_MIN_SPEED = 4
 -- en 20 s (mesures : docs/ui.md « Tutoriel »)
 TutorialRules.STRAFE_SPEED = 50
 TutorialRules.STRAFE_HOLD = 0.1
+-- Surf : temps minimal passé sur la rampe avant de se poser sur l'arrivée : un frôlement d'un tick ne compte pas. Bas
+-- (#702, mesuré) : sur la rampe courte, le surf correct n'y compte que 0,5 s ; un saut puis un air strafe atterrit sur
+-- la face (très large sous le départ) et y compte autant, il passe donc par la rampe
+TutorialRules.SURF_MIN_TIME = 0.3
+TutorialRules.SURF_GRACE = 0.25
 
 export type Stage = "bhop" | "strafe" | "surf"
 
@@ -75,6 +80,8 @@ export type Progress = {
 	wasOnGround: boolean,
 	fastTime: number, -- temps en l'air au-dessus du seuil (strafe)
 	surfed: boolean, -- passé par une face de surf depuis le départ (surf)
+	surfTime: number, -- temps passé sur la rampe depuis le départ (surf)
+	sinceSurf: number, -- temps depuis le dernier contact de surf (surf)
 	maxSpeed: number, -- vitesse horizontale la plus haute depuis le départ
 	done: boolean,
 }
@@ -88,6 +95,8 @@ function TutorialRules.newProgress(stage: Stage): Progress
 		wasOnGround = true,
 		fastTime = 0,
 		surfed = false,
+		surfTime = 0,
+		sinceSurf = math.huge,
 		maxSpeed = 0,
 		done = false,
 	}
@@ -124,11 +133,20 @@ local function tickStrafe(p: Progress, s: Sample)
 	return p.fastTime >= TutorialRules.STRAFE_HOLD
 end
 
--- Cette méthode permet de juger le surf lorsque le joueur se pose : sur la plateforme d'arrivée, après être passé par
--- une face de surf (filet si un raccourci existait sans la rampe).
+-- Cette méthode permet de juger le surf lorsque le joueur se pose : sur la plateforme d'arrivée, après être resté
+-- SURF_MIN_TIME sur la rampe. Le contact de surf n'est vu que par instants pendant une glissade (0,23 à 0,36 s comptés
+-- sur une descente de 2 s, mesuré) : est « sur la rampe » tout tick à moins de SURF_GRACE du dernier contact.
 local function tickSurf(p: Progress, s: Sample)
 	p.surfed = p.surfed or s.surfing
-	return p.surfed and s.onGround and s.inGoal
+	if s.surfing then
+		p.sinceSurf = 0
+	else
+		p.sinceSurf += s.dt
+	end
+	if p.surfed and p.sinceSurf <= TutorialRules.SURF_GRACE then
+		p.surfTime += s.dt
+	end
+	return p.surfTime >= TutorialRules.SURF_MIN_TIME and s.onGround and s.inGoal
 end
 
 -- Cette méthode permet d'avancer le suivi d'une étape d'un tick du mouvement lorsque le client le simule ; renvoie
