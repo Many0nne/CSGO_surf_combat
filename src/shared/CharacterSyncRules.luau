@@ -72,6 +72,25 @@ function CharacterSyncRules.awaitsAck(requiredAck: number, ack: number): boolean
 	return ack < requiredAck
 end
 
+-- Changement de personnage : fenêtre (s) et distance (studs) au-delà desquelles un paquet est jugé parti de l'ancien
+CharacterSyncRules.SPAWN_GRACE = 2
+CharacterSyncRules.SPAWN_STALE_DISTANCE = 100
+
+-- Cette méthode permet de savoir si un paquet est parti de l'ancien personnage lorsqu'il arrive juste après un
+-- changement de personnage (sortie du tutoriel #702, réapparition) : aucun paquet encore accepté pour le nouveau,
+-- arrivé moins de SPAWN_GRACE s après sa création et à plus de SPAWN_STALE_DISTANCE de son point d'apparition. Un tel
+-- paquet est ignoré sans être jugé ; passé la fenêtre, tout paquet est jugé normalement (pas de blocage sans fin).
+function CharacterSyncRules.isFromPreviousCharacter(
+	accepted: boolean,
+	age: number,
+	spawnPos: Vector3,
+	pos: Vector3
+): boolean
+	return not accepted
+		and age < CharacterSyncRules.SPAWN_GRACE
+		and (pos - spawnPos).Magnitude > CharacterSyncRules.SPAWN_STALE_DISTANCE
+end
+
 -- Cette méthode permet au client de décider s'il applique une correction du serveur lorsqu'elle arrive : position
 -- valide, numéro plus récent que la dernière correction appliquée (ack), et pour le personnage local actuel (target).
 function CharacterSyncRules.acceptsCorrection(char: any, pos: any, seq: any, target: Model?, ack: number): boolean

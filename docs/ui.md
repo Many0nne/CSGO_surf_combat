@@ -1286,9 +1286,15 @@ Zone isolée (`TutorialLayout`, construite par `TutorialService`) : bhop, air st
   `TutorialDressing` clone le quai nord de Radoub (façade du hangar 04, bandeaux, bornes ; ni sols, ni rampes, ni
   portique, ni cabine qui barreraient la piste) derrière les murets : le bhop a la largeur du quai (54), façade à
   gauche et bornes à droite ; le strafe a la façade des deux côtés, répétée. Murets bas (4) en béton préfabriqué de
-  Radoub, couronnement ambre mat. Surf : rampe aux couleurs de Ski2, départ en caillebotis (lames de tôle larmée sans
-  collision au-dessus d'un sol invisible : le mouvement ne doit pas passer entre deux lames), arrivée en dalle épaisse
-  (10) à bandeau d'acier et cadre ambre.
+  Radoub, couronnement ambre mat. Surf : rampe aux couleurs de Ski2, départ en grille fine d'acier clair (barres de 0,2
+  et 0,12 de haut, tous les 0,6 en travers et 2,4 en long, sans collision au-dessus d'un sol invisible : le mouvement
+  ne doit pas passer entre deux barres) ; des lames larges et sombres « mangeaient » le bas de l'écran ; arrivée en
+  dalle épaisse (10) à bandeau d'acier et cadre ambre.
+- **Touche à presser** (indice « avance ») : cadre ambre qui pulse, touche claire ; jamais la couleur d'appui de
+  `KeyDisplay` (rouge, lue comme une erreur).
+- **Changement de personnage** (sortie du tutoriel) : les premiers paquets peuvent encore venir de l'ancien personnage
+  (îlot à 37 000 studs) ; `CharacterSyncRules.isFromPreviousCharacter` les ignore sans les juger (2 s au plus, avant
+  le premier paquet accepté, à plus de 100 studs du point d'apparition).
 - **Profil du surf** (`SURF.ramp.profile`, P2) : passage du creux à 109 studs/s, arrivée à 83 (sonde `surf-ok`) ; un
   regard tourné de θ vers le vide n'appuie plus sur la face dès v > AIR_SPEED_CAP / sin θ : tolérance 0 à +4°.
 - **Studio** : `DebugTutorial` (Player, Server) = étape ; `DebugTutorialProbe` (Player, Client) = geste joué, « +geste »

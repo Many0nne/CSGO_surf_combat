@@ -100,8 +100,8 @@ local function key(parent: Frame, action: string, state: KeyState, order: number
 		strike(holder, size.X.Offset * KEY_SCALE, size.Y.Offset * KEY_SCALE)
 		return holder, nil
 	end
-	-- À tenir : cadre ambre autour de la touche (la couleur d'appui de KeyDisplay est rouge, comme le trait qui barre) ;
-	-- à presser : le cadre clignote et la touche s'enfonce en rythme
+	-- À tenir : cadre ambre autour de la touche ; à presser : le cadre pulse, la touche reste claire (la couleur d'appui
+	-- de KeyDisplay est rouge, comme le trait qui barre : elle se lirait comme une erreur)
 	local frame = UIKit.frame({
 		Name = "Lit",
 		BackgroundTransparency = 1,
@@ -115,15 +115,10 @@ local function key(parent: Frame, action: string, state: KeyState, order: number
 	if state == "hold" then
 		return holder, nil
 	end
-	local down = false
 	return holder,
 		function(t: number)
-			local wanted = (t % PULSE_PERIOD) < PULSE_PERIOD / 2
-			stroke.Transparency = if wanted then 0 else 0.7
-			if cap and wanted ~= down then
-				down = wanted
-				cap.paint(down)
-			end
+			local lit = (t % PULSE_PERIOD) < PULSE_PERIOD / 2
+			stroke.Transparency = if lit then 0 else 0.75
 		end
 end
 

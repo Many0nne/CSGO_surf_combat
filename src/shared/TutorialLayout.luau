@@ -93,10 +93,13 @@ local START_PITCH = { bhop = 0, strafe = 0, surf = -30 }
 local START_FROM_EDGE = 10
 -- Marge de chute sous le sol d'une étape avant le retour au départ
 local FALL_MARGIN = 30
--- Caillebotis du départ du surf : une lame (largeur) tous les GRATING_PITCH studs, cadre de GRATING_FRAME de large
-local GRATING_PITCH = 1.2
-local GRATING_SLAT = 0.45
-local GRATING_FRAME = 1.6
+-- Caillebotis du départ du surf : grille fine en croix (une barre de GRATING_BAR de large tous les GRATING_PITCH studs en
+-- travers, tous les GRATING_COLUMN_PITCH dans la longueur), cadre de GRATING_FRAME : la rampe en contrebas domine la vue
+local GRATING_PITCH = 0.6
+local GRATING_BAR = 0.2
+local GRATING_HEIGHT = 0.12 -- barres basses : vues en rasant, elles masquent moins la rampe
+local GRATING_COLUMN_PITCH = 2.4 -- barres dans le sens de la marche, plus espacées (porteuses)
+local GRATING_FRAME = 0.8
 -- Arrivée du surf : épaisseur de la dalle, hauteur du bandeau d'acier de son bord
 local GOAL_THICKNESS = 10
 local GOAL_TRIM = 1.2
@@ -165,12 +168,11 @@ local function track(parts: { PartSpec }, stage: Stage, dims: { width: number, l
 end
 
 -- Cette méthode permet d'ajouter la plateforme de départ du surf lorsque le plan est décrit : un sol solide invisible
--- (le mouvement ne doit pas passer entre deux lames) sous un caillebotis de lames en travers et son cadre, ajouré pour
--- laisser voir la rampe en contrebas.
+-- (le mouvement ne doit pas passer entre deux barres) sous une grille fine en croix et son cadre, ajourée pour laisser
+-- voir la rampe en contrebas.
 local function grating(parts: { PartSpec }, center: Vector3, size: Vector3)
 	table.insert(parts, box("surf", "Start", center, size, "collider"))
 	local top = center.Y + size.Y / 2
-	local barY = top - 0.4
 	local inner = size - Vector3.new(GRATING_FRAME * 2, 0, GRATING_FRAME * 2)
 	for _, side in { -1, 1 } do
 		table.insert(
@@ -178,9 +180,9 @@ local function grating(parts: { PartSpec }, center: Vector3, size: Vector3)
 			box(
 				"surf",
 				"StartFrame",
-				center + Vector3.new(side * (size.X / 2 - GRATING_FRAME / 2), size.Y / 2 - 0.6, 0),
-				Vector3.new(GRATING_FRAME, 1.2, size.Z),
-				"trim"
+				Vector3.new(center.X + side * (size.X / 2 - GRATING_FRAME / 2), top - 0.3, center.Z),
+				Vector3.new(GRATING_FRAME, 0.6, size.Z),
+				"grating"
 			)
 		)
 		table.insert(
@@ -188,35 +190,37 @@ local function grating(parts: { PartSpec }, center: Vector3, size: Vector3)
 			box(
 				"surf",
 				"StartFrame",
-				center + Vector3.new(0, size.Y / 2 - 0.6, side * (size.Z / 2 - GRATING_FRAME / 2)),
-				Vector3.new(inner.X, 1.2, GRATING_FRAME),
-				"trim"
-			)
-		)
-	end
-	-- Lames en travers de la marche (le long de X), et deux longerons dessous
-	local count = math.floor(inner.Z / GRATING_PITCH)
-	local first = center.Z - (count - 1) * GRATING_PITCH / 2
-	for i = 0, count - 1 do
-		table.insert(
-			parts,
-			box(
-				"surf",
-				"StartSlat",
-				Vector3.new(center.X, barY, first + i * GRATING_PITCH),
-				Vector3.new(inner.X, 0.8, GRATING_SLAT),
+				Vector3.new(center.X, top - 0.3, center.Z + side * (size.Z / 2 - GRATING_FRAME / 2)),
+				Vector3.new(inner.X, 0.6, GRATING_FRAME),
 				"grating"
 			)
 		)
 	end
-	for _, side in { -1, 1 } do
+	-- Barres en travers (le long de X), puis dans le sens de la marche (le long de Z), un peu plus bas
+	local rows = math.floor(inner.Z / GRATING_PITCH)
+	local firstZ = center.Z - (rows - 1) * GRATING_PITCH / 2
+	for i = 0, rows - 1 do
 		table.insert(
 			parts,
 			box(
 				"surf",
-				"StartBeam",
-				Vector3.new(center.X + side * inner.X / 4, barY - 1, center.Z),
-				Vector3.new(0.8, 1.2, inner.Z),
+				"StartBar",
+				Vector3.new(center.X, top - GRATING_HEIGHT / 2, firstZ + i * GRATING_PITCH),
+				Vector3.new(inner.X, GRATING_HEIGHT, GRATING_BAR),
+				"grating"
+			)
+		)
+	end
+	local columns = math.floor(inner.X / GRATING_COLUMN_PITCH)
+	local firstX = center.X - (columns - 1) * GRATING_COLUMN_PITCH / 2
+	for i = 0, columns - 1 do
+		table.insert(
+			parts,
+			box(
+				"surf",
+				"StartBar",
+				Vector3.new(firstX + i * GRATING_COLUMN_PITCH, top - GRATING_HEIGHT * 1.5, center.Z),
+				Vector3.new(GRATING_BAR, GRATING_HEIGHT, inner.Z),
 				"grating"
 			)
 		)

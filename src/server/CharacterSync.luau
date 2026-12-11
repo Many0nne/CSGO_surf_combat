@@ -62,6 +62,9 @@ type Track = {
 	voidReportedAt: number, -- dernier signalement du vide (journal seul : un par VOID_SILENCE)
 	yaw: number?, -- dernier cap accepté et son heure de réception (os.clock), lus par les stats de visée (#178)
 	yawAt: number?,
+	createdAt: number, -- création du suivi (nouveau personnage)
+	spawnPos: Vector3, -- racine à la création : point d'apparition
+	accepted: boolean, -- un paquet a déjà été accepté pour ce personnage
 }
 
 local tracks: { [Player]: Track } = {}
@@ -211,6 +214,9 @@ local function trackFor(player: Player, char: Model, root: BasePart, now: number
 			refusedAt = -math.huge,
 			voidReportedAt = -math.huge,
 			guard = MovementGuardRules.newGuard(now, root.Position),
+			createdAt = now,
+			spawnPos = root.Position,
+			accepted = false,
 		}
 		tracks[player] = track
 	end
@@ -276,6 +282,7 @@ function CharacterSync.teleport(player: Player, pos: Vector3): boolean
 	pausedGuards[player] = nil
 	root.CFrame = CFrame.new(pos) * root.CFrame.Rotation
 	track.lastPos = pos
+	track.spawnPos = pos
 	track.budget = budgetFor(player, now)
 	track.guard = MovementGuardRules.newGuard(now, pos)
 	requireCorrection(player, track, now)
@@ -359,6 +366,11 @@ local function onClientPosition(
 		return
 	end
 	track.acked = true
+	-- Parti de l'ancien personnage (sortie du tutoriel, réapparition) : le client n'a pas encore pris le nouveau ; ignoré
+	-- sans être jugé, sinon un « déplacement » de l'îlot du tutoriel à la map serait journalisé (#702)
+	if CharacterSyncRules.isFromPreviousCharacter(track.accepted, now - track.createdAt, track.spawnPos, pos) then
+		return
+	end
 	-- Paquet jugé (seau, puis noclip et vol) : dénominateur des taux de la catégorie Movement (#297)
 	CheatLog.judged(Participants.fromPlayer(player), CheatLog.Judged.POSITION)
 	-- Pas de délai minimal entre deux paquets : des paquets groupés passent, chacun consomme le seau (débit borné par
@@ -383,6 +395,7 @@ local function onClientPosition(
 		return
 	end
 	local from = track.lastPos
+	track.accepted = true
 	track.lastPos = pos
 	track.yaw = yaw
 	track.yawAt = now

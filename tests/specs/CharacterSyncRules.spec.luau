@@ -339,4 +339,22 @@ return function(T, Loader)
 			end
 		)
 	end)
+
+	T.describe("CharacterSyncRules.isFromPreviousCharacter", function()
+		local spawn = Vector3.new(100, 84, 0)
+		local tutorial = Vector3.new(-3000, 600, 37000)
+
+		T.it("ignore un paquet de l'îlot du tutoriel juste après l'apparition dans la map (#702)", function()
+			T.expectEqual(Rules.isFromPreviousCharacter(false, 0.1, spawn, tutorial), true)
+		end)
+
+		T.it("juge un paquet proche du point d'apparition", function()
+			T.expectEqual(Rules.isFromPreviousCharacter(false, 0.1, spawn, spawn + Vector3.new(3, 0, 2)), false)
+		end)
+
+		T.it("juge tout paquet une fois un paquet accepté ou la fenêtre passée (pas de blocage sans fin)", function()
+			T.expectEqual(Rules.isFromPreviousCharacter(true, 0.1, spawn, tutorial), false)
+			T.expectEqual(Rules.isFromPreviousCharacter(false, Rules.SPAWN_GRACE + 0.1, spawn, tutorial), false)
+		end)
+	end)
 end

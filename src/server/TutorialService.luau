@@ -82,7 +82,7 @@ local LOOKS: { [string]: Look } = {
 	collider = { color = rgb(158, 154, 146), material = M.Concrete }, -- invisible
 	wall = { color = rgb(196, 192, 184), material = M.Concrete }, -- Radoub Walls/precast
 	ramp = { color = rgb(96, 124, 160), material = M.SmoothPlastic }, -- Ski2 Ramps
-	grating = { color = rgb(70, 74, 82), material = M.DiamondPlate }, -- Radoub Ramps/surf (tôle larmée)
+	grating = { color = rgb(186, 188, 184), material = M.Metal }, -- Radoub Dressing/Quays (garde-corps d'acier)
 	trim = { color = rgb(62, 70, 82), material = M.Metal }, -- Radoub Dressing/Facades (bandeaux)
 	stripe = { color = AMBER, material = M.SmoothPlastic },
 	coping = { color = AMBER, material = M.SmoothPlastic },
