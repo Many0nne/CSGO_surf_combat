@@ -248,6 +248,16 @@ def jonction(uv, r_s, ar, dp, faisc, UU, VV, G, d_pau):
     faisc = np.r_[faisc, np.ones(len(P), bool)]
     h_j = np.r_[np.full(n0, np.inf), Hj]
     neuf = np.r_[np.zeros(n0, bool), np.ones(len(P), bool)]
+    # reprise 4 : drapeaux par élément (« dome » : section bombée pleine ; « param » : couleur réglée par la position le
+    # long de l'élément, rouge-brun du liseré → bordeaux, au lieu de la distance à la paupière)
+    global DOME, LPARAM
+    DOME, LPARAM = np.zeros(len(uv), bool), np.full(len(uv), -1.0)
+    for nom, dr in J.get("drapeaux", {}).items():
+        idx = par_nom[nom]
+        for k_, i in enumerate(idx):
+            DOME[i] = bool(dr.get("dome"))
+            if dr.get("param"):
+                LPARAM[i] = k_ / max(len(idx) - 1, 1)
     print("JONCTION retires", int(dedans.sum()), "ajoutes", len(P), "bras rattaches", attaches, "/", len(set(coupes)))
     return uv, r_s, ar, dp, faisc, h_j, neuf
 
@@ -370,6 +380,8 @@ def preparer(UU, VV, G, d_pau, d_g, ok_lame):
     if C5:  # étape 5 : faisceau vertical (« tendon central ») au départ des deux pointes de la paupière
         uv, r_s, ar, dp, faisc = faisceau(uv, r_s, ar, dp, faisc, UU, VV, G, d_pau, ok_lame)
     h_j, neuf = np.full(len(uv), np.inf), np.zeros(len(uv), bool)
+    global DOME, LPARAM
+    DOME, LPARAM = np.zeros(len(uv), bool), np.full(len(uv), -1.0)
     if JONC:  # jonction : l'élément continu remplace le haut du couloir œil → manche
         uv, r_s, ar, dp, faisc, h_j, neuf = jonction(uv, r_s, ar, dp, faisc, UU, VV, G, d_pau)
     n = len(uv)
@@ -432,7 +444,7 @@ def preparer(UU, VV, G, d_pau, d_g, ok_lame):
     r_f = mono(r_f)  # effilement compris : aucune remontée vers l'extérieur
     H = np.minimum(K_HW * 2 * r_f, H_CAP * k)
     if JONC:  # relief visé de l'élément de jonction, puis aucune remontée le long d'un chemin depuis la paupière
-        H = mono(np.minimum(H, h_j))
+        H = mono(np.where(neuf, h_j, H))  # relief visé tel quel (pas de plafond des bras : la langue est plus haute)
     # direction de l'axe : axe principal des voisins à deux pas
     t = np.zeros((n, 2))
     for i in range(n):
@@ -449,7 +461,7 @@ def preparer(UU, VV, G, d_pau, d_g, ok_lame):
     info = {"points_axe": int(n), "part_recourbee": round(part, 3), "bouts_prolonges": len(bouts),
             "racines": len(racines), "composantes": int(nc)}
     return {"uv": uv, "r_dessin": r_s, "r_mono": r_m, "r": r_f, "H": H, "t": t, "dp": dp, "g": g, "reste": reste,
-            "ar": ar, "bouts": bouts, "k": k, "faisc": faisc}, info
+            "ar": ar, "bouts": bouts, "k": k, "faisc": faisc, "dome": DOME, "lparam": LPARAM}, info
 
 
 # Cette méthode permet de poser les cordons sur une grille (disques le long des axes, le plus haut gagne) : hauteur,
@@ -461,7 +473,11 @@ def cordons(prep, UU, VV, G):
     Tx, Ty = np.zeros((NY, NX)), np.zeros((NY, NX))
     Cu, Cv = np.zeros((NY, NX)), np.zeros((NY, NX))
     Df = np.full((NY, NX), 9.0)
-    for (u, v), rr, hh, (tx, ty), dd in zip(prep["uv"], prep["r"], prep["H"], prep["t"], prep["dp"]):
+    Lp = np.full((NY, NX), -1.0)
+    dome_ = prep.get("dome", np.zeros(len(prep["uv"]), bool))
+    lpar_ = prep.get("lparam", np.full(len(prep["uv"]), -1.0))
+    for ((u, v), rr, hh, (tx, ty), dd), dm, lp in zip(zip(prep["uv"], prep["r"], prep["H"], prep["t"], prep["dp"]), dome_,
+                                                     lpar_):
         if rr < 0.6 * G or hh <= 0:
             continue
         kk = int(np.ceil(rr / G)) + 1
@@ -471,7 +487,9 @@ def cordons(prep, UU, VV, G):
             continue
         du, dv = UU[ja:jb, ia:ib] - u, VV[ja:jb, ia:ib] - v
         s2 = (du * du + dv * dv) / (rr * rr)
-        if TOIT:  # toit adouci : crête au milieu, flancs qui descendent jusqu'à la pierre
+        if dm:  # langue (reprise 4) : section bombée pleine, bords qui retombent sur la pierre
+            hd = hh * np.clip(1 - s2, 0, 1) ** 0.75
+        elif TOIT:  # toit adouci : crête au milieu, flancs qui descendent jusqu'à la pierre
             hd = hh * np.clip(1 - np.sqrt(s2), 0, 1) ** P_TOIT
         else:
             hd = hh * np.clip(1 - s2, 0, 1) ** SECTION
@@ -486,6 +504,9 @@ def cordons(prep, UU, VV, G):
         Ty[ja:jb, ia:ib] = np.where(mieux, ty, Ty[ja:jb, ia:ib])
         Cu[ja:jb, ia:ib] = np.where(mieux, u, Cu[ja:jb, ia:ib])
         Cv[ja:jb, ia:ib] = np.where(mieux, v, Cv[ja:jb, ia:ib])
+        Lp[ja:jb, ia:ib] = np.where(mieux, lp, Lp[ja:jb, ia:ib])
+    global LP_GRILLE
+    LP_GRILLE = Lp
     return Hf, Ac, Wf, Df, Tx, Ty, Cu, Cv
 
 
@@ -579,11 +600,27 @@ def poser(UU, VV, G, m_out, m_in, d_pau, u_pau, pau, bw, dos):
     h_web = K_WEB * ndi.gaussian_filter(ndi.maximum_filter(Hc, size=int(0.05 / G) | 1), 2.0) * w_web
     h = np.maximum(Hc, h_web) * ~m_in
     h = ndi.gaussian_filter(h, 0.6)
+    m_f = None
+    if JONC:  # F1 : fente en amande pointue creusée dans la langue (fond = pierre)
+        J_, _ = jonction_lire()
+        if "F1_fente" in J_:
+            fu, fv, fa, fb = J_["F1_fente"]
+            vv_ = np.abs(VV - fv) / (fb / 2)
+            lar = (fa / 2) * np.sqrt(np.clip(1 - vv_ ** 2, 0, 1)) ** 1.3  # pointue en haut et en bas
+            dedans_f = (np.abs(UU - fu) < lar) & (vv_ < 1)
+            m_f = ndi.gaussian_filter(dedans_f.astype(float), 0.6)
+            h = h * (1 - m_f)
     F = ((Hc > 0.0015) | (h_web > 0.003)) & ~m_out & ~m_in
     cord = Hc > 0.0015
+    if m_f is not None:  # fond de F1 : pas de peau, la pierre
+        F &= ~(m_f > 0.5)
+        cord &= ~(m_f > 0.5)
     # couleur : rose au pied de la paupière → rouge-brun sur FONTE → bordeaux → violet ; bouts sombres ; palmure plus
     # sombre
     t = np.clip(d_pau, 0, None)
+    if JONC:  # langue : couleur du liseré (rouge-brun) qui glisse vers le bordeaux en montant, jamais violette
+        lp_c = LP_GRILLE[::k2, ::k2]
+        t = np.where(lp_c >= 0, FONTE + 0.5 * np.clip(lp_c, 0, 1), t)
     k1 = lisse(t / FONTE)[..., None]
     col = C_ROSE * (1 - k1) + C_COLL * k1
     c_bras = np.where((t < 0.6)[..., None], C_COLL + (C_BORD - C_COLL) * lisse((t - FONTE) / (0.6 - FONTE))[..., None],

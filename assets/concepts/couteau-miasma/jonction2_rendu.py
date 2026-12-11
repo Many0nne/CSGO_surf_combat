@@ -20,8 +20,8 @@ MAX_TRI = 6000
 import os  # noqa: E402
 
 # J3 (reprise 3) : scène de base (chair J3, manche sans bague) et brins dans jonction/J3 ; sinon étape 1 + jonction/J2/<v>
-DOS_V = ICI / "jonction" / "J3" if VAR == "J3" else ICI / "jonction" / "J2" / VAR
-BASE = DOS_V / "miasma_jonction.blend" if VAR == "J3" else ICI / "jonction" / "J1" / "miasma_jonction.blend"
+DOS_V = ICI / "jonction" / VAR if VAR in ("J3", "J4") else ICI / "jonction" / "J2" / VAR
+BASE = DOS_V / "miasma_jonction.blend" if VAR in ("J3", "J4") else ICI / "jonction" / "J1" / "miasma_jonction.blend"
 bpy.ops.wm.open_mainfile(filepath=str(BASE))
 sc = bpy.context.scene
 d = np.load(DOS_V / "souche.npz")
@@ -60,6 +60,19 @@ b_.inputs["Roughness"].default_value = 0.6
 if MODE == "co":  # couleur : brins teintés comme les bras de la chair vers leurs bouts (bordeaux-violet, crête lisse)
     b_.inputs["Base Color"].default_value = (0.040, 0.016, 0.024, 1)
     b_.inputs["Roughness"].default_value = 0.42
+    if VAR == "J4":  # brins : bordeaux de la langue au départ → violet des bouts de bras (dégradé selon Z)
+        nt_ = argile.node_tree
+        tc_ = nt_.nodes.new("ShaderNodeTexCoord")
+        sx_ = nt_.nodes.new("ShaderNodeSeparateXYZ")
+        mr_ = nt_.nodes.new("ShaderNodeMapRange")
+        mr_.inputs["From Min"].default_value, mr_.inputs["From Max"].default_value = 0.0, 0.40
+        cr_ = nt_.nodes.new("ShaderNodeValToRGB")
+        cr_.color_ramp.elements[0].color = (0.072, 0.020, 0.030, 1)  # bordeaux (sRVB ≈ 75, 40, 48)
+        cr_.color_ramp.elements[1].color = (0.040, 0.020, 0.052, 1)  # violet sombre (sRVB ≈ 56, 40, 64)
+        nt_.links.new(tc_.outputs["Object"], sx_.inputs["Vector"])
+        nt_.links.new(sx_.outputs["Z"], mr_.inputs["Value"])
+        nt_.links.new(mr_.outputs["Result"], cr_.inputs["Fac"])
+        nt_.links.new(cr_.outputs["Color"], b_.inputs["Base Color"])
     MODE = "cy"
 ob.data.materials.append(argile)
 cam = sc.camera
@@ -113,6 +126,8 @@ for vue in VUES:
             ortho((0, 1, 0), (0, 0, 1), (0, 0, -0.12), 1.6)
         elif vue == "oeilmanche":  # de face, de l'œil (bas) au manche (haut)
             ortho((0, 1, 0), (0, 0, 1), (-0.03, 0, -0.62), 2.3)
+        elif vue == "rasant":  # rasant à 20° de la face, depuis la droite : relief de la langue
+            ortho((-math.cos(math.radians(20)), math.sin(math.radians(20)), 0), (0, 0, 1), (0, -0.1, -0.55), 2.0)
         elif vue == "dos":
             ortho((0, -1, 0), (0, 0, 1), (0, 0, -0.12), 1.6)
         elif vue == "profil":  # de droite (+X), un peu plongeant pour passer au-dessus du coin droit

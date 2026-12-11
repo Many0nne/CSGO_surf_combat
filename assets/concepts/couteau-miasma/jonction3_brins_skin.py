@@ -13,7 +13,7 @@ import numpy as np
 from mathutils import Vector
 
 ICI = Path(sys.argv[sys.argv.index("--") + 1 :][0])
-D = ICI / "jonction" / "J3"
+D = ICI / "jonction" / (sys.argv[sys.argv.index("--") + 2] if len(sys.argv) > sys.argv.index("--") + 2 else "J3")
 g = json.loads((D / "brins.json").read_text(encoding="utf-8"))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
