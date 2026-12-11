@@ -8,6 +8,7 @@
 #   uv run jonction12_veines.py   → jonction/J12/veines_manche.npz, veines_manche_fibres.png, veines_manche.json
 import json
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -324,6 +325,18 @@ for sx in (-1, 1):
         for x_ in np.arange(0.20, 0.345, 0.012):
             ctrl.append((*tranche(sx * x_, sy * 0.024, sy * 0.55), 0.10, 0.05))
         veine(ctrl, (TC_MASSE + 0.02, TC_MASSE + 0.4), nom="biais", prog=True)
+
+# Préparation Roblox : avec J12_COURBES=<fichier.npz>, écrit les axes des veines (point, normale, largeur, relief,
+# couleur, abscisse) pour la version basse (roblox1_veines.py) et s'arrête sans réécrire les livrables de J12.
+if os.environ.get("J12_COURBES"):
+    np.savez_compressed(os.environ["J12_COURBES"], n=np.array([len(V["P"]) for V in VEINES]),
+                        P=np.concatenate([V["P"] for V in VEINES]), N=np.concatenate([V["N"] for V in VEINES]),
+                        W=np.concatenate([V["W"] for V in VEINES]), H=np.concatenate([V["H"] for V in VEINES]),
+                        tc=np.concatenate([V["tc"] for V in VEINES]), l=np.concatenate([V["l"] for V in VEINES]),
+                        pointe=np.array([V["pointe"] for V in VEINES]), nom=np.array([V["nom"] for V in VEINES]),
+                        consts=np.array([BURY, TC_MASSE, *C_MASSE, *C_VIOL, *C_BOUT]))
+    print("COURBES", len(VEINES))
+    raise SystemExit(0)
 
 # ── maillage : un anneau de section par point (dessus en dôme, dessous plat enfoncé), bouts fermés ──
 NS_ = 14  # points du dessus
