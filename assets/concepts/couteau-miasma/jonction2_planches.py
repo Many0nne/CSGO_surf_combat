@@ -102,6 +102,10 @@ cote([titre(ref.crop((0, 0, W, hh)), "image"), titre(cy34.crop((0, 0, W, hh)), f
       titre(wb34.crop((0, 0, W, hh)), f"{V} : tout en gris")], 1150).save(C / f"jonction2_{V}_34.png")
 cote([titre(refz, "image x3"), titre(cyz, f"{V} x3, argile"), titre(wbz, f"{V} x3, gris")], 840).save(
     C / f"jonction2_{V}_gros_plan.png")
+if (C / f"jonction2_{V}_wb_34r.png").exists():  # lumière rasante (vue 34r) : image ×3 | gris ×3 rasant
+    _, wbr = recale_et_zoom(C / f"jonction2_{V}_wb_34r.png", zone)
+    cote([titre(refz, "image x3"), titre(wbz, f"{V} x3, gris"), titre(wbr, f"{V} x3, gris, lumiere rasante")],
+         840).save(C / f"jonction2_{V}_gros_plan_rasant.png")
 vues = ["face", "dos", "profil"]
 lignes = []
 for mode, t in (("cy", "argile"), ("wb", "gris")):

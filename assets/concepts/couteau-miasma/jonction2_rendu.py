@@ -20,13 +20,14 @@ MAX_TRI = 6000
 import os  # noqa: E402
 
 # J3 (reprise 3) : scène de base (chair J3, manche sans bague) et brins dans jonction/J3 ; sinon étape 1 + jonction/J2/<v>
-DOS_V = ICI / "jonction" / VAR if VAR in ("J3", "J4", "J5", "J6") else ICI / "jonction" / "J2" / VAR
-BASE = DOS_V / "miasma_jonction.blend" if VAR in ("J3", "J4", "J5", "J6") else ICI / "jonction" / "J1" / "miasma_jonction.blend"
+VJ = ("J3", "J4", "J5", "J6", "J7")
+DOS_V = ICI / "jonction" / VAR if VAR in VJ else ICI / "jonction" / "J2" / VAR
+BASE = DOS_V / "miasma_jonction.blend" if VAR in VJ else ICI / "jonction" / "J1" / "miasma_jonction.blend"
 bpy.ops.wm.open_mainfile(filepath=str(BASE))
 sc = bpy.context.scene
 if "Racines" in bpy.data.objects:  # J6 : la scène de la session contient déjà la souche ; on la remplace par l'export
     bpy.data.objects.remove(bpy.data.objects["Racines"])
-if VAR == "J6":  # étape en argile : pas de budget de triangles, pas de décimation
+if VAR in ("J6", "J7"):  # étape en argile : pas de budget de triangles, pas de décimation
     MAX_TRI = 10 ** 9
 d = np.load(DOS_V / "souche.npz")
 me = bpy.data.meshes.new("Racines")
@@ -116,7 +117,10 @@ def ortho(vise, haut, centre, hauteur, rx=900, ry=1200):
 
 
 for vue in VUES:
-    if vue in ("34", "34z"):
+    if MODE == "wb":  # 34r : même cadrage que 34, lumière studio tournée de 100° (rasante depuis la droite)
+        sc.display.shading.use_world_space_lighting = vue == "34r"
+        sc.display.shading.studiolight_rotate_z = math.radians(100) if vue == "34r" else 0.0
+    if vue in ("34", "34z", "34r"):
         cam.location, cam.rotation_euler, cam.data.lens, cam.data.type = cam34
         f = 2.0  # double résolution : le gros plan au cadrage du ×3 est recadré dans ce rendu
         sc.render.resolution_x, sc.render.resolution_y = round(res34[0] * f), round(res34[1] * f)
