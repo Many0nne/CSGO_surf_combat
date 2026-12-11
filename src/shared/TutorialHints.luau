@@ -30,6 +30,7 @@ export type Gesture = {
 	yawRate: number, -- vitesse de rotation de la caméra (°/s, positif vers la droite), lissée
 	aim: number, -- cap de la caméra par rapport à l'avant de la piste (°, -180 à 180, positif vers la droite)
 	backward: boolean, -- vitesse horizontale vers l'arrière de la caméra (produit scalaire négatif)
+	jumped: boolean?, -- le joueur a déjà quitté le sol depuis le départ de l'étape
 }
 
 -- Seuils : rotation franche ou à l'arrêt (°/s), séjour au sol qui casse le bhop (s), vitesse « à l'arrêt » (studs/s)
@@ -37,6 +38,9 @@ TutorialHints.TURNING = 30
 TutorialHints.STILL = 12
 TutorialHints.GROUND_TOO_LONG = 0.25
 TutorialHints.STOPPED_SPEED = 10
+-- Air strafe : séjour au sol (s) après un premier saut dans l'étape avant de rappeler Espace (au départ, le joueur n'a
+-- encore rien raté : la consigne affichée suffit)
+TutorialHints.STRAFE_GROUND_IDLE = 2
 -- Suivi : une erreur s'affiche après SHOW_DELAY d'affilée, reste CLEAR_DELAY après sa correction
 TutorialHints.SHOW_DELAY = 0.35
 TutorialHints.CLEAR_DELAY = 0.6
@@ -55,10 +59,10 @@ local function bhopHint(g: Gesture): Hint?
 end
 
 -- Cette méthode permet de trouver l'erreur à montrer à l'air strafe : en l'air, Z tenu, puis souris sans touche, puis
--- souris du mauvais côté, puis touche sans souris ; au sol trop longtemps, Espace.
+-- souris du mauvais côté, puis touche sans souris ; au sol plus de STRAFE_GROUND_IDLE après un premier saut, Espace.
 local function strafeHint(g: Gesture): Hint?
 	if g.onGround then
-		if g.groundTime > TutorialHints.GROUND_TOO_LONG then
+		if g.jumped and g.groundTime > TutorialHints.STRAFE_GROUND_IDLE then
 			return "HOLD_SPACE"
 		end
 		return nil

@@ -1283,8 +1283,11 @@ Zone isolée (`TutorialLayout`, construite par `TutorialService`) : bhop, air st
   HUD de mouvement (`HINT_Y` 0,73 : à 0,79 il recouvrait la touche Z). Touche à tenir : cadre ambre (la couleur
   d'appui de `KeyDisplay` est rouge, comme le trait qui barre).
 - **Un seul contour par touche** (« double encadré horrible à lire ») : keycap sans la plaque sombre du clavier
-  (`KeyDisplay.buildKeyboard(…, noPlate)`), cadre ambre serré dessus (`LIT_INSET`), bande d'indice sans bord (fond
-  sombre arrondi seulement).
+  (`KeyDisplay.buildKeyboard(…, noPlate)`), cadre ambre serré dessus (`LIT_INSET`) dans la consigne ; dans la bande
+  d'indice (fond sombre arrondi, sans bord), aucun cadre : la touche à presser bat elle-même
+  (`TutorialGlyphs.render(…, bare)`).
+- **Rappel d'Espace au strafe** : seulement après un premier saut dans l'étape puis 2 s au sol (au départ, deux
+  consignes à l'écran contredisaient « une à la fois »).
 - **Une consigne à la fois** (`TutorialSteps`, testé) : bhop [Z] avance → [ESPACE] ; air strafe [Z barrée] (acquis
   après 0,3 s en l'air sans Z) → [Q] + souris | [D] + souris ; surf [D] + arête. Un sous-geste acquis l'est pour tout
   le passage (une chute ne le remontre pas) et ne revient qu'en indice d'erreur ; un indice sur un sous-geste pas encore

@@ -38,6 +38,7 @@ local LIT_INSET = 24 -- px retirés à l'emprise d'une touche pour son cadre amb
 local ARROW_COLOR = C.Accent
 local STRIKE_COLOR = C.Danger
 local PULSE_PERIOD = 0.5 -- s : touche pulsée (enfoncée la moitié du temps)
+local PULSE_SHRINK = 0.88 -- touche « à presser » d'un indice : taille au creux du battement (pas de cadre dans la bande)
 
 -- Animations des pictogrammes affichés (appelées à chaque image avec le temps écoulé)
 local animations: { [any]: (number) -> () } = {}
@@ -81,11 +82,17 @@ end
 
 -- Cette méthode permet de construire un keycap seul lorsqu'une ligne de pictogrammes cite une touche ; renvoie son
 -- cadre et la mise à jour de son animation (pulsée) ou nil.
-local function key(parent: Frame, action: string, state: KeyState, order: number): (Frame, ((number) -> ())?)
+local function key(
+	parent: Frame,
+	action: string,
+	state: KeyState,
+	order: number,
+	bare: boolean
+): (Frame, ((number) -> ())?)
 	local holder =
 		UIKit.frame({ Name = "Key_" .. action, BackgroundTransparency = 1, LayoutOrder = order, Parent = parent })
 	local inner = UIKit.frame({ Name = "Cap", BackgroundTransparency = 1, Parent = holder })
-	UIKit.create("UIScale", { Scale = KEY_SCALE, Parent = inner })
+	local scale = UIKit.create("UIScale", { Scale = KEY_SCALE, Parent = inner })
 	local entry = entryOf(action)
 	local caps = if entry then KeyDisplay.buildKeyboard(inner, { entry }, true) else {}
 	local size = inner.Size
@@ -102,6 +109,21 @@ local function key(parent: Frame, action: string, state: KeyState, order: number
 		end
 		strike(holder, size.X.Offset * KEY_SCALE, size.Y.Offset * KEY_SCALE)
 		return holder, nil
+	end
+	-- Dans une bande d'indice (bare) : aucun cadre, le fond de la bande suffit ; à presser, la touche bat elle-même
+	-- (légère contraction en rythme)
+	if bare then
+		if state == "hold" then
+			return holder, nil
+		end
+		-- Battement centré sur la touche
+		inner.AnchorPoint = Vector2.new(0.5, 0.5)
+		inner.Position = UDim2.fromScale(0.5, 0.5)
+		return holder,
+			function(t: number)
+				local down = (t % PULSE_PERIOD) >= PULSE_PERIOD / 2
+				scale.Scale = if down then KEY_SCALE * PULSE_SHRINK else KEY_SCALE
+			end
 	end
 	-- À tenir : cadre ambre autour de la touche ; à presser : le cadre pulse, la touche reste claire (la couleur d'appui
 	-- de KeyDisplay est rouge, comme le trait qui barre : elle se lirait comme une erreur)
@@ -238,10 +260,10 @@ end
 
 -- Cette méthode permet de construire une suite de pictogrammes dans une ligne lorsqu'une consigne ou un indice
 -- s'affiche ; ajoute ses animations à `owned` (clé = fonction).
-local function build(parent: Frame, items: { Item }, owned: { (number) -> () })
+local function build(parent: Frame, items: { Item }, owned: { (number) -> () }, bare: boolean)
 	for i, item in items do
 		if item.kind == "key" then
-			local _, anim = key(parent, item.action or "jump", item.state or "hold", i)
+			local _, anim = key(parent, item.action or "jump", item.state or "hold", i, bare)
 			if anim then
 				table.insert(owned, anim)
 			end
@@ -281,8 +303,8 @@ local function build(parent: Frame, items: { Item }, owned: { (number) -> () })
 			})
 			local first = row(slot, "A")
 			local second = row(slot, "B")
-			build(first, item.a or {}, owned)
-			build(second, item.b or {}, owned)
+			build(first, item.a or {}, owned, bare)
+			build(second, item.b or {}, owned, bare)
 			local period = item.period or 1
 			table.insert(owned, function(t: number)
 				local showFirst = (t % (2 * period)) < period
@@ -297,7 +319,7 @@ export type Handle = { destroy: () -> () }
 
 -- Cette méthode permet de remplacer le contenu d'un cadre par une ligne de pictogrammes lorsqu'une consigne ou un indice
 -- change ; renvoie la poignée qui arrête ses animations et la détruit.
-function TutorialGlyphs.render(container: Frame, items: { Item }): Handle
+function TutorialGlyphs.render(container: Frame, items: { Item }, bare: boolean?): Handle
 	for _, child in container:GetChildren() do
 		if child:IsA("GuiObject") then
 			child:Destroy()
@@ -305,7 +327,7 @@ function TutorialGlyphs.render(container: Frame, items: { Item }): Handle
 	end
 	local line = row(container, "Glyphs")
 	local owned: { (number) -> () } = {}
-	build(line, items, owned)
+	build(line, items, owned, bare == true)
 	for _, anim in owned do
 		animations[anim] = anim
 		anim(clock)

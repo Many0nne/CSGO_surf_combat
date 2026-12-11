@@ -127,6 +127,7 @@ local currentStage: TutorialLayout.Stage? = nil
 local progress: TutorialRules.Progress? = nil
 local tracker = TutorialHints.newTracker()
 local groundTime = 0
+local jumped = false -- le joueur a quitté le sol depuis le départ de l'étape (rappel d'Espace au strafe)
 local yawRate, lastYaw = 0, nil :: number?
 local succeeded = false
 local steps = TutorialSteps.newState() -- sous-gestes acquis, pour tout le tutoriel (remis à zéro à START)
@@ -207,6 +208,7 @@ local function placed(stage: TutorialLayout.Stage)
 	currentStage = stage
 	progress = TutorialRules.newProgress(stage)
 	groundTime, yawRate, lastYaw = 0, 0, nil
+	jumped = false
 	succeeded = false
 	steps.airFree = 0
 	local yaw, pitch = TutorialLayout.startAngles(stage)
@@ -254,6 +256,7 @@ local function onStep(hrp: BasePart, dt: number)
 	end
 	local onGround = d.movement.isGrounded()
 	groundTime = if onGround then groundTime + dt else 0
+	jumped = jumped or not onGround
 	local velocity = d.movement.getVelocity()
 	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 	local ok = TutorialRules.tick(p, {
@@ -322,6 +325,7 @@ local function onRender(dt: number)
 		-- d'un strafe passait pour une marche arrière et masquait l'indice, constaté en Studio)
 		backward = velocity.Magnitude > 15
 			and velocity.Unit:Dot(Vector3.new(math.sin(math.rad(yaw)), 0, -math.cos(math.rad(yaw)))) < -0.5,
+		jumped = jumped,
 	}
 	-- Studio : un indice forcé (attribut joueur DebugTutorialShowHint = nom de l'indice) reste affiché, D tenu et souris
 	-- vers la gauche, pour le juger à l'œil et le capturer

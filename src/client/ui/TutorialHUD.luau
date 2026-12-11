@@ -233,7 +233,8 @@ function TutorialHUD.setHint(key: string?, glyphs: { TutorialGlyphs.Item }?, cap
 	if hintHandle then
 		hintHandle.destroy()
 	end
-	hintHandle = TutorialGlyphs.render(hintGlyphs, glyphs)
+	-- Touches sans cadre dans la bande : son fond suffit (un seul contour, retour de l'utilisateur)
+	hintHandle = TutorialGlyphs.render(hintGlyphs, glyphs, true)
 	setText(hintCaption, captionFr)
 	if not hintBand.Visible then
 		hintBand.Visible = true

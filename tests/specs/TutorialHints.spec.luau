@@ -49,9 +49,12 @@ return function(T, Loader)
 			T.expectEqual(Hints.classify(gesture({ yawRate = 0 })), "TURN_MOUSE")
 		end)
 
-		T.it("signale un séjour au sol trop long (Espace relâché), pas un rebond", function()
-			T.expectEqual(Hints.classify(gesture({ onGround = true, groundTime = 0.02 })), nil)
-			T.expectEqual(Hints.classify(gesture({ onGround = true, groundTime = 0.5 })), "HOLD_SPACE")
+		T.it("air strafe : rappelle Espace seulement après un premier saut puis 2 s au sol, pas un rebond", function()
+			T.expectEqual(Hints.classify(gesture({ onGround = true, groundTime = 0.02, jumped = true })), nil)
+			T.expectEqual(Hints.classify(gesture({ onGround = true, groundTime = 1.5, jumped = true })), nil)
+			T.expectEqual(Hints.classify(gesture({ onGround = true, groundTime = 2.5, jumped = true })), "HOLD_SPACE")
+			-- Au départ de l'étape, sans avoir sauté : la consigne affichée suffit
+			T.expectEqual(Hints.classify(gesture({ onGround = true, groundTime = 10, jumped = false })), nil)
 		end)
 
 		T.it("au bhop : avancer à l'arrêt, sinon garder Espace", function()
