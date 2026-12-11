@@ -334,8 +334,11 @@ local function onRender(dt: number)
 		jumpHeld = d.input.isHeld("jump"),
 		yawRate = yawRate,
 		aim = (yaw - TutorialLayout.YAW + 180) % 360 - 180,
-		-- Avant de la caméra : cap 0 = -Z, positif vers +X (InputModule.getWishDir)
-		backward = velocity:Dot(Vector3.new(math.sin(math.rad(yaw)), 0, -math.cos(math.rad(yaw)))) < 0,
+		-- Avant de la caméra : cap 0 = -Z, positif vers +X (InputModule.getWishDir). Vraie marche arrière seulement :
+		-- plus de 120° entre la vitesse et le regard, au-delà de 15 studs/s (à basse vitesse, la vitesse surtout latérale
+		-- d'un strafe passait pour une marche arrière et masquait l'indice, constaté en Studio)
+		backward = velocity.Magnitude > 15
+			and velocity.Unit:Dot(Vector3.new(math.sin(math.rad(yaw)), 0, -math.cos(math.rad(yaw)))) < -0.5,
 	}
 	if frozenHint then
 		if not resuming and TutorialHints.fixes(frozenHint, gesture) then

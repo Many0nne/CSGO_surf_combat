@@ -205,6 +205,20 @@ local PATTERNS: { [string]: Pattern } = {
 			return { right = true }, -4
 		end),
 	},
+	["surf-in8"] = {
+		stage = "surf",
+		duration = 12,
+		play = surfGesture(function()
+			return { right = true }, 8
+		end),
+	},
+	["surf-out8"] = {
+		stage = "surf",
+		duration = 12,
+		play = surfGesture(function()
+			return { right = true }, -8
+		end),
+	},
 	["surf-in12"] = {
 		stage = "surf",
 		duration = 12,

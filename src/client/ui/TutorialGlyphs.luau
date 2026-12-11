@@ -30,7 +30,7 @@ export type Item = {
 }
 
 local KEY_SCALE = 1.7 -- keycaps du HUD agrandis
-local MOUSE_SCALE = 2.4
+local MOUSE_SCALE = 3.2
 local ARROW_COLOR = C.Accent
 local STRIKE_COLOR = C.Danger
 local PULSE_PERIOD = 0.5 -- s : touche pulsée (enfoncée la moitié du temps)
@@ -77,23 +77,38 @@ local function key(parent: Frame, action: string, state: KeyState, order: number
 	local size = inner.Size
 	holder.Size = UDim2.fromOffset(size.X.Offset * KEY_SCALE, size.Y.Offset * KEY_SCALE)
 	local cap = caps[1]
+	if cap then
+		cap.paint(false)
+	end
 	if state == "release" then
-		if cap then
-			cap.paint(false)
+		-- À lâcher : touche éteinte, barrée de rouge
+		local viewport = inner:FindFirstChildOfClass("ViewportFrame")
+		if viewport then
+			viewport.ImageTransparency = 0.45
 		end
 		strike(holder, size.X.Offset * KEY_SCALE, size.Y.Offset * KEY_SCALE)
 		return holder, nil
-	elseif state == "hold" then
-		if cap then
-			cap.paint(true)
-		end
+	end
+	-- À tenir : cadre ambre autour de la touche (la couleur d'appui de KeyDisplay est rouge, comme le trait qui barre) ;
+	-- à presser : le cadre clignote et la touche s'enfonce en rythme
+	local frame = UIKit.frame({
+		Name = "Lit",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, 6, 1, 6),
+		Parent = holder,
+	})
+	UIKit.create("UICorner", { CornerRadius = UDim.new(0, 8), Parent = frame })
+	local stroke = UIKit.stroke(frame, ARROW_COLOR, 3)
+	if state == "hold" then
 		return holder, nil
 	end
-	-- Pulsée : enfoncée la moitié du temps
 	local down = false
 	return holder,
 		function(t: number)
 			local wanted = (t % PULSE_PERIOD) < PULSE_PERIOD / 2
+			stroke.Transparency = if wanted then 0 else 0.7
 			if cap and wanted ~= down then
 				down = wanted
 				cap.paint(down)

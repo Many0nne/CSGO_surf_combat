@@ -62,19 +62,22 @@ local SURF = {
 		halfWidth = 71, -- largeur de la face à l'horizontale (pente atan(110 / 71) = 57° en coupe)
 		-- Profil de la crête, segment par segment : pente dans l'axe (degrés, négatif = descend) et longueur à
 		-- l'horizontale. Descente pour l'élan, raccord en plusieurs segments (chaque pli coûte ~1 - cos de son angle), puis
-		-- remontée jusqu'à l'arrivée
+		-- remontée douce jusqu'à l'arrivée : D tenu dans l'axe passe le creux à 109 studs/s et arrive à 83 (mesuré, #702).
+		-- Plus de remontée (18° sur 80) : le joueur cale et oscille dans le creux. Limite physique : à grande vitesse, un
+		-- regard tourné de θ vers le vide n'appuie plus sur la face dès v > AIR_SPEED_CAP / sin θ (3° à 100 studs/s) ;
+		-- tolérance mesurée 0 à +4°, cf. docs/ui.md « Tutoriel »
 		profile = {
 			{ pitch = -30, run = 100 },
 			{ pitch = -15, run = 20 },
 			{ pitch = 0, run = 20 },
-			{ pitch = 10, run = 20 },
-			{ pitch = 18, run = 80 },
+			{ pitch = 8, run = 20 },
+			{ pitch = 12, run = 60 },
 		},
 	},
 	-- Vide entre le bout de la rampe et la plateforme d'arrivée
 	gap = 12,
 	-- Arrivée : dessus `drop` studs sous la crête de fin, centrée en x sur la face
-	goal = { x = -30, length = 160, width = 200, drop = 40, wall = 40 },
+	goal = { x = -35, length = 160, width = 220, drop = 50, wall = 40 },
 }
 -- Recouvrement (studs) de deux segments de rampe à leur pli : comble le jour en V qu'y laissent deux coins inclinés
 local RAMP_OVERLAP = 12
