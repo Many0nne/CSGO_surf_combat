@@ -27,6 +27,7 @@ local StarterPack = game:GetService("StarterPack")
 local EconomyRules = require(ReplicatedStorage.Shared.EconomyRules)
 local DailyRewardRules = require(ReplicatedStorage.Shared.DailyRewardRules)
 local InventoryRules = require(ReplicatedStorage.Shared.InventoryRules)
+local TutorialRules = require(ReplicatedStorage.Shared.TutorialRules)
 local WalletRules = require(ReplicatedStorage.Shared.WalletRules)
 local CheatLog = require(ServerScriptService.Server.CheatLog)
 local Participants = require(ServerScriptService.Server.Participants)
@@ -132,8 +133,7 @@ local function hasTimeFor(duration: number): boolean
 end
 
 -- Cette méthode permet de lire ou d'écrire le DataStore avec trois essais espacés lorsque le réseau ou les quotas
--- refusent une requête ; à l'arrêt, aucun essai ne part s'il ne peut pas finir avant closeDeadline. Renvoie la réussite
--- et le résultat.
+-- refusent une requête (aucun essai à l'arrêt après closeDeadline) ; renvoie la réussite et le résultat.
 local function withRetry(fn: () -> any): (boolean, any)
 	if not hasTimeFor(0) then
 		return false, nil
@@ -218,7 +218,9 @@ function InventoryStore.syncTools(player: Player)
 	for _, tool in tools do
 		table.insert(names, tool.Name)
 	end
-	local wanted = InventoryRules.equippedTools(InventoryStore.equipped(player))
+	-- Tutoriel (#702) : sans armes, sac vidé (le nouveau sac de son personnage déclenche aussi cette synchronisation)
+	local inTutorial = character:GetAttribute(TutorialRules.ATTRIBUTE) == true
+	local wanted = if inTutorial then {} else InventoryRules.equippedTools(InventoryStore.equipped(player))
 	local give, remove = InventoryRules.toolChanges(wanted, names)
 	for _, tool in tools do
 		if table.find(remove, tool.Name) then

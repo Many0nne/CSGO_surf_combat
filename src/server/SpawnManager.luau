@@ -252,7 +252,12 @@ end
 -- Une demande écartée par la garde commune (débit) reste sans réponse : le client la renvoie après un délai.
 function SpawnManager.init(
 	requestSpawnRemote: RemoteEvent,
-	hooks: { roundState: () -> string, beforeSpawn: (Player) -> (), outfit: ((Player) -> string?)? }
+	hooks: {
+		roundState: () -> string,
+		beforeSpawn: (Player) -> (),
+		outfit: ((Player) -> string?)?,
+		inTutorial: ((Player) -> boolean)?,
+	}
 )
 	replyRemote = requestSpawnRemote
 	roundStateFn = hooks.roundState
@@ -260,6 +265,10 @@ function SpawnManager.init(
 	requestSpawnRemote.OnServerEvent:Connect(function(player)
 		-- Garde commune (#170) : débit
 		if not CheatLog.admit(player, requestSpawnRemote.Name) then
+			return
+		end
+		-- Tutoriel en cours (#702) : son personnage n'est jamais repris dans la manche ("alive") ; il en sort d'abord
+		if hooks.inTutorial and hooks.inTutorial(player) then
 			return
 		end
 		local now = os.clock()

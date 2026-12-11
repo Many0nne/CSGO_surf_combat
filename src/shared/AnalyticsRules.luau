@@ -144,6 +144,17 @@ AnalyticsRules.Packs = {
 	RECEIPT = { step = 3, name = "Reçu traité" },
 }
 
+-- Funnel du tutoriel (#702) : un funnelSessionId par passage (première visite ou REJOUER depuis APPRENDRE, champ
+-- « replay »), pour voir à quelle étape les nouveaux joueurs abandonnent
+AnalyticsRules.TUTORIAL_FUNNEL = "Tutoriel"
+AnalyticsRules.Tutorial = {
+	START = { step = 1, name = "Début" },
+	BHOP = { step = 2, name = "Bhop réussi" },
+	STRAFE = { step = 3, name = "Air strafe réussi" },
+	SURF = { step = 4, name = "Surf réussi" },
+	IN_GAME = { step = 5, name = "En partie" },
+}
+
 -- ── Événements personnalisés et économie ─────────────────────────────────────
 
 AnalyticsRules.Event = {

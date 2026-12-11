@@ -1273,6 +1273,87 @@ français si « fr… », anglais sinon). Changer de langue bascule tous les éc
   Le texte reçu est en texte riche échappé par TextChatService : `ChatRules.unescape`, puis rééchappé pour nos
   balises (`HUDRules.escapeRichText`).
 
+## Tutoriel jouable (#702)
+
+Première visite (ou REJOUER LE TUTORIEL dans APPRENDRE) : trois îlots isolés, bhop → air strafe → surf, puis entrée
+directe dans la manche. Plan : `TutorialLayout` ; zone et décisions serveur : `TutorialService` ; habillage :
+`TutorialDressing` ; jugement et guidage client : `TutorialClient`, `TutorialSteps`, `TutorialHints`, `TutorialRules` ;
+écran : `TutorialHUD`, `TutorialGlyphs`. Isolement et première visite : `docs/architecture.md`.
+
+### Parcours et seuils (mesurés, sonde `TutorialProbe`)
+
+| Étape | Réussite | Mesures |
+|---|---|---|
+| Bhop | 5 sauts enchaînés, au sol moins de 0,1 s entre deux, à 4 studs/s au moins | Z + Espace tenus : 2,91 s ; Z puis Espace : 3,41 s ; Espace tapé 0,2 s trop tard : série 1 ; course seule : 0 |
+| Air strafe | 100 studs/s en l'air tenus 0,1 s (demande de l'utilisateur) | geste lent (Q/D + souris 120 °/s) : 10,9 s, ~580 studs, ±18 de l'axe ; rapide (200 °/s) : 8,1 s ; « Z gardé » : 46 au plus ; bhop seul : 30 ; souris opposée : 21 |
+| Surf | posé sur l'arrivée après 0,3 s sur une face | profil P2 (descente −30° sur 100, raccords −15/0/+8, remontée +12° sur 60) : réussi en 4,19 s, creux 109, arrivée 83 studs/s ; aucune touche, Q, saut, bhop ou air strafe : tombent |
+
+- Piste du strafe : 1200 × 300 (le geste lent valide vers 580 studs). Le plafond de 68 vu au début venait d'un geste de
+  sonde qui dérivait d'un côté (premier virage d'une période pleine) : le cap doit osciller autour de l'axe.
+- Surf : la rampe en creux oblige à prendre de l'élan puis à remonter (« ils peuvent juste se laisser tomber »,
+  retour sur le premier surf). Tolérance de regard mesurée de 0 à +4° : à grande vitesse, un regard tourné de θ vers le
+  vide n'appuie plus sur la face dès v > AIR_SPEED_CAP / sin θ (limite du mouvement, pas de la géométrie). L'utilisateur
+  a validé ce surf tel quel (« hyper facile, limite trop simple »).
+
+### Consignes
+
+- **En images, une à la fois** (« des indications visuelles plus simples que juste du texte » ; « affiche les étapes
+  une par une ») : keycaps (`KeyDisplay`), souris (`UIKit.mouseIcon`) de la hauteur d'une touche avec flèche courbe,
+  « + », séparateur, deux à quatre mots au plus. `TutorialSteps` (testé) : bhop [Z] AVANCE → [ESPACE] ; air strafe
+  [Z barrée] LÂCHE EN L'AIR (acquis après 0,3 s en l'air sans Z) → [Q] + souris ↶ | [D] + souris ↷ ; surf [D] + arête.
+  Un sous-geste acquis l'est pour tout le passage (une chute ne le remontre pas) et ne revient qu'en indice d'erreur ;
+  un indice sur un sous-geste pas encore montré, ou qui redit la consigne affichée, se tait. Compteur (sauts, vitesse)
+  seulement sous le dernier sous-geste de l'étape. Rappel d'Espace au strafe seulement après un premier saut puis 2 s
+  au sol.
+- **Un seul contour par touche** (« double encadré horrible à lire ») : keycap sans la plaque du clavier
+  (`KeyDisplay.buildKeyboard(…, noPlate)`), cadre ambre serré (`LIT_INSET`) dans la consigne ; aucun cadre dans la bande
+  d'indice (fond sombre arrondi sans bord), la touche à presser y bat elle-même (`TutorialGlyphs.render(…, bare)`).
+  Jamais la couleur d'appui de `KeyDisplay` (rouge, lue comme une erreur) : touche à presser = cadre qui pulse.
+- **Indice en direct** : petit (×0,7), en bas au-dessus des touches du HUD (`HINT_Y` 0,73 ; à 0,79 il recouvrait Z),
+  sans jamais figer le jeu.
+
+### Transitions (« ease in, ease out, plutôt que des choses très abruptes »)
+
+TweenService, toutes sous la seconde : consigne réussie qui sort (fondu et glissement, 0,25 s) puis suivante qui entre
+(0,3 s), compteur qui attend l'entrée ; titre et compteur en fondu, pop des sauts ; indice en fondu et échelle
+0,9 → 1 ; « RÉUSSI » en pop amorti (Back Out), consigne et compteur sortant pendant son entrée ; voile noir avant
+chaque téléportation (étape suivante, entrée dans la manche avec levée une fois le personnage arrivé, chute : lancé
+25 studs avant le seuil de sortie, sinon le serveur replaçait avant le noir).
+
+### Habillage
+
+De vraies pièces de map : `TutorialDressing` clone le quai nord de Radoub (façade du hangar 04, bandeaux, bornes ; ni
+sols, ni rampes, ni portique, ni cabine qui barreraient la piste) derrière les murets. Bhop de la largeur du quai
+(54) ; strafe bordé de la façade des deux côtés. Murets de 4 en béton préfabriqué, couronnement ambre mat. Surf :
+rampe aux couleurs de Ski2, départ en grille fine d'acier clair (sans collision, au-dessus d'un sol invisible : le
+mouvement ne doit pas passer entre deux barres), arrivée en dalle épaisse à bandeau d'acier et cadre ambre. Sol et
+murets en tronçons de 1000 studs (limite de 2048 par pièce, `docs/maps.md`).
+
+### Pistes rejetées
+
+- **Variante B « figée »** (le jeu s'arrête en l'air jusqu'au bon geste, anti-vol suspendu) : retirée, l'utilisateur
+  a gardé l'indice en direct.
+- **Caméra aimantée sur la rampe** (aide au regard propre au tutoriel) : jamais faite, refusée par l'utilisateur.
+- **Surf court qui finit en bas** (tolérant de −12° à +20°) : on pouvait « juste se laisser tomber ».
+- **Thèmes inventés** (toits de Dizzy, « Ligne de mire ») et accessoires posés à la main : remplacés par les pièces de
+  Radoub. Verre violet au départ du surf, puis lames larges et sombres : la rampe ne se voyait pas assez.
+- **CanvasGroup pour les fondus** : son GroupTransparency restait sans effet (keycaps et flèche entières à 0,95,
+  constaté en Studio ; déjà interdit, #155). Fondu propriété par propriété (`fade` dans `TutorialHUD`).
+- **Texte seul** pour les consignes, puis toutes les consignes d'une étape en même temps : rejetés par l'utilisateur.
+
+### Revérifier dans Studio
+
+- `DebugTutorial` (attribut Player, contexte Server) = `bhop` | `strafe` | `surf` : entre dans le tutoriel à cette
+  étape ou l'y déplace ; nil en sort.
+- `DebugTutorialProfile` (attribut Workspace, `TutorialStore`) : simule la première visite (cf. `docs/architecture.md`).
+- `DebugTutorialProbe` (attribut Player, contexte Client) = geste joué par la sonde (`TutorialProbe` : `bhop-hold`,
+  `strafe-sync`, `strafe-sync-fast`, `strafe-w`, `surf-ok`, `surf-none`…) ; « +geste » le joue dans le vrai parcours
+  (passe à l'étape suivante), « geste@3.0 » fige le joueur à 3 s pour une capture vue joueur (la caméra imposée de
+  `screen_capture` est ignorée en Play ; figé en l'air, une ligne « vol » au journal, sans suite). Bilan dans la
+  console : temps, vitesses, 100 studs/s, trajet et emprise.
+- `DebugTutorialShowHint` (attribut Player, Client) = clé d'un indice forcé (`SAME_SIDE`, `RELEASE_FORWARD`…).
+- `DebugSpawnFail` (Workspace) : chargement en échec, retour au menu avec le message.
+
 ## Reste à faire
 
 - Piste écartée pour l'instant sur le compteur : chiffres en images usées comme le titrage, et inclinaison qui augmente avec la vitesse.
