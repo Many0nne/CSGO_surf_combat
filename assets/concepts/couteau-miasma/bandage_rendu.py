@@ -43,6 +43,7 @@ VUES = {"face": lambda: ortho((0, 1, 0.08), (0, 0, 1), (0, 0, 0.80), 1.75, 600, 
         "dos": lambda: ortho((0, -1, 0.08), (0, 0, 1), (0, 0, 0.80), 1.75, 600, 1050),
         "profil": lambda: ortho((-1, 0, 0.08), (0, 0, 1), (0, 0, 0.80), 1.75, 600, 1050),
         "34": None,
+        "34m": lambda: ortho(Vector((0.6, 1, -0.12)), (0, 0, 1), (0, 0, 0.90), 1.30, 700, 1050),
         "raccord": lambda: ortho(Vector((0.45, 1, -0.30)), (0, 0, 1), (0, 0, 0.40), 0.75, 900, 900)}
 if len(ARGS) > 2:
     VUES = {k: v for k, v in VUES.items() if k in ARGS[2].split(",")}

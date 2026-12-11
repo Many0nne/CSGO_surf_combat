@@ -59,5 +59,7 @@ pile([cote([carte(o(v, vue), f"{t}, {vue}", 800) for vue in ("face", "dos", "pro
 ref = Image.open(REF).convert("RGB")
 ref = ref.crop((0, 0, ref.width, ref.height // 2))
 cote([carte(ref, "référence (logique)", 900)] + [carte(o(v, "34"), t, 900) for v, t in VS]).save(C / "bandage_34.png")
+cote([carte(ref, "référence (logique)", 900)] + [carte(o(v, "34m"), f"{t}, manche 3/4", 900) for v, t in VS]).save(
+    C / "bandage_34m.png")
 cote([carte(o(v, "raccord"), f"{t}, raccord", 700) for v, t in VS]).save(C / "bandage_raccord.png")
 print("PLANCHES bandage")
