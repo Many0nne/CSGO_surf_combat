@@ -1,0 +1,31 @@
+{
+ "triangles": 61464,
+ "souche_bord_de_lame": 0.523,
+ "souche_bord_de_lame_diametres": 1.58,
+ "relief_pied (Z -0,30 à -0,02)": 0.099,
+ "relief_mi_chemin (Z -0,70 à -0,55)": 0.078,
+ "relief_depart (Z -0,95 à -0,85)": 0.073,
+ "depassement_hors_bande_Z_sup_0.15": 0.066,
+ "depassement_hors_bande_Z_sup_0.25": 0.011,
+ "depassement_hors_bande_Z_sup_0.35": 0.0,
+ "gaine_Z_max_epaisseur_sup_0_02": 0.235,
+ "fenetres_face": [
+  {
+   "centre_XZ": [
+    -0.131,
+    -0.714
+   ],
+   "largeur": 0.054,
+   "hauteur": 0.123
+  },
+  {
+   "centre_XZ": [
+    0.029,
+    -0.13
+   ],
+   "largeur": 0.072,
+   "hauteur": 0.114
+  }
+ ],
+ "sommets_de_lambeaux": 126
+}

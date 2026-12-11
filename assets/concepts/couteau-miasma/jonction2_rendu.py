@@ -20,10 +20,14 @@ MAX_TRI = 6000
 import os  # noqa: E402
 
 # J3 (reprise 3) : scène de base (chair J3, manche sans bague) et brins dans jonction/J3 ; sinon étape 1 + jonction/J2/<v>
-DOS_V = ICI / "jonction" / VAR if VAR in ("J3", "J4", "J5") else ICI / "jonction" / "J2" / VAR
-BASE = DOS_V / "miasma_jonction.blend" if VAR in ("J3", "J4", "J5") else ICI / "jonction" / "J1" / "miasma_jonction.blend"
+DOS_V = ICI / "jonction" / VAR if VAR in ("J3", "J4", "J5", "J6") else ICI / "jonction" / "J2" / VAR
+BASE = DOS_V / "miasma_jonction.blend" if VAR in ("J3", "J4", "J5", "J6") else ICI / "jonction" / "J1" / "miasma_jonction.blend"
 bpy.ops.wm.open_mainfile(filepath=str(BASE))
 sc = bpy.context.scene
+if "Racines" in bpy.data.objects:  # J6 : la scène de la session contient déjà la souche ; on la remplace par l'export
+    bpy.data.objects.remove(bpy.data.objects["Racines"])
+if VAR == "J6":  # étape en argile : pas de budget de triangles, pas de décimation
+    MAX_TRI = 10 ** 9
 d = np.load(DOS_V / "souche.npz")
 me = bpy.data.meshes.new("Racines")
 me.from_pydata(d["v"].tolist(), [], d["f"].tolist())
@@ -41,9 +45,10 @@ bpy.ops.mesh.select_all(action="SELECT")
 bpy.ops.mesh.normals_make_consistent(inside=False)
 bpy.ops.object.mode_set(mode="OBJECT")
 n0 = len(me.polygons)
-md = ob.modifiers.new("Decim", "DECIMATE")
-md.ratio = (MAX_TRI - 50) / n0
-bpy.ops.object.modifier_apply(modifier=md.name)
+if n0 > MAX_TRI:
+    md = ob.modifiers.new("Decim", "DECIMATE")
+    md.ratio = (MAX_TRI - 50) / n0
+    bpy.ops.object.modifier_apply(modifier=md.name)
 for p in me.polygons:
     p.use_smooth = True
 ntri = sum(len(p.vertices) - 2 for p in me.polygons)
