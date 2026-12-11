@@ -96,10 +96,18 @@ def cuir_use():
     # usure claire des crêtes de pli
     usure = op(nt, "MULTIPLY", op(nt, "MULTIPLY", seuil(nt, a_pli, 0.25, 0.8), 0.8), ronge)
     col = mel(nt, op(nt, "MULTIPLY", usure, 0.7), col, (0.12, 0.095, 0.078), x=-1100, y=100)
-    # liseré d'usure clair continu le long de chaque bord (rang « bord » à 0,010 du bord) : × 2 sur la couleur, ≈ 1,5 rendu
-    lis_b = op(nt, "MULTIPLY", seuil(nt, a_bord, 0.90, 0.99, -1700, 800), op(nt, "SUBTRACT", 1.0, a_tr))
+    # liseré d'usure clair le long des bords (rang « bord » à 0,004 du bord), usé par plaques : largeur 0,004 à 0,012
+    # (seuil variable sur le dégradé de l'attribut), interrompu sur ~25 % de la longueur, plus marqué là où c'est exposé
+    # (attribut « expo » : face, croisements)
+    a_expo = nd(nt, "ShaderNodeAttribute", -2200, 1000, attribute_name="expo").outputs["Fac"]
+    n_larg = bruit(nt, tc, 12.0, 2.0, -1900, 900)
+    seuil_l = op(nt, "ADD", 0.895, op(nt, "MULTIPLY", seuil(nt, n_larg, 0.35, 0.65), 0.095))
+    lis_b = op(nt, "MULTIPLY", op(nt, "SUBTRACT", a_bord, seuil_l), 50.0)  # 0 → 1 sur 0,02 au-dessus du seuil
+    coupe = seuil(nt, bruit(nt, tc, 7.0, 2.0, -1900, 1100), 0.40, 0.46, -1700, 1100)  # interruptions
+    lis_b = op(nt, "MULTIPLY", op(nt, "MULTIPLY", lis_b, coupe), op(nt, "SUBTRACT", 1.0, a_tr))
+    lis_b = op(nt, "MULTIPLY", lis_b, op(nt, "ADD", 0.35, op(nt, "MULTIPLY", a_expo, 0.65)))
     lis_b = op(nt, "MULTIPLY", lis_b, op(nt, "ADD", 0.8, op(nt, "MULTIPLY", ronge, 0.2)))
-    col = mel(nt, lis_b, col, (2.1, 2.0, 1.9), mode="MULTIPLY", x=-1000, y=100)
+    col = mel(nt, lis_b, col, (2.2, 2.1, 2.0), mode="MULTIPLY", x=-1000, y=100)
     # craquelures légères dans les plis de tension (Voronoi, distance au bord)
     vc = nd(nt, "ShaderNodeTexVoronoi", -1900, -900, feature="DISTANCE_TO_EDGE")
     vc.inputs["Scale"].default_value = 75.0
