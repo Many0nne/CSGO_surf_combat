@@ -1072,7 +1072,10 @@ local function build()
 	if suspension then
 		suspension.WorldPivot = lampFrame
 	end
-	outfitRack = OutfitRack.build(folder, rackFrame, rackOutfits)
+	-- Portant des tenues (#543) : absent tant que les tenues sont retirées du jeu (#704), la salle reste sans lui
+	if InventoryRules.OUTFITS_ENABLED then
+		outfitRack = OutfitRack.build(folder, rackFrame, rackOutfits)
+	end
 	stage = folder
 end
 

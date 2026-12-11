@@ -151,6 +151,9 @@ end
 -- ne bloquent, ne pèsent et ne reçoivent rien, le rig reste la hitbox. nil, id inconnu ou dossier absent : tenue
 -- d'origine. Idempotente.
 function CharacterAppearance.dress(model: Model, outfitId: string?)
+	if not InventoryRules.OUTFITS_ENABLED then
+		outfitId = nil -- tenues retirées du jeu (#704) : toujours le corps d'origine, même si on en demande une
+	end
 	if model:GetAttribute(OUTFIT_ATTRIBUTE) == outfitId and outfitId ~= nil then
 		return
 	end
@@ -197,6 +200,9 @@ end
 -- coude) s'amincissent de UPPER_ARM_THIN : au coude du viewmodel, presque droit, leurs faces et celles de l'avant-bras
 -- se superposaient presque et les deux dessins s'y disputaient l'affichage. nil : bras d'origine, taille rendue.
 function CharacterAppearance.dressArms(viewmodel: Instance, outfitId: string?)
+	if not InventoryRules.OUTFITS_ENABLED then
+		outfitId = nil -- tenues retirées du jeu (#704) : toujours les bras d'origine (#664)
+	end
 	local item = outfitId and InventoryRules.item(outfitId)
 	local folder = ReplicatedStorage:FindFirstChild("Outfits")
 	local source = item

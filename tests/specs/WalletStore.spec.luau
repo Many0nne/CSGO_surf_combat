@@ -218,6 +218,8 @@ return function(T, Loader)
 			CreatorType = "Group",
 			CreatorId = 0,
 		}
+		-- Tenues retirées du jeu (#704) : les tests d'achat de tenue allument l'interrupteur sur leur exemplaire des règles
+		loader:require("src/shared/InventoryRules").OUTFITS_ENABLED = true
 		local server = {
 			warnings = warnings,
 			logs = logs,
