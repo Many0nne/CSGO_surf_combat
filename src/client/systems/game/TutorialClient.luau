@@ -25,6 +25,15 @@ local TutorialClient = {}
 
 local DEBUG_SHOW_HINT_ATTRIBUTE = "DebugTutorialShowHint"
 local SUCCESS_PAUSE = 1.2 -- s de « RÉUSSI » avant de passer à l'étape suivante
+-- Voile noir (s) : fondu au noir avant une téléportation, levée au départ d'une étape, levée sur la manche
+local VEIL_IN = 0.35
+local VEIL_OUT = 0.4
+local VEIL_FINISH = 0.7
+local VEIL_FALL = 0.2 -- chute : le serveur replace vite, le noir doit le précéder
+local FALL_VEIL_MAX = 1.5 -- s au plus de noir après une chute sans replacement
+local VEIL_AHEAD = 25 -- studs avant le seuil de sortie : le noir précède le replacement (toujours sous la rampe, sous le sol)
+local SPAWN_WAIT = 5 -- s au plus d'attente du personnage de la manche, noir tenu
+local SPAWN_SETTLE = 0.15 -- s après son arrivée (caméra et HUD posés) avant de lever le noir
 local YAW_SMOOTHING = 0.12 -- s : constante de temps du lissage de la rotation de la caméra
 -- s sans indice après le départ d'une étape ou une nouvelle consigne : le temps de la lire (sinon « AVANCE AVEC Z » la
 -- doublait dès l'arrivée, constaté en Studio)
@@ -128,6 +137,7 @@ local progress: TutorialRules.Progress? = nil
 local tracker = TutorialHints.newTracker()
 local groundTime = 0
 local jumped = false -- le joueur a quitté le sol depuis le départ de l'étape (rappel d'Espace au strafe)
+local fellOut = false -- sortie de piste vue : voile noir lancé jusqu'au replacement
 local yawRate, lastYaw = 0, nil :: number?
 local succeeded = false
 local steps = TutorialSteps.newState() -- sous-gestes acquis, pour tout le tutoriel (remis à zéro à START)
@@ -209,6 +219,7 @@ local function placed(stage: TutorialLayout.Stage)
 	progress = TutorialRules.newProgress(stage)
 	groundTime, yawRate, lastYaw = 0, 0, nil
 	jumped = false
+	fellOut = false
 	succeeded = false
 	steps.airFree = 0
 	local yaw, pitch = TutorialLayout.startAngles(stage)
@@ -242,7 +253,8 @@ local function showProgress(p: TutorialRules.Progress, speed: number)
 	end
 	if key ~= shownProgress then
 		shownProgress = key
-		TutorialHUD.setProgress(fr, args)
+		-- Un saut de plus : petit pop (la vitesse, elle, roule d'elle-même)
+		TutorialHUD.setProgress(fr, args, p.stage == "bhop")
 	end
 end
 
@@ -257,6 +269,18 @@ local function onStep(hrp: BasePart, dt: number)
 	local onGround = d.movement.isGrounded()
 	groundTime = if onGround then groundTime + dt else 0
 	jumped = jumped or not onGround
+	-- Sortie de piste (chute, bout de piste) : fondu au noir pendant que le serveur replace au départ (STAGE le lève)
+	if not fellOut and TutorialLayout.isOut(p.stage, hrp.Position, VEIL_AHEAD) then
+		fellOut = true
+		task.spawn(TutorialHUD.fadeToBlack, VEIL_FALL)
+		-- Filet : sans replacement du serveur (position jugée autrement), le noir ne reste pas
+		task.delay(FALL_VEIL_MAX, function()
+			if fellOut then
+				fellOut = false
+				TutorialHUD.fadeFromBlack(VEIL_OUT)
+			end
+		end)
+	end
 	local velocity = d.movement.getVelocity()
 	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 	local ok = TutorialRules.tick(p, {
@@ -285,7 +309,13 @@ local function onStep(hrp: BasePart, dt: number)
 		TutorialHUD.flash(if stage == "surf" then "TUTORIEL TERMINÉ" else "RÉUSSI")
 		task.delay(SUCCESS_PAUSE, function()
 			if active and currentStage == stage and not measuring then
-				send(TutorialRules.DONE, stage)
+				-- Fondu au noir, puis le serveur téléporte (étape suivante) ou fait entrer dans la manche pendant le noir
+				TutorialHUD.fadeToBlack(VEIL_IN)
+				if active and currentStage == stage then
+					send(TutorialRules.DONE, stage)
+				else
+					TutorialHUD.fadeFromBlack(VEIL_OUT)
+				end
 			end
 		end)
 	end
@@ -366,10 +396,23 @@ local function onMessage(message: any, stage: any)
 	end
 	if message == TutorialRules.FINISH then
 		stop()
+		-- Entrée dans la manche pendant le noir, puis retour progressif sur la partie (HUD de manche compris) dès que le
+		-- nouveau personnage est là
+		local player = Players.LocalPlayer
+		local before = player.Character
 		d.gameState.finishTutorial()
+		task.spawn(function()
+			local waitedAt = os.clock()
+			while player.Character == before and os.clock() - waitedAt < SPAWN_WAIT do
+				task.wait(0.05)
+			end
+			task.wait(SPAWN_SETTLE)
+			TutorialHUD.fadeFromBlack(VEIL_FINISH)
+		end)
 		return
 	elseif message == TutorialRules.FAILED then
 		stop()
+		TutorialHUD.fadeFromBlack(VEIL_OUT)
 		d.gameState.failTutorial(FAILED_NOTICE)
 		return
 	end
@@ -384,8 +427,11 @@ local function onMessage(message: any, stage: any)
 		-- Nouveau passage (première visite ou REJOUER) : tous les sous-gestes sont remontrés
 		steps = TutorialSteps.newState()
 		placed(stage)
+		TutorialHUD.fadeFromBlack(VEIL_OUT)
 	elseif message == TutorialRules.STAGE and active then
 		placed(stage)
+		-- Changement d'étape : le noir posé avant DONE se lève ; chute ou retour au départ : rien à lever
+		TutorialHUD.fadeFromBlack(VEIL_OUT)
 	end
 end
 

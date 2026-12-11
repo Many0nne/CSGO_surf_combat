@@ -72,7 +72,9 @@ local function alternating(rate: number, period: number, side: number, keys: boo
 		if v.t < KICKOFF then
 			return { held = { forward = true, jump = true }, presses = {}, yaw = 0, pitch = 0 }
 		end
-		local right = math.floor((v.t - KICKOFF) / period) % 2 == 0
+		-- Premier virage d'une demi-période : le cap oscille autour de l'axe de la piste (comme un joueur qui vise devant
+		-- lui) au lieu de dériver d'un côté
+		local right = math.floor((v.t - KICKOFF + period / 2) / period) % 2 == 0
 		memo.yaw += (if right then 1 else -1) * side * rate * TICK
 		local held = { jump = true, forward = w }
 		if keys then
@@ -127,14 +129,14 @@ local PATTERNS: { [string]: Pattern } = {
 			return { held = { right = true, jump = true }, presses = {}, yaw = headingOf(v.velocity), pitch = 0 }
 		end,
 	},
-	["strafe-sync"] = { stage = "strafe", duration = 8, play = alternating(120, 0.6, 1, true, false) },
-	["strafe-sync-fast"] = { stage = "strafe", duration = 8, play = alternating(200, 0.5, 1, true, false) },
+	["strafe-sync"] = { stage = "strafe", duration = 20, play = alternating(120, 0.6, 1, true, false) },
+	["strafe-sync-fast"] = { stage = "strafe", duration = 20, play = alternating(200, 0.5, 1, true, false) },
 	["strafe-opposite"] = { stage = "strafe", duration = 8, play = alternating(120, 0.6, -1, true, false) },
-	["strafe-w"] = { stage = "strafe", duration = 8, play = alternating(120, 0.6, 1, true, true) },
+	["strafe-w"] = { stage = "strafe", duration = 20, play = alternating(120, 0.6, 1, true, true) },
 	["strafe-mouse"] = { stage = "strafe", duration = 8, play = alternating(120, 0.6, 1, false, false) },
 	["strafe-bhop"] = {
 		stage = "strafe",
-		duration = 8,
+		duration = 20,
 		play = function()
 			return { held = { forward = true, jump = true }, presses = {}, yaw = 0, pitch = 0 }
 		end,
@@ -360,6 +362,7 @@ local function run(deps: Deps, rawName: string)
 	local nextTrace = 0
 	local minY = math.huge
 	local speedAtLow, speedAtSuccess = 0, 0
+	local travelled, minX, maxX, minZ = 0, math.huge, -math.huge, math.huge -- trajet (studs), emprise (repère de l'étape)
 
 	-- Cette méthode permet de jouer un tick du geste lorsque le mouvement simule un pas : lecture de l'état du pas
 	-- précédent, règle de réussite, puis touches et caméra de ce pas.
@@ -384,8 +387,10 @@ local function run(deps: Deps, rawName: string)
 			speedAtLow = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 		end
 		local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+		travelled += speed * TICK
+		minX, maxX, minZ = math.min(minX, localPos.X), math.max(maxX, localPos.X), math.min(minZ, localPos.Z)
 		if not onGround then
-			for _, threshold in { 45, 50 } do
+			for _, threshold in { 45, 50, 100 } do
 				if speed >= threshold and not airAt[threshold] then
 					airAt[threshold] = t
 				end
@@ -493,6 +498,17 @@ local function run(deps: Deps, rawName: string)
 		)
 	)
 	print("[TutorialProbe] " .. name .. " vitesse (t:studs/s) " .. table.concat(trace, " "))
+	print(
+		string.format(
+			"[TutorialProbe] %s 100 studs/s en l'air : %s ; trajet %.0f studs ; x de %.0f à %.0f ; z jusqu'à %.0f",
+			name,
+			at(100),
+			travelled,
+			minX,
+			maxX,
+			minZ
+		)
+	)
 end
 
 -- Cette méthode permet de brancher la sonde lorsque le client démarre (Studio seulement) : un geste par valeur de

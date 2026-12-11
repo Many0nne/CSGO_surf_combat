@@ -52,10 +52,12 @@ TutorialLayout.DECOR_ROLES = { goal = true, edge = true, stripe = true, coping =
 -- Cotes (studs). Course au sol 30 studs/s (mains vides), un saut dure 0,75 s (≈ 23 studs). Largeur du bhop = celle du
 -- quai nord de Radoub entre la façade et les bornes (TutorialDressing) ; murets bas, à hauteur de parapet.
 local BHOP = { index = 0, width = 54, length = 520, wall = 4 }
-local STRAFE = { index = 1, width = 300, length = 900, wall = 4 }
+local STRAFE = { index = 1, width = 300, length = 1200, wall = 4 }
 -- Couronnement des murets : déborde de chaque côté, épaisseur
 local COPING_OVERHANG = 0.4
 local COPING_HEIGHT = 0.5
+-- Longueur maximale (studs) d'un tronçon de sol ou de muret (pièces Roblox limitées à 2048)
+local SEGMENT_MAX = 1000
 local SURF = {
 	index = 2,
 	-- Plateforme de départ : dessus à y = 0, de z = +20 à z = -44, son bord avance de 20 studs au-dessus du début de la
@@ -148,20 +150,32 @@ end
 -- quatre côtés, bandes au sol le long des murets. Le décor (façades, bornes) vient de Radoub (TutorialDressing).
 local function track(parts: { PartSpec }, stage: Stage, dims: { width: number, length: number, wall: number })
 	local w, l, h = dims.width, dims.length, dims.wall
-	local zMid = (10 - l) / 2
+	-- Tronçons d'au plus SEGMENT_MAX studs : une pièce Roblox ne dépasse pas 2048 (au-delà, elle est tronquée)
 	local span = l + 10
-	table.insert(parts, box(stage, "Floor", Vector3.new(0, -2, zMid), Vector3.new(w, 4, span), "floor"))
-	wall(parts, stage, "WallLeft", Vector3.new(-w / 2 - 1, h / 2, zMid), Vector3.new(2, h, span))
-	wall(parts, stage, "WallRight", Vector3.new(w / 2 + 1, h / 2, zMid), Vector3.new(2, h, span))
+	local count = math.ceil(span / SEGMENT_MAX)
+	local piece = span / count
+	for i = 0, count - 1 do
+		local zMid = 10 - piece * (i + 0.5)
+		table.insert(parts, box(stage, "Floor", Vector3.new(0, -2, zMid), Vector3.new(w, 4, piece), "floor"))
+		wall(parts, stage, "WallLeft", Vector3.new(-w / 2 - 1, h / 2, zMid), Vector3.new(2, h, piece))
+		wall(parts, stage, "WallRight", Vector3.new(w / 2 + 1, h / 2, zMid), Vector3.new(2, h, piece))
+		-- Bandes au sol à 3 studs des murets
+		for _, side in { -1, 1 } do
+			table.insert(
+				parts,
+				box(
+					stage,
+					"Stripe",
+					Vector3.new(side * (w / 2 - 3), 0.05, zMid),
+					Vector3.new(1.2, 0.1, piece),
+					"stripe"
+				)
+			)
+		end
+	end
 	wall(parts, stage, "WallBack", Vector3.new(0, h / 2, 11), Vector3.new(w + 4, h, 2))
 	wall(parts, stage, "WallEnd", Vector3.new(0, h / 2, -l - 1), Vector3.new(w + 4, h, 2))
-	-- Bandes au sol à 3 studs des murets, et lignes en travers tous les 100 studs (repères de distance)
-	for _, side in { -1, 1 } do
-		table.insert(
-			parts,
-			box(stage, "Stripe", Vector3.new(side * (w / 2 - 3), 0.05, zMid), Vector3.new(1.2, 0.1, span - 4), "stripe")
-		)
-	end
+	-- Lignes en travers tous les 100 studs (repères de distance)
 	for z = -100, -l + 50, -100 do
 		table.insert(parts, box(stage, "Mark", Vector3.new(0, 0.05, z), Vector3.new(w - 12, 0.1, 0.8), "stripe"))
 	end
@@ -423,16 +437,18 @@ end
 
 -- Cette méthode permet de savoir si une position (racine, monde) est sortie de l'étape lorsque le serveur juge une
 -- position acceptée : chute sous la rampe et l'arrivée (surf), sous le sol ou au bout de la piste (bhop, strafe) ; le
--- joueur repart alors du départ.
-function TutorialLayout.isOut(stage: Stage, pos: Vector3): boolean
+-- joueur repart alors du départ. ahead (studs) avance les seuils : le client lance le fondu au noir avant que le
+-- serveur ne replace (sans quoi le replacement tombait avant le noir).
+function TutorialLayout.isOut(stage: Stage, pos: Vector3, ahead: number?): boolean
+	local a = ahead or 0
 	local p = toLocal(stage, pos)
 	if stage == "surf" then
 		local floor = math.min(TutorialLayout.goalTop(), TutorialLayout.lowestRidge().Y - SURF.ramp.height)
-		return p.Y < floor - FALL_MARGIN
+		return p.Y < floor - FALL_MARGIN + a
 	end
 	local dims = if stage == "bhop" then BHOP else STRAFE
 	-- Bout de piste : à moins d'un saut du mur du fond
-	return p.Y < -FALL_MARGIN or p.Z < -dims.length + 25
+	return p.Y < -FALL_MARGIN + a or p.Z < -dims.length + 25 + a
 end
 
 -- Cette méthode permet de savoir si une position (racine, monde) est sur la plateforme d'arrivée du surf lorsque la
@@ -456,7 +472,7 @@ end
 function TutorialLayout.stageAt(pos: Vector3): Stage?
 	for _, stage in TutorialLayout.STAGES do
 		local p = toLocal(stage, pos)
-		if math.abs(p.X) < 400 and p.Z < 100 and p.Z > -1100 and p.Y < 200 and p.Y > -400 then
+		if math.abs(p.X) < 400 and p.Z < 100 and p.Z > -STRAFE.length - 200 and p.Y < 200 and p.Y > -400 then
 			return stage
 		end
 	end

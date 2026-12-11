@@ -1293,6 +1293,16 @@ Zone isolée (`TutorialLayout`, construite par `TutorialService`) : bhop, air st
   le passage (une chute ne le remontre pas) et ne revient qu'en indice d'erreur ; un indice sur un sous-geste pas encore
   montré, ou qui redit la consigne affichée, se tait. Le compteur (sauts, vitesse) n'apparaît que sous le dernier
   sous-geste de l'étape.
+- **Air strafe à 100 studs/s** (demande de l'utilisateur ; sonde, piste de 3000 pour mesurer) : geste lent (Q/D +
+  souris 120 °/s) 100 en 10,9 s et ~580 studs, à ±18 studs de l'axe ; rapide (200 °/s) en 8,1 s ; « Z gardé »
+  plafonne à 46, bhop seul à 30. Piste de 1200. Le plafond de 68 vu à l'étape 1 venait d'un geste de sonde qui
+  dérivait d'un côté (premier virage d'une période pleine) : le cap doit osciller autour de l'axe. Une pièce Roblox
+  ne dépasse pas 2048 studs : sol et murets en tronçons de 1000 (au-delà, le sol manquait au départ).
+- **Transitions** (TweenService, toutes sous la seconde) : consigne réussie qui sort (0,25 s, fondu et glissement)
+  puis suivante qui entre (0,3 s) ; le compteur attend l'entrée ; titre et compteur en fondu, pop des sauts ; indice
+  en fondu et échelle 0,9 → 1 ; « RÉUSSI » en pop amorti (Back Out) ; voile noir avant chaque téléportation (étape
+  suivante, entrée dans la manche, chute : lancé 25 studs avant le seuil de sortie, sinon le serveur replaçait avant
+  le noir). Les keycaps sont des ViewportFrames : leur fondu passe par des CanvasGroup.
 - **Indice sans gel** : la variante B (le jeu figé en l'air jusqu'au bon geste, anti-vol suspendu) est retirée,
   décision de l'utilisateur.
 - **Habillage : de vraies pièces de map, pas d'accessoires inventés** (thèmes B « toits » et C « ligne » abandonnés).

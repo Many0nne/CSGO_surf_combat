@@ -168,4 +168,42 @@ return function(T, Loader)
 			T.expectEqual(Layout.stageAt(Vector3.new(0, 10, 0)), nil)
 		end)
 	end)
+
+	T.describe("TutorialLayout pièces", function()
+		T.it("n'a aucune pièce de plus de 2048 studs (Roblox la tronquerait : sol manquant)", function()
+			for _, part in Layout.parts() do
+				local s = part.size
+				T.expectEqual(math.max(s.X, s.Y, s.Z) <= 2048, true)
+			end
+		end)
+
+		T.it("couvre toute la piste du strafe de sol, d'un bout à l'autre", function()
+			local frame = Layout.stageFrame("strafe")
+			for z = 5, -Layout.STRAFE.length, -50 do
+				local covered = false
+				for _, part in Layout.parts() do
+					if part.name == "Floor" then
+						local p = part.cframe:PointToObjectSpace(frame * Vector3.new(0, -1, z))
+						local h = part.size / 2
+						covered = covered or (math.abs(p.X) <= h.X and math.abs(p.Y) <= h.Y and math.abs(p.Z) <= h.Z)
+					end
+				end
+				T.expectEqual(covered, true)
+			end
+		end)
+	end)
+
+	T.describe("TutorialLayout fondu avant le replacement", function()
+		T.it("avance la sortie du surf sans jamais la placer au-dessus du bas de la rampe", function()
+			local s = Layout.SURF
+			local rampBottom = Layout.lowestRidge().Y - s.ramp.height
+			local floor = math.min(Layout.goalTop(), rampBottom)
+			local frame = Layout.stageFrame("surf")
+			local justAbove = frame * Vector3.new(s.start.x, floor - 30 + 10, -100)
+			T.expectEqual(Layout.isOut("surf", justAbove), false)
+			T.expectEqual(Layout.isOut("surf", justAbove, 25), true)
+			-- Seuil avancé encore sous le bas de la rampe : un joueur sur la rampe ne voit jamais le noir
+			T.expectEqual(floor - 30 + 25 < rampBottom, true)
+		end)
+	end)
 end

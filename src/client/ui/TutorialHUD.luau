@@ -1,10 +1,16 @@
 -- Écran du tutoriel jouable (#702), par-dessus le HUD de mouvement (vitesse, touches). Images d'abord, texte minimal
 -- (retour de l'utilisateur : « des indications visuelles plus simples que juste du texte ») :
 -- - en haut au centre : l'étape (ambre), la consigne en pictogrammes (TutorialGlyphs : keycaps, souris et flèche),
---   deux à quatre mots au plus dessous si l'image ne suffit pas, puis le compteur (SAUTS 3/5, VITESSE 38 / 50) ;
+--   deux à quatre mots au plus dessous si l'image ne suffit pas, puis le compteur (SAUTS 3/5, VITESSE 38 / 100) ;
 -- - en bas, au-dessus des touches du HUD : l'indice en pictogrammes, sur un fond sombre sans bord (un seul contour par
 --   touche : celui de la touche elle-même, retour de l'utilisateur sur les cadres empilés) ;
--- - au centre : « RÉUSSI » à chaque étape réussie.
+-- - au centre : « RÉUSSI » à chaque étape réussie ;
+-- - plein écran : un voile noir pour les changements d'étape et l'entrée dans la manche.
+-- Transitions (retour de l'utilisateur : « ease in, ease out, plutôt que des choses très abruptes ») : la consigne
+-- réussie sort (fondu, glissement vers le haut) puis la suivante entre (fondu, montée) ; titre et compteur entrent en
+-- fondu, le compteur de sauts fait un petit pop ; l'indice entre et sort en fondu et échelle ; « RÉUSSI » entre en pop
+-- amorti ; le voile noir couvre chaque téléportation. Chaque transition dure moins d'une seconde. Les keycaps sont des
+-- ViewportFrames : leur fondu passe par des CanvasGroup (GroupTransparency).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -15,7 +21,6 @@ local UIKit = require(script.Parent.UIKit)
 
 local C = UITheme.Colors
 local F = UITheme.Fonts
-local Motion = UITheme.Motion
 
 local TOP = 52 -- haut du bloc de consigne (px à 720 de haut)
 local WIDTH = 900
@@ -23,25 +28,78 @@ local SHADOW = 3
 local HINT_Y = 0.73 -- bande de l'indice, en bas, juste au-dessus des touches du HUD (part de la hauteur)
 local HINT_SCALE = 0.7 -- indice plus petit que la consigne : il ne doit pas cacher la piste
 local HINT_BACKGROUND = 0.45 -- transparence du fond sombre de l'indice (sans bord : la touche a son propre contour)
-local FLASH_TIME = 1.1 -- s
+local FLASH_HOLD = 0.7 -- s de « RÉUSSI » tenu entre son entrée et sa sortie
+local SLIDE = 14 -- px de glissement d'une consigne qui sort ou entre
+local VEIL_ORDER = 60 -- voile noir au-dessus de tous les écrans de jeu (HUD de manche compris)
+
+-- Durées et courbes (toutes sous la seconde, rien ne doit ralentir le joueur)
+local Style, Dir = Enum.EasingStyle, Enum.EasingDirection
+local T_OUT = TweenInfo.new(0.25, Style.Quad, Dir.In) -- consigne réussie qui sort
+local T_IN = TweenInfo.new(0.3, Style.Quad, Dir.Out) -- consigne suivante qui entre
+local T_TITLE = TweenInfo.new(0.35, Style.Sine, Dir.Out) -- titre d'étape, compteur
+local T_POP = TweenInfo.new(0.25, Style.Back, Dir.Out) -- pop du compteur
+local T_HINT_IN = TweenInfo.new(0.2, Style.Quad, Dir.Out)
+local T_HINT_OUT = TweenInfo.new(0.15, Style.Quad, Dir.In)
+local T_FLASH_IN = TweenInfo.new(0.35, Style.Back, Dir.Out)
+local T_FLASH_OUT = TweenInfo.new(0.3, Style.Quad, Dir.In)
 
 local TutorialHUD = {}
 
 local gui: ScreenGui? = nil
+local veil: Frame? = nil
 local stepLabel: TextLabel
+local content: CanvasGroup -- pictogrammes et mots de la consigne, qui glissent et se fondent ensemble
 local glyphSlot: Frame
 local caption: TextLabel
 local captionShadow: TextLabel
 local progress: TextLabel
-local hintBand: Frame
+local progressScale: UIScale
+local hintBand: CanvasGroup
+local hintScale: UIScale
 local hintGlyphs: Frame
 local hintCaption: TextLabel
+local flashGroup: CanvasGroup
+local flashScale: UIScale
 local flashText: TextLabel
 local flashShadow: TextLabel
 local flashToken = 0
+local swapToken = 0 -- dernière consigne demandée : une sortie en cours n'affiche pas une consigne périmée
+local hintToken = 0
 local glyphHandle: TutorialGlyphs.Handle? = nil
 local hintHandle: TutorialGlyphs.Handle? = nil
 local hintKey: string? = nil -- clé de l'indice affiché : on ne reconstruit pas les pictogrammes à chaque image
+local shownTitle = "" -- titre affiché : un autre titre (nouvelle étape) entre en fondu
+local progressFrom = 0 -- os.clock à partir duquel le compteur peut entrer (après la sortie d'une consigne)
+
+-- Cette méthode permet de lancer une interpolation lorsque l'écran anime un élément (raccourci de UIKit.tween).
+local function tween(inst: Instance, info: TweenInfo, goals: { [string]: any }): Tween
+	return UIKit.tween(inst, info, goals)
+end
+
+-- Cette méthode permet de construire le voile noir plein écran lorsqu'il sert pour la première fois (ScreenGui à part :
+-- il reste au-dessus de la manche quand l'écran du tutoriel est masqué).
+local function buildVeil(): Frame
+	if veil then
+		return veil
+	end
+	local screen = UIKit.create("ScreenGui", {
+		Name = "TutorialVeil",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		DisplayOrder = VEIL_ORDER,
+		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
+	})
+	local frame = UIKit.frame({
+		Name = "Veil",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 1,
+		Visible = false,
+		Parent = screen,
+	})
+	veil = frame
+	return frame
+end
 
 -- Cette méthode permet de construire l'écran lorsqu'il sert pour la première fois.
 local function build()
@@ -83,20 +141,42 @@ local function build()
 		LayoutOrder = 1,
 		Parent = block,
 	})
+	-- Consigne : un cadre fixe dans la liste, et dedans le groupe qui glisse et se fond (la liste ne bouge pas)
+	local contentHolder = UIKit.frame({
+		Name = "ContentHolder",
+		BackgroundTransparency = 1,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.fromScale(1, 0),
+		LayoutOrder = 2,
+		Parent = block,
+	})
+	content = UIKit.create("CanvasGroup", {
+		Name = "Content",
+		BackgroundTransparency = 1,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.fromScale(1, 0),
+		Parent = contentHolder,
+	}) :: CanvasGroup
+	UIKit.create("UIListLayout", {
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 14),
+		Parent = content,
+	})
 	glyphSlot = UIKit.frame({
 		Name = "Glyphs",
 		BackgroundTransparency = 1,
 		AutomaticSize = Enum.AutomaticSize.XY,
 		Size = UDim2.fromOffset(0, 0),
-		LayoutOrder = 2,
-		Parent = block,
+		LayoutOrder = 1,
+		Parent = content,
 	})
 	local captionHolder = UIKit.frame({
 		Name = "CaptionHolder",
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, 32),
-		LayoutOrder = 3,
-		Parent = block,
+		LayoutOrder = 2,
+		Parent = content,
 	})
 	caption, captionShadow = UIKit.shadowedText(captionHolder, {
 		Name = "Caption",
@@ -113,11 +193,12 @@ local function build()
 		TextColor3 = C.TextSoft,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.new(1, 0, 0, 28),
-		LayoutOrder = 4,
+		LayoutOrder = 3,
 		Parent = block,
 	})
+	progressScale = UIKit.create("UIScale", { Parent = progress }) :: UIScale
 
-	hintBand = UIKit.frame({
+	hintBand = UIKit.create("CanvasGroup", {
 		Name = "Hint",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, HINT_Y),
@@ -125,11 +206,12 @@ local function build()
 		AutomaticSize = Enum.AutomaticSize.XY,
 		BackgroundColor3 = C.Panel,
 		BackgroundTransparency = HINT_BACKGROUND,
+		GroupTransparency = 1,
 		Visible = false,
 		Parent = root,
-	})
+	}) :: CanvasGroup
 	UIKit.create("UICorner", { CornerRadius = UDim.new(0, 10), Parent = hintBand })
-	UIKit.create("UIScale", { Scale = HINT_SCALE, Parent = hintBand })
+	hintScale = UIKit.create("UIScale", { Scale = HINT_SCALE, Parent = hintBand }) :: UIScale
 	UIKit.padding(hintBand, 8, 18, 8, 18)
 	UIKit.create("UIListLayout", {
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -156,18 +238,25 @@ local function build()
 		Parent = hintBand,
 	})
 
-	flashText, flashShadow = UIKit.shadowedText(root, {
+	flashGroup = UIKit.create("CanvasGroup", {
 		Name = "Flash",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.42),
+		Size = UDim2.fromOffset(WIDTH, 120),
+		GroupTransparency = 1,
+		Visible = false,
+		Parent = root,
+	}) :: CanvasGroup
+	flashScale = UIKit.create("UIScale", { Parent = flashGroup }) :: UIScale
+	flashText, flashShadow = UIKit.shadowedText(flashGroup, {
+		Name = "FlashText",
 		FontFace = F.Display,
 		TextSize = UITheme.TextSize.Hero,
 		TextColor3 = C.Accent,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.42),
-		Size = UDim2.fromOffset(WIDTH, 110),
-		Visible = false,
+		Size = UDim2.new(1, 0, 0, 110),
 	}, SHADOW + 2)
-	flashShadow.Visible = false
 end
 
 -- Cette méthode permet de poser (ou d'effacer, nil) un court texte lorsqu'il accompagne des pictogrammes.
@@ -181,8 +270,26 @@ local function setText(label: TextLabel, fr: string?, args: { [string]: any }?)
 	end
 end
 
--- Cette méthode permet d'afficher l'écran d'une étape lorsque le joueur est placé à son départ : numéro et nom de
--- l'étape, consigne en pictogrammes et deux à quatre mots au plus, compteur vide, pas d'indice.
+-- Cette méthode permet de remplir la consigne (pictogrammes et mots) lorsqu'elle change, sans l'animer.
+local function fill(glyphs: { TutorialGlyphs.Item }, captionFr: string?)
+	if glyphHandle then
+		glyphHandle.destroy()
+	end
+	glyphHandle = TutorialGlyphs.render(glyphSlot, glyphs)
+	setText(caption, captionFr)
+	setText(captionShadow, captionFr)
+end
+
+-- Cette méthode permet de faire entrer la consigne (fondu et montée) lorsqu'elle vient d'être remplie.
+local function enterContent()
+	content.GroupTransparency = 1
+	content.Position = UDim2.fromOffset(0, SLIDE)
+	tween(content, T_IN, { GroupTransparency = 0, Position = UDim2.fromOffset(0, 0) })
+end
+
+-- Cette méthode permet d'afficher la consigne d'une étape lorsque le joueur est placé à son départ ou qu'un sous-geste
+-- est acquis. Même étape, consigne affichée : l'ancienne sort (fondu, glissement vers le haut) puis la nouvelle entre,
+-- sans trou ni chevauchement. Nouvelle étape : titre et consigne entrent en fondu. Compteur vide, pas d'indice.
 function TutorialHUD.show(
 	stepFr: string,
 	stepArgs: { [string]: any },
@@ -190,60 +297,101 @@ function TutorialHUD.show(
 	captionFr: string?
 )
 	build()
-	Locale.apply(stepLabel, stepFr, stepArgs)
-	if glyphHandle then
-		glyphHandle.destroy()
-	end
-	glyphHandle = TutorialGlyphs.render(glyphSlot, glyphs)
-	setText(caption, captionFr)
-	setText(captionShadow, captionFr)
-	progress.Text = ""
+	local screen = gui :: ScreenGui
+	swapToken += 1
+	local token = swapToken
+	local title = Locale.t(stepFr, stepArgs)
+	local sameStage = screen.Enabled and title == shownTitle
 	TutorialHUD.setHint(nil)
-	if gui then
-		gui.Enabled = true
+	progress.Text = ""
+	if sameStage then
+		-- Le compteur attend l'entrée de la nouvelle consigne (il apparaissait sous l'ancienne pendant sa sortie)
+		progressFrom = os.clock() + T_OUT.Time
+		local out = tween(content, T_OUT, { GroupTransparency = 1, Position = UDim2.fromOffset(0, -SLIDE) })
+		out.Completed:Once(function()
+			if token == swapToken then
+				fill(glyphs, captionFr)
+				enterContent()
+			end
+		end)
+		return
 	end
+	shownTitle = title
+	Locale.apply(stepLabel, stepFr, stepArgs)
+	stepLabel.TextTransparency = 1
+	tween(stepLabel, T_TITLE, { TextTransparency = 0 })
+	fill(glyphs, captionFr)
+	enterContent()
+	screen.Enabled = true
 end
 
--- Cette méthode permet de réécrire la ligne de progression lorsque le compte change (sauts, vitesse, but).
-function TutorialHUD.setProgress(fr: string, args: { [string]: any }?)
-	if gui then
-		Locale.apply(progress, fr, args)
+-- Cette méthode permet de réécrire la ligne de progression lorsque le compte change (sauts, vitesse, but) : elle entre
+-- en fondu la première fois, et fait un petit pop si pop (un saut de plus).
+function TutorialHUD.setProgress(fr: string, args: { [string]: any }?, pop: boolean?)
+	if not gui then
+		return
+	end
+	local first = progress.Text == ""
+	Locale.apply(progress, fr, args)
+	if first then
+		progress.TextTransparency = 1
+		local wait = math.max(0, progressFrom - os.clock())
+		local info = TweenInfo.new(T_TITLE.Time, T_TITLE.EasingStyle, T_TITLE.EasingDirection, 0, false, wait)
+		tween(progress, info, { TextTransparency = 0 })
+	elseif pop then
+		progressScale.Scale = 1.25
+		tween(progressScale, T_POP, { Scale = 1 })
 	end
 end
 
 -- Cette méthode permet de montrer (clé, pictogrammes, deux à quatre mots) ou de retirer (nil) l'indice en direct
--- lorsque le suivi des indices change. La même clé ne reconstruit rien.
+-- lorsque le suivi des indices change : entrée et sortie en fondu et échelle. La même clé ne reconstruit rien.
 function TutorialHUD.setHint(key: string?, glyphs: { TutorialGlyphs.Item }?, captionFr: string?)
 	if not gui then
 		return
 	end
 	if not key or not glyphs then
-		hintBand.Visible = false
-		hintKey = nil
-		if hintHandle then
-			hintHandle.destroy()
-			hintHandle = nil
+		if hintKey == nil then
+			return
 		end
+		hintKey = nil
+		hintToken += 1
+		local token = hintToken
+		tween(hintScale, T_HINT_OUT, { Scale = HINT_SCALE * 0.9 })
+		tween(hintBand, T_HINT_OUT, { GroupTransparency = 1 }).Completed:Once(function()
+			if token == hintToken then
+				hintBand.Visible = false
+				if hintHandle then
+					hintHandle.destroy()
+					hintHandle = nil
+				end
+			end
+		end)
 		return
 	end
 	if key == hintKey then
 		return
 	end
+	local wasShown = hintKey ~= nil
 	hintKey = key
+	hintToken += 1
 	if hintHandle then
 		hintHandle.destroy()
 	end
 	-- Touches sans cadre dans la bande : son fond suffit (un seul contour, retour de l'utilisateur)
 	hintHandle = TutorialGlyphs.render(hintGlyphs, glyphs, true)
 	setText(hintCaption, captionFr)
-	if not hintBand.Visible then
-		hintBand.Visible = true
-		hintBand.BackgroundTransparency = 1
-		UIKit.tween(hintBand, Motion.Hover, { BackgroundTransparency = HINT_BACKGROUND })
+	hintBand.Visible = true
+	if not wasShown then
+		hintBand.GroupTransparency = 1
+		hintScale.Scale = HINT_SCALE * 0.9
 	end
+	tween(hintBand, T_HINT_IN, { GroupTransparency = 0 })
+	tween(hintScale, T_HINT_IN, { Scale = HINT_SCALE })
 end
 
--- Cette méthode permet d'annoncer une étape réussie (ou la fin) au centre de l'écran lorsque la règle de réussite passe.
+-- Cette méthode permet d'annoncer une étape réussie (ou la fin) au centre de l'écran lorsque la règle de réussite passe :
+-- entrée en pop amorti, tenue, sortie en fondu.
 function TutorialHUD.flash(fr: string)
 	if not gui then
 		return
@@ -252,21 +400,60 @@ function TutorialHUD.flash(fr: string)
 	local token = flashToken
 	Locale.apply(flashText, fr)
 	Locale.apply(flashShadow, fr)
-	flashText.Visible = true
-	flashShadow.Visible = true
 	TutorialHUD.setHint(nil)
-	task.delay(FLASH_TIME, function()
-		if token == flashToken then
-			flashText.Visible = false
-			flashShadow.Visible = false
+	flashGroup.Visible = true
+	flashGroup.GroupTransparency = 1
+	flashScale.Scale = 0.6
+	tween(flashGroup, T_FLASH_IN, { GroupTransparency = 0 })
+	tween(flashScale, T_FLASH_IN, { Scale = 1 })
+	task.delay(T_FLASH_IN.Time + FLASH_HOLD, function()
+		if token ~= flashToken then
+			return
+		end
+		tween(flashGroup, T_FLASH_OUT, { GroupTransparency = 1 }).Completed:Once(function()
+			if token == flashToken then
+				flashGroup.Visible = false
+			end
+		end)
+	end)
+end
+
+-- Cette méthode permet de couvrir l'écran de noir lorsqu'une téléportation approche (changement d'étape, entrée dans la
+-- manche) ; rend la main une fois l'écran noir.
+function TutorialHUD.fadeToBlack(duration: number)
+	local frame = buildVeil()
+	frame.Visible = true
+	local info = TweenInfo.new(duration, Style.Quad, Dir.In)
+	local tw = tween(frame, info, { BackgroundTransparency = 0 })
+	if frame.BackgroundTransparency > 0 then
+		tw.Completed:Wait()
+	end
+end
+
+-- Cette méthode permet de lever le voile noir lorsque le joueur est placé (départ d'étape, apparition dans la manche).
+function TutorialHUD.fadeFromBlack(duration: number)
+	local frame = buildVeil()
+	if not frame.Visible then
+		return
+	end
+	local info = TweenInfo.new(duration, Style.Quad, Dir.Out)
+	tween(frame, info, { BackgroundTransparency = 1 }).Completed:Once(function(state)
+		if state == Enum.PlaybackState.Completed and frame.BackgroundTransparency >= 1 then
+			frame.Visible = false
 		end
 	end)
 end
 
--- Cette méthode permet de masquer l'écran lorsque le tutoriel se termine ou échoue.
+-- Cette méthode permet de savoir si le voile noir couvre l'écran lorsqu'une téléportation imprévue (chute) arrive.
+function TutorialHUD.isBlack(): boolean
+	return veil ~= nil and veil.Visible and veil.BackgroundTransparency < 0.05
+end
+
+-- Cette méthode permet de masquer l'écran lorsque le tutoriel se termine ou échoue (le voile noir reste à part).
 function TutorialHUD.hide()
 	if gui then
 		gui.Enabled = false
+		shownTitle = ""
 	end
 end
 

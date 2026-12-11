@@ -47,10 +47,10 @@ end
 TutorialRules.BHOP_CHAIN = 5
 TutorialRules.BHOP_GROUND_MAX = 0.1
 TutorialRules.BHOP_MIN_SPEED = 4
--- Air strafe : vitesse horizontale en l'air à tenir STRAFE_HOLD secondes (pas un pic d'un tick). 50 (1,67 × la course,
--- #702) : le geste humain lent (Q/D et souris du même côté, 120 °/s) l'atteint en 4,8 s, « Z gardé » ne l'atteint pas
--- en 20 s (mesures : docs/ui.md « Tutoriel »)
-TutorialRules.STRAFE_SPEED = 50
+-- Air strafe : vitesse horizontale en l'air à tenir STRAFE_HOLD secondes (pas un pic d'un tick). 100 (3,3 × la course,
+-- demande de l'utilisateur, #702) : le geste lent (Q/D et souris du même côté, 120 °/s) l'atteint en 10,9 s et ~580 studs,
+-- le rapide (200 °/s) en 8,1 s ; « Z gardé » plafonne à 46, le bhop seul à 30 (mesures : docs/ui.md « Tutoriel »)
+TutorialRules.STRAFE_SPEED = 100
 TutorialRules.STRAFE_HOLD = 0.1
 -- Surf : temps minimal passé sur la rampe avant de se poser sur l'arrivée : un frôlement d'un tick ne compte pas. Bas
 -- (#702, mesuré) : sur la rampe courte, le surf correct n'y compte que 0,5 s ; un saut puis un air strafe atterrit sur

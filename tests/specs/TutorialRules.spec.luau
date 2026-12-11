@@ -80,12 +80,12 @@ return function(T, Loader)
 			T.expectEqual(run(p, 200, slow), false)
 			T.expectEqual(run(p, 200, { onGround = true, surfing = false, speed = 80, inGoal = false }), false)
 			local fast = table.clone(air)
-			fast.speed = 80
+			fast.speed = TutorialRules.STRAFE_SPEED + 30
 			for _ = 1, 20 do
 				T.expectEqual(run(p, 1, fast), false)
 				run(p, 1, slow)
 			end
-			T.expectEqual(p.maxSpeed, 80)
+			T.expectEqual(p.maxSpeed, TutorialRules.STRAFE_SPEED + 30)
 		end)
 	end)
 
