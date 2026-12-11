@@ -4,6 +4,7 @@
 #   blender -b --factory-startup --python cassures_rendu.py -- <dossier> <A|B|nue>
 #   → controle/cassures_<N>_<vue>.png
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -18,11 +19,38 @@ sc = bpy.context.scene
 cam = sc.camera
 cam34 = (cam.location.copy(), cam.rotation_euler.copy(), cam.data.lens, cam.data.type)
 res34 = (sc.render.resolution_x, sc.render.resolution_y)
-sc.render.engine = "BLENDER_WORKBENCH"
-sh = sc.display.shading
-sh.light, sh.color_type, sh.single_color = "STUDIO", "SINGLE", (0.62, 0.60, 0.58)
-sh.show_cavity, sh.cavity_type, sh.show_shadows = True, "BOTH", True
+MODE = os.environ.get("CASSES_MODE", "wb")  # wb : gris ; co : couleur (Cycles, toutes les matières) ; masque
+if MODE == "co":
+    sc.render.engine = "CYCLES"
+    sc.cycles.samples = int(os.environ.get("CASSES_ECH", "64"))
+else:
+    sc.render.engine = "BLENDER_WORKBENCH"
+    sh = sc.display.shading
+    sh.light, sh.color_type, sh.single_color = "STUDIO", "SINGLE", (0.62, 0.60, 0.58)
+    sh.show_cavity, sh.cavity_type, sh.show_shadows = True, "BOTH", True
+if MODE == "masque":  # masque des matières : biseau poli en rouge, faces de cassure en vert, plat en bleu, reste noir
+    sh.light, sh.color_type = "FLAT", "MATERIAL"
+    sh.show_cavity, sh.show_shadows = False, False
+    for m_ in bpy.data.materials:
+        m_.diffuse_color = (0, 0, 0, 1)
+    lame_ = sc.objects["Lame"]
+    mats = {}
+    for nom_, col_ in (("M_poli", (1, 0, 0, 1)), ("M_casse", (0, 1, 0, 1)), ("M_plat", (0, 0, 1, 1))):
+        mats[nom_] = bpy.data.materials.new(nom_)
+        mats[nom_].diffuse_color = col_
+    n0 = len(lame_.data.materials)
+    for nom_ in mats:
+        lame_.data.materials.append(mats[nom_])
+    casse_i = next((i for i, m_ in enumerate(lame_.data.materials) if m_ and m_.name.startswith("PierreCasse")), -1)
+    for p_ in lame_.data.polygons:
+        if p_.material_index == casse_i:
+            p_.material_index = n0 + 1
+        elif 0.2 < abs(p_.normal.y) < 0.993:
+            p_.material_index = n0
+        else:
+            p_.material_index = n0 + 2
 sc.render.film_transparent = True
+SUF = "" if MODE == "wb" else f"_{MODE}"
 
 
 # Cette méthode permet de placer une caméra orthographique (direction de visée, haut, centre, hauteur de cadre).
@@ -57,7 +85,7 @@ for vue, place in VUES.items():
         sc.render.resolution_x, sc.render.resolution_y = res34
     else:
         place()
-    sc.render.filepath = str(ICI / "controle" / f"cassures_{N}_{vue}.png")
+    sc.render.filepath = str(ICI / "controle" / f"cassures_{N}_{vue}{SUF}.png")
     bpy.ops.render.render(write_still=True)
     print("RENDU", N, vue)
 print("FIN")

@@ -10,6 +10,7 @@
 #   → cassures/R1<N>/miasma_jonction.blend, cassures/R1<N>/eclats.json
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -22,7 +23,7 @@ from mathutils.kdtree import KDTree
 
 ARGS = sys.argv[sys.argv.index("--") + 1 :]
 ICI, NIV = Path(ARGS[0]), ARGS[1]
-SORTIE = ICI / "cassures" / f"R1{NIV}"
+SORTIE = ICI / "cassures" / (f"R2{NIV}" if os.environ.get("CASSES_R2") else f"R1{NIV}")
 SORTIE.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.open_mainfile(filepath=str(ICI / "jonction" / "J12" / "miasma_jonction.blend"))
 sc = bpy.context.scene
@@ -115,8 +116,10 @@ ecl("droit", 0.720, 0.14, 0.050, 0.15, 0.055, "fil", 0.1, 1)
 ecl("droit", 0.745, 0.20, 0.120, 0.22, 0.130, "entaille", -0.25, -1)
 ecl("haut_gauche", 0.45, 0.10, 0.035, 0.11, 0.040, "fil", 0.2, 1)
 ecl("haut_droit", 0.40, 0.11, 0.040, 0.12, 0.045, "fil", -0.2, -1)
-ecl("haut_gauche", 0.0, 0.22, 0.10, 0.24, 0.11, "coin", 0.0, -1)
-ecl("haut_droit", 0.0, 0.18, 0.09, 0.18, 0.09, "coin", 0.0, 1)
+ecl("haut_gauche", 0.0, 0.22 if not os.environ.get("CASSES_R2") else 0.09, 0.10 if not os.environ.get("CASSES_R2") else 0.04,
+    0.24, 0.11, "coin", 0.0, -1)  # arrêt B : la corne garde sa longueur (cassure de 0,15 au plus)
+ecl("haut_droit", 0.0, 0.18 if not os.environ.get("CASSES_R2") else 0.11, 0.09 if not os.environ.get("CASSES_R2") else 0.05,
+    0.18, 0.09, "coin", 0.0, 1)
 # C seulement : bord droit plus entamé, tiers bas des deux bords mangé (morsures larges et peu profondes)
 ecl("droit", 0.320, 0.0, 0.0, 0.12, 0.045, "fil", 0.15, -1, "C")
 ecl("droit", 0.340, 0.0, 0.0, 0.09, 0.030, "fil", -0.2, 1, "C")
@@ -137,6 +140,11 @@ for i, p in enumerate(pts_chair):
 kd.balance()
 PT = fil[0]
 mat = lame.data.materials[0]
+if os.environ.get("CASSES_R2"):  # arrêt B : faces de cassure en pierre non polie (matiere_blender, MIASMA_CASSE=1)
+    with bpy.data.libraries.load(str(ICI / "cassures" / "base_casse.blend"), link=False) as (src_, dst_):
+        dst_.materials = ["PierreCasse"]
+    mat = dst_.materials[0]
+ECAILLE = float(os.environ.get("CASSES_ECAILLE", "1.0"))  # facteur de profondeur des écailles
 
 
 # Cette méthode permet de passer de points (le long, vers l'intérieur) du repère local à des points (X, Z).
@@ -193,7 +201,7 @@ def volume(nom, p, t, n, pts, face, kprof=0.55):
 # l'entaille, plan de cassure un peu incliné par rapport au biseau (profondeurs 0,006 à 0,016 sous la surface).
 def ecaille(nom, p, t, n, L, d, sy):
     zone = [(-0.35 * L, 0.0), (0.4 * L, 0.0), (0.3 * L, 1.5 * d), (-0.15 * L, 1.75 * d)]
-    prof = [0.004, 0.006, 0.016, 0.011]
+    prof = [0.004 * ECAILLE, 0.006 * ECAILLE, 0.016 * ECAILLE, 0.011 * ECAILLE]
     bm = bmesh.new()
     for (a, b), e in zip(zone, prof):
         q = p + t * a + n * b
@@ -316,6 +324,7 @@ bpy.context.view_layer.objects.active = lame
 for ob in cutters:
     m = lame.modifiers.new("b", "BOOLEAN")
     m.operation, m.solver, m.object = "DIFFERENCE", "EXACT", ob
+    m.material_mode = "TRANSFER"  # les faces de cassure gardent la matière de l'emporte-pièce
     with bpy.context.temp_override(object=lame):
         bpy.ops.object.modifier_apply(modifier="b")
 for ob in cutters:

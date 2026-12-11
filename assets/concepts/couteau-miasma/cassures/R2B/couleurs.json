@@ -1,0 +1,111 @@
+{
+ "gpE": {
+  "poli": {
+   "pixels": 180497,
+   "rvb_median": [
+    48.0,
+    47.0,
+    46.0
+   ],
+   "luminance_mediane": 47.0
+  },
+  "casse": {
+   "pixels": 21871,
+   "rvb_median": [
+    27.0,
+    25.0,
+    26.0
+   ],
+   "luminance_mediane": 25.7
+  },
+  "plat": {
+   "pixels": 168442,
+   "rvb_median": [
+    13.0,
+    12.0,
+    13.0
+   ],
+   "luminance_mediane": 12.4
+  }
+ },
+ "gpF": {
+  "poli": {
+   "pixels": 248584,
+   "rvb_median": [
+    51.0,
+    50.0,
+    49.0
+   ],
+   "luminance_mediane": 50.2
+  },
+  "casse": {
+   "pixels": 0,
+   "rvb_median": null,
+   "luminance_mediane": null
+  },
+  "plat": {
+   "pixels": 138830,
+   "rvb_median": [
+    18.0,
+    17.0,
+    18.0
+   ],
+   "luminance_mediane": 17.4
+  }
+ },
+ "gpC": {
+  "poli": {
+   "pixels": 238447,
+   "rvb_median": [
+    38.0,
+    36.0,
+    36.0
+   ],
+   "luminance_mediane": 36.6
+  },
+  "casse": {
+   "pixels": 52,
+   "rvb_median": [
+    145.0,
+    143.0,
+    142.0
+   ],
+   "luminance_mediane": 143.5
+  },
+  "plat": {
+   "pixels": 55892,
+   "rvb_median": [
+    18.0,
+    17.0,
+    17.0
+   ],
+   "luminance_mediane": 17.0
+  }
+ },
+ "ensemble": {
+  "poli": {
+   "rvb_median": [
+    46.0,
+    45.0,
+    44.0
+   ],
+   "luminance_mediane": 45.2
+  },
+  "casse": {
+   "rvb_median": [
+    27.0,
+    25.0,
+    26.0
+   ],
+   "luminance_mediane": 25.7
+  },
+  "plat": {
+   "rvb_median": [
+    16.0,
+    15.0,
+    16.0
+   ],
+   "luminance_mediane": 15.3
+  }
+ }
+}

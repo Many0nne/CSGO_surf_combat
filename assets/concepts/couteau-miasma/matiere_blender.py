@@ -429,6 +429,9 @@ T_SALE = float(E("MIASMA_T_SALE", _TV[4]))  # force de la salissure (dépôt, ta
 T_RONGE = float(E("MIASMA_T_RONGE", _TV[5]))
 # reprise 13 : éclaircissement du biseau (C1 ≈ médiane 55, C2 ≈ 65) et liserés plus marqués et irréguliers
 T_GAIN = float(E("MIASMA_T_GAIN", {"C1": 3.4, "C2": 5.3}.get(TRANCHANT, 1.0)))  # calé sur la médiane du biseau
+CASSE_CLAIR = float(E("MIASMA_CASSE_CLAIR", "3.6"))  # cassures : albédo du plat × 3,6 (un peu plus claire que le biseau poli)
+CASSE_RUG = float(E("MIASMA_CASSE_RUG", "0.15"))  # cassures : rugosité du plat + 0,15 (plus mate)
+CASSE_FOND = float(E("MIASMA_CASSE_FOND", "0.2"))  # cassures : assombrissement au fond (creux)
 T_LISERES = TRANCHANT in ("C1", "C2") or E("MIASMA_T_LISERES") == "1"  # limite plat/biseau rongée par le bruit (1) ou nette (0)
 
 
@@ -442,7 +445,7 @@ def bruit(nt, tc, echelle, detail, x=0, y=0):
 
 # Cette méthode permet de créer la matière A, reprise 10 : pierre sombre grenue de l'image. Scan rock_face_03 contrasté,
 # taches à mi-échelle, grain piqué, biseaux dans la même pierre (lus par la lumière et un liseré d'arête), reflets satinés.
-def matiere_pierre_grenue(nom, sombre=False):
+def matiere_pierre_grenue(nom, sombre=False, casse=False):
     m = bpy.data.materials.new(nom)
     m.use_nodes = True
     nt = m.node_tree
@@ -463,7 +466,7 @@ def matiere_pierre_grenue(nom, sombre=False):
     bc = nd(nt, "ShaderNodeBrightContrast", -1250, -1400)
     bc.inputs["Contrast"].default_value = G_CONTRASTE
     lien(nt, hsv.outputs["Color"], bc.inputs["Color"])
-    k = G_GRIS * (0.55 if sombre else 1.0)
+    k = G_GRIS * (0.55 if sombre else 1.0) * (CASSE_CLAIR if casse else 1.0)  # cassure : un peu plus claire
     # veines sombres du scan atténuées (mélange G_APLAT avec son gris moyen) : le dessin vient des taches et du grain
     plat = melange(nt, G_APLAT, bc.outputs["Color"], (0.13, 0.13, 0.13), -1180, -1300)
     c = melange(nt, 1.0, plat, (k * 1.06, k * 1.0, k * 0.92), -1100, -1400, "MULTIPLY")
@@ -473,8 +476,8 @@ def matiere_pierre_grenue(nom, sombre=False):
     ay = op(nt, "ABSOLUTE", sn.outputs["Y"], None, -450, -2800)
     poli = op(nt, "MULTIPLY", seuil(nt, ay, 0.2, 0.3, -300, -2800),
               op(nt, "SUBTRACT", 1.0, seuil(nt, ay, 0.993, 0.998, -300, -2950), -150, -2900), 0, -2850)
-    poli = op(nt, "MULTIPLY", poli, 0.0 if sombre else 1.0, 0, -2950)
-    if T_RONGE > 0 and not sombre:
+    poli = op(nt, "MULTIPLY", poli, 0.0 if (sombre or casse) else 1.0, 0, -2950)  # cassure : jamais polie
+    if T_RONGE > 0 and not (sombre or casse):
         # reprise 12 : près de l'arête douce plat/biseau (courbure faible, pas le fil), le masque est remplacé par un
         # bruit binaire fin : la limite devient une ligne rongée sur ~0,035 de chaque côté
         bvb = nd(nt, "ShaderNodeBevel", -600, -3500, samples=8)
@@ -654,6 +657,10 @@ def matiere_pierre_grenue(nom, sombre=False):
         rug_tr = op(nt, "ADD", rug_tr, sale_rug, 650, -2150, clamp=True)
     lien(nt, rug_tr, rug_m.inputs[3])
     lien(nt, rug_m.outputs[0], bsdf.inputs["Roughness"])
+    if casse:  # cassure : plus mate (rugosité relevée), léger assombrissement au fond (creux, occlusion)
+        lien(nt, op(nt, "ADD", rug_m.outputs[0], CASSE_RUG, 850, -2000, clamp=True), bsdf.inputs["Roughness"])
+        lien(nt, melange(nt, op(nt, "MULTIPLY", M["creux"], CASSE_FOND, 600, -1300), c, (0.0, 0.0, 0.0), 700, -1300),
+             bsdf.inputs["Base Color"])
     bsdf.inputs["Specular IOR Level"].default_value = 0.5
     if sale_spec is not None:
         lien(nt, op(nt, "SUBTRACT", 0.5, op(nt, "MULTIPLY", sale_spec, 0.42 * T_SALE, 650, -2300), 750, -2300),
@@ -909,6 +916,8 @@ if E("MIASMA_LUMIERE_COMMUNE", "1") == "1":
 
 fabrique = matiere_pierre_scan if E("MIASMA_PIERRE", "grenue") == "scan" else matiere_pierre_grenue
 PIERRE = fabrique("PierreA")
+if E("MIASMA_CASSE", "0") == "1":  # cassures de la lame (#694) : même pierre, non polie, gardée dans le fichier
+    matiere_pierre_grenue("PierreCasse", casse=True).use_fake_user = True
 
 
 # Cette méthode permet d'ajouter à la matière de la lame les micro-veines de la chair (étape 4, chair4_microveines.py)
