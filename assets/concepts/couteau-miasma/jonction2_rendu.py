@@ -20,8 +20,8 @@ MAX_TRI = 6000
 import os  # noqa: E402
 
 # J3 (reprise 3) : scène de base (chair J3, manche sans bague) et brins dans jonction/J3 ; sinon étape 1 + jonction/J2/<v>
-DOS_V = ICI / "jonction" / VAR if VAR in ("J3", "J4") else ICI / "jonction" / "J2" / VAR
-BASE = DOS_V / "miasma_jonction.blend" if VAR in ("J3", "J4") else ICI / "jonction" / "J1" / "miasma_jonction.blend"
+DOS_V = ICI / "jonction" / VAR if VAR in ("J3", "J4", "J5") else ICI / "jonction" / "J2" / VAR
+BASE = DOS_V / "miasma_jonction.blend" if VAR in ("J3", "J4", "J5") else ICI / "jonction" / "J1" / "miasma_jonction.blend"
 bpy.ops.wm.open_mainfile(filepath=str(BASE))
 sc = bpy.context.scene
 d = np.load(DOS_V / "souche.npz")
