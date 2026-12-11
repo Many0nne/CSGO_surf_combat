@@ -10,7 +10,7 @@
 -- réussie sort (fondu, glissement vers le haut) puis la suivante entre (fondu, montée) ; titre et compteur entrent en
 -- fondu, le compteur de sauts fait un petit pop ; l'indice entre et sort en fondu et échelle ; « RÉUSSI » entre en pop
 -- amorti ; le voile noir couvre chaque téléportation. Chaque transition dure moins d'une seconde. Les keycaps sont des
--- ViewportFrames : leur fondu passe par des CanvasGroup (GroupTransparency).
+-- ViewportFrames : le fondu passe propriété par propriété (fade), CanvasGroup restant sans effet ici.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -48,17 +48,17 @@ local TutorialHUD = {}
 local gui: ScreenGui? = nil
 local veil: Frame? = nil
 local stepLabel: TextLabel
-local content: CanvasGroup -- pictogrammes et mots de la consigne, qui glissent et se fondent ensemble
+local content: Frame -- pictogrammes et mots de la consigne, qui glissent et se fondent ensemble
 local glyphSlot: Frame
 local caption: TextLabel
 local captionShadow: TextLabel
 local progress: TextLabel
 local progressScale: UIScale
-local hintBand: CanvasGroup
+local hintBand: Frame
 local hintScale: UIScale
 local hintGlyphs: Frame
 local hintCaption: TextLabel
-local flashGroup: CanvasGroup
+local flashGroup: Frame
 local flashScale: UIScale
 local flashText: TextLabel
 local flashShadow: TextLabel
@@ -74,6 +74,45 @@ local progressFrom = 0 -- os.clock à partir duquel le compteur peut entrer (apr
 -- Cette méthode permet de lancer une interpolation lorsque l'écran anime un élément (raccourci de UIKit.tween).
 local function tween(inst: Instance, info: TweenInfo, goals: { [string]: any }): Tween
 	return UIKit.tween(inst, info, goals)
+end
+
+-- Propriétés de transparence fondues, par classe
+local FADED: { [string]: { string } } = {
+	Frame = { "BackgroundTransparency" },
+	TextLabel = { "TextTransparency", "BackgroundTransparency" },
+	ImageLabel = { "ImageTransparency", "BackgroundTransparency" },
+	ViewportFrame = { "ImageTransparency", "BackgroundTransparency" },
+	UIStroke = { "Transparency" },
+}
+
+-- Cette méthode permet de fondre un élément et tout son contenu (amount 0 = visible, 1 = effacé) lorsqu'il entre ou
+-- sort : chaque transparence part de sa valeur de base (retenue en attribut au premier passage). CanvasGroup écarté :
+-- son GroupTransparency restait sans effet ici (keycaps et flèche entières à 0,95, constaté en Studio). Rend la
+-- dernière interpolation lancée (nil sans info : appliqué tout de suite).
+local function fade(root: Instance, amount: number, info: TweenInfo?): Tween?
+	local last: Tween? = nil
+	local items = root:GetDescendants()
+	table.insert(items, root)
+	for _, inst in items do
+		local props = FADED[inst.ClassName]
+		if props then
+			for _, prop in props do
+				local key = "Base" .. prop
+				local base = inst:GetAttribute(key)
+				if type(base) ~= "number" then
+					base = (inst :: any)[prop]
+					inst:SetAttribute(key, base)
+				end
+				local goal = base + (1 - base) * amount
+				if info then
+					last = tween(inst, info, { [prop] = goal })
+				else
+					(inst :: any)[prop] = goal
+				end
+			end
+		end
+	end
+	return last
 end
 
 -- Cette méthode permet de construire le voile noir plein écran lorsqu'il sert pour la première fois (ScreenGui à part :
@@ -150,13 +189,13 @@ local function build()
 		LayoutOrder = 2,
 		Parent = block,
 	})
-	content = UIKit.create("CanvasGroup", {
+	content = UIKit.create("Frame", {
 		Name = "Content",
 		BackgroundTransparency = 1,
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Size = UDim2.fromScale(1, 0),
 		Parent = contentHolder,
-	}) :: CanvasGroup
+	}) :: Frame
 	UIKit.create("UIListLayout", {
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		SortOrder = Enum.SortOrder.LayoutOrder,
@@ -198,7 +237,7 @@ local function build()
 	})
 	progressScale = UIKit.create("UIScale", { Parent = progress }) :: UIScale
 
-	hintBand = UIKit.create("CanvasGroup", {
+	hintBand = UIKit.create("Frame", {
 		Name = "Hint",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, HINT_Y),
@@ -206,10 +245,9 @@ local function build()
 		AutomaticSize = Enum.AutomaticSize.XY,
 		BackgroundColor3 = C.Panel,
 		BackgroundTransparency = HINT_BACKGROUND,
-		GroupTransparency = 1,
 		Visible = false,
 		Parent = root,
-	}) :: CanvasGroup
+	}) :: Frame
 	UIKit.create("UICorner", { CornerRadius = UDim.new(0, 10), Parent = hintBand })
 	hintScale = UIKit.create("UIScale", { Scale = HINT_SCALE, Parent = hintBand }) :: UIScale
 	UIKit.padding(hintBand, 8, 18, 8, 18)
@@ -238,16 +276,15 @@ local function build()
 		Parent = hintBand,
 	})
 
-	flashGroup = UIKit.create("CanvasGroup", {
+	flashGroup = UIKit.create("Frame", {
 		Name = "Flash",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.42),
 		Size = UDim2.fromOffset(WIDTH, 120),
-		GroupTransparency = 1,
 		Visible = false,
 		Parent = root,
-	}) :: CanvasGroup
+	}) :: Frame
 	flashScale = UIKit.create("UIScale", { Parent = flashGroup }) :: UIScale
 	flashText, flashShadow = UIKit.shadowedText(flashGroup, {
 		Name = "FlashText",
@@ -282,9 +319,10 @@ end
 
 -- Cette méthode permet de faire entrer la consigne (fondu et montée) lorsqu'elle vient d'être remplie.
 local function enterContent()
-	content.GroupTransparency = 1
+	fade(content, 1)
 	content.Position = UDim2.fromOffset(0, SLIDE)
-	tween(content, T_IN, { GroupTransparency = 0, Position = UDim2.fromOffset(0, 0) })
+	fade(content, 0, T_IN)
+	tween(content, T_IN, { Position = UDim2.fromOffset(0, 0) })
 end
 
 -- Cette méthode permet d'afficher la consigne d'une étape lorsque le joueur est placé à son départ ou qu'un sous-geste
@@ -307,7 +345,8 @@ function TutorialHUD.show(
 	if sameStage then
 		-- Le compteur attend l'entrée de la nouvelle consigne (il apparaissait sous l'ancienne pendant sa sortie)
 		progressFrom = os.clock() + T_OUT.Time
-		local out = tween(content, T_OUT, { GroupTransparency = 1, Position = UDim2.fromOffset(0, -SLIDE) })
+		fade(content, 1, T_OUT)
+		local out = tween(content, T_OUT, { Position = UDim2.fromOffset(0, -SLIDE) })
 		out.Completed:Once(function()
 			if token == swapToken then
 				fill(glyphs, captionFr)
@@ -357,8 +396,8 @@ function TutorialHUD.setHint(key: string?, glyphs: { TutorialGlyphs.Item }?, cap
 		hintKey = nil
 		hintToken += 1
 		local token = hintToken
-		tween(hintScale, T_HINT_OUT, { Scale = HINT_SCALE * 0.9 })
-		tween(hintBand, T_HINT_OUT, { GroupTransparency = 1 }).Completed:Once(function()
+		fade(hintBand, 1, T_HINT_OUT)
+		tween(hintScale, T_HINT_OUT, { Scale = HINT_SCALE * 0.9 }).Completed:Once(function()
 			if token == hintToken then
 				hintBand.Visible = false
 				if hintHandle then
@@ -382,16 +421,18 @@ function TutorialHUD.setHint(key: string?, glyphs: { TutorialGlyphs.Item }?, cap
 	hintHandle = TutorialGlyphs.render(hintGlyphs, glyphs, true)
 	setText(hintCaption, captionFr)
 	hintBand.Visible = true
-	if not wasShown then
-		hintBand.GroupTransparency = 1
+	if wasShown then
+		fade(hintBand, 0)
+	else
+		fade(hintBand, 1)
 		hintScale.Scale = HINT_SCALE * 0.9
 	end
-	tween(hintBand, T_HINT_IN, { GroupTransparency = 0 })
+	fade(hintBand, 0, T_HINT_IN)
 	tween(hintScale, T_HINT_IN, { Scale = HINT_SCALE })
 end
 
 -- Cette méthode permet d'annoncer une étape réussie (ou la fin) au centre de l'écran lorsque la règle de réussite passe :
--- entrée en pop amorti, tenue, sortie en fondu.
+-- entrée en pop amorti, tenue, sortie en fondu ; la consigne et le compteur sortent en même temps.
 function TutorialHUD.flash(fr: string)
 	if not gui then
 		return
@@ -401,16 +442,23 @@ function TutorialHUD.flash(fr: string)
 	Locale.apply(flashText, fr)
 	Locale.apply(flashShadow, fr)
 	TutorialHUD.setHint(nil)
+	-- La consigne et le compteur sortent pendant l'entrée de « RÉUSSI » (même sortie que pour un sous-geste) ; seul le
+	-- titre d'étape reste. Une consigne en cours d'échange ne revient pas.
+	swapToken += 1
+	fade(content, 1, T_OUT)
+	tween(content, T_OUT, { Position = UDim2.fromOffset(0, -SLIDE) })
+	tween(progress, T_OUT, { TextTransparency = 1 })
 	flashGroup.Visible = true
-	flashGroup.GroupTransparency = 1
+	fade(flashGroup, 1)
 	flashScale.Scale = 0.6
-	tween(flashGroup, T_FLASH_IN, { GroupTransparency = 0 })
+	fade(flashGroup, 0, T_FLASH_IN)
 	tween(flashScale, T_FLASH_IN, { Scale = 1 })
 	task.delay(T_FLASH_IN.Time + FLASH_HOLD, function()
 		if token ~= flashToken then
 			return
 		end
-		tween(flashGroup, T_FLASH_OUT, { GroupTransparency = 1 }).Completed:Once(function()
+		local out = fade(flashGroup, 1, T_FLASH_OUT) or tween(flashScale, T_FLASH_OUT, { Scale = 1 })
+		out.Completed:Once(function()
 			if token == flashToken then
 				flashGroup.Visible = false
 			end

@@ -1302,7 +1302,9 @@ Zone isolée (`TutorialLayout`, construite par `TutorialService`) : bhop, air st
   puis suivante qui entre (0,3 s) ; le compteur attend l'entrée ; titre et compteur en fondu, pop des sauts ; indice
   en fondu et échelle 0,9 → 1 ; « RÉUSSI » en pop amorti (Back Out) ; voile noir avant chaque téléportation (étape
   suivante, entrée dans la manche, chute : lancé 25 studs avant le seuil de sortie, sinon le serveur replaçait avant
-  le noir). Les keycaps sont des ViewportFrames : leur fondu passe par des CanvasGroup.
+  le noir). À la réussite, consigne et compteur sortent pendant l'entrée de « RÉUSSI ». Les keycaps sont des
+  ViewportFrames : fondu propriété par propriété (`fade`), le GroupTransparency d'un CanvasGroup restait sans effet
+  ici (keycaps et flèche entières à 0,95, constaté en Studio).
 - **Indice sans gel** : la variante B (le jeu figé en l'air jusqu'au bon geste, anti-vol suspendu) est retirée,
   décision de l'utilisateur.
 - **Habillage : de vraies pièces de map, pas d'accessoires inventés** (thèmes B « toits » et C « ligne » abandonnés).
