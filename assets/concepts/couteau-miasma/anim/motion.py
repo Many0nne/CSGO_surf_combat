@@ -89,8 +89,83 @@ def pupil_toward(R, eye_cam, direction_cam):
     return P @ pl.R0, asked
 
 
+# Cette méthode permet de calculer la transformation du corps (inclinaison autour de l'axe de visée, autour d'un pivot
+# sous la caméra, puis translation) lorsqu'une image A4 fait suivre le coup à tout le viewmodel (bras, épaules, arme).
+def body_transform(corps):
+    roll, dx, dy, dz = corps
+    pivot = np.array([0.0, -2.0, -1.0])
+    Rz = Rotation.from_euler("z", roll, degrees=True).as_matrix()
+    T = np.eye(4)
+    T[:3, :3] = Rz
+    T[:3, 3] = pivot - Rz @ pivot + np.array([dx, dy, dz])
+    return T
+
+
+# Cette méthode permet de construire une piste donnée image par image (A4 : une clé à chaque image, aucune pose
+# fabriquée par interpolation) : centre des prises, orientation et corps de chaque image ; bras résolus sur les épaules
+# nominales entraînées par le corps, pupille selon la règle de regard.
+def build_frames_track(track):
+    scale = track.get("scale", 1.0)
+    grips = track["grips"]
+    regard = track.get("regard", lambda tt: 0.0)
+    cible = np.asarray(track.get("cible", [0, 0, -6]), dtype=float)
+    gm = (pl.GRIP["Right"] + pl.GRIP["Left"]) / 2
+    frames = []
+    for i, fr in enumerate(track["frames"]):
+        t = i / FPS
+        R = np.asarray(fr["R"], dtype=float)
+        T = body_transform(fr.get("corps", (0, 0, 0, 0)))
+        M = np.eye(4)
+        M[:3, :3] = R * scale
+        M[:3, 3] = np.asarray(fr["H"], dtype=float) - scale * R @ gm
+        M = T @ M
+        Rw = M[:3, :3] / scale
+        arms = {}
+        for side in ("Right", "Left"):
+            wrist = pl.apply(M, grips[side])
+            sh = T[:3, :3] @ pl.SHOULDER[side] + T[:3, 3]
+            arm = pl.solve_arm(side, wrist, sh, pl.POLE[side])
+            if pl.check_arm(arm):
+                arm = pl.search_shoulder(side, wrist) or arm
+            arms[side] = arm
+        eye = pl.apply(M, pl.REP["PivotOeil"])
+        w = float(np.clip(regard(t), 0, 1))
+        d = pl.unit((1 - w) * pl.unit(-eye) + w * pl.unit(cible - eye))
+        P, asked = pupil_toward(Rw, eye, d)
+        frames.append({"t": t, "M": M, "R": Rw, "arms": arms, "pupil": P, "asked": asked, "w": w,
+                       "corps": T[:3, 3].copy(), "H": M[:3, :3] @ gm + M[:3, 3]})
+    return frames
+
+
+# Cette méthode permet de mesurer, image par image, si la lame tranche avec le fil (A4) : angle entre la vitesse du
+# centre de la lame et le plan de la lame (0 = la lame avance dans son plan), fil en tête (la vitesse va vers le bord
+# -X), vitesse de la pointe et des mains (studs/s), déplacement du corps.
+def tranche_report(frames, fil_sign=-1.0):
+    centre = np.array([0.0, -2.9, 0.0])
+    rows = []
+    for i in range(1, len(frames)):
+        a, b = frames[i - 1], frames[i]
+        c0, c1 = pl.apply(a["M"], centre), pl.apply(b["M"], centre)
+        v = (c1 - c0) * FPS
+        sp = float(np.linalg.norm(v))
+        R = b["R"]
+        if sp > 1e-6:
+            ang = math.degrees(math.asin(min(1.0, abs(v.dot(R[:, 2])) / sp)))
+            fil = bool(v.dot(fil_sign * R[:, 0]) > 0)
+        else:
+            ang, fil = 0.0, True
+        tip = float(np.linalg.norm(pl.apply(b["M"], pl.REP["Pointe"]) - pl.apply(a["M"], pl.REP["Pointe"])) * FPS)
+        hands = float(np.linalg.norm(b.get("H", c1) - a.get("H", c0)) * FPS)
+        rows.append({"image": i, "v_centre": round(sp, 1), "angle_plan": round(ang, 1), "fil_en_tete": fil,
+                     "v_pointe": round(tip, 1), "v_mains": round(hands, 1),
+                     "corps": [round(float(x), 3) for x in b.get("corps", np.zeros(3))]})
+    return rows
+
+
 # Cette méthode permet de construire toutes les images d'une piste (arme, bras, pupille) à partir de ses clés.
 def build_track(track):
+    if "frames" in track:
+        return build_frames_track(track)
     keys = track["keys"]
     ts = np.array([k["t"] for k in keys])
     n = int(round(track["duree"] * FPS)) + 1
@@ -226,6 +301,8 @@ if __name__ == "__main__":
             continue
         frames = build_track(track)
         reports.append(motion_report(name, frames))
+        if "frames" in track:
+            reports[-1]["tranche"] = tranche_report(frames)
         poses += to_json(name, frames)
         print(json.dumps(reports[-1], ensure_ascii=False))
     json.dump(poses, open(os.path.join(out, "poses.json"), "w", encoding="utf-8"))
