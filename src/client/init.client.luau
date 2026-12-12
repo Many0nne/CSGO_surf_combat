@@ -30,6 +30,7 @@ local Speedometer = require(script.ui.Speedometer)
 local WeaponBar = require(script.ui.WeaponBar)
 local Crosshair = require(script.ui.Crosshair)
 local KeyDisplay = require(script.ui.KeyDisplay)
+local HudToggle = require(script.ui.HudToggle)
 local TouchControls = require(script.ui.TouchControls)
 local Hitmarker = require(script.ui.Hitmarker)
 local GameStateController = require(script.systems.game.GameStateController)
@@ -44,6 +45,8 @@ local PerfOverlay = require(script.debug.PerfOverlay)
 local PerfBench = require(script.debug.PerfBench)
 local PerfRecorder = require(script.debug.PerfRecorder)
 local PerfReplay = require(script.debug.PerfReplay)
+local TutorialProbe = require(script.debug.TutorialProbe)
+local TutorialClient = require(script.systems.game.TutorialClient)
 local MatchRecorder = require(script.debug.MatchRecorder)
 local MatchReplay = require(script.debug.MatchReplay)
 local InputModule = require(script.input.InputModule)
@@ -146,6 +149,8 @@ SoundChannels.init()
 WeaponBar.init()
 Crosshair.init()
 KeyDisplay.init()
+-- Touche du HUD (`hudKey`, H par défaut) : masque ou montre le HUD de partie
+HudToggle.init()
 -- Commandes tactiles (#276) : seulement sur un appareil tactile
 TouchControls.init()
 
@@ -243,4 +248,19 @@ PerfReplay.init({
 	movement = MovementController,
 	input = InputModule,
 	gameState = GameStateController,
+})
+-- Tutoriel jouable (#702) : entrée décidée par le serveur, placements au départ des étapes
+TutorialClient.init({
+	gameState = GameStateController,
+	fpsCamera = FPSCamera,
+	movement = MovementController,
+	input = InputModule,
+})
+-- Sonde de mesure du tutoriel : attribut joueur `DebugTutorialProbe` dans Studio (docs/ui.md « Tutoriel »).
+TutorialProbe.init({
+	player = player,
+	fpsCamera = FPSCamera,
+	movement = MovementController,
+	input = InputModule,
+	tutorial = TutorialClient,
 })

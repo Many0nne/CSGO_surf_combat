@@ -57,6 +57,8 @@ local scrim: ImageLabel
 local slots: { Slot } = {}
 local alive = false
 local hudVisible = false -- règle « HUD de jeu visible » (HUDRules), posée par GameStateController
+local hudHidden = false -- HUD masqué par le joueur (HUDRules.hudHidden) : barre cachée, armes toujours changeables
+local inService = false -- barre en service : HUD de jeu visible, joueur vivant (ou rejeu) et au moins une arme
 local faded = false -- barre masquée après le délai sans changement d'arme
 local fadeToken = 0
 local watchConns: { RBXScriptConnection } = {}
@@ -280,7 +282,8 @@ local function refreshNow()
 		end
 		bar.Size = UDim2.fromOffset(SLOT_SIZE.X, math.max(#tools, 1) * SLOT_STEP)
 	end
-	gui.Enabled = hudVisible and (alive or replay ~= nil) and #slots > 0
+	inService = hudVisible and (alive or replay ~= nil) and #slots > 0
+	gui.Enabled = inService and not hudHidden
 	wake(not rebuilt)
 end
 
@@ -319,12 +322,13 @@ local function watchCharacter(character: Model)
 end
 
 -- Cette méthode permet de savoir si les entrées doivent changer d'arme lorsqu'une touche ou la molette est utilisée :
--- barre affichée, menu en partie fermé (Réglages compris : on peut y réaffecter une touche) et aucune saisie de texte
--- en cours (chat, #541 : la molette y fait défiler le fil, et n'est pas toujours marquée traitée).
+-- barre en service (même masquée par la touche du HUD), menu en partie fermé (Réglages compris : on peut y réaffecter
+-- une touche) et aucune saisie de texte en cours (chat, #541 : la molette y fait défiler le fil, et n'est pas toujours
+-- marquée traitée).
 local function acceptsInput(processed: boolean): boolean
 	return not processed
 		and gui ~= nil
-		and gui.Enabled
+		and inService
 		and not InGameMenu.isOpen()
 		and UserInputService:GetFocusedTextBox() == nil
 end
@@ -413,6 +417,15 @@ end
 function WeaponBar.setVisible(show: boolean)
 	hudVisible = show
 	refresh()
+end
+
+-- Cette méthode permet de cacher la barre, ou de la rendre, lorsque le joueur masque ou montre le HUD de partie
+-- (touche `hudKey`) ; les touches et la molette continuent de changer d'arme.
+function WeaponBar.setHidden(isHidden: boolean)
+	hudHidden = isHidden
+	if gui then
+		gui.Enabled = inService and not hudHidden
+	end
 end
 
 function WeaponBar.init()

@@ -76,11 +76,6 @@ local TUNING = {
 		follow   = { Right = 0.35, Left = 0.35 },
 		knife    = { guard = Vector3.new(0.05, 0, -0.62), pommel = Vector3.new(0, 0, -1), pommelEnd = Vector3.new(0.05, 0, -1.8) },
 	},
-	KaBar = {
-		shoulder = {},
-		follow   = { Right = 0.35, Left = 0.35 },
-		knife    = { guard = Vector3.new(0, 0, -0.62), pommel = Vector3.new(0, 0, 1), pommelEnd = Vector3.new(0, 0, 0.75) },
-	},
 }
 
 -- Ressort de l'épaule : pulsation propre (rad/s) d'un ressort critique ; 2π × 2,5 Hz ≈ 0,1 s de retard
@@ -171,7 +166,7 @@ assert(fakeCamera, "pas de FakeCamera")
 
 -- Cette méthode permet de relever les Motor6D d'un modèle par nom de leur Part1 (nom des Poses des pistes), en copie
 -- (noms des pièces, C0, C1) : le relevé reste lisible une fois les anciens bras détruits. Les soudures (Weld,
--- WeldConstraint : lame et garde du Ka-Bar) y figurent sous une clé à part, avec leur décalage de repos.
+-- WeldConstraint : lame et garde d'un couteau) y figurent sous une clé à part, avec leur décalage de repos.
 local function motorsByPart1(root)
 	local out = {}
 	for _, d in root:GetDescendants() do

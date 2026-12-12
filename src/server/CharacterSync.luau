@@ -25,6 +25,8 @@ local MovementPresets = require(ReplicatedStorage.Shared.MovementPresets)
 local Participants = require(ServerScriptService.Server.Participants)
 local PerfMarkers = require(ReplicatedStorage.Shared.PerfMarkers)
 local PositionHistory = require(ReplicatedStorage.Shared.PositionHistory)
+local TutorialLayout = require(ReplicatedStorage.Shared.TutorialLayout)
+local TutorialRules = require(ReplicatedStorage.Shared.TutorialRules)
 
 local CharacterSync = {}
 
@@ -60,6 +62,9 @@ type Track = {
 	voidReportedAt: number, -- dernier signalement du vide (journal seul : un par VOID_SILENCE)
 	yaw: number?, -- dernier cap accepté et son heure de réception (os.clock), lus par les stats de visée (#178)
 	yawAt: number?,
+	createdAt: number, -- création du suivi (nouveau personnage)
+	spawnPos: Vector3, -- racine à la création : point d'apparition
+	accepted: boolean, -- un paquet a déjà été accepté pour ce personnage
 }
 
 local tracks: { [Player]: Track } = {}
@@ -81,14 +86,20 @@ local floorIn: ((CFrame, Vector3) -> boolean)? = nil
 -- limités à la map et à ses pièces qui collisionnent (parois sans collision, volumes d'échelle et de boost exclus),
 -- échelles (support) et boosts qui imposent une vitesse (geysers, lanceurs) relevés une fois, la map étant fixe.
 -- Renvoie aussi la recherche de sol de la règle du vide, qui compte en plus les volumes d'échelle et de boost.
+-- La zone du tutoriel (#702, Workspace.Tutorial, construite avant) compte comme la map : ses joueurs y sont portés.
 local function buildGeometry(map: Instance): (MovementGuardRules.Geometry, (CFrame, Vector3) -> boolean)
+	local solids: { Instance } = { map }
+	local tutorialZone = workspace:FindFirstChild(TutorialLayout.FOLDER)
+	if tutorialZone then
+		table.insert(solids, tutorialZone)
+	end
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { map }
+	params.FilterDescendantsInstances = solids
 	params.RespectCanCollide = true
 	local overlap = OverlapParams.new()
 	overlap.FilterType = Enum.RaycastFilterType.Include
-	overlap.FilterDescendantsInstances = { map }
+	overlap.FilterDescendantsInstances = solids
 	overlap.RespectCanCollide = true
 
 	local ladders: { BasePart } = {}
@@ -201,6 +212,9 @@ local function trackFor(player: Player, char: Model, root: BasePart, now: number
 			refusedAt = -math.huge,
 			voidReportedAt = -math.huge,
 			guard = MovementGuardRules.newGuard(now, root.Position),
+			createdAt = now,
+			spawnPos = root.Position,
+			accepted = false,
 		}
 		tracks[player] = track
 	end
@@ -265,6 +279,7 @@ function CharacterSync.teleport(player: Player, pos: Vector3): boolean
 	local track = trackFor(player, char, root, now)
 	root.CFrame = CFrame.new(pos) * root.CFrame.Rotation
 	track.lastPos = pos
+	track.spawnPos = pos
 	track.budget = budgetFor(player, now)
 	track.guard = MovementGuardRules.newGuard(now, pos)
 	requireCorrection(player, track, now)
@@ -331,6 +346,11 @@ local function onClientPosition(
 		return
 	end
 	track.acked = true
+	-- Parti de l'ancien personnage (sortie du tutoriel, réapparition) : le client n'a pas encore pris le nouveau ; ignoré
+	-- sans être jugé, sinon un « déplacement » de l'îlot du tutoriel à la map serait journalisé (#702)
+	if CharacterSyncRules.isFromPreviousCharacter(track.accepted, now - track.createdAt, track.spawnPos, pos) then
+		return
+	end
 	-- Paquet jugé (seau, puis noclip et vol) : dénominateur des taux de la catégorie Movement (#297)
 	CheatLog.judged(Participants.fromPlayer(player), CheatLog.Judged.POSITION)
 	-- Pas de délai minimal entre deux paquets : des paquets groupés passent, chacun consomme le seau (débit borné par
@@ -355,11 +375,18 @@ local function onClientPosition(
 		return
 	end
 	local from = track.lastPos
+	track.accepted = true
 	track.lastPos = pos
 	track.yaw = yaw
 	track.yawAt = now
 	root.CFrame = CFrame.new(pos) * CFrame.Angles(0, yaw, 0)
 
+	-- Tutoriel (#702) : seul, pas relayé aux autres clients ni compté comme activité de la manche ; sorties de piste
+	-- jugées par onAccepted (TutorialService)
+	if char:GetAttribute(TutorialRules.ATTRIBUTE) then
+		onAccepted(char, pos)
+		return
+	end
 	local stamp = workspace:GetServerTimeNow()
 	recordPosition(char, pos, yaw, crouching, stamp)
 	for _, other in Players:GetPlayers() do
@@ -389,6 +416,10 @@ local function checkVoid(fall: FallHooks)
 	for player, track in tracks do
 		local hum = track.char:FindFirstChildOfClass("Humanoid")
 		if not hum or hum.Health <= 0 or now - track.voidReportedAt < MovementGuardRules.VOID_SILENCE then
+			continue
+		end
+		-- Tutoriel (#702) : au-dessus de toute hauteur de mort, une chute y ramène au départ (TutorialService)
+		if track.char:GetAttribute(TutorialRules.ATTRIBUTE) then
 			continue
 		end
 		-- Cette méthode permet de chercher un sol dans la zone où le joueur a pu atterrir lorsque la règle du vide a

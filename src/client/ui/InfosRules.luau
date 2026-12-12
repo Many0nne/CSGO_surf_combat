@@ -30,6 +30,8 @@ export type Context = {
 	defaultSlotKeys: { string },
 	wheel: string,
 	autoBhop: boolean?,
+	-- touche qui masque le HUD en partie (réglage `hudKey`) ; absente : pas de ligne
+	hudKey: string?,
 }
 
 -- Ligne « touche → action » : `key` et `action` sont des textes français (`key` : gabarit `{nom}` + `keyArgs` pour un
@@ -136,6 +138,12 @@ function InfosRules.commandRows(ctx: Context): { KeyRow }
 	table.insert(rows, { key = slotKeysLabel(ctx), action = "Changer d'arme" })
 	if ctx.wheel ~= "off" then
 		table.insert(rows, { key = "MOLETTE", action = "Changer d'arme (réglable dans Réglages)" })
+	end
+	if ctx.hudKey then
+		table.insert(
+			rows,
+			{ key = ctx.keyText(ctx.hudKey), action = "Masquer / afficher le HUD (réglable dans Réglages)" }
+		)
 	end
 	table.insert(rows, { key = SCOREBOARD_LABEL, action = "Classement" })
 	table.insert(rows, { key = ctx.keyText(ctx.menuKey), action = "Menu en partie (réglages, retour au menu)" })

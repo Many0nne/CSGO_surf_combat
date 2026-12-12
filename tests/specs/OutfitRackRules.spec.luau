@@ -4,6 +4,7 @@ return function(T, Loader)
 	local loader = Loader.new({})
 	local Rules = loader:require("src/shared/OutfitRackRules")
 	local Inventory = loader:require("src/shared/InventoryRules")
+	Inventory.OUTFITS_ENABLED = true -- tenues retirées du jeu (#704) : le mécanisme gardé pour la refonte reste testé
 	local Purchase = loader:require("src/server/OutfitPurchaseRules")
 
 	T.describe("OutfitRackRules.forSale", function()

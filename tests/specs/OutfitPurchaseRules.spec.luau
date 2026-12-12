@@ -6,6 +6,7 @@ return function(T, Loader)
 	local loader = Loader.new({})
 	local Rules = loader:require("src/server/OutfitPurchaseRules")
 	local Inventory = loader:require("src/shared/InventoryRules")
+	Inventory.OUTFITS_ENABLED = true -- tenues retirées du jeu (#704) : le mécanisme gardé pour la refonte reste testé
 	local Wallet = loader:require("src/shared/WalletRules")
 
 	-- Cette méthode permet de construire un enregistrement stocké lorsqu'un test applique l'opération.

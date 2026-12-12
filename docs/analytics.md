@@ -75,6 +75,23 @@ Un `funnelSessionId` par visite (GUID à l'arrivée).
 | 6 | Retour au menu | `LeaveRound` (MENU PRINCIPAL du menu en partie) |
 | 7 | Départ | `PlayerRemoving` |
 
+### Tutoriel (funnel `Tutoriel`, #702)
+
+Un `funnelSessionId` par passage dans le tutoriel (`Analytics.tutorialStep`) : première visite, ou REJOUER LE TUTORIEL
+depuis APPRENDRE. Champ 1 : `first` ou `replay`, pour lire séparément les nouveaux joueurs. Une étape n'est envoyée
+qu'une fois par passage (une chute qui relance l'étape ne la recompte pas).
+
+| Étape | Nom | Émise par |
+|---|---|---|
+| 1 | Début | personnage du tutoriel chargé (`TutorialService.start`, après le chargement réussi) |
+| 2 | Bhop réussi | `DONE` du bhop accepté par le serveur |
+| 3 | Air strafe réussi | `DONE` du strafe |
+| 4 | Surf réussi | `DONE` du surf, arrivée vérifiée côté serveur (marge 8 studs) |
+| 5 | En partie | première apparition dans la manche après le tutoriel (`TutorialService.noteInGame`) |
+
+La chute de 1 à 2, 3 ou 4 montre l'étape où les nouveaux joueurs abandonnent ; de 4 à 5, un échec de l'entrée en
+manche.
+
 ### Shop (funnel `Shop`)
 
 Une visite = entrée dans un écran du shop depuis un autre écran (onglet, détail, ouverture, packs) ; l'ouverture et le

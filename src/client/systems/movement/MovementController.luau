@@ -32,6 +32,15 @@ type TickHook = (hrp: BasePart) -> ()
 local tickHook: TickHook? = nil
 local activeMotor: CharacterMotor.CharacterMotor? = nil -- moteur du personnage courant (setVelocity)
 local correctionCount = 0 -- corrections du serveur appliquées depuis le démarrage (rejeu : téléportation arrivée)
+-- État du dernier pas lu par le tutoriel (#702) : au sol au début du pas (avant le saut de ce pas), et sur une face de
+-- surf à la fin du pas
+local lastGrounded, lastSurfing = false, false
+-- Appelés à la fin de chaque pas, après la physique (tutoriel #702 : règles de réussite et indices) ; non exclusifs,
+-- contrairement au tickHook des outils de parcours
+type StepListener = (hrp: BasePart, dt: number) -> ()
+local stepListeners: { StepListener } = {}
+-- Mouvement figé (tutoriel #702, indice en variante B) : aucun pas simulé ni position envoyée, vitesse gardée
+local frozen = false
 
 -- Cette méthode permet de compter les corrections du serveur appliquées lorsque le rejeu d'un parcours attend la
 -- téléportation qu'il a demandée (#379).
@@ -62,6 +71,36 @@ end
 -- au déplacement réellement rendu.
 function MovementController.getVelocity(): Vector3
 	return lastVelocity
+end
+
+-- Cette méthode permet de savoir si le dernier pas a commencé au sol (avant son éventuel saut) lorsque le tutoriel
+-- (#702) compte les sauts enchaînés ; un auto-bhop ne passe qu'un pas au sol.
+function MovementController.isGrounded(): boolean
+	return lastGrounded
+end
+
+-- Cette méthode permet de savoir si le personnage était sur une face de surf au dernier pas lorsque le tutoriel (#702)
+-- juge l'étape du surf.
+function MovementController.isSurfing(): boolean
+	return lastSurfing
+end
+
+-- Cette méthode permet d'être appelé à la fin de chaque pas simulé lorsque le tutoriel (#702) juge le geste ; renvoie
+-- la fonction qui retire l'écoute.
+function MovementController.onStep(listener: StepListener): () -> ()
+	table.insert(stepListeners, listener)
+	return function()
+		local index = table.find(stepListeners, listener)
+		if index then
+			table.remove(stepListeners, index)
+		end
+	end
+end
+
+-- Cette méthode permet de figer (ou de reprendre) le mouvement lorsqu'un outil de débogage le demande (sonde du
+-- tutoriel, capture vue joueur) : plus aucun pas ni envoi de position, vitesse gardée.
+function MovementController.setFrozen(on: boolean)
+	frozen = on
 end
 
 -- Cette méthode permet de lire le nombre de pas et le temps simulés depuis le démarrage lorsque la sonde de saccades
@@ -131,6 +170,7 @@ function MovementController.init(char: Model, hrp: BasePart, hum: Humanoid, spee
 
 		-- 3. Transitions d'état
 		local _, isGroundedState, isAirborneState = motor:updateState(gnd, crouchInfo.isCrouching)
+		lastGrounded = isGroundedState
 
 		-- 4. Saut (coyote + buffer + normal) — consomme isJumpPressed() en interne
 		local shouldJump, jumpPressed = CoyoteJump.update(gnd.onGround, dt)
@@ -236,8 +276,12 @@ function MovementController.init(char: Model, hrp: BasePart, hum: Humanoid, spee
 		})
 
 		motor:endTick(isGroundedState)
+		lastSurfing = isAirborneState and motor.surfNormal ~= nil
 		stepCount += 1
 		simulatedTime += dt
+		for _, listener in stepListeners do
+			listener(hrp, dt)
+		end
 	end
 
 	-- Sur le rendu, juste avant la caméra (priorité Camera) : la physique joue les ticks fixes (64 Hz) contenus dans
@@ -255,6 +299,12 @@ function MovementController.init(char: Model, hrp: BasePart, hum: Humanoid, spee
 			-- La simulation repart toujours de la position simulée, pas de celle affichée ni de l'écho serveur
 			if ownCFrame and hrp.CFrame ~= ownCFrame then
 				hrp.CFrame = ownCFrame
+			end
+			-- Figé (tutoriel #702) : immobile là où il est, sans rattraper le temps passé à la reprise ni rien envoyer
+			if frozen then
+				tickAccumulator = 0
+				prevCFrame = hrp.CFrame
+				return
 			end
 			motor:syncFromRoot()
 			local ticks, alpha

@@ -78,6 +78,9 @@ end
 -- Cette méthode permet de précharger en tâche de fond les cartes (SurfaceAppearance du dossier et de ses MeshParts) et
 -- les meshes (coque de la tête, casque…) de toutes les tenues lorsque le client démarre (#606).
 local function preloadOutfits()
+	if not InventoryRules.OUTFITS_ENABLED then
+		return -- tenues retirées du jeu (#704) : personne n'en porte, rien à précharger
+	end
 	task.spawn(function()
 		local folder = ReplicatedStorage:WaitForChild("Outfits", OUTFITS_WAIT)
 		if not folder then

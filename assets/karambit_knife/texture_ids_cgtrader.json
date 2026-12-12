@@ -1,0 +1,12 @@
+{
+ "_model": "rbxassetid://129408120022401",
+ "_model_parts": ["Blade", "Frame", "Handle", "HandleStuds"],
+ "Karambit": {
+  "Karambit_CG": {
+   "Color": "rbxassetid://96670475351493",
+   "Metal": "rbxassetid://72401066432069",
+   "Normal": "rbxassetid://118237287803023",
+   "Rough": "rbxassetid://90894189697166"
+  }
+ }
+}

@@ -10,7 +10,18 @@ return function(T, Loader)
 	end
 
 	T.describe("BotRules.outfitForName (#521, #547)", function()
-		local Inventory = Loader.new():require("src/shared/InventoryRules")
+		-- Un chargeur à part : les tenues sont retirées du jeu (#704), ce mécanisme gardé pour la refonte s'allume ici
+		local outfitLoader = Loader.new()
+		local Rules = outfitLoader:require("src/shared/BotRules")
+		local Inventory = outfitLoader:require("src/shared/InventoryRules")
+
+		T.it("tenues retirées (#704) : aucun bot habillé", function()
+			T.expectEqual(Inventory.OUTFITS_ENABLED, false)
+			T.expectEqual(next(Rules.outfitTable()), nil)
+			T.expectEqual(Rules.outfitForName(Config.NAMES[1]), nil)
+		end)
+
+		Inventory.OUTFITS_ENABLED = true
 
 		T.it("habille un nom sur deux, toujours de la même façon, et laisse en origine un nom hors liste", function()
 			for i, name in Config.NAMES do

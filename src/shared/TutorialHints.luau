@@ -1,0 +1,162 @@
+-- Indices du tutoriel (#702), règles pures et testées (tests/specs/TutorialHints.spec.luau) : à chaque tick, le geste du
+-- joueur (touches tenues, sens où tourne la souris, sol ou air) donne l'erreur la plus utile à corriger, ou rien ; un
+-- suivi la montre seulement si elle dure (pas de clignotement) et la retire peu après sa correction. L'indice ne fige
+-- jamais le jeu (variante A retenue par l'utilisateur) ; TutorialSteps décide s'il a le droit de s'afficher.
+
+local TutorialHints = {}
+
+export type Hint =
+	"HOLD_SPACE" -- au sol trop longtemps : garder Espace enfoncé
+	| "FORWARD" -- bhop à l'arrêt : avancer
+	| "RELEASE_FORWARD" -- Z tenu en l'air : il empêche de prendre de la vitesse
+	| "PRESS_SIDE" -- souris qui tourne sans Q ni D
+	| "SAME_SIDE" -- souris tournée du côté opposé à la touche
+	| "TURN_MOUSE" -- Q ou D sans tourner la souris
+	| "HOLD_RIGHT" -- sur la rampe sans tenir D
+	| "RELEASE_FORWARD_RAMP" -- Z tenu sur la rampe : il fait glisser hors de la rampe (mesuré, #702)
+	| "ALONG_RAMP" -- regard tourné vers la rampe ou vers le vide : freine ou fait sortir de la rampe
+
+-- Geste d'un tick, vu par les indices
+export type Gesture = {
+	stage: "bhop" | "strafe" | "surf",
+	onGround: boolean,
+	groundTime: number, -- temps passé au sol d'affilée (s)
+	surfing: boolean,
+	speed: number, -- vitesse horizontale (studs/s)
+	forward: boolean,
+	left: boolean,
+	right: boolean,
+	jumpHeld: boolean,
+	yawRate: number, -- vitesse de rotation de la caméra (°/s, positif vers la droite), lissée
+	aim: number, -- cap de la caméra par rapport à l'avant de la piste (°, -180 à 180, positif vers la droite)
+	backward: boolean, -- vitesse horizontale vers l'arrière de la caméra (produit scalaire négatif)
+	jumped: boolean?, -- le joueur a déjà quitté le sol depuis le départ de l'étape
+}
+
+-- Seuils : rotation franche ou à l'arrêt (°/s), séjour au sol qui casse le bhop (s), vitesse « à l'arrêt » (studs/s)
+TutorialHints.TURNING = 30
+TutorialHints.STILL = 12
+TutorialHints.GROUND_TOO_LONG = 0.25
+TutorialHints.STOPPED_SPEED = 10
+-- Air strafe : séjour au sol (s) après un premier saut dans l'étape avant de rappeler Espace (au départ, le joueur n'a
+-- encore rien raté : la consigne affichée suffit)
+TutorialHints.STRAFE_GROUND_IDLE = 2
+-- Suivi : une erreur s'affiche après SHOW_DELAY d'affilée, reste CLEAR_DELAY après sa correction
+TutorialHints.SHOW_DELAY = 0.35
+TutorialHints.CLEAR_DELAY = 0.6
+-- Surf : écart du regard (°) à l'axe de la rampe au-delà duquel l'indice part
+TutorialHints.AIM_OFF = 10
+
+-- Cette méthode permet de trouver l'erreur à montrer au bhop lorsque le joueur est au sol ou à l'arrêt.
+local function bhopHint(g: Gesture): Hint?
+	if g.onGround and g.groundTime > TutorialHints.GROUND_TOO_LONG then
+		if not g.forward and g.speed < TutorialHints.STOPPED_SPEED then
+			return "FORWARD"
+		end
+		return "HOLD_SPACE"
+	end
+	return nil
+end
+
+-- Cette méthode permet de trouver l'erreur à montrer à l'air strafe : en l'air, Z tenu, puis souris sans touche, puis
+-- souris du mauvais côté, puis touche sans souris ; au sol plus de STRAFE_GROUND_IDLE après un premier saut, Espace.
+local function strafeHint(g: Gesture): Hint?
+	if g.onGround then
+		if g.jumped and g.groundTime > TutorialHints.STRAFE_GROUND_IDLE then
+			return "HOLD_SPACE"
+		end
+		return nil
+	end
+	if g.forward then
+		return "RELEASE_FORWARD"
+	end
+	local side = g.left or g.right
+	if not side then
+		if math.abs(g.yawRate) > TutorialHints.TURNING then
+			return "PRESS_SIDE"
+		end
+		return nil
+	end
+	-- En marche arrière (rebond sur un mur), la souris du côté opposé à la touche est le bon geste : pas d'indice
+	local opposite = (g.right and g.yawRate < -TutorialHints.TURNING) or (g.left and g.yawRate > TutorialHints.TURNING)
+	if opposite and not g.backward then
+		return "SAME_SIDE"
+	end
+	if math.abs(g.yawRate) < TutorialHints.STILL then
+		return "TURN_MOUSE"
+	end
+	return nil
+end
+
+-- Cette méthode permet de trouver l'erreur à montrer au surf, sur la rampe : Z tenu, puis D pas tenu (ou Q), puis
+-- regard écarté de l'axe de la rampe.
+local function surfHint(g: Gesture): Hint?
+	if not g.surfing then
+		return nil
+	end
+	if g.forward then
+		return "RELEASE_FORWARD_RAMP"
+	end
+	if not g.right or g.left then
+		return "HOLD_RIGHT"
+	end
+	if math.abs(g.aim) > TutorialHints.AIM_OFF then
+		return "ALONG_RAMP"
+	end
+	return nil
+end
+
+-- Cette méthode permet de donner l'erreur la plus utile à corriger dans le geste d'un tick lorsque le client le juge ;
+-- nil si le geste est bon (ou sans rapport avec l'étape).
+function TutorialHints.classify(g: Gesture): Hint?
+	if g.stage == "bhop" then
+		return bhopHint(g)
+	elseif g.stage == "strafe" then
+		return strafeHint(g)
+	end
+	return surfHint(g)
+end
+
+export type Tracker = {
+	candidate: Hint?, -- erreur vue, pas encore montrée
+	candidateTime: number,
+	shown: Hint?, -- erreur montrée
+	clearTime: number, -- temps écoulé depuis que l'erreur montrée n'est plus vue
+}
+
+-- Cette méthode permet de créer le suivi des indices lorsque le joueur part d'une étape.
+function TutorialHints.newTracker(): Tracker
+	return { candidate = nil, candidateTime = 0, shown = nil, clearTime = 0 }
+end
+
+-- Cette méthode permet d'avancer le suivi d'un tick lorsque le client a classé le geste ; renvoie l'indice à afficher
+-- (montré après SHOW_DELAY, gardé CLEAR_DELAY après sa correction sauf si une autre erreur le remplace).
+function TutorialHints.update(t: Tracker, seen: Hint?, dt: number): Hint?
+	if seen and seen == t.shown then
+		t.clearTime = 0
+		t.candidate = nil
+		return t.shown
+	end
+	if seen ~= t.candidate then
+		t.candidate = seen
+		t.candidateTime = 0
+	end
+	if seen then
+		t.candidateTime += dt
+		if t.candidateTime >= TutorialHints.SHOW_DELAY then
+			t.shown = seen
+			t.clearTime = 0
+			t.candidate = nil
+			return t.shown
+		end
+	end
+	if t.shown then
+		t.clearTime += dt
+		if t.clearTime >= TutorialHints.CLEAR_DELAY then
+			t.shown = nil
+		end
+	end
+	return t.shown
+end
+
+return TutorialHints

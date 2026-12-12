@@ -7,7 +7,39 @@ return function(T, Loader)
 			T.expectEqual(hud.gameState, "MENU")
 			T.expectEqual(hud.menuOpen, false)
 			T.expectEqual(hud.scoped, false)
+			T.expectEqual(hud.hidden, false, "HUD affiché au démarrage")
 		end)
+
+		T.it(
+			"bascule le HUD masqué par le joueur et le réaffiche au retour au menu, en un seul changement",
+			function()
+				local HUDState = Loader.new():require("src/client/ui/HUDState")
+				local calls = {}
+				HUDState.setGameState("IN_ROUND")
+				HUDState.onChanged(function(hud, previous)
+					table.insert(
+						calls,
+						string.format(
+							"%s/%s>%s/%s",
+							previous.gameState,
+							tostring(previous.hidden),
+							hud.gameState,
+							tostring(hud.hidden)
+						)
+					)
+				end)
+				HUDState.setHidden(true)
+				T.expectEqual(HUDState.get().hidden, true)
+				HUDState.setGameState("DEAD")
+				T.expectEqual(HUDState.get().hidden, true, "gardé à la mort")
+				HUDState.setGameState("MENU")
+				T.expectEqual(HUDState.get().hidden, false, "remis à affiché au menu")
+				T.expectEqual(
+					table.concat(calls, ","),
+					"IN_ROUND/false>IN_ROUND/true,IN_ROUND/true>DEAD/true,DEAD/true>MENU/false"
+				)
+			end
+		)
 
 		T.it("prévient chaque abonné avec le nouvel et l'ancien état", function()
 			local HUDState = Loader.new():require("src/client/ui/HUDState")
