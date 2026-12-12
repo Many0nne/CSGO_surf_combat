@@ -5,11 +5,13 @@
 -- (assets/karambit_viewmodel/hand_render.luau : ClockTime 13, ambiance grise, Atmosphere, ciel et effets retirés le
 -- temps du rendu). Caméra retournée de 180° autour de l'axe de visée : la notification Rojo du coin bas droit tombe dans
 -- un coin vide après retournement de l'image (crop_studio.py). ONLY = nom d'une pose pour ne rendre qu'elle (contrôle
--- de la première capture : un dialogue modal de Studio se capture à la place de la scène).
+-- de la première capture : un dialogue modal de Studio se capture à la place de la scène). FROM / TO : tranche de
+-- poses, pour vérifier le verrou Studio entre deux tranches (le nettoyage automatique peut arrêter le Rojo du worktree).
 -- Le rendu tourne dans un task.spawn ; lire la ligne « [miasma_poses] » avec get_console_output.
 
 local BASE = "http://localhost:34990"
 local ONLY = nil -- ex. "ReposE"
+local FROM, TO = 1, math.huge -- tranche de poses à rendre (index dans poses.json), pour revérifier le verrou Studio entre deux tranches
 local DECOR = true -- sol et mur de jeu derrière l'arme (A3) ; false = fond uni des planches
 local SETTLE = 0.2 -- attente avant chaque capture (la première attend 4 s : textures)
 local BANDE_CENTRE = Vector3.new(-0.0016, 0.7155, 0.0065) -- origine_roblox de la Bande (miasma.json)
@@ -141,8 +143,8 @@ local function render()
 
 	local poses = Http:JSONDecode(Http:GetAsync(BASE .. "/poses"))
 	local captured, failure = 0, nil
-	for _, pose in poses do
-		if pose.cam or (ONLY and pose.name ~= ONLY) then
+	for index, pose in poses do
+		if pose.cam or (ONLY and pose.name ~= ONLY) or index < FROM or index > TO then
 			continue
 		end
 		local W, s = m2cf(pose.M)
