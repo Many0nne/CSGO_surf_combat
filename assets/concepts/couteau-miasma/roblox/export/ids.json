@@ -1,0 +1,28 @@
+{
+ "Pommeau": {
+  "Model": "87778734581592",
+  "cartes": {
+   "Couleur": {
+    "Decal": "91913654838741",
+    "image": "rbxassetid://99228979817070"
+   },
+   "Normales": {
+    "Decal": "137638077872976",
+    "image": "rbxassetid://89725351877433"
+   },
+   "Rugosite": {
+    "Decal": "109881464931844",
+    "image": "rbxassetid://100695437382711"
+   }
+  }
+ },
+ "_inutiles": [
+  {
+   "Decal": "122211259192607",
+   "carte": "Couleur",
+   "image": "rbxassetid://89729997496304",
+   "piece": "Pommeau",
+   "raison": "approuv\u00e9e et servie mais jamais affich\u00e9e par une SurfaceAppearance (pi\u00e8ce grise) ; republi\u00e9e avec un pixel de marge d\u00e9cal\u00e9"
+  }
+ ]
+}
