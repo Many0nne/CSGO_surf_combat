@@ -770,10 +770,11 @@ la place exacte de l'ancienne main R15 (un couteau y est soudé), et seuls les b
 - **Coude par IK ; s'il se verrait,** plus petite correction trouvée par grille (pli tourné autour de l'axe épaule →
   prise, épaule abaissée, bras redressé vers l'épaule), lissée dans le temps et ramenée à 0 à la première et à la
   dernière image (raccord à l'Idle).
-- **Couteau, prise en poing (variante D, validée le 07/12) :** l'avant-bras fait 50° avec l'axe du manche, côté épaule,
+- **Couteau, prise en poing (variante D, 07/12) :** l'avant-bras fait 50° avec l'axe du manche, côté épaule,
   et s'arrête au milieu du manche, comme le poing du couteau CT de CS:GO (≈ 50° au repos, ≈ 30° à l'Inspect). Rejetées :
   avant-bras dans l'axe du manche (B, « l'arme est tenue dans l'avant-bras »), avant-bras de l'IK avec le manche au bout
   (A : le couteau flotte sans bras quand l'avant-bras part hors champ), mélanges (C), 70° (E). Bras gauche caché.
+  **Remplacée pour la M9 par B2z** (ci-dessous) : D ne sert plus que de référence d'orientation.
 - **La prise d'un couteau suit la main, pas le manche :** repère du manche au repos porté par `RightHand`. Pendant
   l'Equip de la M9, le couteau tourne dans la main ; un avant-bras calé sur le manche tournait avec lui (4 700 °/s).
 
@@ -781,10 +782,13 @@ la place exacte de l'ancienne main R15 (un couteau y est soudé), et seuls les b
 # ancien viewmodel en XML (Lune 0.9 ne relit pas les .rbxm de Studio, mais relit le XML de Rojo)
 rojo build <projet ne contenant que assets/rbx/ViewModels/<Nom>.rbxm> -o <ancien>.rbxmx
 bash tools/anim/download_anims.sh <pistes> Equip=<id> Idle=<id> ...      # ids : <Content name="AnimationContent">
-THIN_ARMS_KNIFE=D lune run tools/anim/thin_arms_redraw.luau <ancien>.rbxmx <pistes> <sortie>   # rapport.txt
-# vidéo avant / après, toutes les images à 30 i/s (Studio réservé, capture_server sur 34990) :
-python tools/anim/thin_arms_shots.py <prises.json> <Nom> 'Equip@*' 'Shoot@*' -- nouveau=<sortie>
-#   puis tools/anim/thin_arms_studio_render.luau dans execute_luau, puis :
+lune run tools/anim/thin_arms_redraw.luau <ancien>.rbxmx <pistes> <sortie>   # rapport.txt ; couteau : B2z par défaut
+#   (THIN_ARMS_KNIFE=<variante> pour une autre ; lancer depuis la racine : B2z rejoue D dans <sortie>/_orientation_D)
+uv run tools/anim/thin_arms_knife_check.py <sortie> <sortie de référence> <rapport.txt>   # couteau, sans rendu
+# vidéo avant / après, toutes les images à 30 i/s (Studio réservé, capture_server sur 34990) ; --sans-avant compare
+# deux sorties à bras fins (colonne « actuel » = sortie publiée), « Nom=dossier:Stab » limite une variante à une piste :
+python tools/anim/thin_arms_shots.py <prises.json> <Nom> 'Equip@*' 'Shoot@*' [--sans-avant] -- actuel=<publié> nouveau=<sortie>
+#   puis tools/anim/thin_arms_studio_render.luau dans execute_luau (SKIN = "<skin>" pour un skin), puis :
 uv run tools/anim/thin_arms_video.py <x0,y0,x1,y1> <video.mp4> "<prises.json>.index.json|<captures>"
 # publier (chemins Windows : curl ne lit pas /c/...), puis écrire le viewmodel hors de Studio connecté
 bash tools/anim/publish.sh "$(cygpath -m <sortie>)" <Prefixe> Equip Idle ...
@@ -808,6 +812,51 @@ Pièges et mesures :
   montre les coins de la section carrée (`check` à défaut) : non retenu.
 - **Résultat (07/12) :** arme identique à 0,0001 stud / 0,001° près sur les 17 pistes, `check` sans défaut sur chaque
   image, avant-bras 5 à 10 fois moins rapide que l'ancien sur l'AWP (Shoot : 267 contre 2 030 °/s).
+- **Captures de fenêtre (`capture_server.py`) et widgets (#712) :** elles prennent tout ce qui est dessiné sur la vue :
+  toasts du plugin Rojo (« Did you mean to run rojo serve », « WebSocket error » quand le serveur Rojo tombe en cours de
+  rendu), et un dialogue modal de Studio titré « Roblox Studio » était pris à la place de la fenêtre principale (le
+  serveur prend désormais la plus grande). `screen_capture` du MCP ne rend que la 3D : propre, mais un appel par image,
+  et **il ne montre pas les widgets** (inutile pour vérifier qu'un toast est parti). Avant un rendu : capture de la
+  fenêtre pour vérifier la vue ; après : chercher les toasts dans les captures (rectangle blanc en bas à droite de la
+  vue) et refaire les images touchées. Un dialogue modal bloque aussi les clics envoyés à la fenêtre.
+
+#### Couteau : poing paume vers le bas (B2z, #712, validée le 12/12, défaut de la M9)
+
+Image à garder en tête : **un poing fermé, paume vers le bas, l'avant-bras derrière le manche jusqu'à la garde, le manche
+devant lui**. Avec D, la moitié du manche côté garde restait nue (0,60 stud, ~100 px en 1920 × 1080) et l'avant-bras
+passait **devant** la moitié pommeau (jusqu'à 1,06 stud plus près de l'œil) : on lisait un bras posé devant le manche,
+tenu par le pommeau.
+
+- **Valeurs (`KNIFE_VARIANTS.B2z`, `TUNING.M9Bayonet.knifeVariant`) :** 50° comme D ; bout à 0,30 du manche (0 = garde) ;
+  poussé de 0,425 stud (une demi-section) **derrière le manche vu de l'œil** ; orientation du bras reprise de D.
+- **Hauteur (étape 1) :** 0,30 garde la garde et l'anneau lisibles ; sous ~0,25, l'anneau (sous la garde, côté bras) passe
+  derrière l'avant-bras puis le traverse (0,15 : anneau dans le bras ; 0,05 : anneau et garde cachés). Rejetés.
+- **Profondeur, axe de la caméra et pas rayon caméra → prise :** reculer le long du rayon garde le bout au même pixel et
+  ne change presque rien à l'image (B1 0,25, B2 0,425) ou pose le couteau sur le bras (B3 0,60) ; reculer le long de
+  l'axe de la caméra glisse le bras sous la garde, derrière le manche (B2z ; B3z 0,60 : bras qui dépasse derrière la lame).
+  L'utilisateur a choisi B2z (« comme un poing fermé paume vers le bas ») ; le coin du bras sous l'anneau est accepté.
+- **Poussée recalculée image par image** (axe de la caméra privé de sa composante le long du manche), atténuée quand le
+  manche est vu par le bout (0,35 → 0,8), lissée (σ 0,03 s), valeur brute aux bouts de piste. Rejetées : poussée portée
+  par la main (l'anneau et la garde entrent dans le bras quand le couteau tourne dans la main, Equip ; le bras passe
+  devant la lame au Stab) ; poussée fixe dans l'espace caméra (elle glisse le long du manche quand il tourne : bras en
+  travers du couteau au Shoot et au Stab).
+- **Orientation du bras reprise de D, image par image :** l'avant-bras et le bras gardent les directions et le roulis de
+  D, seul le point de prise change ; vitesses, épaule et torsion identiques à D par construction. Le script rejoue D dans
+  `<sortie>/_orientation_D`. Cause : la direction « 50° côté épaule » bascule de l'autre côté du manche quand l'IK
+  s'aligne sur lui ; D étale cette bascule sur 3 images au Shoot (19 à 21), la nouvelle prise la faisait en une
+  (avant-bras 4 946 °/s, épaule 8 566 °/s). Lisser la poussée n'y changeait rien.
+- **Retour partiel vers la prise de D dans les attaques :** là où le coude entrerait dans le champ, ou bien où la lame ou
+  l'anneau entrerait dans l'avant-bras plus qu'avec D, la prise revient vers celle de D (plus petit retour sans défaut,
+  pas de 0,05, lissé comme les alphas, 0 à la première et à la dernière image). Mesuré : Shoot jusqu'à 70 % (images 7
+  à 11 au-dessus de 50 %), Shoot2 90 % (5 à 28), Stab 50 %, Equip/Inspect/Idle 0 %. Rejetée : « garde dégagée » au Stab
+  (prise de D pendant l'estoc) ; c'est la hauteur 0,30, pas la poussée, qui cache la garde.
+- **Contrôle sans rendu :** `uv run tools/anim/thin_arms_knife_check.py <sortie> <sortie de référence> <rapport.txt>` :
+  image par image, part de la lame, de la garde et de l'anneau cachée, anneau dans le bras, couteau dans l'avant-bras
+  entre deux clés (pose interpolée), pics de vitesse absents de la référence. Repères (M9, repère de Handle) : garde
+  z = -0,62, bout du manche z = -1,8, pointe z ≈ +1,86, anneau centré en (-0,30 ; 0 ; -0,64), rayon ≈ 0,12.
+- **Résultat (12/12) :** arme à 0,0001 stud / 0,001° sur les 6 pistes, `check` sans défaut, vitesses de l'avant-bras
+  identiques à D (Shoot 3 209, Shoot2 5 226, Stab 3 557, Equip 425, Inspect 324 °/s), aucun pic nouveau ; en jeu,
+  piste figée à 0,0002 stud du calcul.
 
 ## Pièges connus
 

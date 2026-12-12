@@ -11,6 +11,9 @@
 local GAME_FOV = 90 -- CameraConfig.DEFAULT_FOV
 local BASE = "http://localhost:34990"
 local FIRST, LAST = 1, math.huge
+-- Skin posé sur l'arme (« jeu:<Nom> ») : nom d'un dossier de ReplicatedStorage.Skins.<Nom>, ou nil pour le modèle nu
+-- (#712 : skin `zone`, manche clair, celui de la capture de l'utilisateur)
+local SKIN = nil
 
 local Http = game:GetService("HttpService")
 local cam = workspace.CurrentCamera
@@ -47,6 +50,28 @@ local function frozenClone(template, parent)
 	return clone
 end
 
+-- Cette méthode permet de poser les SurfaceAppearance d'un skin sur le clone d'une arme lorsque SKIN est donné (une par
+-- pièce couverte, comme WeaponSkins.apply ; les autres pièces gardent celle d'origine).
+local function applySkin(clone, viewmodelName)
+	local skins = game:GetService("ReplicatedStorage"):FindFirstChild("Skins")
+	local folder = SKIN and skins and skins:FindFirstChild(viewmodelName) and skins[viewmodelName]:FindFirstChild(SKIN)
+	assert(not SKIN or folder, "skin introuvable : " .. tostring(SKIN))
+	if not folder then
+		return
+	end
+	for _, appearance in folder:GetChildren() do
+		local part = clone:FindFirstChild(appearance.Name, true)
+		if part then
+			for _, c in part:GetChildren() do
+				if c:IsA("SurfaceAppearance") then
+					c:Destroy()
+				end
+			end
+			appearance:Clone().Parent = part
+		end
+	end
+end
+
 -- Cette méthode permet de rendre et capturer les prises, puis de remettre la caméra et de tout supprimer.
 local function render()
 	local savedCF, savedFov, savedType = cam.CFrame, cam.FieldOfView, cam.CameraType
@@ -72,6 +97,10 @@ local function render()
 				for key in shots[id].sources do
 					if not clones[key] then
 						clones[key] = frozenClone(source(key), folder)
+						local kind, name = string.match(key, "^(%a+):(.+)$")
+						if kind == "jeu" then
+							applySkin(clones[key], name)
+						end
 					end
 				end
 			end

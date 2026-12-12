@@ -17,8 +17,9 @@
 --                      avant et après, et mesures par image) et rapport.txt (critères par piste)
 --     --ids          : {"<NomAnimation>": "<id publié>"} : remplace les ids des animations du viewmodel
 --     --write        : écrit le viewmodel à bras fins (Studio déconnecté de ce serveur Rojo)
--- Variantes (variables d'environnement) : THIN_ARMS_KNIFE = A | B | C | D | E (avant-bras droit des couteaux, KNIFE_VARIANTS),
--- THIN_ARMS_LEFT = hidden | visible (bras gauche des couteaux), THIN_ARMS_FOLLOW = part de suivi de l'épaule.
+-- Variantes (variables d'environnement) : THIN_ARMS_KNIFE = une clé de KNIFE_VARIANTS (avant-bras droit des couteaux ;
+-- défaut : `knifeVariant` du viewmodel, B2z pour la M9), THIN_ARMS_LEFT = hidden | visible (bras gauche des couteaux),
+-- THIN_ARMS_FOLLOW = part de suivi de l'épaule.
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -37,6 +38,10 @@ local SIDES = { "Right", "Left" }
 -- manche (couteau CT de CS:GO au repos : ≈ 50°) ; `alpha` : part de la direction de l'IK depuis l'épaule mêlée à cette
 -- direction (1 = IK pur) ; `tip` : bout de l'avant-bras le long du manche, 0 = contre la garde, 1 = au pommeau. Un alpha
 -- plus grand que demandé est pris si la pose montrerait le bras ou le coude, ou frôlerait la caméra.
+-- `behind` (#712) : bout de l'avant-bras poussé de `behind` studs derrière le manche vu de l'œil (axe de la caméra privé de
+-- sa composante le long du manche, recalculé à chaque image) ; `orient` : variante dont on reprend, image par image,
+-- l'orientation du bras et de l'avant-bras (seul le point de prise change), et vers la prise de laquelle on revient là où
+-- le coude se verrait ou le couteau entrerait dans le bras. Méthode et rejets : docs/animations.md, « Bras fins ».
 -- stylua: ignore
 local KNIFE_VARIANTS = {
 	A = { angle = 0,  alpha = 1,   tip = 0.9,  label = "avant-bras naturel (IK), bout au pommeau : manche visible" },
@@ -44,6 +49,8 @@ local KNIFE_VARIANTS = {
 	C = { angle = 0,  alpha = 0.5, tip = 0.45, label = "intermédiaire : à mi-chemin, bout au milieu du manche" },
 	D = { angle = 50, alpha = 0,   tip = 0.5,  label = "poing : avant-bras à 50° du manche, bout au milieu du manche" },
 	E = { angle = 70, alpha = 0,   tip = 0.5,  label = "poing : avant-bras à 70° du manche, bout au milieu du manche" },
+	B2z = { angle = 50, alpha = 0, tip = 0.3,  behind = 0.425, orient = "D",
+		label = "poing paume vers le bas : bout à 0,30 du manche, 0,425 derrière lui vu de l'œil, bras de D (#712)" },
 }
 
 -- Réglages par viewmodel :
@@ -74,6 +81,7 @@ local TUNING = {
 	M9Bayonet = {
 		shoulder = {},
 		follow   = { Right = 0.35, Left = 0.35 },
+		knifeVariant = "B2z", -- prise validée le 12/12 (#712) ; D avant
 		knife    = { guard = Vector3.new(0.05, 0, -0.62), pommel = Vector3.new(0, 0, -1), pommelEnd = Vector3.new(0.05, 0, -1.8) },
 	},
 }
@@ -148,10 +156,25 @@ local tuning = TUNING[model.Name]
 assert(tuning, "viewmodel sans réglages : " .. model.Name)
 local knifeVariant = nil
 if tuning.knife then
-	local key = process.env.THIN_ARMS_KNIFE or "A"
+	local key = process.env.THIN_ARMS_KNIFE or tuning.knifeVariant or "A"
 	knifeVariant = KNIFE_VARIANTS[key]
 	assert(knifeVariant, "THIN_ARMS_KNIFE inconnu : " .. key)
 	knifeVariant.key = key
+	if knifeVariant.orient then
+		assert(KNIFE_VARIANTS[knifeVariant.orient], "variante d'orientation inconnue : " .. knifeVariant.orient)
+	end
+end
+-- Orientation de référence (variante `orient`) : la même commande, rejouée avec cette variante dans un sous-dossier de la
+-- sortie ; ses frames_<Piste>.json donnent, image par image, le bras et l'avant-bras à transporter sur la nouvelle prise
+local orientFrom = nil
+if knifeVariant and knifeVariant.orient then
+	orientFrom = outDir .. "/_orientation_" .. knifeVariant.orient
+	local r = process.exec(
+		"lune",
+		{ "run", "tools/anim/thin_arms_redraw.luau", oldPath, tracksDir, orientFrom },
+		{ env = { THIN_ARMS_KNIFE = knifeVariant.orient } }
+	)
+	assert(r.ok, "orientation " .. knifeVariant.orient .. " : " .. r.stderr)
 end
 local leftHidden = tuning.knife ~= nil and (process.env.THIN_ARMS_LEFT or "hidden") == "hidden"
 if process.env.THIN_ARMS_FOLLOW then
@@ -219,13 +242,44 @@ local function holdFrame(old)
 	return old.RightHand * knifeHold
 end
 
+-- Poussée « derrière le manche » (variante `behind`) : éteinte quand le manche est vu par le bout (composante de l'axe
+-- de la caméra perpendiculaire au manche sous BEHIND_FADE[1]), entière au-dessus de BEHIND_FADE[2]
+local BEHIND_FADE = { 0.35, 0.8 }
+-- Lissage dans le temps de la poussée (s)
+local PUSH_SIGMA = 0.03
+
+-- Cette méthode permet de calculer la poussée brute « derrière le manche » d'une image lorsque la prise du couteau doit
+-- passer derrière le manche vu de l'œil : axe de la caméra privé de sa composante le long du manche, atténué.
+local function behindOffset(old)
+	local hold = holdFrame(old)
+	local axis = hold:VectorToWorldSpace(tuning.knife.pommel).Unit
+	local view = Vector3.new(0, 0, -1)
+	local perp = view - axis * view:Dot(axis)
+	if perp.Magnitude < 1e-3 then
+		return Vector3.zero
+	end
+	return perp.Unit * knifeVariant.behind * smoothstep(BEHIND_FADE[1], BEHIND_FADE[2], perp.Magnitude)
+end
+
 -- Cette méthode permet de calculer, pour une image (`old` : CFrames de l'ancien rig), le point où doit finir l'avant-bras
 -- d'un côté (prise dans l'arme), avant tout choix de direction.
 local function gripTarget(side, old, shoulder)
 	local oldHand = old[side .. "Hand"]
 	if side == "Right" and tuning.knife then
 		local k = tuning.knife
-		return holdFrame(old) * k.guard:Lerp(k.pommelEnd, knifeVariant.tip)
+		local hold = holdFrame(old)
+		local point = hold * k.guard:Lerp(k.pommelEnd, knifeVariant.tip)
+		if knifeVariant.behind then
+			-- poussée lissée dans le temps par computePush (old.push) ; brute pour une pose isolée (repos, Idle)
+			point += old.push or behindOffset(old)
+			-- là où le coude se verrait ou le couteau entrerait dans le bras : retour vers la prise de la variante
+			-- d'orientation (old.gripBlend, lissé)
+			if old.gripBlend and old.gripBlend > 0 then
+				local base = KNIFE_VARIANTS[knifeVariant.orient].tip
+				point = point:Lerp(hold * k.guard:Lerp(k.pommelEnd, base), old.gripBlend)
+			end
+		end
+		return point
 	end
 	local target = oldHand.Position
 	if tuning.into and old[tuning.into.part] then
@@ -294,7 +348,25 @@ local function solveSide(side, old, shoulder, alpha, prevBend, fix)
 		pole = pole * math.cos(a) + k:Cross(pole) * math.sin(a) + k * k:Dot(pole) * (1 - math.cos(a))
 	end
 	local arm
-	if side == "Right" and tuning.knife and alpha < 0.999 then
+	if side == "Right" and tuning.knife and old.orient then
+		-- bras de la sortie de référence, image par image, transporté sur la nouvelle prise : mêmes directions et même
+		-- roulis, seul le point de prise change
+		local lower, upper = old.orient.lower, old.orient.upper
+		local dir = lower.UpVector
+		if (upper.Position - lower.Position):Dot(dir) < 0 then
+			dir = -dir
+		end
+		local wristRef = lower.Position - dir * (s.LOWER_LENGTH + s.WIDTH / 2) / 2
+		local elbowRef = wristRef + dir * s.LOWER_LENGTH
+		local up = upper.UpVector
+		if (upper.Position - elbowRef):Dot(up) < 0 then
+			up = -up
+		end
+		local elbow = target + dir * s.LOWER_LENGTH
+		arm = ThinArms.fromJoints(side, elbow + up * s.UPPER_LENGTH, elbow, target, lower.RightVector)
+		arm.aligned = true
+		arm.tip = target
+	elseif side == "Right" and tuning.knife and alpha < 0.999 then
 		-- avant-bras entre l'axe du manche (vers le pommeau) et celui de l'IK, bras plié vers l'épaule hors champ
 		local handle = holdFrame(old)
 		local pommel = ((handle - handle.Position) * tuning.knife.pommel).Unit
@@ -390,6 +462,23 @@ local function readTrack(path)
 	end)
 	for _, f in frames do
 		f.old = forward(oldMotors, f.transforms, camera.Name)
+	end
+	local trackName = string.match(path, "([^/\\]+)%.rbxm$")
+	if orientFrom then
+		-- orientation de l'avant-bras et du bras prise image par image dans une sortie précédente (piste publiée) : seul
+		-- le point de prise change, le mouvement du bras reste celui qui a été validé
+		local p = orientFrom .. "/frames_" .. trackName .. ".json"
+		if fs.isFile(p) then
+			local src = serde.decode("json", fs.readFile(p)).frames
+			assert(#src == #frames, "orientation : nombre d'images différent pour " .. trackName)
+			for i, f in frames do
+				assert(math.abs(src[i].t - f.t) < 1e-4, "orientation : instants différents pour " .. trackName)
+				f.old.orient = {
+					lower = CFrame.new(table.unpack(src[i].new.RightLowerArm)),
+					upper = CFrame.new(table.unpack(src[i].new.RightUpperArm)),
+				}
+			end
+		end
 	end
 	if tuning.magazine then
 		-- poids du chargeur : main gauche à moins de `near` du chargeur le long de l'arme, lissé (σ KNOB_SIGMA)
@@ -698,6 +787,88 @@ end
 local summary = {}
 
 local animations = model:FindFirstChild("Animations") or model:FindFirstChild("AnimSaves")
+-- Points du couteau qui ne doivent pas entrer dans l'avant-bras (repère de Handle, M9 : lame depuis la garde, anneau sous
+-- la garde, relevé sur la capture du repos, docs/animations.md)
+local KNIFE_POINTS = {}
+for k = 0, 23 do
+	table.insert(KNIFE_POINTS, Vector3.new(0.05, 0, -0.55 + 2.35 * k / 23))
+end
+for k = 0, 15 do
+	local a = 2 * math.pi * k / 16
+	table.insert(KNIFE_POINTS, Vector3.new(-0.30 + 0.12 * math.cos(a), 0, -0.64 + 0.12 * math.sin(a)))
+end
+
+-- Cette méthode permet de compter les points du couteau (lame, anneau) à l'intérieur de l'avant-bras d'une image
+-- (0,03 stud de marge) lorsqu'on vérifie que la prise ne fait pas traverser le couteau par le bras.
+local function knifeInside(old, arm)
+	local half = Vector3.new(s.WIDTH / 2 - 0.03, arm.lowerLength / 2 - 0.03, s.WIDTH / 2 - 0.03)
+	local n = 0
+	for _, p in KNIFE_POINTS do
+		local q = arm.lower:PointToObjectSpace(old.Handle * p)
+		if math.abs(q.X) <= half.X and math.abs(q.Y) <= half.Y and math.abs(q.Z) <= half.Z then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- Cette méthode permet de poser, image par image, la prise « derrière le manche » d'une piste lorsqu'elle doit passer
+-- derrière le manche vu de l'œil : poussée brute lissée (gaussienne), et, là où le coude ou le bras se verrait ou le
+-- couteau entrerait dans l'avant-bras plus qu'avec la prise de la variante d'orientation, retour vers celle-ci (plus
+-- petit retour sans défaut, lissé comme les alphas) ; première et dernière images gardent leur valeur brute (Idle).
+local function computePush(frames, times, loop)
+	local raw = {}
+	for i, f in frames do
+		raw[i] = behindOffset(f.old)
+	end
+	local t0, t1 = times[1], times[#times]
+	for i, f in frames do
+		local sum, wsum = Vector3.zero, 0
+		for j, u in times do
+			local w = math.exp(-((u - f.t) / PUSH_SIGMA) ^ 2 / 2)
+			sum += raw[j] * w
+			wsum += w
+		end
+		local anchor = math.min(smoothstep(0, ANCHOR_RAMP, f.t - t0), smoothstep(0, ANCHOR_RAMP, t1 - f.t))
+		f.old.push = raw[i]:Lerp(sum / wsum, anchor)
+	end
+	local blends = {}
+	for i, f in frames do
+		blends[i] = 0
+		if f.old.orient then
+			-- couteau dans l'avant-bras avec la prise de base : seuil à ne pas dépasser
+			f.old.gripBlend = 1
+			local allowed = knifeInside(f.old, solveSide("Right", f.old, basePivot.Right, 0, nil))
+			local b = 0
+			while b < 1 do
+				f.old.gripBlend = b
+				local arm = solveSide("Right", f.old, basePivot.Right, 0, nil)
+				if #armDefects(arm) == 0 and knifeInside(f.old, arm) <= allowed then
+					break
+				end
+				b = math.min(1, b + 0.05)
+			end
+			blends[i] = b
+		end
+	end
+	local smooth = smoothAlphas(times, blends, loop, FIX_HOLD, FIX_SIGMA)
+	local maxB, n = 0, 0
+	for i, f in frames do
+		f.old.gripBlend = smooth[i]
+		maxB = math.max(maxB, smooth[i])
+		if smooth[i] > 0.001 then
+			n += 1
+		end
+	end
+	return string.format(
+		"   prise derrière le manche : retour vers la prise de %s jusqu'à %.0f %% sur %d image(s)",
+		knifeVariant.orient,
+		maxB * 100,
+		n
+	)
+end
+
+
 local animNames = {}
 for _, a in animations:GetChildren() do
 	if a:IsA("Animation") then
@@ -716,6 +887,10 @@ for _, animName in animNames do
 	local times = {}
 	for i, f in frames do
 		times[i] = f.t
+	end
+	local pushNote = nil
+	if knifeVariant and knifeVariant.behind then
+		pushNote = computePush(frames, times, ks.Loop)
 	end
 
 	-- 1. épaules : cible brute, ressort, allonge
@@ -751,6 +926,9 @@ for _, animName in animNames do
 	-- lissée dans le temps comme les alphas (maximum glissant puis gaussienne) ; sens du pli choisi pour toute la piste
 	local fixes = { Right = {}, Left = {} }
 	local fixNotes = {}
+	if pushNote then
+		table.insert(fixNotes, pushNote)
+	end
 	for _, side in SIDES do
 		local needs = {}
 		for i, f in frames do
@@ -896,7 +1074,7 @@ for _, animName in animNames do
 				weaponAngErr = math.max(weaponAngErr, (rotationBetween(new[name], f.old[name])))
 			end
 		end
-		local frame = { t = f.t, old = {}, new = {}, alpha = alphas[i] }
+		local frame = { t = f.t, old = {}, new = {}, alpha = alphas[i], blend = f.old.gripBlend }
 		for name in visible do
 			frame.old[name] = components(f.old[name])
 		end

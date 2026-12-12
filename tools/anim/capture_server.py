@@ -43,7 +43,14 @@ def find_window():
 		return True
 
 	u32.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, W.HWND, W.LPARAM)(on_window), 0)
-	return found
+
+	# un dialogue de Studio (titré « Roblox Studio ») passe sinon avant la fenêtre principale : la plus grande d'abord
+	def area(item):
+		rect = W.RECT()
+		u32.GetWindowRect(item[0], ctypes.byref(rect))
+		return (rect.right - rect.left) * (rect.bottom - rect.top)
+
+	return sorted(found, key=area, reverse=True)
 
 
 # Cette méthode permet de copier le contenu de la fenêtre Studio dans une image, même si elle est partiellement couverte.

@@ -40,13 +40,13 @@ except OSError:
 	font = big = ImageFont.load_default()
 
 
-def compose(row_shots, columns, captures, title, speed, t):
-	"""Cette méthode permet de composer une image de la vidéo, toujours en 1920 × 1080 : deux colonnes côte à côte, ou
-	une grille 2 × 2 au-delà (titre, vitesse, instant, nom de chaque colonne)."""
+def compose(row_shots, columns, captures, title, speed, t, key=None):
+	"""Cette méthode permet de composer une image de la vidéo, toujours en 1920 × 1080 : deux ou trois colonnes côte à
+	côte, ou une grille 2 × 2 au-delà (titre, vitesse, numéro de clé et instant, nom de chaque colonne)."""
 	n = len(columns)
 	head, label = 56, 34
-	if n <= 2:
-		cell_w = WIDTH // 2
+	if n <= 3:
+		cell_w = WIDTH // max(n, 2)
 		grid = [(c, 0) for c in range(n)]
 	else:
 		cell_w = (HEIGHT - head - 2 * label) * 16 // 9 // 2
@@ -59,7 +59,8 @@ def compose(row_shots, columns, captures, title, speed, t):
 	img = Image.new("RGB", (WIDTH, HEIGHT), (20, 20, 24))
 	d = ImageDraw.Draw(img)
 	d.text((12, 10), title, font=big, fill=(240, 240, 240))
-	d.text((WIDTH - 330, 12), f"{speed}   t = {t:.2f} s", font=big, fill=(255, 210, 120))
+	stamp = f"{speed}   " + (f"image {key}   " if key is not None else "") + f"t = {t:.3f} s"
+	d.text((WIDTH - 12 - d.textlength(stamp, font=big), 12), stamp, font=big, fill=(255, 210, 120))
 	for (gx, gy), shot, name in zip(grid, row_shots, columns):
 		x, y = x_off + gx * cell_w, y_off + gy * (cell_h + label)
 		path = os.path.join(captures, shot + ".png")
@@ -83,9 +84,13 @@ for index_path, captures in sources:
 			anims.append((row["anim"], []))
 		anims[-1][1].append(row)
 	for anim, rows in anims:
-		title = f"{vm} - {anim} : " + " | ".join(columns)
+		cols = rows[0].get("columns", columns)
+		title = f"{vm} - {anim} : " + " | ".join(cols)
 		for speed, repeat in (("x1", 1), ("x0,25", SLOW)):
-			frames = [compose(r["shots"], columns, captures, title, speed, r["t"]) for r in rows]
+			frames = [
+				compose(r["shots"], r.get("columns", columns), captures, title, speed, r["t"], r.get("i"))
+				for r in rows
+			]
 			for k, img in enumerate(frames):
 				reps = repeat + (HOLD if k == len(frames) - 1 else 0)
 				for _ in range(reps):
