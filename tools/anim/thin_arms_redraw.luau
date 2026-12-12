@@ -169,9 +169,12 @@ end
 local orientFrom = nil
 if knifeVariant and knifeVariant.orient then
 	orientFrom = outDir .. "/_orientation_" .. knifeVariant.orient
+	-- chemin de ce script tel que Lune l'a chargé (« [string "<chemin sans .luau>"] »), absolu ou relatif au dossier
+	-- courant, que le sous-processus hérite
+	local source = string.match(debug.info(1, "s"), '^%[string "(.+)"%]$') or debug.info(1, "s")
 	local r = process.exec(
 		"lune",
-		{ "run", "tools/anim/thin_arms_redraw.luau", oldPath, tracksDir, orientFrom },
+		{ "run", source .. ".luau", oldPath, tracksDir, orientFrom },
 		{ env = { THIN_ARMS_KNIFE = knifeVariant.orient } }
 	)
 	assert(r.ok, "orientation " .. knifeVariant.orient .. " : " .. r.stderr)
@@ -467,17 +470,17 @@ local function readTrack(path)
 	if orientFrom then
 		-- orientation de l'avant-bras et du bras prise image par image dans une sortie précédente (piste publiée) : seul
 		-- le point de prise change, le mouvement du bras reste celui qui a été validé
+		-- sans elle, la piste serait résolue par le chemin direct, rejeté (bascule de l'avant-bras en une image)
 		local p = orientFrom .. "/frames_" .. trackName .. ".json"
-		if fs.isFile(p) then
-			local src = serde.decode("json", fs.readFile(p)).frames
-			assert(#src == #frames, "orientation : nombre d'images différent pour " .. trackName)
-			for i, f in frames do
-				assert(math.abs(src[i].t - f.t) < 1e-4, "orientation : instants différents pour " .. trackName)
-				f.old.orient = {
-					lower = CFrame.new(table.unpack(src[i].new.RightLowerArm)),
-					upper = CFrame.new(table.unpack(src[i].new.RightUpperArm)),
-				}
-			end
+		assert(fs.isFile(p), "orientation " .. knifeVariant.orient .. " absente pour " .. trackName .. " : " .. p)
+		local src = serde.decode("json", fs.readFile(p)).frames
+		assert(#src == #frames, "orientation : nombre d'images différent pour " .. trackName)
+		for i, f in frames do
+			assert(math.abs(src[i].t - f.t) < 1e-4, "orientation : instants différents pour " .. trackName)
+			f.old.orient = {
+				lower = CFrame.new(table.unpack(src[i].new.RightLowerArm)),
+				upper = CFrame.new(table.unpack(src[i].new.RightUpperArm)),
+			}
 		end
 	end
 	if tuning.magazine then
@@ -832,39 +835,48 @@ local function computePush(frames, times, loop)
 		local anchor = math.min(smoothstep(0, ANCHOR_RAMP, f.t - t0), smoothstep(0, ANCHOR_RAMP, t1 - f.t))
 		f.old.push = raw[i]:Lerp(sum / wsum, anchor)
 	end
-	local blends = {}
+	local blends, allowed = {}, {}
+	-- Cette méthode permet de dire si la prise d'une image, retour `b` vers la prise de base, est acceptable lorsqu'on
+	-- dose ce retour : ni coude ni bras à l'écran, pas plus de couteau dans l'avant-bras qu'avec la prise de base.
+	local function valid(i, f, b)
+		f.old.gripBlend = b
+		local arm = solveSide("Right", f.old, basePivot.Right, 0, nil)
+		return #armDefects(arm) == 0 and knifeInside(f.old, arm) <= allowed[i]
+	end
 	for i, f in frames do
 		blends[i] = 0
 		if f.old.orient then
 			-- couteau dans l'avant-bras avec la prise de base : seuil à ne pas dépasser
 			f.old.gripBlend = 1
-			local allowed = knifeInside(f.old, solveSide("Right", f.old, basePivot.Right, 0, nil))
+			allowed[i] = knifeInside(f.old, solveSide("Right", f.old, basePivot.Right, 0, nil))
 			local b = 0
-			while b < 1 do
-				f.old.gripBlend = b
-				local arm = solveSide("Right", f.old, basePivot.Right, 0, nil)
-				if #armDefects(arm) == 0 and knifeInside(f.old, arm) <= allowed then
-					break
-				end
+			while b < 1 and not valid(i, f, b) do
 				b = math.min(1, b + 0.05)
 			end
 			blends[i] = b
 		end
 	end
 	local smooth = smoothAlphas(times, blends, loop, FIX_HOLD, FIX_SIGMA)
-	local maxB, n = 0, 0
+	-- valeur lissée re-testée : plus grande que le minimum valide, elle n'est pas forcément valide ; sinon valeur brute
+	local maxB, n, fallback = 0, 0, 0
 	for i, f in frames do
-		f.old.gripBlend = smooth[i]
-		maxB = math.max(maxB, smooth[i])
-		if smooth[i] > 0.001 then
+		local b = smooth[i]
+		if f.old.orient and not valid(i, f, b) then
+			b = blends[i]
+			fallback += 1
+		end
+		f.old.gripBlend = b
+		maxB = math.max(maxB, b)
+		if b > 0.001 then
 			n += 1
 		end
 	end
 	return string.format(
-		"   prise derrière le manche : retour vers la prise de %s jusqu'à %.0f %% sur %d image(s)",
+		"   prise derrière le manche : retour vers la prise de %s jusqu'à %.0f %% sur %d image(s), %d image(s) revenue(s) à la valeur brute (lissée refusée)",
 		knifeVariant.orient,
 		maxB * 100,
-		n
+		n,
+		fallback
 	)
 end
 
@@ -914,7 +926,12 @@ for _, animName in animNames do
 
 	-- 2. couteau : direction de l'avant-bras (alpha) par image, lissée
 	local alphas = {}
-	if tuning.knife then
+	if tuning.knife and orientFrom then
+		-- orientation reprise de la variante de référence : alpha sans effet
+		for i in frames do
+			alphas[i] = 0
+		end
+	elseif tuning.knife then
 		local mins = {}
 		for i, f in frames do
 			mins[i] = knifeAlpha(f.old, shoulders.Right[i])
@@ -934,6 +951,20 @@ for _, animName in animNames do
 		for i, f in frames do
 			local arm = solveSide(side, f.old, shoulders[side][i], alphas[i] or 1, nil)
 			needs[i] = #armDefects(arm) > 0
+		end
+		if side == "Right" and tuning.knife and orientFrom then
+			-- orientation reprise : les corrections (pli, épaule) ne changent rien au bras ; un défaut restant est signalé
+			local unsolved = 0
+			for i in frames do
+				fixes.Right[i] = { twist = 0, drop = 0, straight = 0 }
+				if needs[i] then
+					unsolved += 1
+				end
+			end
+			if unsolved > 0 then
+				table.insert(fixNotes, string.format("   Right : %d image(s) sans solution (orientation reprise)", unsolved))
+			end
+			continue
 		end
 		local best = nil
 		for _, sign in { 1, -1 } do

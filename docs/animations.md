@@ -851,8 +851,9 @@ tenu par le pommeau.
   à 11 au-dessus de 50 %), Shoot2 90 % (5 à 28), Stab 50 %, Equip/Inspect/Idle 0 %. Rejetée : « garde dégagée » au Stab
   (prise de D pendant l'estoc) ; c'est la hauteur 0,30, pas la poussée, qui cache la garde.
 - **Contrôle sans rendu :** `uv run tools/anim/thin_arms_knife_check.py <sortie> <sortie de référence> <rapport.txt>` :
-  image par image, part de la lame, de la garde et de l'anneau cachée, anneau dans le bras, couteau dans l'avant-bras
-  entre deux clés (pose interpolée), pics de vitesse absents de la référence. Repères (M9, repère de Handle) : garde
+  image par image, part de la lame, de la garde et de l'anneau cachée, anneau dans le bras, lame ou anneau dans
+  l'avant-bras entre deux clés (pose interpolée ; le manche, tenu dans le poing, n'est pas compté), pics de vitesse
+  absents de la référence. Repères (M9, repère de Handle) : garde
   z = -0,62, bout du manche z = -1,8, pointe z ≈ +1,86, anneau centré en (-0,30 ; 0 ; -0,64), rayon ≈ 0,12.
 - **Résultat (12/12) :** arme à 0,0001 stud / 0,001° sur les 6 pistes, `check` sans défaut, vitesses de l'avant-bras
   identiques à D (Shoot 3 209, Shoot2 5 226, Stab 3 557, Equip 425, Inspect 324 °/s), aucun pic nouveau ; en jeu,

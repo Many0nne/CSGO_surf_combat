@@ -50,9 +50,9 @@ def parse_variant(spec):
 	certaines pistes, colonne en plus seulement pour elles)."""
 	name, rest = spec.split("=", 1)
 	folder, only = rest, None
-	# un chemin Windows contient « C: » : la liste de pistes est après le dernier « : » suivi d'un nom sans « / »
+	# un chemin Windows contient « C: » suivi d'un séparateur : la liste de pistes est après le dernier « : », sans « / »
 	head, sep_, tail = rest.rpartition(":")
-	if sep_ and head and "/" not in tail and "\\" not in tail and len(head) > 1:
+	if sep_ and head and "/" not in tail and "\\" not in tail:
 		folder, only = head, set(tail.split(","))
 	return name, folder, only
 
@@ -71,6 +71,8 @@ index = 0
 for spec in anims:
 	anim, _, times = spec.partition("@")
 	active = [(n, f) for n, f, only in variants if only is None or anim in only]
+	if not active:
+		sys.exit(f"aucune variante pour la piste {anim} (vérifier les « :Piste » des variantes)")
 	loaded = {
 		name: json.load(open(os.path.join(folder, f"frames_{anim}.json"), encoding="utf-8"))["frames"]
 		for name, folder in active

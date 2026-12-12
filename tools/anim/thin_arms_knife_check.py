@@ -7,7 +7,8 @@
 
 Pour chaque image : part de la lame, de la garde et de l'anneau cachée par le bras (rayons caméra -> points du couteau
 contre les boîtes de l'avant-bras et du bras), anneau dans le bras (interpénétration), distance caméra -> bras, vitesse
-angulaire de l'avant-bras ; et, entre deux clés (pose interpolée comme Roblox), couteau qui entre dans l'avant-bras.
+angulaire de l'avant-bras ; et, entre deux clés (pose interpolée comme Roblox), lame ou anneau qui entre dans
+l'avant-bras (le manche, tenu dans le poing, n'est pas compté).
 Liste les images qui s'écartent du repos ou de la sortie de référence. Repères du couteau : ceux de la M9 (relevés sur
 une capture du repos, docs/animations.md) ; à adapter pour un autre couteau.
 
@@ -110,9 +111,6 @@ def measure(frame):
 	}
 
 
-HANDLE_PTS = [np.array([0.05, 0, z]) for z in np.linspace(-1.75, -0.65, 8)]
-
-
 def slerp_cf(a, b):
 	"""Cette méthode permet de rendre le CFrame (12 nombres) à mi-chemin de deux autres (position linéaire, rotation
 	sphérique), comme l'interpolation des clés par Roblox."""
@@ -133,8 +131,8 @@ def mid(f1, f2):
 
 
 def interior(frame):
-	"""Cette méthode permet de compter les points du couteau (lame, manche hors prise, anneau) à l'intérieur de
-	l'avant-bras, à 0,03 stud près."""
+	"""Cette méthode permet de compter les points du couteau (lame depuis la garde, anneau ; le manche, tenu dans le
+	poing, n'est pas compté) à l'intérieur de l'avant-bras, à 0,03 stud près."""
 	hp, hr = cf(frame["old"]["Handle"])
 	lp, lr = cf(frame["new"]["RightLowerArm"])
 	pts = [hp + hr @ x for x in BLADE + RING]
@@ -192,7 +190,7 @@ for track in TRACKS:
 	if not flagged:
 		lines.append("   aucune image signalée")
 	# entre deux clés : pose à mi-chemin (Roblox interpole chaque joint ; à 60 i/s, interpolation des pièces dans
-	# l'espace caméra) ; couteau (lame, manche, anneau) qui entre dans l'avant-bras plus que dans la piste publiée
+	# l'espace caméra) ; couteau (lame, anneau) qui entre dans l'avant-bras plus que dans la piste publiée
 	mids = []
 	for i in range(len(fn) - 1):
 		a = interior(mid(fn[i], fn[i + 1]))
