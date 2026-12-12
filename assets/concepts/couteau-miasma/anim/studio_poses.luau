@@ -133,6 +133,12 @@ local function render()
 		block(Vector3.new(4, 4, 4), CFrame.new(-9, -3, -18), Enum.Material.WoodPlanks, Color3.fromRGB(140, 105, 70))
 		block(Vector3.new(4, 4, 4), CFrame.new(11, -3, -26), Enum.Material.WoodPlanks, Color3.fromRGB(140, 105, 70))
 		block(Vector3.new(4, 8, 4), CFrame.new(3, -1, -34), Enum.Material.WoodPlanks, Color3.fromRGB(140, 105, 70))
+		-- repères (A6) : piliers sombres sur le mur et bandes au sol tous les 6 studs, pour voir défiler le décor
+		-- quand la vue tourne
+		for x = -60, 60, 6 do
+			block(Vector3.new(1.2, 80, 0.4), CFrame.new(x, 35, -38.9), Enum.Material.SmoothPlastic, Color3.fromRGB(70, 60, 55))
+			block(Vector3.new(0.5, 0.05, 40), CFrame.new(x, -4.97, -20), Enum.Material.SmoothPlastic, Color3.fromRGB(85, 85, 80))
+		end
 	else
 		block(Vector3.new(2000, 2000, 1), CFrame.new(0, 0, -200), Enum.Material.SmoothPlastic, Color3.fromRGB(150, 160, 170))
 	end
@@ -147,6 +153,12 @@ local function render()
 		if pose.cam or (ONLY and pose.name ~= ONLY) or index < FROM or index > TO then
 			continue
 		end
+		-- vue (A6) : rotation de la caméra de rendu avec le buste ; le viewmodel la suit, le décor reste fixe
+		local base = camCF
+		if pose.vue then
+			base = camCF * m2cf(pose.vue)
+		end
+		cam.CFrame = base * CFrame.Angles(0, 0, math.pi)
 		local W, s = m2cf(pose.M)
 		local P = pose.pupil
 		local prot = CFrame.fromMatrix(
@@ -162,7 +174,7 @@ local function render()
 				l = CFrame.new(piv) * prot * CFrame.new(-piv) * l
 			end
 			part.Size = info.size * s
-			part.CFrame = camCF * W * l
+			part.CFrame = base * W * l
 		end
 		for _, side in { "Right", "Left" } do
 			local a = pose.arms[side]
@@ -170,7 +182,7 @@ local function render()
 				local p = arms[side .. seg]
 				if a then
 					p.Size = Vector3.new(0.85, a[seg .. "_len"], 0.85)
-					p.CFrame = camCF * m2cf(a[seg])
+					p.CFrame = base * m2cf(a[seg])
 					p.Transparency = 0
 				else
 					p.Transparency = 1

@@ -121,6 +121,13 @@ def build_frames_track(track):
         t = i / FPS
         R = np.asarray(fr["R"], dtype=float)
         T = body_transform(fr.get("corps", (0, 0, 0, 0)))
+        V = np.eye(4)
+        if fr.get("vue") is not None:
+            # A6 : la vue tourne avec le buste (lacet, roulis en degrés) ; le viewmodel est donné dans le monde, on le
+            # ramène dans l'espace de la caméra tournée, et le rendu tourne la caméra (studio_poses.luau, champ « vue »)
+            yaw, roll = fr["vue"]
+            V[:3, :3] = Rotation.from_euler("yz", [yaw, roll], degrees=True).as_matrix()
+            T = np.linalg.inv(V) @ T
         M = np.eye(4)
         M[:3, :3] = R * scale
         M[:3, 3] = np.asarray(fr["H"], dtype=float) - scale * R @ gm
@@ -147,7 +154,7 @@ def build_frames_track(track):
         w = float(np.clip(regard(t), 0, 1))
         d = pl.unit((1 - w) * pl.unit(-eye) + w * pl.unit(cible - eye))
         P, asked = pupil_toward(Rw, eye, d)
-        frames.append({"t": t, "M": M, "R": Rw, "arms": arms, "pupil": P, "asked": asked, "w": w,
+        frames.append({"t": t, "M": M, "R": Rw, "vue": V, "arms": arms, "pupil": P, "asked": asked, "w": w,
                        "corps": T[:3, 3].copy(), "H": M[:3, :3] @ gm + M[:3, 3],
                        "corps_rot": math.degrees(Rotation.from_matrix(T[:3, :3]).magnitude())})
     return frames
@@ -296,7 +303,8 @@ def to_json(name, frames):
                 "lower_len": float(parts["lower"][1]),
             }
         out.append({"name": f"{name}_{i:04d}", "cam": None, "M": f["M"].tolist(), "pupil": f["pupil"].tolist(),
-                    "arms": arms, "meta": {"track": name, "t": f["t"]}, "checks": {"defects": []}})
+                    "arms": arms, "meta": {"track": name, "t": f["t"]}, "checks": {"defects": []},
+                    "vue": f["vue"].tolist() if f.get("vue") is not None else None})
     return out
 
 
