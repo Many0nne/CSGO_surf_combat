@@ -34,7 +34,9 @@ from scipy.spatial.transform import Rotation
 HERE = os.path.dirname(os.path.abspath(__file__))
 VIDEO = os.path.join(HERE, "..", "..", "..", "..", "references", "anim", "csgo-couteaux-toutes-animations.mp4")
 INSPECT_START = 321.8633
+STARTS = {"Inspect": INSPECT_START, "Shoot": 333.03, "Shoot2": 334.23, "Stab": 335.4967, "Equip": 331.8667}  # image 0 de chaque piste
 W, H = 1280, 720
+HANDLE_AXIS = np.array([[0.0, 0.0, z] for z in np.linspace(-0.55, 0.5, 9)])  # axe du manche (repère de la Handle), garde → anneau
 
 
 def _load(name):
@@ -49,22 +51,33 @@ gv = _load("grip_variants")
 ea, pf, bp = gv.ea, gv.pf, gv.bp
 
 
-def ref_image(frame):
-	"""Cette méthode permet d'extraire l'image `frame` de l'Inspect de la réf., en 1280×720."""
+def ref_image(frame, track="Inspect"):
+	"""Cette méthode permet d'extraire l'image `frame` d'une piste de la réf. (début dans STARTS), en 1280×720."""
 	video = os.environ.get("REF_VIDEO", os.path.abspath(VIDEO))
-	cmd = [imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-ss", f"{INSPECT_START + frame / 30:.4f}", "-i", video, "-frames:v", "1"]
+	cmd = [imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-ss", f"{STARTS[track] + frame / 30:.4f}", "-i", video, "-frames:v", "1"]
 	cmd += ["-vf", f"scale={W}:{H}:flags=lanczos", "-f", "image2pipe", "-c:v", "png", "-"]
 	return Image.open(io.BytesIO(subprocess.run(cmd, capture_output=True, check=True).stdout)).convert("RGB")
 
 
-def segment(img, box):
-	"""Cette méthode permet de détourer la lame claire (masque) et le gant sombre dans la boîte donnée ; renvoie aussi la
-	zone ignorée (rivage peu saturé au-dessus de la lame, impossible à séparer d'elle)."""
+def segment(img, box, mode="claire"):
+	"""Cette méthode permet de détourer la lame (masque) et le gant sombre dans la boîte donnée ; renvoie aussi la zone
+	ignorée (rivage peu saturé au-dessus de la lame, impossible à séparer d'elle). `mode` : « claire » (acier éclairé
+	sur l'eau, Inspect) ou « sombre » (lame à contre-jour sur le ciel et le sable, attaques : la boîte ne doit contenir
+	que la lame, le gant voisin étant aussi sombre)."""
 	a = np.asarray(img).astype(int)
 	mx, mn = a.max(axis=2), a.min(axis=2)
 	sat = mx - mn
 	yy, xx = np.mgrid[0:H, 0:W]
 	roi = (xx >= box[0]) & (xx < box[2]) & (yy >= box[1]) & (yy < box[3])
+	if mode == "sombre":
+		dark = (mx < 120) & (sat < 60)
+		blade = ndi.binary_opening(roi & dark, iterations=1)
+		lab, n = ndi.label(blade)
+		if n:
+			sizes = ndi.sum(blade, lab, range(1, n + 1))
+			blade = lab == (1 + int(np.argmax(sizes)))
+		blade = ndi.binary_fill_holes(ndi.binary_closing(blade, iterations=3)) & roi  # reflets clairs de l'arête
+		return blade, dark, np.zeros_like(blade)
 	band = roi & (yy < 474) & (xx < 785)
 	roi &= ~band
 	warm = (a[:, :, 2] - a[:, :, 0]) < 12  # acier neutre ou chaud ; l'eau près de l'horizon, pâle, reste bleutée
@@ -125,9 +138,11 @@ class Fitter:
 		if self.ring_ref is not None:
 			# anneau à sa place en haut du poing (≈ 0,2 par px : 20 px d'écart pèsent comme 4 px de silhouette en moyenne)
 			extra.extend((self.projected(m, self.kp.ring[None])[0] - self.ring_ref) * 0.2)
-			# centre du manche dans le gant (le poing le cache entièrement)
-			c = self.projected(m, np.zeros((1, 3)))[0]
-			extra.append(float(ndi.map_coordinates(self.dt_glove, [[np.clip(c[1], 0, H - 1)], [np.clip(c[0], 0, W - 1)]], order=1)[0]) * 0.3)
+			# tout l'axe du manche dans le gant (le poing le cache entièrement), pas seulement son centre : sur les attaques,
+			# des silhouettes de lame justes faisaient sortir le manche du poing
+			c = self.projected(m, HANDLE_AXIS)
+			d = ndi.map_coordinates(self.dt_glove, [np.clip(c[:, 1], 0, H - 1), np.clip(c[:, 0], 0, W - 1)], order=1)
+			extra.extend(d * 0.3 / math.sqrt(len(d)) * 3)
 		depth = -m[2, 3]
 		extra.append(max(0.0, 1.2 - depth) * 20 + max(0.0, depth - 5.0) * 20)  # manche devant la caméra, à portée de bras
 		return np.r_[inside / math.sqrt(len(q)), cover / math.sqrt(len(self.ref_px)), extra]
@@ -155,7 +170,7 @@ class Fitter:
 	def contour_error(self, m, dark):
 		"""Cette méthode permet de mesurer l'écart de contour (px) entre notre lame visible (moins ce que cache le gant) et
 		la lame relevée : moyenne et 90e centile des distances, dans les deux sens, hors bords touchant le gant."""
-		near_glove = ndi.binary_dilation(dark, iterations=4)
+		near_glove = ndi.binary_dilation(dark & ~self.blade, iterations=4)  # le gant seul (la lame sombre est aussi « dark »)
 		ours = self.silhouette(m) & ~ndi.binary_erosion(dark & ~self.blade, iterations=1)
 		ce = ours & ~ndi.binary_erosion(ours) & ~near_glove
 		re = self.blade & ~ndi.binary_erosion(self.blade) & ~near_glove
@@ -207,16 +222,17 @@ def fit_frames(tris_path, out_dir, specs):
 	rig = ea.KnifeRig(os.path.join(HERE, "rig_knife.json"))
 	result = {}
 	for spec in specs:
-		frame, box, ring = (spec.split(":") + [None])[:3]
+		head, box, ring, mode = (spec.split(":") + [None, None])[:4]
+		track, frame = head.split("@") if "@" in head else ("Inspect", head)
 		frame, box = int(frame), [int(v) for v in box.split(",")]
-		ring = None if ring is None else [float(v) for v in ring.split(",")]
-		img = ref_image(frame)
+		ring = None if not ring else [float(v) for v in ring.split(",")]
+		img = ref_image(frame, track)
 		img.save(os.path.join(out_dir, f"ref_{frame}.png"))
-		blade, dark, band = segment(img, box)
+		blade, dark, band = segment(img, box, mode or "claire")
 		np.save(os.path.join(out_dir, f"ref_{frame}_lame.npy"), blade)
 		np.save(os.path.join(out_dir, f"ref_{frame}_gant.npy"), dark)
 		f = Fitter(tris, os.environ["KNIFE_POINTS"], blade, dark, band, ring)
-		cur, _ = gv.played(rig, "Inspect", frame)
+		cur, _ = gv.played(rig, track, frame)
 		sols = []
 		for name, m0 in starts(cur):
 			m, cost = f.fit(m0)
@@ -240,14 +256,14 @@ CROP = (520, 190, 1010, 670)  # zone du couteau dans l'image 1280×720, agrandie
 FONT = None
 
 
-def overlay(img, f, m, color, title):
+def overlay(img, f, m, color, title, crop=CROP):
 	"""Cette méthode permet de tracer sur la réf. agrandie le contour de notre couteau dans une pose : lame en trait
 	plein, manche et anneau en trait fin, et le contour de la lame relevée en vert."""
 	global FONT
 	FONT = FONT or ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", 22)
 	z = 2
-	x0, y0, x1, y1 = CROP
-	base = img.crop(CROP).resize(((x1 - x0) * z, (y1 - y0) * z), Image.LANCZOS).convert("RGB")
+	x0, y0, x1, y1 = crop
+	base = img.crop(crop).resize(((x1 - x0) * z, (y1 - y0) * z), Image.LANCZOS).convert("RGB")
 	base = Image.blend(base, Image.new("RGB", base.size, (255, 255, 255)), 0.25)
 	px = np.asarray(base).copy()
 
@@ -288,6 +304,10 @@ def board(tris_path, out_dir, fit_json, out_path, picks):
 		blade = np.load(os.path.join(out_dir, f"ref_{frame}_lame.npy"))
 		dark = np.load(os.path.join(out_dir, f"ref_{frame}_gant.npy"))
 		f = Fitter(tris, os.environ["KNIFE_POINTS"], blade, dark, np.zeros_like(blade), e.get("anneau_ref"))
+		ys, xs = np.nonzero(blade)
+		cx = int(min(max(xs.mean(), 245), W - 245))
+		cy = int(min(max(ys.mean() + 60, 240), H - 240))
+		crop = (cx - 245, cy - 240, cx + 245, cy + 240)  # vignette centrée sur la lame relevée
 		tiles = []
 		fitted = [j for j, s in enumerate(e["solutions"]) if not str(s.get("depart", "")).startswith("A retenue")]
 		for i in [int(s) for s in sol_ids] or [0]:
@@ -298,9 +318,9 @@ def board(tris_path, out_dir, fit_json, out_path, picks):
 				label, color = "ajustement optimal", (220, 30, 30)
 			else:
 				label, color = "seconde solution (miroir)", (160, 0, 160)
-			tiles.append(overlay(img, f, bp.cf_matrix(s["cf"]), color, f"image {frame}, {label} : plat {s['plat']:.2f}, inclinaison {s['inclinaison_deg']:+.0f}°, contour {s['contour_px'][0]:.0f} px"))
+			tiles.append(overlay(img, f, bp.cf_matrix(s["cf"]), color, f"{frame} sol. {i + 1} : plat {s['plat']:.2f}, incl. {s['inclinaison_deg']:+.0f}°, contour {s['contour_px'][0]:.0f} px", crop))
 		a = e["actuel"]
-		tiles.append(overlay(img, f, bp.cf_matrix(a["cf"]), (40, 60, 230), f"image {frame} actuelle : plat {a['plat']:.2f}, inclinaison {a['inclinaison_deg']:+.0f}°, contour {a['contour_px'][0]:.0f} px"))
+		tiles.append(overlay(img, f, bp.cf_matrix(a["cf"]), (40, 60, 230), f"{frame} publiée : plat {a['plat']:.2f}, incl. {a['inclinaison_deg']:+.0f}°, contour {a['contour_px'][0]:.0f} px", crop))
 		rows.append(tiles)
 	tw, th = rows[0][0].size
 	cols = max(len(r) for r in rows)
@@ -312,8 +332,61 @@ def board(tris_path, out_dir, fit_json, out_path, picks):
 	print(out_path, sheet.size)
 
 
+def fit_sequence(tris_path, fit_dir, track, frames):
+	"""Cette méthode permet d'ajuster ensemble plusieurs images consécutives d'une piste (déjà détourées par `fit`) :
+	une orientation qui tourne à vitesse angulaire constante (rotation au milieu + vitesse) et une position par image,
+	pour écarter les solutions qui se retournent d'une image à l'autre. Départs : chaque solution de l'image du milieu.
+	Écrit seq_fit.json (poses par image, mesures) dans `fit_dir`."""
+	tris = {k: v for k, v in np.load(tris_path).items()}
+	res = json.load(open(os.path.join(fit_dir, "ref_fit.json"), encoding="utf-8"))
+	frames = [int(f) for f in frames]
+	mid = frames[len(frames) // 2]
+	fitters = {}
+	for f in frames:
+		e = res[str(f)]
+		blade = np.load(os.path.join(fit_dir, f"ref_{f}_lame.npy"))
+		dark = np.load(os.path.join(fit_dir, f"ref_{f}_gant.npy"))
+		fitters[f] = (Fitter(tris, os.environ["KNIFE_POINTS"], blade, dark, np.zeros_like(blade), e.get("anneau_ref")), dark)
+
+	def poses(x):
+		"""Cette méthode permet de construire les poses des images depuis les paramètres de la séquence."""
+		r0, w = Rotation.from_rotvec(x[:3]), x[3:6]
+		out = {}
+		for i, f in enumerate(frames):
+			r = Rotation.from_rotvec(w * (f - mid)) * r0
+			out[f] = bp.frame(r.as_matrix(), x[6 + 3 * i : 9 + 3 * i])
+		return out
+
+	def residuals(x):
+		"""Cette méthode permet de cumuler les écarts de toutes les images de la séquence."""
+		ps = poses(x)
+		return np.concatenate([fitters[f][0].residuals(np.r_[Rotation.from_matrix(ps[f][:3, :3]).as_rotvec(), ps[f][:3, 3]]) for f in frames])
+
+	results = []
+	for s0 in res[str(mid)]["solutions"]:
+		m0 = bp.cf_matrix(s0["cf"])
+		x0 = [*Rotation.from_matrix(m0[:3, :3]).as_rotvec(), 0.0, 0.0, 0.0]
+		for f in frames:
+			best = min(res[str(f)]["solutions"], key=lambda s: Rotation.from_matrix(bp.cf_matrix(s["cf"])[:3, :3] @ m0[:3, :3].T).magnitude())
+			x0.extend(bp.cf_matrix(best["cf"])[:3, 3])
+		sol = least_squares(residuals, np.array(x0), loss="soft_l1", f_scale=2.0, max_nfev=300)
+		ps = poses(sol.x)
+		per = {}
+		for f in frames:
+			fit, dark = fitters[f]
+			per[str(f)] = dict(describe(ps[f], fit.g), contour_px=fit.contour_error(ps[f], dark), cf=bp.cf_list(ps[f]))
+		speed = round(math.degrees(np.linalg.norm(sol.x[3:6])), 1)
+		results.append({"depart": s0.get("depart"), "cout": round(float(sol.cost), 3), "rotation_deg_par_image": speed, "images": per})
+	results.sort(key=lambda r: r["cout"])
+	json.dump(results, open(os.path.join(fit_dir, "seq_fit.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+	for r in results:
+		print(r["cout"], r["depart"], r["rotation_deg_par_image"], "°/image", [(f, v["plat"], v["inclinaison_deg"], v["contour_px"][0], v["tranchant_dir"]) for f, v in r["images"].items()])
+
+
 if __name__ == "__main__":
 	if sys.argv[1] == "fit":
 		fit_frames(sys.argv[2], sys.argv[3], sys.argv[4:])
+	elif sys.argv[1] == "seq":
+		fit_sequence(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5:])
 	elif sys.argv[1] == "board":
 		board(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6:])
