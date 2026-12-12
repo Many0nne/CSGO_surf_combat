@@ -14,7 +14,7 @@ from mathutils import Vector
 ICI = Path(sys.argv[sys.argv.index("--") + 1 :][0])
 R = ICI / "roblox"
 bpy.ops.wm.open_mainfile(filepath=str(R / "miasma_roblox_cuit.blend"))
-PIECES = ["Lame", "Chair", "VeinesManche", "Bande", "Pommeau"]
+PIECES = ["LameFace", "LameDos", "LameBords", "Chair", "VeinesManche", "Bande", "Pommeau"]
 res = {}
 q_ = lambda a, p: round(float(np.percentile(a, p)), 1) if len(a) else None  # noqa: E731  (pas de couture : None)
 
@@ -110,5 +110,53 @@ for nom in PIECES:
                 "reference_interieur_normale_med_deg": q_(b_ang, 50), "reference_interieur_normale_p95_deg": q_(b_ang, 95)}
     me.free_tangents()
     print("CUISSON", nom, json.dumps(res[nom]))
+
+
+# Cette méthode permet de lister, pour une pièce de lame, ses arêtes de bord (une seule face) par paire de positions
+# arrondies, avec la normale de coin à chaque bout et l'UV poussée de 2,5 px vers l'intérieur de la face.
+def bords_piece(nom):
+    ob = bpy.data.objects[nom]
+    me = ob.data
+    uvl = me.uv_layers["UVRoblox"].data
+    cn = me.corner_normals
+    cle = lambda v: tuple(round(c, 4) for c in (ob.matrix_world @ v.co))  # noqa: E731
+    compte = {}
+    for p in me.polygons:
+        for k in range(p.loop_total):
+            a, b = p.vertices[k], p.vertices[(k + 1) % p.loop_total]
+            compte[tuple(sorted((a, b)))] = compte.get(tuple(sorted((a, b))), 0) + 1
+    out = {}
+    for p in me.polygons:
+        c_uv = sum((uvl[li].uv for li in p.loop_indices), Vector((0, 0))) / p.loop_total
+        for k, li in enumerate(p.loop_indices):
+            lj = p.loop_indices[(k + 1) % p.loop_total]
+            a, b = me.loops[li].vertex_index, me.loops[lj].vertex_index
+            if compte[tuple(sorted((a, b)))] != 1:
+                continue
+            m_uv = (uvl[li].uv + uvl[lj].uv) / 2
+            dv = c_uv - m_uv
+            uv_in = m_uv + (dv.normalized() * (2.5 / 1024) if dv.length > 1e-9 else Vector((0, 0)))
+            ka, kb = cle(me.vertices[a]), cle(me.vertices[b])
+            out[tuple(sorted((ka, kb)))] = {ka: Vector(cn[li].vector), kb: Vector(cn[lj].vector), "uv": uv_in}
+    return out
+
+
+# jonctions entre les pièces de la lame : normales aux sommets communs (même sommet, une pièce de chaque côté) et couleur
+# lue de part et d'autre de l'arête commune
+jonc = {}
+bb = {n: bords_piece(n) for n in ("LameFace", "LameDos", "LameBords")}
+cols = {n: carte(n, "Couleur") for n in bb}
+for a_, b_ in (("LameFace", "LameBords"), ("LameDos", "LameBords")):
+    communes = set(bb[a_]) & set(bb[b_])
+    d_n, d_c = [], []
+    for e in communes:
+        ea, eb = bb[a_][e], bb[b_][e]
+        for kv in e:
+            d_n.append(float(np.degrees(ea[kv].angle(eb[kv], 0.0))))
+        d_c.append(float(np.abs(lire(cols[a_], ea["uv"]) - lire(cols[b_], eb["uv"])).max() * 255))
+    jonc[f"{a_}|{b_}"] = {"aretes_communes": len(communes), "normale_ecart_max_deg": q_(d_n, 100),
+                         "couleur_ecart_med": q_(d_c, 50), "couleur_ecart_p95": q_(d_c, 95)}
+    print("JONCTION", a_, b_, json.dumps(jonc[f"{a_}|{b_}"]))
+res["jonctions_lame"] = jonc
 (R / "mesures_cuisson.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
 print("FIN")

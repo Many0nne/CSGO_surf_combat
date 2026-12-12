@@ -70,8 +70,18 @@ bas["Bande"] = copie_bas("Bande_H", "Bande")
 # normales vers l'extérieur (étape 2) : dans la scène haute, les tours du bas (Z < 0,5) ont leurs faces visibles tournées
 # vers le manche (99 % sous 0,25) ; Cycles les retourne vers la caméra au rendu, mais la cuisson (occlusion) et Roblox
 # (une seule face affichée) non
+_meH = H["Bande"].data
+_nH = {}  # normale de coin de la haute, par (face, sommet) : l'ombrage d'origine
+for _p in _meH.polygons:
+    for _li in _p.loop_indices:
+        _nH[(_p.index, _meH.loops[_li].vertex_index)] = Vector(_meH.corner_normals[_li].vector)
 _bm = bmesh.new()
 _bm.from_mesh(bas["Bande"].data)
+_orig = _bm.faces.layers.int.new("orig")
+_bm.faces.ensure_lookup_table()
+_n0 = [f.normal.copy() for f in _bm.faces]
+for _f in _bm.faces:
+    _f[_orig] = _f.index
 bmesh.ops.recalc_face_normals(_bm, faces=_bm.faces[:])
 # puis par visibilité : rayons depuis l'extérieur (tour complet, trois inclinaisons) ; une face touchée en premier plus
 # souvent par son envers que par son endroit est retournée (dessous de rabats, croisements que le recalcul laisse)
@@ -90,8 +100,25 @@ for _k in range(360):
 _inv = [f for f in _bm.faces if _vote[f.index] < 0]
 bmesh.ops.reverse_faces(_bm, faces=_inv)
 print("BANDE faces retournées par visibilité", len(_inv))
+# faces finalement retournées par rapport à la haute ; puis triangulée ici (les normales de coin posées ensuite doivent
+# partir telles quelles dans le FBX) ; normales de coin = celles de la haute, opposées sur les faces retournées : le
+# lissage d'origine sans les normales de sommet moyennées entre faces d'orientations contraires (taches sombres)
+_bm.normal_update()
+_ret = {f[_orig] for f in _bm.faces if f.normal.dot(_n0[f[_orig]]) < 0}
+bmesh.ops.triangulate(_bm, faces=_bm.faces[:], quad_method="BEAUTY", ngon_method="BEAUTY")
 _bm.to_mesh(bas["Bande"].data)
 _bm.free()
+_me = bas["Bande"].data
+_cn = []
+_att = _me.attributes["orig"].data
+for _p in _me.polygons:
+    _o = _att[_p.index].value
+    for _li in _p.loop_indices:
+        _n = _nH[(_o, _me.loops[_li].vertex_index)]
+        _cn.append(tuple(-_n if _o in _ret else _n))
+_me.normals_split_custom_set(_cn)
+_me.attributes.remove(_me.attributes["orig"])
+print("BANDE faces retournées par rapport à la haute", len(_ret))
 bas["BandeAme"] = copie_bas("Poignee_H", "BandeAme")
 
 # ── Chair ──

@@ -35,6 +35,14 @@ if MODE == "masque":
         m.diffuse_color = (*MASQUE.get(m.name, (0, 0, 0)), 1)
     bpy.data.objects["OeilCornee_H"].hide_render = True
 else:
+    if os.environ.get("ROBLOX_SPEC"):  # diagnostic : réflexion des pierres hautes fixée (Roblox n'a pas ce réglage)
+        for m in bpy.data.materials:
+            if m.name.startswith("Pierre") and m.use_nodes:
+                b_ = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+                s_ = b_.inputs["Specular IOR Level"]
+                for lk in list(s_.links):
+                    m.node_tree.links.remove(lk)
+                s_.default_value = float(os.environ["ROBLOX_SPEC"])
     sc.render.engine = "CYCLES"
     sc.cycles.samples = int(os.environ.get("ROBLOX_ECH", "96"))
     try:

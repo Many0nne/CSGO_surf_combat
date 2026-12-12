@@ -1,18 +1,48 @@
 {
- "Lame": {
-  "px_par_stud": 168.6,
-  "uv_couvert": 0.513,
+ "LameFace": {
+  "px_par_stud": 286.9,
+  "uv_couvert": 0.651,
   "pixels_recouverts": 0,
-  "coutures": 29,
-  "couture_couleur_med": 21.0,
-  "couture_couleur_p95": 88.8,
+  "coutures": 258,
+  "couture_couleur_med": 13.0,
+  "couture_couleur_p95": 58.3,
+  "couture_normale_med_deg": 16.1,
+  "couture_normale_p95_deg": 40.3,
+  "coutures_franches": 129,
+  "reference_interieur_couleur_med": 16.0,
+  "reference_interieur_couleur_p95": 72.0,
+  "reference_interieur_normale_med_deg": 15.5,
+  "reference_interieur_normale_p95_deg": 43.6
+ },
+ "LameDos": {
+  "px_par_stud": 301.5,
+  "uv_couvert": 0.677,
+  "pixels_recouverts": 0,
+  "coutures": 217,
+  "couture_couleur_med": 11.0,
+  "couture_couleur_p95": 58.4,
+  "couture_normale_med_deg": 18.2,
+  "couture_normale_p95_deg": 42.7,
+  "coutures_franches": 123,
+  "reference_interieur_couleur_med": 16.0,
+  "reference_interieur_couleur_p95": 73.2,
+  "reference_interieur_normale_med_deg": 16.7,
+  "reference_interieur_normale_p95_deg": 42.3
+ },
+ "LameBords": {
+  "px_par_stud": 476.9,
+  "uv_couvert": 0.605,
+  "pixels_recouverts": 83,
+  "coutures": 103,
+  "couture_couleur_med": 14.0,
+  "couture_couleur_p95": 50.0,
   "couture_normale_med_deg": 16.7,
-  "couture_normale_p95_deg": 47.5,
-  "coutures_franches": 18,
-  "reference_interieur_couleur_med": 17.0,
-  "reference_interieur_couleur_p95": 84.0,
-  "reference_interieur_normale_med_deg": 15.3,
-  "reference_interieur_normale_p95_deg": 36.8
+  "couture_normale_p95_deg": 41.0,
+  "coutures_franches": 67,
+  "reference_interieur_couleur_med": 10.0,
+  "reference_interieur_couleur_p95": 52.0,
+  "reference_interieur_normale_med_deg": 15.8,
+  "reference_interieur_normale_p95_deg": 48.4
  },
  "Chair": {
   "px_par_stud": 396.1,
@@ -49,15 +79,15 @@
   "uv_couvert": 0.111,
   "pixels_recouverts": 508,
   "coutures": 681,
-  "couture_couleur_med": 3.0,
-  "couture_couleur_p95": 33.0,
-  "couture_normale_med_deg": 12.4,
-  "couture_normale_p95_deg": 21.3,
-  "coutures_franches": 93,
-  "reference_interieur_couleur_med": 5.0,
+  "couture_couleur_med": 4.0,
+  "couture_couleur_p95": 31.0,
+  "couture_normale_med_deg": 12.9,
+  "couture_normale_p95_deg": 20.6,
+  "coutures_franches": 79,
+  "reference_interieur_couleur_med": 6.0,
   "reference_interieur_couleur_p95": 36.0,
   "reference_interieur_normale_med_deg": 4.9,
-  "reference_interieur_normale_p95_deg": 18.2
+  "reference_interieur_normale_p95_deg": 18.0
  },
  "Pommeau": {
   "px_par_stud": 770.4,
@@ -73,5 +103,19 @@
   "reference_interieur_couleur_p95": 48.0,
   "reference_interieur_normale_med_deg": 31.5,
   "reference_interieur_normale_p95_deg": 67.9
+ },
+ "jonctions_lame": {
+  "LameFace|LameBords": {
+   "aretes_communes": 253,
+   "normale_ecart_max_deg": 98.1,
+   "couleur_ecart_med": 13.0,
+   "couleur_ecart_p95": 117.0
+  },
+  "LameDos|LameBords": {
+   "aretes_communes": 204,
+   "normale_ecart_max_deg": 98.1,
+   "couleur_ecart_med": 14.0,
+   "couleur_ecart_p95": 106.8
+  }
  }
 }
