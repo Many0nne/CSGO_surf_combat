@@ -165,6 +165,8 @@ def motion_report(name, frames):
             prev_lower[side] = lower
             handle = f["R"][:, 1]
             wrist.append(math.degrees(math.acos(np.clip(abs(pl.unit(arm["elbow"] - arm["wrist"]).dot(handle)), -1, 1))))
+    # déplacement de la pointe entre images consécutives (studs), pour vérifier qu'un arrêt « vit »
+    step = [round(float(np.linalg.norm(tip[i] - tip[i - 1])), 3) for i in range(1, len(tip))]
     widths = [w for f in frames for a in f["arms"].values() for w in [pl.apparent_width(a)] if w]
     rep = {
         "piste": name,
@@ -182,6 +184,7 @@ def motion_report(name, frames):
         "defauts_check": defects,
         "avant_bras_max": round(max(widths), 3) if widths else None,
         "pupille_demandee_max_deg": round(max(f["asked"] for f in frames), 1),
+        "deplacement_pointe_5_12": step[4:12] if len(step) >= 12 else step,
         "pupille_bornee_images": [i for i, f in enumerate(frames) if f["asked"] > pl.PUPIL_MAX],
     }
     return rep

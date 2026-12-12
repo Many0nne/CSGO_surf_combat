@@ -61,14 +61,23 @@ def taille(track, sx, source):
         k(track, 3 * F, "arc", source, H=P(0.47, 0.72, 3.45), b=B(0.35, 0.92, -0.15), f=[0, 0, 1]),
         k(track, 4 * F, "arc : passage au centre (dégâts)", source, H=P(0.54, 0.74, 3.45), b=B(0.85, 0.45, -0.2),
           f=[0, 0, 1]),
-        k(track, 5 * F, "arc", source, H=P(0.6, 0.8, 3.45), b=B(0.97, -0.12, -0.2), f=[0, 0, 1]),
-        k(track, 6 * F, "fin de frappe basse, lame visible", source, H=P(0.6, 0.8, 3.45), b=B(0.98, -0.25, -0.2),
+        k(track, 5 * F, "fin d'arc : les mains freinent", source, H=P(0.57, 0.74, 3.05), b=B(0.996, -0.087, -0.02),
           f=[0, 0, 1]),
-        k(track, 8 * F, "dépassement : les mains s'arrêtent", source, H=P(0.62, 0.82, 3.45), b=B(0.93, -0.38, -0.2),
+        # A3 ter : l'arrêt vit. Les mains freinent en se rapprochant (2,6 studs), la lame continue sa rotation de
+        # 11° (la pointe passe devant les mains), est retenue, revient un peu, puis commence à remonter.
+        k(track, 6 * F, "les mains freinent", source, H=P(0.572, 0.725, 2.85), b=B(0.978, -0.208, -0.02),
           f=[0, 0, 1]),
-        k(track, 9 * F, "la pointe continue", source, H=P(0.62, 0.82, 3.45), b=B(0.9, -0.44, -0.2), f=[0, 0, 1]),
-        k(track, 11 * F, "rebond", source, H=P(0.62, 0.815, 3.45), b=B(0.95, -0.33, -0.2), f=[0, 0, 1]),
-        k(track, 12 * F, "0,4 s : la lame commence à se relever", source, H=P(0.62, 0.81, 3.45), b=B(0.98, -0.2, -0.2),
+        k(track, 7 * F, "les mains s'arrêtent", source, H=P(0.576, 0.73, 2.72), b=B(0.946, -0.326, -0.02),
+          f=[0, 0, 1]),
+        k(track, 8 * F, "la lame continue", source, H=P(0.58, 0.734, 2.64), b=B(0.906, -0.423, -0.02),
+          f=[0, 0, 1]),
+        k(track, 9 * F, "la pointe passe devant les mains (+11°)", source, H=P(0.58, 0.736, 2.6), b=B(0.866, -0.500, -0.02),
+          f=[0, 0, 1]),
+        k(track, 10 * F, "retenue", source, H=P(0.58, 0.735, 2.6), b=B(0.906, -0.423, -0.02),
+          f=[0, 0, 1]),
+        k(track, 11 * F, "revient un peu", source, H=P(0.578, 0.732, 2.64), b=B(0.946, -0.326, -0.02),
+          f=[0, 0, 1]),
+        k(track, 12 * F, "0,4 s : commence à remonter", source, H=P(0.575, 0.728, 2.68), b=B(0.978, -0.208, -0.02),
           f=[0, 0, 1]),
     ]
 
@@ -130,6 +139,38 @@ STAB = {
         near_rest("Stab", 30.5 * F, "oscillation : sous le repos", "04-A", dH=(0, -0.12, 0), tilt=5),
         near_rest("Stab", 33.5 * F, "oscillation : un peu au-dessus", "04-A", dH=(0, 0.04, 0), tilt=-1.5),
         rest("Stab", 1.2),
+    ],
+}
+
+# Stab B (A3 ter) : même piste et même verrou, armé raccourci (3 images vers l'arrière, tenue 1,5 image), passage au
+# centre et dégâts à 0,20 s (6 images) au lieu de 0,30 s ; le temps gagné va à la récupération à plat.
+STAB_B = {
+    "duree": 1.2,
+    "marqueur": 6 * F,
+    "cible": pos(0.15, 0.85, 4.0),
+    "regard": regard_attaque(0.0, 0.35, 1.0),
+    "keys": [
+        rest("StabB", 0.0),
+        k("StabB", 1 * F, "armé", "04-C", H=pos(0.66, 0.8, 3.7), b=[-0.45, 0.8, 0.25], f="gaze"),
+        k("StabB", 3 * F, "armé", "04-C", H=pos(0.62, 0.76, 3.9), b=[-0.25, 0.75, 0.45], f="gaze"),
+        k("StabB", 4.5 * F, "tenue courte", "04-C", H=pos(0.62, 0.76, 3.9), b=[-0.25, 0.75, 0.6], f="gaze"),
+        k("StabB", 5 * F, "frappe", "04-C", H=pos(0.6, 0.72, 3.9), b=[-0.55, 0.65, -0.5], f=[0.3, 0, 1]),
+        k("StabB", 5.5 * F, "frappe", "04-C", H=pos(0.56, 0.66, 3.6), b=[-0.75, 0.25, -0.6], f=[0.2, 0, 1]),
+        k("StabB", 6 * F, "frappe : passage au centre (dégâts)", "04-C", H=pos(0.52, 0.66, 3.45),
+          b=[-0.9, -0.3, -0.25], f=[0.1, 0, 1]),
+        k("StabB", 7 * F, "frappe", "04-C", H=pos(0.45, 0.76, 3.4), b=[-0.88, -0.45, -0.22], f=[0.05, 0, 1]),
+        k("StabB", 8 * F, "impact bas, lame visible", "04-C", H=pos(0.4, 0.82, 3.4), b=[-0.9, -0.42, -0.2],
+          f=[0, 0, 1]),
+        k("StabB", 9.5 * F, "dépassement", "04-C", H=pos(0.44, 0.86, 3.35), b=[-0.95, -0.3, -0.2], f=[0, 0, 1]),
+        k("StabB", 12 * F, "traîne à plat", "04-D", H=pos(0.6, 0.97, 3.2), b=[-1, -0.08, -0.2], f="gaze"),
+        k("StabB", 17 * F, "relevé à plat, continu", "04-D / 02-E", H=pos(0.63, 0.965, 3.25), b=[-1, 0.02, -0.2],
+          f="gaze"),
+        k("StabB", 22.5 * F, "relevé à plat, continu", "04-D / 02-E", H=pos(0.67, 0.955, 3.28), b=[-1, 0.12, -0.19],
+          f="gaze"),
+        k("StabB", 27.5 * F, "relevé à plat", "04-D / 02-E", H=pos(0.72, 0.94, 3.32), b=[-1, 0.24, -0.17], f="gaze"),
+        near_rest("StabB", 30.5 * F, "oscillation : sous le repos", "04-A", dH=(0, -0.12, 0), tilt=5),
+        near_rest("StabB", 33.5 * F, "oscillation : un peu au-dessus", "04-A", dH=(0, 0.04, 0), tilt=-1.5),
+        rest("StabB", 1.2),
     ],
 }
 
@@ -201,6 +242,7 @@ PISTES = {
     "Shoot": SHOOT,
     "Shoot2": SHOOT2,
     "Stab": STAB,
+    "StabB": STAB_B,
     "InspectA": INSPECT_A,
     "InspectB": INSPECT_B,
 }
