@@ -281,9 +281,9 @@ def search_shoulder(side, wrist):
     nominal = SHOULDER[side]
     best = None
     sx = 1 if side == "Right" else -1
-    for dy in np.arange(0, 1.51, 0.25):
-        for dx in np.arange(-2.5, 1.01, 0.25):
-            for dz in np.arange(-0.75, 0.76, 0.25):
+    for dy in np.arange(0, 1.51, 0.5):
+        for dx in np.arange(-2.5, 1.01, 0.5):
+            for dz in np.arange(-0.75, 0.76, 0.5):
                 sh = nominal + np.array([sx * dx, dy, dz])
                 for pole in (POLE[side], np.array([sx * 1.0, 0.0, 0.3]), np.array([sx * 1.0, 0.5, 0.0])):
                     arm = solve_arm(side, wrist, sh, pole)

@@ -1,20 +1,34 @@
 -- studio_poses.luau (#694, animations A2) : à coller dans execute_luau (mode Edit) pendant que studio_server.py tourne.
 -- Relit Miasma.rbxm servi en hexadécimal, pose l'arme, la pupille et deux avant-bras fins pour chaque pose de
--- poses.json (espace caméra Roblox, FOV 90°), capture la fenêtre, puis supprime tout et rend la caméra : rien n'est
--- laissé dans la place. Le rendu tourne dans un task.spawn ; lire la ligne « [miasma_poses] » avec get_console_output.
+-- poses.json (espace caméra Roblox, FOV 90°), capture la fenêtre, puis remet tout en place (dossier supprimé, caméra et
+-- éclairage rendus) : rien n'est laissé dans la place. Éclairage neutre des rendus d'animation du dépôt
+-- (assets/karambit_viewmodel/hand_render.luau : ClockTime 13, ambiance grise, Atmosphere, ciel et effets retirés le
+-- temps du rendu). Caméra retournée de 180° autour de l'axe de visée : la notification Rojo du coin bas droit tombe dans
+-- un coin vide après retournement de l'image (crop_studio.py). ONLY = nom d'une pose pour ne rendre qu'elle (contrôle
+-- de la première capture : un dialogue modal de Studio se capture à la place de la scène).
+-- Le rendu tourne dans un task.spawn ; lire la ligne « [miasma_poses] » avec get_console_output.
 
 local BASE = "http://localhost:34990"
-local GAME_FOV = 90
-local FIRST_SETTLE = 4 -- textures des SurfaceAppearance
-local SETTLE = 0.35
+local ONLY = nil -- ex. "ReposE"
 local BANDE_CENTRE = Vector3.new(-0.0016, 0.7155, 0.0065) -- origine_roblox de la Bande (miasma.json)
 local PIVOT_OEIL = Vector3.new(-0.066, -1.365, 0.02)
 local PUPILLE = { OeilIris = true, OeilCornee = true }
+local NEUTRAL_LIGHT = {
+	ClockTime = 13,
+	Brightness = 2,
+	Ambient = Color3.fromRGB(150, 150, 150),
+	OutdoorAmbient = Color3.fromRGB(150, 150, 150),
+	ColorShift_Top = Color3.new(0, 0, 0),
+	ColorShift_Bottom = Color3.new(0, 0, 0),
+	ExposureCompensation = 0,
+}
 
 local Http = game:GetService("HttpService")
 local Serial = game:GetService("SerializationService")
+local Lighting = game:GetService("Lighting")
 local cam = workspace.CurrentCamera
 local savedCF, savedFov, savedType = cam.CFrame, cam.FieldOfView, cam.CameraType
+local savedLight, hidden = {}, {}
 
 -- Cette méthode permet de décoder l'hexadécimal du serveur en buffer lorsqu'on relit le .rbxm.
 local function fromHex(hex: string): buffer
@@ -27,7 +41,7 @@ local function fromHex(hex: string): buffer
 end
 
 -- Cette méthode permet de convertir une matrice 4x4 (lignes) en CFrame et échelle lorsqu'on lit une pose.
-local function matrixToCFrame(m)
+local function m2cf(m)
 	local s = Vector3.new(m[1][1], m[2][1], m[3][1]).Magnitude
 	local x = Vector3.new(m[1][1], m[2][1], m[3][1]) / s
 	local y = Vector3.new(m[1][2], m[2][2], m[3][2]) / s
@@ -35,17 +49,39 @@ local function matrixToCFrame(m)
 	return CFrame.fromMatrix(Vector3.new(m[1][4], m[2][4], m[3][4]), x, y, z), s
 end
 
--- Cette méthode permet de rendre toutes les poses servies, puis de tout remettre en place.
-local function render()
+-- Cette méthode permet de remettre la caméra, l'éclairage et la place dans leur état d'avant le rendu, même après une erreur.
+local function restore()
+	cam.CFrame, cam.FieldOfView, cam.CameraType = savedCF, savedFov, savedType
+	for name, value in savedLight do
+		Lighting[name] = value
+	end
+	for _, d in hidden do
+		d.Parent = Lighting
+	end
+	local f = workspace:FindFirstChild("__MiasmaPoses")
+	if f then
+		f:Destroy()
+	end
+end
 
+-- Cette méthode permet de rendre toutes les poses servies (ou seulement ONLY), puis de tout remettre en place.
+local function render()
+	for _, d in Lighting:GetChildren() do
+		if d:IsA("Atmosphere") or d:IsA("PostEffect") or d:IsA("Sky") or d:IsA("Clouds") then
+			table.insert(hidden, d)
+			d.Parent = nil
+		end
+	end
+	for name, value in NEUTRAL_LIGHT do
+		savedLight[name] = Lighting[name]
+		Lighting[name] = value
+	end
 	local folder = Instance.new("Folder")
 	folder.Name = "__MiasmaPoses"
 	folder.Archivable = false
-	local loaded = Serial:DeserializeInstancesAsync(fromHex(Http:GetAsync(BASE .. "/rbxm")))
-	local model = loaded[1]
+	local model = Serial:DeserializeInstancesAsync(fromHex(Http:GetAsync(BASE .. "/rbxm")))[1]
 	model.Parent = folder
-	local bande = model:FindFirstChild("Bande", true)
-	local origin = bande.CFrame * CFrame.new(-BANDE_CENTRE)
+	local origin = model:FindFirstChild("Bande", true).CFrame * CFrame.new(-BANDE_CENTRE)
 	local pieces = {}
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
@@ -57,16 +93,11 @@ local function render()
 			d:Destroy()
 		end
 	end
-	-- avant-bras : mesh arrondi des bras fins s'il est dans la place, sinon bloc
-	local template = nil
-	local vms = game:GetService("ReplicatedStorage"):FindFirstChild("ViewModels")
-	local rig = vms and vms:FindFirstChild("ArmsTestRig")
-	if rig then
-		template = rig:FindFirstChild("RightLowerArm", true)
-	end
+	-- avant-bras : mesh arrondi des bras fins (ArmsTestRig, synchronisé par Rojo)
+	local template = game:GetService("ReplicatedStorage").ViewModels.ArmsTestRig:FindFirstChild("RightLowerArm", true)
 	local arms = {}
 	for _, key in { "Rightupper", "Rightlower", "Leftupper", "Leftlower" } do
-		local p = if template then template:Clone() else Instance.new("Part")
+		local p = template:Clone()
 		for _, c in p:GetChildren() do
 			c:Destroy()
 		end
@@ -75,7 +106,7 @@ local function render()
 		p.CanCollide = false
 		p.Locked = true
 		p.Material = Enum.Material.SmoothPlastic
-		p.Color = Color3.fromRGB(204, 142, 105)
+		p.Color = Color3.fromRGB(204, 142, 105) -- CharacterConfig.SKIN_COLOR
 		p.Parent = folder
 		arms[key] = p
 	end
@@ -90,16 +121,16 @@ local function render()
 	back.Parent = folder
 	folder.Parent = workspace
 	cam.CameraType = Enum.CameraType.Scriptable
-	cam.CFrame = camCF
-	cam.FieldOfView = GAME_FOV
+	cam.CFrame = camCF * CFrame.Angles(0, 0, math.pi)
+	cam.FieldOfView = 90
 
 	local poses = Http:JSONDecode(Http:GetAsync(BASE .. "/poses"))
 	local captured, failure = 0, nil
-	for index, pose in poses do
-		if pose.cam then
+	for _, pose in poses do
+		if pose.cam or (ONLY and pose.name ~= ONLY) then
 			continue
 		end
-		local W, s = matrixToCFrame(pose.M)
+		local W, s = m2cf(pose.M)
 		local P = pose.pupil
 		local prot = CFrame.fromMatrix(
 			Vector3.zero,
@@ -121,16 +152,15 @@ local function render()
 			for _, seg in { "upper", "lower" } do
 				local p = arms[side .. seg]
 				if a then
-					local cf = matrixToCFrame(a[seg])
 					p.Size = Vector3.new(0.85, a[seg .. "_len"], 0.85)
-					p.CFrame = camCF * cf
+					p.CFrame = camCF * m2cf(a[seg])
 					p.Transparency = 0
 				else
 					p.Transparency = 1
 				end
 			end
 		end
-		task.wait(index == 1 and FIRST_SETTLE or SETTLE)
+		task.wait(captured == 0 and 4 or 0.35)
 		local reply = Http:GetAsync(BASE .. "/shot?name=" .. pose.name)
 		if not string.find(reply, '"ok": 1') then
 			failure = pose.name
@@ -138,29 +168,15 @@ local function render()
 		end
 		captured += 1
 	end
-	cam.CFrame, cam.FieldOfView, cam.CameraType = savedCF, savedFov, savedType
-	folder:Destroy()
-	print(
-		"[miasma_poses] captures="
-			.. captured
-			.. " echec="
-			.. tostring(failure)
-			.. " viewport="
-			.. tostring(cam.ViewportSize)
-			.. " bras="
-			.. (if template then "mesh" else "bloc")
-	)
+	restore()
+	print("[miasma_poses] captures=" .. captured .. " echec=" .. tostring(failure) .. " viewport=" .. tostring(cam.ViewportSize))
 end
 
 task.spawn(function()
 	local ok, err = pcall(render)
 	if not ok then
 		print("[miasma_poses] erreur " .. tostring(err))
-		cam.CFrame, cam.FieldOfView, cam.CameraType = savedCF, savedFov, savedType
-		local f = workspace:FindFirstChild("__MiasmaPoses")
-		if f then
-			f:Destroy()
-		end
+		restore()
 	end
 end)
 return "rendu lancé"

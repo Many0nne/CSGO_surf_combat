@@ -138,6 +138,8 @@ def measure(path):
     }
     if eye.sum():
         res["oeil_uv"] = [float(xx[eye].mean() / W), float(yy[eye].mean() / H)]
+        # taille apparente de l'œil : hauteur de sa boîte à l'écran, en fraction de la hauteur d'écran
+        res["oeil_h"] = float((yy[eye].max() - yy[eye].min() + 1) / H)
     return res
 
 
