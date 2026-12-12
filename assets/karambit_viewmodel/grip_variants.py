@@ -303,8 +303,269 @@ def build(frames_out, measures_out):
 		print(name, m)
 
 
+REST_E = 0.30  # repos retenu (R1, 12/12) : avant-bras avancé de 0,30 stud vers l'horizon, dans son axe
+BOTTOM_STEPS = {"A": 0.0, "B": 8.0, "C": 16.0}  # bas de la lame ramené vers la caméra (degrés), depuis la pose de la réf.
+
+
+def grip_e(rig):
+	"""Cette méthode permet de donner la prise du repos E (couteau = avant-bras · prise) et l'avant-bras du repos E."""
+	k0, lo0 = rest(rig)
+	lo_e = shift_arm(lo0, directions(k0, lo0)["horizon"] * REST_E)
+	return np.linalg.inv(lo_e) @ k0, lo_e
+
+
+def bottom_toward_camera(g, knife, deg):
+	"""Cette méthode permet de ramener le bas de la lame vers la caméra de `deg` degrés : rotation autour de l'axe
+	horizontal de l'écran (X caméra) passant par le centre de la lame (rotation négative autour de X)."""
+	c = bp.point(knife, (g.kp.tip + g.blade_root) / 2)
+	return rotate_about(knife, c, Rotation.from_rotvec([-math.radians(deg), 0.0, 0.0]).as_matrix())
+
+
+def in_arm(g, knife, lower):
+	"""Cette méthode permet de situer le manche dans l'avant-bras : centre du manche le long de l'axe depuis le bout du
+	bras (stud), et décalage dans la section (fractions de la demi-section : 0 = centré, 1 = sur une face) ; et ce qui
+	dépasse de l'anneau : plus grande sortie d'un point du cercle extérieur hors du bras (stud), part de l'anneau visible."""
+	c = (np.linalg.inv(lower) @ np.r_[knife[:3, 3], 1.0])[:3]
+	half = af.HALF
+	r = json.load(open(os.environ["KNIFE_POINTS"], encoding="utf-8"))["ring_radius"] * pf.SCALE
+	outer = [g.kp.ring + np.array([0.0, math.sin(a), math.cos(a)]) * (r + 0.05) for a in np.linspace(0, 2 * math.pi, 24, endpoint=False)]
+	out = af.box_signed(lower, np.array([bp.point(knife, p) for p in outer]))
+	return {
+		"manche_depuis_bout_du_bras_stud": round(float(c[1] + half[1]), 3),
+		"manche_dans_section": [round(float(c[0] / half[0]), 2), round(float(c[2] / half[2]), 2)],
+		"anneau_hors_du_bras_max_stud": round(float(max(0.0, out.max())), 3),
+		"anneau_visible": round(1.0 - pf.hidden_blade(knife, lower, outer) / len(outer), 2),
+	}
+
+
+def arm_about_handle(knife, lower, deg):
+	"""Cette méthode permet de faire arriver l'avant-bras d'un autre angle : rotation de `deg` degrés autour de l'axe du
+	manche (passant par son centre), le couteau ne bouge pas (la prise change)."""
+	axis = bp.unit(knife[:3, 2])
+	return rotate_about(lower, knife[:3, 3], Rotation.from_rotvec(axis * math.radians(deg)).as_matrix())
+
+
+def build_r1b(fit_json, frames_out, measures_out, alt_deg=None):
+	"""Cette méthode permet d'écrire les poses fixes de R1b : repos E, tenue actuelle, tenues A, B, C (pose de la réf. tirée
+	de l'ajustement de la silhouette, `fit_json` = {"cf": ...} ; bas de la lame ramené de 0, 8, 16°) à la prise E, et A'
+	(bras tourné autour du manche de `alt_deg`) si demandé ; avec leurs mesures."""
+	rig = ea.KnifeRig(os.path.join(HERE, "rig_knife.json"))
+	g = Grip(os.environ["KNIFE_POINTS"])
+	ge, lo_e = grip_e(rig)
+	k0, lo0 = rest(rig)
+	poses = {"repos_actuel": (k0, lo0), "repos_E": (k0, lo_e), "tenue_actuel": played(rig, "Inspect", INSPECT_FRAME)}
+	k_ref = bp.cf_matrix(json.load(open(fit_json, encoding="utf-8"))["cf"])
+	for n, deg in BOTTOM_STEPS.items():
+		k = bottom_toward_camera(g, k_ref, deg)
+		poses[f"tenue_{n}"] = (k, k @ np.linalg.inv(ge))
+	if alt_deg is not None:
+		k, lo = poses["tenue_A"]
+		poses["tenue_A2"] = (k, arm_about_handle(k, lo, alt_deg))
+	frames, meas = {}, {}
+	for name, (k, lo) in poses.items():
+		placed = rig.placed(k, lo)
+		frames[name] = {p: bp.cf_list(placed[p]) for p in ("Handle", "RightLowerArm", "RightUpperArm", "RightHand")}
+		m = g.measure(k, lo)
+		m["bras_largeur_ecran"], m["bras_angle_rayon_deg"] = arm_look(lo)
+		m.update(in_arm(g, k, lo))
+		end, far = pf.fist_end(lo), pf.fist_end(lo) + lo[:3, 1] * 1.5
+		d = px(far) - px(end)
+		m["bras_direction_ecran_deg"] = round(math.degrees(math.atan2(d[1], d[0])), 1)  # du bout vers le coude ; 90 = bas
+		meas[name] = m
+	gl = np.linalg.inv(k0) @ lo_e  # avant-bras E dans le repère du couteau
+	gl0 = np.linalg.inv(k0) @ lo0
+	meas["_prise_E"] = {
+		"decalage_avant_bras_repere_camera_stud": [round(float(v), 4) for v in lo_e[:3, 3] - lo0[:3, 3]],
+		"decalage_avant_bras_repere_manche_stud": [round(float(v), 4) for v in gl[:3, 3] - gl0[:3, 3]],
+		"rotation": "aucune (translation pure dans l'axe de l'avant-bras)",
+		"couteau_dans_repere_avant_bras_E": bp.cf_list(ge),
+	}
+	json.dump(frames, open(frames_out, "w", encoding="utf-8"))
+	json.dump(meas, open(measures_out, "w", encoding="utf-8"), indent=1, default=float)
+	for name, m in meas.items():
+		print(name, json.dumps(m, default=float, ensure_ascii=False))
+
+
+SCAN_DEGS = (-35, -30, -25, -20, -15, -10, 0)
+
+
+def scan_alt(fit_json):
+	"""Cette méthode permet de balayer l'angle d'arrivée de l'avant-bras autour du manche (tenue A) : largeur, angle au
+	rayon, direction à l'écran, lame dans le bras, bout opposé dans le cadre."""
+	rig = ea.KnifeRig(os.path.join(HERE, "rig_knife.json"))
+	g = Grip(os.environ["KNIFE_POINTS"])
+	ge, _ = grip_e(rig)
+	k = bp.cf_matrix(json.load(open(fit_json, encoding="utf-8"))["cf"])
+	lo = k @ np.linalg.inv(ge)
+	for deg in SCAN_DEGS:
+		l2 = arm_about_handle(k, lo, deg)
+		m = g.measure(k, l2)
+		end, far = pf.fist_end(l2), pf.fist_end(l2) + l2[:3, 1] * 1.5
+		dd = px(far) - px(end)
+		print(deg, arm_look(l2), "dir", round(math.degrees(math.atan2(dd[1], dd[0])), 1), "lame", m["lame_dans_bras_stud"], "bout opposé", m["bout_oppose_cadre_16_9"], in_arm(g, k, l2))
+
+
+def blend_pose(a, b, w):
+	"""Cette méthode permet de mélanger deux poses (rotation par le plus court chemin, position linéaire), w de 0 (a) à 1 (b)."""
+	from scipy.spatial.transform import Slerp
+
+	r = Slerp([0.0, 1.0], Rotation.from_matrix(np.stack([a[:3, :3], b[:3, :3]])))([w]).as_matrix()[0]
+	return bp.frame(r, a[:3, 3] * (1 - w) + b[:3, 3] * w)
+
+
+def smoothstep(x):
+	"""Cette méthode permet de donner une rampe douce de 0 à 1 (vitesse nulle aux deux bouts) pour x entre 0 et 1."""
+	x = min(max(x, 0.0), 1.0)
+	return x * x * (3 - 2 * x)
+
+
+MONTEE = (19, 52)  # images de la montée vers la tenue (le tour autour de l'index finit à 19)
+CATCH = 20  # la main referme le couteau entre 19 et 20 (fermeture en une image de la piste actuelle, gardée)
+START_FRAME = 26  # première image de la réf. où la lame se lit assez pour fixer son orientation (presque par la tranche)
+TURN = (22, 46)  # la réf. tourne le poignet pour présenter le plat entre ~22 et 46 (plat 0,40 à 26, plateau à 44-48)
+ARM_BLEND = (16, 24)  # l'avant-bras passe de sa trajectoire actuelle à celle que donne la prise (fin du tour, fermeture)
+# angle de la manche à l'écran relevé sur la réf. (relev/Inspect.json, « arm » : 0 = droite, 90 = bas), par image
+SLEEVE = [(20, 45.0), (24, 45.0), (27, 43.0), (60, 43.0)]
+
+
+def arm_dir(lower):
+	"""Cette méthode permet de lire l'angle de la manche à l'écran (degrés, 0 = droite, 90 = bas), du bout vers le coude."""
+	end = pf.fist_end(lower)
+	d = px(end + lower[:3, 1] * 1.5) - px(end)
+	return math.degrees(math.atan2(d[1], d[0]))
+
+
+def montee(fit_json, a_json, frames_out, measures_out, alt_deg=None):
+	"""Cette méthode permet de construire la montée de l'Inspect vers la tenue A. Le tour (jusqu'à 19) est gardé ; à la
+	fermeture de la main (20), la lame prend l'orientation de la réf. à l'image 26 (presque par la tranche), puis tourne en
+	un seul mouvement continu (Slerp, sans retour) jusqu'à celle de la tenue ; la position suit la montée actuelle et
+	glisse vers celle de la tenue ; l'avant-bras rejoint la prise E (ou E tournée de `alt_deg` autour du manche, A').
+	Écrit les images au format de chain_render.luau (« Montee_A_0019 »…) et les mesures par image."""
+	rig = ea.KnifeRig(os.path.join(HERE, "rig_knife.json"))
+	g = Grip(os.environ["KNIFE_POINTS"])
+	ge, _ = grip_e(rig)
+	a = json.load(open(a_json, encoding="utf-8"))
+	k_a, k_opt = bp.cf_matrix(a["cf"]), bp.cf_matrix(a["optimum_cf"])
+	corr = np.linalg.inv(k_opt) @ k_a  # correction de la tenue A dans le repère du couteau (plus à plat que l'optimum)
+	fits = {}
+	for path in fit_json.split(","):
+		fits.update(json.load(open(path, encoding="utf-8")))
+	keys = sorted(int(f) for f in fits)
+	r_start = (bp.cf_matrix(fits[str(START_FRAME)]["solutions"][0]["cf"]) @ corr)[:3, :3]
+	k100, _ = played(rig, "Inspect", INSPECT_FRAME)
+	hold = np.linalg.inv(k100) @ k_a  # tenue : la piste actuelle (respiration comprise) corrigée pour tomber sur A
+	first, last = MONTEE
+	variants = {"A": None}
+	if alt_deg is not None:
+		variants["A2"] = alt_deg
+
+	def wrist_plan(hold_deg):
+		"""Cette méthode permet de choisir, image par image, la rotation de l'avant-bras autour du manche (pli du poignet)
+		qui met la manche à l'angle relevé sur la réf. (SLEEVE), lissée, rendue à `hold_deg` à la fin de la rotation."""
+		from scipy.ndimage import gaussian_filter1d
+
+		ts = list(range(CATCH, TURN[1] + 1))
+		cands = np.arange(-45.0, 15.1, 2.5)  # pli du poignet plausible
+		cost = []  # coût par image et par pli candidat : écart à l'angle de la manche, bout du bras dans le cadre
+		for t in ts:
+			k = knife_at(t)
+			lo0 = k @ np.linalg.inv(ge)
+			want = float(np.interp(t, *zip(*SLEEVE)))
+			row = []
+			for d in cands:
+				lo = arm_about_handle(k, lo0, d)
+				row.append(abs(arm_dir(lo) - want) + 50 * max(af.inside_frame(p, 16 / 9) for p in af.far_points(lo)))
+			cost.append(row)
+		# programmation dynamique : chemin de plis le moins coûteux, chaque changement de pli d'une image à l'autre payé
+		# 6 par degré (le pli ne saute pas), arrivée imposée au pli de la tenue
+		cost = np.array(cost)
+		jump = np.abs(cands[:, None] - cands[None, :]) * 6.0
+		acc, back = cost[0].copy(), []
+		for i in range(1, len(ts)):
+			tot = acc[:, None] + jump
+			back.append(np.argmin(tot, axis=0))
+			acc = tot.min(axis=0) + cost[i]
+		acc += np.abs(cands - hold_deg) * 10
+		j = int(np.argmin(acc))
+		path = [j]
+		for b in reversed(back):
+			j = int(b[j])
+			path.append(j)
+		raw = cands[np.array(path[::-1])]
+		raw = raw + (hold_deg - raw) * np.array([smoothstep((t - (TURN[1] - 8)) / 8) for t in ts])
+		sm = gaussian_filter1d(raw, 1.5, mode="nearest")
+		sm[-1] = hold_deg
+		print("pli du poignet (brut, lissé) :", [(t, float(r), round(float(s), 1)) for t, r, s in zip(ts, raw, sm)])
+		return dict(zip(ts, sm.tolist()))
+
+	def knife_at(t):
+		"""Cette méthode permet de donner le couteau de la nouvelle montée à l'image t (dès la fermeture ; avant, la pose
+		de la fermeture prolongée, qui ne sert qu'à placer l'avant-bras)."""
+		tt = max(t, CATCH)
+		k_cur = played(rig, "Inspect", tt)[0]
+		target = k_cur @ hold
+		w_turn = smoothstep((tt - TURN[0]) / (TURN[1] - TURN[0]))
+		r = blend_pose(bp.frame(r_start, np.zeros(3)), bp.frame(target[:3, :3], np.zeros(3)), w_turn)[:3, :3]
+		w_pos = smoothstep((tt - CATCH) / (TURN[1] - CATCH))
+		p = k_cur[:3, 3] + (target[:3, 3] - k_cur[:3, 3]) * w_pos
+		if t < CATCH:  # avant la fermeture : suivre la position actuelle (l'avant-bras s'y rend en douceur)
+			p = played(rig, "Inspect", t)[0][:3, 3]
+		return bp.frame(r, p)
+
+	frames, meas = {}, {}
+	for vname, hold_deg in variants.items():
+		plan = {} if hold_deg is None else wrist_plan(hold_deg)
+
+		def arm_for(t, k_new):
+			"""Cette méthode permet de donner l'avant-bras porté par la prise E, plié autour du manche selon le plan."""
+			lo0 = k_new @ np.linalg.inv(ge)
+			if hold_deg is None:
+				return lo0
+			d = plan[min(max(t, CATCH), TURN[1])] if t <= TURN[1] else hold_deg
+			return arm_about_handle(k_new, lo0, d)
+
+		rows = []
+		prev = None
+		for t in range(first - 8, last + 5):
+			k_cur, lo_cur = played(rig, "Inspect", t)
+			k_new = knife_at(t)
+			k = k_cur if t < CATCH else k_new  # le tour autour de l'index (jusqu'à 19) : couteau inchangé
+			# avant-bras : il quitte sa trajectoire actuelle pendant la fin du tour (ARM_BLEND) pour arriver, à la fermeture,
+			# là où la prise le met ; sans cela il sautait de 55° entre 19 et 20 (le couteau tourne de 118° en se refermant)
+			w_arm = smoothstep((t - ARM_BLEND[0]) / (ARM_BLEND[1] - ARM_BLEND[0]))
+			lo = blend_pose(lo_cur, arm_for(t, k_new), w_arm)
+			placed = rig.placed(k, lo)
+			frames[f"Montee_{vname}_{t:04d}"] = {p_: bp.cf_list(placed[p_]) for p_ in ("Handle", "RightLowerArm", "RightUpperArm", "RightHand")}
+			m = g.measure(k, lo)
+			speed = None if prev is None else round(math.degrees(Rotation.from_matrix(k[:3, :3] @ prev[0][:3, :3].T).magnitude()), 1)
+			arm_speed = None if prev is None else round(math.degrees(Rotation.from_matrix(lo[:3, :3] @ prev[1][:3, :3].T).magnitude()), 1)
+			to_end = round(math.degrees(Rotation.from_matrix(k[:3, :3] @ (k_cur @ hold)[:3, :3].T).magnitude()), 1)
+			rows.append({"image": t, "manche_ecran_deg": round(arm_dir(lo), 1), "bras_angle_rayon_deg": arm_look(lo)[1], "plat": m["face_plat"], "inclinaison": m["lame_vers_camera_deg"], "couteau_deg_par_image": speed, "bras_deg_par_image": arm_speed, "ecart_a_la_tenue_deg": to_end, "lame_dans_bras": m["lame_dans_bras_stud"], "bout_oppose_cadre": m["bout_oppose_cadre_16_9"], "anneau_px": m["anneau_px"], "contact": m["contact_stud"]})
+			prev = (k, lo)
+		meas[vname] = rows
+	ref = {f: describe_fit(fits[str(f)]["solutions"][0]) for f in keys}
+	meas["reference"] = ref
+	json.dump(frames, open(frames_out, "w", encoding="utf-8"))
+	json.dump(meas, open(measures_out, "w", encoding="utf-8"), indent=1, default=float)
+	for vname in variants:
+		for r in meas[vname]:
+			print(vname, json.dumps(r, default=float))
+	print("réf.", json.dumps(ref))
+
+
+def describe_fit(s):
+	"""Cette méthode permet de résumer un ajustement de la réf. (plat, inclinaison, anneau)."""
+	return {"plat": s["plat"], "inclinaison": s["inclinaison_deg"], "anneau_px": s["anneau_px"], "contour_px": s["contour_px"][0]}
+
+
 if __name__ == "__main__":
-	if sys.argv[1] == "explore":
+	if sys.argv[1] == "montee":
+		montee(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], float(sys.argv[6]) if len(sys.argv) > 6 else None)
+	elif sys.argv[1] == "explore":
 		explore()
 	elif sys.argv[1] == "build":
 		build(sys.argv[2], sys.argv[3])
+	elif sys.argv[1] == "build_r1b":
+		build_r1b(sys.argv[2], sys.argv[3], sys.argv[4], float(sys.argv[5]) if len(sys.argv) > 5 else None)
+	elif sys.argv[1] == "scan_alt":
+		scan_alt(sys.argv[2])
