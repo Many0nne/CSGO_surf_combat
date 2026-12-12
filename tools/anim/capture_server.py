@@ -30,7 +30,35 @@ u32, g32 = ctypes.windll.user32, ctypes.windll.gdi32
 u32.SetProcessDPIAware()
 
 
-# Cette méthode permet de trouver la fenêtre principale de Studio d'après son titre.
+# Cette méthode permet de rendre le nom de l'exécutable d'une fenêtre (« RobloxStudioBeta.exe »), ou "" s'il est illisible.
+def process_name(handle):
+	pid = W.DWORD()
+	u32.GetWindowThreadProcessId(handle, ctypes.byref(pid))
+	k32 = ctypes.windll.kernel32
+	proc = k32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+	if not proc:
+		return ""
+	try:
+		buf = ctypes.create_unicode_buffer(1024)
+		size = W.DWORD(1024)
+		if not k32.QueryFullProcessImageNameW(proc, 0, buf, ctypes.byref(size)):
+			return ""
+		return os.path.basename(buf.value)
+	finally:
+		k32.CloseHandle(proc)
+
+
+# Cette méthode permet de rendre l'aire d'une fenêtre à l'écran lorsqu'on choisit la fenêtre principale parmi celles de
+# Studio.
+def area(item):
+	rect = W.RECT()
+	u32.GetWindowRect(item[0], ctypes.byref(rect))
+	return (rect.right - rect.left) * (rect.bottom - rect.top)
+
+
+# Cette méthode permet de trouver la fenêtre principale de Studio : fenêtres visibles du processus RobloxStudioBeta.exe
+# dont le titre contient « Roblox Studio », la plus grande d'abord (un dialogue titré « Roblox Studio » passait sinon
+# avant la fenêtre principale, et une autre application au titre semblable pouvait être capturée).
 def find_window():
 	found = []
 
@@ -39,11 +67,12 @@ def find_window():
 		title = ctypes.create_unicode_buffer(size + 1)
 		u32.GetWindowTextW(handle, title, size + 1)
 		if u32.IsWindowVisible(handle) and "Roblox Studio" in title.value:
-			found.append((handle, title.value))
+			if process_name(handle).lower() == "robloxstudiobeta.exe":
+				found.append((handle, title.value))
 		return True
 
 	u32.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, W.HWND, W.LPARAM)(on_window), 0)
-	return found
+	return sorted(found, key=area, reverse=True)
 
 
 # Cette méthode permet de copier le contenu de la fenêtre Studio dans une image, même si elle est partiellement couverte.
