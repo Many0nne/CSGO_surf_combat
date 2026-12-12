@@ -1,0 +1,229 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["numpy", "scipy"]
+# ///
+"""Mouvement des pistes MIASMA (#694, A3) : clés de l'arme → images à 30 i/s, bras résolus image par image, pupille.
+
+L'arme d'abord : chaque clé pose l'arme en 6 degrés de liberté (centre des prises H, direction de la lame, face) ; la
+position est interpolée par PCHIP (monotone, sans dépassement entre deux clés), l'orientation par PCHIP sur le vecteur de
+rotation relatif au repos (continuité de signe forcée), les épaules et le côté du pli des coudes aussi. Les bras sont
+ensuite résolus à chaque image sur les prises (IK de ThinArms), puis la pupille : hors attaque elle regarde le joueur
+(la caméra), pendant une attaque elle se jette vers la cible (poids `regard`) et revient en retard sur la lame.
+
+Contrôles (motion_report) : vitesse de la pointe et vitesse angulaire de l'arme par image, images de frappe, part de la
+récupération, vitesse nulle au milieu d'un geste, sauts d'orientation, rotation de l'avant-bras par image, angle
+avant-bras / manche, défauts `check`, angle demandé à la pupille.
+
+Usage : uv run motion.py <specs_a3.py> <dossier_sortie> [piste ...]
+"""
+
+import importlib.util
+import json
+import math
+import os
+import sys
+
+import numpy as np
+from scipy.interpolate import PchipInterpolator
+from scipy.spatial.transform import Rotation
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pose_lib as pl  # noqa: E402
+
+FPS = 30
+
+
+# Cette méthode permet de résoudre une clé (face « gaze » comprise) en matrice d'arme, rotation et bras lorsqu'on
+# prépare l'interpolation d'une piste.
+def solve_key(spec):
+    f = spec.get("f", "gaze")
+    scale = spec.get("scale", 1.0)
+    if isinstance(f, str):
+        f = pl.gaze_face(spec["H"], spec["b"], scale, spec.get("roll", 0.0))
+    elif spec.get("roll"):
+        f = pl.roll_face(spec["b"], f, spec["roll"])
+    M = pl.weapon_matrix(spec["H"], spec["b"], f, scale)
+    pose = pl.build_pose({**spec, "f": f})
+    R = M[:3, :3] / scale
+    return {"M": M, "R": R, "H": np.asarray(spec["H"], float), "scale": scale, "arms": pose["arms"]}
+
+
+# Cette méthode permet d'interpoler une suite de valeurs (temps, vecteurs) par PCHIP lorsqu'on échantillonne une piste.
+def pchip(ts, values, t):
+    values = np.asarray(values, dtype=float)
+    if len(ts) == 1:
+        return np.repeat(values[:1], len(t), axis=0)
+    return PchipInterpolator(ts, values, axis=0)(t)
+
+
+# Cette méthode permet d'interpoler les orientations des clés (rotations relatives à la première) sans retournement :
+# chaque vecteur de rotation est pris au plus près du précédent avant l'interpolation.
+def interp_rotations(ts, Rs, t):
+    ref = Rotation.from_matrix(Rs[0])
+    vecs = []
+    for R in Rs:
+        v = (ref.inv() * Rotation.from_matrix(R)).as_rotvec()
+        if vecs:
+            n = np.linalg.norm(v)
+            if n > 1e-9:
+                alt = v - v / n * 2 * math.pi  # même rotation, autre représentant
+                if np.linalg.norm(alt - vecs[-1]) < np.linalg.norm(v - vecs[-1]):
+                    v = alt
+        vecs.append(v)
+    out = pchip(ts, vecs, t)
+    return [(ref * Rotation.from_rotvec(v)).as_matrix() for v in out]
+
+
+# Cette méthode permet de calculer la rotation de la pupille (repère de l'arme, neutre recentré) qui regarde une direction
+# de l'espace caméra, bornée au débattement ; renvoie la rotation à appliquer au joint et l'angle demandé.
+def pupil_toward(R, eye_cam, direction_cam):
+    want = pl.unit(R.T @ direction_cam)
+    axis = np.cross(pl.IRIS_GAZE0, want)
+    ang = math.atan2(np.linalg.norm(axis), pl.IRIS_GAZE0.dot(want))
+    asked = math.degrees(ang)
+    lim = min(ang, math.radians(pl.PUPIL_MAX))
+    if np.linalg.norm(axis) < 1e-9:
+        P = np.eye(3)
+    else:
+        P = Rotation.from_rotvec(pl.unit(axis) * lim).as_matrix()
+    return P @ pl.R0, asked
+
+
+# Cette méthode permet de construire toutes les images d'une piste (arme, bras, pupille) à partir de ses clés.
+def build_track(track):
+    keys = track["keys"]
+    ts = np.array([k["t"] for k in keys])
+    n = int(round(track["duree"] * FPS)) + 1
+    t = np.arange(n) / FPS
+    solved = [solve_key(k) for k in keys]
+    H = pchip(ts, [s["H"] for s in solved], t)
+    Rs = interp_rotations(ts, [s["R"] for s in solved], t)
+    scale = keys[0].get("scale", 1.0)
+    shoulders, poles, grips = {}, {}, {}
+    for side in ("Right", "Left"):
+        sh = []
+        for s in solved:
+            a = s["arms"].get(side)
+            sh.append(a["shoulder"] if a else pl.SHOULDER[side])
+        shoulders[side] = pchip(ts, sh, t)
+        poles[side] = np.repeat(pl.POLE[side][None, :], n, axis=0)
+        grips[side] = pchip(ts, [k.get("grip_" + side, pl.GRIP[side]) for k in keys], t)
+    hide = {side: pchip(ts, [1.0 if k.get("hide_" + side) else 0.0 for k in keys], t) for side in ("Right", "Left")}
+    extra = {side: pchip(ts, [k.get("decal_" + side, [0, 0, 0]) for k in keys], t) for side in ("Right", "Left")}
+    regard = track.get("regard", lambda tt: 0.0)
+    cible = np.asarray(track.get("cible", [0, 0, -6]), dtype=float)
+    frames = []
+    for i in range(n):
+        R = Rs[i]
+        gm = (pl.GRIP["Right"] + pl.GRIP["Left"]) / 2
+        M = np.eye(4)
+        M[:3, :3] = R * scale
+        M[:3, 3] = H[i] - scale * R @ gm
+        if "respiration" in track:
+            amp, per = track["respiration"]
+            M[:3, 3] += np.array([0, amp * math.sin(2 * math.pi * t[i] / per), 0])
+        arms = {}
+        for side in ("Right", "Left"):
+            if hide[side][i] > 0.5:
+                continue
+            wrist = pl.apply(M, grips[side][i]) + extra[side][i]
+            arms[side] = pl.solve_arm(side, wrist, shoulders[side][i], poles[side][i])
+        eye = pl.apply(M, pl.REP["PivotOeil"])
+        to_cam = pl.unit(-eye)
+        to_target = pl.unit(cible - eye)
+        w = float(np.clip(regard(t[i]), 0, 1))
+        d = pl.unit((1 - w) * to_cam + w * to_target)
+        P, asked = pupil_toward(R, eye, d)
+        frames.append({"t": float(t[i]), "M": M, "R": R, "arms": arms, "pupil": P, "asked": asked, "w": w})
+    return frames
+
+
+# Cette méthode permet de mesurer le profil du geste et les défauts image par image lorsqu'on contrôle une piste avant
+# tout rendu (équivalent de dump_frames.py pour ce rig de poses).
+def motion_report(name, frames):
+    tip = np.array([pl.apply(f["M"], pl.REP["Pointe"]) for f in frames])
+    speed = np.r_[0, np.linalg.norm(np.diff(tip, axis=0), axis=1) * FPS]
+    ang = [0.0]
+    for a, b in zip(frames, frames[1:]):
+        ang.append(math.degrees(Rotation.from_matrix(a["R"].T @ b["R"]).magnitude()))
+    peak = int(np.argmax(speed))
+    fast = [i for i, s in enumerate(speed) if s > 0.5 * speed[peak]]
+    start = next((i for i, s in enumerate(speed) if s > 0.1 * speed[peak]), 0)
+    stalls = [i for i in range(start, peak) if speed[i] < 0.1 * speed[peak]]
+    end_fast = fast[-1] if fast else peak
+    recov = (frames[-1]["t"] - frames[end_fast]["t"]) / max(frames[-1]["t"], 1e-9)
+    defects, twist, wrist = [], [], []
+    prev_lower = {}
+    for i, f in enumerate(frames):
+        for side, arm in f["arms"].items():
+            d = pl.check_arm(arm)
+            if d:
+                defects.append((i, d))
+            lower = pl.arm_parts(arm)["lower"][0][:3, :3]
+            if side in prev_lower:
+                twist.append(math.degrees(Rotation.from_matrix(prev_lower[side].T @ lower).magnitude()))
+            prev_lower[side] = lower
+            handle = f["R"][:, 1]
+            wrist.append(math.degrees(math.acos(np.clip(abs(pl.unit(arm["elbow"] - arm["wrist"]).dot(handle)), -1, 1))))
+    widths = [w for f in frames for a in f["arms"].values() for w in [pl.apparent_width(a)] if w]
+    rep = {
+        "piste": name,
+        "images": len(frames),
+        "pic_pointe_studs_s": round(float(speed[peak]), 1),
+        "image_pic": peak,
+        "images_frappe": fast,
+        "depart_image": start,
+        "arret_avant_pic": stalls,
+        "recuperation_part": round(recov, 2),
+        "rotation_arme_max_deg_image": round(max(ang), 1),
+        "sauts_orientation_90": [i for i, a in enumerate(ang) if a > 90],
+        "rotation_avant_bras_max_deg_image": round(max(twist), 1) if twist else 0,
+        "angle_avant_bras_manche_min_max": [round(min(wrist), 0), round(max(wrist), 0)] if wrist else None,
+        "defauts_check": defects,
+        "avant_bras_max": round(max(widths), 3) if widths else None,
+        "pupille_demandee_max_deg": round(max(f["asked"] for f in frames), 1),
+        "pupille_bornee_images": [i for i, f in enumerate(frames) if f["asked"] > pl.PUPIL_MAX],
+    }
+    return rep
+
+
+# Cette méthode permet de sérialiser les images d'une piste au format des poses (studio_poses.luau, blender_poses.py).
+def to_json(name, frames):
+    out = []
+    for i, f in enumerate(frames):
+        arms = {}
+        for side, arm in f["arms"].items():
+            parts = pl.arm_parts(arm)
+            arms[side] = {
+                "upper": parts["upper"][0].tolist(),
+                "upper_len": float(parts["upper"][1]),
+                "lower": parts["lower"][0].tolist(),
+                "lower_len": float(parts["lower"][1]),
+            }
+        out.append({"name": f"{name}_{i:04d}", "cam": None, "M": f["M"].tolist(), "pupil": f["pupil"].tolist(),
+                    "arms": arms, "meta": {"track": name, "t": f["t"]}, "checks": {"defects": []}})
+    return out
+
+
+# Cette méthode permet de charger les pistes d'un fichier de spécifications (dict PISTES) lorsqu'on lance le calcul.
+def load(path):
+    spec = importlib.util.spec_from_file_location("specs", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.PISTES
+
+
+if __name__ == "__main__":
+    specs, out = sys.argv[1], sys.argv[2]
+    only = set(sys.argv[3:])
+    os.makedirs(out, exist_ok=True)
+    reports, poses = [], []
+    for name, track in load(specs).items():
+        if only and name not in only:
+            continue
+        frames = build_track(track)
+        reports.append(motion_report(name, frames))
+        poses += to_json(name, frames)
+        print(json.dumps(reports[-1], ensure_ascii=False))
+    json.dump(poses, open(os.path.join(out, "poses.json"), "w", encoding="utf-8"))
+    json.dump(reports, open(os.path.join(out, "rapport.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)

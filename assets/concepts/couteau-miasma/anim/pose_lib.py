@@ -29,9 +29,28 @@ REP = {k: np.array(v["roblox"], dtype=float) for k, v in MIASMA["reperes"].items
 # section de bras (0,85) pour que les deux bouts d'avant-bras ne se fondent pas (les repères PriseBasse / PriseHaute ne
 # sont qu'à 0,53 l'un de l'autre).
 GRIP = {"Right": np.array([0.0, 0.12, 0.0]), "Left": np.array([0.0, 1.38, 0.0])}
-IRIS_GAZE0 = np.array(MIASMA["pieces"]["OeilIris"]["centre_boite_roblox"]) - REP["PivotOeil"]
-IRIS_GAZE0 = IRIS_GAZE0 / np.linalg.norm(IRIS_GAZE0)
-PUPIL_MAX = float(MIASMA["debattement_pupille_deg"]) if not isinstance(MIASMA["debattement_pupille_deg"], dict) else 17.0
+# Regard modélisé de l'iris : centroïde de l'iris depuis PivotOeil, mesuré sur le maillage (oeil_debattement.py), 33°
+# hors de la face. Depuis A3, le neutre de la pupille est recentré sur l'axe de la face (+Z de l'arme) par la rotation
+# R0 du joint ; les poses expriment le regard par rapport à ce neutre, et le débattement mesuré est de ±35°.
+IRIS_MODEL = np.array([-0.55, 0.044, 0.834]) / np.linalg.norm([-0.55, 0.044, 0.834])
+IRIS_GAZE0 = np.array([0.0, 0.0, 1.0])
+PUPIL_MAX = 35.0
+
+
+# Cette méthode permet de calculer la rotation 3x3 qui amène une direction sur une autre (plus court chemin) lorsqu'on
+# recentre ou oriente la pupille.
+def rot_between(a, b):
+    a, b = np.asarray(a, dtype=float) / np.linalg.norm(a), np.asarray(b, dtype=float) / np.linalg.norm(b)
+    axis = np.cross(a, b)
+    s, c = np.linalg.norm(axis), float(a.dot(b))
+    if s < 1e-9:
+        return np.eye(3)
+    k = axis / s
+    K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+    return np.eye(3) + s * K + (1 - c) * K @ K
+
+
+R0 = rot_between(IRIS_MODEL, IRIS_GAZE0)  # neutre recentré, appliqué avant toute rotation de regard
 
 
 # Cette méthode permet de normaliser un vecteur lorsqu'on construit un repère.
@@ -220,8 +239,8 @@ def apparent_width(arm):
 
 
 # Cette méthode permet de tourner la pupille (iris + cornée, autour de PivotOeil) vers une cible de l'espace caméra
-# lorsqu'une pose demande que l'œil regarde le joueur ou ailleurs ; angle borné au débattement (17°). Renvoie la rotation
-# 3x3 dans le repère de l'arme et l'angle demandé.
+# lorsqu'une pose demande que l'œil regarde le joueur ou ailleurs ; angle borné au débattement (35°), compté depuis le
+# neutre recentré. Renvoie la rotation 3x3 dans le repère de l'arme (à composer avec R0) et l'angle demandé.
 def pupil_rotation(M, target_cam=None, offset_deg=None):
     R = M[:3, :3] / np.linalg.norm(M[:3, 0])
     if offset_deg is not None:
@@ -340,7 +359,7 @@ def build_pose(spec):
     return {
         "M": M,
         "arms": arms,
-        "pupil": P,
+        "pupil": P @ R0,
         "pupil_asked_deg": asked,
         "defects": defects,
         "arm_width": widths,

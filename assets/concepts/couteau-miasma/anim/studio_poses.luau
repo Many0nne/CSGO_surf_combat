@@ -10,6 +10,8 @@
 
 local BASE = "http://localhost:34990"
 local ONLY = nil -- ex. "ReposE"
+local DECOR = true -- sol et mur de jeu derrière l'arme (A3) ; false = fond uni des planches
+local SETTLE = 0.2 -- attente avant chaque capture (la première attend 4 s : textures)
 local BANDE_CENTRE = Vector3.new(-0.0016, 0.7155, 0.0065) -- origine_roblox de la Bande (miasma.json)
 local PIVOT_OEIL = Vector3.new(-0.066, -1.365, 0.02)
 local PUPILLE = { OeilIris = true, OeilCornee = true }
@@ -111,14 +113,27 @@ local function render()
 		arms[key] = p
 	end
 	local camCF = CFrame.new(0, 3000, 0)
-	local back = Instance.new("Part")
-	back.Anchored = true
-	back.Locked = true
-	back.Size = Vector3.new(2000, 2000, 1)
-	back.Color = Color3.fromRGB(150, 160, 170)
-	back.Material = Enum.Material.SmoothPlastic
-	back.CFrame = camCF * CFrame.new(0, 0, -200)
-	back.Parent = folder
+	-- décor de jeu sobre (DECOR = true) : sol en béton à hauteur des pieds, mur de briques à 40 studs, trois caisses pour
+	-- lire l'échelle ; sinon fond uni
+	local function block(size, cf, material, color)
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.Locked = true
+		p.Size = size
+		p.CFrame = camCF * cf
+		p.Material = material
+		p.Color = color
+		p.Parent = folder
+	end
+	if DECOR then
+		block(Vector3.new(600, 1, 600), CFrame.new(0, -5.5, -150), Enum.Material.Concrete, Color3.fromRGB(125, 125, 120))
+		block(Vector3.new(600, 80, 2), CFrame.new(0, 35, -40), Enum.Material.Brick, Color3.fromRGB(150, 135, 120))
+		block(Vector3.new(4, 4, 4), CFrame.new(-9, -3, -18), Enum.Material.WoodPlanks, Color3.fromRGB(140, 105, 70))
+		block(Vector3.new(4, 4, 4), CFrame.new(11, -3, -26), Enum.Material.WoodPlanks, Color3.fromRGB(140, 105, 70))
+		block(Vector3.new(4, 8, 4), CFrame.new(3, -1, -34), Enum.Material.WoodPlanks, Color3.fromRGB(140, 105, 70))
+	else
+		block(Vector3.new(2000, 2000, 1), CFrame.new(0, 0, -200), Enum.Material.SmoothPlastic, Color3.fromRGB(150, 160, 170))
+	end
 	folder.Parent = workspace
 	cam.CameraType = Enum.CameraType.Scriptable
 	cam.CFrame = camCF * CFrame.Angles(0, 0, math.pi)
@@ -160,7 +175,7 @@ local function render()
 				end
 			end
 		end
-		task.wait(captured == 0 and 4 or 0.35)
+		task.wait(captured == 0 and 4 or SETTLE)
 		local reply = Http:GetAsync(BASE .. "/shot?name=" .. pose.name)
 		if not string.find(reply, '"ok": 1') then
 			failure = pose.name
