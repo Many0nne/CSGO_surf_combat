@@ -13,6 +13,8 @@ local BASE = "http://localhost:34990"
 local SETTLE = 0.12
 local FIRST_SETTLE = 1.5
 local FIST_SIZE = Vector3.new(0.9, 1.0, 1.0)
+-- true : garder les textures du modèle (SurfaceAppearance du couteau, couleur des bras) pour juger le plat de la lame
+local KEEP_SKIN = false
 -- Éclairage neutre le temps du rendu (la map est au crépuscule) ; les valeurs d'origine sont remises à la fin.
 local NEUTRAL_LIGHT = {
 	ClockTime = 13,
@@ -96,7 +98,9 @@ local function render()
 				d:Destroy()
 			end
 		end
-		paintPlain(clone)
+		if not KEEP_SKIN then
+			paintPlain(clone)
+		end
 		clone.Parent = folder
 		for _, d in clone:GetDescendants() do
 			if d:IsA("BasePart") then
