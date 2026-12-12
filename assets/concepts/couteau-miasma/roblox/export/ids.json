@@ -1,4 +1,110 @@
 {
+ "Bande": {
+  "Model": "79685616930821",
+  "cartes": {
+   "Couleur": {
+    "Decal": "75498148138474",
+    "image": "rbxassetid://126432036649642"
+   },
+   "Normales": {
+    "Decal": "75247743707909",
+    "image": "rbxassetid://81279168110664"
+   },
+   "Rugosite": {
+    "Decal": "116844455221653",
+    "image": "rbxassetid://127791402290497"
+   }
+  }
+ },
+ "Chair": {
+  "Model": "108933680349181",
+  "cartes": {
+   "Couleur": {
+    "Decal": "74746267589268",
+    "image": "rbxassetid://136962207750479"
+   },
+   "Normales": {
+    "Decal": "133573390691900",
+    "image": "rbxassetid://86662700294271"
+   },
+   "Rugosite": {
+    "Decal": "93978502771208",
+    "image": "rbxassetid://118638323924743"
+   }
+  }
+ },
+ "LameBords": {
+  "Model": "140661536098324",
+  "cartes": {
+   "Couleur": {
+    "Decal": "122457590094498",
+    "image": "rbxassetid://85897609610898"
+   },
+   "Normales": {
+    "Decal": "87712682501080",
+    "image": "rbxassetid://139687951321170"
+   },
+   "Rugosite": {
+    "Decal": "76537285690096",
+    "image": "rbxassetid://136061416411187"
+   }
+  }
+ },
+ "LameDos": {
+  "Model": "134434050472663",
+  "cartes": {
+   "Couleur": {
+    "Decal": "75856415329577",
+    "image": "rbxassetid://112317663370168"
+   },
+   "Normales": {
+    "Decal": "91506529665359",
+    "image": "rbxassetid://83097195301828"
+   },
+   "Rugosite": {
+    "Decal": "82609549742634",
+    "image": "rbxassetid://124687292090683"
+   }
+  }
+ },
+ "LameFace": {
+  "Model": "140037172452903",
+  "cartes": {
+   "Couleur": {
+    "Decal": "132732991467907",
+    "image": "rbxassetid://94072454520211"
+   },
+   "Normales": {
+    "Decal": "127083390693469",
+    "image": "rbxassetid://97971029954133"
+   },
+   "Rugosite": {
+    "Decal": "97476994568008",
+    "image": "rbxassetid://93321421558336"
+   }
+  }
+ },
+ "OeilCornee": {
+  "Model": "112084346330589"
+ },
+ "OeilGlobe": {
+  "Model": "122761258860864",
+  "cartes": {
+   "Couleur": {
+    "Decal": "78273880382696",
+    "image": "rbxassetid://115841026517574"
+   }
+  }
+ },
+ "OeilIris": {
+  "Model": "116112300115971",
+  "cartes": {
+   "Couleur": {
+    "Decal": "129790061899277",
+    "image": "rbxassetid://85654854146758"
+   }
+  }
+ },
  "Pommeau": {
   "Model": "87778734581592",
   "cartes": {
@@ -7,12 +113,29 @@
     "image": "rbxassetid://99228979817070"
    },
    "Normales": {
-    "Decal": "137638077872976",
-    "image": "rbxassetid://89725351877433"
+    "Decal": "112302101878471",
+    "image": "rbxassetid://100165566882125"
    },
    "Rugosite": {
     "Decal": "109881464931844",
     "image": "rbxassetid://100695437382711"
+   }
+  }
+ },
+ "VeinesManche": {
+  "Model": "88609656889004",
+  "cartes": {
+   "Couleur": {
+    "Decal": "93313135807053",
+    "image": "rbxassetid://71726924113464"
+   },
+   "Normales": {
+    "Decal": "95435321018619",
+    "image": "rbxassetid://74991838154682"
+   },
+   "Rugosite": {
+    "Decal": "78579825301594",
+    "image": "rbxassetid://75392858193154"
    }
   }
  },
@@ -23,6 +146,13 @@
    "image": "rbxassetid://89729997496304",
    "piece": "Pommeau",
    "raison": "approuv\u00e9e et servie mais jamais affich\u00e9e par une SurfaceAppearance (pi\u00e8ce grise) ; republi\u00e9e avec un pixel de marge d\u00e9cal\u00e9"
+  },
+  {
+   "Decal": "137638077872976",
+   "carte": "Normales",
+   "image": "rbxassetid://89725351877433",
+   "piece": "Pommeau",
+   "raison": "fait \u00e9chouer toute la SurfaceAppearance (pi\u00e8ce blanche) ; republi\u00e9e avec un pixel de marge d\u00e9cal\u00e9"
   }
  ]
 }
