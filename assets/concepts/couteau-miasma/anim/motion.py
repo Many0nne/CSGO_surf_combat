@@ -129,10 +129,19 @@ def build_frames_track(track):
         arms = {}
         for side in ("Right", "Left"):
             wrist = pl.apply(M, grips[side])
-            sh = T[:3, :3] @ pl.SHOULDER[side] + T[:3, 3]
-            arm = pl.solve_arm(side, wrist, sh, pl.POLE[side])
-            if pl.check_arm(arm):
-                arm = pl.search_shoulder(side, wrist) or arm
+            sh = T[:3, :3] @ np.asarray(fr.get("epaules", track.get("epaules", pl.SHOULDER))[side], float) + T[:3, 3]
+            if track.get("avant_bras_lame") is not None:
+                # A5 variante : l'avant-bras prolonge la lame (vers le pommeau), mélangé à la direction de l'épaule
+                sh0 = T[:3, :3] @ pl.SHOULDER[side] + T[:3, 3]
+                fdir = pl.unit(track["avant_bras_lame"] * Rw[:, 1] + pl.unit(sh0 - wrist))
+                arm = pl.solve_arm(side, wrist, sh0, pl.POLE[side], fdir)
+            elif track.get("bras_tendus"):
+                # A5 : bras tendus par le poids de l'arme, épaule tirée vers le poignet (coude presque droit)
+                arm = pl.solve_arm_tendu(side, wrist, sh, track["bras_tendus"])
+            else:
+                arm = pl.solve_arm(side, wrist, sh, pl.POLE[side])
+                if pl.check_arm(arm):
+                    arm = pl.search_shoulder(side, wrist) or arm
             arms[side] = arm
         eye = pl.apply(M, pl.REP["PivotOeil"])
         w = float(np.clip(regard(t), 0, 1))

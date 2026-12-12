@@ -136,6 +136,24 @@ def solve_arm(side, wrist, shoulder=None, pole=None, forearm_dir=None):
     }
 
 
+# Cette méthode permet de résoudre un bras tendu (A5, arme lourde) : l'épaule est placée à l'allonge `reach` du
+# poignet, dans la direction de l'épaule nominale, pour que le coude reste presque droit quelle que soit la pose.
+def solve_arm_tendu(side, wrist, shoulder, reach=0.975, pole=None):
+    wrist = np.asarray(wrist, dtype=float)
+    nominal = np.asarray(shoulder, dtype=float)
+    pole = np.array(POLE[side] if pole is None else pole, dtype=float)
+    sh = wrist + unit(nominal - wrist) * (UPPER + LOWER) * reach
+    elbow = elbow_of(sh, wrist, pole)
+    return {"side": side, "shoulder": sh, "elbow": elbow, "wrist": wrist, "reach": reach, "tendu": True,
+            "shoulder_shift": float(np.linalg.norm(sh - nominal))}
+
+
+# Cette méthode permet de mesurer l'angle du coude (180° = bras droit) lorsqu'on contrôle que les bras restent tendus.
+def elbow_angle(arm):
+    a, b = arm["shoulder"] - arm["elbow"], arm["wrist"] - arm["elbow"]
+    return math.degrees(math.acos(np.clip(a.dot(b) / (np.linalg.norm(a) * np.linalg.norm(b)), -1, 1)))
+
+
 # Cette méthode permet de construire le repère d'un segment (Y vers le corps, X = axe du pli) comme ThinArms.frameOf
 # lorsqu'on exporte les pièces d'un bras.
 def frame_of(center, toward_body, bend):
@@ -181,7 +199,8 @@ def box_on_screen(M, hx, hy, hz):
 # pose ; renvoie la liste des défauts, comme ThinArms.check.
 def check_arm(arm):
     out = []
-    if arm["reach"] > MAX_REACH + 1e-6:
+    # A5 : pour l'arme lourde, le bras tendu est la pose voulue (contrôle neutralisé par arm["tendu"])
+    if arm["reach"] > MAX_REACH + 1e-6 and not arm.get("tendu"):
         out.append(f"{arm['side']} : bras tendu ({arm['reach']:.2f})")
     if arm["reach"] < MIN_REACH:
         out.append(f"{arm['side']} : bras replié ({arm['reach']:.2f})")
