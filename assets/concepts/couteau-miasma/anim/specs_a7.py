@@ -131,10 +131,10 @@ def vue(t):
 
 # Cette méthode permet de simuler la lame (pendule 3D accroché aux mains) : gravité dans l'espace de la caméra tournée,
 # accélération des mains, poignet vers l'intention, amortissement ; renvoie la direction de la lame et sa vitesse
-# angulaire à chaque pas.
-def simulate():
+# angulaire à chaque pas ; A8 : départ à t0 depuis la direction d0 (avant t0, la lame est posée par la piste).
+def simulate(t0=0.0, d0=None):
     _, _, acc = trajet_mains()
-    d = unit(REST["b"])
+    d = unit(REST["b"] if d0 is None else d0)
     w = np.zeros(3)
 
     # Cette méthode permet de calculer les dérivées (d', ω') à l'instant t.
@@ -158,7 +158,7 @@ def simulate():
 
     dt = 1 / HZ
     out = []
-    for i in range(int(T_FIN * HZ) + 1):
+    for i in range(int(round(t0 * HZ)), int(T_FIN * HZ) + 1):
         t = i * dt
         out.append((t, d.copy(), w.copy()))
         k1 = deriv(t, d, w)
