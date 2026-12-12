@@ -74,7 +74,8 @@ def blend(Ha, Ra, Hb, Rb, a):
 # Cette méthode permet de construire une taille (clic gauche) image par image depuis une pose de départ : mise en
 # charge vers la lame en arrière, arc dans le plan de coupe fil en tête, élan, puis retour au repos.
 def taille(start, u, n_frames, phi0=-100.0, phi1=78.0, f_charge=6, f_peak=9, f_end=17, H_charge=None, H_mid=None,
-           H_end=None, corps_charge=(7, -0.25, -0.05, 0), corps_elan=(-7, 0.3, 0.05, 0), tilt=0.35, hands_lead=1.0):
+           H_end=None, corps_charge=(15, -0.3, -0.2, 0.1, 4), corps_elan=(-18, 0.35, 0.15, -0.05, -4), tilt=0.35,
+           hands_lead=1.0):
     Hs, Rs = start
     Hr, Rr = rest_pose()
     u = unit(u)
@@ -120,20 +121,19 @@ def taille(start, u, n_frames, phi0=-100.0, phi1=78.0, f_charge=6, f_peak=9, f_e
     return frames
 
 
-# Cette méthode permet de construire le coup lourd image par image. Avec nos bras (épaules sous la caméra), lever les
-# mains au-dessus de la tête fait deux colonnes qui barrent l'écran (essai A4, rejeté) : les mains ne montent qu'à
-# mi-hauteur et le corps se cabre ; c'est la lame qui vient du ciel, et les mains qui s'abattent avec elle. Levée : la lame se dresse (pointe hors du cadre en haut) et bascule
-# en arrière ; courte tenue ; chute vers l'avant qui accélère jusqu'en bas, fil vers le bas ; écrasement (la lame
-# plantée vers le sol devant, pointe en bas, le corps qui s'affaisse) ; relevé avec effort.
-def coup_lourd(n_frames=43, tilt=1.0):
+# Cette méthode permet de construire le coup lourd image par image (A4 bis, piste C) : tout le viewmodel suit le corps.
+# Levée : il recule et se cambre (tangage négatif), la lame monte au-dessus et sort par le haut ; courte tenue ; chute :
+# il bascule vers l'avant de 30° et descend (on se jette dans le coup), la lame s'abat fil vers le sol, en léger biais
+# (plan tourné de `tilt` vers la gauche : « du ciel » mais vue de trois quarts) ; écrasement : il s'enfonce encore et
+# tremble, la lame plantée vers le sol (pointe en bas : avec la tête qui plonge, elle s'allonge sous les mains au lieu
+# de fuir vers l'horizon) ; puis il se redresse lentement en arrachant la lame.
+def coup_lourd(n_frames=43, tilt=0.9):
     Hr, Rr = rest_pose()
     fwd = np.array([0.0, 0.0, -1.0])
     up = np.array([0.06, 1.0, 0.0])
     side = unit(np.cross(up, fwd))
-    # plan de coupe vertical (ciel → sol devant), dont la direction « devant » est tournée de `tilt` vers la gauche :
-    # sans cela le plan contient l'axe de visée et la lame couchée devant fuit et disparaît (essais A4)
     e1 = unit(up)  # phi = 0 : lame vers le ciel
-    e2 = unit(fwd - tilt * side)  # phi = 90 : lame devant, vers la gauche
+    e2 = unit(fwd - tilt * side)  # phi = 90 : lame devant, un peu vers la gauche
 
     def b_of(phi):
         p = math.radians(phi)
@@ -143,41 +143,47 @@ def coup_lourd(n_frames=43, tilt=1.0):
         p = math.radians(phi)
         return -math.sin(p) * e1 + math.cos(p) * e2
 
-    phi_up, phi_hold, phi_down = -28.0, -40.0, 138.0
+    phi_up, phi_hold, phi_down = -30.0, -42.0, 145.0
     R_up = cut_orientation(b_of(phi_up), t_of(phi_up))
-    H_up, H_hold = np.array(pos(0.56, 0.64, 3.4)), np.array(pos(0.56, 0.6, 3.45))
-    H_down = np.array(pos(0.6, 0.78, 3.0))
+    H_up, H_hold = np.array(pos(0.56, 0.6, 3.0)), np.array(pos(0.56, 0.56, 3.05))
+    H_down = np.array(pos(0.7, 0.86, 2.9))
+    # corps = (roulis, dx, dy, dz, tangage)
+    C_up = np.array([0.0, 0.0, -0.1, 0.3, -12.0])
+    C_down = np.array([-4.0, 0.0, -0.5, -0.15, 20.0])
+    C_crash = np.array([-5.0, 0.0, -0.6, -0.2, 22.0])
     frames = []
     for f in range(n_frames):
-        if f <= 9:  # levée (0 → 0,30 s) : les mains montent un peu, la lame se dresse et bascule en arrière
+        if f <= 9:  # levée (0 → 0,30 s)
             ah, ar = ease(f / 8), ease(f / 9) ** 1.4
             H = Hr + (H_up - Hr) * ah
             _, R = blend(Hr, Rr, Hr, R_up, ar)
-            c = (0.0, 0.0, 0.12 * ease(f / 9), 0.1 * ease(f / 9))
-        elif f <= 12:  # tenue haute, la lame part encore un peu en arrière (0,30 → 0,40 s)
+            c = C_up * ease(f / 9)
+        elif f <= 12:  # tenue haute (0,30 → 0,40 s)
             a = (f - 9) / 3
             phi = phi_up + (phi_hold - phi_up) * ease(a)
             R = cut_orientation(b_of(phi), t_of(phi))
             H = H_up + (H_hold - H_up) * ease(a)
-            c = (0.0, 0.0, 0.12, 0.1)
-        elif f <= 19:  # chute (0,40 → 0,63 s) : départ lent, accélération jusqu'à l'impact en bas
+            c = C_up + np.array([0, 0, 0, 0.03, -1.0]) * ease(a)
+        elif f <= 19:  # chute (0,40 → 0,63 s) : départ lent, accélération jusqu'à l'impact
             a = (f - 12) / 7
             phi = phi_hold + (phi_down - phi_hold) * a**1.9
             R = cut_orientation(b_of(phi), t_of(phi))
             H = H_hold + (H_down - H_hold) * a**1.6
-            c = (0.0, 0.0, 0.12 - 0.42 * a**1.6, 0.1 - 0.3 * a**1.6)
-        elif f <= 25:  # écrasement : petit rebond, puis la lame reste couchée devant (0,67 → 0,83 s)
-            reb = [5, 2.5, 1, 0, 0, 0][f - 20]
+            c = C_up + (C_down - C_up) * a**1.6
+        elif f <= 25:  # écrasement : s'enfonce et tremble, la lame plantée (0,67 → 0,83 s)
+            k = f - 20
+            reb = [4, 2, 1, 0.5, 0, 0][k]
             phi = phi_down - reb
             R = cut_orientation(b_of(phi), t_of(phi))
-            H = H_down + np.array([0, 0.03 * reb / 5, 0])
-            c = (0.0, 0.0, -0.3, -0.2)
-        else:  # relevé avec effort : la lame décolle lentement, puis revient au repos
+            H = H_down + np.array([0, 0.02 * reb / 4, 0])
+            trem = [1.5, -1.2, 0.8, -0.5, 0.2, 0][k]
+            c = C_down + (C_crash - C_down) * ease((k + 1) / 3) + np.array([trem, 0, 0, 0, trem * 0.5])
+        else:  # relevé avec effort : on arrache la lame (départ très lent), puis retour au repos en se redressant
             a = (f - 25) / (n_frames - 1 - 25)
             a2 = ease(a) if a > 0.3 else 0.3 * ease(0.3) * (a / 0.3) ** 2
             Hl, Rl = np.asarray(frames[25]["H"]), np.asarray(frames[25]["R"])
             H, R = blend(Hl, Rl, Hr, Rr, a2)
-            c = (0.0, 0.0, -0.3 * (1 - a2), -0.2 * (1 - a2))
+            c = C_crash * (1 - a2)
         frames.append({"H": list(H), "R": R.tolist(), "corps": tuple(float(x) for x in c)})
     return frames
 
@@ -194,29 +200,47 @@ def regard_attaque(t0, t1, t2):
 
 
 START = rest_pose()
-# mains basses et loin (épaules sous la caméra : des mains hautes font des colonnes de bras), la lame fait le geste
-H_CH, H_MID, H_END = np.array(pos(0.32, 0.92, 3.6)), np.array(pos(0.56, 0.86, 3.8)), np.array(pos(0.68, 0.8, 3.8))
-CLIC = taille(START, [0.82, 0.57, 0.0], 37, H_charge=H_CH, H_mid=H_MID, H_end=H_END)
+# A4 bis : mains plus proches (avant-bras jusqu'à 0,22 accepté pendant les frappes) pour que la lame traverse l'écran en
+# grand et passe près du centre
+H_CH, H_MID, H_END = np.array(pos(0.3, 0.8, 2.6)), np.array(pos(0.52, 0.72, 2.6)), np.array(pos(0.68, 0.62, 2.7))
+CLIC = taille(START, [0.82, 0.57, 0.0], 37, phi0=-85.0, H_charge=H_CH, H_mid=H_MID, H_end=H_END, tilt=1.0)
+# deuxième taille, piste propre qui part du repos : mise en charge vers le haut droit (la lame se lève et se retourne
+# pour mettre le fil vers le bas gauche), puis descente en diagonale vers le bas gauche, fil en tête
+CLIC2 = taille(START, [-0.82, -0.57, 0.0], 37, phi0=-90, phi1=75, tilt=1.0, H_charge=np.array(pos(0.7, 0.6, 2.6)),
+               H_mid=np.array(pos(0.48, 0.72, 2.6)), H_end=np.array(pos(0.32, 0.82, 2.7)),
+               corps_charge=(-15, 0.3, 0.1, 0.1, -3), corps_elan=(16, -0.35, -0.2, -0.05, 4))
+CUT = 18  # verrou proposé 0,6 s
 
-# Enchaînement (démonstration des trois clics à la cadence proposée, verrou 0,6 s = image 18) : le deuxième clic part
-# de là où le premier finit (lame en haut à droite, fil vers le haut) ; il faut retourner la lame (fil vers le bas
-# gauche) pendant sa mise en charge, puis il descend en diagonale vers le bas gauche ; le troisième remonte.
-CUT = 18
-CLIC2_ENCH = taille((np.asarray(CLIC[CUT]["H"]), np.asarray(CLIC[CUT]["R"])), [-0.82, -0.57, 0.0], 37, phi0=-110,
-                    phi1=75, H_charge=np.array(pos(0.68, 0.8, 3.8)), H_mid=np.array(pos(0.44, 0.86, 3.8)),
-                    H_end=np.array(pos(0.32, 0.92, 3.6)), corps_charge=(-6, 0.25, 0.05, 0),
-                    corps_elan=(6, -0.25, -0.05, 0))
-CLIC3_ENCH = taille((np.asarray(CLIC2_ENCH[CUT]["H"]), np.asarray(CLIC2_ENCH[CUT]["R"])), [0.82, 0.57, 0.0], 37,
-                    H_charge=H_CH, H_mid=H_MID, H_end=H_END)
+
+# Cette méthode permet de simuler le fondu du jeu (environ 0,1 s = 3 images) quand un coup en coupe un autre : la pose
+# où le premier coup est coupé se mélange aux 3 premières images du suivant (qui part du repos), poids 1/3, 2/3, 1.
+def fondu(prev, nxt, n=3):
+    out = []
+    Hp, Rp = np.asarray(prev["H"]), np.asarray(prev["R"])
+    cp = np.asarray(prev["corps"], float)
+    for f, fr in enumerate(nxt):
+        if f < n:
+            w = (f + 1) / n
+            H, R = blend(Hp, Rp, np.asarray(fr["H"]), np.asarray(fr["R"]), w)
+            cn = np.asarray(fr["corps"], float)
+            cp5 = np.r_[cp, np.zeros(5 - len(cp))]
+            cn5 = np.r_[cn, np.zeros(5 - len(cn))]
+            out.append({"H": list(H), "R": R.tolist(), "corps": tuple(float(x) for x in cp5 + (cn5 - cp5) * w)})
+        else:
+            out.append(fr)
+    return out
+
+
+ENCH2 = fondu(CLIC[CUT], CLIC2)
+ENCH3 = fondu(ENCH2[CUT], CLIC)
 
 COMMUN = {"scale": S, "grips": GRIPS}
+REG = regard_attaque(0.1, 0.45, 0.9)
 PISTES = {
-    "ClicGauche": {**COMMUN, "frames": CLIC, "marqueur": 10 / FPS, "cible": pos(0.8, 0.3, 5.0),
-                   "regard": regard_attaque(0.1, 0.45, 0.9)},
-    "ClicGauche2Ench": {**COMMUN, "frames": CLIC2_ENCH, "marqueur": 9 / FPS, "cible": pos(0.2, 0.85, 5.0),
-                        "regard": regard_attaque(0.1, 0.45, 0.9)},
-    "ClicGauche3Ench": {**COMMUN, "frames": CLIC3_ENCH, "marqueur": 9 / FPS, "cible": pos(0.8, 0.3, 5.0),
-                        "regard": regard_attaque(0.1, 0.45, 0.9)},
+    "ClicGauche": {**COMMUN, "frames": CLIC, "marqueur": 10 / FPS, "cible": pos(0.8, 0.3, 5.0), "regard": REG},
+    "ClicGauche2": {**COMMUN, "frames": CLIC2, "marqueur": 10 / FPS, "cible": pos(0.2, 0.85, 5.0), "regard": REG},
+    "Ench2Fondu": {**COMMUN, "frames": ENCH2, "cible": pos(0.2, 0.85, 5.0), "regard": REG},
+    "Ench3Fondu": {**COMMUN, "frames": ENCH3, "cible": pos(0.8, 0.3, 5.0), "regard": REG},
     "CoupLourd": {**COMMUN, "frames": coup_lourd(), "marqueur": 17 / FPS, "cible": pos(0.5, 0.95, 4.0),
                   "regard": regard_attaque(0.05, 0.75, 1.2)},
 }

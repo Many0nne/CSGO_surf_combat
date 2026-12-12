@@ -90,14 +90,20 @@ def pupil_toward(R, eye_cam, direction_cam):
 
 
 # Cette méthode permet de calculer la transformation du corps (inclinaison autour de l'axe de visée, autour d'un pivot
-# sous la caméra, puis translation) lorsqu'une image A4 fait suivre le coup à tout le viewmodel (bras, épaules, arme).
+# sous la caméra, tangage autour d'un pivot près de la caméra, puis translation) lorsqu'une image A4 fait suivre le
+# coup à tout le viewmodel (bras, épaules, arme) ; corps = (roulis, dx, dy, dz[, tangage]).
 def body_transform(corps):
-    roll, dx, dy, dz = corps
+    roll, dx, dy, dz = corps[:4]
+    pitch = corps[4] if len(corps) > 4 else 0.0
     pivot = np.array([0.0, -2.0, -1.0])
     Rz = Rotation.from_euler("z", roll, degrees=True).as_matrix()
+    # tangage (A4 bis) : tout le viewmodel tourne autour d'un pivot près de la caméra, comme la tête qui plonge
+    # (positif : ce qui est devant et bas remonte dans l'image) ou se cambre (négatif : ce qui est au-dessus descend)
+    pivot_p = np.array([0.0, 0.0, 0.5])
+    Rx = Rotation.from_euler("x", pitch, degrees=True).as_matrix()
     T = np.eye(4)
-    T[:3, :3] = Rz
-    T[:3, 3] = pivot - Rz @ pivot + np.array([dx, dy, dz])
+    T[:3, :3] = Rx @ Rz
+    T[:3, 3] = Rx @ (pivot - Rz @ pivot - pivot_p) + pivot_p + np.array([dx, dy, dz])
     return T
 
 
@@ -133,7 +139,8 @@ def build_frames_track(track):
         d = pl.unit((1 - w) * pl.unit(-eye) + w * pl.unit(cible - eye))
         P, asked = pupil_toward(Rw, eye, d)
         frames.append({"t": t, "M": M, "R": Rw, "arms": arms, "pupil": P, "asked": asked, "w": w,
-                       "corps": T[:3, 3].copy(), "H": M[:3, :3] @ gm + M[:3, 3]})
+                       "corps": T[:3, 3].copy(), "H": M[:3, :3] @ gm + M[:3, 3],
+                       "corps_rot": math.degrees(Rotation.from_matrix(T[:3, :3]).magnitude())})
     return frames
 
 
@@ -158,7 +165,8 @@ def tranche_report(frames, fil_sign=-1.0):
         hands = float(np.linalg.norm(b.get("H", c1) - a.get("H", c0)) * FPS)
         rows.append({"image": i, "v_centre": round(sp, 1), "angle_plan": round(ang, 1), "fil_en_tete": fil,
                      "v_pointe": round(tip, 1), "v_mains": round(hands, 1),
-                     "corps": [round(float(x), 3) for x in b.get("corps", np.zeros(3))]})
+                     "corps": [round(float(x), 3) for x in b.get("corps", np.zeros(3))],
+                     "corps_rot_deg": round(float(b.get("corps_rot", 0.0)), 1)})
     return rows
 
 
