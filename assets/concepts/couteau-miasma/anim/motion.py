@@ -125,9 +125,11 @@ def build_frames_track(track):
         if fr.get("vue") is not None:
             # A6 : la vue tourne avec le buste (lacet, roulis en degrés) ; le viewmodel est donné dans le monde, on le
             # ramène dans l'espace de la caméra tournée, et le rendu tourne la caméra (studio_poses.luau, champ « vue »)
-            yaw, roll = fr["vue"]
-            V[:3, :3] = Rotation.from_euler("yz", [yaw, roll], degrees=True).as_matrix()
-            T = np.linalg.inv(V) @ T
+            # (lacet, roulis[, tangage]) en degrés ; A7 ajoute le tangage (la vue plonge ou se relève)
+            yaw, roll, pitch = (list(fr["vue"]) + [0.0])[:3]
+            V[:3, :3] = Rotation.from_euler("yxz", [yaw, pitch, roll], degrees=True).as_matrix()
+            if not track.get("vue_camera"):  # A7 : viewmodel donné dans l'espace de la caméra, la vue ne fait que tourner le décor
+                T = np.linalg.inv(V) @ T
         M = np.eye(4)
         M[:3, :3] = R * scale
         M[:3, 3] = np.asarray(fr["H"], dtype=float) - scale * R @ gm
