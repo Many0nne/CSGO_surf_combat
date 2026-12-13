@@ -122,6 +122,21 @@ def arm_top(lower, columns=COLUMNS):
 	return out
 
 
+def arm_width(lower):
+	"""Cette méthode permet de donner la plus grande largeur apparente du bras dans le cadre (part de la hauteur d'écran) :
+	section de 0,85 stud vue à la profondeur du point de l'axe le plus proche de la caméra qui est dans le cadre 16:9."""
+	end, d = pf.fist_end(lower), lower[:3, 1]
+	best = 0.0
+	for s in np.arange(0.0, af.FAR_END + 1e-9, 0.1):
+		q = end + d * s
+		if -q[2] < 0.05:
+			continue
+		p = screen(q)
+		if 0 <= p[0] <= 1 and 0 <= p[1] <= 1:
+			best = max(best, 2 * af.HALF[0] / (2 * -q[2]))
+	return round(best, 3)
+
+
 def mask_axis(mask):
 	"""Cette méthode permet de donner le grand axe de la partie visible du bras (angle à l'écran, 0 = droite, 90 = bas,
 	compté vers la droite) et son centre (coordonnées 0..1), comme relevé sur la manche de la réf. ; None si invisible."""
@@ -172,7 +187,10 @@ def measure_pose(g, knife, lower):
 		"lame_a_axe_px": dist,
 		"lame_dans_cadre": round(on_screen_share(knife, g), 2),
 		"lame_visible": round(jf.visible_share(knife, lower, blade_pts), 2),
+		"bras_largeur": arm_width(lower),
 		"coude_coupe_cadre": round(jf.frame_penalty(lower), 3),
+		"coupe_cadre": round(gc_mod.cut_in_frame(lower), 3),
+		"coude_cadre": round(max(af.inside_frame(p, 16 / 9) for p in jf.elbow_points(lower)), 3),
 		"section": fm["section"],
 		"axe_dans_bras": fm["axe_dans_bras"],
 		"anneau_hors": fm["anneau_hors"],
@@ -359,11 +377,43 @@ def exit_model(track, joint_json):
 	m = bp.unit(np.cross(bp.unit(r), bp.unit(w0)))
 	pa, pb = float(os.environ.get("EXIT_A", "0")), float(os.environ.get("EXIT_B", "0"))
 	omega = w0 * (1 + pa) + m * float(np.linalg.norm(w0)) * pb
-	mode = os.environ.get("EXIT_MODE", "pivot")
+	mode = os.environ.get("EXIT_MODE", "slide")
+	# glissement (S1b) : le bout du bras file dans le plan de l'écran (profondeur gardée, la vitesse en profondeur de keep
+	# s'éteint), avec une accélération constante qui l'amène à la place de la main de la réf. une image plus tard ; la
+	# rotation de l'avant-bras à keep s'éteint aussi (autour du bout), d'où une manche qui garde sa largeur à l'écran
+	tau_z, tau_r = float(os.environ.get("EXIT_TAU_Z", "0.3")), float(os.environ.get("EXIT_TAU_R", "0.3"))
+	target = [float(v) for v in os.environ.get("EXIT_TARGET", "0.15,0.78").split(",")]
+	w_arm = Rotation.from_matrix(step[:3, :3]).as_rotvec() / h
+	v_xy = np.array([v_hand[0], v_hand[1], 0.0])
+	dz = lambda u: v_hand[2] * tau_z * (1 - math.exp(-u / tau_z))  # noqa: E731
+	d1 = -(end_b[2] + dz(1.0))
+	goal = np.array([(target[0] - 0.5) * 2 * bp.ASPECT * bp.K * d1, -(target[1] - 0.5) * 2 * bp.K * d1, 0.0])
+	acc = 2 * (goal - np.array([end_b[0], end_b[1], 0.0]) - v_xy)
+	half_piece = pf.LOWER_PIECE / 2
+
+	def slid(t):
+		"""Cette méthode permet de donner l'avant-bras glissé dans le plan de l'écran après keep."""
+		u = t - keep
+		ua = min(u, ACC_SPAN)  # accélération jusqu'à keep + ACC_SPAN, puis vitesse tenue
+		p = end_b + v_xy * u + acc * (0.5 * ua * ua + ua * (u - ua)) + np.array([0.0, 0.0, dz(u)])
+		if os.environ.get("EXIT_AIM", "1") == "1":
+			# le bras vise la place de sa coupe à keep (hors du cadre) : rotation minimale de son axe, sans roulis
+			# point visé : la coupe à keep, qui descend de AIM_DOWN stud par image (le bras se redresse en sortant)
+			want = bp.unit(pivot + np.array([0.0, -AIM_DOWN * u, 0.0]) - p)
+			cur = lo_b[:3, 1]
+			ax = np.cross(cur, want)
+			ang = math.atan2(float(np.linalg.norm(ax)), float(cur @ want))
+			rv = bp.unit(ax) * ang if np.linalg.norm(ax) > 1e-9 else np.zeros(3)
+			r = Rotation.from_rotvec(rv).as_matrix() @ lo_b[:3, :3]
+		else:
+			r = Rotation.from_rotvec(w_arm * tau_r * (1 - math.exp(-u / tau_r))).as_matrix() @ lo_b[:3, :3]
+		return bp.frame(r, p + r[:, 1] * half_piece)
 
 	def swept(t):
-		"""Cette méthode permet de donner l'avant-bras prolongé après keep : rotation autour de la coupe (pivot) ou vissage
-		du dernier quart d'image prolongé (screw), vitesse qui passe de 1 à rate_end."""
+		"""Cette méthode permet de donner l'avant-bras prolongé après keep : glissement dans le plan de l'écran (slide),
+		rotation autour de la coupe (pivot) ou vissage du dernier quart d'image prolongé (screw)."""
+		if mode == "slide":
+			return slid(min(t, cfg["exit_to"]))
 		span = cfg["exit_to"] - keep
 		x = min(t - keep, span)
 		# vitesse linéaire de 1 à rate_end sur la sortie : avance = intégrale, en images
@@ -419,6 +469,8 @@ def build(track, joint_json, out_dir):
 	json.dump(rows, open(os.path.join(out_dir, f"ecran_{track}.json"), "w", encoding="utf-8"), indent=1)
 
 
+AIM_DOWN = float(os.environ.get("EXIT_AIM_DOWN", "0.15"))  # descente du point visé par le bras pendant la sortie (stud / image)
+ACC_SPAN = float(os.environ.get("EXIT_ACC_SPAN", "0.5"))  # durée de l'accélération de la sortie en glissement (images)
 REST_WRIST = (0.0, 0.0, -0.15, 0.0)  # prise E centrée telle quelle
 PLI_LIMIT, DEV_LIMIT = 45.0, 25.0  # poignet (degrés) : bornes de joint_fit.py
 NDOWN = 10  # réglages de la redescente : cloche (3), contrôle (3), rythme du poignet (1), S (3)
