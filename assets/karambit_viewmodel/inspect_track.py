@@ -13,6 +13,7 @@ centrée (poignet qui garde la direction publiée et la coupe hors du cadre) et 
 
   uv run assets/karambit_viewmodel/inspect_track.py inspect <frames_poses.json> <tenue_A_ref.json> <fit_montee_debut/ref_fit.json> <sortie>
   uv run assets/karambit_viewmodel/inspect_track.py equip <sortie>
+  uv run assets/karambit_viewmodel/inspect_track.py idle <sortie>   (Idle : repos E centrée tenu, en boucle, 1 s)
   (RIG et KNIFE_POINTS en variables d'environnement, comme export_anims.py)
 """
 
@@ -219,6 +220,20 @@ def equip_model():
 	return pose, rig
 
 
+def idle_model():
+	"""Cette méthode permet de donner la pose de l'Idle : le repos E centrée tenu (le rig du viewmodel garde l'ancien repos,
+	que le jeu montrerait sinon hors animation)."""
+	rig = ea.KnifeRig(os.path.join(HERE, "rig_knife.json"))
+	grip, _ = gc_mod.grip_ec(rig)
+	k0, _ = gv.rest(rig)
+
+	def pose(t):
+		"""Cette méthode permet de donner (couteau, avant-bras) du repos E centrée, quel que soit t."""
+		return k0, ae.wrist_lower(k0, grip, ae.REST_WRIST)
+
+	return pose, rig
+
+
 def export(track, pose, rig, keys, out_dir):
 	"""Cette méthode permet d'écrire la piste (format de make_rbxm.luau), ses images de rendu et ses mesures d'écran."""
 	os.makedirs(out_dir, exist_ok=True)
@@ -227,7 +242,7 @@ def export(track, pose, rig, keys, out_dir):
 		k, lo = pose(t)
 		tf = rig.transforms(rig.placed(k, lo))
 		frames.append({"t": round(t / at.FPS, 6), "poses": {p: bp.cf_list(m) for p, m in tf.items()}})
-	anim = {"name": track, "loop": False, "frames": frames, "markers": [{"name": n, "t": tt} for n, tt in ea.MARKERS[track]], "parents": ea.PARENTS}
+	anim = {"name": track, "loop": track == "Idle", "frames": frames, "markers": [{"name": n, "t": tt} for n, tt in ea.MARKERS.get(track, [])], "parents": ea.PARENTS}
 	path = os.path.join(out_dir, f"anim_{track}.json")
 	json.dump(anim, open(path, "w", encoding="utf-8"))
 	print(track, len(frames), "clés, durée", frames[-1]["t"], "s, marqueurs", anim["markers"])
@@ -237,7 +252,8 @@ def export(track, pose, rig, keys, out_dir):
 		p = at.played_anim(rig, anim, i)
 		render[f"{track}S2_{i:04d}"] = {n: bp.cf_list(p[n]) for n in ("Handle", "RightLowerArm", "RightUpperArm", "RightHand")}
 	json.dump(render, open(os.path.join(out_dir, f"frames_{track}.json"), "w", encoding="utf-8"))
-	rows = ae.mesure(track, path, os.path.join(HERE, "export", f"anim_{track}.json"), step=0.5)
+	pub = os.path.join(HERE, "export", f"anim_{track}.json")
+	rows = ae.mesure(track, path, pub if os.path.exists(pub) else None, step=0.5)
 	json.dump(rows, open(os.path.join(out_dir, f"ecran_{track}.json"), "w", encoding="utf-8"), indent=1)
 
 
@@ -247,6 +263,9 @@ if __name__ == "__main__":
 		pub = json.load(open(os.path.join(HERE, "export", "anim_Inspect.json"), encoding="utf-8"))
 		keys = sorted({round(f["t"] * at.FPS, 4) for f in pub["frames"]} | {float(v) for v in range(236)})
 		export("Inspect", pose, rig, keys, sys.argv[5])
+	elif sys.argv[1] == "idle":
+		pose, rig = idle_model()
+		export("Idle", pose, rig, [0.0, 30.0], sys.argv[2])
 	elif sys.argv[1] == "equip":
 		pose, rig = equip_model()
 		pub = json.load(open(os.path.join(HERE, "export", "anim_Equip.json"), encoding="utf-8"))
