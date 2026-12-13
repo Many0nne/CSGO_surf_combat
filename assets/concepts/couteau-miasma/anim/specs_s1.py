@@ -15,61 +15,23 @@ Variantes : 0 (sans secousse, A10 validée), A (légère), B, C (forte).
 """
 
 import copy
-import math
 import os
 import sys
 
-import numpy as np
-from scipy.spatial.transform import Rotation
-
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import secousse as sec  # noqa: E402
 import specs_a10 as a10  # noqa: E402
 
 FPS = 30
 IMAGE_DEGATS = 19  # 0,633 s (mesures_a10 : t_degats 0,633)
-T_IMPACT = IMAGE_DEGATS / FPS
-FREQ = 15.0  # Hz : la vue repart en sens inverse à chaque image à 30 i/s (aller-retour qui s'éteint), 4 images en jeu
-# direction de la saccade (repère caméra, degrés par degré d'amplitude) : tangage vers le bas, lacet vers la gauche,
-# un peu de roulis ; normée à 1
-AXE = np.array([-0.85, 0.45, 0.28])  # (tangage, lacet, roulis)
-AXE = AXE / np.linalg.norm(AXE)
-# (amplitude crête en degrés, durée en secondes) ; la constante d'amortissement est la durée / 3 (5 % à la fin)
-VARIANTES = {"0": (0.0, 0.0), "A": (1.0, 0.12), "B": (2.0, 0.16), "C": (3.5, 0.20)}
-
-
-# Cette méthode permet de donner l'angle de secousse (degrés, signé) à l'instant t lorsqu'une variante est choisie :
-# saccade pleine à l'impact, oscillation amortie, ramenée exactement à 0 à la fin de la durée.
-def secousse(t, amplitude, duree):
-    u = t - T_IMPACT
-    if amplitude <= 0 or u < 0 or u >= duree:
-        return 0.0
-    env = math.exp(-u / (duree / 3)) * (1 - (u / duree) ** 2)
-    return amplitude * env * math.cos(2 * math.pi * FREQ * u)
-
-
-# Cette méthode permet d'ajouter la secousse à la vue d'une image lorsqu'on construit une variante : rotation locale de
-# la caméra composée à droite, remise au format (lacet, roulis, tangage) de motion.build_frames_track.
-def vue_secouee(vue, angle):
-    yaw, roll, pitch = (list(vue) + [0.0])[:3]
-    V = Rotation.from_euler("yxz", [yaw, pitch, roll], degrees=True)
-    d_pitch, d_yaw, d_roll = AXE * angle
-    S = Rotation.from_euler("yxz", [d_yaw, d_pitch, d_roll], degrees=True)
-    y, x, z = (V * S).as_euler("yxz", degrees=True)
-    return [float(y), float(z), float(x)]
+VARIANTES = sec.VARIANTES
 
 
 # Cette méthode permet de construire les images d'une variante lorsque l'on rend la comparaison : copie des images d'A10,
-# vue secouée à partir de l'impact ; renvoie aussi l'angle de secousse par image.
+# vue secouée à partir de l'impact (secousse.py) ; renvoie aussi l'angle de secousse par image.
 def variante(nom):
-    amplitude, duree = VARIANTES[nom]
     frames = copy.deepcopy(a10.FRAMES)
-    angles = []
-    for i, fr in enumerate(frames):
-        a = secousse(i / FPS, amplitude, duree)
-        angles.append(a)
-        if a:
-            fr["vue"] = vue_secouee(fr["vue"], a)
-    return frames, angles
+    return frames, sec.appliquer(frames, nom, IMAGE_DEGATS, FPS)
 
 
 VARS = {nom: variante(nom) for nom in VARIANTES}
