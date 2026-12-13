@@ -23,9 +23,14 @@ bots suivent le plan de la map jouée (`NavPlan.setActive`, rotation des maps #5
      (on redescend par une descente) ;
    - rampe de surf : une arête par rampe et par sens, de la case d'entrée à la case de sortie, trajet simulé (cf.
      « Rampes de surf (#142) »).
-3. **Cases gardées** : composante fortement connexe d'un point de `GroundSpawns` (on y va et on en revient). Écarte les
-   dessus de murs et les fonds sans sortie. Calculée après les rampes : une corniche qu'on ne rejoint que par une rampe,
-   et d'où l'on revient par l'autre sens, en fait partie.
+   - circuit enregistré (#696) : une arête par run d'un joueur rangé dans les données de la map, rejoué comme une rampe
+     (cf. « Circuits enregistrés (#696) »).
+3. **Cases gardées** : la plus grande composante fortement connexe atteignable depuis un point de `GroundSpawns`
+   (`NavRules.mainComponent` : on y va et on en revient). Sur Dizzy et Radoub, c'est celle de l'apparition elle-même
+   (journal `[Nav]` : « N gardées dont N de l'apparition ») ; sur Ski2, la salle d'apparition ne se quitte que par un
+   circuit sans retour, et la composante gardée est la boucle des circuits. Écarte les dessus de murs et les fonds sans
+   sortie. Calculée après les rampes et les circuits : une corniche qu'on ne rejoint que par une rampe, et d'où l'on
+   revient par l'autre sens, en fait partie.
    **Zones à éviter** (#595) : une case dans un volume du dossier `NavAvoid` de la map (`MapGeometry.NAV_AVOID`,
    pièces invisibles sans collision posées par le générateur : sous la coque du navire de Radoub) reste dans le plan et
    dans les cases gardées (un bot tombé dedans y trouve sa case de départ), mais n'a **aucun point de passage** (jamais
@@ -132,6 +137,67 @@ n'attend plus d'atterrir : `BotMotion` appuie vers la rampe et avance le long d'
 (`recoverySign`, `exitSign`, `NavPlan.ladderFeet`). Le chemin reprend où il atterrit. Mesure (Radoub, 241 s) : 12 à
 50 studs du plan parcourus le long du flanc (glissade droit vers le bas avant), 82 à 130 studs/s en arrivant en bas,
 3 sorties sur 9 dans une fente d'échelle. `RAMP_RECOVER = false` le coupe.
+
+## Circuits enregistrés (#696)
+
+Sur Ski2, les rails sont des peaux de facettes et les boosts, pads et l'ascenseur ne sont pas des arêtes : sans aide, le
+plan ne gardait que la salle d'apparition (112 cases) et les bots s'y entre-tuaient. Décision de l'utilisateur : les
+bots **rejouent des runs de joueur**. Un circuit est une arête de rampe (`NavRules.RAMP`, `plan.rampPaths`) dont le
+trajet (`RampRules.Trajectory`, champ `circuit` = nom) vient d'un run au lieu d'une simulation : marche jusqu'à la case
+d'entrée, rejeu par `BotMotion` (départ résorbé, regard et tir, animation de surf), `rideFinished`, coût et greffe
+`spliceRamps` sont ceux des rampes. Les boosts, pads et l'ascenseur traversés sont dans le trajet enregistré.
+- **Données** : `src/server/bots/circuits/<Map>.luau` (côté serveur, non répliqué), `{ name, data }` par circuit,
+  `data` = points « x,y,z,état » (pieds, au centième, **par rapport au pivot de la map** : un circuit suit la map si
+  elle bouge ; 64 par seconde, cadence du rejeu ; état 0 sol, 1 air, 2 surf). Règles pures : `CircuitRules` (rognage,
+  vérification, rattachement, coût). Une map sans fichier ne change pas ; `CIRCUIT_ENABLED = false` les coupe toutes.
+- **Plan** (`NavBuilder`) : chargés après les rampes et avant les cases gardées. Départ et arrivée rattachés à la case
+  la plus proche (`CIRCUIT_END_RADIUS` à l'horizontale, `CIRCUIT_END_DY` en hauteur) ; pour une même paire de cases, le
+  plus court gagne. Console : `[Nav] circuit <nom> : entrée → sortie, durée, vitesse`, ou `… écarté : raison`.
+- **Coût** : `max(durée × RUN_SPEED, distance à vol d'oiseau) + CIRCUIT_COST_EXTRA`. Plancher à la longueur : un
+  circuit à 300 studs/s coûterait 10 fois moins que sa longueur et l'A* ne développerait pas sa case d'entrée (même
+  piège que les vagues de Radoub).
+- **Fin du trajet** : vitesse horizontale rendue au bot bornée à sa vitesse de course (le joueur se pose parfois à
+  100-200 studs/s ; un bot rendu à cette vitesse glisserait au-delà d'une plateforme étroite).
+- **Sens unique**, pas d'inversion automatique.
+
+**Deux sources de runs.**
+- **Parties F8** (`MatchRecorder`, #582), jouées sur la map dans le jeu publié — c'est ce que l'utilisateur fournit.
+  `lune run tools/bots/matchrec_circuits.luau <plan.txt> src/server/bots/circuits/<Map>.luau <journal> …` réécrit le
+  fichier et affiche le bilan (candidats, écartés et raisons, circuits gardés, composantes gardées avant/après,
+  plateformes encore sans aller ou sans retour). Méthode (`tools/bots/MatchCircuits`, testé) : piste de caméra du joueur
+  (racine à 30 Hz), pieds = racine − 4,76 (mesuré sur les relevés posés), tronçons coupés aux trous et aux morts puis
+  rééchantillonnés à 64 Hz ; contact = pieds sur une case du plan **d'une vraie plateforme** (`isLanding` : composante
+  d'au moins 20 cases, 5 colonnes voisines sur 8 à la même hauteur) ; un circuit va du dernier contact d'un séjour sur
+  une composante au contact le plus lent du séjour suivant ; gardé s'il part d'une composante que les bots atteignent
+  (gardée, d'apparition, ou atteinte par le plan et les circuits déjà gardés), au plus 2 par paire de composantes.
+  `<plan.txt>` : plan réduit exporté de Studio (playtest sur la map) :
+  `ServerStorage.NavDebugQuery:Invoke("export", 34999, "envoyer")` pendant que `lune run tools/bots/plan_receive.luau
+  <plan.txt>` écoute (port 34999). Celui de Ski2 : `worktrees/.briefs/696/plan_ski2.txt` (hors dépôt).
+- **Enregistreur F7** (Studio) : attribut joueur `DebugCircuit` = nom, F7 lance, F7 arrête (debout au milieu d'une
+  plateforme au départ et à l'arrivée). Le serveur (`CircuitRecorder`) rogne, vérifie (départ sur une case gardée ou
+  l'arrivée d'un circuit déjà accepté ; arrivée sur une case du plan) et range l'entrée dans
+  `ServerStorage.BotCircuitRecords.<Map>.<nom>` (`_tous` les cumule) : à lire avant d'arrêter le playtest et à
+  recopier dans le fichier de la map. Bandeau « ACCEPTÉ … » en vert ou « REFUSÉ : raison » en rouge.
+
+**Ski2** (13/12/2026, 2 parties F8 de l'utilisateur, 211 et 297 s) : 45 tronçons, 35 circuits (1,3 à 34 s, 153 à
+302 studs/s), 530 Ko de données. Cases gardées **112 → 3 487** ; plateformes gardées : toit de la salle, palier et
+fond du puits nord, sommet de la tour nord, couloir est (pied de l'ascenseur), palier de l'ascenseur, pads,
+plateforme centrale Y 123. Pas encore couverts (runs à enregistrer) : grand sol du sud-est (Y 32), ouest sous le grand
+rail, centre sous la première rampe, sud-ouest (aller seulement). Plan construit en 6,3 s (6,5 s sans circuit).
+Mesure (Studio, 5 bots passifs envers le joueur, 180 s ; « sans circuit » = `CIRCUIT_ENABLED = false`, même plan que
+`main` sur Ski2 : la salle d'apparition n'a aucune arête sortante) :
+
+| | Sans circuit (= `main`) | Avec circuits |
+|---|---|---|
+| Temps des bots hors de la salle d'apparition | 0 % | 95 % |
+| Bots encore dans la salle 10 s après leur apparition | 22 (sur 76 vies) | 0 (sur 26 ; sortie en 3,1 s au plus) |
+| Destinations atteintes | 179 (dans la salle) | 61 |
+| Circuits finis | — | 51 (13 circuits différents) ; ~52 % du temps des bots en circuit |
+| Morts par chute en circuit ou dans les 3 s qui suivent | — | 0 (9 morts en trajet, toutes par tir) |
+| Arêtes ratées | 0 | 0 |
+
+Dizzy et Radoub : aucun fichier de circuits ; 29 555 et 28 481 cases gardées, égales à la composante de l'apparition
+(ancienne règle).
 
 ## Suivi de chemin
 
@@ -319,12 +385,19 @@ Règles pures dans `BotPopulationRules`, appliquées par `BotManager` (`adjustPo
   écartée). Remettre `nil` avant de renvoyer au même endroit (même valeur : pas de signal).
 - `workspace:SetAttribute("DebugNav", true)` : points (couleur du rouge au vert et étiquette = numéro, type, note),
   arêtes entre points (gris marche, bleu descente, orange saut, vert échelle ; trait court = sens unique), trajet
-  simulé de chaque arête de rampe en violet (boule à l'entrée), chemin
+  simulé de chaque arête de rampe en violet et trajet de chaque circuit enregistré en cyan (boule à l'entrée), chemin
   restant de chaque bot en jaune, au-dessus de chaque bot son état, sa destination et sa cible (blanc chercher,
   jaune enquêter, rouge combattre, bleu se replacer), trait rouge vers la cible en combat. `"cases"` : en plus chaque case (vert gardée, rouge écartée), lourd (~40 000 pièces).
 - Console : `[Nav] Dizzy : …` à la fin de la construction (durée par phase), `[Nav] bilan` et `[Bots] bilan`
   (combats, tirs, touches et kills, coups de couteau, visées retenues par le délai de grâce, tirs entendus, enquêtes,
-  replis, angles tenus, destinations biaisées) toutes les 30 s.
+  replis, angles tenus, destinations biaisées) toutes les 30 s. Avec des circuits (#696) : `[Nav] circuits empruntés :
+  nom n, …` et `[Nav] morts pendant un trajet rejoué ou juste après : n, dont n chutes` (warn par mort, position).
+  Pendant un trajet rejoué, la racine du bot porte l'attribut `NavRide` (nom du circuit, ou `"rampe"`) : mesures depuis
+  le MCP (temps en circuit, bots sortis de la salle).
+- `ServerStorage.NavDebugQuery:Invoke("plateformes")` : groupes de cases non gardées (20 et plus), centre, hauteur,
+  aller et retour depuis les cases gardées ; `:Invoke("export", n)` : page n du plan réduit (cases, composantes,
+  arêtes entre composantes), `:Invoke("export", port, "envoyer")` : tout le plan en HTTP vers localhost:`port` (le MCP
+  n'a pas le droit au HTTP, le script du jeu si ; cf. « Circuits enregistrés »).
 - `workspace:SetAttribute("PerfServer", true)` : sonde de coût du serveur, une ligne `[Perf] SRV` toutes les 10 s
   (méthode et lecture : `docs/performance.md`).
 - Le playtest démarre sans round : le lancer par le helper `DebugPlaytest` (joueur apparu par le vrai client, round
@@ -385,6 +458,19 @@ Règles pures dans `BotPopulationRules`, appliquées par `BotManager` (`adjustPo
 - **Dessus d'un garde-corps : une case.** Un garde-corps de 3 studs du plan (4,2) se franchit d'un saut : son dessus
   est une case, voire un point de passage. Autour d'un trou (trappe d'une variante de Radoub, #595), un bot y montait
   puis retombait dedans : couvrir le dessus d'un volume `NavAvoid` (cf. « Zones à éviter »).
+- **Circuit : une crête de rail n'est pas une plateforme (#696).** Premier découpage des parties F8 : tout contact avec
+  une case comptait, y compris 3 cases de crête de rail effleurées en surfant ((-253, 106, 3556) sur Ski2). Deux
+  circuits y arrivaient : posé là à faible vitesse, le bot glissait et tombait (3 chutes en 30 s, 5 bots).
+  Un bout de circuit doit être sur une vraie plateforme (`MatchCircuits.isLanding`) ; 8 voisines sur 8 exigées
+  écartait trop de bords (24 circuits au lieu de 35, pads et puits perdus), 5 sur 8 suffit.
+- **Joueur posé ≠ vitesse verticale nulle.** Les sommets de saut du bhop (6,6 studs au-dessus du sol) et le surf à plat
+  le long d'un rail ont aussi une vitesse verticale nulle : le contact se juge contre les cases du plan, pas contre la
+  trajectoire seule. Le joueur ne s'arrête presque jamais : couper « entre deux arrêts » n'aurait gardé que la salle,
+  les pads et le toit.
+- **Salle d'apparition sans retour.** On ne revient dans la salle de Ski2 qu'en réapparaissant : la composante
+  fortement connexe de l'apparition y restait la salle seule, quels que soient les circuits, d'où
+  `NavRules.mainComponent`. Les bots qui y apparaissent en sortent par un circuit (case de départ hors des cases
+  gardées : `nearestCell` ne filtre pas) ; la salle n'a plus de point de passage.
 - **Atterrir au milieu, pas sur le rebord.** La première version visait la case la plus proche du point de chute : sur
   Dizzy, le rebord extérieur de la corniche CT (X 2278, 1 stud de large au-dessus du vide). Le bot y arrivait à sa
   vitesse de course vers l'extérieur et, le trajet fini, la friction ne l'arrêtait qu'au-delà : 2 chutes sur 4

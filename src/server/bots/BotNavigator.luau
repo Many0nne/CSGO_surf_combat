@@ -9,7 +9,8 @@
 -- et la marche restante (BotMotion strafe, plane ou freine en l'air pour la tenir). Il atterrit normalement quand le
 -- saut suivant ne tient plus avant un saut, une échelle ou sa destination.
 -- Rampe de surf (#142) : arrivé au sol sur la case d'entrée, il demande à BotMotion de rejouer le trajet de l'arête
--- (intention ride), puis reprend son chemin à la case de sortie (rideFinished).
+-- (intention ride), puis reprend son chemin à la case de sortie (rideFinished). Un circuit enregistré (#696) est une
+-- arête de rampe comme une autre, dont le trajet vient du run d'un joueur.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BotConfig = require(ReplicatedStorage.Shared.BotConfig)
@@ -79,9 +80,19 @@ export type BotNavigator = typeof(setmetatable(
 
 -- Bilan de tous les bots depuis le démarrage (debug Studio : NavDebug l'affiche dans la console)
 -- passed : arêtes franchies par type ; bhopRuns / bhopJumps : séries de sauts commencées, sauts enchaînés ;
--- bhopTopSpeed : plus haute vitesse atteinte en bhop
-BotNavigator.stats =
-	{ reached = 0, banned = 0, passed = { 0, 0, 0, 0, 0 }, bhopRuns = 0, bhopJumps = 0, bhopTopSpeed = 0 }
+-- bhopTopSpeed : plus haute vitesse atteinte en bhop ; circuits : trajets finis par circuit enregistré (#696) ;
+-- rideDeaths, rideFalls : morts en trajet (BotManager)
+BotNavigator.stats = {
+	reached = 0,
+	banned = 0,
+	passed = { 0, 0, 0, 0, 0 },
+	bhopRuns = 0,
+	bhopJumps = 0,
+	bhopTopSpeed = 0,
+	circuits = {} :: { [string]: number },
+	rideDeaths = 0, -- morts pendant un trajet rejoué ou juste après (#696)
+	rideFalls = 0, -- dont chutes sous la hauteur de mort
+}
 
 local IDLE: Intent = {
 	wishdir = Vector3.zero,
@@ -239,8 +250,14 @@ function BotNavigator.setBhopAllowed(self: BotNavigator, allowed: boolean)
 end
 
 -- Cette méthode permet de reprendre le chemin à la case de sortie d'une rampe lorsque BotMotion a fini d'en rejouer le
--- trajet (#142) ; sans effet si le chemin a changé pendant le trajet (il repartira de là où il atterrit).
-function BotNavigator.rideFinished(self: BotNavigator)
+-- trajet (#142) ; sans effet si le chemin a changé pendant le trajet (il repartira de là où il atterrit). traj : trajet
+-- fini (circuit enregistré compté par nom, #696).
+function BotNavigator.rideFinished(self: BotNavigator, traj: RampRules.Trajectory?)
+	local circuit = traj and traj.circuit
+	if circuit then
+		local counts = BotNavigator.stats.circuits
+		counts[circuit] = (counts[circuit] or 0) + 1
+	end
 	if not self.cells or self.kinds[self.index] ~= NavRules.RAMP then
 		return
 	end

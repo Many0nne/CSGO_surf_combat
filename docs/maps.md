@@ -743,6 +743,10 @@ La prison (boîte au-dessus de la salle d'apparition) reste : #651 pourra s'en s
   0 visible. `SpawnManager` ne lit que la position du point : le joueur apparaît toujours tourné vers −Z.
 - Pas de téléporteurs, de prison (la boîte reste au-dessus de la salle d'apparition, inaccessible), de salles secrètes
   ni de pickups d'armes (suite : #651).
+- **Bots** (#696) : les rails, boosts, pads et l'ascenseur ne sont pas des arêtes du plan ; les bots y circulent par
+  des **circuits enregistrés** (runs de l'utilisateur, `src/server/bots/circuits/Ski2.luau`), cf. `docs/bots.md`
+  « Circuits enregistrés ». Si la map change, réexporter le plan et relancer `tools/bots/matchrec_circuits.luau`
+  (rejeu sans collision : un circuit qui traverse une zone modifiée passerait au travers).
 
 **Mesures (03/12/2026, Studio, `tools/map/ski2_probe.luau`)** :
 - Surf, 300 studs/s le long de la face, sans appui, jusqu'à la sortie de la rampe : prismes (rails droits) 12 essais,

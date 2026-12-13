@@ -41,6 +41,7 @@ local KillAnnouncer = require(script.systems.game.KillAnnouncer)
 local DebugPlaytest = require(script.debug.DebugPlaytest)
 local FrameProbe = require(script.debug.FrameProbe)
 local ClipRecorder = require(script.debug.ClipRecorder)
+local CircuitRecorder = require(script.debug.CircuitRecorder)
 local PerfOverlay = require(script.debug.PerfOverlay)
 local PerfBench = require(script.debug.PerfBench)
 local PerfRecorder = require(script.debug.PerfRecorder)
@@ -224,6 +225,10 @@ HighlightRecorder.init({ player = player, fpsCamera = FPSCamera, movement = Move
 
 -- Enregistreur des démos de l'écran Apprendre (#285) : attribut joueur `DebugClipRecorder` dans Studio, puis F7 (docs/ui.md).
 ClipRecorder.init({ player = player, fpsCamera = FPSCamera, movement = MovementController })
+
+-- Enregistreur des circuits des bots (#696) : attribut joueur `DebugCircuit` (nom du circuit) dans Studio, puis F7
+-- (docs/bots.md, « Circuits enregistrés »).
+CircuitRecorder.init({ player = player, movement = MovementController })
 
 -- Préréglage de mouvement Actuel / Source (#643) : attribut joueur `MovementPreset` ou F2 (Studio, créateur du jeu publié).
 MovementPresetSwitch.init(player)

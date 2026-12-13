@@ -4,8 +4,9 @@
 --    si un corps y tient debout (GetPartsInPart) ;
 -- 2. arêtes vers les 8 colonnes voisines : marche (boîte du corps balayée de case à case), descente d'un rebord et
 --    saut sur un rebord (même trajet en L, parcouru dans un sens ou dans l'autre), plus une arête par échelle et une
---    par rampe de surf et par sens (#142 : trajet simulé par RampSim, de la case d'entrée à la case de sortie) ;
--- 3. cases gardées : celles d'où l'on va partout et revient (NavRules.stronglyConnected depuis un point d'apparition) ;
+--    par rampe de surf et par sens (#142 : trajet simulé par RampSim, de la case d'entrée à la case de sortie), plus
+--    une par circuit enregistré de la map (#696 : run d'un joueur rejoué, données dans bots/circuits/<Map>) ;
+-- 3. cases gardées : celles d'où l'on va partout et revient (NavRules.mainComponent depuis un point d'apparition) ;
 -- 4. points de passage (NavRules.cluster) et leur note fixe (vue entre points, hauteur, couvert, type).
 -- Le calcul est étalé sur plusieurs frames (NAV_BUILD_BUDGET par frame, repère « nav plan » du MicroProfiler et de la
 -- sonde serveur). Une map rangée se construit sur une copie dans un WorldModel hors du Workspace (#605, MapRotation) :
@@ -13,6 +14,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BotConfig = require(ReplicatedStorage.Shared.BotConfig)
+local CircuitRules = require(ReplicatedStorage.Shared.CircuitRules)
 local LadderRules = require(ReplicatedStorage.Shared.LadderRules)
 local MapGeometry = require(ReplicatedStorage.Shared.MapGeometry)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
@@ -116,6 +118,28 @@ function NavBuilder.findRamps(map: Instance, step: (() -> ())?): { RampRules.Fra
 		end
 	end
 	return frames
+end
+
+-- Cette méthode permet de donner l'origine des circuits enregistrés d'une map lorsqu'on les enregistre ou les charge
+-- (#696) : pivot de la map, pour qu'un circuit la suive si elle est déplacée.
+function NavBuilder.mapOrigin(map: Instance): Vector3
+	return if map:IsA("PVInstance") then (map :: PVInstance):GetPivot().Position else Vector3.zero
+end
+
+-- Cette méthode permet de lire les circuits enregistrés d'une map lorsque son plan est construit (#696) : entrées du
+-- module bots/circuits/<nom de la map>, liste vide sans module ou s'il est illisible (avertissement).
+function NavBuilder.circuitEntries(mapName: string): { CircuitRules.Entry }
+	local folder = script.Parent:FindFirstChild("circuits")
+	local module = folder and folder:FindFirstChild(mapName)
+	if not (module and module:IsA("ModuleScript")) then
+		return {}
+	end
+	local ok, data = pcall(require, module)
+	if not ok or type(data) ~= "table" or type(data.circuits) ~= "table" then
+		warn(string.format("[Nav] circuits de %s illisibles : %s", mapName, tostring(if ok then "format" else data)))
+		return {}
+	end
+	return data.circuits
 end
 
 -- Cette méthode permet de construire le plan d'une map lorsque le serveur démarre (thread qui peut céder la main) ;
@@ -668,10 +692,59 @@ function NavBuilder._build(map: Instance, queryWorld: WorldRoot, slice: () -> ()
 		end
 		rig.model:Destroy()
 	end
+	-- Circuits enregistrés (#696) : runs d'un joueur, rattachés à la case sous leur départ et sous leur arrivée, rejoués
+	-- comme une rampe. Avant les cases gardées : une plateforme qu'on ne rejoint que par un circuit (et d'où l'on revient
+	-- par un autre) en fait partie.
+	local circuitEdges = 0
+	if BotConfig.CIRCUIT_ENABLED then
+		local entries = NavBuilder.circuitEntries(map.Name)
+		if #entries > 0 then
+			local circuits, refused = CircuitRules.load(entries, NavBuilder.mapOrigin(map))
+			local attached, unattached = CircuitRules.attach(
+				circuits,
+				positions,
+				function(point: Vector3, radius: number)
+					return cellsNear(point, radius)
+				end
+			)
+			for _, r in unattached do
+				table.insert(refused, r)
+			end
+			for _, a in attached do
+				local traj = a.trajectory
+				local key = NavRules.edgeKey(traj.entry, traj.exit)
+				if edgeSet[key] then
+					table.insert(
+						refused,
+						{ name = traj.circuit :: string, reason = "arête déjà présente entre ces cases" }
+					)
+				else
+					addEdge(traj.entry, traj.exit, NavRules.RAMP)
+					rampPaths[key] = traj
+					rampCost[key] = a.cost
+					circuitEdges += 1
+					print(
+						string.format(
+							"[Nav] circuit %s : %s → %s, %.1f s, %.0f studs/s au plus",
+							traj.circuit :: string,
+							tostring(positions[traj.entry]),
+							tostring(positions[traj.exit]),
+							traj.duration,
+							traj.peakSpeed
+						)
+					)
+				end
+			end
+			for _, r in refused do
+				warn(string.format("[Nav] circuit %s écarté : %s", r.name, r.reason))
+			end
+		end
+	end
 	graph.rampCost = rampCost
 	phases.ramps = os.clock() - phaseStart
 
-	-- 3. Cases gardées, depuis le point d'apparition au sol le plus central (sinon la case la plus reliée)
+	-- 3. Cases gardées : la plus grande composante fortement connexe atteignable depuis le point d'apparition au sol le plus
+	-- central (sinon la case la plus reliée), celle de l'apparition sauf sur une map qu'on quitte sans retour (Ski2, #696)
 	local seed: number? = nil
 	local spawns = map:FindFirstChild(MapGeometry.GROUND_SPAWNS)
 	if spawns then
@@ -692,7 +765,10 @@ function NavBuilder._build(map: Instance, queryWorld: WorldRoot, slice: () -> ()
 			end
 		end
 	end
-	local keep = if seed then NavRules.stronglyConnected(graph, seed) else {}
+	local keep: { [number]: boolean }, keptSpawn = {}, 0
+	if seed then
+		keep, keptSpawn = NavRules.mainComponent(graph, seed)
+	end
 	slice()
 	local clearance = NavRules.clearance(graph, BotConfig.BHOP_CLEARANCE_MAX)
 	graph.cellCost = NavRules.addAvoidCosts(NavRules.borderCosts(clearance), avoid)
@@ -830,12 +906,14 @@ function NavBuilder._build(map: Instance, queryWorld: WorldRoot, slice: () -> ()
 		stats = {
 			cells = #positions,
 			kept = kept,
+			keptSpawn = keptSpawn, -- cases de la composante de l'apparition (#696 : égal à kept sauf sur Ski2)
 			avoided = avoided,
 			walk = counts[NavRules.WALK],
 			drop = counts[NavRules.DROP],
 			jump = counts[NavRules.JUMP],
 			ladder = counts[NavRules.LADDER],
-			ramp = counts[NavRules.RAMP],
+			ramp = counts[NavRules.RAMP] - circuitEdges,
+			circuit = circuitEdges,
 			ramps = #ramps,
 			waypoints = #waypoints,
 			seconds = os.clock() - started,
