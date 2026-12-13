@@ -79,7 +79,11 @@ return function(T, Loader)
 			add(Vector3.new(104, 50, 2))
 			add(Vector3.new(104.5, 50, 2)) -- plus lent
 			add(Vector3.new(105, 50, 2))
+			-- Plan de test en rangées de 3 cases : bouts acceptés sans le contrôle de case intérieure (testé à part)
+			local minCells, neighbours = M.MIN_COMP_CELLS, M.LANDING_NEIGHBOURS
+			M.MIN_COMP_CELLS, M.LANDING_NEIGHBOURS = 1, 0
 			local list = M.candidates(plan, { t0 = 10, feet = feet, states = states }, dt)
+			M.MIN_COMP_CELLS, M.LANDING_NEIGHBOURS = minCells, neighbours
 			T.expectEqual(#list, 1)
 			local c = list[1]
 			T.expectEqual(c.fromComp, 1)
@@ -88,6 +92,24 @@ return function(T, Loader)
 			T.expectEqual(c.to >= #feet - 2, true, "contact le plus lent de la plateforme")
 			T.expectEqual(states[3], RampRules.GROUND, "contact = sol")
 			T.expectEqual(math.abs(c.t - (10 + 2 * dt)) < 1e-9, true)
+		end)
+
+		T.it("n'accepte comme bout de circuit qu'une case intérieure d'une vraie plateforme", function()
+			-- Plateforme de 5 × 5 cases (Y 10, composante 1) et une crête de 3 cases (Y 50, composante 2)
+			local lines = { "plan Test cells 28 comps 2 kept 1 origin 0 0 0" }
+			for ix = 0, 4 do
+				for iz = 0, 4 do
+					table.insert(lines, string.format("c %d 10 %d 1 1", ix * 4 + 2, iz * 4 + 2))
+				end
+			end
+			for ix = 0, 2 do
+				table.insert(lines, string.format("c %d 50 102 2 0", ix * 4 + 2))
+			end
+			local plan = M.parsePlan(table.concat(lines, "\n"))
+			T.expectEqual(plan.compSize[1], 25)
+			T.expectEqual(M.isLanding(plan, 13), true, "milieu de la plateforme")
+			T.expectEqual(M.isLanding(plan, 1), false, "coin : voisines manquantes")
+			T.expectEqual(M.isLanding(plan, 27), false, "crête de 3 cases")
 		end)
 
 		T.it(

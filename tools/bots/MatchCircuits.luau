@@ -21,6 +21,13 @@ MatchCircuits.CONTACT_FLAT = 3 -- studs : case cherchée à moins de tant à l'h
 MatchCircuits.CONTACT_BELOW = 0.4 -- studs : pieds au plus tant sous la case (interpolation d'un atterrissage)
 MatchCircuits.CONTACT_ABOVE = 0.8 -- studs : et au plus tant au-dessus
 MatchCircuits.PER_PAIR = 2 -- circuits gardés au plus par paire de composantes (les plus courts)
+-- Bout de circuit : seulement une case d'une plateforme (5 de ses 8 colonnes voisines au moins ont une case à moins de
+-- LANDING_DY en hauteur : bord ou coin admis, crête en ligne écartée)
+-- d'une composante d'au moins MIN_COMP_CELLS cases. Une case de crête de rail effleurée en surfant n'est pas une
+-- plateforme : un bot posé là à faible vitesse glisse et tombe (mesuré à l'étape 3 de #696).
+MatchCircuits.MIN_COMP_CELLS = 20
+MatchCircuits.LANDING_NEIGHBOURS = 5
+MatchCircuits.LANDING_DY = 1.2
 MatchCircuits.AIR_ACCEL = -70 -- studs/s² : accélération verticale sous laquelle on est en chute libre (gravité −96)
 MatchCircuits.SURF_ACCEL = -12 -- studs/s² : au-dessus, ni chute ni glissade (boost, ascenseur, plané) : air
 
@@ -33,6 +40,7 @@ export type Plan = {
 	edges: { { number } }, -- arêtes entre composantes { a, b }
 	origin: Vector3,
 	columns: { [number]: { number } },
+	compSize: { [number]: number }, -- cases par composante
 }
 
 -- Cette méthode permet de donner la clé de colonne d'un point lorsqu'on range ou cherche les cases du plan exporté.
@@ -51,6 +59,7 @@ function MatchCircuits.parsePlan(text: string): Plan
 		edges = {},
 		origin = Vector3.zero,
 		columns = {},
+		compSize = {},
 	}
 	for line in string.gmatch(text, "[^\n]+") do
 		local kind = string.sub(line, 1, 2)
@@ -60,6 +69,7 @@ function MatchCircuits.parsePlan(text: string): Plan
 			local id = #plan.positions + 1
 			plan.positions[id] = p
 			plan.comp[id] = tonumber(c) :: number
+			plan.compSize[plan.comp[id]] = (plan.compSize[plan.comp[id]] or 0) + 1
 			if k == "1" then
 				plan.keep[id] = true
 			end
@@ -105,6 +115,31 @@ function MatchCircuits.cellUnder(plan: Plan, foot: Vector3, below: number?, abov
 		end
 	end
 	return best
+end
+
+-- Cette méthode permet de savoir si une case peut être le bout d'un circuit lorsqu'on cherche les contacts posés : case
+-- intérieure (LANDING_NEIGHBOURS colonnes voisines à sa hauteur) d'une composante d'au moins MIN_COMP_CELLS cases.
+function MatchCircuits.isLanding(plan: Plan, cell: number): boolean
+	if (plan.compSize[plan.comp[cell]] or 0) < MatchCircuits.MIN_COMP_CELLS then
+		return false
+	end
+	local p = plan.positions[cell]
+	local cx, cz = math.floor(p.X / 4), math.floor(p.Z / 4)
+	local count = 0
+	for dx = -1, 1 do
+		for dz = -1, 1 do
+			local list = if dx ~= 0 or dz ~= 0 then plan.columns[(cx + dx) * 100000 + cz + dz] else nil
+			if list then
+				for _, id in list do
+					if math.abs(plan.positions[id].Y - p.Y) <= MatchCircuits.LANDING_DY then
+						count += 1
+						break
+					end
+				end
+			end
+		end
+	end
+	return count >= MatchCircuits.LANDING_NEIGHBOURS
 end
 
 -- Cette méthode permet de mesurer la hauteur racine-pieds du joueur lorsqu'on lit une partie : médiane des écarts
@@ -228,8 +263,10 @@ function MatchCircuits.candidates(plan: Plan, stretch: Stretch, dt: number): { C
 	for i, foot in feet do
 		local cell = MatchCircuits.cellUnder(plan, foot)
 		if cell then
-			contact[i] = cell
 			states[i] = RampRules.GROUND
+			if MatchCircuits.isLanding(plan, cell) then
+				contact[i] = cell
+			end
 		end
 	end
 	-- Cette méthode permet de donner la vitesse horizontale au point i lorsqu'on choisit l'arrivée d'un circuit.
