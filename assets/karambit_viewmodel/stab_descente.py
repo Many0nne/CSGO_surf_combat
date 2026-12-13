@@ -607,9 +607,25 @@ class Tenue:
 		for r in rows[::2]:
 			print("  ", r)
 
+	def soft_start(self, t_join, k0):
+		"""Cette méthode permet d'étaler le départ du poignet (variante A'') : de 18 à t_join, une Hermite cubique part du
+		poignet de la S3 à la vitesse k0 × la moyenne, et rejoint A' exactement (poignet et vitesse) à t_join."""
+		self.start = None
+		wj = self.wrist(t_join)
+		vj = (self.wrist(t_join + 0.01) - self.wrist(t_join - 0.01)) / 0.02
+		T = t_join - T0
+		w0 = np.array(self.w18, float)
+		self.start = (t_join, T, w0, (wj - w0) / T * k0, wj, vj)
+
 	def wrist(self, t):
-		"""Cette méthode permet de donner le poignet à l'instant t : poignet simple, spline réglée globalement, sinon
-		interpolation des quarts d'image réglés un à un."""
+		"""Cette méthode permet de donner le poignet à l'instant t : départ étalé (A''), poignet simple, spline réglée
+		globalement, sinon interpolation des quarts d'image réglés un à un."""
+		st = getattr(self, "start", None)
+		if st is not None and t < st[0]:
+			t_join, T, w0, m0, wj, vj = st
+			s = max(t - T0, 0.0) / T
+			h00, h10, h01, h11 = 2 * s**3 - 3 * s * s + 1, s**3 - 2 * s * s + s, -2 * s**3 + 3 * s * s, s**3 - s * s
+			return h00 * w0 + h10 * T * m0 + h01 * wj + h11 * T * vj
 		if getattr(self, "simple", None) is not None:
 			return self.simple_wrist(min(max(t, T0), self.rest), self.simple)
 		if getattr(self, "spline", None) is not None:
@@ -682,7 +698,12 @@ if __name__ == "__main__":
 	if cmd == "build":
 		name = sys.argv[2] if len(sys.argv) > 2 else "A"
 		target = sys.argv[3] if len(sys.argv) > 3 else OUT_DEFAULT
-		d = Tenue(rot_end=float(os.environ.get("STAB_ROT_END", "28"))) if name == "A2" else Descente(VARIANTS[name])
+		if name in ("A2", "A3"):
+			d = Tenue(rot_end=float(os.environ.get("STAB_ROT_END", "28")))
+			if name == "A3":
+				d.soft_start(float(os.environ.get("STAB_JOIN", "20.5")), float(os.environ.get("STAB_START_K", "1.0")))
+		else:
+			d = Descente(VARIANTS[name])
 		write(d, target, d.rest)
 		check(target)
 	elif cmd == "check":
