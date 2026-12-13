@@ -653,11 +653,16 @@ AL_END = 5.0  # fin de l'aller gardé tel quel (images)
 HZ_VARIANTS = {
 	"D": {"turn_end": 9.0, "rot": (23.0, 28.0), "clock": "s3"},
 	"E": {"turn_end": 9.0, "rot": (22.5, 28.5), "clock": "ref"},
+	"D2": {"turn_end": 9.0, "rot": (23.0, 28.0), "clock": "s3", "top_x": 1.05, "end_w": 1500.0},
+	"E2": {"turn_end": 9.0, "rot": (22.5, 28.5), "clock": "ref", "top_x": 1.05, "end_w": 300.0},
 }
-HZ_KNOTS = [5.25, 5.5, 6.0, 6.5, 7.0, 8.0, 9.0, 10.0, 12.0, 14.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0]
+HZ_KNOTS = [5.25, 5.5, 6.0, 6.5, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0]
 HZ_A18 = float(os.environ.get("STAB_HZ_A18", "58"))  # grand axe visible du bras visé à 18 (le plus haut atteignable ~61)
 HZ_ARM_W = float(os.environ.get("STAB_HZ_ARM_W", "1.5"))  # degrés d'écart au grand axe visé qui pèsent 1
-HZ_PEAK = float(os.environ.get("STAB_HZ_PEAK", "17.0"))  # fin du trajet de l'anneau vers la droite (au-dessus du cadre)
+HZ_TOP_X = float(os.environ["STAB_HZ_TOP_X"]) if os.environ.get("STAB_HZ_TOP_X") else None  # x à l'écran de l'anneau au haut de la tenue (S3 : 0,846)
+HZ_CHORD_TOL = 0.015  # écart toléré du bout du bras à sa corde (part de la largeur), sous le seuil de 0,02
+HZ_SHIFT_FROM = 6.0  # début du décalage de la fin de la montée vers ce haut de la tenue (images)
+HZ_END_W = float(os.environ.get("STAB_HZ_END_W", "300"))  # poids du bout du bras qui repart à droite ou remonte (par unité d'écran)
 
 
 def ortho(R):
@@ -667,16 +672,24 @@ def ortho(R):
 
 
 class Horizon:
-	"""Cette classe permet de construire les variantes D / E : lame vers l'horizon et boucle vers nous de la fin de l'aller
-	jusqu'à la rotation vers le repos (orientation de la réf. ajustée sur sa lame, tenue), anneau sur le trajet de la S3
-	(droit vers le bas puis vers la gauche), une seule rotation vers le repos ; l'avant-bras porté par un poignet lisse."""
+	"""Cette classe permet de construire les variantes D / E (et D2 / E2) : lame vers l'horizon et boucle vers nous de la
+	fin de l'aller jusqu'à la rotation vers le repos (orientation de la réf. ajustée sur sa lame, tenue), anneau qui
+	descend en ligne droite à l'écran du haut de la tenue au repos, une seule rotation vers le repos ; l'avant-bras porté
+	par un poignet lisse dont le bout ne repart jamais à droite ni ne remonte pendant la descente."""
 
-	def __init__(self, turn_end=8.0, rot=(23.0, 28.0), clock="s3"):
-		"""Cette méthode permet de relever les bouts, de régler la rotation vers le repos, puis le poignet."""
+	def __init__(self, turn_end=8.0, rot=(23.0, 28.0), clock="s3", top_x=None, chord_w=0.0, end_w=None):
+		"""Cette méthode permet de relever les bouts, de régler la rotation vers le repos, puis le poignet ; top_x : x à
+		l'écran de l'anneau au haut de la tenue (None : celui de la S3) ; chord_w : poids de l'écart du bout du bras à sa
+		corde (du haut de la tenue au repos) au-delà de HZ_CHORD_TOL (essai écarté : l'anneau sort du bras) ; end_w : poids
+		du bout du bras qui repart à droite ou remonte (None : HZ_END_W)."""
+		self.top_x = HZ_TOP_X if top_x is None else top_x
+		self.chord_w = chord_w
+		self.end_w = HZ_END_W if end_w is None else end_w
 		self.k5, self.lo5 = played(AL_END)
 		self.kR, self.loR = played(LAST)
 		self.Rh = ortho(REF_HOLD)
 		self.grip, _ = gc_mod.grip_ec(RIG)
+		self.ring_s3(0.0)  # relève le haut de la tenue et la corde de la descente
 		k_prev = played(AL_END - H)[0]
 		self.om5 = Rotation.from_matrix(self.k5[:3, :3] @ k_prev[:3, :3].T).as_rotvec() / H  # vitesse de l'aller (rad / image)
 		self.r_end = Rotation.from_matrix(self.Rh @ self.k5[:3, :3].T).as_rotvec()
@@ -711,19 +724,32 @@ class Horizon:
 		return bp.point(played(t)[0], KP.ring)
 
 	def ring_s3(self, t):
-		"""Cette méthode permet de donner l'anneau de la S3 à l'instant t, avec son x à l'écran recalé de 15 à 19,5 : le
-		trajet vers la droite finit à HZ_PEAK (anneau encore au-dessus du cadre), puis ne fait qu'aller à gauche."""
+		"""Cette méthode permet de donner l'anneau à l'instant t : trajet de la S3 jusqu'au haut de la tenue (y le plus haut à
+		l'écran), puis descente en ligne droite à l'écran jusqu'au repos (corde), au rythme de la descente en y de la S3 ;
+		la profondeur reste celle de la S3."""
 		p = self.ring_raw(t)
-		if not 15.0 < t < 19.5:
+		if getattr(self, "_line", None) is None:
+			ts = np.arange(6.0, 16.0 + 1e-9, H)
+			ys = [float(ae.screen(self.ring_raw(float(u)))[1]) for u in ts]
+			t_top = float(ts[int(np.argmin(ys))])
+			top = np.array(ae.screen(self.ring_raw(t_top)), float)
+			x_s3 = float(top[0])
+			if self.top_x is not None:
+				top[0] = self.top_x
+			self._line = (t_top, top, ae.screen(self.ring_raw(LAST)), x_s3)
+			print("descente droite : haut de la tenue à", t_top, "anneau", np.round(top, 3), "(S3 :", round(x_s3, 3), ") repos", np.round(self._line[2], 3))
+		t_top, top, rest, x_s3 = self._line
+		if t <= HZ_SHIFT_FROM:
 			return p
-		if getattr(self, "_xfix", None) is None:
-			sx = lambda u: float(ae.screen(self.ring_raw(u))[0])  # noqa: E731
-			ks = [15.0, 15.5, HZ_PEAK, 18.5, 19.0, 19.5]
-			vals = [sx(15.0), sx(15.5), sx(18.0), sx(18.5), sx(19.0), sx(19.5)]
-			self._xfix = PchipInterpolator(ks, vals)
-		d = -p[2]
 		q = p.copy()
-		q[0] = (float(self._xfix(t)) - 0.5) * d * 2 * 16 / 9
+		if t <= t_top:
+			# fin de la montée (hors champ pour l'anneau) : décalage progressif vers le haut de la tenue choisi
+			x = float(ae.screen(p)[0]) + (top[0] - x_s3) * smooth_step((t - HZ_SHIFT_FROM) / (t_top - HZ_SHIFT_FROM))
+		else:
+			y = float(ae.screen(p)[1])
+			u = (y - top[1]) / (rest[1] - top[1])
+			x = top[0] + (rest[0] - top[0]) * u
+		q[0] = (x - 0.5) * (-p[2]) * 2 * 16 / 9
 		return q
 
 	def ring(self, t):
@@ -837,8 +863,9 @@ class Horizon:
 		return np.array(out), wr
 
 	def _fit_wrist(self):
-		"""Cette méthode permet de régler le poignet : départ choisi sur une grille (programmation dynamique), puis d'un seul coup sur toute la piste en splines cubiques (nœuds HZ_KNOTS), poignet de la S3 et sa
-		vitesse à 5, poignet du repos à vitesse nulle au repos."""
+		"""Cette méthode permet de régler le poignet : départ choisi sur une grille (programmation dynamique), puis d'un seul
+		coup sur toute la piste en splines cubiques (nœuds HZ_KNOTS), poignet de la S3 et sa vitesse à 5, poignet du repos à
+		vitesse nulle au repos ; le bout du bras ne repart jamais à droite ni ne remonte après le haut de la tenue."""
 		from scipy.interpolate import CubicSpline
 		from scipy.optimize import least_squares
 
@@ -869,6 +896,9 @@ class Horizon:
 			out = []
 			axp = arm_axis_smooth(self.lo5) or 0.0
 			Rp, wp = self.lo5[:3, :3], self.w_arm5
+			endp = ae.screen(pf.fist_end(self.lo5))
+			end_rest = np.array(ae.screen(pf.fist_end(self.loR)), float)
+			top_end = None
 			for t in self.ts:
 				k = self.knives[t]
 				w = sp(t)
@@ -877,7 +907,17 @@ class Horizon:
 				terms, wr = self._terms(t, k, lo, ax, axp, Rp, wp)
 				out.extend(terms)
 				out += [max(0.0, abs(w[0]) - PLI) * 20.0, max(0.0, abs(w[1]) - DEV) * 20.0]
-				Rp, wp, axp = lo[:3, :3], wr, ax
+				end = ae.screen(pf.fist_end(lo))
+				if abs(t - self._line[0]) < 1e-9:
+					top_end = np.array(end, float)
+				if t > self._line[0] + 1e-9:
+					out += [max(0.0, end[0] - endp[0]) * self.end_w, max(0.0, endp[1] - end[1]) * self.end_w]
+					d = end_rest - top_end
+					dev = float((np.array(end) - top_end) @ np.array([-d[1], d[0]]) / max(float(np.linalg.norm(d)), 1e-9))
+					out.append(max(0.0, abs(dev) - HZ_CHORD_TOL) * self.chord_w)
+				else:
+					out += [0.0, 0.0, 0.0]
+				Rp, wp, axp, endp = lo[:3, :3], wr, ax, end
 			return np.array(out)
 
 		self.spline = make(x0)
@@ -891,16 +931,19 @@ class Horizon:
 	def _dp_wrist(self, knots, step=2.5):
 		"""Cette méthode permet de choisir un départ du poignet aux nœuds par programmation dynamique sur une grille (pli,
 		déviation) : coût de nœud = seuils de la prise, coude et coupe hors du cadre, grand axe visé (dès 18) ; coût d'arête
-		= saut du poignet d'un nœud au suivant ; poignet de la S3 à 5 et du repos au bout."""
+		= saut du poignet, plus bout du bras qui repart à droite ou remonte après le haut de la tenue ; poignet de la S3 à 5
+		et du repos au bout."""
 		P = np.arange(-PLI, PLI + 1e-9, step)
 		D = np.arange(-DEV, DEV + 1e-9, step)
 		grid = np.array([(p, d) for p in P for d in D])
-		node = []
+		node, ends = [], []
 		for kn in knots:
 			k = self.knife(kn)
 			c = np.empty(len(grid))
+			e = np.empty((len(grid), 2))
 			for i, w in enumerate(grid):
 				lo = self.arm(k, w)
+				e[i] = ae.screen(pf.fist_end(lo))
 				fm = at.frame_measures(G, k, lo)
 				pen = jf.frame_penalty(lo) * 400.0
 				pen += max(0.0, 0.55 - fm["axe_dans_bras"]) * 100.0 + max(0.0, fm["anneau_hors"] - RING_FIT) * 400.0
@@ -911,6 +954,7 @@ class Horizon:
 					cost += 1e4 if ax is None else ((ax - self.arm_target(kn)) / HZ_ARM_W) ** 2
 				c[i] = cost
 			node.append(c)
+			ends.append(e)
 			print(f"  grille {kn:5.2f} : admissibles {int((c < 1.0).sum())}, meilleur {c.min():.2f}")
 		xs = [AL_END] + knots + [self.rest]
 
@@ -923,6 +967,9 @@ class Horizon:
 		for j in range(1, len(knots)):
 			dt = xs[j + 1] - xs[j]
 			tot = acc[:, None] + edge(grid[:, None, :], grid[None, :, :], dt)
+			if knots[j] > self._line[0] + 1e-9:
+				ea, eb = ends[j - 1][:, None, :], ends[j][None, :, :]
+				tot = tot + (np.maximum(0.0, eb[..., 0] - ea[..., 0]) * self.end_w) ** 2 + (np.maximum(0.0, ea[..., 1] - eb[..., 1]) * self.end_w) ** 2
 			arg = np.argmin(tot, axis=0)
 			back.append(arg)
 			acc = tot[arg, np.arange(len(grid))] + node[j]
