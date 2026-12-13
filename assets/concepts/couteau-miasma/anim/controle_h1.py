@@ -23,7 +23,7 @@ import math
 import os
 import sys
 
-os.environ["S2_SPEC"] = "specs_h1"
+os.environ.setdefault("S2_SPEC", "specs_h1")  # H2 : controle_h2 le règle sur specs_h2
 import numpy as np  # noqa: E402
 
 import controle_s2 as c2  # noqa: E402

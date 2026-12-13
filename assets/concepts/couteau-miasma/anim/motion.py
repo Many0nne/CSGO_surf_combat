@@ -148,7 +148,9 @@ def build_frames_track(track):
                 # A5 : bras tendus par le poids de l'arme, épaule tirée vers le poignet (coude presque droit)
                 arm = pl.solve_arm_tendu(side, wrist, sh, track["bras_tendus"])
             else:
-                arm = pl.solve_arm(side, wrist, sh, pl.POLE[side])
+                # H2 : « poles » d'une image (direction des coudes), sinon celle du rig
+                pole = np.asarray(fr["poles"][side], float) if fr.get("poles") else pl.POLE[side]
+                arm = pl.solve_arm(side, wrist, sh, pole)
                 # H1 : « coudes_visibles » garde les épaules données même si un coude entre dans le cadre (bras levés
                 # au-dessus de la tête) ; sinon, recherche d'une épaule sans défaut
                 if pl.check_arm(arm) and not track.get("coudes_visibles"):
