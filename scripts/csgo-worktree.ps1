@@ -55,6 +55,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 't3-threads.ps1')
 
 # Racine du checkout principal, meme si le script est lance depuis la copie d'un worktree.
 $commonDir = git -C $PSScriptRoot rev-parse --path-format=absolute --git-common-dir
@@ -130,7 +131,7 @@ function Register-Owner([string]$Thread) {
   if ($session) {
     if ($session -notin $entry.sessions) { $entry.sessions = @($entry.sessions) + $session }
     # Le thread T3 (stable meme apres /clear) ; vide si la session ne tourne pas dans T3.
-    $t = python -I (Join-Path $PSScriptRoot 't3_threads.py') thread-of $session 2>$null
+    $t = Invoke-T3Threads thread-of $session
   }
   if ($t -and $t -notin $entry.threads) { $entry.threads = @($entry.threads) + $t }
   ConvertTo-Json @($owners) -Depth 4 | Set-Content $ownersFile
@@ -222,7 +223,7 @@ function Get-StudioLockStaleReason($Lock) {
   $entry = Get-Owners | Where-Object { $_.branch -eq $Lock.branch } | Select-Object -First 1
   $threads = @($entry.threads | Where-Object { $_ })
   if ($threads) {
-    $states = python -I (Join-Path $PSScriptRoot 't3_threads.py') status @threads 2>$null | ConvertFrom-Json
+    $states = Invoke-T3Threads status @threads | ConvertFrom-Json
     if ($states -and -not @($threads | Where-Object { $states.$_ -eq 'active' })) { return 'threads T3 termines' }
   }
   return $null
