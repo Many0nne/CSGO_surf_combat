@@ -271,6 +271,24 @@ return function(T, Loader)
 			T.expectEqual(islands[2].minY, 80)
 		end)
 
+		T.it("découpe le graphe en composantes fortement connexes", function()
+			-- 1 ⇄ 2 → 3 ⇄ 4, 5 seule (arrivée d'une descente depuis 4)
+			local positions = {}
+			for i = 1, 5 do
+				positions[i] = Vector3.new(i * 4, 0, 0)
+			end
+			local g = graph(positions, { { 1, 2 }, { 3, 4 } })
+			table.insert(g.out[2], 3)
+			table.insert(g.outKind[2], NavRules.DROP)
+			table.insert(g.out[4], 5)
+			table.insert(g.outKind[4], NavRules.DROP)
+			local comp, count = NavRules.components(g)
+			T.expectEqual(count, 3)
+			T.expectEqual(comp[1], comp[2])
+			T.expectEqual(comp[3], comp[4])
+			T.expectEqual(comp[1] ~= comp[3] and comp[3] ~= comp[5] and comp[1] ~= comp[5], true)
+		end)
+
 		T.it("les données de circuits de chaque map se chargent sans entrée écartée", function()
 			for _, mapName in { "Ski2" } do
 				local data = Loader.new():require("src/server/bots/circuits/" .. mapName)

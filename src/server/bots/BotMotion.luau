@@ -120,7 +120,13 @@ function BotMotion._rideTick(self: BotMotion, dt: number)
 	local rotation = self:_turn(pos, velocity, dt)
 	local cf = CFrame.new(pos) * rotation
 	if ride.tick >= #ride.traj.points - 1 then
-		motor.velocity = Vector3.new(velocity.X, 0, velocity.Z)
+		local flat = Vector3.new(velocity.X, 0, velocity.Z)
+		if ride.traj.circuit and flat.Magnitude > self.wishSpeed then
+			-- Circuit enregistré (#696) : le joueur se posait parfois vite ; le bot repart à sa vitesse de course plutôt
+			-- que de glisser au-delà d'une plateforme étroite
+			flat = flat.Unit * self.wishSpeed
+		end
+		motor.velocity = flat
 		motor:teleport(cf)
 		self.ride = nil
 		self.navigator:rideFinished(ride.traj)

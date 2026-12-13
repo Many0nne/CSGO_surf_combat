@@ -6,7 +6,7 @@
 --    saut sur un rebord (même trajet en L, parcouru dans un sens ou dans l'autre), plus une arête par échelle et une
 --    par rampe de surf et par sens (#142 : trajet simulé par RampSim, de la case d'entrée à la case de sortie), plus
 --    une par circuit enregistré de la map (#696 : run d'un joueur rejoué, données dans bots/circuits/<Map>) ;
--- 3. cases gardées : celles d'où l'on va partout et revient (NavRules.stronglyConnected depuis un point d'apparition) ;
+-- 3. cases gardées : celles d'où l'on va partout et revient (NavRules.mainComponent depuis un point d'apparition) ;
 -- 4. points de passage (NavRules.cluster) et leur note fixe (vue entre points, hauteur, couvert, type).
 -- Le calcul est étalé sur plusieurs frames (NAV_BUILD_BUDGET par frame, repère « nav plan » du MicroProfiler et de la
 -- sonde serveur). Une map rangée se construit sur une copie dans un WorldModel hors du Workspace (#605, MapRotation) :
@@ -743,7 +743,8 @@ function NavBuilder._build(map: Instance, queryWorld: WorldRoot, slice: () -> ()
 	graph.rampCost = rampCost
 	phases.ramps = os.clock() - phaseStart
 
-	-- 3. Cases gardées, depuis le point d'apparition au sol le plus central (sinon la case la plus reliée)
+	-- 3. Cases gardées : la plus grande composante fortement connexe atteignable depuis le point d'apparition au sol le plus
+	-- central (sinon la case la plus reliée), celle de l'apparition sauf sur une map qu'on quitte sans retour (Ski2, #696)
 	local seed: number? = nil
 	local spawns = map:FindFirstChild(MapGeometry.GROUND_SPAWNS)
 	if spawns then
@@ -764,7 +765,7 @@ function NavBuilder._build(map: Instance, queryWorld: WorldRoot, slice: () -> ()
 			end
 		end
 	end
-	local keep = if seed then NavRules.stronglyConnected(graph, seed) else {}
+	local keep = if seed then NavRules.mainComponent(graph, seed) else {}
 	slice()
 	local clearance = NavRules.clearance(graph, BotConfig.BHOP_CLEARANCE_MAX)
 	graph.cellCost = NavRules.addAvoidCosts(NavRules.borderCosts(clearance), avoid)
