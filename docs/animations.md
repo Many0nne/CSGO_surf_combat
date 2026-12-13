@@ -850,6 +850,14 @@ Pièges et mesures :
   l'œil en jeu (non vérifié par capture, #221). Le son `Bolt` de la piste part avant la coupure (`DebugPlaytest` AWP :
   `Bolt Sound` atteint). Vérifié en Studio : 4 clics à ~1,5 s, 4 touches serveur, aucun clic ignoré. Invariant testé
   par `tests/specs/WeaponConfig.spec.luau`.
+- **Tourner la face d'une lame sans roulis (#694, H1) :** avec un transport parallèle (aucune rotation autour de l'axe
+  de la lame), l'orientation finale dépend du chemin suivi par la pointe, pas seulement de la direction d'arrivée. De
+  la tenue R2 de MIASMA, pivoter la lame jusqu'à la verticale dans le plan de l'écran laisse la face à 45° du plan de
+  visée (le tranchant regarde de biais) ; passer la pointe en arrière au-dessus de la tête (≈ 67°) l'amène sur l'arête.
+  Régler ce détour par le calcul (`specs_h1.regler_arriere`), pas à l'œil.
+- **Coude dans le cadre et `motion.build_frames_track` :** un bras dont le coude entre dans le cadre est remplacé par
+  `search_shoulder`, qui l'envoie hors champ (bras levés au-dessus de la tête : un seul bras visible, en aplat). Pour
+  garder les épaules données, mettre `coudes_visibles = True` sur la piste.
 - **Viewmodel dans Studio :** vérifier `PrimaryPart` avant un playtest. Il a disparu de l'instance Studio de l'AWP pendant la
   refonte, Rojo connecté à un autre worktree, alors que le `.rbxm` exporté l'avait encore (cause non établie). Le viewmodel
   retombe alors sur `HumanoidRootPart` et se décale de (-0,19 ; 0 ; 0,14) par rapport au rendu. Réparation : `CLAUDE.md`.

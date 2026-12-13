@@ -149,7 +149,9 @@ def build_frames_track(track):
                 arm = pl.solve_arm_tendu(side, wrist, sh, track["bras_tendus"])
             else:
                 arm = pl.solve_arm(side, wrist, sh, pl.POLE[side])
-                if pl.check_arm(arm):
+                # H1 : « coudes_visibles » garde les épaules données même si un coude entre dans le cadre (bras levés
+                # au-dessus de la tête) ; sinon, recherche d'une épaule sans défaut
+                if pl.check_arm(arm) and not track.get("coudes_visibles"):
                     arm = pl.search_shoulder(side, wrist) or arm
             arms[side] = arm
         eye = pl.apply(M, pl.REP["PivotOeil"])

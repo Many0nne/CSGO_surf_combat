@@ -88,6 +88,9 @@ VUE = [
     (2.10, 0.0, 0.0, 0.0),
 ]
 T_FIN = MAINS[-1][0]
+# H1 : résistance de la cible à l'impact, (début, fin, amortissement ajouté au début, qui décroît jusqu'à 0 à la fin) ;
+# vide par défaut (aucun effet)
+FREIN = []
 SUIVI_EPAULES = 0.2
 ROULIS_MAX = math.radians(30)
 
@@ -123,10 +126,18 @@ def intention(t):
     return unit(d), k0 + (k1 - k0) * a, c0 + (c1 - c0) * a
 
 
-# Cette méthode permet de lire la rotation de la vue à l'instant t (lacet, tangage, roulis, PCHIP).
+_VUE_CACHE = {}
+
+
+# Cette méthode permet de lire la rotation de la vue à l'instant t (lacet, tangage, roulis, PCHIP) ; H1 : interpolation
+# gardée en cache tant que la table VUE ne change pas (même résultat, simulation bien plus rapide).
 def vue(t):
-    ts = [k[0] for k in VUE]
-    return [float(PchipInterpolator(ts, [k[j] for k in VUE])(t)) for j in (1, 2, 3)]
+    cle = tuple(tuple(k) for k in VUE)
+    f = _VUE_CACHE.get(cle)
+    if f is None:
+        ts = [k[0] for k in VUE]
+        f = _VUE_CACHE[cle] = [PchipInterpolator(ts, [k[j] for k in VUE]) for j in (1, 2, 3)]
+    return [float(g(t)) for g in f]
 
 
 # Cette méthode permet de simuler la lame (pendule 3D accroché aux mains) : gravité dans l'espace de la caméra tournée,
@@ -153,6 +164,9 @@ def simulate(t0=0.0, d0=None, w0=None):
         if s > 1e-9:
             tau += k * math.atan2(s, d.dot(tgt)) * axis / s
         tau -= (AMORT + 2 * ZETA * math.sqrt(k * I_PIVOT)) * w
+        for f0, f1, c in FREIN:  # H1 : la lame traverse la cible, qui en absorbe une part de l'élan (résistance dégressive)
+            if f0 <= t < f1:
+                tau -= c * (1 - (t - f0) / (f1 - f0)) * w
         wd = tau / I_PIVOT
         wd -= d * d.dot(wd)  # pas de rotation autour de l'axe de la lame
         return np.cross(w, d), wd
