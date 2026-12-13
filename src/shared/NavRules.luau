@@ -494,7 +494,8 @@ end
 -- grande composante fortement connexe atteignable depuis seed (point d'apparition). C'est celle de seed sur une map où
 -- l'on revient à l'apparition (Dizzy, Radoub : même résultat que stronglyConnected) ; sur Ski2, la salle d'apparition
 -- ne se quitte que par un circuit sans retour, et la composante gardée est la boucle des circuits qu'on y rejoint.
-function NavRules.mainComponent(graph: Graph, seed: number): { [number]: boolean }
+-- Renvoie aussi la taille de la composante de seed (journal : comparaison avec l'ancienne règle).
+function NavRules.mainComponent(graph: Graph, seed: number): ({ [number]: boolean }, number)
 	local own = NavRules.stronglyConnected(graph, seed)
 	local ownSize = 0
 	for _ in own do
@@ -516,7 +517,7 @@ function NavRules.mainComponent(graph: Graph, seed: number): { [number]: boolean
 		end
 	end
 	if reachedCount <= 2 * ownSize then
-		return own -- aucune autre composante ne peut être plus grande que celle de seed
+		return own, ownSize -- aucune autre composante ne peut être plus grande que celle de seed
 	end
 	local comp, count = NavRules.components(graph)
 	local sizes = table.create(count, 0)
@@ -530,7 +531,7 @@ function NavRules.mainComponent(graph: Graph, seed: number): { [number]: boolean
 		end
 	end
 	if best == comp[seed] then
-		return own
+		return own, ownSize
 	end
 	local keep = {}
 	for id in reached do
@@ -538,7 +539,7 @@ function NavRules.mainComponent(graph: Graph, seed: number): { [number]: boolean
 			keep[id] = true
 		end
 	end
-	return keep
+	return keep, ownSize
 end
 
 -- Plateforme écartée du plan (#696) : cases non gardées reliées à pied

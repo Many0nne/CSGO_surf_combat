@@ -372,6 +372,15 @@ function NavDebug.init(navigators: () -> { Entry })
 					table.sort(taken)
 					print("[Nav] circuits empruntés : " .. table.concat(taken, ", "))
 				end
+				if BotNavigator.stats.rideDeaths > 0 then
+					print(
+						string.format(
+							"[Nav] morts pendant un trajet rejoué ou juste après : %d, dont %d chutes",
+							BotNavigator.stats.rideDeaths,
+							BotNavigator.stats.rideFalls
+						)
+					)
+				end
 				local b = BotBrain.stats
 				print(
 					string.format(

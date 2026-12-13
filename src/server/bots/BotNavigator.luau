@@ -80,7 +80,8 @@ export type BotNavigator = typeof(setmetatable(
 
 -- Bilan de tous les bots depuis le démarrage (debug Studio : NavDebug l'affiche dans la console)
 -- passed : arêtes franchies par type ; bhopRuns / bhopJumps : séries de sauts commencées, sauts enchaînés ;
--- bhopTopSpeed : plus haute vitesse atteinte en bhop ; circuits : trajets finis par circuit enregistré (#696)
+-- bhopTopSpeed : plus haute vitesse atteinte en bhop ; circuits : trajets finis par circuit enregistré (#696) ;
+-- rideDeaths, rideFalls : morts en trajet (BotManager)
 BotNavigator.stats = {
 	reached = 0,
 	banned = 0,
@@ -89,6 +90,8 @@ BotNavigator.stats = {
 	bhopJumps = 0,
 	bhopTopSpeed = 0,
 	circuits = {} :: { [string]: number },
+	rideDeaths = 0, -- morts pendant un trajet rejoué ou juste après (#696)
+	rideFalls = 0, -- dont chutes sous la hauteur de mort
 }
 
 local IDLE: Intent = {

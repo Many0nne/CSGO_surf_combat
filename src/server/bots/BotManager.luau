@@ -253,6 +253,39 @@ local function dropPrepared(bot: Bot)
 	end
 end
 
+-- Mort pendant un trajet rejoué ou juste après (s) : comptée au bilan (#696, « aucune chute en circuit »)
+local RIDE_DEATH_WINDOW = 3
+
+-- Cette méthode permet de noter la mort d'un bot pendant un trajet rejoué (rampe, circuit) ou dans les RIDE_DEATH_WINDOW
+-- secondes qui suivent lorsqu'il meurt : bilan [Nav] (morts en trajet, dont chutes sous la hauteur de mort) et warn.
+local function noteRideDeath(motion: any, root: BasePart)
+	if not motion then
+		return
+	end
+	local riding = motion.ride ~= nil
+	if not riding and os.clock() - motion.lastRideEnd > RIDE_DEATH_WINDOW then
+		return
+	end
+	local name = if riding then motion.ride.traj.circuit or "rampe" else motion.lastRide
+	local map = MapSelection.current()
+	local killY = map and map:GetAttribute("KillHeight")
+	local fell = type(killY) == "number" and root.Position.Y <= killY + 1
+	local stats = motion.navigator.stats
+	stats.rideDeaths += 1
+	if fell then
+		stats.rideFalls += 1
+	end
+	warn(
+		string.format(
+			"[Nav] bot mort %s le trajet %s en %s%s",
+			if riding then "pendant" else "juste après",
+			tostring(name),
+			tostring(root.Position),
+			if fell then " (chute)" else ""
+		)
+	)
+end
+
 -- Cette méthode permet de faire apparaître un bot préparé lorsque le round est actif et son délai passé : inscrit,
 -- branché, mis en jeu (changement de parent) puis placé au sol (SpawnManager.place).
 local function spawnBot(bot: Bot)
@@ -268,6 +301,7 @@ local function spawnBot(bot: Bot)
 	-- Réapparition gérée ici (diedAt), pas par le rappel du round : un bot réapparaît aussi au round suivant
 	deps.onCharacter(bot.participant, char, function() end)
 	humanoid.Died:Connect(function()
+		noteRideDeath(bot.motion, root)
 		bot.diedAt = os.clock()
 		bot.motion = nil
 		bot.brain = nil

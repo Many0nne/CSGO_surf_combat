@@ -765,7 +765,10 @@ function NavBuilder._build(map: Instance, queryWorld: WorldRoot, slice: () -> ()
 			end
 		end
 	end
-	local keep = if seed then NavRules.mainComponent(graph, seed) else {}
+	local keep: { [number]: boolean }, keptSpawn = {}, 0
+	if seed then
+		keep, keptSpawn = NavRules.mainComponent(graph, seed)
+	end
 	slice()
 	local clearance = NavRules.clearance(graph, BotConfig.BHOP_CLEARANCE_MAX)
 	graph.cellCost = NavRules.addAvoidCosts(NavRules.borderCosts(clearance), avoid)
@@ -903,6 +906,7 @@ function NavBuilder._build(map: Instance, queryWorld: WorldRoot, slice: () -> ()
 		stats = {
 			cells = #positions,
 			kept = kept,
+			keptSpawn = keptSpawn, -- cases de la composante de l'apparition (#696 : égal à kept sauf sur Ski2)
 			avoided = avoided,
 			walk = counts[NavRules.WALK],
 			drop = counts[NavRules.DROP],

@@ -43,10 +43,11 @@ function NavPlan.build(map: Instance, world: WorldRoot?): Plan?
 	local s = plan.stats
 	print(
 		string.format(
-			"[Nav] %s : %d cases (%d gardées, %d à éviter), %d points, arêtes marche %d / descente %d / saut %d / échelle %d / rampe %d / circuit %d, %d échelles, %d rampes, %.1f s (cases %.1f, marche %.1f, rebords %.1f, rampes %.1f, vue %.1f)",
+			"[Nav] %s : %d cases (%d gardées dont %d de l'apparition, %d à éviter), %d points, arêtes marche %d / descente %d / saut %d / échelle %d / rampe %d / circuit %d, %d échelles, %d rampes, %.1f s (cases %.1f, marche %.1f, rebords %.1f, rampes %.1f, vue %.1f)",
 			plan.mapName,
 			s.cells,
 			s.kept,
+			s.keptSpawn,
 			s.avoided,
 			s.waypoints,
 			s.walk,

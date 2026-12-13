@@ -30,6 +30,9 @@ type Relay = (Model, BasePart, CFrame) -> ()
 -- où il va ; aiming : il vise une cible (rotation rapide, et pas de gain d'air strafe pendant la visée)
 export type Gaze = { lookAt: Vector3?, aiming: boolean }
 
+-- Attribut de la racine pendant un trajet rejoué : nom du circuit (#696), sinon "rampe" (mesures, debug)
+local RIDE_ATTRIBUTE = "NavRide"
+
 -- Trajet de rampe rejoué : temps écoulé, écart entre le bot et le départ du trajet
 type Ride = { traj: RampRules.Trajectory, tick: number, offset: Vector3 } -- tick : pas du trajet rejoués
 
@@ -48,6 +51,8 @@ export type BotMotion = typeof(setmetatable(
 		wishSpeed: number,
 		gaze: Gaze,
 		ride: Ride?, -- trajet de rampe en cours (#142)
+		lastRide: string?, -- dernier trajet joué (nom du circuit, sinon "rampe") et instant de sa fin (os.clock, bilan #696)
+		lastRideEnd: number,
 	},
 	BotMotion
 ))
@@ -77,6 +82,7 @@ function BotMotion.new(char: Model, root: BasePart, humanoid: Humanoid, weaponNa
 		frozen = false,
 		wishSpeed = runSpeed,
 		gaze = { lookAt = nil, aiming = false },
+		lastRideEnd = -math.huge,
 	}, BotMotion)
 	return self
 end
@@ -129,6 +135,8 @@ function BotMotion._rideTick(self: BotMotion, dt: number)
 		motor.velocity = flat
 		motor:teleport(cf)
 		self.ride = nil
+		self.lastRide, self.lastRideEnd = ride.traj.circuit or "rampe", os.clock()
+		self.root:SetAttribute(RIDE_ATTRIBUTE, nil)
 		self.navigator:rideFinished(ride.traj)
 	else
 		motor.velocity = velocity
@@ -164,6 +172,7 @@ function BotMotion._tick(self: BotMotion, dt: number)
 	if intent.ride and not frozen then
 		-- Rampe (#142) : le trajet commence à la case d'entrée, l'écart avec le bot se résorbe au départ
 		self.ride = { traj = intent.ride, tick = 0, offset = foot - intent.ride.points[1] }
+		self.root:SetAttribute(RIDE_ATTRIBUTE, intent.ride.circuit or "rampe")
 		self:_rideTick(dt)
 		return
 	end
