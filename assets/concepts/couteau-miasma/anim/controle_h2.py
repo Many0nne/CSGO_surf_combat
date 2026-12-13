@@ -19,7 +19,7 @@ import math
 import os
 import sys
 
-os.environ["S2_SPEC"] = "specs_h2"
+os.environ.setdefault("S2_SPEC", "specs_h2")  # H3 : controle_h3 le règle sur specs_h3
 import numpy as np  # noqa: E402
 
 import controle_h1 as c1  # noqa: E402
@@ -80,12 +80,12 @@ def orientation_ecran(f):
     return {"part_dans_cadre": vis[0], "angle_pointe_depuis_verticale_deg": round(ang, 1), "a_plat": vis[2]}
 
 
-# Cette méthode permet de contrôler la voie H2 (mesures de H1 et de la relecture).
-def controler():
-    out = c1.controler("H2")
-    info = sp.INFOS["H2"]
+# Cette méthode permet de contrôler une voie (H2 par défaut ; H3 la réutilise) : mesures de H1 et de la relecture.
+def controler(nom="H2"):
+    out = c1.controler(nom)
+    info = sp.INFOS[nom]
     tp = info["temps"]
-    frames = motion.build_frames_track(sp.PISTES["LourdH2"])
+    frames = motion.build_frames_track(sp.PISTES["Lourd" + nom])
     i_som, i_sus = (int(round(tp[k][1] * FPS)) for k in ("arme", "suspension"))
     mesures = {i: bras(frames[i]) for i in range(len(frames))}
     dans = [i for i in range(i_sus + 1) if orientation_ecran(frames[i])]

@@ -47,7 +47,7 @@ VOIE = {
     **h1.VOIES["A"],
     "titre": "H2 : armé hors du cadre",
     # montée : les mains sortent par le haut du cadre (y > profondeur) à t_sortie, la lame au-dessus d'elles
-    "t_sortie": 0.34, "h_monte": (1.3, 0.2, -2.7),
+    "t_sortie": 0.34, "h_monte": tuple(float(x) for x in os.environ.get("H2_MONTE", "1.3,0.2,-2.7").split(",")),
     "h_sortie": tuple(float(x) for x in os.environ.get("H2_SORTIE", "0.5,2.25,-1.85").split(",")),
     # sommet : pommeau compris hors du cadre (rendus Studio : à 2,2 puis 2,4 studs de haut, le pommeau dépassait)
     "h_haut": (0.1, 2.6, -1.25), "h_sommet": (0.0, 2.7, -1.15),
@@ -76,7 +76,10 @@ def tables(v, gamma, face=None, d2=None, cible=CIBLE):
     mains = [(0.0, *uv_de(H_REPOS)), (0.12, *uv_de(H_REPOS + np.array([-0.3, 0.6, 0.15]))),
              (0.5 * ts + 0.06, *uv_de(np.asarray(v["h_monte"], float))), (ts, *uv_de(np.asarray(v["h_sortie"], float))),
              cle(0.5 * (ts + t1), v["h_haut"], face, cible), cle(t1, v["h_sommet"], face, cible),
-             cle(t2, v["h_sommet"], face, cible), cle(t_imp, v["h_impact"], face, cible), cle(t3, v["h_chute"], face, cible),
+             cle(t2, v["h_sommet"], face, cible)]
+    if v.get("h_chute_mi"):  # H3 : clé des mains en début de chute (t, position), absente par défaut
+        mains.append(cle(t2 + v["h_chute_mi"][0], v["h_chute_mi"][1], face, cible))
+    mains += [cle(t_imp, v["h_impact"], face, cible), cle(t3, v["h_chute"], face, cible),
              cle(t4 - 0.06, v["h_bas"], face, cible), cle(t4, v["h_bas2"], face, cible),
              (t4 + 0.45 * (tf - t4), *uv_de(np.asarray(v["h_releve"], float))), (tf, *uv_de(H_REPOS))]
     d_sus = haut(v["beta_sommet"], gamma)
