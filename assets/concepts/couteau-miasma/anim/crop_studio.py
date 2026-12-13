@@ -33,7 +33,7 @@ for name in sorted(os.listdir(SRC)):
     # notification Rojo (coin bas droit du viewport, en haut à gauche après retournement) : peinte du gris du fond
     if MASK:
         a0 = np.asarray(im).copy()
-        a0[:170, :270] = np.median(a0[175:215, 280:420].reshape(-1, 3), axis=0)
+        a0[:175, :300] = np.median(a0[180:220, 310:450].reshape(-1, 3), axis=0)
         im = Image.fromarray(a0)
     im.save(os.path.join(DST, name))
     a = np.asarray(im).astype(float)
