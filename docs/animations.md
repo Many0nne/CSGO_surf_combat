@@ -703,8 +703,12 @@ L'Inspect en jeu est un **post-traitement de la piste S3** (`git show 45b556af:�
 dans `export/anim_Inspect.json` : raccord R1 (18 → 24, Bézier sur SO(3) et l'anneau, vitesses reprises aux bouts),
 rotation de la lame présentée **jusqu'à la tranche** (204 → 213, aux angles à l'écran de la réf.), tour autour de
 l'index **dans le plan du couteau** (par la tranche à 217-218 comme la réf.), retour au repos d'un seul profil (bras
-parti à 221, couteau à 222) **au rythme du poing de la réf.**, repos à 238, piste de 8,000 s (S3 : 7,833 s). Mesures,
-vidéos : `worktrees/.briefs/karambit-695-inspect-raccords`, `karambit-695-inspect-r2-tranche` (`etape2`).
+parti à 221, couteau à 222) **au rythme du poing de la réf.**, repos à 238, piste de 8,000 s (S3 : 7,833 s). Publiée
+le 13/12 (id `116985120482300`, `export/ids.json`) et branchée par `install_anims.luau` ; vérifiée en jeu (fin sur
+l'Idle sans saut, coup qui la coupe en fondu, `DebugPlaytest` 9/9). Mesures, vidéos :
+`worktrees/.briefs/karambit-695-inspect-raccords`, `karambit-695-inspect-r2-tranche` (`etape2`, `etape3`).
+Republier : `inspect_raccords.py build`, `make_rbxm.luau … Inspect`, `publish.sh … Karambit_ Inspect`, puis
+`install_anims.luau` (Studio déconnecté de ce Rojo).
 
 **Pièges.**
 - **Une rotation qui dépasse la tranche se lit comme une « téléportation »** : la S3 tournait la lame présentée d'un
@@ -724,6 +728,9 @@ vidéos : `worktrees/.briefs/karambit-695-inspect-raccords`, `karambit-695-inspe
   exactement nul, arrêt sur image du montage) : la fin du mouvement est à 238 (poing au repos), pas à 297. Relever le
   trajet du poing image par image (`outils/restref.py` du dossier `karambit-695-inspect-r2-tranche`) et caler le
   retour sur la part parcourue.
+- **Vérifier en jeu : pendant le playtest, les bots tuent le joueur entre deux appels MCP** : figer les bots
+  (`workspace:SetAttribute("DebugBotsFreeze", true)`) avant de rejouer l'Inspect ; pour une capture à une image
+  donnée, figer la piste (`AdjustSpeed(0)`, `TimePosition`) dans le même appel que sa recherche.
 - **Ne pas relancer `inspect_track.py inspect`** : il lit `export/anim_Inspect.json` comme base, qui est désormais la
   sortie d'`inspect_raccords.py`. Un changement de l'Inspect part de la S3 (`45b556af`) dans `inspect_raccords.py`.
 
