@@ -643,10 +643,318 @@ class Tenue:
 		return k, self.arm(k, self.wrist(t))
 
 
-def write(pose, path, rest):
-	"""Cette méthode permet d'écrire la piste (format make_rbxm) : clés de la S3 jusqu'à 18, quarts d'image sur la
-	redescente, images entières ensuite, marqueurs de la S3."""
-	keys = sorted({round(f["t"] * FPS, 4) for f in PUB["frames"] if f["t"] * FPS <= T0} | {round(T0 + H * i, 2) for i in range(int((math.ceil(rest) - T0) / H) + 1)} | {float(i) for i in range(int(math.ceil(rest)), int(LAST) + 1)})
+# Réf., image 19 : orientation du couteau ajustée sur la silhouette de la lame (ref_blade_fit.py, ajustement conjoint
+# des images 18 à 20). Solution « lame vers l'horizon » (pointe 2,3 stud plus loin que l'anneau), coût 24,8 contre 43,6
+# pour sa miroir « lame vers la caméra » (celle que suivaient la S3 sur la tenue et A'). Rotation, repère caméra.
+REF_HOLD = np.array([[-0.93795, -0.07478, -0.33862], [-0.1068, -0.86672, 0.48723], [-0.32992, 0.49316, 0.80495]])
+AL_END = 5.0  # fin de l'aller gardé tel quel (images)
+# Variantes « lame vers l'horizon » : fin du passage de l'orientation de l'aller à celle de la réf. (hors champ), fenêtre
+# de la rotation vers le repos, horloge de l'anneau (« s3 » : trajet de la S3, repos à 28 ; « ref » : repos à 29).
+HZ_VARIANTS = {
+	"D": {"turn_end": 9.0, "rot": (23.0, 28.0), "clock": "s3"},
+	"E": {"turn_end": 9.0, "rot": (22.5, 28.5), "clock": "ref"},
+}
+HZ_KNOTS = [5.25, 5.5, 6.0, 6.5, 7.0, 8.0, 9.0, 10.0, 12.0, 14.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0]
+HZ_A18 = float(os.environ.get("STAB_HZ_A18", "58"))  # grand axe visible du bras visé à 18 (le plus haut atteignable ~61)
+HZ_ARM_W = float(os.environ.get("STAB_HZ_ARM_W", "1.5"))  # degrés d'écart au grand axe visé qui pèsent 1
+HZ_PEAK = float(os.environ.get("STAB_HZ_PEAK", "17.0"))  # fin du trajet de l'anneau vers la droite (au-dessus du cadre)
+
+
+def ortho(R):
+	"""Cette méthode permet de ramener une matrice proche d'une rotation à la rotation la plus proche (SVD)."""
+	u, _, vt = np.linalg.svd(R)
+	return u @ vt
+
+
+class Horizon:
+	"""Cette classe permet de construire les variantes D / E : lame vers l'horizon et boucle vers nous de la fin de l'aller
+	jusqu'à la rotation vers le repos (orientation de la réf. ajustée sur sa lame, tenue), anneau sur le trajet de la S3
+	(droit vers le bas puis vers la gauche), une seule rotation vers le repos ; l'avant-bras porté par un poignet lisse."""
+
+	def __init__(self, turn_end=8.0, rot=(23.0, 28.0), clock="s3"):
+		"""Cette méthode permet de relever les bouts, de régler la rotation vers le repos, puis le poignet."""
+		self.k5, self.lo5 = played(AL_END)
+		self.kR, self.loR = played(LAST)
+		self.Rh = ortho(REF_HOLD)
+		self.grip, _ = gc_mod.grip_ec(RIG)
+		k_prev = played(AL_END - H)[0]
+		self.om5 = Rotation.from_matrix(self.k5[:3, :3] @ k_prev[:3, :3].T).as_rotvec() / H  # vitesse de l'aller (rad / image)
+		self.r_end = Rotation.from_matrix(self.Rh @ self.k5[:3, :3].T).as_rotvec()
+		self.t1 = turn_end
+		self.a, self.b = rot
+		self.clock = clock
+		self.rest = max(self.b, 29.0 if clock == "ref" else 28.0)
+		if clock == "ref":
+			# part du trajet de l'anneau (S3, 18 → 28) donnée au rythme du poing de la réf. (18 → 29)
+			ts = np.arange(T0, 28.0 + 1e-9, H)
+			pts = np.array([self.ring_s3(float(t)) for t in ts])
+			arc = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
+			self.arc_ts, self.arc = ts, arc / arc[-1]
+			v0 = float(np.linalg.norm(self.ring_s3(T0) - self.ring_s3(T0 - H)) / H) / arc[-1]
+			self.ref_clock = self._ref_clock(v0)
+		self.bv = np.zeros(6)
+		self._fit_rot()
+		self._fit_wrist()
+
+	def _ref_clock(self, v0):
+		"""Cette méthode permet de donner la part du trajet de l'anneau à l'instant t, au rythme du poing de la réf."""
+		ks = sorted(REF_POS)
+		xs, ys = np.array(ks, float), np.array([REF_POS[k] for k in ks])
+		d = PchipInterpolator(xs, ys).derivative()(xs)
+		d[0], d[-1] = v0, 0.0
+		f = CubicHermiteSpline(xs, ys, d)
+		return lambda t: 0.0 if t <= T0 else (1.0 if t >= REST else float(np.clip(f(t), 0.0, 1.0)))
+
+	@staticmethod
+	def ring_raw(t):
+		"""Cette méthode permet de donner l'anneau de la S3 (repère caméra) à l'instant t, tel quel."""
+		return bp.point(played(t)[0], KP.ring)
+
+	def ring_s3(self, t):
+		"""Cette méthode permet de donner l'anneau de la S3 à l'instant t, avec son x à l'écran recalé de 15 à 19,5 : le
+		trajet vers la droite finit à HZ_PEAK (anneau encore au-dessus du cadre), puis ne fait qu'aller à gauche."""
+		p = self.ring_raw(t)
+		if not 15.0 < t < 19.5:
+			return p
+		if getattr(self, "_xfix", None) is None:
+			sx = lambda u: float(ae.screen(self.ring_raw(u))[0])  # noqa: E731
+			ks = [15.0, 15.5, HZ_PEAK, 18.5, 19.0, 19.5]
+			vals = [sx(15.0), sx(15.5), sx(18.0), sx(18.5), sx(19.0), sx(19.5)]
+			self._xfix = PchipInterpolator(ks, vals)
+		d = -p[2]
+		q = p.copy()
+		q[0] = (float(self._xfix(t)) - 0.5) * d * 2 * 16 / 9
+		return q
+
+	def ring(self, t):
+		"""Cette méthode permet de donner la place de l'anneau à l'instant t : trajet de la S3, au rythme choisi."""
+		if self.clock != "ref" or t <= T0:
+			return self.ring_s3(min(t, LAST))
+		u = self.ref_clock(t)
+		return self.ring_s3(float(np.interp(u, self.arc, self.arc_ts)))
+
+	def orient(self, t, bv=None):
+		"""Cette méthode permet de donner l'orientation du couteau : aller de la S3 jusqu'à 5, passage (hors champ, vitesse
+		de l'aller reprise) à l'orientation de la réf., tenue, puis une seule rotation (Slerp corrigé) vers le repos."""
+		if t <= AL_END:
+			return played(t)[0][:3, :3]
+		R5 = self.k5[:3, :3]
+		if t < self.t1:
+			T = self.t1 - AL_END
+			s = (t - AL_END) / T
+			h10, h01 = s**3 - 2 * s * s + s, -2 * s**3 + 3 * s * s
+			r = h10 * T * self.om5 + h01 * self.r_end
+			return Rotation.from_rotvec(r).as_matrix() @ R5
+		if t <= self.a:
+			return self.Rh
+		if t >= self.b:
+			return self.kR[:3, :3]
+		s = smooth_step((t - self.a) / (self.b - self.a))
+		bv = self.bv if bv is None else bv
+		v = Rotation.from_matrix(self.Rh.T @ self.kR[:3, :3]).as_rotvec()
+		bump = bv[:3] * 4 * s * (1 - s) + bv[3:] * 10.4 * s * (1 - s) * (1 - 2 * s)
+		return Rotation.from_rotvec(bump).as_matrix() @ self.Rh @ Rotation.from_rotvec(v * s).as_matrix()
+
+	def knife(self, t, bv=None):
+		"""Cette méthode permet de donner le couteau à l'instant t : orientation, anneau à sa place."""
+		if t <= AL_END:
+			return played(t)[0]
+		R = self.orient(t, bv)
+		return bp.frame(R, self.ring(t) - R @ KP.ring)
+
+	def _fit_rot(self):
+		"""Cette méthode permet de régler la cloche et le S de la rotation vers le repos : manche qui ne tourne que vers la
+		gauche à l'écran et sans pointe de vitesse, pointe qui ne fait que revenir de l'horizon (profondeur), rotation
+		restante qui ne fait que baisser, une seule bosse de vitesse."""
+		from scipy.optimize import least_squares
+
+		ts = np.arange(self.a, self.b + 1e-9, H)
+
+		def res(bv):
+			"""Cette méthode permet de mesurer les retours en arrière de la rotation pour des réglages bv."""
+			out, prev, ws, Rp = [], None, [], None
+			for t in ts:
+				k = self.knife(float(t), bv)
+				a, _, _ = screen_measures(k)
+				ring, tip = bp.point(k, KP.ring), bp.point(k, KP.tip)
+				d = float(ring[2] - tip[2])
+				rk = math.degrees(Rotation.from_matrix(self.kR[:3, :3] @ k[:3, :3].T).magnitude())
+				if Rp is not None:
+					ws.append(math.degrees(Rotation.from_matrix(k[:3, :3] @ Rp.T).magnitude()))
+				Rp = k[:3, :3]
+				if prev is not None:
+					pa, pd, prk = prev
+					out += [max(0.0, wrap(a - pa)) * 3.0, max(0.0, abs(wrap(a - pa)) - POLE_Q) * 1.5, max(0.0, d - pd) * 40.0, max(0.0, rk - prk) / 2.0]
+				prev = (a, d, rk)
+			m = int(np.argmax(ws))
+			out += [max(0.0, ws[j - 1] - ws[j]) * 5.0 for j in range(1, m + 1)]
+			out += [max(0.0, ws[j] - ws[j - 1]) * 5.0 for j in range(m + 1, len(ws))]
+			return np.r_[np.array(out), bv * 2.0]
+
+		c0 = float(np.sum(res(np.zeros(6)) ** 2) / 2)
+		sol = least_squares(res, np.zeros(6), diff_step=1e-2, max_nfev=200)
+		self.bv = sol.x
+		print("rotation : coût", round(c0, 2), "->", round(float(sol.cost), 2), "réglages", np.round(sol.x, 3))
+
+	def arm(self, k, w):
+		"""Cette méthode permet de placer l'avant-bras porté par le couteau k et le poignet w = (pli, déviation) en degrés."""
+		return jf.wrist_arm(k, self.grip, math.radians(w[0]), math.radians(w[1]))
+
+	def wrist_of(self, k, lo):
+		"""Cette méthode permet de retrouver le poignet (pli, déviation) qui place l'avant-bras lo sur le couteau k."""
+		from scipy.optimize import least_squares
+
+		res = lambda w: np.r_[(self.arm(k, w)[:3, :3] - lo[:3, :3]).ravel() * 10, self.arm(k, w)[:3, 3] - lo[:3, 3]]  # noqa: E731
+		sol = least_squares(res, np.zeros(2))
+		return sol.x, float(np.abs(res(sol.x)).max())
+
+	def arm_target(self, t):
+		"""Cette méthode permet de donner le grand axe visible du bras visé à partir de 18 : la manche de la réf. ramenée de
+		HZ_A18 (18) au grand axe du repos (28), au rythme de la réf."""
+		ks = sorted(REF_SLEEVE)
+		f = PchipInterpolator(ks, [(REF_SLEEVE[k] - REF_SLEEVE[28]) / (REF_SLEEVE[18] - REF_SLEEVE[28]) for k in ks])
+		tt = min(max(t, 18.0), 28.0)
+		if self.clock == "ref":
+			tt = 18.0 + (tt - 18.0) * 10.0 / 11.0 if t < 29.0 else 28.0
+		return self.ax_rest + (HZ_A18 - self.ax_rest) * float(f(tt))
+
+	def _terms(self, t, k, lo, ax, axp, Rp, wp):
+		"""Cette méthode permet de donner les écarts d'une pose du bras : coude et coupe hors du cadre, seuils de la prise,
+		grand axe visé (dès 18) et qui ne remonte pas, accélération angulaire du bras."""
+		fm = at.frame_measures(G, k, lo)
+		wr = Rotation.from_matrix(lo[:3, :3] @ Rp.T).as_rotvec()
+		out = [
+			jf.frame_penalty(lo) * 2000.0,
+			max(0.0, 0.55 - fm["axe_dans_bras"]) * 100.0,
+			max(0.0, fm["anneau_hors"] - RING_FIT) * 400.0,
+			fm["lame_dans_bras"] * 200.0,
+		]
+		if t >= 18.0:
+			out += [(ax - self.arm_target(t)) / HZ_ARM_W, max(0.0, ax - axp + 0.05) * MONO]
+		else:
+			out += [0.0, 0.0]
+		out += list(np.degrees(wr - wp) * SMOOTH)
+		return np.array(out), wr
+
+	def _fit_wrist(self):
+		"""Cette méthode permet de régler le poignet : départ choisi sur une grille (programmation dynamique), puis d'un seul coup sur toute la piste en splines cubiques (nœuds HZ_KNOTS), poignet de la S3 et sa
+		vitesse à 5, poignet du repos à vitesse nulle au repos."""
+		from scipy.interpolate import CubicSpline
+		from scipy.optimize import least_squares
+
+		self.ax_rest = arm_axis_smooth(self.loR)
+		self.w5, e5 = self.wrist_of(self.k5, self.lo5)
+		w5b, _ = self.wrist_of(played(AL_END - H)[0], played(AL_END - H)[1])
+		self.dw5 = (self.w5 - w5b) / H
+		self.wR, eR = self.wrist_of(self.kR, self.loR)
+		print("poignet à 5 :", np.round(self.w5, 2), f"(écart {e5:.1e}), au repos :", np.round(self.wR, 2), f"(écart {eR:.1e})")
+		self.ts = [round(float(t), 2) for t in np.arange(AL_END + H, self.rest + 1e-9, H)]
+		self.knives = {t: self.knife(t) for t in self.ts}
+		lo_prev = played(AL_END - H)[1]
+		Rp, wp = self.lo5[:3, :3], Rotation.from_matrix(self.lo5[:3, :3] @ lo_prev[:3, :3].T).as_rotvec()
+		self.w_arm5 = wp.copy()
+		knots = [k for k in HZ_KNOTS if AL_END < k < self.rest]
+		dp = self._dp_wrist(knots)
+		x0 = np.concatenate([dp[k] for k in knots])
+
+		def make(x):
+			"""Cette méthode permet de faire les splines du poignet depuis les valeurs aux nœuds."""
+			xs = [AL_END] + knots + [self.rest]
+			vals = np.vstack([self.w5, x.reshape(-1, 2), self.wR])
+			return CubicSpline(xs, vals, bc_type=((1, self.dw5), (1, np.zeros(2))))
+
+		def res_all(x):
+			"""Cette méthode permet de mesurer les écarts de tout le trajet du poignet pour des valeurs aux nœuds x."""
+			sp = make(x)
+			out = []
+			axp = arm_axis_smooth(self.lo5) or 0.0
+			Rp, wp = self.lo5[:3, :3], self.w_arm5
+			for t in self.ts:
+				k = self.knives[t]
+				w = sp(t)
+				lo = self.arm(k, w)
+				ax = arm_axis_smooth(lo) or 0.0
+				terms, wr = self._terms(t, k, lo, ax, axp, Rp, wp)
+				out.extend(terms)
+				out += [max(0.0, abs(w[0]) - PLI) * 20.0, max(0.0, abs(w[1]) - DEV) * 20.0]
+				Rp, wp, axp = lo[:3, :3], wr, ax
+			return np.array(out)
+
+		self.spline = make(x0)
+		c0 = float(np.sum(res_all(x0) ** 2) / 2)
+		sol = least_squares(res_all, x0, max_nfev=int(os.environ.get("STAB_NFEV", "60")))
+		self.spline = make(sol.x)
+		print("poignet global : coût", round(c0, 2), "->", round(float(sol.cost), 2))
+		for kn, v in zip(knots, sol.x.reshape(-1, 2)):
+			print(f"  nœud {kn:5.2f} pli {v[0]:6.1f} dév {v[1]:6.1f}")
+
+	def _dp_wrist(self, knots, step=2.5):
+		"""Cette méthode permet de choisir un départ du poignet aux nœuds par programmation dynamique sur une grille (pli,
+		déviation) : coût de nœud = seuils de la prise, coude et coupe hors du cadre, grand axe visé (dès 18) ; coût d'arête
+		= saut du poignet d'un nœud au suivant ; poignet de la S3 à 5 et du repos au bout."""
+		P = np.arange(-PLI, PLI + 1e-9, step)
+		D = np.arange(-DEV, DEV + 1e-9, step)
+		grid = np.array([(p, d) for p in P for d in D])
+		node = []
+		for kn in knots:
+			k = self.knife(kn)
+			c = np.empty(len(grid))
+			for i, w in enumerate(grid):
+				lo = self.arm(k, w)
+				fm = at.frame_measures(G, k, lo)
+				pen = jf.frame_penalty(lo) * 400.0
+				pen += max(0.0, 0.55 - fm["axe_dans_bras"]) * 100.0 + max(0.0, fm["anneau_hors"] - RING_FIT) * 400.0
+				pen += fm["lame_dans_bras"] * 200.0
+				cost = pen * pen
+				if kn >= 18.0:
+					ax = arm_axis_smooth(lo)
+					cost += 1e4 if ax is None else ((ax - self.arm_target(kn)) / HZ_ARM_W) ** 2
+				c[i] = cost
+			node.append(c)
+			print(f"  grille {kn:5.2f} : admissibles {int((c < 1.0).sum())}, meilleur {c.min():.2f}")
+		xs = [AL_END] + knots + [self.rest]
+
+		def edge(wa, wb, dt):
+			"""Cette méthode permet de donner le coût d'un saut du poignet de wa à wb en dt images."""
+			return ((np.linalg.norm(wb - wa, axis=-1) / dt) / 4.0) ** 2
+
+		acc = edge(np.array(self.w5)[None], grid, xs[1] - xs[0]) + node[0]
+		back = []
+		for j in range(1, len(knots)):
+			dt = xs[j + 1] - xs[j]
+			tot = acc[:, None] + edge(grid[:, None, :], grid[None, :, :], dt)
+			arg = np.argmin(tot, axis=0)
+			back.append(arg)
+			acc = tot[arg, np.arange(len(grid))] + node[j]
+		acc = acc + edge(grid, np.array(self.wR)[None], xs[-1] - xs[-2])
+		i = int(np.argmin(acc))
+		path = [i]
+		for arg in reversed(back):
+			i = int(arg[i])
+			path.append(i)
+		path.reverse()
+		out = {kn: grid[i].copy() for kn, i in zip(knots, path)}
+		print("poignet, programmation dynamique :", {kn: tuple(np.round(v, 1)) for kn, v in out.items()})
+		return out
+
+	def wrist(self, t):
+		"""Cette méthode permet de donner le poignet (pli, déviation) à l'instant t."""
+		return np.asarray(self.spline(min(max(t, AL_END), self.rest)))
+
+	def __call__(self, t):
+		"""Cette méthode permet de donner (couteau, avant-bras) à l'instant t (images)."""
+		if t <= AL_END:
+			return played(t)
+		if t >= self.rest:
+			return self.kR, self.loR
+		k = self.knife(t)
+		return k, self.arm(k, self.wrist(t))
+
+
+def write(pose, path, rest, start=T0):
+	"""Cette méthode permet d'écrire la piste (format make_rbxm) : clés de la S3 jusqu'à `start`, quarts d'image ensuite
+	jusqu'au repos, images entières après, marqueurs de la S3."""
+	keys = sorted({round(f["t"] * FPS, 4) for f in PUB["frames"] if f["t"] * FPS <= start} | {round(start + H * i, 2) for i in range(int((math.ceil(rest) - start) / H) + 1)} | {float(i) for i in range(int(math.ceil(rest)), int(LAST) + 1)})
 	frames = []
 	for t in keys:
 		k, lo = pose(t)
@@ -698,6 +1006,11 @@ if __name__ == "__main__":
 	if cmd == "build":
 		name = sys.argv[2] if len(sys.argv) > 2 else "A"
 		target = sys.argv[3] if len(sys.argv) > 3 else OUT_DEFAULT
+		if name in HZ_VARIANTS:
+			d = Horizon(**HZ_VARIANTS[name])
+			write(d, target, d.rest, start=AL_END)
+			check(target)
+			raise SystemExit(0)
 		if name in ("A2", "A3"):
 			d = Tenue(rot_end=float(os.environ.get("STAB_ROT_END", "28")))
 			if name == "A3":
