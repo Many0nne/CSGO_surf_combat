@@ -10,7 +10,8 @@
   trois fois, puis ×0,25.
 « DÉGÂTS » s'affiche à l'image des dégâts de chaque voie (contrôle_s2).
 
-Usage : uv run videos_s2.py <images_recadrees> <controle.json> <reference.mp4> <dossier_sortie>
+Usage : uv run videos_s2.py <images_recadrees> <controle.json> <reference.mp4> <dossier_sortie> [s2b]
+(S2 bis : L1 et L2 corrigées seulement, grille à trois cases.)
 """
 
 import json
@@ -25,6 +26,7 @@ from videos_a6 import label
 T_IMPACT_REF = 47.40  # la lame de la référence 08 passe sur le centre de l'écran
 TITRES = {"L1": "L1 : épaule droite, diagonale", "L2": "L2 : au-dessus de la tête, verticale",
           "L3": "L3 : épaule droite, armé haut, suspension longue"}
+TITRES_S2B = {"L1": "L1 corrigée : diagonale", "L2": "L2 corrigée : verticale"}  # S2 bis (5e argument « s2b »)
 
 
 # Cette méthode permet de lire les images de la référence calées sur l'impact d'une voie (une par image de la voie).
@@ -69,7 +71,8 @@ def video_comparaison(pistes, ref, out):
         for j, (fr, titre, deg) in enumerate(pistes):
             kk = min(k, len(fr) - 1)
             im.paste(label(fr[kk], titre, speed, kk, deg), ((j % 2) * W, (j // 2) * H))
-        im.paste(ref[min(k, len(ref) - 1)], (W, H))
+        j = len(pistes)  # la référence prend la case qui suit les voies
+        im.paste(ref[min(k, len(ref) - 1)], ((j % 2) * W, (j // 2) * H))
         return im
 
     seq = []
@@ -84,11 +87,15 @@ def video_comparaison(pistes, ref, out):
 if __name__ == "__main__":
     folder, ctl, video, out_dir = sys.argv[1], json.load(open(sys.argv[2], encoding="utf-8")), sys.argv[3], sys.argv[4]
     os.makedirs(out_dir, exist_ok=True)
+    titres = TITRES_S2B if len(sys.argv) > 5 and sys.argv[5] == "s2b" else TITRES
     pistes = []
-    for v in ("L1", "L2", "L3"):
+    for v in titres:
+        if v not in ctl:
+            continue
         fr, deg = frames_of(folder, "Lourd" + v), ctl[v]["image_degats"]
-        titre = f"{TITRES[v]} (dégâts {deg / FPS:.2f} s)"
+        titre = f"{titres[v]} (dégâts {deg / FPS:.2f} s)"
         pistes.append((fr, titre, deg))
         video_voie(fr, reference(video, len(fr), deg), titre, deg, os.path.join(out_dir, f"CoupLourd_{v}_ref08.mp4"))
     n = max(len(fr) for fr, _, _ in pistes)
-    video_comparaison(pistes, reference(video, n, pistes[0][2]), os.path.join(out_dir, "CoupLourd_L1_L2_L3.mp4"))
+    nom = "CoupLourd_" + "_".join(v for v in titres if v in ctl) + ".mp4"
+    video_comparaison(pistes, reference(video, n, pistes[0][2]), os.path.join(out_dir, nom))

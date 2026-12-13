@@ -12,13 +12,16 @@
 3. lame visible à l'impact : part de la lame (20 points du talon à la pointe) dans le cadre 16:9, longueur visible à
    l'écran (part de la hauteur), distance de la lame au réticule (largeurs d'écran), et « à plat » = |normale de la face · rayon de vue| (0 = sur la tranche, 1 = à plat).
 
-Plus : temps (dégâts, durée), défauts des bras, épaisseur max des avant-bras.
+Plus : temps (dégâts, durée), défauts des bras, épaisseur max des avant-bras ; S2 bis : part de la lame dans le cadre et
+largeur des avant-bras pendant l'armé et la suspension, angle du fil sur les trois images autour des dégâts.
 
-Usage (dossier anim) : uv run controle_s2.py <sortie.json> [voie ...]
+Usage (dossier anim) : [S2_SPEC=specs_s2b] uv run controle_s2.py <sortie.json> [voie ...]
 """
 
+import importlib
 import json
 import math
+import os
 import sys
 
 import numpy as np
@@ -26,7 +29,7 @@ from scipy.spatial.transform import Rotation
 
 import motion
 import pose_lib as pl
-import specs_s2 as sp
+sp = importlib.import_module(os.environ.get("S2_SPEC", "specs_s2"))  # S2 bis : S2_SPEC=specs_s2b
 
 LAME = [np.array([0.0, 0.0, 0.0]) * (1 - a) + pl.REP["Pointe"] * a for a in np.linspace(0, 1, 20)]
 
@@ -77,16 +80,27 @@ def controler(nom):
     # 3. visibilité
     vis = {i: visibilite(frames[i]) for i in range(i_chute, i_bas + 1)}
     largeurs = [pl.apparent_width(a) or 0.0 for f in frames for a in f["arms"].values()]
+    # S2 bis : la lame levée doit se voir pendant la suspension, sans que les avant-bras couvrent l'écran
+    sus = {i: visibilite(frames[i])[0] for i in range(i_sus, i_chute + 1)}
+    # la lame ne doit jamais frôler la caméra (un aplat qui couvre l'écran) : plus petite distance caméra-lame
+    degagement = min(min(float(np.linalg.norm(pl.apply(f["M"], p))) for p in LAME[3:]) for f in frames)
+    larg_arme = {i: {s_: round(pl.apparent_width(a) or 0.0, 3) for s_, a in frames[i]["arms"].items()}
+                 for i in range(0, i_chute + 1)}
     out = {
         "temps": tp, "image_degats": deg, "t_degats": round(deg / sp.FPS, 3), "duree": tp["releve"][1],
         "tranchant": {"fil_en_tete_chute": f"{sum(tr[i]['fil_en_tete'] for i in chute)}/{len(chute)}",
-                      "angle_fil_vitesse_degats": angles_fil.get(deg), "angle_fil_vitesse_par_image": angles_fil},
+                      "angle_fil_vitesse_degats": angles_fil.get(deg),
+                      "angle_fil_vitesse_autour_degats": [angles_fil.get(i) for i in (deg - 1, deg, deg + 1)], "angle_fil_vitesse_par_image": angles_fil},
         "poids": {"vitesse_angulaire_par_image": {i: round(vit[i]) for i in fen},
                   "decel_max_deg_s_par_image": round(decel), "sens_constant_chute_elan": len(set(signes)) <= 1,
                   "roulis_axe_lame_tenue_sommet_max_deg": round(max(roulis), 2) if roulis else 0.0},
         "visible": {"degats": {**dict(zip(("part_dans_cadre", "longueur_ecran", "a_plat"), vis[deg])),
                                "distance_reticule": round(sp.distance_reticule(frames[deg]), 3)},
                     "par_image": {i: vis[i] for i in vis}},
+        "degagement_camera_min_studs": round(degagement, 2),
+        "suspension": {"part_lame_dans_cadre_min": min(sus.values()), "part_lame_par_image": sus,
+                       "avant_bras_max_arme_suspension": max(max(w.values()) for w in larg_arme.values()),
+                       "avant_bras_par_image": larg_arme},
         "bras": {"defauts": [i for i, f in enumerate(frames) if any(pl.check_arm(a) for a in f["arms"].values())],
                  "avant_bras_max": round(max(largeurs), 3)},
         "mains_ecran": {i: [round(x, 2) for x in pl.project(np.asarray(f["H"]))[:2]] for i, f in enumerate(frames)
@@ -108,6 +122,7 @@ if __name__ == "__main__":
         print("  2 poids", {k: v for k, v in r["poids"].items() if k != "vitesse_angulaire_par_image"})
         print("    °/s", r["poids"]["vitesse_angulaire_par_image"])
         print("  3 visible aux dégâts", r["visible"]["degats"], " par image", r["visible"]["par_image"])
-        print("  bras", r["bras"])
+        print("  suspension", {k: v for k, v in r["suspension"].items() if k != "avant_bras_par_image"})
+        print("  bras", r["bras"], "dégagement caméra", r["degagement_camera_min_studs"])
         print("  mains", r["mains_ecran"])
         print("  pointe", r["pointe_ecran"])

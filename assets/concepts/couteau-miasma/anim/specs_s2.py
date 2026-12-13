@@ -215,7 +215,7 @@ def regard_voie(temps):
 
 COMMUN = {"scale": S, "grips": a7.GRIPS, "vue_camera": True, "cible": [0, 0, -6]}
 PISTES, INFOS = {}, {}
-for _nom in os.environ.get("S2_VOIES", "L1,L2,L3").split(","):
+for _nom in filter(None, os.environ.get("S2_VOIES", "L1,L2,L3").split(",")):
     _fr, _et, _tp, _face = coup_lourd(VOIES[_nom])
     _piste = {**COMMUN, "frames": _fr, "regard": regard_voie(_tp)}
     _deg = image_degats(motion.build_frames_track(_piste), _tp)
