@@ -50,6 +50,8 @@ local CheatLog = require(script.CheatLog)
 local ShotRelayRules = require(script.ShotRelayRules)
 local AimStats = require(script.AimStats)
 local TrainingService = require(script.TrainingService)
+local TutorialService = require(script.TutorialService)
+local TutorialRules = require(Shared:WaitForChild("TutorialRules"))
 local PartyService = require(script.PartyService)
 local HighlightService = require(script.HighlightService)
 local MatchRecorder = require(script.MatchRecorder)
@@ -107,6 +109,8 @@ footstepRmt.Name = N.FOOTSTEP
 footstepRmt.Parent = ReplicatedStorage
 -- Rejoindre ou quitter l'entraînement (#345) : demande du client, réponse du serveur
 local trainingRmt = makeRemote(N.TRAINING)
+-- Tutoriel jouable (#702) : recommencer l'étape (client → serveur), placement au départ d'une étape (serveur → client)
+local tutorialRmt = makeRemote(N.TUTORIAL)
 -- Lobby entre amis (#523) : demandes du lobby, LANCER de l'hôte relayé aux membres, réponses de REJOINDRE
 local partyRmt = makeRemote(N.PARTY)
 -- Chat (#541) : commande admin, client → serveur, et son retour, serveur → admin
@@ -638,6 +642,11 @@ local function onParticipantCharacter(participant: Participants.Participant, cha
 end
 
 local function onCharacterAdded(player: Player, char: Model)
+	-- Tutoriel (#702) : hors de la manche, sans armes (sac vide), ni gains, ni piste du clip ; TutorialService le
+	-- marque, l'habille et le place
+	if TutorialService.isActive(player) then
+		return
+	end
 	-- Sac rempli des seuls Tools possédés (#267), à chaque apparition : le StarterPack est vide
 	task.spawn(InventoryStore.syncTools, player)
 	-- Temps en vie dans la manche (#394, manche jouée sans kill) : de l'apparition à la mort (onParticipantCharacter) ou
@@ -648,6 +657,8 @@ local function onCharacterAdded(player: Player, char: Model)
 	task.defer(function()
 		if char.Parent and player.Character == char then
 			Analytics.spawned(player)
+			-- Sorti du tutoriel (#702) : étape En partie de son funnel
+			TutorialService.noteInGame(player)
 		end
 	end)
 	char.Destroying:Connect(function()
@@ -664,6 +675,17 @@ end
 -- Position des joueurs envoyée par leur client, validée et relayée ; mort par chute hors de la map (attribut
 -- KillHeight de la map jouée) testée sur chaque position acceptée, et sur un joueur silencieux tombé dans le vide
 KillZone.init()
+-- Tutoriel (#702) : zone construite avant CharacterSync, qui la compte dans la géométrie de l'anti-vol
+TutorialService.init(tutorialRmt, {
+	outfit = function(player)
+		return InventoryRules.outfitOf(InventoryStore.equipped(player))
+	end,
+	teleport = CharacterSync.teleport,
+	syncTools = InventoryStore.syncTools,
+	isNewcomer = StatsStore.isNewcomer,
+	analytics = Analytics.tutorialStep,
+	isSpawning = SpawnManager.isSpawning,
+})
 -- Bruits de pas (#146) : détectés sur chaque position acceptée (joueurs et bots), relayés aux autres clients et
 -- entendus par les bots
 FootstepService.init(footstepRmt, function(char, feetPos, kind)
@@ -675,6 +697,11 @@ FootstepService.init(footstepRmt, function(char, feetPos, kind)
 	end
 end)
 CharacterSync.init(characterSyncRmt, movementCorrectionRmt, function(char: Model, pos: Vector3)
+	-- Tutoriel (#702) : pas de mort par chute ni de pas entendus, retour au départ de l'étape s'il en sort
+	if char:GetAttribute(TutorialRules.ATTRIBUTE) then
+		TutorialService.onAccepted(char, pos)
+		return
+	end
 	KillZone.check(char, pos)
 	FootstepService.observe(char, pos)
 end, { height = KillZone.height, kill = KillZone.kill })
@@ -715,6 +742,7 @@ end)
 -- Règles de la demande (déjà vivant, spawn en vol, bannière de fin, délai depuis la mort) : SpawnRules (#171)
 SpawnManager.init(spawnRmt, {
 	roundState = RoundManager.getState,
+	inTutorial = TutorialService.isActive,
 	-- Tenue équipée (#521) : posée sur le personnage à son apparition, vue par tous
 	outfit = function(player)
 		return InventoryRules.outfitOf(InventoryStore.equipped(player))

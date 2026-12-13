@@ -461,13 +461,16 @@ end
 -- Cette méthode permet de passer de la vitrine des caisses au portant des tenues (ou l'inverse) lorsque le joueur
 -- touche un onglet de la vue d'ensemble : la caméra se retourne en glissant.
 local function openSection(key: "crates" | "outfits")
-	section = key
+	section = if key == "outfits" and not InventoryRules.OUTFITS_ENABLED then "crates" else key -- tenues retirées (#704)
 	openOverview()
 end
 
 -- Cette méthode permet d'ouvrir la vue détail d'une tenue (#543) lorsque le joueur la clique au portant : la colonne de
 -- la vue d'ensemble laisse place à celle de la tenue.
 local function openOutfit(index: number)
+	if not InventoryRules.OUTFITS_ENABLED then
+		return -- tenues retirées du jeu (#704)
+	end
 	view += 1
 	clearPreview()
 	overview.Visible = false
@@ -520,7 +523,12 @@ local function buildOverview(column: Frame, root: Frame)
 		Padding = UDim.new(0, 6),
 		Parent = tabs,
 	})
-	for order, entry in { { key = "crates", text = "CAISSES" }, { key = "outfits", text = "TENUES" } } do
+	-- Tenues retirées du jeu (#704) : pas d'onglets (ni de choix à naviguer), le titre CAISSES reste seul
+	tabs.Visible = InventoryRules.OUTFITS_ENABLED
+	local sections = if InventoryRules.OUTFITS_ENABLED
+		then { { key = "crates", text = "CAISSES" }, { key = "outfits", text = "TENUES" } }
+		else {}
+	for order, entry in sections do
 		local chip = UIKit.tag(tabs, "Tab" .. order, order, C.Accent, C.TextSoft)
 		chip.BackgroundTransparency = 1
 		chip.TextColor3 = C.TextSoft

@@ -220,7 +220,7 @@ return function(T, Loader)
 		T.it("refuse un équipement d'une forme impossible (#280)", function()
 			T.expectEqual(honest(N.EQUIP_ITEM, "pistol", "weapon.awp", ""), "malformed", "emplacement inconnu")
 			T.expectEqual(honest(N.EQUIP_ITEM, "knife", 42, ""), "malformed", "id non textuel")
-			T.expectEqual(honest(N.EQUIP_ITEM, "knife", "weapon.kabar"), "malformed", 'skin absent ("" attendu)')
+			T.expectEqual(honest(N.EQUIP_ITEM, "knife", "weapon.m9bayonet"), "malformed", 'skin absent ("" attendu)')
 			T.expectEqual(honest(N.EQUIP_ITEM, "knife", string.rep("a", 200), ""), "malformed", "id trop long")
 		end)
 

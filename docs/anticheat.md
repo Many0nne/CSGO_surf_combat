@@ -735,6 +735,16 @@ surf rapide avec un vrai ping (journal `Movement` des joueurs honnêtes).
 **Impact.** Ramène le tricheur à 604 studs/s au plus (450 de #212 à #643) et supprime la téléportation, qui est l'aide principale du kill
 aura et de l'ESP actif.
 
+**Changement de personnage (#702).** À la sortie du tutoriel, le client envoyait encore une ou deux positions de son
+ancien personnage (îlot du tutoriel, à 37 000 studs) après l'apparition du nouveau dans la map : le seau les jugeait
+contre le point d'apparition et journalisait `déplacement de 37544.9 studs en 0.00 s refusé` (score 5). Règle pure
+`CharacterSyncRules.isFromPreviousCharacter` : un paquet arrivé **avant le premier paquet accepté** du nouveau
+personnage, **moins de 2 s** (`SPAWN_GRACE`) après sa création et à **plus de 100 studs** (`SPAWN_STALE_DISTANCE`) de
+son point d'apparition est ignoré sans être jugé (ni appliqué, ni journalisé). Passé ce délai, tout paquet est jugé :
+un client qui n'enverrait que des positions lointaines n'est pas bloqué sans fin, il retombe dans le seau.
+`CharacterSync.teleport` remet ce point de départ. Vérifié : deux parcours complets du tutoriel sans ligne à la sortie ;
+tests `tests/specs/CharacterSyncRules.spec.luau`.
+
 ### D2. Vol et noclip (fait en journal seul, #177)
 
 **Avant #177.** Une position était acceptée si elle respectait la distance, qu'elle soit en l'air depuis 30 s ou de

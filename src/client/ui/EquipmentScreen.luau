@@ -67,8 +67,10 @@ local PREVIEW_POSITION = Vector2.new(330, 76) -- rendu de l'arme montrée, à dr
 local PREVIEW_SIZE = Vector2.new(470, 210)
 local SHOW_PREVIEW = true
 local SLOT_LABELS = { sniper = "SNIPER", knife = "COUTEAU", outfit = "TENUE", effect = "EFFET" }
-local OUTFIT_TAB = #InventoryRules.SLOTS + 1 -- onglet de la tenue de personnage (#521), après ceux des armes
-local EFFECT_TAB = #InventoryRules.SLOTS + 2 -- onglet de l'effet de tir (#566), après la tenue
+-- Onglet de la tenue de personnage (#521), après ceux des armes ; 0 (aucun onglet) tant que les tenues sont retirées (#704)
+local OUTFIT_TAB = if InventoryRules.OUTFITS_ENABLED then #InventoryRules.SLOTS + 1 else 0
+-- Onglet de l'effet de tir (#566), après la tenue (juste après les armes sans elle)
+local EFFECT_TAB = #InventoryRules.SLOTS + if InventoryRules.OUTFITS_ENABLED then 2 else 1
 local TAB_COUNT = EFFECT_TAB
 local EFFECT_TOOL = "AWP" -- arme tenue et cartes de l'onglet EFFET : la seule arme à distance
 local DEMO_POLL = 0.1 -- s entre deux vérifications de la démonstration de l'onglet EFFET (écran affiché ou non)
@@ -860,7 +862,9 @@ function EquipmentScreen.build(root: Frame, column: Frame, stats: GuiObject, res
 		Parent = tabRow,
 	})
 	local tabSlots = table.clone(InventoryRules.SLOTS) :: { string }
-	table.insert(tabSlots, InventoryRules.OUTFIT_SLOT) -- TENUE (#521), après les armes
+	if InventoryRules.OUTFITS_ENABLED then
+		table.insert(tabSlots, InventoryRules.OUTFIT_SLOT) -- TENUE (#521), après les armes
+	end
 	table.insert(tabSlots, InventoryRules.EFFECT_SLOT) -- EFFET (#566), après la tenue
 	for index, slotName in tabSlots do
 		tabChoices[index] = MenuShot.boxChoice({

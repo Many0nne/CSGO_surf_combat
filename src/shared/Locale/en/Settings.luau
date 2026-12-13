@@ -38,6 +38,7 @@ return {
 	["Arme suivante"] = "Next weapon",
 	["Arme précédente"] = "Previous weapon",
 	["Arme {slot} · {name}"] = "Weapon {slot} · {name}",
+	["Masquer le HUD"] = "Hide HUD",
 
 	-- Valeurs des choix
 	["ACTIVÉ"] = "ENABLED",
@@ -63,6 +64,8 @@ return {
 	["APPUIE…"] = "PRESS…",
 	["RÉSERVÉE AU JEU"] = "RESERVED BY GAME",
 	["TOUCHE NON PROPOSÉE"] = "KEY NOT ALLOWED",
+	["PRISE PAR LE HUD"] = "USED BY HUD",
+	["PRISE PAR UNE ARME"] = "USED BY A WEAPON",
 
 	-- Couleurs du viseur (UITheme.CrosshairPalette)
 	["OS"] = "BONE",

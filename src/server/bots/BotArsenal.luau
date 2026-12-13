@@ -1,4 +1,4 @@
--- Armes d'un bot (#143), une par bot vivant : AWP et couteau (Ka-Bar) copiés de ReplicatedStorage.Tools (sans scripts)
+-- Armes d'un bot (#143), une par bot vivant : AWP et couteau (M9) copiés de ReplicatedStorage.Tools (sans scripts)
 -- parmi ceux de l'inventaire par défaut (#267, InventoryRules), un seul en main
 -- (l'autre rangé dans un sac, comme le Backpack d'un joueur : dossier de ReplicatedStorage depuis #607, hors du
 -- Workspace, répliqué une fois : sortir une arme n'est qu'un changement de parent), avec les mêmes contraintes qu'un

@@ -114,6 +114,12 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it("affiche la touche du HUD réglée, telle qu'imprimée sur le clavier", function()
+			T.expectEqual(rowFor(InfosRules.commandRows(context({}, { hudKey = "H" })), "HUD").key, "H")
+			T.expectEqual(rowFor(InfosRules.commandRows(context(AZERTY, { hudKey = "Q" })), "HUD").key, "A")
+			T.expectEqual(rowFor(InfosRules.commandRows(context({})), "HUD"), nil, "sans touche du HUD : pas de ligne")
+		end)
+
 		T.it("ne met aucune lettre de touche en dur : tout change avec la disposition", function()
 			local weird = {}
 			for _, name in { "W", "A", "S", "D", "R", "F", "P" } do

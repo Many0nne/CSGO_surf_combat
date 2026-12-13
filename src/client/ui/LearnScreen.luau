@@ -126,9 +126,13 @@ local function render()
 	addDemos(InfosContext.compose())
 end
 
--- Cette méthode permet de construire l'écran et sa zone de contenu lorsque le client démarre ; `train` pose l'action
--- d'entraînement (#345 : S'ENTRAÎNER, ou QUITTER L'ENTRAÎNEMENT sur un serveur d'entraînement) après RETOUR.
-function LearnScreen.init(onClose: () -> (), train: { label: string, action: () -> () }?)
+-- Cette méthode permet de construire l'écran lorsque le client démarre ; `train` pose l'action d'entraînement (#345)
+-- après RETOUR, `replay` celle de REJOUER LE TUTORIEL (#702).
+function LearnScreen.init(
+	onClose: () -> (),
+	train: { label: string, action: () -> () }?,
+	replay: { label: string, action: () -> () }?
+)
 	page = MenuPage.new("LearnScreen", 2, "APPRENDRE")
 	content = UIKit.create("ScrollingFrame", {
 		Name = "Content",
@@ -150,6 +154,9 @@ function LearnScreen.init(onClose: () -> (), train: { label: string, action: () 
 	})
 	-- Les textes ne citent que les touches de mouvement et de saut (KeyBindings, non réglables) : composés à l'ouverture
 	page.action("RETOUR", onClose).setSelected(true)
+	if replay then
+		page.action(replay.label, replay.action)
+	end
 	if train then
 		page.action(train.label, train.action)
 	end

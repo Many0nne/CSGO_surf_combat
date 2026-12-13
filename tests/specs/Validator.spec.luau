@@ -405,7 +405,7 @@ return function(T, Loader)
 	end)
 
 	T.describe("Validator : armes possédées (#267)", function()
-		-- Cette méthode permet de brancher l'inventaire par défaut (AWP et Ka-Bar) pour tous, comme InventoryStore pour
+		-- Cette méthode permet de brancher l'inventaire par défaut (AWP et M9) pour tous, comme InventoryStore pour
 		-- un joueur non admin et pour un bot, lorsqu'un test porte sur la possession.
 		local function defaultInventory(Validator)
 			local InventoryRules = Loader.new({}):require("src/shared/InventoryRules")
@@ -420,10 +420,13 @@ return function(T, Loader)
 			defaultInventory(Validator)
 			local b = makePlayer(Vector3.new(5, 0, 0))
 			T.expectEqual(
-				Validator.authorizeMelee(makePlayer(Vector3.zero, "M9Bayonet"), b.Character, "primary", 0),
+				Validator.authorizeMelee(makePlayer(Vector3.zero, "Karambit"), b.Character, "primary", 0),
 				nil
 			)
-			T.expectEqual(Validator.authorizeMelee(makePlayer(Vector3.zero, "KaBar"), b.Character, "primary", 0), 50)
+			T.expectEqual(
+				Validator.authorizeMelee(makePlayer(Vector3.zero, "M9Bayonet"), b.Character, "primary", 0),
+				50
+			)
 		end)
 
 		T.it("refuse tir et relais d'une arme à distance non possédée", function()
@@ -440,8 +443,8 @@ return function(T, Loader)
 			local Validator, makePlayer = setup()
 			defaultInventory(Validator)
 			local a, b = makePlayer(Vector3.zero), makePlayer(Vector3.new(5, 0, 0))
-			-- Tool hors catalogue qui se dirait Ka-Bar : non possédé
-			equip(a, "Couteau", "KaBar")
+			-- Tool hors catalogue qui se dirait M9 : non possédé
+			equip(a, "Couteau", "M9Bayonet")
 			T.expectEqual(Validator.authorizeMelee(a, b.Character, "primary", 0), nil)
 		end)
 

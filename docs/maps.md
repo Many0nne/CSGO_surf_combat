@@ -522,7 +522,9 @@ Pièges rencontrés :
 - **Pièces de plus de 2048 studs** (#685) : Roblox borne chaque côté d'une pièce à 2048 et la rogne autour de son
   centre au chargement (le `.rbxm` garde la taille d'origine, `dump_parts` ne le voit pas). Agrandies, les nappes de mer
   (jusqu'à 5 600 × 2 702), leurs volumes de mort et la rive d'en face perdaient leurs bords : plus d'eau au ras de la
-  presqu'île. `splitOversized` découpe en dalles toute pièce trop grande après `scaleMap`. Dizzy : #686.
+  presqu'île. `splitOversized` découpe en dalles toute pièce trop grande après `scaleMap`. Dizzy : #686. Même piège pour
+  toute pièce construite par le jeu : la piste de 1200 du tutoriel (#702) perdait son sol au départ ; `TutorialLayout`
+  la découpe en tronçons de 1000 (test : aucune pièce au-delà de 2048).
 - **Coin couché** (étrave en plan) : le côté haut d'un `WedgePart` est son +Z local ; pour un triangle horizontal
   extrudé verticalement, local X vertical = Y × Z (`bowHalf`), vérifié sur la planche Blender.
 - **Planche Blender** : `MAP=assets/rbx/Maps/Radoub.rbxm lune run tools/map/dump_parts.luau -- <sortie.json>`, puis

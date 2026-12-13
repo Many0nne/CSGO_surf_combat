@@ -63,6 +63,10 @@ type State = {
 	boughtOutfits: { [string]: string },
 	equippedOutfitShops: { [string]: boolean },
 	packId: string?,
+	-- Passage du tutoriel en cours (#702) : funnelSessionId, REJOUER ou première visite, étapes déjà envoyées
+	tutorialId: string?,
+	tutorialReplay: boolean,
+	tutorialDone: { [number]: boolean },
 }
 
 local Analytics = {}
@@ -328,10 +332,43 @@ Analytics.playerAdded = guarded("playerAdded", function(d: Deps, player: Player)
 		boughtOutfits = {},
 		equippedOutfitShops = {},
 		packId = nil,
+		tutorialId = nil,
+		tutorialReplay = false,
+		tutorialDone = {},
 	}
 	states[player] = state
 	session(d, player, state, R.Session.ARRIVAL)
 end)
+
+-- Cette méthode permet de compter une étape du tutoriel (#702) lorsqu'elle est atteinte : Début ouvre un nouveau
+-- passage (funnelSessionId), les suivantes s'y rattachent une fois chacune ; champ « replay » (REJOUER d'APPRENDRE).
+Analytics.tutorialStep = guarded(
+	"tutorialStep",
+	function(d: Deps, player: Player, step: AnalyticsRules.Step, replay: boolean?)
+		local state = states[player]
+		if not state then
+			return
+		end
+		if step.step == R.Tutorial.START.step then
+			state.tutorialId = d.guid()
+			state.tutorialReplay = replay == true
+			state.tutorialDone = {}
+		end
+		local id = state.tutorialId
+		if not id or state.tutorialDone[step.step] then
+			return
+		end
+		state.tutorialDone[step.step] = true
+		funnelStep(
+			d,
+			player,
+			R.TUTORIAL_FUNNEL,
+			id,
+			step,
+			{ [F.ONE] = if state.tutorialReplay then "replay" else "first" }
+		)
+	end
+)
 
 -- Cette méthode permet de fixer l'ancienneté d'un joueur lorsque ses statistiques sont chargées (nil : inconnue,
 -- lecture en échec : pas d'onboarding, « inconnu » dans les champs) : étapes d'onboarding en attente envoyées pour un

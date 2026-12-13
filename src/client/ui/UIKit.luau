@@ -441,6 +441,7 @@ local MOUSE_ICON_SIZE = Vector2.new(20, 34)
 local MOUSE_BODY = Vector2.new(14, 20)
 local MOUSE_STROKE = 2
 UIKit.MouseIconSize = MOUSE_ICON_SIZE
+UIKit.MouseBodyHeight = MOUSE_BODY.Y
 
 -- Cette méthode permet de dessiner une souris (contour, molette pleine) avec un chevron au-dessus ou en dessous lorsqu'un
 -- geste de molette remplace son libellé (Réglages > TOUCHES) ; sans chevron : clic molette.

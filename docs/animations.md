@@ -17,7 +17,7 @@ avait été sautée.
 **Aucune clé n'est posée sans vidéo de référence.** « Pas de vidéo de cette arme » n'est pas une exception : on prend
 l'arme de la même famille dans `references/` (index plus bas), une vidéo d'un autre jeu ou d'un film pour le geste, ou
 dix secondes filmées au téléphone par l'utilisateur (caméra fixe, un stylo ou l'objet réel à la main). Une planche
-dessinée par Claude est une supposition, pas une référence : le Ka-Bar v3 (2026-11-11) a été fait « d'une planche
+dessinée par Claude est une supposition, pas une référence : le Ka-Bar v3 (2026-11-11, retiré en #703) a été fait « d'une planche
 validée, sans vidéo », avec le couteau CT de CS:GO disponible dans la même famille : balayage qui reste dans la moitié
 droite de l'écran au lieu de traverser le cadre bras tendu, lame vue par la tranche, estoc latéral. Sans référence,
 Claude interpole des poses : il n'a aucun modèle de l'anticipation, du profil de vitesse, de la profondeur ni des
@@ -48,7 +48,8 @@ ce tableau avait été relevée par erreur). Positions en fraction du cadre 16:9
 d'écran, temps depuis le début du geste, profondeur estimée par la largeur du gant (rapport au repos). Ces nombres sont les
 cibles par défaut d'un geste de couteau, original ou non ; `dump_frames.py` les contrôle (voir « Contrôler le résultat »).
 Une arme d'une autre famille se mesure de la même façon avant d'écrire sa première clé. Les trajectoires complètes sont
-dans `assets/kabar_viewmodel/build_viewmodel.py` (`*_ROWS`).
+dans l'ancien `assets/kabar_viewmodel/build_viewmodel.py` (`*_ROWS`), retiré en #703 : historique git
+(`git show baf50b49:assets/kabar_viewmodel/build_viewmodel.py`).
 
 | Geste | Mesures sur la référence |
 |---|---|
@@ -173,7 +174,7 @@ se déduit jamais de la longueur d'une piste, et une piste ne s'étire ni ne s'a
 - **Piste plus longue que le verrou :** l'action suivante la coupe (tir et coup : `ViewmodelSystem.playAnimation`, fondu
   de l'arme ; lunette : `ViewmodelSystem.cutEquip`, sans fondu, l'arme est masquée). C'est
   ce que fait CS:GO (« animation-cancel » du deploy des couteaux dans `weapon_knife.cpp`).
-- **Piste plus courte :** l'arme reste au repos jusqu'à la fin du verrou (Ka-Bar : Equip de 0,85 s, verrou de 1 s).
+- **Piste plus courte :** l'arme reste au repos jusqu'à la fin du verrou (ancien Ka-Bar : Equip de 0,85 s, verrou de 1 s).
 - **Couper sans fondu une piste finie** passe par `TrackStop.stop(track, 0)` (#368) : Roblox ignore `Stop(0)` pendant le
   fondu de fin naturel.
 - **Sources des valeurs CS:GO :** `items_game.txt` de CS:GO (`cycletime`), code du jeu (`weapon_knife.cpp` :
@@ -205,7 +206,7 @@ animation »), puis le couteau suivant. Caméra fixe, ciel dégagé derrière l'
 | 0:16 | couteau 2, manche rouge (?) | |
 | 0:32 | couteau 3 (?) | |
 | 0:50 | couteau 4 (?) | |
-| 1:12 | Karambit | prise inversée, rotation autour du doigt 1:16-1:20 |
+| 1:12 | Falchion, puis Shadow Daggers (~1:16), Stiletto (~1:32) | pas le karambit (erreur corrigée le 08/12/2026, #695) : voir 5:21 |
 | 1:38 | couteau 6 (?) | |
 | 1:56 | couteau 7 (?) | |
 | 2:24 | couteau 8 (?) | |
@@ -215,8 +216,9 @@ animation »), puis le couteau suivant. Caméra fixe, ciel dégagé derrière l'
 | 3:58 | couteau 12 (?) | |
 | 4:20 | couteau 13 (?) | |
 | 4:46 | couteau 14, lame courbe (?) | |
-| 5:10 | couteau 15 (?) | |
-| 5:36 | couteau 16 (?) | |
+| 5:06 | M9 Bayonet | étiquette lue de 5:06 à 5:20 |
+| 5:21 | **Karambit** | étiquette de 5:21 à 5:38 ; prise inversée, index dans l'anneau ; Inspect (profil de la lame) vers 5:23-5:29 |
+| 5:38 | Skeleton | |
 | 6:00 | Butterfly (étiquette lue de 6:16 à 6:27) | ses coups (6:23,9 à 6:27) ne sont pas ceux du CT |
 | 6:27 | **couteau CT par défaut** (référence du Ka-Bar) | étiquette « DEFAULT CT KNIFE » de 6:27,0 à 6:42,9 (avant : Butterfly). Equip 6:27,07 (début coupé) ; Inspect 6:28,4-6:34,0 ; repos 6:34-6:37,3 ; taille 1 6:37,30 ; taille 2 6:38,50 ; estoc 6:39,63 ; repos jusqu'à 6:42,9. Mesures détaillées : « Grammaire des gestes de couteau » |
 | 6:43 | **couteau T par défaut** | Equip 6:44 ; Inspect 6:45-6:50 ; tailles 6:50-6:55 ; estoc vers 6:52,5-6:53,5 |
@@ -321,9 +323,12 @@ Si un clone reste dans `Workspace` après une erreur de rendu, supprimer `__Anim
 - Ces mesures prouvent que le rig joue bien ce qui est prévu, **pas que le mouvement est beau**. Seule la vidéo côte à
   côte répond à cette question.
 
-## Ka-Bar : refait sur le couteau CT
+## Ka-Bar (retiré en #703) : refait sur le couteau CT
 
-Refonte du 2026-11-11, à partir du couteau CT par défaut (`build_viewmodel.py`, lignes `*_ROWS`).
+Refonte du 2026-11-11, à partir du couteau CT par défaut (`build_viewmodel.py`, lignes `*_ROWS`). Le Ka-Bar, ses
+sources (`assets/kabar_viewmodel/`, `assets/kabar_knife/`) et ses `.rbxm` ont été retirés du jeu en #703 (la M9 est
+le couteau de base) : cette section reste comme retour d'expérience, les fichiers sont dans l'historique git
+(`baf50b49`). Les leçons valent pour tout couteau.
 
 - **Le bon segment :** « DEFAULT CT KNIFE » de 387,0 à 402,9 s. Avant 387,0 s c'est le Butterfly, sur lequel une première
   version de la grammaire avait été relevée. Lire l'étiquette du couteau sur la vidéo avant de mesurer.
@@ -339,7 +344,7 @@ Refonte du 2026-11-11, à partir du couteau CT par défaut (`build_viewmodel.py`
 - **Variantes rejetées :** repos décalé en bas à droite (B) et bascule de l'Inspect à 32° (B). L'utilisateur était
   indifférent : les valeurs mesurées sur le CT (A) sont gardées. `KABAR_REST_SHIFT` et `KABAR_INSPECT_TILT` restent
   pour rendre des variantes.
-- **Rig de repos changé = `KaBar.rbxm` à mettre à jour**, sinon les pistes (calculées avec les nouveaux C1) jouent faux.
+- **Rig de repos changé = le `.rbxm` du viewmodel à mettre à jour** (ici `KaBar.rbxm`), sinon les pistes (calculées avec les nouveaux C1) jouent faux.
   Dans Studio, appliquer `export/kabar_rig.json` au viewmodel : C1 des Motor6D (Handle : `Q⁻¹ · C1`, voir
   `docs/assets.md`), CFrames de repos depuis la `HumanoidRootPart` (Handle : `repos · Q`, `Blade` et `Fittings` gardent
   leur décalage), ids des animations. Contrôle : `Part1 = Part0 · C0 · C1⁻¹` à 0 près. Puis, sans jamais réécrire le
@@ -350,6 +355,394 @@ Refonte du 2026-11-11, à partir du couteau CT par défaut (`build_viewmodel.py`
   publié n'est pas encore chargé), et une boucle lancée par `task.spawn` côté client meurt avec le joueur (les bots
   tuent pendant la mesure : poser un `ForceField`). Ce qui marche : figer la piste dans un appel MCP (`AdjustSpeed(0)`,
   `TimePosition`), lire la pose dans l'appel suivant. Écart mesuré : 0,001 stud sur la main droite.
+
+## Karambit : poing rigide (#695)
+
+Prise du repos R8 : l'avant-bras fin passe devant le manche et tient lieu de poing. Une pose
+(`assets/karambit_viewmodel/poses_fist.py`) = repère de l'avant-bras, un **jeu de poignet** (le couteau tourne autour du
+bout de l'avant-bras, pénalisé : jusqu'à 60-70° utiles sur les tailles et les tours) et, pendant les tours autour de
+l'index, la rotation du couteau autour de l'axe de l'anneau (`spin`). Repères du couteau mesurés sur le mesh publié :
+`measure_cgtrader_points.py` (Blender sans interface, anneau = plus grand cercle vide du `Frame`).
+
+- **Relevés** (`relev_ref.json`, image par image) : poing F, anneau R, pointe T, milieu du dos M, pied de la lame B, angle
+  de la manche. Les tracer sur l'image avant de s'en servir (points et axe de la manche dessinés) : sur une planche
+  réduite, la lecture à l'œil se trompait de 0,1 à 0,2 sur certaines poses.
+- **Priorités** (A1b, après un premier essai rejeté) : l'œil juge d'abord **l'angle de la manche et la place du poing**.
+  Un ajustement sur l'anneau et la pointe seuls tombait à 0 px de ces deux points avec un avant-bras presque vertical,
+  quand la réf. traverse l'écran en diagonale (25 à 45° sur l'horizontale). Les angles des étapes 4-5 (55 à 70°) étaient
+  faux : les remesurer sur la manche, pas les estimer.
+- **Surface de la lame** : à points justes, la lame peut se montrer de face, de trois quarts ou par la tranche. Mesure
+  commune réf. / rendu : aire du triangle pied de lame, milieu du dos, pointe (px², image 1280×720), mise en cible
+  (écart des racines). Sur l'Inspect, la réf. passe de ≈ 200-400 px² (par la tranche) à ≈ 4 600 (présentation).
+- **Choisir sur ce qui se voit** : entre deux ajustements aussi bons, garder celui dont la lame n'est pas cachée par
+  l'avant-bras, dont la largeur visible ne dépasse pas 0,2 de l'écran et dont seule l'épaule sort du champ. Quand la réf.
+  montre le bras traverser l'écran (estoc, taille 2), le bras se met **dans l'axe de l'avant-bras** : une seule manche
+  droite, sans coude visible.
+- **Sorties de cadre** : la pose de sortie doit être poussée loin hors du champ (3,5 studs de côté, 2,5 vers le bas) ; à
+  1,6 stud, le couteau restait au bord de l'écran pendant tout le hors-cadre de la taille.
+- **Repères à ne pas reprendre des étapes 4-5** : l'estoc commence à **335,50 s** (creux vers le bas à 335,53 avant le
+  crochet), pas 335,60 ; en K5 la pointe est le crochet **sous** le poing, ce qui dépasse en haut est l'anneau.
+
+**Méthode retenue : chaîne rigide, courbes continues, ajustement global** (`assets/karambit_viewmodel/chain_fit.py`,
+relevés `chain/<Piste>.json`, rendu `chain_render.luau`). Le couteau est **fixe dans le poing** (prise du repos du rig) :
+on anime la main. Une pose = 8 scalaires : position du poignet (bout de l'avant-bras), direction de l'avant-bras (2),
+pro/supination, flexion et déviation du poignet. Chaque scalaire est une courbe du temps ; les poses par image sont
+échantillonnées sur ces courbes, et toutes les clés d'une piste sont ajustées ensemble (relevés, régularité, limites du
+poignet, hors-champ). Ce qui a compté :
+
+- **Relire chaque image agrandie avant de relever** (planche à grille, `zoom_ref.py`) : l'image 1 du Shoot était notée « hors
+  champ » ; la main y est en bas à gauche, déjà retournée. Le départ du coup est une supination de 180° en une image
+  dans la réf. elle-même : c'est un **instant désigné** (`free`), exempté de régularité, pas un défaut.
+- **Anneau, pointe et pied de lame sont presque alignés** : ils ne fixent pas la rotation autour de cet axe (lame
+  ajustée par la tranche à points justes). La lever par la note « face visible » (`face` : cosinus entre l'épaisseur du
+  couteau et le rayon de visée). Une lame parallèle à l'écran vaut 0,88 au centre mais 0,57 au bord droit : une cible
+  de 0,9 partout est fausse. Sur le retour, ne pas imposer la face du repos : elle change avec la hauteur de la main.
+- **Recaler les relevés sur le repos du rig** : notre couteau au repos mesure 0,278 de la largeur d'écran (anneau →
+  pointe), celui de la réf. 0,314. Sans recalage, le solveur rapproche le couteau de 11 % sur toute la piste et saute en
+  profondeur aux raccords. Le rapport donne les écarts bruts et recalés.
+- **Une contrainte absolue peut pénaliser le repos lui-même** : « le coude plus bas que le poignet » était faux au repos
+  du rig (avant-bras horizontal, vers l'arrière) et faisait onduler l'avant-bras sur toute la fin de piste (manche de
+  61° à 76° puis retour). Seuil **relatif au repos**. Diagnostic : comparer le coût de la solution à celui de la même
+  solution avec les clés suspectes posées au repos, et lire quels écarts montent.
+- **Poignet et avant-bras sont redondants** (même pose du couteau) : préférence nette pour le poignet neutre et
+  régularité sur la direction de l'avant-bras, sinon le solveur les échange d'une image à l'autre.
+- **Peu de clés là où la réf. ne donne rien** : une clé toutes les 3-4 images hors champ, une sur deux sur le retour, et
+  la chaîne ramenée au repos (`rest`) dès que la réf. y est à moins de 10 px. Une clé libre sans relevé flotte.
+- **Interpolation monotone (PCHIP), pas spline cubique** : autour du départ du coup, la spline dépassait de plus d'un
+  stud **entre deux images** (invisible à 30 i/s, visible en jeu). Contrôle : vue de dessus et de côté de la
+  trajectoire, courbes échantillonnées 4 fois par image.
+- **La rotation 3D n'est pas l'angle à l'écran** : un couteau qui reste face à la caméra en traversant le champ tourne
+  de 12 à 25°/image en 3D pour 3 à 5° à l'écran. Comparer la réf. et nous sur l'angle à l'écran, et juger le
+  cafouillage sur la **variation** de la vitesse 3D d'une image à la suivante.
+- **Fond du rendu** : une Part ne dépasse pas 2 048 studs ; à 600 studs elle ne couvre pas un viewport plus large que
+  le 16:9. La poser à 200 studs. Bras foncé et poing d'une autre teinte, sinon le poing provisoire ne se lit pas.
+
+Compléments de l'étape S2 (Shoot2, Stab, et le Shoot repris) :
+
+- **Contrôler ce que le jeu jouera entre deux clés, pas nos courbes.** Roblox interpole le Transform de chaque Motor6D
+  entre deux clés (position linéaire, rotation par le plus court chemin). `Chain.roblox_between` le reproduit ; le
+  rapport donne par image l'écart de profondeur à la droite qui joint les deux images, et `sub_render` rend 4 sous-images
+  par image. Sur le départ du Shoot (164° en une image), la pointe partait à 1,05 stud de cette droite : trois clés
+  intermédiaires (`keys_extra`, 120 i/s sur ce seul tronçon, la main passant sous le bord bas) ramènent l'écart à 0,35.
+- **Hors-champ : sortir les coins du poing, l'anneau et l'avant-bras**, pas seulement trois points du couteau
+  (`arm_ok` quand la manche reste visible sur la réf.). Ne pas ignorer les points passés derrière la caméra pour le
+  couteau et le poing : le solveur s'en sert pour sortir du cadre et diverge.
+- **Un geste sans retournement se borne en roulis** (`roll_range`). Sur Shoot2, anneau, pointe et pied de lame ne
+  distinguent pas « pivoter autour de la verticale » de « rouler » ; sans borne, le couteau roulait de 179° hors champ et
+  la manche tombait à 20° de la réf. La note de lecture « la main reste paume vers le bas » devient la borne.
+- **Exempter la position sans exempter l'orientation** (`free_pos`) quand la réf. saute d'un bord à l'autre de l'écran
+  sans retourner le couteau : avec `free`, le coup de Shoot2 tournait par à-coups (62, 10, 52, 36, 4°/image).
+- **Un point relevé par rapport à un anneau hors champ est à jeter** : sur la descente de Stab, le pied de lame calé sur
+  un anneau estimé contredisait la face visible (crochet presque par la tranche). Sans ce point, la pointe tombe à 2 px.
+- **Lame cachée** (`tip_far`) : quand la réf. cache la lame derrière la main, on demande que la pointe soit plus loin de
+  la caméra que l'anneau, et on pèse la manche (`w_arm`) plus que des positions de pointe interpolées (`w_T`).
+- **Solveur** : Levenberg-Marquardt a bouclé sans fin sur Shoot2 (évaluation à 10 ms, plus de 25 min) ; `"solver":
+  "trf"` dans les relevés prend la région de confiance, aux itérations bornées. Les valeurs des clés sont bornées.
+- **Le verrou Studio peut disparaître en quelques minutes** (#697) : vérifier `-StudioStatus` juste avant le rendu.
+
+Compléments de l'étape S2b (lame visible) :
+
+- **Trois mesures de la lame, par image où la réf. la montre** (`Shoot_rapport.md`…) : longueur à l'écran anneau →
+  pointe rapportée à la réf. recalée, part de la lame non cachée par l'avant-bras (sans poing), et **largeur apparente
+  rapportée à celle du repos** (`blade_width`, cible `bw`, ou `bw_note` pour l'afficher sans la viser). Les deux
+  premières ne voient pas une lame petite parce que lointaine : sur Shoot2 elles valaient 1,08 et 1,00 à une image où la
+  lame ne faisait que 0,56 de sa largeur de repos, pour 1,2 sur la réf.
+- **Le FOV de 90° rapetisse ce qui part vers le fond.** Sur le revers (Shoot2), bras venant de la droite paume vers le
+  bas, la prise du repos met l'anneau à 1,5-2,1 studs de la caméra et la lame à 3,3 : elle paraît deux fois plus
+  petite que dans le viewmodel de CS:GO, au champ plus étroit. Même piège que pour l'AWP (« FOV » plus haut). Caler
+  les points de la réf. à l'écran ne suffit donc pas : il faut regarder la taille de la lame.
+- **Forcer la pointe vers la caméra (`tip_near`) ne règle rien** : la lame grossit, mais la manche part à 45° de la
+  réf., le poignet fléchit de 50 à 63° et la lame se retrouve par la tranche (variante `Shoot2B`, rejetée à l'œil).
+- **La flexion du poignet ne redresse pas une lame vue dans sa longueur** : quand l'axe du couteau est à 20-30° du rayon
+  de visée, le faire rouler ne change presque pas sa largeur apparente. Avant d'ajouter une cible, mesurer ce qui est
+  atteignable (largeur en fonction de la rotation autour de l'axe, anneau et pointe en place).
+- **Manche bornée à un coin** (`arm_in`) quand la réf. n'en montre qu'un bord.
+- `chain/Equip.json` et `chain/Inspect.json` ne sont que des **notes de lecture** (bornes, tours autour de l'index,
+  tenue) : aucun point mesuré, rien d'ajusté.
+
+Compléments de l'étape S2c (Shoot2, images 2 à 4) :
+
+- **Caler ce qui se lit, pas l'anneau et la pointe**, là où le FOV fausse la taille : cibles `G` (centre du manche, place
+  du poing), `bw` (largeur de lame), `face_max` (jamais par la tranche), `rt` (angle anneau → pointe en tolérance
+  large), `depth` (la lame ne grossit pas en se rapprochant), manche pesée (`w_arm`).
+- **Chercher d'abord la pose image par image, depuis une grille de départs**, quand l'ajustement global ne sort pas de
+  son bassin : le balayage a trouvé en quelques minutes une pose tenant toutes les priorités, et montré ce qui bloquait
+  (40 à 49° de pronation de plus qu'au repos, alors que le roulis de la piste était borné à 15°). Ces poses servent de
+  départ (`init`) à l'ajustement global, qui en tire un mouvement continu ; prises telles quelles, leurs poignets
+  sautent d'une image à l'autre.
+- **Une borne tirée d'une lecture à l'œil se desserre quand elle bloque** : « la main reste paume vers le bas » était
+  juste, la valeur de la borne trop serrée.
+- **Largeur « rapportée au repos » lue sur la réf. : cible à ± 20 % seulement.** Visée à 1,0 / 1,2 / 1,3, la lame
+  sort 1,5 à 2 fois plus grande que celle de la réf. sans le poing. Viser plutôt le bas de la fourchette, et juger sur
+  la vignette réf. / nous en pleine taille.
+- **Lame large ou pointe à sa place : il faut choisir.** En visant la corne de la réf. (pied et pointe), la pointe tombe
+  à 21-40 px mais la largeur retombe à 0,48-0,77 ; en visant la largeur, la pointe part à 217-255 px aux images 3 et 4.
+
+Main gantée (étape M1, `hand_mesh.py`, `hand_rig.py`, `hand_preview.py`, `hand_render.luau`) :
+
+- **Le repère de la main est celui du couteau au repos** (prise R8) : pendant les attaques la main est rigide avec le
+  couteau, les courbes de la chaîne ne changent pas (coûts de `chain_fit.py` recalculés identiques). L'index a deux
+  flexions autour de l'axe du manche ; replié (90°), sa première phalange traverse l'anneau, le couteau la suit et peut
+  tourner autour d'elle (`spin`).
+- **Le manche CGTrader est long** (Z de -0,85 à +0,85, Y ±0,28, centré derrière la ligne anneau → pied de lame, que
+  donnent `knife_points.json`) : le couvrir jusqu'à la racine de la lame comme le gant de la réf. donne une main de
+  0,21 de l'écran au repos, pour 0,15 au gant de la réf. et 0,16 au poing provisoire. Mesurer l'encombrement du mesh
+  (`knife_tris.npz`), pas les seuls repères, avant de dimensionner.
+- **L'axe de l'avant-bras passe 0,31 stud sous le manche et son bout est au manche** : paume vers le joueur (Stab), il
+  traversait la paume. L'avant-bras visible est raccourci de 0,25 et une manchette fixée à l'avant-bras couvre la coupe ;
+  le poignet de la main (section 0,78) s'y emboîte. Le pivot du poignet étant au manche, la section du poignet bouge
+  dans la manchette : 0,034 stud de débordement au plus sur les trois attaques.
+- **Aperçu sans Studio** : `hand_preview.py` pose la caméra Blender à l'origine (repère caméra du jeu = caméra Blender,
+  FOV vertical 90°) avec le vrai couteau, et mesure la part du manche visible par lancer de rayons (faces cachées par
+  le couteau lui-même exclues). Un tri par peintre en Python triait mal les grandes faces de l'avant-bras.
+- **M1b, relecture** : deux variantes qui ne diffèrent que par l'arrondi (chanfrein 0,025 / arrondi 0,10) sont
+  indiscernables à la caméra du jeu : ne pas en faire un choix. Un dos de main en enveloppe convexe à faces planes se lit
+  comme un carton plié (arête diagonale entre deux triangles d'un quadrilatère gauche) : sections en arc, biseau, et
+  **ombrage lisse** (normales par coin exportées de Blender, `set_sharp_from_angle(35°)`, `SetFaceNormals` côté Studio).
+  Pouce (replié / levé) et trois doigts (une charnière commune) sont des pièces articulées, comme l'index.
+- **Contour cyan et traits fins sur les captures** : c'est le survol de Studio (curseur posé sur le viewport) qui
+  entoure le modèle cloné, pièces invisibles comprises. `Locked = true` sur toutes les pièces du rendu le supprime.
+- **Mesurer ce qu'une pièce cache en pixels, pas en sommets** : les sommets d'un volume arrondi se concentrent sur les
+  arêtes ; sur Stab image 5, 12 % de la main cachée par sommets, 17 % par pixels (rendu masque avec / sans avant-bras).
+- **S3a, Equip avec la main** (`hand_fit.py`, relevés `chain/Equip.json`) : la chaîne de chain_fit plus le tour du
+  couteau autour de l'index (360°, monotone : parts du tour par image en softmax, plus un petit écart ramené à 0 à la
+  fermeture) et les articulations de la main sur un calendrier fixé par la lecture de la réf. (courbes continues).
+  Ce qui a compté :
+  - **La réf. répète des images** (0 = 1, 3 = 4, 6 = 7) : caler chaque doublon figeait le tour une image sur deux
+    (pas de 12 à 95°) ; une seule cible par paire, et le tour devient régulier (40 à 63° par image).
+  - **Le sens du tour se tranche par l'image où le couteau est caché** : les deux sens tiennent les points visibles ;
+    seul le sens qui passe par la droite et la profondeur à l'image 2 tourne à l'écran comme la réf.
+  - **L'anneau glisse vers le bout de l'index tendu** (`ring_slide`) : à mi-doigt, le couteau tournait à travers les
+    doigts repliés.
+  - **Le poing est un volume plein qui contient le manche** : tout passage de « pendu à l'index » à « tenu » le traverse.
+    La réf. ferme la main en une image (8 → 9) ; la fermeture est faite en une image, contact seulement entre ces deux
+    images (`hand_collide.py`, 4 sous-images par image). Ouvrir les doigts pour recevoir le manche ne suffit pas : ils
+    balaient le couteau pendu.
+  - **Manchette** : poignet de la main proche du pivot (le pivot du poignet est au manche, le poignet s'y déplace de
+    t·sin(angle)), et débord du poignet pénalisé dans l'ajustement. La « dalle » vue en relecture est la manchette :
+    l'avant-bras fin (carré de 0,85) est plus épais que le poignet de la main (0,72), et l'épaulement entre les deux se
+    voit de face quel que soit le profil de la manchette (boîte, entonnoir, bande, entonnoir inversé : même lecture).
+- **S3b, Inspect** (`chain/Inspect.json`, 236 images) : plusieurs tours (`spin_tours` : bornes, sens, fenêtre de
+  suspension), piste au repos aux deux bouts, ajustement par tronçons (`stages` : seules les clés et les images du
+  tronçon sont calculées, sinon une itération prenait plusieurs minutes). Ce qui a compté :
+  - **Borner le roulis de l'avant-bras** (`roll_range`) : sans borne, l'avant-bras passait par le long chemin entre le
+    premier tour, la tenue et le second tour (près de 300° en 8 images), d'où des sauts de 90 à 110°/image et la manche à
+    54° de la réf. Ramener aussi les poses de départ dans la borne (-200° et +160° sont la même pose, pas le même chemin).
+  - **Mesurer la tenue avant de l'ajuster** : suivi automatique du gant (masque sombre, centre, point haut, aire) sur
+    toutes les images ; la réf. monte jusqu'à l'image 50 puis reste à ±2 px, et seule l'aire respire (±2 %, période ≈ 50
+    images), reprise comme une profondeur relative (`dz`, racine du rapport des aires).
+  - **Doigts tendus et tour du couteau sont incompatibles avec nos doigts** : de la longueur de l'index, ils traversent
+    le plan où le couteau tourne ; contacts sur 5 à 15 images à 50-70 % de flexion, aucun à 85 %. L'écart des doigts
+    (abduction) ajoute des contacts avec le couteau pendu.
+  - **Juger une planche réduite avec prudence** : un avant-bras vu sur une vignette de 0,3 a paru partir vers le haut ;
+    en pleine taille, il descendait comme la réf. Mesurer (angle sur 1,6 et 3 studs) avant de corriger.
+- **S3c, reprise d'un tronçon de l'Inspect** : `stages` limités à [0, 26] et [205, 235]. Toutes les images de ces
+  tronçons sont des clés : la tenue (27 à 204) ne bouge pas (écart 0,0 px vérifié). Ce qui a compté :
+  - **Caler le centre du gant (`H`, centre de la boîte de la pièce Main), pas seulement un point du poing**, et
+    l'angle de la manche sur chaque image d'une sortie de tour (222-229). Sans cible de manche, l'avant-bras arrivait à
+    plat (3 à 17° pour 35 à 50° dans la réf.) ; avec `arm` et `w_arm` 2, l'écart tombe à 2 à 4° et le gant à ≤ 25 px.
+  - **Longueur apparente anneau → pointe** (`len`, ± 10 % sans pénalité ; `len_min` quand le couteau sort du cadre
+    dans la réf., la longueur relevée n'est alors qu'une borne basse). Les deux sont mises à l'échelle du couteau
+    par la calibration. Un couteau pendu vu par la tranche paraissait 40 % trop court.
+  - **Flexion des doigts pendant un tour : courbe de flexion minimale sans contact**. Les doigts du gant sont
+    gardés à leur longueur. On mesure les contacts par sous-image et par flexion candidate. On prend ensuite
+    l'enveloppe en vallée, soit un seul aller-retour, à vitesse bornée (0,25/image). Clé à chaque image = maximum
+    sur ± 0,5 image. Le couteau ne dépend pas de la flexion : `hand_fit.py refresh` recalcule poses, coût et mesures
+    sans réajuster.
+- **La main gantée est une aide à l'animation, jamais livrée** (décision de l'utilisateur, 10/12/2026) : `hand_*.py` et
+  `hand/KarambitGlove.fbx` servent à poser index, pouce et doigts et à vérifier les contacts pendant l'ajustement. Ni
+  la main ni ses meshes ne sont publiés ni ajoutés au viewmodel : en jeu, le bras fin de base seul (avant-bras à
+  4,625, aucune pièce ajoutée), le couteau suit la trajectoire validée et tourne autour du bout du bras.
+- **S4b, pistes livrées sans main** (`export_anims.py`, `install_anims.luau`) :
+  - **Rig** (`export_anims.py rig` → `rig_knife.json`) : celui du viewmodel, sauf le repère du Motor6D `Handle`
+    (RightHand → Handle), placé à l'anneau avec Z sur son axe. Entre deux clés, Roblox interpole la position du repère
+    et fait tourner le couteau autour de lui par le plus court chemin : pendant les tours (≤ 51° par image), il tourne
+    autour de l'anneau dans le bon sens. Aucune pièce invisible, rien en 3P, `dressArms` non concerné.
+  - **Pistes** (`export_anims.py anim`, puis `make_rbxm.luau`) : une clé par image plus les `keys_extra` (attaques :
+    les clés validées en S2). Equip et Inspect : clé ajoutée au milieu de chaque intervalle où ce que joue Roblox
+    s'écarte de nos courbes de plus de 0,02 stud (ouvertures, fermetures, tours ; 67 et 324 clés).
+  - **Contrôle** (`export_anims.py check`, interpolation joint par joint comme Roblox, 4 sous-images par image) :
+    couteau et avant-bras aux images ≤ 6e-4 stud ; attaques ≤ 0,008 stud des sous-images validées en S2 ; Equip et
+    Inspect ≤ 0,02 stud de nos courbes entre les images ; aucune rotation à contresens.
+  - **Brancher** : `tools/anim/publish.sh … Karambit_ Equip Shoot Shoot2 Stab Inspect` → `export/ids.json`, puis
+    `install_anims.luau` (repère du Motor6D `Handle`, dossier `Animations`) sur le XML du viewmodel, Studio déconnecté.
+- **S4c, avant-bras replacé sans main** (`arm_fit.py`, corrections dans `arm/<Piste>.json`, appliquées par
+  `export_anims.py`) : la main portait le couteau loin du bout du bras (jusqu'à 0,9 stud pendant les tours) ; sans
+  elle, le couteau « volait » en jeu (retour de l'utilisateur, 10/12). Le couteau garde sa trajectoire, seul
+  l'avant-bras bouge : bout déplacé et rotation autour de lui, ajustés sur toute la piste.
+  - **Contact** : un point du manche ou de l'anneau doit entrer d'au moins 0,04 stud dans la boîte de l'avant-bras,
+    et d'au plus 0,15 stud pendant les tours.
+  - **Lame** : tous ses points, base comprise, n'entrent pas de plus de 0,02 stud. Exclure la base, parce qu'elle
+    longe le manche, laissait encore 0,18 stud de Stab dans le bras, et la base se voit sortir du bras.
+  - **Attaques** : on garde les clés validées en S2. En ajouter rapproche Roblox de nos courbes, mais l'écarte de ce
+    qui a été validé entre les images (0,18 stud sur le Stab).
+  - **Direction** : à ≤ 14° de la pose validée hors des tours.
+  - **Hors champ** : le bout visible du bras (coupe de `RightUpperArm`, à 5,91 du bout) reste hors champ en 21:9.
+  - **Régularité** et **pose validée** : la pose validée est tenue fortement là où elle convenait déjà.
+  - **Pas des corrections** : un quart d'image pour les pistes avec tours. À l'image seulement, l'interpolation
+    perdait le contact entre deux images (0,06 stud de vide).
+  - **Export** : il ajoute aussi une clé là où le contact se perd entre deux clés.
+  - **Résultat** : contact sur toutes les images et sous-images jouées, et couteau à ≤ 0,0005 stud de S4b aux images.
+- **Ids d'animation réécrits** : `install_anims.luau` remplace chaque `Animation` au lieu de la modifier. Une
+  `Animation` relue par Lune garde son id sous `AnimationContent`, que Lune 0.9 n'expose pas : changer `AnimationId`
+  laissait l'ancien id.
+- **Coup qui coupe l'Inspect** (`WeaponConfig.attackFadeTime`, `INSPECT_CUT_FADE` = 0,12 s) : la piste du coup part du
+  repos, alors que l'Inspect tient le couteau loin de lui (430 à 690 px sur le Karambit) ; sans fondu, la main sautait
+  au repos en une image. Fondu seulement pendant une inspection ; un coup au repos garde `AttackFadeTime` (0 pour les
+  couteaux, #42). Un changement d'arme masque le viewmodel : pas de saut visible.
+- **Rendu Studio sans publier** : `hand_render.luau` construit chaque pièce en EditableMesh
+  (`CreateMeshPartAsync(Content.fromObject(...))`), triangles recentrés sur leur boîte (Studio centre la MeshPart sur
+  elle). Le fond rend bleuté (≈ 166, 195, 211) : relever le viewport sur une capture, pas par la couleur du fond.
+
+**Méthode rejetée (A1c à A1e, 09/12) : le couteau ajusté image par image.** Le couteau se retournait d'une image à
+l'autre (jusqu'à 169° en une image sur l'Inspect, 104 à 148° sur les autres pistes, saut de profondeur de 1,78 stud) :
+chaque image était résolue seule en 6 degrés de liberté sur une silhouette qui ne distingue pas face et tranche, le
+masque mêlait main et couteau, et le bras était choisi après coup sans lien mécanique avec le couteau. Les notes
+ci-dessous restent utiles pour l'extraction des images et le rendu, pas pour l'ajustement.
+
+**A1c : le couteau d'abord, une clé par image (Shoot).** Les poses clés espacées (5 à 9 par piste), ajustées sur des
+points et des angles, tombaient juste en chiffres mais ne ressemblaient pas au geste (jugé « catastrophique ») :
+avant-bras et couteau en bloc, allers-retours de l'interpolation entre clés. Méthode retenue :
+- `ref_frames.py` extrait chaque image de la réf. (30 i/s) et isole main, manche et couteau par **différence avec une image
+  de fond** prise quand la main est hors champ (caméra fixe) : silhouette propre, sans tracé à la main ;
+- `track_fit.py fit <Piste>` pose **le couteau seul** (position + rotation complète) sur chaque image : ~80 points de la
+  lame et de l'anneau doivent tomber dans la silhouette (distance au masque), plus anneau, pointe, pied et milieu du dos
+  relevés (`relev/<Piste>.json`, interpolés entre deux images relevées). Continuité forte en profondeur : avec l'anneau
+  seul (poing qui rentre par le bas), un petit couteau lointain tenait dans le masque de la main. La dernière image est
+  le repos du rig ; une tenue presque immobile (`hold`, Inspect) n'est ajustée qu'une image sur 8 ;
+- **poing provisoire, puis bras** (A1d) : un bloc à l'échelle du gant (`Poing`, 0,9 × 1 × 1 stud) entoure le centre du
+  manche et suit le couteau ; pendant un tour autour de l'index (`spin`), il garde une orientation interpolée et l'anneau
+  reste au doigt. L'avant-bras part du poignet, derrière le poing (jamais au-dessus du manche jusqu'à l'anneau). Sa
+  direction est cherchée sur une grille : **angle de la manche relevé d'abord**, épaule hors champ, lame non cachée,
+  continuité. L'angle se lit sur la partie visible de la manche (jusqu'à 1,6 stud) : sur 0,8 stud, la perspective d'un
+  bras qui vient vers la caméra donnait une manche vers le haut pour un relevé à 65° vers le bas. Une pénalité de lame
+  cachée trop forte (×15) l'emportait sur l'angle (estoc, Equip : 30° d'écart) ; ×6 et l'angle ÷ 4 tiennent les deux ;
+- une clé par image, donc pas d'interpolation qui dépasse ;
+- rendus de jugement **sans skin** (couteau gris foncé uni, bras gris, fond gris clair, Atmosphere et effets coupés le
+  temps du rendu), avec le poing, et quelques images `<Piste>_NP_XXXX` sans poing (ce que montre le jeu) ; flèches
+  pointe / tranchant / axe de l'anneau dessinées aussi sur la réf. ; `track_fit.py compose` fait la vidéo côte à côte,
+  les trajectoires, la vignette sans poing. **Le poing n'existe que dans le script de rendu** : ni dans le `.rbxm`, ni
+  dans les pistes.
+- **Sans poing (A1e), l'avant-bras va jusqu'au manche** : son axe passe par le centre du manche et son bout s'y arrête
+  (un poignet placé derrière le poing laissait le couteau flotter une fois le poing retiré). Pendant un tour autour de
+  l'index, le bout du bras va jusqu'à l'anneau (le doigt), avec une transition de 2 images. Contrôle dans les rapports :
+  distance bout du bras → point touché, 0 px sur toutes les images.
+- **Plafond de largeur apparente** de l'avant-bras à 0,15 de l'écran (repos : 0,138), poids fort : sans lui, un bras qui
+  vient vers la caméra forme un bloc (Equip, second tour de l'Inspect). Il coûte quelques degrés d'angle de manche là
+  où la réf. montre une manche très proche (Inspect 215-216 : 16°).
+- **Finir la piste quand la réf. est au repos** : couper à la fin du geste annoncé (Shoot2 à 335,00 s) laisse un saut sur
+  la dernière image, forcée au repos du rig. Relever jusqu'au repos (Shoot2 : 335,197 s, 30 images).
+
+**Notification Rojo qui couvre le coin bas droit du viewport** (non fermable par le MCP en mode Edit : bouton absent de
+`CoreGui`, `user_mouse_input` refusé en Edit) : **tourner la scène, pas la caméra**. Studio ignore le roulis de la
+caméra en mode Edit (13/12 : `cam.CFrame = camCF * CFrame.Angles(0, 0, math.pi)` rend à l'endroit, la notification
+reste dans le cadre). Caméra à `camCF`, pièces posées à `camCF * CFrame.Angles(0, 0, math.pi) * pose` : les images
+sortent retournées, `redresser.py` les remet à l'endroit et la notification tombe dans le coin haut gauche, à recouvrir
+de la couleur du fond. Vérifier sur une capture (cube de vue) avant de redresser (#714).
+
+**Rendu sans HTTP quand le port 34990 est pris** (seul port localhost autorisé par Studio ; une autre tâche peut y
+laisser son serveur) : poses amenées par Rojo (JSON temporaire dans `src/shared`, devenu ModuleScript, supprimé après),
+chaque pose tenue 0,45 s avec un repère d'interface (`CoreGui`) dont la couleur code l'index de l'image
+(R = 20 + 3 × (i % 72), G = 0, B = 60 + 6 × (i // 72)), et un script qui capture la fenêtre en continu
+(`find_window`/`grab` de `capture_server.py`) et enregistre l'image quand le même index est lu deux fois. 294 images
+en une réservation. Script et méthode : #714.
+
+**Prise 3P sans playtest** : en playtest, `DebugPlaytest` ancre le personnage et l'arme disparaît au moindre respawn. En
+mode Edit, cloner `StarterPlayer.StarterCharacter`, ancrer, poser chaque pièce le long des Motor6D
+(`Part1 = Part0 · C0 · Transform · C1⁻¹`, Transform de `WeaponThirdPerson.POSES.Melee.Joints`), puis
+`WeaponThirdPerson.build(char, nom)` et placer les pièces soudées. Le `Grip` 3P du karambit se déduit de la prise du
+viewmodel : avant-bras fin → main R15 (X → -Z, Y → Y, Z → X).
+
+### Reprise sans main (12-13/12, pistes publiées en S3)
+
+Pistes en jeu : Shoot (`joint_fit.py`), Shoot2 (`attack_exit.py build`), Stab (`attack_exit.py stab`), Inspect et
+Equip (`inspect_track.py`), plus une **Idle** (`inspect_track.py idle`). Mesures et vidéos :
+`worktrees/.briefs/karambit-695-anim4-R2b`, `karambit-695-anim5-S1`, `-S1b`, `-S2`.
+
+**Méthode.**
+- **Orientation du couteau par la silhouette de la lame** (`ref_blade_fit.py`) : la lame de la réf. est segmentée et le
+  couteau 3D ajusté sur son contour. Image par image, l'ajustement saute d'une solution à l'autre (50 à 100°) : il faut
+  un **ajustement conjoint** sur toutes les images du coup (`joint_fit.py`), avec le poignet en courbes continues.
+- **Prise « E centrée »** (`grip_centre.py`), pour toutes les pistes : avant-bras avancé de 0,30 stud dans son axe, le
+  manche traverse le bras par son milieu (centre à −0,15 de la demi-section, 0,556 stud du bout). Le poignet tourne
+  autour du centre du manche (pli autour de son axe, déviation perpendiculaire), ce qui garde le manche centré.
+- **Le rig garde l'ancien repos** : hors animation, le jeu montrait la pose du rig, pas le repos E centrée. D'où une
+  piste **Idle** (repos E centrée tenu, en boucle, jouée sous les actions par `ViewmodelSystem`). Toutes les pistes
+  commencent (sauf l'Equip) et finissent sur sa pose à 1e-5 stud près. Vérifié en jeu : avant-bras − couteau dans les
+  axes de la caméra = (−0,155 ; −0,012 ; 1,751), attendu (−0,155 ; −0,012 ; 1,751), ancien repos (−0,152 ; −0,304 ;
+  2,051).
+- **Hauteur du coude** : la mesurer sur la **silhouette du bras** (bord haut aux colonnes x = 0,7 / 0,8 / 0,9), pas sur
+  son axe. Un bras qui passe près de la caméra a un axe bas et une silhouette haute (Shoot2 : axe à 0,94, bord haut à
+  0,33). Réf. : masque de la manche par sa couleur (B − G > 25, G < 105, |R − G| < 20).
+- **Sortie de cadre sans retournement** (Shoot2) : garder couteau et poignet des images où la lame se voit, puis faire
+  **glisser** le bout du bras dans le plan de l'écran (profondeur gardée, accélération qui l'amène sur la main de la réf.
+  une image plus tard), le bras visant la place de sa coupe. Rejetés :
+  - prolonger le vissage du dernier pas fait entrer la coupe dans le cadre ;
+  - tourner autour de la coupe amène le bras vers la caméra, et il devient une dalle.
+- **Retour sans mouvement parasite** (Stab) : refaire la redescente **côté bras** (Slerp de l'avant-bras corrigé par deux
+  rotations nulles aux bouts, bout sur une courbe, poignet ramené au neutre), réglée pour que l'angle à l'écran, le grand
+  axe visible, le bout et les rotations restantes ne reviennent jamais en arrière. Refaite côté couteau, la rotation 3D
+  monotone donnait un bras qui s'aplatit puis se redresse à l'écran (perspective).
+- **Tours de l'Inspect** : la position du couteau est rapprochée de 65 % de son écart à la tenue (même translation au
+  bras), le geste du tour gardé. L'approche qui suit est courte (profondeur max. 4,63 → 3,09).
+- **Bras qui suit la piste publiée** en prise E centrée (aller du Stab, Equip) : pli et déviation ajustés quart d'image
+  après quart d'image sur la direction publiée, avec un terme qui garde coude et coupe hors du cadre.
+
+**Pièges.**
+- Mesurer la largeur apparente du bras ne suffit pas à voir une « dalle » : c'est la face du bras vue à plat qui se lit
+  comme une planche. Juger sur le rendu.
+- Le grand axe de la partie visible du bras (comme sur la manche de la réf.) se lit mieux que l'angle près du bout pour
+  comparer à la réf.
+- Un bras qui pivote autour de sa coupe vient vers la caméra ; un bras qui pivote autour du bout fait entrer sa coupe.
+- `export_anims.py check` ne s'applique qu'aux pistes de l'ancienne chaîne ; pour les autres, contrôler durée,
+  marqueurs, temps croissants et écart des bouts à la pose de l'Idle.
+
+### Raccords de l'Inspect (13/12, `inspect_raccords.py`)
+
+L'Inspect en jeu est un **post-traitement de la piste S3** (`git show 45b556af:…/export/anim_Inspect.json`), écrit
+dans `export/anim_Inspect.json` : raccord R1 (18 → 24, Bézier sur SO(3) et l'anneau, vitesses reprises aux bouts),
+rotation de la lame présentée **jusqu'à la tranche** (204 → 213, aux angles à l'écran de la réf.), tour autour de
+l'index **dans le plan du couteau** (par la tranche à 217-218 comme la réf.), retour au repos d'un seul profil (bras
+parti à 221, couteau à 222) **au rythme du poing de la réf.**, repos à 238, piste de 8,000 s (S3 : 7,833 s). Publiée
+le 13/12 (id `116985120482300`, `export/ids.json`) et branchée par `install_anims.luau` ; vérifiée en jeu (fin sur
+l'Idle sans saut, coup qui la coupe en fondu, `DebugPlaytest` 9/9). Mesures, vidéos :
+`worktrees/.briefs/karambit-695-inspect-raccords`, `karambit-695-inspect-r2-tranche` (`etape2`, `etape3`).
+Republier : `inspect_raccords.py build`, `make_rbxm.luau … Inspect`, `publish.sh … Karambit_ Inspect`, puis
+`install_anims.luau` (Studio déconnecté de ce Rojo).
+
+**Pièges.**
+- **Une rotation qui dépasse la tranche se lit comme une « téléportation »** : la S3 tournait la lame présentée d'un
+  quart de tour de plus que la réf. en une demi-image (207,5 → 208, 35,8°/quart d'image, le bras à 3,8°/q), lame montrée
+  par l'autre face de 208 à 213. Mesurer la **face signée** (cos entre la normale du plat et la direction lame →
+  caméra ; + face présentée, 0 tranche) et l'angle à l'écran, image par image, réf. et nôtre : c'est ce que voit
+  l'utilisateur. En 3D, les ajustements de la réf. ont des solutions miroirs (même face vue, 140° d'écart) : ne pas
+  comparer des écarts 3D.
+- **Sans poing, l'avant-bras cache une lame qui pend sous l'anneau** (210-213) : il part de l'anneau et vient vers la
+  caméra. Aucune inclinaison, rotation du bras autour de son bout (±40°) ni avance du couteau le long de la visée ne la
+  montre à l'angle de la réf. (78-95°) sans la faire entrer dans le bras. Retenu (13/12) : l'angle de la réf., lame
+  cachée, anneau vu par la tranche ; la variante lame visible pendait 30-50° plus à gauche.
+- **Roulis vers une face : chercher sur la face signée.** `roll_near` (outils des raccords) cherche une racine de |cos| :
+  deux racines symétriques, le suivi peut passer sur l'autre face sans que le chiffre change. `roll_signed` le
+  remplace ; il ne cherche pas quand la pointe est dans l'axe de visée (roulis indéfini, sinon saut de 80°/q).
+- **Minutage : lire la réf. jusqu'au repos immobile.** La vidéo de réf. fige l'image de 245 à 297 (écart d'image
+  exactement nul, arrêt sur image du montage) : la fin du mouvement est à 238 (poing au repos), pas à 297. Relever le
+  trajet du poing image par image (`outils/restref.py` du dossier `karambit-695-inspect-r2-tranche`) et caler le
+  retour sur la part parcourue.
+- **Vérifier en jeu : pendant le playtest, les bots tuent le joueur entre deux appels MCP** : figer les bots
+  (`workspace:SetAttribute("DebugBotsFreeze", true)`) avant de rejouer l'Inspect ; pour une capture à une image
+  donnée, figer la piste (`AdjustSpeed(0)`, `TimePosition`) dans le même appel que sa recherche.
+- **Ne pas relancer `inspect_track.py inspect`** : il lit `export/anim_Inspect.json` comme base, qui est désormais la
+  sortie d'`inspect_raccords.py`. Un changement de l'Inspect part de la S3 (`45b556af`) dans `inspect_raccords.py`.
+
+**Écarts connus** (à reprendre, #695 reste ouverte) :
+- **Inspect, tour 1** (5,25 → 6,25) : le couteau part à 29°/quart d'image en une image (saut de 17°/q), hérité de la S3.
+- **Inspect, 205-208** : la tenue A montre le plat plus de face que la réf. (+0,9 contre +0,4) ; la rotation vers la
+  tranche part de plus loin. **213-216** : la réf. cache le couteau dans la main, le nôtre reste au bout du bras.
+- **Montée de l'Inspect** (20 → 26) : bras à 36–39° contre 45° pour la réf. (un pli de −60° serait nécessaire).
+- **Shoot2, image 5** : la lame est encore visible dans le coin bas gauche (la réf. n'y montre que la manche) ; les
+  coins du coude passent sous le bord bas de 3,25 à 5,25.
+- **Stab, tenue en haut** (7 à 13, couteau hors champ) : bras incliné à 48–56° contre 77° pour la réf., pour garder la
+  coupe hors du cadre en prise E centrée.
 
 ## Rig et code du viewmodel
 
@@ -374,7 +767,7 @@ Repris du retour d'expérience de la M9 (`docs/notes/retex-viewmodel-m9.md`).
 ## Bras fins (#664, #680)
 
 **Les bras du jeu** : un avant-bras droit et continu du bord de l'écran à l'arme, sans coude visible, arêtes légèrement
-arrondies, couleur peau, **sans main visible**. AWP, M9 et Ka-Bar les portent depuis #680 (bras redessinés, mouvement
+arrondies, couleur peau, **sans main visible**. AWP et M9 les portent depuis #680 (le Ka-Bar aussi, retiré en #703) (bras redessinés, mouvement
 de l'arme inchangé : voir « Passer une arme aux bras fins » plus bas). Viewmodel de test :
 `ArmsTestRig` (fusil provisoire en blocs, sans Tool, jamais donné aux joueurs ni listé dans le catalogue).
 `verify_place.luau` le déclare banc d'essai (`TEST_VIEWMODELS`) : pas de pièce de référence de profil exigée, et échec si
@@ -477,10 +870,11 @@ la place exacte de l'ancienne main R15 (un couteau y est soudé), et seuls les b
 - **Coude par IK ; s'il se verrait,** plus petite correction trouvée par grille (pli tourné autour de l'axe épaule →
   prise, épaule abaissée, bras redressé vers l'épaule), lissée dans le temps et ramenée à 0 à la première et à la
   dernière image (raccord à l'Idle).
-- **Couteau, prise en poing (variante D, validée le 07/12) :** l'avant-bras fait 50° avec l'axe du manche, côté épaule,
+- **Couteau, prise en poing (variante D, 07/12) :** l'avant-bras fait 50° avec l'axe du manche, côté épaule,
   et s'arrête au milieu du manche, comme le poing du couteau CT de CS:GO (≈ 50° au repos, ≈ 30° à l'Inspect). Rejetées :
   avant-bras dans l'axe du manche (B, « l'arme est tenue dans l'avant-bras »), avant-bras de l'IK avec le manche au bout
   (A : le couteau flotte sans bras quand l'avant-bras part hors champ), mélanges (C), 70° (E). Bras gauche caché.
+  **Remplacée pour la M9 par B2z** (ci-dessous) : D ne sert plus que de référence d'orientation.
 - **La prise d'un couteau suit la main, pas le manche :** repère du manche au repos porté par `RightHand`. Pendant
   l'Equip de la M9, le couteau tourne dans la main ; un avant-bras calé sur le manche tournait avec lui (4 700 °/s).
 
@@ -488,10 +882,13 @@ la place exacte de l'ancienne main R15 (un couteau y est soudé), et seuls les b
 # ancien viewmodel en XML (Lune 0.9 ne relit pas les .rbxm de Studio, mais relit le XML de Rojo)
 rojo build <projet ne contenant que assets/rbx/ViewModels/<Nom>.rbxm> -o <ancien>.rbxmx
 bash tools/anim/download_anims.sh <pistes> Equip=<id> Idle=<id> ...      # ids : <Content name="AnimationContent">
-THIN_ARMS_KNIFE=D lune run tools/anim/thin_arms_redraw.luau <ancien>.rbxmx <pistes> <sortie>   # rapport.txt
-# vidéo avant / après, toutes les images à 30 i/s (Studio réservé, capture_server sur 34990) :
-python tools/anim/thin_arms_shots.py <prises.json> <Nom> 'Equip@*' 'Shoot@*' -- nouveau=<sortie>
-#   puis tools/anim/thin_arms_studio_render.luau dans execute_luau, puis :
+lune run tools/anim/thin_arms_redraw.luau <ancien>.rbxmx <pistes> <sortie>   # rapport.txt ; couteau : B2z par défaut
+#   (THIN_ARMS_KNIFE=<variante> pour une autre ; lancer depuis la racine : B2z rejoue D dans <sortie>/_orientation_D)
+uv run tools/anim/thin_arms_knife_check.py <sortie> <sortie de référence> <rapport.txt>   # couteau, sans rendu
+# vidéo avant / après, toutes les images à 30 i/s (Studio réservé, capture_server sur 34990) ; --sans-avant compare
+# deux sorties à bras fins (colonne « actuel » = sortie publiée), « Nom=dossier:Stab » limite une variante à une piste :
+python tools/anim/thin_arms_shots.py <prises.json> <Nom> 'Equip@*' 'Shoot@*' [--sans-avant] -- actuel=<publié> nouveau=<sortie>
+#   puis tools/anim/thin_arms_studio_render.luau dans execute_luau (SKIN = "<skin>" pour un skin), puis :
 uv run tools/anim/thin_arms_video.py <x0,y0,x1,y1> <video.mp4> "<prises.json>.index.json|<captures>"
 # publier (chemins Windows : curl ne lit pas /c/...), puis écrire le viewmodel hors de Studio connecté
 bash tools/anim/publish.sh "$(cygpath -m <sortie>)" <Prefixe> Equip Idle ...
@@ -510,11 +907,57 @@ Pièges et mesures :
 - **Instances Lune :** chaque accès rend un nouvel objet ; comparer par `IsDescendantOf` ou par nom.
 - **Pics de vitesse attendus :** un pic de l'avant-bras qui coïncide (± 1 image) avec un pic de l'arme ou de la prise
   (recul, culasse lâchée d'un coup) suit l'arme : `rapport.txt` ne le compte pas.
-- **Torsion héritée :** à l'estoc du Ka-Bar, le couteau se retourne dans la main en une image ; l'avant-bras fait 400°
+- **Torsion héritée :** à l'estoc de l'ancien Ka-Bar, le couteau se retourne dans la main en une image ; l'avant-bras fait 400°
   (l'ancien bras R15 : 387°). Un roulis purement transporté (section qui ne roule plus avec la main) l'enlève, mais
   montre les coins de la section carrée (`check` à défaut) : non retenu.
 - **Résultat (07/12) :** arme identique à 0,0001 stud / 0,001° près sur les 17 pistes, `check` sans défaut sur chaque
   image, avant-bras 5 à 10 fois moins rapide que l'ancien sur l'AWP (Shoot : 267 contre 2 030 °/s).
+- **Captures de fenêtre (`capture_server.py`) et widgets (#712) :** elles prennent tout ce qui est dessiné sur la vue :
+  toasts du plugin Rojo (« Did you mean to run rojo serve », « WebSocket error » quand le serveur Rojo tombe en cours de
+  rendu), et un dialogue modal de Studio titré « Roblox Studio » était pris à la place de la fenêtre principale (le
+  serveur prend désormais la plus grande). `screen_capture` du MCP ne rend que la 3D : propre, mais un appel par image,
+  et **il ne montre pas les widgets** (inutile pour vérifier qu'un toast est parti). Avant un rendu : capture de la
+  fenêtre pour vérifier la vue ; après : chercher les toasts dans les captures (rectangle blanc en bas à droite de la
+  vue) et refaire les images touchées. Un dialogue modal bloque aussi les clics envoyés à la fenêtre.
+
+#### Couteau : poing paume vers le bas (B2z, #712, validée le 12/12, défaut de la M9)
+
+Image à garder en tête : **un poing fermé, paume vers le bas, l'avant-bras derrière le manche jusqu'à la garde, le manche
+devant lui**. Avec D, la moitié du manche côté garde restait nue (0,60 stud, ~100 px en 1920 × 1080) et l'avant-bras
+passait **devant** la moitié pommeau (jusqu'à 1,06 stud plus près de l'œil) : on lisait un bras posé devant le manche,
+tenu par le pommeau.
+
+- **Valeurs (`KNIFE_VARIANTS.B2z`, `TUNING.M9Bayonet.knifeVariant`) :** 50° comme D ; bout à 0,30 du manche (0 = garde) ;
+  poussé de 0,425 stud (une demi-section) **derrière le manche vu de l'œil** ; orientation du bras reprise de D.
+- **Hauteur (étape 1) :** 0,30 garde la garde et l'anneau lisibles ; sous ~0,25, l'anneau (sous la garde, côté bras) passe
+  derrière l'avant-bras puis le traverse (0,15 : anneau dans le bras ; 0,05 : anneau et garde cachés). Rejetés.
+- **Profondeur, axe de la caméra et pas rayon caméra → prise :** reculer le long du rayon garde le bout au même pixel et
+  ne change presque rien à l'image (B1 0,25, B2 0,425) ou pose le couteau sur le bras (B3 0,60) ; reculer le long de
+  l'axe de la caméra glisse le bras sous la garde, derrière le manche (B2z ; B3z 0,60 : bras qui dépasse derrière la lame).
+  L'utilisateur a choisi B2z (« comme un poing fermé paume vers le bas ») ; le coin du bras sous l'anneau est accepté.
+- **Poussée recalculée image par image** (axe de la caméra privé de sa composante le long du manche), atténuée quand le
+  manche est vu par le bout (0,35 → 0,8), lissée (σ 0,03 s), valeur brute aux bouts de piste. Rejetées : poussée portée
+  par la main (l'anneau et la garde entrent dans le bras quand le couteau tourne dans la main, Equip ; le bras passe
+  devant la lame au Stab) ; poussée fixe dans l'espace caméra (elle glisse le long du manche quand il tourne : bras en
+  travers du couteau au Shoot et au Stab).
+- **Orientation du bras reprise de D, image par image :** l'avant-bras et le bras gardent les directions et le roulis de
+  D, seul le point de prise change ; vitesses, épaule et torsion identiques à D par construction. Le script rejoue D dans
+  `<sortie>/_orientation_D`. Cause : la direction « 50° côté épaule » bascule de l'autre côté du manche quand l'IK
+  s'aligne sur lui ; D étale cette bascule sur 3 images au Shoot (19 à 21), la nouvelle prise la faisait en une
+  (avant-bras 4 946 °/s, épaule 8 566 °/s). Lisser la poussée n'y changeait rien.
+- **Retour partiel vers la prise de D dans les attaques :** là où le coude entrerait dans le champ, ou bien où la lame ou
+  l'anneau entrerait dans l'avant-bras plus qu'avec D, la prise revient vers celle de D (plus petit retour sans défaut,
+  pas de 0,05, lissé comme les alphas, 0 à la première et à la dernière image). Mesuré : Shoot jusqu'à 70 % (images 7
+  à 11 au-dessus de 50 %), Shoot2 90 % (5 à 28), Stab 50 %, Equip/Inspect/Idle 0 %. Rejetée : « garde dégagée » au Stab
+  (prise de D pendant l'estoc) ; c'est la hauteur 0,30, pas la poussée, qui cache la garde.
+- **Contrôle sans rendu :** `uv run tools/anim/thin_arms_knife_check.py <sortie> <sortie de référence> <rapport.txt>` :
+  image par image, part de la lame, de la garde et de l'anneau cachée, anneau dans le bras, lame ou anneau dans
+  l'avant-bras entre deux clés (pose interpolée ; le manche, tenu dans le poing, n'est pas compté), pics de vitesse
+  absents de la référence. Repères (M9, repère de Handle) : garde
+  z = -0,62, bout du manche z = -1,8, pointe z ≈ +1,86, anneau centré en (-0,30 ; 0 ; -0,64), rayon ≈ 0,12.
+- **Résultat (12/12) :** arme à 0,0001 stud / 0,001° sur les 6 pistes, `check` sans défaut, vitesses de l'avant-bras
+  identiques à D (Shoot 3 209, Shoot2 5 226, Stab 3 557, Equip 425, Inspect 324 °/s), aucun pic nouveau ; en jeu,
+  piste figée à 0,0002 stud du calcul.
 
 ## Pièges connus
 
@@ -603,5 +1046,5 @@ déplacement R15. Méthode retenue faute de vidéo de référence : une planche 
   une sortie à droite (Shoot), une torsion de 320° (Shoot2) et une profondeur ×1,25 (Stab).
 - `track_blade.py` suppose une caméra fixe et une lame sur fond dégagé. Ses seuils (texte incrusté, ciel, largeur par la
   tranche) sont réglés sur la vidéo de la M9 et sont à revoir pour une autre vidéo.
-- L'Equip de la M9 reste sur sa trajectoire relevée à la main (`EQUIP_TRACK`, `sample_track`). Le Ka-Bar est entièrement
-  sur des lignes mesurées image par image (`*_ROWS`).
+- L'Equip de la M9 reste sur sa trajectoire relevée à la main (`EQUIP_TRACK`, `sample_track`). L'ancien Ka-Bar (retiré en #703) était
+  entièrement sur des lignes mesurées image par image (`*_ROWS`).

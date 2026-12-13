@@ -17,6 +17,7 @@ return {
 	["Inspecter l'arme"] = "Inspect weapon",
 	["Changer d'arme"] = "Switch weapon",
 	["Changer d'arme (réglable dans Réglages)"] = "Switch weapon (adjustable in Settings)",
+	["Masquer / afficher le HUD (réglable dans Réglages)"] = "Hide / show the HUD (adjustable in Settings)",
 	["Classement"] = "Scoreboard",
 	["Menu en partie (réglages, retour au menu)"] = "In-game menu (settings, back to menu)",
 

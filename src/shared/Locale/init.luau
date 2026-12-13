@@ -31,6 +31,7 @@ Locale.EN_TABLES = {
 	require(LocaleFolder.en.Lobby),
 	require(LocaleFolder.en.Misc),
 	require(LocaleFolder.en.Chat),
+	require(LocaleFolder.en.Tutorial),
 } :: { { [string]: string } }
 
 local EN: { [string]: string } = {}

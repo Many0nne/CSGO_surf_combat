@@ -35,6 +35,7 @@ local hotZone: Frame
 local currentTier = 0
 local lastShown = -1
 local visible = false -- piloté par GameStateController ; init() peut arriver après le premier setVisible
+local hidden = false -- HUD masqué par le joueur (HUDRules.hudHidden), posé par GameStateController
 
 -- Cette méthode permet de créer un texte du compteur lorsque le speedometer est construit.
 local function hudText(parent: GuiObject, props: { [string]: any }): TextLabel
@@ -61,7 +62,7 @@ function Speedometer.init()
 		Name = "Speedometer",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
-		Enabled = visible,
+		Enabled = visible and not hidden,
 		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
 	})
 	gui = screenGui
@@ -156,7 +157,16 @@ end
 function Speedometer.setVisible(show: boolean)
 	visible = show
 	if gui then
-		gui.Enabled = show
+		gui.Enabled = visible and not hidden
+	end
+end
+
+-- Cette méthode permet de masquer le compteur, ou de le rendre à sa visibilité, lorsque le joueur masque ou montre le
+-- HUD de partie (touche `hudKey`).
+function Speedometer.setHidden(isHidden: boolean)
+	hidden = isHidden
+	if gui then
+		gui.Enabled = visible and not hidden
 	end
 end
 

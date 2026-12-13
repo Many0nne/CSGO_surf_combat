@@ -153,7 +153,9 @@ local function startMeleeAttack(tool, cfg, s, animation: string, attackKind: str
 			return sound
 		end,
 	}
-	ViewmodelSystem.playAnimation(animation, markerOverrides, cfg.AttackFadeTime)
+	-- un coup qui coupe l'Inspect part en fondu (la piste du coup commence au repos) ; au repos, sans fondu comme avant
+	local inspecting = cfg.InspectAnimation ~= nil and ViewmodelSystem.isAnimationPlaying(cfg.InspectAnimation)
+	ViewmodelSystem.playAnimation(animation, markerOverrides, WeaponConfig.attackFadeTime(cfg, inspecting))
 	ScopeSystem.resetVisuals()
 	local token = actionGate.begin()
 	task.delay(lockTime, function()

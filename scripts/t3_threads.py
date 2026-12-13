@@ -46,6 +46,24 @@ def thread_of_v1(conn, session_id):
     return ""
 
 
+def has_live_work_v2(conn, thread_id):
+    """Cette methode permet de dire si un thread a un run en cours ou un sous-agent non termine dans la base v2,
+    meme s'il est marque settled (thread settled puis relance par un envoi, appel d'outil long, sous-threads)."""
+    done = ("completed", "failed", "cancelled", "interrupted", "rolled_back")
+    marks = ",".join("?" * len(done))
+    run = conn.execute(
+        f"select 1 from orchestration_v2_projection_runs where thread_id = ? and status not in ({marks}) limit 1",
+        (thread_id, *done),
+    ).fetchone()
+    if run:
+        return True
+    sub = conn.execute(
+        f"select 1 from orchestration_v2_projection_subagents where thread_id = ? and status not in ({marks}) limit 1",
+        (thread_id, *done),
+    ).fetchone()
+    return bool(sub)
+
+
 def status_v2(conn, thread_id):
     """Cette methode permet de connaitre l'etat d'un thread dans la base v2 ;
     un thread settled puis rouvert (unsettledAt posterieur) redevient actif. None si le thread y est absent."""
@@ -59,6 +77,8 @@ def status_v2(conn, thread_id):
         return "deleted"
     if t.get("archivedAt"):
         return "archived"
+    if has_live_work_v2(conn, thread_id):
+        return "active"
     settled_at = t.get("settledAt")
     unsettled_at = t.get("unsettledAt")
     if t.get("settledOverride") == "settled" and settled_at and (not unsettled_at or unsettled_at <= settled_at):
