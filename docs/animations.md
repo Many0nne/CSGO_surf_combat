@@ -697,11 +697,47 @@ Equip (`inspect_track.py`), plus une **Idle** (`inspect_track.py idle`). Mesures
 - `export_anims.py check` ne s'applique qu'aux pistes de l'ancienne chaîne ; pour les autres, contrôler durée,
   marqueurs, temps croissants et écart des bouts à la pose de l'Idle.
 
+### Raccords de l'Inspect (13/12, `inspect_raccords.py`)
+
+L'Inspect en jeu est un **post-traitement de la piste S3** (`git show 45b556af:…/export/anim_Inspect.json`), écrit
+dans `export/anim_Inspect.json` : raccord R1 (18 → 24, Bézier sur SO(3) et l'anneau, vitesses reprises aux bouts),
+rotation de la lame présentée **jusqu'à la tranche** (204 → 213, aux angles à l'écran de la réf.), tour autour de
+l'index **dans le plan du couteau** (par la tranche à 217-218 comme la réf.), retour au repos d'un seul profil (bras
+parti à 221, couteau à 222) **au rythme du poing de la réf.**, repos à 238, piste de 8,000 s (S3 : 7,833 s). Publiée
+le 13/12 (id `116985120482300`, `export/ids.json`) et branchée par `install_anims.luau` ; vérifiée en jeu (fin sur
+l'Idle sans saut, coup qui la coupe en fondu, `DebugPlaytest` 9/9). Mesures, vidéos :
+`worktrees/.briefs/karambit-695-inspect-raccords`, `karambit-695-inspect-r2-tranche` (`etape2`, `etape3`).
+Republier : `inspect_raccords.py build`, `make_rbxm.luau … Inspect`, `publish.sh … Karambit_ Inspect`, puis
+`install_anims.luau` (Studio déconnecté de ce Rojo).
+
+**Pièges.**
+- **Une rotation qui dépasse la tranche se lit comme une « téléportation »** : la S3 tournait la lame présentée d'un
+  quart de tour de plus que la réf. en une demi-image (207,5 → 208, 35,8°/quart d'image, le bras à 3,8°/q), lame montrée
+  par l'autre face de 208 à 213. Mesurer la **face signée** (cos entre la normale du plat et la direction lame →
+  caméra ; + face présentée, 0 tranche) et l'angle à l'écran, image par image, réf. et nôtre : c'est ce que voit
+  l'utilisateur. En 3D, les ajustements de la réf. ont des solutions miroirs (même face vue, 140° d'écart) : ne pas
+  comparer des écarts 3D.
+- **Sans poing, l'avant-bras cache une lame qui pend sous l'anneau** (210-213) : il part de l'anneau et vient vers la
+  caméra. Aucune inclinaison, rotation du bras autour de son bout (±40°) ni avance du couteau le long de la visée ne la
+  montre à l'angle de la réf. (78-95°) sans la faire entrer dans le bras. Retenu (13/12) : l'angle de la réf., lame
+  cachée, anneau vu par la tranche ; la variante lame visible pendait 30-50° plus à gauche.
+- **Roulis vers une face : chercher sur la face signée.** `roll_near` (outils des raccords) cherche une racine de |cos| :
+  deux racines symétriques, le suivi peut passer sur l'autre face sans que le chiffre change. `roll_signed` le
+  remplace ; il ne cherche pas quand la pointe est dans l'axe de visée (roulis indéfini, sinon saut de 80°/q).
+- **Minutage : lire la réf. jusqu'au repos immobile.** La vidéo de réf. fige l'image de 245 à 297 (écart d'image
+  exactement nul, arrêt sur image du montage) : la fin du mouvement est à 238 (poing au repos), pas à 297. Relever le
+  trajet du poing image par image (`outils/restref.py` du dossier `karambit-695-inspect-r2-tranche`) et caler le
+  retour sur la part parcourue.
+- **Vérifier en jeu : pendant le playtest, les bots tuent le joueur entre deux appels MCP** : figer les bots
+  (`workspace:SetAttribute("DebugBotsFreeze", true)`) avant de rejouer l'Inspect ; pour une capture à une image
+  donnée, figer la piste (`AdjustSpeed(0)`, `TimePosition`) dans le même appel que sa recherche.
+- **Ne pas relancer `inspect_track.py inspect`** : il lit `export/anim_Inspect.json` comme base, qui est désormais la
+  sortie d'`inspect_raccords.py`. Un changement de l'Inspect part de la S3 (`45b556af`) dans `inspect_raccords.py`.
+
 **Écarts connus** (à reprendre, #695 reste ouverte) :
-- **Fin de l'Inspect**, au retour vers le repos : « une sorte de petite téléportation du couteau qui diffère de la
-  référence […] un gros manque de fluidité, et surtout le couteau n'est pas bien tourné : sur la référence le couteau
-  est droit au moment où il le fait tourner pour le faire revenir dans la position originale, ce qui n'est pas notre
-  cas » (utilisateur, 13/12).
+- **Inspect, tour 1** (5,25 → 6,25) : le couteau part à 29°/quart d'image en une image (saut de 17°/q), hérité de la S3.
+- **Inspect, 205-208** : la tenue A montre le plat plus de face que la réf. (+0,9 contre +0,4) ; la rotation vers la
+  tranche part de plus loin. **213-216** : la réf. cache le couteau dans la main, le nôtre reste au bout du bras.
 - **Montée de l'Inspect** (20 → 26) : bras à 36–39° contre 45° pour la réf. (un pli de −60° serait nécessaire).
 - **Shoot2, image 5** : la lame est encore visible dans le coin bas gauche (la réf. n'y montre que la manche) ; les
   coins du coude passent sous le bord bas de 3,25 à 5,25.
