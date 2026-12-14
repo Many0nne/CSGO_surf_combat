@@ -369,6 +369,16 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   ambré puis le nom en os (`HUDRules.nextMapName`, absent si la map ne change pas). À l'arrivée dans une manche sur une
   map pas encore annoncée : « MAP » ambré sur un filet et le nom en os géant sous le timer, 2,5 s puis fondu
   (`RoundHUD.showMapTitle`, `HUDRules.mapTitle`).
+  **Vote de la map suivante (#721)** : `MapVotePanel`, construit dans le contenu du bandeau de fin à la place de
+  « PROCHAINE MAP » (`RoundHUD.showResult`, `resultVote`). Libellé ambré « VOTE · PROCHAINE MAP » + décompte, puis trois
+  cartes de front (216 px, vignette 16:9 de 122 px, nom en os, compteur de votes en direct). Couleurs : **rouge
+  d'impact = survol et vote du joueur** (le vote, plus épais), **ambre = map gagnante** ; au repos, filet os. À la
+  fermeture le libellé redevient « PROCHAINE MAP », la gagnante est cernée d'ambre et les autres s'effacent à moitié.
+  Une clic = un vote, changeable tant que le vote est ouvert ; manette via `GamepadCursor`. Vignettes et leurs ids :
+  `docs/maps.md`. **Piège, hauteur serrée :** le contenu du bandeau (vainqueur, podium, crédits, puis le panneau) est
+  plus haut qu'avant ; dans une fenêtre basse (685 px de haut mesurés) « ROUND TERMINÉ » arrive juste sous le timer du
+  haut. Rien ne se chevauche mais c'est serré : ne pas ajouter de ligne au bandeau sans remesurer à cette hauteur
+  (`MapVotePanel.HEIGHT` = 188 px).
 - `UIKit.cornerScrim` : fond de coin du HUD (`assets/ui/hud/scrim_coin.png`) dans les quatre orientations, par rotation ;
   `Top` / `Bottom` : fond centré sur un bord (`scrim_bord.png`, `make_corner_scrim.py --edge`), `size` = largeur totale.
   Rien n'est penché dans le HUD depuis #308 (le compteur de vitesse l'était, de -6°).

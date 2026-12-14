@@ -11,13 +11,14 @@ l'Arène et la ville ensablée : leurs leçons sont dans « Maps retirées ».
 Chaque map est un `.rbxm` de `assets/rbx/Maps`, toutes synchronisées par Rojo dans `Workspace.Maps` (on les édite là
 dans Studio). En jeu :
 
-- **Ordre** : `GameConfig.MAP_ROTATION`, une map par round, ordre fixe (choix de l'utilisateur, pris à deux maps :
-  pas de vote). Actuellement : `Dizzy`, `Radoub`, `Ski2` (Ski2 passé en dernier à la demande de l'utilisateur ; Dizzy ouvre le serveur). Une map présente mais absente de la liste passe après les autres ; une
+- **Ordre** : `GameConfig.MAP_ROTATION`, une map par round. Depuis #721 les joueurs votent pour la suivante (cf.
+  « Vote de la map suivante ») ; la rotation fixe est la **map par défaut quand personne ne vote** (et sert de tirage
+  et donne l'ordre des vignettes). Actuellement : `Dizzy`, `Radoub`, `Ski2` (Ski2 passé en dernier à la demande de l'utilisateur ; Dizzy ouvre le serveur). Une map présente mais absente de la liste passe après les autres ; une
   map de la liste absente est sautée (`MapSelection.nextInRotation`, testée).
 - **Au démarrage** (`MapRotation.init`, appelé par `init.server` avant les premières apparitions) : la première map reste
   dans `Workspace.Maps`, les autres sont rangées dans `ReplicatedStorage.MapStore` (`MapSelection.setup`). Attributs de
   `Workspace.Maps` : `ActiveMap` (map jouée) et `NextMap` (map du round suivant).
-- **Fin de round** : le bandeau de fin annonce « PROCHAINE MAP », puis le clip de la partie est rejoué **dans la map
+- **Fin de round** : le bandeau de fin porte le vote de la map suivante (#721) puis annonce « PROCHAINE MAP », puis le clip de la partie est rejoué **dans la map
   de la manche** ; `RoundManager` appelle `beforeIdle` à la fin de ce résultat, juste avant le retour à idle qui
   autorise les apparitions, et `MapRotation` échange alors les maps : la première apparition se fait sur la nouvelle.
   Piste rejetée : échanger pendant le bandeau (1 s après son apparition) faisait jouer le clip dans le vide. Un serveur d'entraînement (manche sans fin) ne tourne jamais. À l'arrivée dans une
@@ -46,6 +47,47 @@ dans Studio). En jeu :
   playtest : `workspace:SetAttribute("DebugMap", "Radoub")`. Hors round (menu), la map change tout de suite ; pendant un
   round, elle est annoncée pour le suivant. Tant qu'il est posé, la rotation reste sur cette map ; le retirer
   (`nil`) la relance. Ignoré hors Studio. Rounds courts pour voir la rotation : attribut `RoundDuration` (secondes).
+  **DebugMap prime sur le vote** : tant qu'il est posé, aucun vote ne s'ouvre (`MapVoteRules.shouldOpen`) et
+  `MapRotation.setNext` ignore une gagnante.
+
+## Vote de la map suivante (#721)
+
+- **Où et quand** : sur le bandeau de fin de manche, à la place de l'ancien « PROCHAINE MAP » seul. Le bandeau dure
+  jusqu'à `GameConfig.MAP_VOTE_DURATION` (10 s), se ferme plus tôt quand chaque joueur humain en jeu a voté (ou est
+  parti), puis montre la gagnante `GameConfig.MAP_VOTE_REVEAL` (1,5 s) avant le clip de la partie. Sans vote
+  (`RESULT_DURATION`, 6 s), le bandeau est comme avant. Le clip annonce la gagnante (« PROCHAINE MAP · SKI2 ») et
+  l'échange de map reste dans `MapRotation.onRoundEnded`, après le clip.
+- **Règles** : `MapVoteRules` (partagé serveur/client, testé : `tests/specs/MapVoteRules.spec.luau`) : ouverture
+  (`shouldOpen` : au moins 2 maps, un joueur humain, pas de `DebugMap`), vote changeable (`cast`), joueur parti
+  (`removeVoter`), fermeture anticipée (`allVoted`), dépouillement (`counts`), **égalité tranchée au hasard** entre
+  les maps à égalité (`close`, RNG injectable), **aucun vote → map de la rotation** (`MapSelection.nextInRotation`),
+  lecture des messages réseau (`readOpening`, `readMessage`). Les 3 maps sont toujours proposées, y compris celle
+  qu'on vient de jouer ; les bots ne votent pas.
+- **Serveur** : `src/server/MapVote.luau`. Remote `MapVote` (`NetworkProtocol.Names.MAP_VOTE`) : `RemoteGuard`
+  (chaîne ≤ 40, 3/s, rafale 8), puis vote ouvert, joueur attendu et map proposée (`MapVoteRules.cast`).
+  `RoundManager` ouvre le vote avec `RoundResult` (champ `vote`), attend sa fin puis le clip seul
+  (`HighlightClipRules.clipPhase`) ; la gagnante est publiée dans `NextMap` (`MapRotation.setNext`). Pas de vote sur
+  un serveur d'entraînement (manche sans fin). Sortie `[MapVote]` : ouverture, fermeture (durée, raison), gagnante.
+- **Client** : `MapVotePanel` dans le bandeau (`RoundHUD`), cf. `docs/ui.md`. Le client suit le message de fermeture
+  du serveur, pas un minuteur local (filet : durée + 2 s).
+- **Mesuré (Studio, playtest solo, 10 s / 1,5 s)** : sans vote, fermeture à 10,05 et 10,02 s, bandeau fermé à 11,88 et
+  11,73 s, map suivante chargée (Radoub, puis Ski2, ordre de la rotation) ; 1 joueur qui vote Ski2 à ~7,5 s : fermeture
+  à 7,52 s (« tous ont voté »), bandeau fermé à 9,05 s, Ski2 chargée. Bandeau = fermeture du vote + 1,5 s + ~0,2 s de
+  réseau (avant : 6 s fixes). **Non vérifié en jeu** : vote encore ouvert à 2 joueurs et égalité (le MCP ne lance qu'un
+  playtest solo), couverts par les tests Lune seulement (200 tirages réels : les 3 maps sortent).
+- **Vignettes** : `assets/ui/maps/<Map>.png` (480 × 270, LFS), vue aérienne de chaque map, publiées en Decal
+  (`tools/publish_asset.sh`, cf. `docs/assets.md`). Id de l'image (pas du Decal) dans
+  `MapVotePanel.THUMBNAILS` : Dizzy `136917848458924` (Decal 101988178960608), Radoub `71843602386314` (Decal
+  88483088663529), Ski2 `101461123030398` (Decal 135544857653739). **Les refaire** (map modifiée ou nouvelle map) :
+  en Studio (Edit), caméra en plongée sur la zone jouable, FOV 40° ; masquer les autres maps (`LocalTransparencyModifier`
+  = 1 sur leurs pièces, sans sauvegarder la place : en Edit les 3 maps sont dans `Workspace.Maps` et du décor d'une
+  autre apparaît en fond) ; baisser la brume le temps de la capture (`Atmosphere.Density` 0,33 → 0,08, `Haze` 1,2 →
+  0,3, sinon tout est délavé vu d'en haut) puis remettre les valeurs ; recadrer en 16:9. Cadrages retenus : Dizzy en
+  trois-quarts en diagonale depuis un coin (la grue ne coupe plus l'image), Radoub en trois-quarts depuis le sud
+  (forme du chantier et hangar bleu), Ski2 en vue de dessus (tracé des rampes ; la map est presque carrée, elle
+  n'occupe que ~53 % de la largeur en 16:9, contre ~80 % pour les deux autres). Les cadres jaunes de Ski2 sont les
+  néons des boosts (`BoostFx`), visibles en jeu : gardés. Une map sans vignette garde un fond sombre avec son nom.
+  Ajouter une map = l'ajouter à `MAP_ROTATION`, sa vignette, et son id dans `THUMBNAILS`.
 
 Coût mesuré (20/11/2026, Studio, playtest solo : client et serveur dans le même processus, fenêtre bridée par
 Studio, 40 à 68 ms par image au repos ; Dizzy 19 939 pièces ; Radoub habillée (#596) 6 725 pièces, maquette 406) :
