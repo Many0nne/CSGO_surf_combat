@@ -22,6 +22,7 @@ Ce qui change par rapport à la S3 (aller 0 → 18 inchangé) : la redescente re
 - Le bout du bras suit une courbe qui descend puis part à gauche, au rythme du poing de la réf. (part du trajet par
   image), repos à 29 comme la réf. (S3 : 28) ; le couteau suit par sa relation au bras (interpolée sur la descente).
 Variantes A / B / C : fin de la rotation à 28 / 28,5 / 29 (départ à 21).
+Variante E3 (étape 1c, E'') : E2, avec la fin de la montée (4 → 10) décalée d'un bloc en x caméra (classe Montee).
 Mesures, vidéos et choix : worktrees/.briefs/karambit-695-stab-descente.
 """
 
@@ -237,6 +238,48 @@ def _clip_rect(poly, x1, y1):
 		if len(poly) < 3:
 			return []
 	return poly
+
+
+def _arm_poly(lower, near=0.05):
+	"""Cette méthode permet de donner la silhouette visible du bras (polygone 2D, x en 16/9 de large, y de 0 à 1) : enveloppe
+	des coins projetés de la boîte du bras (coupée au plan proche), coupée par le cadre ; [] si le bras n'est pas visible."""
+	from scipy.spatial import ConvexHull
+
+	end, d = pf.fist_end(lower), lower[:3, 1]
+	hx, hz = lower[:3, 0] * af.HALF[0], lower[:3, 2] * af.HALF[2]
+	corners = {(i, j, k): end + d * (0.0, af.FAR_END)[i] + hx * (-1, 1)[j] + hz * (-1, 1)[k] for i in (0, 1) for j in (0, 1) for k in (0, 1)}
+	pts = [c for c in corners.values() if -c[2] >= near]
+	for a, ca in corners.items():
+		for axis in range(3):
+			if a[axis] == 0:
+				b = tuple(1 if n == axis else a[n] for n in range(3))
+				cb = corners[b]
+				da, db = -ca[2] - near, -cb[2] - near
+				if da * db < 0:
+					pts.append(ca + (cb - ca) * (da / (da - db)))
+	if len(pts) < 3:
+		return []
+	P = np.array([bp.project(p) for p in pts]) * [16 / 9, 1.0]
+	try:
+		hull = ConvexHull(P)
+	except Exception:  # noqa: BLE001 - points alignés : pas de surface
+		return []
+	return _clip_rect([P[i] for i in hull.vertices], 16 / 9, 1.0)
+
+
+def arm_centroid_smooth(lower):
+	"""Cette méthode permet de donner le centre (x, y de 0 à 1) de la partie visible du bras sans masque en pixels (aire
+	du polygone de _arm_poly), continu donc réglable ; None si le bras n'est pas visible."""
+	poly = _arm_poly(lower)
+	if len(poly) < 3:
+		return None
+	x, y = np.array([p[0] for p in poly]), np.array([p[1] for p in poly])
+	x1, y1 = np.roll(x, -1), np.roll(y, -1)
+	c = x * y1 - x1 * y
+	A = c.sum() / 2
+	if abs(A) < 1e-9:
+		return None
+	return float(((x + x1) * c).sum() / (6 * A) * 9 / 16), float(((y + y1) * c).sum() / (6 * A))
 
 
 def arm_axis_smooth(lower, near=0.05):
@@ -998,6 +1041,64 @@ class Horizon:
 		return k, self.arm(k, self.wrist(t))
 
 
+# Étape 1c : fin de montée sans à-coup vers la droite. Base Horizon, début du décalage (ts) et haut de la tenue (te), où
+# la pose rejoint la base, inchangée ensuite.
+MONTEE_VARIANTS = {"E3": {"base": "E2", "ts": 4.0, "te": 10.0}}
+
+
+class Montee:
+	"""Cette classe permet de construire E3 (E'') : la pose de la base (aller de la S3, puis E2) décalée d'un bloc en x
+	caméra de ts au haut de la tenue, pour que le centre de la partie visible du bras aille toujours à droite, à vitesse
+	qui décroît en continu jusqu'à s'annuler au haut de la tenue, au lieu du « gauche puis droite » de 5 à 10."""
+
+	def __init__(self, base, ts=4.0, te=10.0):
+		"""Cette méthode permet de relever, sur la base, le centre du bras et sa vitesse à ts, son centre au haut de la
+		tenue, puis l'exposant du profil de vitesse v0 (1 - s)^p qui y mène."""
+		self.base, self.ts, self.te, self.rest = base, ts, te, base.rest
+		cx = lambda t: arm_centroid_smooth(base(t)[1])[0]  # noqa: E731
+		self.x0, self.x1 = cx(ts), cx(te)
+		self.v0 = (self.x0 - cx(ts - H)) / H
+		self.p = self.v0 * (te - ts) / (self.x1 - self.x0) - 1.0
+		self._dx = {}
+		print(f"montée : centre du bras {self.x0:.3f} (v {self.v0:.4f} / image) → {self.x1:.3f} à {te:g}, exposant {self.p:.2f}")
+
+	def target(self, t):
+		"""Cette méthode permet de donner le x visé du centre de la partie visible du bras à l'instant t."""
+		s = (t - self.ts) / (self.te - self.ts)
+		return self.x0 + (self.x1 - self.x0) * (1.0 - (1.0 - s) ** (self.p + 1.0))
+
+	@staticmethod
+	def shifted(m, dx):
+		"""Cette méthode permet de décaler une pose (matrice 4×4) de dx en x caméra."""
+		m = m.copy()
+		m[0, 3] += dx
+		return m
+
+	def dx(self, t):
+		"""Cette méthode permet de trouver (Brent) le décalage en x caméra qui met le centre du bras sur la cible à t."""
+		from scipy.optimize import brentq
+
+		key = round(t, 4)
+		if key not in self._dx:
+			lo, g = self.base(t)[1], self.target(t)
+			f = lambda d: arm_centroid_smooth(self.shifted(lo, d))[0] - g  # noqa: E731
+			a, b = -0.05, 0.05
+			while f(b) < 0:
+				b += 0.05
+			while f(a) > 0:
+				a -= 0.05
+			self._dx[key] = brentq(f, a, b, xtol=1e-7)
+		return self._dx[key]
+
+	def __call__(self, t):
+		"""Cette méthode permet de donner (couteau, avant-bras) à l'instant t (images)."""
+		k, lo = self.base(t)
+		if not (self.ts < t < self.te):
+			return k, lo
+		d = self.dx(t)
+		return self.shifted(k, d), self.shifted(lo, d)
+
+
 def write(pose, path, rest, start=T0):
 	"""Cette méthode permet d'écrire la piste (format make_rbxm) : clés de la S3 jusqu'à `start`, quarts d'image ensuite
 	jusqu'au repos, images entières après, marqueurs de la S3."""
@@ -1053,6 +1154,12 @@ if __name__ == "__main__":
 	if cmd == "build":
 		name = sys.argv[2] if len(sys.argv) > 2 else "A"
 		target = sys.argv[3] if len(sys.argv) > 3 else OUT_DEFAULT
+		if name in MONTEE_VARIANTS:
+			v = MONTEE_VARIANTS[name]
+			d = Montee(Horizon(**HZ_VARIANTS[v["base"]]), v["ts"], v["te"])
+			write(d, target, d.rest, start=v["ts"])
+			check(target)
+			raise SystemExit(0)
 		if name in HZ_VARIANTS:
 			d = Horizon(**HZ_VARIANTS[name])
 			write(d, target, d.rest, start=AL_END)
