@@ -25,6 +25,7 @@ Variantes A / B / C : fin de la rotation à 28 / 28,5 / 29 (départ à 21).
 Variante E3 (étape 1c, E'') : E2, avec la fin de la montée (4 → 10) décalée d'un bloc en x caméra (classe Montee).
 Variante F (étape 1c, retour 1) : même décalage, réglé pour le plus petit pas par image, anneau sortant près de la réf.
 Variante J (étape 1e) : montée de la publiée sur la ligne x de 5, arrêt juste après la sortie du couteau, tenue figée, raccord à H.
+Variante K (étape 1e, retour 1) : montée de H arrêtée dès que la main a passé le bord haut, tenue figée, descente de H sans rotation.
 Mesures, vidéos et choix : worktrees/.briefs/karambit-695-stab-descente.
 """
 
@@ -950,13 +951,13 @@ class Horizon:
 		lo_prev = played(AL_END - H)[1]
 		Rp, wp = self.lo5[:3, :3], Rotation.from_matrix(self.lo5[:3, :3] @ lo_prev[:3, :3].T).as_rotvec()
 		self.w_arm5 = wp.copy()
-		knots = [k for k in HZ_KNOTS if AL_END < k < self.rest]
+		knots = [k for k in HZ_KNOTS if AL_END < k < self.rest and not self.in_hold(k)]
 		dp = self._dp_wrist(knots)
 		x0 = np.concatenate([dp[k] for k in knots])
 
 		def make(x):
 			"""Cette méthode permet de faire les splines du poignet depuis les valeurs aux nœuds."""
-			xs = [AL_END] + knots + [self.rest]
+			xs = [self.sigma(u) for u in [AL_END] + knots + [self.rest]]
 			vals = np.vstack([self.w5, x.reshape(-1, 2), self.wR])
 			return CubicSpline(xs, vals, bc_type=((1, self.dw5), (1, np.zeros(2))))
 
@@ -971,7 +972,7 @@ class Horizon:
 			top_end = None
 			for t in self.ts:
 				k = self.knives[t]
-				w = sp(t)
+				w = sp(self.sigma(t))
 				lo = self.arm(k, w)
 				ax = arm_axis_smooth(lo) or 0.0
 				terms, wr = self._terms(t, k, lo, ax, axp, Rp, wp)
@@ -979,9 +980,9 @@ class Horizon:
 				out += [max(0.0, abs(w[0]) - PLI) * 20.0, max(0.0, abs(w[1]) - DEV) * 20.0]
 				out += self._vis_terms(t, lo)
 				end = ae.screen(pf.fist_end(lo))
-				if abs(t - self._line[0]) < 1e-9:
+				if abs(t - self.t_top()) < 1e-9:
 					top_end = np.array(end, float)
-				if t > self._line[0] + 1e-9:
+				if t > self.t_top() + 1e-9:
 					out += [max(0.0, end[0] - endp[0]) * self.end_w, max(0.0, endp[1] - end[1]) * self.end_w]
 					d = end_rest - top_end
 					dev = float((np.array(end) - top_end) @ np.array([-d[1], d[0]]) / max(float(np.linalg.norm(d)), 1e-9))
@@ -1013,7 +1014,7 @@ class Horizon:
 		straight = abs(float(ae.screen(self.ring(t))[0]) - self._line[1][0]) < 1e-6  # montée, tenue et descente tout droit
 		dev = max(0.0, abs(c[0] - self._vis5) - HZ_VIS_TOL) * self.vis_w if straight else 0.0
 		prev = getattr(self, "_vis_prev", None)
-		right = max(0.0, c[0] - prev) * self.vis_w if prev is not None and t > self._line[0] else 0.0
+		right = max(0.0, c[0] - prev) * self.vis_w if prev is not None and t > self.t_top() else 0.0
 		self._vis_prev = c[0] if t < self.rest - 1e-9 else None
 		return [dev, right]
 
@@ -1051,7 +1052,7 @@ class Horizon:
 			node.append(c)
 			ends.append(e)
 			print(f"  grille {kn:5.2f} : admissibles {int((c < 1.0).sum())}, meilleur {c.min():.2f}")
-		xs = [AL_END] + knots + [self.rest]
+		xs = [self.sigma(u) for u in [AL_END] + knots + [self.rest]]
 
 		def edge(wa, wb, dt):
 			"""Cette méthode permet de donner le coût d'un saut du poignet de wa à wb en dt images."""
@@ -1062,7 +1063,7 @@ class Horizon:
 		for j in range(1, len(knots)):
 			dt = xs[j + 1] - xs[j]
 			tot = acc[:, None] + edge(grid[:, None, :], grid[None, :, :], dt)
-			if knots[j] > self._line[0] + 1e-9:
+			if knots[j] > self.t_top() + 1e-9:
 				ea, eb = ends[j - 1][:, None, :], ends[j][None, :, :]
 				tot = tot + (np.maximum(0.0, eb[..., 0] - ea[..., 0]) * self.end_w) ** 2 + (np.maximum(0.0, ea[..., 1] - eb[..., 1]) * self.end_w) ** 2
 			arg = np.argmin(tot, axis=0)
@@ -1081,7 +1082,20 @@ class Horizon:
 
 	def wrist(self, t):
 		"""Cette méthode permet de donner le poignet (pli, déviation) à l'instant t."""
-		return np.asarray(self.spline(min(max(t, AL_END), self.rest)))
+		return np.asarray(self.spline(self.sigma(min(max(t, AL_END), self.rest))))
+
+	def sigma(self, t):
+		"""Cette méthode permet de donner l'horloge du poignet (images) : le temps lui-même ; une variante à tenue figée
+		l'arrête pendant la tenue, pour que le poignet n'y bouge pas."""
+		return t
+
+	def in_hold(self, t):
+		"""Cette méthode permet de dire si t tombe dans une tenue figée (aucune ici)."""
+		return False
+
+	def t_top(self):
+		"""Cette méthode permet de donner l'instant à partir duquel le bout du bras ne doit plus aller à droite ni remonter."""
+		return self._line[0]
 
 	def __call__(self, t):
 		"""Cette méthode permet de donner (couteau, avant-bras) à l'instant t (images)."""
@@ -1301,6 +1315,109 @@ class Arret:
 		return lo @ np.linalg.inv(self.base.arm(np.eye(4), w)), lo
 
 
+# Étape 1e, retour 1 : variante K. Montée de H ralentie de STOP_A sur STOP_D images (arrêt dès que l'anneau et le poing
+# ont passé le bord haut), orientation de l'arrêt tenue jusqu'à la rotation vers le repos, descente de H depuis ce haut
+# (départ en douceur sur JOIN images, au moment où l'anneau de H repasse par cette hauteur).
+MAIN_K = {
+	"stop_a": float(os.environ.get("STAB_K_STOP_A", "6.0")),
+	"stop_d": float(os.environ.get("STAB_K_STOP_D", "1.5")),
+	"join": float(os.environ.get("STAB_K_JOIN", "1.5")),
+}
+
+
+class MainHaute(Horizon):
+	"""Cette classe permet de construire K : montée de H (anneau sur la ligne) ralentie jusqu'à l'arrêt dès que la main a
+	passé le bord haut, tenue figée (couteau, et poignet par une horloge arrêtée), puis descente de H depuis ce haut, sans
+	rotation avant celle vers le repos (orientation de l'arrêt tenue), poignet réglé sur toute la piste."""
+
+	def __init__(self, stop_a=6.0, stop_d=1.5, join=1.5, **hz):
+		"""Cette méthode permet de fixer l'arrêt (temps de H atteint, instant de l'arrêt) puis de construire comme H."""
+		self.ka, self.kd, self.kj = stop_a, stop_d, join
+		self.tau_end, self.t_stop = stop_a + stop_d / 2, stop_a + stop_d
+		self._top, self._td = None, None
+		super().__init__(**hz)
+
+	def tau(self, t):
+		"""Cette méthode permet de donner le temps de H joué à t : tel quel, puis ralenti (vitesse 1 → 0 sans à-coup)."""
+		if t <= self.ka:
+			return t
+		s = min((t - self.ka) / self.kd, 1.0)
+		return self.ka + self.kd * (s - s**3 + s**4 / 2)
+
+	def _fit_rot(self):
+		"""Cette méthode permet de prendre pour tenue l'orientation de H à l'arrêt, puis de régler la rotation vers le repos."""
+		self.Rh = Horizon.orient(self, self.tau_end)
+		super()._fit_rot()
+
+	def orient(self, t, bv=None):
+		"""Cette méthode permet de donner l'orientation : montée de H ralentie, puis celle de l'arrêt jusqu'à la rotation."""
+		if AL_END < t <= self.t_stop:
+			return Horizon.orient(self, self.tau(t))
+		if self.t_stop < t <= self.a:
+			return self.Rh
+		return Horizon.orient(self, t, bv)
+
+	def _screen_ring(self, p):
+		"""Cette méthode permet de donner (x, y) à l'écran d'un point du repère caméra."""
+		return np.array(ae.screen(p), float)
+
+	def t_down(self):
+		"""Cette méthode permet de donner l'instant où l'anneau de H repasse, en descendant, par la hauteur de l'arrêt."""
+		if self._td is None:
+			self._top = Horizon.ring(self, self.tau_end)
+			y0 = self._screen_ring(self._top)[1]
+			f = lambda t: self._screen_ring(Horizon.ring(self, t))[1] - y0  # noqa: E731
+			a = 10.0
+			while f(a + H) < 0:
+				a += H
+			from scipy.optimize import brentq
+
+			self._td = brentq(f, a, a + H, xtol=1e-6) if f(a) < 0 else a
+			print(f"arrêt : temps de H {self.tau_end:g} atteint à {self.t_stop:g}, anneau {np.round(self._screen_ring(self._top), 3)}, descente à {self._td:.3f}")
+		return self._td
+
+	def x_of_y(self, y):
+		"""Cette méthode permet de donner le x de la ligne de descente de H à la hauteur y (tout droit, puis à gauche)."""
+		_, top, rest, _ = self._line
+		u = (y - top[1]) / (rest[1] - top[1])
+		if self.bend is not None:
+			u = 0.0 if u <= self.bend else ((u - self.bend) / (1.0 - self.bend)) ** 2
+		return top[0] + (rest[0] - top[0]) * u
+
+	def ring(self, t):
+		"""Cette méthode permet de donner l'anneau : montée de H ralentie, tenue, puis départ en douceur vers la descente de H."""
+		if t <= AL_END:
+			return Horizon.ring(self, t)
+		if t <= self.t_stop:
+			return Horizon.ring(self, self.tau(t))
+		td = self.t_down()
+		if t <= td:
+			return self._top
+		h = Horizon.ring(self, t)
+		if t >= td + self.kj:
+			return h
+		s = smooth_step((t - td) / self.kj)
+		st, sh = self._screen_ring(self._top), self._screen_ring(h)
+		y = st[1] + (sh[1] - st[1]) * s
+		z = self._top[2] + (h[2] - self._top[2]) * s
+		return np.array([(self.x_of_y(y) - 0.5) * (-z) * 2 * 16 / 9, (0.5 - y) * 2 * (-z), z])
+
+	def sigma(self, t):
+		"""Cette méthode permet d'arrêter l'horloge du poignet pendant la tenue."""
+		if t <= self.t_stop:
+			return t
+		td = self.t_down()
+		return self.t_stop if t <= td else t - (td - self.t_stop)
+
+	def in_hold(self, t):
+		"""Cette méthode permet de dire si t tombe dans la tenue figée."""
+		return self.t_stop < t < self.t_down()
+
+	def t_top(self):
+		"""Cette méthode permet de faire partir de l'arrêt la règle « le bout du bras ne va plus à droite ni ne remonte »."""
+		return self.t_stop
+
+
 def write(pose, path, rest, start=T0):
 	"""Cette méthode permet d'écrire la piste (format make_rbxm) : clés de la S3 jusqu'à `start`, quarts d'image ensuite
 	jusqu'au repos, images entières après, marqueurs de la S3."""
@@ -1356,6 +1473,11 @@ if __name__ == "__main__":
 	if cmd == "build":
 		name = sys.argv[2] if len(sys.argv) > 2 else "A"
 		target = sys.argv[3] if len(sys.argv) > 3 else OUT_DEFAULT
+		if name == "K":
+			d = MainHaute(**MAIN_K, **HZ_VARIANTS["H"])
+			write(d, target, d.rest, start=AL_END)
+			check(target)
+			raise SystemExit(0)
 		if name == "J":
 			d = Arret(Horizon(**HZ_VARIANTS["H"]), **ARRET_J)
 			write(d, target, d.rest, start=AL_END)
