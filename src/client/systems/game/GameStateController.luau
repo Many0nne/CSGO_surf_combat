@@ -39,9 +39,12 @@ local TutorialClient = require(script.Parent.TutorialClient)
 local PartyClient = require(script.Parent.PartyClient)
 local HighlightPlayer = require(script.Parent.Parent.highlight.HighlightPlayer)
 local HighlightClipRules = require(Shared:WaitForChild("HighlightClipRules"))
+local MapVoteRules = require(Shared:WaitForChild("MapVoteRules"))
 
 -- PlayerDied et Humanoid.Died arrivent dans un ordre quelconque : l'info du tueur reste applicable ce temps-là (s)
 local DEATH_INFO_TTL = 1
+-- Secondes de marge après la durée du vote de map (#721) avant de fermer le bandeau sans message du serveur
+local VOTE_CLOSE_SLACK = 2
 -- Message du menu quand une demande d'apparition n'aboutit pas (#219, SpawnRequestRules)
 local SPAWN_FAILED_NOTICE = "IMPOSSIBLE DE REJOINDRE LA PARTIE, RÉESSAIE"
 -- Message du menu quand la réapparition après une mort n'aboutit pas, redemande comprise (#245)
@@ -59,6 +62,8 @@ local humDiedConn: RBXScriptConnection?
 -- Personnage déjà branché (mort, setup) : CharacterAdded et une reprise "alive" ne le branchent pas deux fois (#245)
 local boundChar: Model? = nil
 local resultTimer: thread?
+-- Fin du bandeau attendue de la fermeture du vote de map (#721) : appelée par le message « closed » du serveur
+local onVoteClosed: (() -> ())? = nil
 -- Dernière mort du joueur local annoncée par le serveur (qui, avec quoi), pour l'écran de mort
 local lastDeath: { killer: string?, weapon: string?, headshot: boolean, at: number }? = nil
 -- Conseils de l'écran de mort (#291) : morts du joueur local, et morts qui ont montré un conseil (les conseils tournent,
@@ -499,6 +504,7 @@ local function listenToRemotes()
 
 	-- RoundResult : { outcome, winnerId, scores, clip? } (#295, #499), lu par HUDRules.readRoundResult
 	local roundResultRmt = NetworkProtocol.getRemote(N.ROUND_RESULT)
+	local mapVoteRmt = NetworkProtocol.getRemote(N.MAP_VOTE)
 	roundResultRmt.OnClientEvent:Connect(function(data: any)
 		-- Hors partie (menu, infos, spawn en cours), ignorer : RESULT bloquerait la promotion vers IN_ROUND (#110) ;
 		-- tutoriel (#702) : la manche des autres ne le concerne pas
@@ -509,9 +515,14 @@ local function listenToRemotes()
 			task.cancel(resultTimer)
 			resultTimer = nil
 		end
+		onVoteClosed = nil
 		setState("RESULT")
 		RoundHUD.show()
-		RoundHUD.showResult(data)
+		-- Vote de la map suivante (#721) sur le bandeau : un clic envoie le nom de la map au serveur
+		local vote = MapVoteRules.readOpening(data and data.vote)
+		RoundHUD.showResult(data, vote, function(name: string)
+			mapVoteRmt:FireServer(name)
+		end)
 		-- Fin de la bannière, puis clip de la partie s'il y en a un (#499), joué une fois sans pouvoir passer :
 		-- enchaînement sur la manche suivante sans repasser par le menu (#300). Le serveur repasse idle après la même
 		-- durée (HighlightClipRules.resultDuration), comptée avant la réception : une demande un peu en avance reçoit
@@ -526,8 +537,10 @@ local function listenToRemotes()
 				startSpawnRequest()
 			end
 		end
-		resultTimer = task.delay(GameConfig.RESULT_DURATION, function()
+		-- Cette méthode permet de fermer le bandeau puis de jouer le clip (ou d'enchaîner) lorsque sa durée est écoulée.
+		local function endBanner()
 			resultTimer = nil
+			onVoteClosed = nil
 			RoundHUD.hideResult()
 			RoundHUD.hide()
 			if clip and state == "RESULT" then
@@ -535,7 +548,41 @@ local function listenToRemotes()
 			else
 				afterResult()
 			end
-		end)
+		end
+		if not vote then
+			resultTimer = task.delay(GameConfig.RESULT_DURATION, endBanner)
+			return
+		end
+		-- Avec un vote : le bandeau dure jusqu'à sa fermeture par le serveur (temps écoulé ou tous ont voté), plus
+		-- MAP_VOTE_REVEAL pour voir la gagnante, comme le serveur. Filet : le temps du vote et une marge, si le message
+		-- de fermeture n'arrive pas.
+		local closed = false
+		-- Cette méthode permet de programmer la fin du bandeau lorsque le serveur ferme le vote ou que le filet expire ;
+		-- appelée depuis le filet, elle ne s'annule pas elle-même (sinon endBanner ne serait jamais programmé).
+		local function close()
+			if closed then
+				return
+			end
+			closed = true
+			if resultTimer and resultTimer ~= coroutine.running() then
+				task.cancel(resultTimer)
+			end
+			resultTimer = task.delay(GameConfig.MAP_VOTE_REVEAL, endBanner)
+		end
+		onVoteClosed = close
+		resultTimer = task.delay(vote.duration + VOTE_CLOSE_SLACK, close)
+	end)
+
+	-- Vote de la map suivante (#721) : compteurs en direct, puis map gagnante qui ferme le vote
+	mapVoteRmt.OnClientEvent:Connect(function(data: any)
+		local message = MapVoteRules.readMessage(data)
+		if not message or state ~= "RESULT" then
+			return
+		end
+		RoundHUD.updateVote(message)
+		if message.winner and onVoteClosed then
+			onVoteClosed()
+		end
 	end)
 
 	-- PlayerDied (#102), envoyé à tous : corps, kill feed, et pour le tué écran de mort et caméra vers le tueur.
