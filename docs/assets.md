@@ -429,6 +429,47 @@ changent. Chaîne : `cgtrader_import.py` (pose dans le repère du jeu), `cgtrade
 - **Captures de la tenue** : jamais dans le spawn de ski2 (trop sombre). Décor de capture : caméra à (16, 800, 3313),
   regard -Z, mur gris clair 400 × 300 à 40 studs devant, `ClockTime` 13.
 
+## Balisong : modèle Sketchfab « NOX Balisong » (#725)
+
+**Modèle de Frobin_G, licence CC BY 4.0** (crédit et modifications : `assets/balisong_knife/SOURCE.md`). Même démarche
+que le karambit et l'OTF : pris tel quel, seuls l'échelle, l'orientation, la découpe et les cartes changent. Chaîne :
+`balisong_import.py` (pose, pièces, pivots, contrôle de course ; bibliothèque des autres scripts), `balisong_maps.py`
+(cartes, marquages effacés), `export_balisong.py` (FBX en studs), `balisong_boards.py` + `balisong_compose.py`
+(planches). Le GLB source (12 Mo) n'est pas versionné : le copier hors du dépôt et passer son chemin aux scripts.
+
+- **GLB regroupé par matériau, pas par pièce** : séparer les îlots **soudés** (arêtes communes + sommets confondus à
+  1e-5 près ; sans la soudure, un manche se défait en ~90 îlots aux coutures UV), puis les ranger par position. Ici :
+  2 gros îlots = les manches, un îlot de 140 faces au bout = le loquet, le reste (clip, vis, goupille du loquet) va au
+  manche de son côté. Garder les asserts sur les comptes : un autre GLB doit faire échouer le script, pas le tromper.
+- **Nœuds Sketchfab** : `Sketchfab_model` porte une rotation de présentation quelconque ; partir du maillage tel
+  qu'importé (objets remis à l'identité), il est aligné sur les axes. Un second import dans la même scène renomme les
+  matériaux (`07___Default.001`) : indexer par le nom sans suffixe.
+- **`rotation_mode` QUATERNION** : l'importeur glTF le laisse sur les objets ; une copie aussi. `rotation_euler` est alors
+  ignorée **sans erreur** (poses identiques, contrôle de collision faussement vide). Le passer en `XYZ`.
+- **Pivots : ne pas prendre la première goupille venue.** Les goupilles modélisées en haut des manches sont des « zen
+  pins » (butées, en face des cercles sombres peints sur le talon) ; les vraies vis de pivot ne sont que peintes (têtes
+  Torx dans la carte de métal, relevées en UV puis placées en 3D, `uv_to_point`). Juger un axe sur la position
+  **fermée** : avec les zen pins, la pointe dépassait de 7 mm et les manches se croisaient dès 30° ; avec les vis, aucune
+  face croisée de 0 à 165°, pointe couverte de 12 mm, goupille d'arrêt de la lame posée sur le manche. La position
+  fermée est le reflet de l'ouverte par rapport au pivot : une erreur de 0,1 mm sur l'axe la décale de 0,2 mm (le fil
+  frôle le fond du canal) ; la hauteur des axes est reprise des zen pins, sur l'axe du manche.
+- **Collisions sur des coques ouvertes double face** : `BVHTree.overlap` compte aussi les contacts rasants (lame posée
+  dans le canal, manches fermés l'un contre l'autre), et un test « dedans / dehors » par la normale la plus proche donne
+  des enfoncements fantômes. Juger par des **coupes** (intersection des triangles avec un plan, `section_segments`).
+  Vérifier aussi que le test détecte un croisement provoqué (manche décalé de 0,3 po : 1 279 paires).
+- **Manches** : chacun est un U qui enjambe l'épaisseur de la lame, ouvert vers l'extérieur une fois le couteau ouvert ;
+  fermé, la lame loge dans les deux canaux. `BiteHandle` (côté fil, -Z) se ferme à +180° autour de +X, `SafeHandle` à
+  -180° ; le loquet tourne avec `BiteHandle` et se retourne de 180° sur son axe pour verrouiller les manches fermés.
+- **Marquages** : la gravure est dans la couleur, la rugosité et surtout le **métal** (lettres en acier nu sur le
+  revêtement noir), pas dans la normal map ; relever les zones sur la carte de métal. Méthode de l'OTF (morceau voisin
+  recopié sur toutes les cartes, niveau recalé) ; une zone du talon sans voisin libre reprend la face opposée au même
+  endroit, une fois l'autre marquage effacé (ordre de `MARKS`).
+- **Deux jeux de cartes** (`Balisong_Blade_*`, `Balisong_Handle_*`), pas d'atlas : chaque matériau remplit déjà son image
+  2048 ; un atlas 1024 commun diviserait par deux la résolution de chacun pour 4 images de moins à publier.
+- **Vue du tireur** (`planche_vue_tireur.png`) : poing approximatif (boîte) dont l'avant affleure l'avant du manche, même
+  pose pour le balisong, le karambit et l'OTF (#722, FBX gardé dans `worktrees/.briefs/otf-e1/`) : lame hors du poing
+  102,6 / 55,9 / 77,6 mm, avant du poing -> pointe 191 / 160 / 158 px (1920 × 1080).
+
 ## AWP : modèle procédural (#403)
 
 Source : `assets/awp/` (remplace `assets/sniper/Sniper.blend`, fusil générique à crosse en bois, qui ne sert plus qu'aux
