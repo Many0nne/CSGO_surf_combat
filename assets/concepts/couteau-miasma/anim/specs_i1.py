@@ -48,6 +48,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import motion  # noqa: E402
 import pose_lib as pl  # noqa: E402
+import secousse as sec  # noqa: E402
 from specs_a2bis import pos  # noqa: E402
 
 FPS, HZ = 30, 240
@@ -107,15 +108,25 @@ def matrice(H, R):
 
 # Cette méthode permet de calculer le centre du manche qui met l'œil à (u, v, profondeur) pour une lame de direction b
 # dont la face regarde le joueur, lorsqu'on écrit une clé en pensant au cadrage de l'œil.
-def H_oeil(u, v, prof, b, roulis=0.0):
+def H_oeil(u, v, prof, b, roulis=0.0, recline=0.0):
     # recalage global (mesure du réticule sur le rendu v5 : le bord haut de la lame passait sur le réticule pendant
     # l'examen) : œil plus bas et à gauche, d'autant plus bas qu'il est proche (le bord s'écarte de l'œil en 1/prof)
     u, v = u + DU, v + DV * EX["d"] / prof
     e = np.array(pos(u, v, prof))
-    R = repere(b, -e)
+    R = repere(b, incliner(-e, recline))
     if roulis:
         R = Rotation.from_rotvec(R[:, 1] * math.radians(roulis)).as_matrix() @ R
     return e - S * R @ (OEIL - GM)
+
+
+# Cette méthode permet d'incliner une direction vers le haut de `deg` degrés (I2 : face de la lame renversée en arrière,
+# comme posée sur un pupitre, pour que son dos et les mains soient plus loin que l'œil).
+def incliner(v, deg):
+    v = unit(v)
+    if not deg:
+        return v
+    axe = np.cross(v, [0.0, 1.0, 0.0])
+    return Rotation.from_rotvec(unit(axe) * math.radians(deg)).apply(v)
 
 
 # Cette méthode permet de tourner une direction autour d'un axe (degrés).
@@ -302,7 +313,12 @@ def table(cles, t, j):
 
 # Cette méthode permet de lire la vue (lacet, roulis, tangage) à l'instant t.
 def vue(var, t):
-    return [table(var["vue"], t, j) for j in (1, 2, 3)]
+    yaw, roll, pitch = [table(var["vue"], t, j) for j in (1, 2, 3)]
+    # I2 : petite secousse de vue à chaque à-coup (saccade puis oscillation amortie de secousse.py, ≤ 1,5°)
+    for tm, amp in var.get("secousses", []):
+        a = sec.secousse(t, amp, 0.16, tm)
+        pitch, yaw, roll = pitch + sec.AXE[0] * a, yaw + sec.AXE[1] * a, roll + sec.AXE[2] * a
+    return [yaw, roll, pitch]
 
 
 # Cette méthode permet de simuler la lame (pendule 3D accroché aux mains) sur toute la piste ; renvoie la direction de
@@ -367,7 +383,10 @@ def poser_arme(var, dirs):
         H = f(t)
         y = -unit(d)
         eye = H + d * S * (GM[1] - OEIL[1])
-        zc = unit(-eye - y * np.dot(-eye, y))
+        fc = incliner(-eye, table(var["recline"], t, 1)) if var.get("recline") else -eye
+        if var.get("lacet_face"):  # I2 : face tournée autour de la verticale (lame dressée vue de profil)
+            fc = tourne(fc, [0.0, 1.0, 0.0], table(var["lacet_face"], t, 1))
+        zc = unit(fc - y * np.dot(fc, y))
         out.append({"t": t, "H": H, "d": d, "y": y, "zc": zc})
     z_r2 = R_R2[:, 2]
     r0 = angle_autour(out[0]["zc"], unit(z_r2 - out[0]["y"] * z_r2.dot(out[0]["y"])), out[0]["y"])
@@ -547,11 +566,35 @@ def chemin_bras(side, poignets, Hs):
     return [etats[i][j] for i, j in enumerate(choix)], etats
 
 
+# Cette méthode permet de chercher l'avant-bras gauche « en travers » d'une image (I2) : directions autour de celle
+# demandée, épaules derrière le coude ; garde le bras valide le plus fin, proche de la direction demandée et de celle de
+# l'image précédente ; mêlé à celui de la recherche générale selon le poids demandé.
+def travers_cherche(side, wrist, arm0, force, d_prec):
+    base, w = pl.unit(force[0]), force[1]
+    d0 = pl.unit(arm0["elbow"] - arm0["wrist"])
+    best = None
+    for pitch in (-10, -5, 0, 5, 10, 15, 20):
+        for vers in (0, 6, 12, 18, 24, 30):
+            dd = tourne(tourne(base, [0.0, 0.0, 1.0], pitch), [0.0, 1.0, 0.0], vers)
+            fd = pl.unit((1 - w) * d0 + w * dd)
+            coude = wrist + fd * pl.LOWER
+            for o in ((0.3, -0.3, 1.5), (0.0, -1.0, 1.0), (0.8, -0.5, 1.2), (-0.5, -0.8, 1.2), (0.0, -1.5, 0.3)):
+                a2 = pl.solve_arm(side, wrist, coude + np.array(o), pl.POLE[side], fd)
+                if pl.check_arm(a2):
+                    continue
+                cout = (largeur_reelle(a2) + 0.002 * (abs(pitch) + vers)
+                        + (0.5 * float(np.linalg.norm(fd - d_prec)) if d_prec is not None else 0.0))
+                if best is None or cout < best[0]:
+                    best = (cout, a2)
+    return best[1] if best else arm0
+
+
 # Cette méthode permet de résoudre les deux bras de toutes les images (épaules lissées quand le lissage ne crée pas de
 # défaut) ; renvoie les bras et le rapport par image.
-def bras(poignets, Hs):
+def bras(poignets, Hs, force=None):
     res = {s: [] for s in ("Right", "Left")}
     rapport = {}
+    prec = {}
     for side in ("Right", "Left"):
         ch, etats = chemin_bras(side, poignets[side], Hs)
         sh = np.array([c[1] for c in ch])
@@ -575,6 +618,11 @@ def bras(poignets, Hs):
                     if not pl.check_arm(a2):
                         arm = a2
                         break
+            if side == "Left" and force and force[i][1] > 0:
+                # I2 : avant-bras gauche en travers sous la lame : on cherche, autour de la direction demandée
+                # (inclinaison -10..+20°, vers la caméra 0..30°), la direction et l'épaule du bras valide le plus fin
+                arm = travers_cherche(side, poignets[side][i], arm, force[i], prec.get(i - 1))
+                prec[i] = pl.unit(arm["elbow"] - arm["wrist"])
             res[side].append(arm)
         rapport[side] = [{"couverture": round(float(c[3]), 3), "largeur": round(float(c[4]), 3),
                           "haut_de_bras_vu": bool(c[5]), "pole": c[2]} for c in ch]
@@ -612,7 +660,10 @@ def construire(nom):
     gauches, Ms = poignets_gauches(var, poses)
     droits = [pl.apply(M, POMMEAU) for M in Ms]
     Hs = [p["H"] for p in poses]
-    arms, rap = bras({"Right": droits, "Left": gauches}, Hs)
+    force = None
+    if var.get("avant_bras_gauche"):
+        force = [var["avant_bras_gauche"](i / FPS) for i in range(len(poses))]
+    arms, rap = bras({"Right": droits, "Left": gauches}, Hs, force)
     frames, mes = [], []
     for i, p in enumerate(poses):
         t = p["t"]
@@ -648,8 +699,21 @@ def construire(nom):
             "defauts": pl.check_arm(a["Right"]) + pl.check_arm(a["Left"]),
             "pointe_uv": [round(x, 3) for x in pl.project(pl.apply(M, pl.REP["Pointe"]))[:2]],
             "roulis": round(p["roulis"], 1), "vue": [round(x, 2) for x in (yaw, roll, pitch)],
+            "face_cos": round(float(R[:, 2].dot(unit(-eye))), 3),
+            "largeur_reelle_droit": largeur_reelle(a["Right"]), "largeur_reelle_gauche": largeur_reelle(a["Left"]),
         })
     return var, frames, mes
+
+
+# Cette méthode permet de mesurer la largeur max d'un avant-bras à l'écran (part de la largeur d'écran) sur sa partie
+# dans le cadre (comme controle_h3) ; 0 s'il est hors du cadre.
+def largeur_reelle(a):
+    best = 0.0
+    for t in np.linspace(0, 1, 40):
+        p = a["wrist"] + (a["elbow"] - a["wrist"]) * t
+        if pl.project(p)[2]:
+            best = max(best, 0.85 / (-p[2] * 2 * 16 / 9))
+    return round(best, 3)
 
 
 # Cette méthode permet de résumer les mesures d'une variante (tableau du compte rendu).
@@ -679,6 +743,16 @@ def resume(var, frames, mes):
         "bord_au_centre_v_min_avant_sursaut": min((m["bord_au_centre_v"] for m in mes[:i_s] if m["bord_au_centre_v"]),
                                                   default=None),
         "images_reticule_dans_lame": [m["image"] for m in mes if m["reticule_dans_lame"]],
+        "reticule_dans_lame_s": round(sum(m["reticule_dans_lame"] for m in mes) / FPS, 2),
+        "avant_bras_reel_max": max(max(m["largeur_reelle_droit"], m["largeur_reelle_gauche"]) for m in mes),
+        "images_avant_bras_reel_plus_de_0_125": [m["image"] for m in mes
+                                                 if max(m["largeur_reelle_droit"], m["largeur_reelle_gauche"]) > 0.125],
+        "face_cos_min_tenue": min(m["face_cos"] for m in mes[int(0.9 * FPS):i_s]),
+        "face_cos_au_plus_proche": max(mes, key=lambda m: m["oeil_pct_hauteur"])["face_cos"],
+        # à-coups : gain de taille de l'œil (points de hauteur d'écran) dans les 3 images (0,10 s) qui suivent chaque murmure
+        "acoups_gain_pts_012s": [round(max(mes[min(int(round(tm * FPS)) + k, len(mes) - 1)]["oeil_pct_hauteur"]
+                                           for k in range(4)) - mes[int(round(tm * FPS))]["oeil_pct_hauteur"], 1)
+                                 for tm in var["murmures"]],
     }
 
 
