@@ -111,6 +111,8 @@ InventoryRules.ITEMS = {
 	-- Karambit (#695) : réservé à l'admin pour l'instant (il a tout le catalogue) ; ni DEFAULT_ITEMS, ni boutique, ni caisse
 	{ id = "weapon.karambit", type = "weapon", tool = "Karambit", slot = "knife" },
 	{ id = "weapon.m9bayonet", type = "weapon", tool = "M9Bayonet", slot = "knife" },
+	-- MIASMA (#694) : réservé à l'admin pour l'instant, comme le Karambit ; obtention définitive à décider
+	{ id = "weapon.miasma", type = "weapon", tool = "Miasma", slot = "knife" },
 	-- Skins AWP (#417) : dessinés pour la nouvelle AWP, un script par skin dans assets/awp/skins ; obtenus par les
 	-- caisses (l'admin les a tous)
 	{

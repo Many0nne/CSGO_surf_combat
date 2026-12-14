@@ -94,6 +94,15 @@ function SoundChannels.weapon(sound: Sound): Sound
 	return sound
 end
 
+-- Cette méthode permet de lire le volume effectif du canal armes (général × armes) lorsqu'un son de la nouvelle API audio
+-- (AudioPlayer, hors SoundGroup) règle son volume lui-même (murmures de l'Inspect, #694) ; 1 avant l'initialisation.
+function SoundChannels.weaponVolume(): number
+	if not started then
+		return 1
+	end
+	return master.Volume * weapons.Volume
+end
+
 -- Cette méthode permet de rattacher la musique de fond au canal musique lorsqu'elle est créée (#286) ; renvoie le son.
 function SoundChannels.music(sound: Sound): Sound
 	if started then

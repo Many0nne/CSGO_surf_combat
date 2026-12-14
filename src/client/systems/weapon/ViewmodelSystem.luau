@@ -13,6 +13,7 @@ local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local WeaponSkins = require(ReplicatedStorage.Shared.WeaponSkins)
 local PerfMarkers = require(ReplicatedStorage.Shared.PerfMarkers)
 local SpringRules = require(ReplicatedStorage.Shared.SpringRules)
+local ViewKick = require(script.Parent.Parent.Parent.camera.ViewKick)
 
 -- Tenue dont les bras d'un viewmodel gardé en cache portent les cartes (#521) ; "" : bras d'origine
 local ARMS_OUTFIT_ATTRIBUTE = "ArmsOutfit"
@@ -71,6 +72,7 @@ local function clearViewmodel()
 	shootTrack = nil
 	stopTrack(actionTrack)
 	actionTrack = nil
+	ViewKick.release()
 	if activeViewmodel then
 		setModelVisibility(activeViewmodelName, false)
 		activeViewmodel = nil
@@ -215,6 +217,7 @@ local function playEquipAnimation(model: Model)
 	equipTrack = track
 	-- Sans fondu (la piste démarre hors champ), à sa vitesse : le verrou d'equip (EquipTime) ne dépend pas d'elle (#404)
 	equipTrack:Play(0)
+	ViewKick.start(activeViewmodelName, "Equip", equipTrack)
 
 	local sounds = currentAnimSounds and currentAnimSounds["Equip"] or {}
 	local newConns = AnimationSoundSystem.connectSoundMarkers(equipTrack, model, sounds)
@@ -306,26 +309,27 @@ local function onCharacter(char: Model)
 end
 
 -- Cette méthode permet de jouer une animation d'action de l'arme active ; fadeTime règle le fondu avec la piste
--- précédente (défaut Roblox si absent), pour qu'un coup de couteau parte sans transition.
+-- précédente (défaut Roblox si absent), pour qu'un coup de couteau parte sans transition. Renvoie la piste lancée
+-- (murmures de l'Inspect, #694), nil si l'arme n'a pas cette animation.
 function ViewmodelSystem.playAnimation(
 	name: string,
 	markerOverrides: { [string]: string | () -> string }?,
 	fadeTime: number?
-)
+): AnimationTrack?
 	if not activeViewmodel then
-		return
+		return nil
 	end
 	local animations = activeViewmodel:FindFirstChild("Animations") or activeViewmodel:FindFirstChild("AnimSaves")
 	if not animations then
-		return
+		return nil
 	end
 	local anim = animations:FindFirstChild(name)
 	if not anim or not anim:IsA("Animation") then
-		return
+		return nil
 	end
 	local animator = AnimationSoundSystem.getAnimator(activeViewmodel)
 	if not animator then
-		return
+		return nil
 	end
 
 	stopTrack(equipTrack, fadeTime)
@@ -337,6 +341,8 @@ function ViewmodelSystem.playAnimation(
 	track.Looped = false
 	track:Play(fadeTime)
 	actionTrack = track
+	-- rotation de vue de la piste (#694) : la caméra la lit au temps de la piste
+	ViewKick.start(activeViewmodelName, name, track)
 	for _, c in markerConns do
 		c:Disconnect()
 	end
@@ -365,6 +371,7 @@ function ViewmodelSystem.playAnimation(
 	if ejectConn then
 		table.insert(markerConns, ejectConn)
 	end
+	return track
 end
 
 function ViewmodelSystem.setVisible(visible: boolean)

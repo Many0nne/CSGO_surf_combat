@@ -1,5 +1,7 @@
 local Players = game:GetService("Players")
 
+local ViewKick = require(script.Parent.Parent.Parent.camera.ViewKick)
+
 local MeleeHitDetection = {}
 
 local meleeEvent: RemoteEvent? = nil
@@ -28,7 +30,9 @@ function MeleeHitDetection.resolveHit(cfg, activeViewmodel: Model?, attackKind: 
 
 	-- Instant du coup (#214), horloge serveur comme shotTime : le serveur rembobine la cible là où on la voit
 	local hitTime = workspace:GetServerTimeNow()
-	local result = workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * range, params)
+	-- visée du joueur, sans la rotation de vue de la piste du coup (#694) : le coup part là où il vise
+	local aim = ViewKick.aim(cam.CFrame)
+	local result = workspace:Raycast(aim.Position, aim.LookVector * range, params)
 	if not result then
 		return "Shoot_void", false
 	end

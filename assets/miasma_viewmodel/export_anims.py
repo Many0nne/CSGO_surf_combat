@@ -157,6 +157,32 @@ def ecart(a, b):
     return round(float(np.linalg.norm(pa - pb)), 4), round(ang, 3)
 
 
+# Cette méthode permet d'écrire le module Luau des tables de vue (src/shared/WeaponViewTables.luau) lorsque les pistes
+# sont exportées : angles (rx, ry, rz) à plat, trois images par ligne, arrondis au millionième de radian.
+def ecrire_luau(vues, chemin):
+    lignes = [
+        "-- Généré par assets/miasma_viewmodel/export_anims.py (#694) : ne pas modifier à la main.",
+        "-- Rotation de vue des pistes d'arme, image par image : angles (rx, ry, rz) de CFrame.fromEulerAnglesYXZ, à composer",
+        "-- à droite de la caméra du joueur (ViewKick), secousse comprise. Une table = rx, ry, rz de chaque image, à la suite.",
+        "-- Une piste peut reprendre la table d'une autre (même nom de piste dans `alias`).",
+        "-- stylua: ignore",
+        "return {",
+        "\tMiasma = {",
+        f"\t\tfps = {FPS},",
+        '\t\talias = { Shoot2 = "Shoot" },',
+        "\t\ttracks = {",
+    ]
+    for nom, angles in vues.items():
+        lignes.append(f"\t\t\t{nom} = {{")
+        flat = [f"{v:.6f}".rstrip("0").rstrip(".") for a in angles for v in a]
+        flat = ["0" if x == "-0" else x for x in flat]
+        for k in range(0, len(flat), 9):
+            lignes.append("\t\t\t\t" + ", ".join(flat[k:k + 9]) + ",")
+        lignes.append("\t\t\t},")
+    lignes += ["\t\t},", "\t},", "}", ""]
+    open(chemin, "w", encoding="utf-8", newline="\n").write("\n".join(lignes))
+
+
 if __name__ == "__main__":
     src_s1, src_h3, src_i3, out = sys.argv[1:5]
     os.makedirs(out, exist_ok=True)
@@ -177,6 +203,8 @@ if __name__ == "__main__":
     fins = [{"name": f"Murmure{k + 1}Fin", "t": t} for k, t in enumerate(EXTINCTIONS[:2])]
     pistes["Inspect"] = (fr_i3, vue_i3, murm + fins + [{"name": "Sursaut", "t": SURSAUT}])
 
+    tables = {nom: [yxz(V) for V in pistes[nom][1]] for nom in ("Shoot", "Stab", "Inspect")}
+    ecrire_luau(tables, os.path.join(HERE, "..", "..", "src", "shared", "WeaponViewTables.luau"))
     controle = {"descente_equip_studs": round(descente, 3)}
     echelles = sorted({round(f["scale"], 6) for p in pistes.values() for f in p[0]})
     assert len(echelles) == 1, f"échelle de l'arme non constante : {echelles}"

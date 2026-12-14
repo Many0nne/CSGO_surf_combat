@@ -172,6 +172,22 @@ local sounds = karambit:FindFirstChild("Sounds")
 assert(sounds, "dossier Sounds absent du viewmodel Karambit")
 sounds:Clone().Parent = model
 
+-- pistes publiées (export/ids.json, sortie de tools/anim/publish.sh) : une Animation par piste lue par WeaponConfig
+local idsPath = exportDir .. "/ids.json"
+if fs.isFile(idsPath) then
+	local ids = serde.decode("json", fs.readFile(idsPath))
+	local animations = Instance.new("Folder")
+	animations.Name = "Animations"
+	animations.Parent = model
+	for _, name in TRACKS do
+		assert(ids[name], "id d'animation manquant dans ids.json : " .. name)
+		local anim = Instance.new("Animation")
+		anim.Name = name
+		anim.AnimationId = "rbxassetid://" .. tostring(ids[name])
+		anim.Parent = animations
+	end
+end
+
 local restParts = partsOf(rest)
 local pieces = {}
 for _, part in src:GetChildren() do

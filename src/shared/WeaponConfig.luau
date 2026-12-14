@@ -11,6 +11,11 @@ WeaponConfig.HITSCAN_RANGE = 2048
 -- (WeaponSystem) comme côté serveur (Validator, ShotRules, ShotRelayRules), et verrou d'action du tir (#221, #404).
 local AWP_FIRE_DELAY = 1.455
 
+-- MIASMA (#694) : verrou et cadence = durée des pistes validées (attaque 1 : 56 images à 30 i/s ; coup lourd : 66
+-- images), la lame ne revenant à la tenue qu'à la dernière image (exception à la règle des verrous CS:GO ci-dessous).
+local MIASMA_SHOOT_TIME = 56 / 30
+local MIASMA_STAB_TIME = 66 / 30
+
 -- Verrous d'action (#404) : ils reprennent les valeurs de CS:GO et ne dépendent pas de la longueur des pistes. Une piste
 -- plus longue que son verrou est coupée par l'action suivante (tir, lunette), comme dans CS:GO.
 --   EquipTime : arme inutilisable après la sortie (AWP : séquence draw, 1,267 s, `m_flDeployDuration` de CS2 ;
@@ -174,6 +179,51 @@ WeaponConfig.Weapons = {
 		},
 		AnimationSounds = {
 			Equip = { "Equip" },
+			Shoot = {},
+			Shoot2 = {},
+			Stab = {},
+			Inspect = {},
+		},
+	},
+	-- MIASMA (#694) : épée à l'œil, dégâts de la M9. Coups lents et pesés (assets/miasma_viewmodel) : chaque verrou est
+	-- la durée de sa piste validée, la lame ne revient à la tenue qu'à la dernière image (attaque 1 : dégâts à 0,63 s,
+	-- piste de 1,87 s ; coup lourd : 0,90 s, 2,20 s). Valeurs provisoires, à juger en jeu. Rotation de vue des coups et de
+	-- l'Inspect : WeaponViewTables (ViewKick) ; murmures de l'Inspect : InspectWhisperRules. Réservé à l'admin.
+	Miasma = {
+		Name = "MIASMA",
+		Category = "COUTEAU",
+		Accuracy = 0.7,
+		Damage = 50, -- comme la M9
+		RPM = 32, -- 60 / 1,867 s
+		FireDelay = MIASMA_SHOOT_TIME,
+		HitFireDelay = MIASMA_SHOOT_TIME,
+		SecondaryDelay = MIASMA_SHOOT_TIME, -- le clic droit attend aussi la fin du clic gauche
+		Penetration = 0,
+		RunSpeedMultiplier = 1.0,
+		EquipTime = 0.6, -- sortie provisoire de 0,6 s (à refaire)
+		ShootAnimTime = MIASMA_SHOOT_TIME,
+		ShootAnimations = { "Shoot", "Shoot2" }, -- même attaque pour l'instant : le second coup reste à décider
+		AttackFadeTime = 0, -- les pistes partent de la tenue R2, pose de repos du rig
+		SecondaryAttack = {
+			Animation = "Stab",
+			Damage = 65, -- comme la M9
+			FireDelay = MIASMA_STAB_TIME,
+			HitFireDelay = MIASMA_STAB_TIME,
+			AnimTime = MIASMA_STAB_TIME,
+		},
+		InspectAnimation = "Inspect",
+		IsMelee = true,
+		MeleeRange = 7.5,
+		BackstabMultiplier = 2,
+		-- Handle = Bande du manche (repère de l'arme : pointe à -Y, dos à +X, face de l'œil à +Z). Prise de la M9 recalée :
+		-- centre du manche dans la main, pointe dans la même direction que celle de la M9 (Grip_M9 · (0, 0, -1,21) · Q).
+		ThirdPerson = {
+			Scale = 0.6,
+			Grip = CFrame.new(0, 0, 0, 0, 0, 1, 0.25882, 0.96593, 0, -0.96593, 0.25882, 0),
+			Pose = "Melee",
+		},
+		AnimationSounds = {
+			Equip = {},
 			Shoot = {},
 			Shoot2 = {},
 			Stab = {},
