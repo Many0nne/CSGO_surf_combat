@@ -5,7 +5,7 @@
 """Murmures de l'Inspect MIASMA (#694, I1) : recherche de chuchotements dans le Creator Store (API publique de la boîte
 à outils, celle de Studio), effets sonores seulement, 1 à 20 s, gratuits ; liste triée par votes.
 
-Usage : uv run murmures_recherche.py <sortie.json>
+Usage : uv run murmures_recherche.py <sortie.json> [mot-clé ...]  (sans mot-clé : liste MOTS de I1)
 """
 
 import json
@@ -30,7 +30,7 @@ def chercher(mot, jeton=None):
 
 if __name__ == "__main__":
     vus = {}
-    for mot in MOTS:
+    for mot in sys.argv[2:] or MOTS:
         jeton = None
         for _ in range(2):
             res = chercher(mot, jeton)

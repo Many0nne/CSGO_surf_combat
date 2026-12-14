@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["pillow", "imageio-ffmpeg", "numpy", "matplotlib"]
+# dependencies = ["pillow", "imageio-ffmpeg", "numpy", "matplotlib", "requests"]
 # ///
 """Livrables de l'étape B3 (#694, Inspect de MIASMA), à partir des rendus Studio recadrés (crop_studio.py) ; reprend
 les fonctions de `videos_i1.py` (incrustations Pillow, encodage, sonorisation, couverture du réticule) :
@@ -8,14 +8,22 @@ les fonctions de `videos_i1.py` (incrustations Pillow, encodage, sonorisation, c
 - Inspect_B2_B3.mp4 : B2 et B3 synchronisées, ×1 deux fois ;
 - courbe_oeil.png : position (u, v) et taille de l'œil image par image, B2 et B3 superposées, et trajectoire à l'écran.
 
+- B4 : B3 sonorisée avec chaque candidat de murmure (Inspect_B3_<id>.mp4), mêmes repères et gains qu'en B3
+  (−6 / −3 / 0 dB) ; chaque occurrence part de l'attaque du son (début mesuré par murmures_profil.py), dure au plus
+  3 s (fondu de 0,3 s) et est ramenée au niveau RMS de la référence 9126213744, pour comparer à l'oreille.
+
 Usage :
   uv run videos_i3.py videos <images_B3> <images_B2> <rapport_B3.json> <rapport_B2.json> <sortie>
   uv run videos_i3.py courbe <rapport_B3.json> <rapport_B2.json> <sortie.png>
+  uv run videos_i3.py sons <images_B3> <rapport_B3.json> <candidats.json> <dossier_mp3> <référence.mp3> <sortie>
 """
 
 import json
 import os
+import subprocess
 import sys
+
+import numpy as np
 
 import matplotlib
 
@@ -93,7 +101,63 @@ def courbe(rap3, rap2, sortie):
     print("OK", sortie)
 
 
+DUREE_MAX = 3.0  # durée d'une occurrence (celle de 9126213744)
+
+
+# Cette méthode permet de mesurer le niveau RMS (dBFS) d'un son entre `debut` et `debut + DUREE_MAX` lorsqu'on aligne
+# les niveaux des candidats sur la référence.
+def rms_segment(chemin, debut):
+    from murmures_telecharger import pcm
+
+    x = pcm(chemin)[int(debut * 22050):int((debut + DUREE_MAX) * 22050)]
+    return 20 * np.log10(np.sqrt((x**2).mean()) + 1e-9)
+
+
+# Cette méthode permet de construire la piste audio d'une passe : trois occurrences du son (attaque sur chaque repère),
+# coupées à DUREE_MAX avec un fondu, gains croissants plus la correction de niveau.
+def piste(murmure, debut, temps, gains, duree, sortie):
+    entrees, filtres = [], []
+    for k, (tm, g) in enumerate(zip(temps, gains)):
+        entrees += ["-i", murmure]
+        ms = int(round(tm * 1000))
+        filtres.append(f"[{k}:a]atrim=start={debut:.3f}:duration={DUREE_MAX},asetpts=PTS-STARTPTS,"
+                       f"afade=t=out:st={DUREE_MAX - 0.3}:d=0.3,aformat=channel_layouts=stereo,volume={g:.2f}dB,"
+                       f"adelay={ms}|{ms}[m{k}]")
+    mix = "".join(f"[m{k}]" for k in range(len(temps)))
+    # durée fixée en sortie (-t) : « apad,atrim » dans le graphe coupait la piste trop tôt quand les entrées sont rognées
+    filtres.append(f"{mix}amix=inputs={len(temps)}:normalize=0:duration=longest,apad[out]")
+    subprocess.run([v1.FFMPEG, "-nostdin", "-v", "error", "-y", *entrees, "-filter_complex", ";".join(filtres), "-map",
+                    "[out]", "-t", f"{duree:.3f}", "-ar", "44100", sortie], check=True)
+
+
+# Cette méthode permet de faire B3 sonorisée avec chaque candidat (×1 deux fois), niveau aligné sur la référence.
+def sons(dossier, rap, candidats, dos_mp3, reference, sortie):
+    info = rap["B3"]["resume"]
+    fr = v1.images(dossier, "InspectB3")
+    ref = rms_segment(reference, 0.3)
+    for c in candidats:
+        mp3 = os.path.join(dos_mp3, f"{c['id']}.mp3")
+        debut = max(c["profil"]["debut_s"] - 0.05, 0.0)
+        corr = ref - rms_segment(mp3, debut)
+        titre = f"{info['titre']}  (son : {c['id']})"
+        passe = [v1.etiqueter(f, "B3", titre, "x1", i, info) for i, f in enumerate(fr)]
+        passe += [v1.etiqueter(fr[-1], "B3", titre, "x1", len(fr) - 1, info)] * v1.FPS
+        wav = os.path.join(sortie, f"_{c['id']}.wav")
+        piste(mp3, debut, info["murmures_s"], [g + corr for g in (-6, -3, 0)], len(passe) / v1.FPS, wav)
+        wav2 = wav[:-4] + "_2.wav"
+        subprocess.run([v1.FFMPEG, "-nostdin", "-v", "error", "-y", "-i", wav, "-i", wav, "-filter_complex",
+                        "[0:a][1:a]concat=n=2:v=0:a=1", wav2], check=True)
+        v1.encoder(passe + passe, os.path.join(sortie, f"Inspect_B3_{c['id']}.mp4"), wav2)
+        os.remove(wav)
+        os.remove(wav2)
+        print(c["id"], f"début {debut:.2f} s, correction {corr:+.1f} dB")
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "sons":
+        sons(sys.argv[2], json.load(open(sys.argv[3], encoding="utf-8")), json.load(open(sys.argv[4], encoding="utf-8")),
+             sys.argv[5], sys.argv[6], sys.argv[7])
+        sys.exit(0)
     if sys.argv[1] == "videos":
         videos(sys.argv[2], sys.argv[3], json.load(open(sys.argv[4], encoding="utf-8")),
                json.load(open(sys.argv[5], encoding="utf-8")), sys.argv[6])
