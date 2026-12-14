@@ -440,12 +440,15 @@ function ViewmodelSystem.init(player: Player?)
 				return
 			end
 			dt = dt or (1 / 60)
+			-- balancement d'après la visée du joueur seulement : la rotation de vue d'une piste (#694) est déjà dans
+			-- la pose voulue, le viewmodel ne doit pas traîner derrière elle
+			local aim = ViewKick.aim(cam.CFrame)
 			if not lastCamCFrame then
-				lastCamCFrame = cam.CFrame
+				lastCamCFrame = aim
 			end
-			local delta = lastCamCFrame:ToObjectSpace(cam.CFrame)
+			local delta = lastCamCFrame:ToObjectSpace(aim)
 			local dx, dy = delta:ToOrientation()
-			lastCamCFrame = cam.CFrame
+			lastCamCFrame = aim
 
 			local targetVec = Vector3.new(-dx, -dy, 0) * SWAY_STRENGTH
 			local clamped = Vector3.new(
