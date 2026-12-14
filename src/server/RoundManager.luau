@@ -45,6 +45,11 @@ local beforeIdleHandler: (() -> ())? = nil
 -- Clip de la partie (#499) : clip retenu pris à la fin de la manche (nil sans kill valide), oubli au retour à idle
 export type Highlight = { take: () -> any, reset: () -> () }
 local highlight: Highlight? = nil
+-- Vote de la map suivante sur le bandeau de fin (#721), branché par init : `open` reçoit les participants en jeu et
+-- renvoie l'ouverture jointe au résultat (nil sans vote) ; `run` appelle `done` une fois le vote fermé et la map
+-- gagnante montrée. Sans vote, le bandeau dure GameConfig.RESULT_DURATION.
+export type MapVote = { open: (participants: { Participant }) -> any?, run: (done: () -> ()) -> () }
+local mapVote: MapVote? = nil
 
 -- ── helpers ────────────────────────────────────────────────────────────────
 
@@ -103,7 +108,23 @@ local function endRound()
 			warn("[RoundManager] clip de la partie indisponible : " .. tostring(taken))
 		end
 	end
-	roundResultRmt:FireAllClients({ outcome = outcome, winnerId = winnerId, scores = inPlayScores, clip = clip })
+	-- Vote de la map suivante (#721), ouvert avec le bandeau ; une erreur le saute (bandeau de durée fixe)
+	local vote = nil
+	if mapVote then
+		local ok, opened = pcall(mapVote.open, participants)
+		if ok then
+			vote = opened
+		else
+			warn("[RoundManager] vote de map indisponible : " .. tostring(opened))
+		end
+	end
+	roundResultRmt:FireAllClients({
+		outcome = outcome,
+		winnerId = winnerId,
+		scores = inPlayScores,
+		clip = clip,
+		vote = vote,
+	})
 	-- Stats persistantes (#296)
 	if roundEndHandler then
 		-- À part : une erreur du handler ne bloque pas la fin de manche (personnages détruits, retour à idle)
@@ -119,8 +140,8 @@ local function endRound()
 		end
 	end
 
-	-- Même durée que la bannière et le clip des clients : une seule source, HighlightClipRules.resultDuration
-	task.delay(HighlightClipRules.resultDuration(clip and clip.duration), function()
+	-- Fin du résultat : map suivante en place, retour à idle
+	local function finish()
 		-- Map suivante en place avant toute apparition (#594) ; une erreur ne bloque pas le retour à idle
 		if beforeIdleHandler then
 			local ok, err = pcall(beforeIdleHandler :: () -> ())
@@ -138,7 +159,21 @@ local function endRound()
 		broadcastState()
 		-- personnages détruits depuis RESULT_DURATION : ce qui reste d'un round à l'autre est candidat à une fuite
 		MemoryTracker.snapshot("fin de round")
-	end)
+	end
+
+	-- Même durée que la bannière et le clip des clients : une seule source, HighlightClipRules. Avec un vote (#721), le
+	-- bandeau dure jusqu'à sa fermeture (annoncée aux clients par le remote MapVote), puis le clip seul est attendu.
+	local clipPhase = HighlightClipRules.clipPhase(clip and clip.duration)
+	if vote and mapVote then
+		local ok, err = pcall(mapVote.run, function()
+			task.delay(clipPhase, finish)
+		end)
+		if ok then
+			return
+		end
+		warn("[RoundManager] vote de map interrompu : " .. tostring(err))
+	end
+	task.delay(HighlightClipRules.resultDuration(clip and clip.duration), finish)
 end
 
 -- Cette méthode permet de démarrer une manche lorsque le premier joueur demande à apparaître ; sans durée, la manche ne
@@ -379,6 +414,7 @@ function RoundManager.init(remotes: {
 	onKill: ((victim: Participant, killer: Participant, hit: LastHit) -> ())?,
 	highlight: Highlight?,
 	beforeIdle: (() -> ())?,
+	mapVote: MapVote?,
 })
 	roundStateRmt = remotes.roundState
 	scoreUpdateRmt = remotes.scoreUpdate
@@ -388,6 +424,7 @@ function RoundManager.init(remotes: {
 	killHandler = remotes.onKill
 	highlight = remotes.highlight
 	beforeIdleHandler = remotes.beforeIdle
+	mapVote = remotes.mapVote
 end
 
 return RoundManager

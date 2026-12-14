@@ -167,10 +167,16 @@ export type Clip = {
 -- Cette méthode permet de donner la durée de la phase de résultat (s) lorsque la manche se termine : bannière
 -- (GameConfig.RESULT_DURATION), plus le clip et sa marge s'il y en a un. Seule source, serveur et client.
 function HighlightClipRules.resultDuration(clipDuration: number?): number
+	return GameConfig.RESULT_DURATION + HighlightClipRules.clipPhase(clipDuration)
+end
+
+-- Cette méthode permet de donner la durée du clip et de sa marge (s, 0 sans clip) lorsque le bandeau de fin se ferme :
+-- après un vote de map (#721), dont la fin n'est pas fixée d'avance, le serveur n'attend plus que cette durée.
+function HighlightClipRules.clipPhase(clipDuration: number?): number
 	if not clipDuration or clipDuration <= 0 then
-		return GameConfig.RESULT_DURATION
+		return 0
 	end
-	return GameConfig.RESULT_DURATION + clipDuration + HighlightClipRules.CLIP_MARGIN
+	return clipDuration + HighlightClipRules.CLIP_MARGIN
 end
 
 -- Cette méthode permet de compter les échantillons d'une fenêtre [start, stop] à la cadence hz lorsqu'elle est figée.

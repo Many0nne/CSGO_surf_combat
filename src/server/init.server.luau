@@ -41,6 +41,7 @@ local ChatService = require(script.ChatService)
 local DebugPlaytest = require(script.DebugPlaytest)
 local KillZone = require(script.KillZone)
 local MapRotation = require(script.MapRotation)
+local MapVote = require(script.MapVote)
 local CharacterSync = require(script.CharacterSync)
 local Weapon3PStash = require(script.Weapon3PStash)
 local FootstepService = require(script.FootstepService)
@@ -86,6 +87,8 @@ local spawnRmt = makeRemote(N.REQUEST_SPAWN)
 local roundStateRmt = makeRemote(N.ROUND_STATE)
 local scoreUpdateRmt = makeRemote(N.SCORE_UPDATE)
 local roundResultRmt = makeRemote(N.ROUND_RESULT)
+-- Vote de la map suivante sur le bandeau de fin (#721) : vote du client, compteurs et gagnante pour tous
+local mapVoteRmt = makeRemote(N.MAP_VOTE)
 local playerDiedRmt = makeRemote(N.PLAYER_DIED)
 local leaveRoundRmt = makeRemote(N.LEAVE_ROUND)
 local sendFeedbackRmt = makeRemote(N.SEND_FEEDBACK)
@@ -235,7 +238,10 @@ RoundManager.init({
 	-- Rotation des maps (#594) : map suivante mise en place après le bandeau et le clip (joué dans la map de la manche),
 	-- avant le retour à idle qui autorise les apparitions
 	beforeIdle = MapRotation.onRoundEnded,
+	-- Vote de la map suivante (#721) : ouvert avec le bandeau, la gagnante remplace la map de la rotation
+	mapVote = { open = MapVote.open, run = MapVote.run },
 })
+MapVote.init({ remote = mapVoteRmt, forced = MapRotation.forced, onWinner = MapRotation.setNext })
 
 -- Gains de crédits en jouant (#394) : rien en entraînement ni hors manche active ; lignes [CreditGains] dans Studio
 CreditGains.init({
@@ -783,6 +789,8 @@ leaveRoundRmt.OnServerEvent:Connect(function(player)
 	end
 	forgetCombatState(participant)
 	SpawnManager.withdraw(player)
+	-- Revenu au menu pendant le bandeau de fin : plus attendu pour le vote de map (#721)
+	MapVote.forget(player)
 	Analytics.leftRound(player)
 	-- Revenu au menu pour son groupe (#523)
 	PartyService.noteMenu(player)
@@ -1118,6 +1126,7 @@ Players.PlayerRemoving:Connect(function(player)
 	Analytics.playerRemoving(player)
 	lastWeaponAction[player] = nil
 	SpawnManager.forget(player)
+	MapVote.forget(player)
 	local participant = Participants.fromPlayer(player)
 	forgetCombatState(participant)
 	RoundManager.removeParticipant(participant)

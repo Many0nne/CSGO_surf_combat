@@ -18,6 +18,8 @@ local PerfMarkers = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChil
 local UIKit = require(script.Parent.UIKit)
 local EffectClock = require(script.Parent.Parent.systems.game.EffectClock)
 local HitShards = require(script.Parent.HitShards)
+local MapVotePanel = require(script.Parent.MapVotePanel)
+local MapVoteRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MapVoteRules"))
 local HUDRules = require(script.Parent.HUDRules)
 local HUDState = require(script.Parent.HUDState)
 local KillStreakRules = require(script.Parent.Parent.systems.game.KillStreakRules)
@@ -177,6 +179,8 @@ local resultCreditsAmount: { TextLabel }
 local resultCreditsCap: Frame
 local resultNext: Frame
 local resultNextName: { TextLabel }
+-- Vote de la map suivante (#721), à la place de « PROCHAINE MAP » quand la manche se termine avec un vote
+local resultVote: MapVotePanel.Panel? = nil
 local mapTitle: Frame
 local mapTitleName: { TextLabel }
 -- Transparences de repos des éléments du nom de map, rendues à chaque apparition (le fondu de sortie les met à 1)
@@ -941,6 +945,8 @@ local function buildResultBanner(root: Frame)
 		ZIndex = 2,
 	}, 2)
 	resultNextName = { nextText, nextShadow }
+	-- Vote de la map suivante (#721) : placé par showResult sous les crédits, à la place de « PROCHAINE MAP »
+	resultVote = MapVotePanel.build(resultContent, RESULT_WIDTH)
 end
 
 -- Cette méthode permet de construire le nom de la map affiché à l'arrivée sur une nouvelle map (#594) lorsque le HUD est
@@ -1448,7 +1454,8 @@ end
 
 -- Cette méthode permet d'afficher l'écran de fin de manche lorsque RoundResult arrive (#295) : vainqueur (ou « ÉGALITÉ »,
 -- « AUCUN VAINQUEUR »), podium et ligne du joueur hors podium ; Tab encore maintenu garde le classement jusqu'au relâchement.
-function RoundHUD.showResult(data: any)
+-- Avec un vote de map (#721, `vote`), ses vignettes remplacent « PROCHAINE MAP » ; `onPick` envoie le vote du joueur.
+function RoundHUD.showResult(data: any, vote: MapVoteRules.Opening?, onPick: ((string) -> ())?)
 	if not resultRoot then
 		return
 	end
@@ -1478,14 +1485,26 @@ function RoundHUD.showResult(data: any)
 	end
 	resultCredits.Position = UDim2.fromOffset(0, boardBottom + RESULT_CREDITS_GAP)
 	paintCredits()
-	-- Map du round suivant (#594), sous les crédits ; absente si la map ne change pas
-	local nextName = HUDRules.nextMapName(MapSelection.nextName(), MapSelection.currentName())
+	-- Map du round suivant, sous les crédits : vote (#721), sinon son nom (#594), absent si la map ne change pas.
+	-- Hauteur du contenu ajustée à ce qui est montré (le bandeau reste centré)
+	local nextTop = boardBottom + RESULT_CREDITS_GAP + RESULT_CREDITS_HEIGHT + RESULT_NEXT_GAP
+	local nextName = if vote then nil else HUDRules.nextMapName(MapSelection.nextName(), MapSelection.currentName())
 	resultNext.Visible = nextName ~= nil
-	resultNext.Position =
-		UDim2.fromOffset(0, boardBottom + RESULT_CREDITS_GAP + RESULT_CREDITS_HEIGHT + RESULT_NEXT_GAP)
+	resultNext.Position = UDim2.fromOffset(0, nextTop)
 	for _, label in resultNextName do
 		label.Text = nextName or ""
 	end
+	local contentHeight = nextTop + RESULT_NEXT_HEIGHT
+	if resultVote then
+		if vote and onPick then
+			resultVote.root.Position = UDim2.fromOffset(0, nextTop)
+			MapVotePanel.open(resultVote, vote, onPick)
+			contentHeight = nextTop + MapVotePanel.HEIGHT
+		else
+			MapVotePanel.hide(resultVote)
+		end
+	end
+	resultContent.Size = UDim2.fromOffset(RESULT_WIDTH, math.max(contentHeight, RESULT_HEIGHT))
 
 	resultShown = true
 	resultRoot.Visible = not tabHeld
@@ -1529,10 +1548,26 @@ function RoundHUD.showMapTitle(name: string)
 	end)
 end
 
+-- Cette méthode permet de mettre à jour le vote de map affiché (#721) lorsque le serveur envoie les compteurs, puis la
+-- map gagnante à la fermeture.
+function RoundHUD.updateVote(message: MapVoteRules.Message)
+	if not resultVote then
+		return
+	end
+	if message.winner then
+		MapVotePanel.close(resultVote, message.winner, message.counts)
+	else
+		MapVotePanel.setCounts(resultVote, message.counts)
+	end
+end
+
 function RoundHUD.hideResult()
 	resultShown = false
 	if resultRoot then
 		resultRoot.Visible = false
+	end
+	if resultVote then
+		MapVotePanel.hide(resultVote)
 	end
 end
 
