@@ -699,7 +699,11 @@ HZ_VARIANTS = {
 	"E": {"turn_end": 9.0, "rot": (22.5, 28.5), "clock": "ref"},
 	"D2": {"turn_end": 9.0, "rot": (23.0, 28.0), "clock": "s3", "top_x": 1.05, "end_w": 1500.0},
 	"E2": {"turn_end": 9.0, "rot": (22.5, 28.5), "clock": "ref", "top_x": 1.05, "end_w": 300.0},
+	# étape 1d : montée tout droit (x de l'anneau tenu à celui de 5), descente sur la même ligne puis vers la gauche ;
+	# livrée avec STAB_HZ_ARM_W=4 STAB_RING_FIT=0.38 (abaissement du bras moins pesant, marge sur l'anneau)
+	"H": {"turn_end": 9.0, "rot": (22.5, 28.5), "clock": "ref", "straight": True, "bend": 0.35, "cap": (float(os.environ.get("STAB_CAP_Y0", "-0.05")), float(os.environ.get("STAB_CAP_L", "0.12"))), "end_w": 300.0, "vis_w": 300.0},
 }
+HZ_VIS_TOL = 0.01  # écart toléré du centre du bras visible à celui de 5 pendant la montée (part de la largeur)
 HZ_KNOTS = [5.25, 5.5, 6.0, 6.5, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0]
 HZ_A18 = float(os.environ.get("STAB_HZ_A18", "58"))  # grand axe visible du bras visé à 18 (le plus haut atteignable ~61)
 HZ_ARM_W = float(os.environ.get("STAB_HZ_ARM_W", "1.5"))  # degrés d'écart au grand axe visé qui pèsent 1
@@ -721,11 +725,15 @@ class Horizon:
 	descend en ligne droite à l'écran du haut de la tenue au repos, une seule rotation vers le repos ; l'avant-bras porté
 	par un poignet lisse dont le bout ne repart jamais à droite ni ne remonte pendant la descente."""
 
-	def __init__(self, turn_end=8.0, rot=(23.0, 28.0), clock="s3", top_x=None, chord_w=0.0, end_w=None):
+	def __init__(self, turn_end=8.0, rot=(23.0, 28.0), clock="s3", top_x=None, chord_w=0.0, end_w=None, straight=False, bend=None, vis_w=0.0, cap=None):
 		"""Cette méthode permet de relever les bouts, de régler la rotation vers le repos, puis le poignet ; top_x : x à
 		l'écran de l'anneau au haut de la tenue (None : celui de la S3) ; chord_w : poids de l'écart du bout du bras à sa
 		corde (du haut de la tenue au repos) au-delà de HZ_CHORD_TOL (essai écarté : l'anneau sort du bras) ; end_w : poids
-		du bout du bras qui repart à droite ou remonte (None : HZ_END_W)."""
+		du bout du bras qui repart à droite ou remonte (None : HZ_END_W) ; straight : anneau tenu au x de 5 jusqu'au haut de
+		la tenue ; bend : part de la descente (en y) faite tout droit avant d'aller vers la gauche ; vis_w : poids du centre
+		du bras visible qui s'écarte de celui de 5 pendant la montée ou va à droite ensuite ; cap : (y0, L), plafond doux de
+		l'anneau à l'écran au-dessus de y0 (haut vers y0 − L), le bras ne pouvant garder sa place si le poing monte plus."""
+		self.straight, self.bend, self.vis_w, self.cap = straight, bend, vis_w, cap
 		self.top_x = HZ_TOP_X if top_x is None else top_x
 		self.chord_w = chord_w
 		self.end_w = HZ_END_W if end_w is None else end_w
@@ -767,6 +775,13 @@ class Horizon:
 		"""Cette méthode permet de donner l'anneau de la S3 (repère caméra) à l'instant t, tel quel."""
 		return bp.point(played(t)[0], KP.ring)
 
+	def _ymap(self, y):
+		"""Cette méthode permet d'appliquer le plafond doux au y à l'écran de l'anneau (pente 1 sous y0, tend vers y0 − L)."""
+		if self.cap is None or y >= self.cap[0]:
+			return y
+		y0, L = self.cap
+		return y0 + L * math.tanh((y - y0) / L)
+
 	def ring_s3(self, t):
 		"""Cette méthode permet de donner l'anneau à l'instant t : trajet de la S3 jusqu'au haut de la tenue (y le plus haut à
 		l'écran), puis descente en ligne droite à l'écran jusqu'au repos (corde), au rythme de la descente en y de la S3 ;
@@ -778,22 +793,32 @@ class Horizon:
 			t_top = float(ts[int(np.argmin(ys))])
 			top = np.array(ae.screen(self.ring_raw(t_top)), float)
 			x_s3 = float(top[0])
-			if self.top_x is not None:
+			if self.straight:
+				top[0] = float(ae.screen(self.ring_raw(AL_END))[0])
+				top[1] = self._ymap(float(top[1]))
+			elif self.top_x is not None:
 				top[0] = self.top_x
 			self._line = (t_top, top, ae.screen(self.ring_raw(LAST)), x_s3)
 			print("descente droite : haut de la tenue à", t_top, "anneau", np.round(top, 3), "(S3 :", round(x_s3, 3), ") repos", np.round(self._line[2], 3))
 		t_top, top, rest, x_s3 = self._line
-		if t <= HZ_SHIFT_FROM:
+		if t <= (AL_END if self.straight else HZ_SHIFT_FROM):
 			return p
 		q = p.copy()
-		if t <= t_top:
+		if t <= t_top and self.straight:
+			x = top[0]  # montée tout droit : x de 5 tenu
+		elif t <= t_top:
 			# fin de la montée (hors champ pour l'anneau) : décalage progressif vers le haut de la tenue choisi
 			x = float(ae.screen(p)[0]) + (top[0] - x_s3) * smooth_step((t - HZ_SHIFT_FROM) / (t_top - HZ_SHIFT_FROM))
 		else:
-			y = float(ae.screen(p)[1])
+			y = self._ymap(float(ae.screen(p)[1]))
 			u = (y - top[1]) / (rest[1] - top[1])
+			if self.bend is not None:
+				# tout droit vers le bas, puis vers la gauche de plus en plus (arrivée au repos en allant à gauche)
+				u = 0.0 if u <= self.bend else ((u - self.bend) / (1.0 - self.bend)) ** 2
 			x = top[0] + (rest[0] - top[0]) * u
 		q[0] = (x - 0.5) * (-p[2]) * 2 * 16 / 9
+		if self.cap is not None:
+			q[1] = (0.5 - self._ymap(float(ae.screen(p)[1]))) * 2 * (-p[2])
 		return q
 
 	def ring(self, t):
@@ -951,6 +976,7 @@ class Horizon:
 				terms, wr = self._terms(t, k, lo, ax, axp, Rp, wp)
 				out.extend(terms)
 				out += [max(0.0, abs(w[0]) - PLI) * 20.0, max(0.0, abs(w[1]) - DEV) * 20.0]
+				out += self._vis_terms(t, lo)
 				end = ae.screen(pf.fist_end(lo))
 				if abs(t - self._line[0]) < 1e-9:
 					top_end = np.array(end, float)
@@ -971,6 +997,24 @@ class Horizon:
 		print("poignet global : coût", round(c0, 2), "->", round(float(sol.cost), 2))
 		for kn, v in zip(knots, sol.x.reshape(-1, 2)):
 			print(f"  nœud {kn:5.2f} pli {v[0]:6.1f} dév {v[1]:6.1f}")
+
+	def _vis_terms(self, t, lo):
+		"""Cette méthode permet de mesurer, pour le centre du bras visible à t : écart à celui de 5 au-delà de HZ_VIS_TOL
+		pendant la montée et la tenue, pas vers la droite ensuite (par rapport au quart précédent)."""
+		if not self.vis_w:
+			return []
+		c = arm_centroid_smooth(lo)
+		if c is None:
+			self._vis_prev = None
+			return [0.0, 0.0]
+		if not hasattr(self, "_vis5"):
+			self._vis5 = arm_centroid_smooth(self.lo5)[0]
+		straight = abs(float(ae.screen(self.ring(t))[0]) - self._line[1][0]) < 1e-6  # montée, tenue et descente tout droit
+		dev = max(0.0, abs(c[0] - self._vis5) - HZ_VIS_TOL) * self.vis_w if straight else 0.0
+		prev = getattr(self, "_vis_prev", None)
+		right = max(0.0, c[0] - prev) * self.vis_w if prev is not None and t > self._line[0] else 0.0
+		self._vis_prev = c[0] if t < self.rest - 1e-9 else None
+		return [dev, right]
 
 	def _dp_wrist(self, knots, step=2.5):
 		"""Cette méthode permet de choisir un départ du poignet aux nœuds par programmation dynamique sur une grille (pli,
@@ -993,6 +1037,12 @@ class Horizon:
 				pen += max(0.0, 0.55 - fm["axe_dans_bras"]) * 100.0 + max(0.0, fm["anneau_hors"] - RING_FIT) * 400.0
 				pen += fm["lame_dans_bras"] * 200.0
 				cost = pen * pen
+				if self.vis_w and abs(float(ae.screen(self.ring(kn))[0]) - self._line[1][0]) < 1e-6:
+					cc = arm_centroid_smooth(lo)
+					if not hasattr(self, "_vis5"):
+						self._vis5 = arm_centroid_smooth(self.lo5)[0]
+					if cc is not None:
+						cost += (max(0.0, abs(cc[0] - self._vis5) - HZ_VIS_TOL) * self.vis_w) ** 2
 				if kn >= 18.0:
 					ax = arm_axis_smooth(lo)
 					cost += 1e4 if ax is None else ((ax - self.arm_target(kn)) / HZ_ARM_W) ** 2
