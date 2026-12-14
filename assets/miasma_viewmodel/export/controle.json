@@ -1,0 +1,118 @@
+{
+ "descente_equip_studs": 5.919,
+ "Equip": {
+  "images": 19,
+  "duree_s": 0.6,
+  "depart_vs_repos": [
+   5.9185,
+   0.0
+  ],
+  "fin_vs_repos": [
+   0.0,
+   0.0
+  ],
+  "vue_max_deg": 0.0,
+  "vue_fin_deg": 0.0,
+  "marqueurs": []
+ },
+ "Shoot": {
+  "images": 57,
+  "duree_s": 1.867,
+  "depart_vs_repos": [
+   0.0,
+   0.0
+  ],
+  "fin_vs_repos": [
+   0.0058,
+   0.0
+  ],
+  "vue_max_deg": 14.31,
+  "vue_fin_deg": 0.091,
+  "marqueurs": [
+   {
+    "name": "Stab Sound",
+    "t": 0.6333333333333333
+   }
+  ]
+ },
+ "Shoot2": {
+  "images": 57,
+  "duree_s": 1.867,
+  "depart_vs_repos": [
+   0.0,
+   0.0
+  ],
+  "fin_vs_repos": [
+   0.0058,
+   0.0
+  ],
+  "vue_max_deg": 14.31,
+  "vue_fin_deg": 0.091,
+  "marqueurs": [
+   {
+    "name": "Stab Sound",
+    "t": 0.6333333333333333
+   }
+  ]
+ },
+ "Stab": {
+  "images": 67,
+  "duree_s": 2.2,
+  "depart_vs_repos": [
+   0.0,
+   0.0
+  ],
+  "fin_vs_repos": [
+   0.0312,
+   0.0
+  ],
+  "vue_max_deg": 8.99,
+  "vue_fin_deg": 0.061,
+  "marqueurs": [
+   {
+    "name": "Stab Sound",
+    "t": 0.9
+   }
+  ]
+ },
+ "Inspect": {
+  "images": 172,
+  "duree_s": 5.7,
+  "depart_vs_repos": [
+   0.0,
+   0.0
+  ],
+  "fin_vs_repos": [
+   0.0,
+   0.0
+  ],
+  "vue_max_deg": 2.73,
+  "vue_fin_deg": 0.0,
+  "marqueurs": [
+   {
+    "name": "Murmure1",
+    "t": 0.0
+   },
+   {
+    "name": "Murmure2",
+    "t": 2.58
+   },
+   {
+    "name": "Murmure3",
+    "t": 3.28
+   },
+   {
+    "name": "Murmure1Fin",
+    "t": 2.4
+   },
+   {
+    "name": "Murmure2Fin",
+    "t": 3.6
+   },
+   {
+    "name": "Sursaut",
+    "t": 4.2
+   }
+  ]
+ }
+}
