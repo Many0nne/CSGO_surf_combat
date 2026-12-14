@@ -557,12 +557,14 @@ local function listenToRemotes()
 		-- MAP_VOTE_REVEAL pour voir la gagnante, comme le serveur. Filet : le temps du vote et une marge, si le message
 		-- de fermeture n'arrive pas.
 		local closed = false
+		-- Cette méthode permet de programmer la fin du bandeau lorsque le serveur ferme le vote ou que le filet expire ;
+		-- appelée depuis le filet, elle ne s'annule pas elle-même (sinon endBanner ne serait jamais programmé).
 		local function close()
 			if closed then
 				return
 			end
 			closed = true
-			if resultTimer then
+			if resultTimer and resultTimer ~= coroutine.running() then
 				task.cancel(resultTimer)
 			end
 			resultTimer = task.delay(GameConfig.MAP_VOTE_REVEAL, endBanner)

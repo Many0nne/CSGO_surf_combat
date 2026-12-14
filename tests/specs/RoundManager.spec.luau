@@ -807,12 +807,28 @@ return function(T, Loader)
 			T.expectEqual(env.remotes.roundResult.last().vote, opening)
 			T.expectEqual(#vote.opened, 1)
 			T.expectEqual(#vote.opened[1], 1, "participants en jeu passés au vote")
-			T.expectEqual(#env.delays, 0, "pas de durée fixe : la fin vient du vote")
-			env.flush()
+			local G = env.GameConfig
+			T.expectEqual(#env.delays, 1, "pas de durée fixe : seul le filet est programmé, la fin vient du vote")
+			T.expect(env.delays[1] >= G.MAP_VOTE_DURATION + G.MAP_VOTE_REVEAL, "filet après la fin normale du vote")
 			T.expectEqual(env.RoundManager.getState(), "result")
 			T.expect(vote.done ~= nil);
 			(vote.done :: () -> ())()
-			T.expectEqual(env.delays[1], 0, "sans clip : retour à idle dès la fermeture")
+			T.expectEqual(env.delays[2], 0, "sans clip : retour à idle dès la fermeture")
+			local idleBroadcasts = #env.remotes.roundState.sent
+			env.flush()
+			T.expectEqual(env.RoundManager.getState(), "idle")
+			T.expectEqual(
+				#env.remotes.roundState.sent,
+				idleBroadcasts + 1,
+				"filet et fin du vote : un seul retour à idle"
+			)
+		end)
+
+		T.it("vote qui ne rend jamais la main : le filet remet la manche à idle", function()
+			local env = setupVote({ options = { "Dizzy", "Ski2" }, counts = {}, duration = 10 })
+			env.addPlayer(1, "Alice", Vector3.zero)
+			env.RoundManager.startRound(60)
+			env.tick(61)
 			env.flush()
 			T.expectEqual(env.RoundManager.getState(), "idle")
 		end)

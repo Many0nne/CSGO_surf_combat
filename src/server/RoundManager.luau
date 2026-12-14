@@ -42,6 +42,8 @@ local killHandler: ((victim: Participant, killer: Participant, hit: LastHit) -> 
 -- Appelé à la fin du résultat (bandeau puis clip de la partie, joué dans la map de la manche), juste avant le retour à
 -- idle qui autorise les apparitions : rotation des maps (#594)
 local beforeIdleHandler: (() -> ())? = nil
+-- Marge (s) du filet de fin de vote : au-delà, la manche repasse idle même si le vote ne l'a pas rendue (#721)
+local VOTE_FALLBACK_SLACK = 3
 -- Clip de la partie (#499) : clip retenu pris à la fin de la manche (nil sans kill valide), oubli au retour à idle
 export type Highlight = { take: () -> any, reset: () -> () }
 local highlight: Highlight? = nil
@@ -140,8 +142,14 @@ local function endRound()
 		end
 	end
 
-	-- Fin du résultat : map suivante en place, retour à idle
+	-- Cette méthode permet de remettre la manche à idle (map suivante en place) lorsque le résultat est fini ; une seule
+	-- fois, même si la fin du vote et le filet de sécurité l'appellent tous les deux.
+	local finished = false
 	local function finish()
+		if finished then
+			return
+		end
+		finished = true
 		-- Map suivante en place avant toute apparition (#594) ; une erreur ne bloque pas le retour à idle
 		if beforeIdleHandler then
 			local ok, err = pcall(beforeIdleHandler :: () -> ())
@@ -169,6 +177,11 @@ local function endRound()
 			task.delay(clipPhase, finish)
 		end)
 		if ok then
+			-- Filet : si la fermeture du vote échoue plus tard (erreur dans son thread), la manche repasse quand même idle
+			task.delay(
+				GameConfig.MAP_VOTE_DURATION + GameConfig.MAP_VOTE_REVEAL + VOTE_FALLBACK_SLACK + clipPhase,
+				finish
+			)
 			return
 		end
 		warn("[RoundManager] vote de map interrompu : " .. tostring(err))

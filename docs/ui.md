@@ -374,7 +374,7 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   cartes de front (216 px, vignette 16:9 de 122 px, nom en os, compteur de votes en direct). Couleurs : **rouge
   d'impact = survol et vote du joueur** (le vote, plus épais), **ambre = map gagnante** ; au repos, filet os. À la
   fermeture le libellé redevient « PROCHAINE MAP », la gagnante est cernée d'ambre et les autres s'effacent à moitié.
-  Une clic = un vote, changeable tant que le vote est ouvert ; manette via `GamepadCursor`. Vignettes et leurs ids :
+  Un clic = un vote, changeable tant que le vote est ouvert ; manette via `GamepadCursor`. Vignettes et leurs ids :
   `docs/maps.md`. **Piège, hauteur serrée :** le contenu du bandeau (vainqueur, podium, crédits, puis le panneau) est
   plus haut qu'avant ; dans une fenêtre basse (685 px de haut mesurés) « ROUND TERMINÉ » arrive juste sous le timer du
   haut. Rien ne se chevauche mais c'est serré : ne pas ajouter de ligne au bandeau sans remesurer à cette hauteur
