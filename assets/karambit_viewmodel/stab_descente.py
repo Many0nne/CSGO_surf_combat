@@ -24,6 +24,7 @@ Ce qui change par rapport à la S3 (aller 0 → 18 inchangé) : la redescente re
 Variantes A / B / C : fin de la rotation à 28 / 28,5 / 29 (départ à 21).
 Variante E3 (étape 1c, E'') : E2, avec la fin de la montée (4 → 10) décalée d'un bloc en x caméra (classe Montee).
 Variante F (étape 1c, retour 1) : même décalage, réglé pour le plus petit pas par image, anneau sortant près de la réf.
+Variante J (étape 1e) : montée de la publiée sur la ligne x de 5, arrêt juste après la sortie du couteau, tenue figée, raccord à H.
 Mesures, vidéos et choix : worktrees/.briefs/karambit-695-stab-descente.
 """
 
@@ -1242,6 +1243,64 @@ class MonteeF(Montee):
 		return float(np.interp(t, xs, np.r_[0.0, self.x, 0.0]))
 
 
+# Étape 1e : variante J. Montée de la publiée tenue sur la ligne x de 5, ralentie de STOP_A sur STOP_D images (arrêt
+# juste après la sortie entière du couteau), pose figée, puis raccord à la descente de H de JOIN_A à JOIN_B.
+ARRET_J = {
+	"stop_a": float(os.environ.get("STAB_J_STOP_A", "6.0")),
+	"stop_d": float(os.environ.get("STAB_J_STOP_D", "2.0")),
+	"join": (float(os.environ.get("STAB_J_JOIN_A", "12.0")), float(os.environ.get("STAB_J_JOIN_B", "16.5"))),
+}
+
+
+class Arret:
+	"""Cette classe permet de construire J : montée de la publiée (couteau et bras d'un bloc, décalés en x caméra pour que
+	l'anneau reste sur la ligne de 5), ralentie jusqu'à l'arrêt juste après la sortie du couteau, tenue figée, puis passage
+	en douceur (avant-bras en Slerp autour du poing, poignet interpolé, couteau porté) à la descente de H, inchangée ensuite."""
+
+	def __init__(self, base, stop_a=6.25, stop_d=2.0, join=(12.0, 16.5)):
+		"""Cette méthode permet de relever la pose figée (fin de la montée ralentie) et son poignet."""
+		self.base, self.rest = base, base.rest
+		self.a, self.d = stop_a, stop_d
+		self.t_stop = stop_a + stop_d
+		self.ja, self.jb = join
+		self.x_line = float(ae.screen(bp.point(played(AL_END)[0], KP.ring))[0])
+		self.frozen = self._montee(self.t_stop)
+		self.w_frozen, err = base.wrist_of(*self.frozen)
+		print(f"arrêt : temps publié {self.tau(self.t_stop):.3f} atteint à {self.t_stop:g}, poignet figé {np.round(self.w_frozen, 2)} (écart {err:.1e})")
+
+	def tau(self, t):
+		"""Cette méthode permet de donner le temps de la publiée joué à t : tel quel, puis ralenti (vitesse 1 → 0 sans à-coup)."""
+		if t <= self.a:
+			return t
+		s = min((t - self.a) / self.d, 1.0)
+		return self.a + self.d * (s - s**3 + s**4 / 2)
+
+	def _montee(self, t):
+		"""Cette méthode permet de donner la pose de la publiée au temps ralenti, décalée en x caméra (anneau sur la ligne)."""
+		k, lo = played(self.tau(t))
+		p = bp.point(k, KP.ring)
+		dx = (self.x_line - 0.5) * (-p[2]) * 2 * 16 / 9 - p[0]
+		return Montee.shifted(k, dx), Montee.shifted(lo, dx)
+
+	def __call__(self, t):
+		"""Cette méthode permet de donner (couteau, avant-bras) à l'instant t (images)."""
+		if t <= AL_END:
+			return played(t)
+		if t <= self.t_stop:
+			return self._montee(t)
+		if t <= self.ja:
+			return self.frozen
+		if t >= self.jb:
+			return self.base(t)
+		s = smooth_step((t - self.ja) / (self.jb - self.ja))
+		lf, (_, lh) = self.frozen[1], self.base(t)
+		R = Slerp([0.0, 1.0], Rotation.from_matrix([lf[:3, :3], lh[:3, :3]]))(s).as_matrix()
+		end = pf.fist_end(lf) * (1 - s) + pf.fist_end(lh) * s
+		lo = bp.frame(R, end + R[:, 1] * pf.LOWER_PIECE / 2)
+		w = self.w_frozen * (1 - s) + self.base.wrist(t) * s
+		return lo @ np.linalg.inv(self.base.arm(np.eye(4), w)), lo
+
+
 def write(pose, path, rest, start=T0):
 	"""Cette méthode permet d'écrire la piste (format make_rbxm) : clés de la S3 jusqu'à `start`, quarts d'image ensuite
 	jusqu'au repos, images entières après, marqueurs de la S3."""
@@ -1297,6 +1356,11 @@ if __name__ == "__main__":
 	if cmd == "build":
 		name = sys.argv[2] if len(sys.argv) > 2 else "A"
 		target = sys.argv[3] if len(sys.argv) > 3 else OUT_DEFAULT
+		if name == "J":
+			d = Arret(Horizon(**HZ_VARIANTS["H"]), **ARRET_J)
+			write(d, target, d.rest, start=AL_END)
+			check(target)
+			raise SystemExit(0)
 		if name == "F":
 			d = MonteeF(Horizon(**HZ_VARIANTS["E2"]), **MONTEE_F)
 			write(d, target, d.rest, start=d.ts)
