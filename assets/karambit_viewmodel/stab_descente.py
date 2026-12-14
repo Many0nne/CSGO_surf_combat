@@ -23,6 +23,7 @@ Ce qui change par rapport à la S3 (aller 0 → 18 inchangé) : la redescente re
   image), repos à 29 comme la réf. (S3 : 28) ; le couteau suit par sa relation au bras (interpolée sur la descente).
 Variantes A / B / C : fin de la rotation à 28 / 28,5 / 29 (départ à 21).
 Variante E3 (étape 1c, E'') : E2, avec la fin de la montée (4 → 10) décalée d'un bloc en x caméra (classe Montee).
+Variante F (étape 1c, retour 1) : même décalage, réglé pour le plus petit pas par image, anneau sortant près de la réf.
 Mesures, vidéos et choix : worktrees/.briefs/karambit-695-stab-descente.
 """
 
@@ -1099,6 +1100,98 @@ class Montee:
 		return self.shifted(k, d), self.shifted(lo, d)
 
 
+# Étape 1c, retour 1 : variante F. Anneau à 6 au plus RING6, dérive de l'anneau de 4 à 6 au plus DRIFT (réf. : gant
+# +0,032), poids de la plus forte reprise de vitesse (par quart²) face au pas maximal par image.
+MONTEE_F = {"ring6": 0.80, "drift": 0.06, "rise_w": 3.0}
+
+
+class MonteeF(Montee):
+	"""Cette classe permet de construire F : même décalage d'un bloc que E3, mais choisi par optimisation (SLSQP) pour le
+	plus petit pas maximal par image du bras visible (4 → 10) et de l'anneau tant qu'il est visible, l'anneau sortant
+	du cadre près de la réf. (x à 6, dérive de 4 à 6 bornés) ; le bras visible ne recule pas, sa vitesse ne fait que
+	décroître de 6 à 10 et s'annule au haut de la tenue, et les reprises de vitesse sont pénalisées."""
+
+	def __init__(self, base, ts=4.0, te=10.0, ring6=0.80, drift=0.06, rise_w=3.0):
+		"""Cette méthode permet de relever, quart par quart, centre du bras et anneau sur une grille de décalages, puis de
+		régler les décalages."""
+		self.base, self.ts, self.te, self.rest = base, ts, te, base.rest
+		self.ring6, self.drift, self.rise_w = ring6, drift, rise_w
+		self.tt = [round(float(t), 2) for t in np.arange(ts + H, te - H + 1e-9, H)]
+		self.grid = np.arange(-0.5, 3.6, 0.02)
+		self.tab_bc, self.tab_rx, self.tab_fp, self.ry, self.fixed = [], [], [], {}, {}
+		for t in self.tt:
+			k, lo = base(t)
+			self.tab_bc.append([(arm_centroid_smooth(self.shifted(lo, d)) or (1.05, 0.0))[0] for d in self.grid])
+			self.tab_fp.append([jf.frame_penalty(self.shifted(lo, d)) for d in self.grid])
+			ring = bp.point(k, KP.ring)
+			self.tab_rx.append([float(ae.screen(ring + np.array([d, 0.0, 0.0]))[0]) for d in self.grid])
+			self.ry[t] = float(ae.screen(ring)[1])
+		for t in list(np.arange(ts - 1.0, ts + 1e-9, H)) + list(np.arange(te, te + 1.0 + 1e-9, H)):
+			t = round(float(t), 2)
+			k, lo = base(t)
+			ring = ae.screen(bp.point(k, KP.ring))
+			self.fixed[t] = (arm_centroid_smooth(lo)[0], float(ring[0]))
+			self.ry[t] = float(ring[1])
+		self.all = sorted(set(self.fixed) | set(self.tt))
+		self._fit()
+
+	def _series(self, x):
+		"""Cette méthode permet de donner centre du bras et x de l'anneau à chaque quart pour les décalages x."""
+		bc, rx = {}, {}
+		for i, t in enumerate(self.tt):
+			bc[t] = float(np.interp(x[i], self.grid, self.tab_bc[i]))
+			rx[t] = float(np.interp(x[i], self.grid, self.tab_rx[i]))
+		for t, (b, r) in self.fixed.items():
+			bc[t], rx[t] = b, r
+		return bc, rx
+
+	def steps(self, x):
+		"""Cette méthode permet de donner les pas par image (glissants au quart) du bras visible de ts à te et de l'anneau
+		tant qu'il est visible."""
+		bc, rx = self._series(x)
+		ts_ = [t for t in self.all if self.ts <= t and round(t + 1, 2) <= self.te]
+		sb = [bc[round(t + 1, 2)] - bc[t] for t in ts_]
+		sr = [rx[round(t + 1, 2)] - rx[t] for t in ts_ if self.ry[t] >= 0 and self.ry[round(t + 1, 2)] >= 0]
+		return np.array(sb), np.array(sr)
+
+	def _fit(self):
+		"""Cette méthode permet de régler les décalages : pas maximal z, plus forte reprise de vitesse r, lissé du décalage."""
+		from scipy.optimize import minimize
+
+		def objective(v):
+			"""Cette méthode permet de mesurer le coût : pas maximal, reprise de vitesse, lissé."""
+			d = np.r_[0.0, 0.0, v[:-2], 0.0, 0.0]
+			return v[-2] + self.rise_w * v[-1] + 2e-4 * float(np.sum(np.diff(d, 2) ** 2))
+
+		def cons(v):
+			"""Cette méthode permet de donner les contraintes (>= 0) de la montée."""
+			x, z, r = v[:-2], v[-2], v[-1]
+			sb, sr = self.steps(x)
+			bc, rx = self._series(x)
+			out = list(z - np.abs(sb)) + list(z - np.abs(sr))
+			out += [self.ring6 - rx[6.0], self.drift - (rx[6.0] - rx[self.ts])]
+			out += list(np.diff([bc[t] for t in self.all if self.ts <= t <= self.te]))
+			v6 = [bc[round(t + H, 2)] - bc[t] for t in self.all if 6.0 <= t and t + H <= self.te]
+			out += list(np.array(v6[:-1]) - np.array(v6[1:]))
+			out += list(np.diff([rx[t] for t in self.all if self.ts <= t <= self.te and self.ry[t] >= 0]))
+			vb = np.diff([bc[t] for t in self.all if self.ts - H <= t <= self.te])
+			vr = np.diff([rx[t] for t in self.all if self.ts - H <= t <= self.te and self.ry[t] >= 0])
+			out += list(r - np.diff(vb)) + list(r - np.diff(vr))
+			out.append(0.002 - (bc[self.te] - bc[round(self.te - H, 2)]))
+			out += [-float(np.interp(x[i], self.grid, self.tab_fp[i])) * 100 for i in range(len(self.tt))]  # coude et coupe hors du cadre
+			return np.array(out)
+
+		sol = minimize(objective, np.r_[np.zeros(len(self.tt)), 0.1, 0.05], constraints=[{"type": "ineq", "fun": cons}], method="SLSQP", options={"maxiter": 500, "ftol": 1e-9})
+		self.x = sol.x[:-2]
+		sb, sr = self.steps(self.x)
+		print(f"montée F : {sol.message} ; contrainte la plus tendue {float(cons(sol.x).min()):.1e} ; pas max bras {np.abs(sb).max():.3f}, anneau visible {np.abs(sr).max():.3f}")
+
+	def dx(self, t):
+		"""Cette méthode permet de donner le décalage à l'instant t (linéaire entre les quarts réglés, nul aux bouts)."""
+		xs = [self.ts] + self.tt + [self.te]
+		return float(np.interp(t, xs, np.r_[0.0, self.x, 0.0]))
+
+
 def write(pose, path, rest, start=T0):
 	"""Cette méthode permet d'écrire la piste (format make_rbxm) : clés de la S3 jusqu'à `start`, quarts d'image ensuite
 	jusqu'au repos, images entières après, marqueurs de la S3."""
@@ -1154,6 +1247,11 @@ if __name__ == "__main__":
 	if cmd == "build":
 		name = sys.argv[2] if len(sys.argv) > 2 else "A"
 		target = sys.argv[3] if len(sys.argv) > 3 else OUT_DEFAULT
+		if name == "F":
+			d = MonteeF(Horizon(**HZ_VARIANTS["E2"]), **MONTEE_F)
+			write(d, target, d.rest, start=d.ts)
+			check(target)
+			raise SystemExit(0)
 		if name in MONTEE_VARIANTS:
 			v = MONTEE_VARIANTS[name]
 			d = Montee(Horizon(**HZ_VARIANTS[v["base"]]), v["ts"], v["te"])
