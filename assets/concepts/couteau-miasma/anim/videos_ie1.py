@@ -104,6 +104,25 @@ def video_equip(dossier, rapport, sortie, variantes=("A", "B")):
     v1.encoder(seq, sortie)
 
 
+# Cette méthode permet de monter la vidéo d'un seul Equip (E1c) : ×1 trois fois de suite, chacune suivie d'1 s
+# d'Idle A (raccord), puis ×0,25 suivi d'1 s d'Idle A.
+def video_equip_repete(dossier, rapport, var, sortie, fois=3):
+    fr = v1.images(dossier, "Equip" + var)
+    rac = v1.images(dossier, "Raccord" + var)
+    r = rapport["Equip" + var]["resume"]
+    t_r2 = r["arrivee_R2_s"]
+    titre = f"Equip {r['titre']}  ({r['duree_s']:.2f} s, R2 à {t_r2:.2f} s)"
+    seq = []
+    for k in range(fois + 1):
+        vitesse, rep = ("x1", 1) if k < fois else ("x0.25", 4)
+        for i, f in enumerate(fr):
+            seq += [etiqueter(f, var, titre + (f"  passage {k + 1}/{fois}" if k < fois else ""), vitesse, i / FPS,
+                              repere_equip(i / FPS, t_r2))] * rep
+        for j, f in enumerate(rac):
+            seq.append(etiqueter(f, var, titre, "x1", (len(fr) + j) / FPS, ("RACCORD : IDLE A (fondu 0,3 s)", (60, 60, 60))))
+    v1.encoder(seq, sortie)
+
+
 # Cette méthode permet de faire la planche image par image d'un Equip de 0 à `fin` s (6 colonnes), chaque vignette
 # avec son numéro, son temps, l'angle de la lame sous R2 et le réticule, lorsqu'on relit le geste sans vidéo.
 def planche(dossier, rapport, var, sortie, fin=1.2):
@@ -165,6 +184,14 @@ if __name__ == "__main__":
         video_equip(dossier, rapport, os.path.join(sortie, "Equip_" + "_".join(variantes) + ".mp4"), variantes)
         for var in variantes:
             planche(dossier, rapport, var, os.path.join(sortie, f"planche_Equip{var}_0-1,2s.png"))
+        sys.exit(0)
+    if sys.argv[1] == "repete":  # E1c : uv run videos_ie1.py repete <images> <rapport.json> <sortie> A4 [fin_planche]
+        dossier, rapport, sortie, var = sys.argv[2], json.load(open(sys.argv[3], encoding="utf-8")), sys.argv[4], sys.argv[5]
+        fin = float(sys.argv[6]) if len(sys.argv) > 6 else 1.1
+        os.makedirs(sortie, exist_ok=True)
+        video_equip_repete(dossier, rapport, var, os.path.join(sortie, f"Equip_{var}.mp4"))
+        nom = f"planche_Equip{var}_0-{fin:g}s.png".replace(".", ",", 1)  # « 0-1,1s »
+        planche(dossier, rapport, var, os.path.join(sortie, nom), fin)
         sys.exit(0)
     dossier, rapport, sortie = sys.argv[1], json.load(open(sys.argv[2], encoding="utf-8")), sys.argv[3]
     os.makedirs(sortie, exist_ok=True)
