@@ -1,7 +1,18 @@
 -- Éclair de tir d'un skin (#520) : forme tirée au hasard, tube autour du rayon, branches, déroulé de l'éclat.
 return function(T, Loader)
 	local LightningRules = Loader.new():require("src/shared/LightningRules")
-	local ShotEffectRules = Loader.new():require("src/shared/ShotEffectRules")
+	local effectsLoader = Loader.new()
+	local ShotEffectRules = effectsLoader:require("src/shared/ShotEffectRules")
+	-- Effets de tir masqués avec le shop (#744) : coupé, aucun tireur n'a d'effet ; le reste rallume l'interrupteur
+	local Economy = effectsLoader:require("src/shared/EconomyRules")
+	T.describe("ShotEffectRules : effets masqués avec le shop (#744)", function()
+		T.it("shop coupé : un effet équipé et possédé ne donne aucun style", function()
+			T.expectEqual(Economy.SHOP_ENABLED, false)
+			local equipped = "weapon.awp:skin.awp.maquis,weapon.m9bayonet,,effect.pan"
+			T.expectEqual(ShotEffectRules.styleOfPlayer(equipped, "effect.pan"), nil)
+		end)
+	end)
+	Economy.SHOP_ENABLED = true
 
 	-- Cette méthode permet de fabriquer un tirage au hasard reproductible (suite congruentielle) lorsqu'un test
 	-- dessine un éclair.

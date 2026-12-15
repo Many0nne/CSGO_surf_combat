@@ -7,10 +7,12 @@
 -- l'accueil porte la tenue survolée ou équipée (MenuScene.previewOutfit), la tenue s'achète au shop. Dernier onglet,
 -- EFFET (#566) : effets de tir possédés (caisse d'effets), chaque carte montrant l'AWP dans le skin qui l'inspire ;
 -- l'effet survolé ou équipé est montré par la démonstration jouée sur la map (EffectStage, #575), qui prend la caméra.
+-- Onglet EFFET masqué avec le shop (#744, EconomyRules.SHOP_ENABLED), comme TENUE avec ses tenues (#704).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local EconomyRules = require(Shared:WaitForChild("EconomyRules"))
 local InventoryRules = require(Shared:WaitForChild("InventoryRules"))
 local Locale = require(Shared:WaitForChild("Locale"))
 local PlayerSettings = require(Shared:WaitForChild("PlayerSettings"))
@@ -69,9 +71,11 @@ local SHOW_PREVIEW = true
 local SLOT_LABELS = { sniper = "SNIPER", knife = "COUTEAU", outfit = "TENUE", effect = "EFFET" }
 -- Onglet de la tenue de personnage (#521), après ceux des armes ; 0 (aucun onglet) tant que les tenues sont retirées (#704)
 local OUTFIT_TAB = if InventoryRules.OUTFITS_ENABLED then #InventoryRules.SLOTS + 1 else 0
--- Onglet de l'effet de tir (#566), après la tenue (juste après les armes sans elle)
-local EFFECT_TAB = #InventoryRules.SLOTS + if InventoryRules.OUTFITS_ENABLED then 2 else 1
-local TAB_COUNT = EFFECT_TAB
+-- Onglet de l'effet de tir (#566), après la tenue (juste après les armes sans elle) ; 0 (aucun onglet) tant que le shop
+-- est masqué (#744, EconomyRules.SHOP_ENABLED) : les effets viennent des caisses
+local OUTFIT_TABS = if InventoryRules.OUTFITS_ENABLED then 1 else 0
+local EFFECT_TAB = if EconomyRules.SHOP_ENABLED then #InventoryRules.SLOTS + OUTFIT_TABS + 1 else 0
+local TAB_COUNT = #InventoryRules.SLOTS + OUTFIT_TABS + (if EconomyRules.SHOP_ENABLED then 1 else 0)
 local EFFECT_TOOL = "AWP" -- arme tenue et cartes de l'onglet EFFET : la seule arme à distance
 local DEMO_POLL = 0.1 -- s entre deux vérifications de la démonstration de l'onglet EFFET (écran affiché ou non)
 local SCRIM_SIZE = Vector2.new(1100, 760) -- fond de coin sous la grille et le titre (décor clair possible)
@@ -865,7 +869,9 @@ function EquipmentScreen.build(root: Frame, column: Frame, stats: GuiObject, res
 	if InventoryRules.OUTFITS_ENABLED then
 		table.insert(tabSlots, InventoryRules.OUTFIT_SLOT) -- TENUE (#521), après les armes
 	end
-	table.insert(tabSlots, InventoryRules.EFFECT_SLOT) -- EFFET (#566), après la tenue
+	if EconomyRules.SHOP_ENABLED then
+		table.insert(tabSlots, InventoryRules.EFFECT_SLOT) -- EFFET (#566), après la tenue ; masqué avec le shop (#744)
+	end
 	for index, slotName in tabSlots do
 		tabChoices[index] = MenuShot.boxChoice({
 			text = string.format("%d  ·  %s", index, slotLabel(slotName)),

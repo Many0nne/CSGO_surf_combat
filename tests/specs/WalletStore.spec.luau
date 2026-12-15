@@ -125,7 +125,7 @@ return function(T, Loader)
 	-- Cette méthode permet de monter un serveur (InventoryStore et WalletStore isolés) sur un DataStore et une horloge
 	-- partagés lorsqu'un test démarre ; renvoie la façade, l'inventaire, les avertissements et de quoi faire arriver ou
 	-- partir un joueur et arrêter le serveur. `options.studio` : serveur de Studio (ouverture de test des caisses).
-	local function makeServer(sched, ds, options: { studio: boolean? }?)
+	local function makeServer(sched, ds, options: { studio: boolean?, shopOff: boolean? }?)
 		local studio = options ~= nil and options.studio == true
 		local closing = nil
 		local warnings = {}
@@ -220,6 +220,8 @@ return function(T, Loader)
 		}
 		-- Tenues retirées du jeu (#704) : les tests d'achat de tenue allument l'interrupteur sur leur exemplaire des règles
 		loader:require("src/shared/InventoryRules").OUTFITS_ENABLED = true
+		-- Shop masqué (#744) : idem, interrupteur du shop rallumé, sauf `options.shopOff` (cas coupé)
+		loader:require("src/shared/EconomyRules").SHOP_ENABLED = not (options ~= nil and options.shopOff == true)
 		local server = {
 			warnings = warnings,
 			logs = logs,
@@ -233,6 +235,7 @@ return function(T, Loader)
 			Crates = loader:require("src/server/CrateService"),
 			Outfits = loader:require("src/server/OutfitService"),
 			Receipts = loader:require("src/server/ReceiptService"),
+			Daily = loader:require("src/server/DailyRewardService"),
 			Policy = loader:require("src/server/PaidRandomPolicy"),
 		}
 		server.Inventory.init({ Name = "EquipItem", OnServerEvent = makeSignal() }, function()
@@ -2111,6 +2114,41 @@ return function(T, Loader)
 			T.expectEqual(buy.reply.refund, 200)
 			T.expectEqual(storedWallet(ds, 1).purchased, 300)
 			T.expectEqual(storedWallet(ds, 1).earned, 0)
+		end)
+	end)
+
+	T.describe("Shop coupé (#744, EconomyRules.SHOP_ENABLED)", function()
+		T.it("récompense du jour refusée `disabled`, rien d'écrit ni d'analytics, solde stocké intact", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			seed(ds, 1, 40, 100)
+			local server = makeServer(sched, ds, { studio = true, shopOff = true })
+			local alice = server.join(1)
+			local claimed = 0
+			local reply = server.Daily.claim(alice, function()
+				claimed += 1
+			end)
+			T.expectEqual(reply.ok, false)
+			T.expectEqual(reply.reason, "disabled")
+			T.expectEqual(claimed, 0)
+			sched.advance(600)
+			T.expectEqual(ds.writes, 0, "rien d'écrit")
+			T.expectEqual(storedBalance(ds, 1), 140, "solde stocké gardé")
+			T.expectEqual(alice.attributes.Credits, 140)
+		end)
+
+		T.it("prompt d'un pack refusé `disabled` (même dans Studio), reçu déjà payé toujours accordé", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			seed(ds, 1, 40)
+			local server = makeServer(sched, ds, { studio = true, shopOff = true })
+			local alice = server.join(1)
+			local reply, pack = server.Receipts.promptFor(alice, PACK.id)
+			T.expectEqual(reply.reason, "disabled")
+			T.expectEqual(pack, nil, "pas de prompt")
+			local receipt = server.receipt(1, PACK.productId, "achat-avant-744")
+			T.expectEqual(receipt.verdict, "granted", "Robux jamais gardés sans rien donner")
+			T.expectEqual(storedWallet(ds, 1).purchased, 500)
 		end)
 	end)
 end

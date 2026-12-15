@@ -61,6 +61,14 @@ local TABS = {
 	{ key = "settings", text = "RÉGLAGES" },
 	{ key = "feedback", text = "FEEDBACK" },
 }
+-- Shop et monnaie masqués (#744, EconomyRules.SHOP_ENABLED) : ni onglet SHOP, ni solde, ni gains ou récompense du jour
+if not EconomyRules.SHOP_ENABLED then
+	for i = #TABS, 1, -1 do
+		if TABS[i].key == "shop" then
+			table.remove(TABS, i)
+		end
+	end
+end
 local gui: ScreenGui
 local tabsGui: ScreenGui
 local content: Frame
@@ -442,9 +450,11 @@ function MainMenu.init(
 	local tabsRoot = UIKit.scaledRoot(tabsGui)
 	buildTitleColumn(tabsRoot)
 	buildTabs(tabsRoot)
-	buildBalance(tabsRoot)
-	buildDaily(tabsRoot)
-	buildReward(tabsRoot)
+	if EconomyRules.SHOP_ENABLED then
+		buildBalance(tabsRoot)
+		buildDaily(tabsRoot)
+		buildReward(tabsRoot)
+	end
 	MainMenu.setPage("home")
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if gui.Enabled then

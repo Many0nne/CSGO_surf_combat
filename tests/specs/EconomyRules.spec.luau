@@ -1,7 +1,19 @@
 -- EconomyRules (#394) : barème, manche jouée, plafond de manche puis du jour, jour UTC, attributs lus par le client
 -- (gains du jour, bandeau de fin de manche).
 return function(T, Loader)
+	-- Shop et monnaie masqués (#744) : cas coupé vérifié sur son propre exemplaire, le reste rallume l'interrupteur
+	T.describe("EconomyRules : shop coupé (#744)", function()
+		local Off = Loader.new({}):require("src/shared/EconomyRules")
+		T.it("interrupteur livré coupé : aucun gain possible, aucun bandeau de crédits", function()
+			T.expectEqual(Off.SHOP_ENABLED, false)
+			T.expect(not Off.canEarn(false, true), "manche active hors entraînement : rien quand même")
+			T.expectEqual(Off.roundBanner(40, 120), nil)
+			T.expectEqual(Off.roundBanner(0, 250), nil, "ni « PLAFOND DU JOUR ATTEINT »")
+		end)
+	end)
+
 	local Economy = Loader.new({}):require("src/shared/EconomyRules")
+	Economy.SHOP_ENABLED = true
 
 	T.describe("EconomyRules : barème", function()
 		T.it("kill sur un joueur +5, sur un bot +1", function()
