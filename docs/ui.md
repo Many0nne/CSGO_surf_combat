@@ -382,7 +382,7 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   Pas de classement complet à la fin : Tab maintenu remplace l'écran de fin par le classement, rendu au relâchement
   (jamais l'un sur l'autre). Contenu composé par `HUDRules.readRoundResult` (nom du vainqueur résolu par son id dans les
   scores de `RoundResult`) ; ordre et issue de la manche dans `src/shared/ScoreRules.luau`, communs au serveur.
-  Rotation des maps (#594) : sous les crédits, à place fixe (rien ne saute quand les crédits arrivent), « PROCHAINE MAP »
+  Rotation des maps (#594) : sous les gains (« +N $ »), à place fixe (rien ne saute quand les gains arrivent), « PROCHAINE MAP »
   ambré puis le nom en os (`HUDRules.nextMapName`, absent si la map ne change pas). À l'arrivée dans une manche sur une
   map pas encore annoncée : « MAP » ambré sur un filet et le nom en os géant sous le timer, 2,5 s puis fondu
   (`RoundHUD.showMapTitle`, `HUDRules.mapTitle`).
@@ -392,7 +392,7 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   d'impact = survol et vote du joueur** (le vote, plus épais), **ambre = map gagnante** ; au repos, filet os. À la
   fermeture le libellé redevient « PROCHAINE MAP », la gagnante est cernée d'ambre et les autres s'effacent à moitié.
   Un clic = un vote, changeable tant que le vote est ouvert ; manette via `GamepadCursor`. Vignettes et leurs ids :
-  `docs/maps.md`. **Piège, hauteur serrée :** le contenu du bandeau (vainqueur, podium, crédits, puis le panneau) est
+  `docs/maps.md`. **Piège, hauteur serrée :** le contenu du bandeau (vainqueur, podium, gains, puis le panneau) est
   plus haut qu'avant ; dans une fenêtre basse (685 px de haut mesurés) « ROUND TERMINÉ » arrive juste sous le timer du
   haut. Rien ne se chevauche mais c'est serré : ne pas ajouter de ligne au bandeau sans remesurer à cette hauteur
   (`MapVotePanel.HEIGHT` = 188 px).
@@ -806,13 +806,13 @@ workspace pendant la partie) :
 | Tenue fusil du jeu (épaulé) vue de face | Le canon pointe vers la caméra et la crosse cache le buste |
 | Garde du couteau du jeu vue de face | Avant-bras levé vers la caméra : on croit qu'il salue |
 
-## Shop et monnaie masqués (#744)
+## Shop masqué (#744)
 
-**Masqués depuis le 15/12/2026**, en attendant le remaniement des caisses, de la monnaie et de l'XP (#734, #736) :
-interrupteur unique `EconomyRules.SHOP_ENABLED = false` (`src/shared/EconomyRules.luau`). Coupé, le menu n'a plus
-d'onglet SHOP (ARMES · INFOS · APPRENDRE · JOUER · RÉGLAGES · FEEDBACK), ni solde et jeton en haut à droite, ni
-récompense du jour, ni gains du jour, ni « + CRÉDITS » (inaccessibles avec le shop) ; le bandeau de fin de manche
-(`RoundHUD`) ne montre plus de crédits (`EconomyRules.roundBanner` rend nil). Les tenues restent masquées par leur
+**Masqué depuis le 15/12/2026**, en attendant la caisse de saison (#730) : interrupteur
+`EconomyRules.SHOP_ENABLED = false` (`src/shared/EconomyRules.luau`). Coupé, le menu n'a plus d'onglet SHOP (ARMES ·
+INFOS · APPRENDRE · JOUER · RÉGLAGES · FEEDBACK), ni récompense du jour, ni « + GEMMES » (inaccessibles avec le shop).
+Le solde en dollars en haut à droite et le « +N $ » de fin de manche restent visibles depuis #736 (interrupteur
+`EARNING_ENABLED`, voir « Dollars ») ; les gemmes ne s'affichent nulle part. Les tenues restent masquées par leur
 propre interrupteur (`InventoryRules.OUTFITS_ENABLED`, #704 : pas d'onglet TENUE). L'onglet EFFET de l'équipement
 est masqué par `SHOP_ENABLED` (les effets viennent des caisses) : l'équipement n'a plus que 1 · SNIPER et 2 · COUTEAU.
 Le code des écrans (`ShopScreen`,
@@ -883,10 +883,12 @@ l'étiquette BIENTÔT jusqu'à #393 (voir « Achat d'une caisse »).
   remplir la composition. Ouverture : 4e palier de couleur LÉGENDAIRE (paliers sur les bouffées de
   2,25 / 2,85 / 3,6 s, avant la tension) et tenue de la silhouette de 1,1 s, la plus longue. Le pochoir du couvercle est posé par le jeu, propre à chaque caisse (« S1-AWP », « FM-M9 », #434, `docs/assets.md`). Doublons possibles : le
   tirage suit les chances affichées même si le skin est déjà possédé ; un achat rembourse alors une part du prix
-  (#393), l'ouverture de test ne donne rien de plus. Tout est dans `ShopCatalog`. L'étiquette de la vitrine (3,4 studs) tient « AWP · SÉRIE 1 » + « 500 CRÉDITS »
-  (vérifié en Studio) ; sous-titre de la vue d'ensemble « SKINS ET EFFETS DE TIR » (« UNE PAR ARME ET PAR SÉRIE » avant la caisse d'effets, #566). Depuis #391, le prix est le jeton
-  du crédit suivi du montant : sur l'étiquette, le jeton (32 px) remplace le mot CRÉDITS, qui ne tiendrait plus ; dans la
-  vue détail, jeton (34 px), montant puis CRÉDITS. Le solde est en haut à droite de la barre du menu (voir « Crédits »).
+  (#393), l'ouverture de test ne donne rien de plus. Tout est dans `ShopCatalog`. L'étiquette de la vitrine (3,4 studs) tenait « AWP · SÉRIE 1 » + « 500 CRÉDITS »
+  (vérifié en Studio avant #736) ; sous-titre de la vue d'ensemble « SKINS ET EFFETS DE TIR » (« UNE PAR ARME ET PAR SÉRIE » avant la caisse d'effets, #566). Depuis #391, le prix est le jeton
+  suivi du montant : sur l'étiquette, le jeton (32 px) remplace le nom de la monnaie, qui ne tiendrait plus ; dans la
+  vue détail, jeton (34 px), montant puis l'unité de la gamme (« $ » ou « GEMMES », `ShopCatalog.unitOf`, #736). Le jeton
+  en laiton reste celui des crédits : une icône par monnaie est à faire avec #730. Le solde est en haut à droite de la
+  barre du menu (voir « Dollars »).
 - **Modèle de la caisse (validé le 14/11/2026, #332)** : caisse d'armes en bois (piste B de
   `docs/ui/shop/planche_caisses.png`) : planches, cadre et écharpe en Z, coins et moraillons en acier, poignées en
   corde, bande peinte de la collection sur l'avant et le dessus du couvercle, numéro au pochoir. Elle reprend le bois des
@@ -1074,7 +1076,7 @@ Règles serveur : `docs/architecture.md`, « Achat d'une caisse ». Dans la vue 
 
 - **Contenu** : en-têtes os atténués « CHANCE » (au-dessus de la colonne des raretés) et « SI DOUBLON » (calé à
   droite), 16 px. Chaque ligne : skin, rareté et chance en pour cent (`ShopCatalog.chances`, total exactement 100 %,
-  « 1,07 % » s'il le faut), puis jeton 18 px et crédits rendus pour un doublon de cette rareté. Visible avant l'achat
+  « 1,07 % » s'il le faut), puis jeton 18 px et dollars rendus pour un doublon de cette rareté (part d'une caisse basique, #736). Visible avant l'achat
   (règle Roblox des objets aléatoires payants).
 - **ACHETER** : contour os, survol en rouge d'impact, comme l'ancien OUVRIR. Pendant la demande : « ACHAT… », contour
   atténué, pas de second clic, « ‹ SHOP » et les flèches de la caisse voisine figés (l'ouverture se joue sur le socle de
@@ -1100,7 +1102,7 @@ Règles serveur : `docs/architecture.md`, « Achat d'une caisse ». Dans la vue 
   ACHETER reste ouvert, le serveur répond `region` s'il le faut.
 - **Ouverture de test** (admin et Studio) : « OUVERTURE DE TEST · GRATUITE », texte os atténué 16 px sous ACHETER ;
   OUVRIR ne remplace plus ACHETER. Pour tester l'achat avec le compte propriétaire (admin, donc TOUT OBTENU), poser
-  `DebugInventory = "default"` (contexte serveur) ; `DebugCredits` donne des crédits.
+  `DebugInventory = "default"` (contexte serveur) ; `DebugDollars` et `DebugGems` donnent des dollars et des gemmes.
 
 ## Portant des tenues (#543)
 
@@ -1158,10 +1160,16 @@ python -I tools/shop/outfit_sheet.py <rendus> <planches> [préfixe]
   compris. Debout sur le socle, sa tête arrive à 0,6 stud de la cloche de la suspension (`LAMP_LIFT` 0,7) : la planche
   remonte la cloche de 2 studs.
 
-## Crédits (#391)
+## Dollars (#736 ; jeton des crédits de #391)
 
-Monnaie du jeu (règles et sauvegarde : `docs/architecture.md`, « Crédits » et « Gains en jouant »). Achat des
-caisses : « Achat d'une caisse (#393) ».
+Monnaie gagnée en jouant (règles : `docs/economie.md`, « Deux monnaies » ; sauvegarde : `docs/architecture.md`,
+« Monnaies »). Les gemmes ne s'affichent pas tant que le shop est masqué. Achat des caisses : « Achat d'une caisse
+(#393) ».
+
+- **Signe « $ »** (#736, proposition retenue à la relecture) : typographique, « $ » ambré (`UITheme.Colors.Accent`) en
+  Oswald gras à la hauteur du montant, ombre noire décalée de 2 px, **après** le montant en os (« 21 860 $ », ordre
+  français) : `UIKit.dollarSign`. Pas d'icône : l'ambre est la couleur d'accent de la DA, et le signe se lit à toutes
+  les tailles sans nouvelle image. Le jeton en laiton ci-dessous reste sur les prix du shop masqué.
 
 - **Jeton** (choisi par l'utilisateur le 15/11/2026, sans référence précise) : pièce en laiton, le métal des douilles,
   frappée d'un réticule en creux (cercle, quatre branches, point central), tranche plus claire en haut à gauche, liseré
@@ -1173,16 +1181,12 @@ caisses : « Achat d'une caisse (#393) ».
 - Pistes écartées (même question) : douille seule (se lit « munitions »), plaque d'identité (mal lue en petit), « C »
   barré (générique).
 - **Solde** : en haut à droite de la barre du menu, à hauteur des onglets, sur toutes les pages (dans `MenuTabs`, donc
-  au-dessus du shop) : jeton 26 px puis montant en os à ombre (Oswald gras 24 px), chiffres groupés par trois
+  au-dessus du shop) : montant en os à ombre (Oswald gras 24 px) puis « $ » ambré, chiffres groupés par trois
   (`WalletRules.format`), « — » tant que le solde n'est pas chargé. Rien dans le HUD en partie (#394 : les gains se
   lisent à la fin de la manche, pas pendant).
-- **Gains du jour (#394)** : sur la page SHOP seulement, sous le solde, alignés à droite : « GAINS DU JOUR » en libellé
-  ambré, puis « N / 250 » en os à ombre (Oswald gras 18 px), « — / 250 » tant que ce n'est pas chargé. Hors de la
-  colonne du shop (vue d'ensemble et vue détail), que l'achat de caisse (#393) remplit.
-- **Fin de manche (#394)** : sous la dernière ligne du classement de l'écran de fin, centrés : jeton 26 px, « +N
-  CRÉDITS » en os à ombre (Oswald gras 26 px), puis « PLAFOND DU JOUR ATTEINT » en libellé ambré si les gains du jour
-  ont atteint 250 (seul s'il n'y a rien gagné). Rien si la manche n'a rien rapporté sous le plafond, ou si le solde ne
-  peut pas changer (Studio sans accès aux API).
+- **Fin de manche (#394, #736)** : sous la dernière ligne du classement de l'écran de fin, centrés : « +N » en os à ombre
+  (Oswald gras 26 px) puis « $ » ambré (attribut `RoundDollars`). Rien si la manche n'a rien rapporté, ou si le solde
+  ne peut pas changer. Plus de « GAINS DU JOUR » ni de « PLAFOND DU JOUR ATTEINT » (plus de plafond par jour, #736).
 - **Prix du shop** : voir « Shop : salle de présentation ».
 
 ## Récompense du jour (#616)
@@ -1190,33 +1194,34 @@ caisses : « Achat d'une caisse (#393) ».
 Règles : `docs/economie.md`. `src/client/ui/DailyRewardBlock.luau`, construit par `MainMenu` dans `MenuTabs`.
 
 - **Place (choix de l'utilisateur, 29/11/2026)** : bloc compact sous le solde, aligné à droite, sur toutes les pages du
-  menu (y = 68, la place de « GAINS DU JOUR ») ; au shop, sous « + CRÉDITS » (y = 148). Piste écartée : fenêtre centrée
+  menu (y = 68) ; au shop, sous « + GEMMES » (y = 148). Piste écartée : fenêtre centrée
   à la première arrivée du jour (plus visible, mais interrompt le joueur à chaque connexion).
-- **Contenu** : « RÉCOMPENSE DU JOUR » en libellé ambré ; dessous, jeton 22 px, « +250 » en os à ombre (Oswald gras
+- **Contenu** : « RÉCOMPENSE DU JOUR » en libellé ambré ; dessous, jeton 22 px, « +N » (`DailyRewardRules.AMOUNT`, en dollars depuis #736) en os à ombre (Oswald gras
   22 px) et RÉCUPÉRER dans un contour os de 2 px (124 x 34, Oswald gras 18 px, texte en rouge d'impact au survol : le
-  bouton « + CRÉDITS » du shop). Récupérée : « PROCHAINE DANS 9 H 12 » (« 12 MIN » sous l'heure) en os à ombre,
+  bouton « + GEMMES » du shop). Récupérée : « PROCHAINE DANS 9 H 12 » (« 12 MIN » sous l'heure) en os à ombre,
   repeint toutes les 20 s. Refus : une ligne en rouge d'impact 3 s (« DÉJÀ RÉCUPÉRÉE », « SOLDE EN CHARGEMENT »,
   « RÉESSAIE PLUS TARD »). Masqué tant que l'attribut `DailyReward` n'est pas posé (solde pas chargé).
-- **Au clic** : bouton atténué pendant l'écriture ; le solde affiché est figé (l'attribut `Credits` arrive avant la
+- **Au clic** : bouton atténué pendant l'écriture ; le solde affiché est figé (l'attribut `Dollars` arrive avant la
   réponse du serveur), puis 8 jetons partent du jeton du bloc en arc (0,55 s chacun, 0,06 s d'écart) jusqu'au jeton du
   solde, qui bat à chaque arrivée (`Motion.Pop`) ; dès le premier, le montant compte jusqu'au nouveau solde (0,6 s).
 
+## Packs de gemmes (#395, #736)
 
-Achat de crédits en Robux (règles : `docs/economie.md`). Sur la page SHOP seulement :
+Achat de gemmes en Robux (règles : `docs/economie.md`). Sur la page SHOP seulement (masquée) :
 
-- **« + CRÉDITS »** en haut à droite, sous « GAINS DU JOUR » (y = 100, contour os 2 px, Oswald gras 18 px, survol en
+- **« + GEMMES »** en haut à droite, sous le solde (y = 100, contour os 2 px, Oswald gras 18 px, survol en
   rouge d'impact comme ACHETER, en plus petit). Montré à un joueur **connu** comme non restreint (attribut
   `PaidRandomRestricted` = false), sur la vitrine ou la vue détail, pas pendant une ouverture ; hors de Studio,
-  seulement une fois les vrais ids des produits collés (`CreditPacks.isReady`).
+  seulement une fois les vrais ids des produits collés (`GemPacks.isReady`).
 - **Fenêtre** (`CreditPackWindow`, gabarit des écrans secondaires `MenuPage` : bloc centré sur un voile, sans panneau,
-  sous la barre du menu dont le solde reste visible) : titre « PACKS DE CRÉDITS », quatre packs côte à côte (#555,
-  colonnes de 180 px espacées de 20 dans les 780 px du bloc ; jeton 56 px, montant Oswald gras 52 px, « CRÉDITS », prix « 99 R$ » dans un contour os comme ACHETER), une ligne atténuée
-  « PAIEMENT EN ROBUX · LES CRÉDITS ARRIVENT DÈS QUE ROBLOX CONFIRME L'ACHAT », RETOUR en bas au centre. Pendant
+  sous la barre du menu dont le solde reste visible) : titre « PACKS DE GEMMES », quatre packs côte à côte (#555,
+  colonnes de 180 px espacées de 20 dans les 780 px du bloc ; jeton 56 px, montant Oswald gras 52 px, « GEMMES », prix « 99 R$ » dans un contour os comme ACHETER), une ligne atténuée
+  « PAIEMENT EN ROBUX · LES GEMMES ARRIVENT DÈS QUE ROBLOX CONFIRME L'ACHAT », RETOUR en bas au centre. Pendant
   qu'elle est ouverte, la colonne du shop et l'aide de la vitrine sont masquées (elles chevaucheraient le bloc ou
   parleraient de caisses inertes) et la salle ne réagit plus à la souris (`ShopScene.setInteractive`). Un voile plein
   écran (`Scrim`, 0,35) passe sous le voile central : sans lui, les étiquettes claires de la vitrine ressortaient sur
   les côtés et concurrençaient les packs (vu dans Studio). Un clic sur un prix : le serveur ouvre le prompt de Roblox ; un refus s'affiche
-  sous les packs (étiquette rouge d'impact, 3 s), les crédits reçus en ambre (« +500 CRÉDITS »).
+  sous les packs (étiquette rouge d'impact, 3 s), les gemmes reçues en ambre (« +100 GEMMES »).
 - Le prix en Robux s'écrit « R$ » : pas d'icône Robux dans les polices de l'interface.
 
 ![Planche du jeton](ui/credits/planche_jeton.png)

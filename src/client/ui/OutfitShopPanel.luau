@@ -352,7 +352,7 @@ function OutfitShopPanel.build(column: Frame, back: () -> (), changed: () -> ())
 	}, 3)
 	UIKit.text({
 		Name = "Currency",
-		Text = ShopCatalog.CURRENCY,
+		Text = WalletRules.UNITS.gems, -- tenues payées en gemmes (#736)
 		FontFace = F.DisplayMedium,
 		TextSize = UITheme.TextSize.Min,
 		TextColor3 = C.TextSoft,

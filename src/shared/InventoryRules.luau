@@ -14,8 +14,9 @@
 -- et résolu à chaque usage contre les items possédés : un item qui n'est plus possédé (rôle retiré) laisse la place à
 -- l'équipement par défaut, sans effacer le choix enregistré.
 --
--- Portefeuille (#396) : les crédits vivent dans le même enregistrement (clé `wallet`, format de WalletRules), pour
--- qu'une seule UpdateAsync change à la fois le solde et les objets (achat de caisse #393, reçu Robux #395). La fusion
+-- Portefeuille (#396, deux monnaies depuis #736) : dollars et gemmes vivent dans le même enregistrement (clé `wallet`,
+-- format de WalletRules), pour qu'une seule UpdateAsync change à la fois les soldes et les objets (achat de caisse
+-- #393, reçu Robux #395). La fusion
 -- (`mergeForSave`) réunit les objets, l'équipement choisi et les lots de gains de la session, puis applique s'il y en a
 -- une l'opération d'une transaction (`Operation`), qui peut refuser selon l'état stocké. Contrat dans
 -- docs/architecture.md (« Crédits »).
@@ -33,7 +34,8 @@ export type Slot = "sniper" | "knife"
 -- affiché, son nom dans la caisse (`appearance`), sa rareté, le style joué au tir (`shotEffect`, cf. ShotEffectRules) et
 -- le skin dont il s'inspire (`inspiredBy`, duo skin + effet : rien de plus, il s'équipe avec n'importe quel skin). Une tenue
 -- (#521) porte son nom affiché, son dossier d'apparence (ReplicatedStorage.Outfits.<appearance>, cf. CharacterAppearance),
--- sa rareté (id de ShopCatalog.RARITIES), son prix en crédits et deux lignes de description (vue détail du shop, #543).
+-- sa rareté (id de ShopCatalog.RARITIES), son prix et sa monnaie (`currency`, WalletRules.Currency : gemmes pour les
+-- tenues, #736) et deux lignes de description (vue détail du shop, #543).
 export type Item = {
 	id: string,
 	type: ItemType,
@@ -46,6 +48,7 @@ export type Item = {
 	inspiredBy: string?,
 	rarity: string?,
 	price: number?,
+	currency: string?,
 	description: string?,
 }
 -- Items possédés : ensemble d'ids du catalogue
@@ -56,7 +59,8 @@ export type Owned = { [string]: boolean }
 export type Loadout = { weapon: string, skin: string? }
 -- Équipement par emplacement ; une version enregistrée peut être partielle, une version résolue est complète
 export type Equipped = { [string]: Loadout }
--- Enregistrement de PlayerInventory_v1 (schéma 3 ; le schéma 1 n'avait pas `wallet`, #396, le 2 pas `wallet.rewardDay`, #616)
+-- Enregistrement de PlayerInventory_v1 (schéma 4 ; le schéma 1 n'avait pas `wallet`, #396, le 2 pas `wallet.rewardDay`,
+-- #616, le 3 avait des crédits à la place des dollars et des gemmes, #736)
 export type Record = { schemaVersion: number, items: { string }, equipped: Equipped?, wallet: WalletRules.Wallet }
 -- Gains d'une session envoyés avec une écriture : lots pas encore confirmés et numéro du dernier lot envoyé (`upTo`,
 -- celui d'une transaction compris : il marque l'opération comme appliquée)
@@ -73,7 +77,10 @@ export type MergeStatus = "merged" | "applied" | "replayed" | "rejected" | "refu
 -- 2 (#396) : portefeuille `wallet` ; un enregistrement 1 se relit avec le portefeuille de départ et se réécrit en 2.
 -- 3 (#616) : `wallet.rewardDay` (récompense du jour) ; relevé pour qu'un serveur d'avant, qui ne connaît pas ce champ,
 -- refuse un enregistrement 3 au lieu de l'effacer (la récompense se récupérerait deux fois). Un 2 se relit avec 0.
-InventoryRules.SCHEMA_VERSION = 3
+-- 4 (#736) : `wallet.dollars` et `wallet.gems` remplacent les crédits (`earned`, `purchased`, `day`, `dayEarned`) ; un
+-- 3 se relit avec des soldes à 0, sans conversion (personne n'avait de solde, #744), reçus et marques gardés. Relevé pour
+-- qu'un serveur d'avant refuse un enregistrement 4 au lieu de le réécrire sans les soldes.
+InventoryRules.SCHEMA_VERSION = 4
 -- Attribut informatif posé par le serveur sur le Player (ids séparés par des virgules) : il n'ouvre aucun droit, le
 -- serveur ne le relit jamais (comme l'attribut `Role`, #266)
 InventoryRules.ATTRIBUTE = "OwnedItems"
@@ -470,7 +477,7 @@ InventoryRules.ITEMS = {
 		name = "ZONE",
 		appearance = "zone",
 	},
-	-- Tenues de personnage (#521) : achetées en crédits (portant du shop), l'admin les a toutes ; cartes et tête dans
+	-- Tenues de personnage (#521) : achetées en gemmes (#736, crédits d'avant ÷ 5 ; portant du shop), l'admin les a toutes ; cartes et tête dans
 	-- assets/rbx/Outfits/<appearance>.rbxm (fabrication : docs/assets.md, « Tenues de personnage »)
 	{
 		id = "outfit.mercure",
@@ -478,7 +485,8 @@ InventoryRules.ITEMS = {
 		name = "MERCURE",
 		appearance = "mercure",
 		rarity = "exceptional",
-		price = 2500,
+		price = 500,
+		currency = "gems",
 		description = "Chrome liquide sur tout le corps, reflet du ciel peint dans la matière.",
 	},
 	-- Agents dans l'esprit de CS (#521, direction du 18/11/2026) : volumes ajoutés (MeshParts OutfitAttach) en plus des
@@ -489,7 +497,8 @@ InventoryRules.ITEMS = {
 		name = "DÉMINEUR",
 		appearance = "demineur",
 		rarity = "legendary",
-		price = 5000,
+		price = 1000,
+		currency = "gems",
 		description = "Casque fermé à visière, plastron et tablier de protection, épaulières à liseré laiton.",
 	},
 	{
@@ -498,7 +507,8 @@ InventoryRules.ITEMS = {
 		name = "ABRI",
 		appearance = "abri",
 		rarity = "exceptional",
-		price = 2500,
+		price = 500,
+		currency = "gems",
 		description = "Combinaison étanche moutarde, masque à gaz à deux filtres, gants et bottes scellés au ruban.",
 	},
 	-- Effets de tir (#566) : obtenus par la caisse d'effets (ShopCatalog), équipés à part du skin. Chacun s'inspire d'un
@@ -697,7 +707,7 @@ local function adoptOperation(merged: Record, proposed: any): Record?
 	if type(proposed) ~= "table" or proposed.wallet == nil or not WalletRules.isWritable(proposed.wallet) then
 		return nil
 	end
-	-- Un reçu mal formé serait retiré en silence par `WalletRules.read` : les crédits achetés seraient écrits sans leur
+	-- Un reçu mal formé serait retiré en silence par `WalletRules.read` : les gemmes achetées seraient écrites sans leur
 	-- PurchaseId, et le reçu rejoué par Roblox crédité deux fois (#395). Refuser plutôt.
 	if type(proposed.wallet.receipts) == "table" then
 		for _, id in ipairs(proposed.wallet.receipts) do

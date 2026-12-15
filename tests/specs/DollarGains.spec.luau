@@ -1,30 +1,28 @@
--- CreditGains (#394) avec un portefeuille et des horloges simulés : kills crédités tout de suite (joueur +5, bot +1),
--- manche jouée (kill, ou 120 s en vie avec une activité réelle : portée ou touche, #401) et victoire en fin de
--- manche, plafond de manche puis du jour, rien en
--- entraînement, hors manche active ou si le solde ne peut pas changer, attribut RoundCredits du bandeau.
+-- DollarGains (#394, barème en dollars de #736) avec un portefeuille et une horloge simulés : kills crédités tout de
+-- suite à la valeur de leur rang dans la manche (joueur 2 500 $, bot 500 $, chacun décroissant), manche jouée (kill, ou
+-- 120 s en vie avec une activité réelle : portée ou touche, #401), victoire et place comptées sur les seuls humains en
+-- fin de manche, plafond de manche, pas de plafond par jour, rien en entraînement, hors manche active ou si le solde ne
+-- peut pas changer, attribut RoundDollars du bandeau.
 return function(T, Loader)
-	local DAY = 20407
-
 	-- Cette méthode permet de simuler un Player (nom, attributs) lorsqu'un test en a besoin.
 	local function makePlayer(name: string)
 		local player = { Name = name, attributes = {} }
-		-- Cette méthode permet de simuler Player:SetAttribute lorsque CreditGains publie les gains de la manche.
+		-- Cette méthode permet de simuler Player:SetAttribute lorsque DollarGains publie les gains de la manche.
 		function player.SetAttribute(self, key: string, value: any)
 			self.attributes[key] = value
 		end
 		return player
 	end
 
-	-- Cette méthode permet de monter CreditGains sur un faux portefeuille (plafond du jour simulé comme InventoryStore)
-	-- lorsqu'un test démarre ; `opts.training`, `opts.blocked` (joueurs dont le solde ne peut pas changer).
-	local function setup(opts: { training: boolean?, blocked: { any }?, shopOff: boolean? }?)
+	-- Cette méthode permet de monter DollarGains sur un faux portefeuille lorsqu'un test démarre ; `opts.training`,
+	-- `opts.blocked` (joueurs dont le solde ne peut pas changer), `opts.earningOff` (gains coupés).
+	local function setup(opts: { training: boolean?, blocked: { any }?, earningOff: boolean? }?)
 		local options = opts or {}
 		local loader = Loader.new({})
 		local Economy = loader:require("src/shared/EconomyRules")
-		-- Shop masqué (#744) : le mécanisme gardé pour le remaniement reste testé, interrupteur rallumé sauf `shopOff`
-		Economy.SHOP_ENABLED = not options.shopOff
-		local Gains = loader:require("src/server/CreditGains")
-		local env = { active = true, clock = 0, now = DAY * 86400 + 3600, daily = {}, credited = {} }
+		Economy.EARNING_ENABLED = not options.earningOff
+		local Gains = loader:require("src/server/DollarGains")
+		local env = { active = true, clock = 0, credited = {} }
 		-- Cette méthode permet de savoir si le solde d'un joueur peut changer dans ce test.
 		local function ready(player)
 			return not (options.blocked and table.find(options.blocked, player))
@@ -34,20 +32,14 @@ return function(T, Loader)
 			roundActive = function()
 				return env.active
 			end,
-			credit = function(player, amount, day)
+			credit = function(player, amount)
 				if not ready(player) then
 					return nil
 				end
-				local key = player.Name .. ":" .. day
-				local gain = Economy.capDay(amount, env.daily[key] or 0)
-				env.daily[key] = (env.daily[key] or 0) + gain
-				if gain > 0 then
-					env.credited[player.Name] = (env.credited[player.Name] or 0) + gain
+				if amount > 0 then
+					env.credited[player.Name] = (env.credited[player.Name] or 0) + amount
 				end
-				return gain
-			end,
-			now = function()
-				return env.now
+				return amount
 			end,
 			clock = function()
 				return env.clock
@@ -82,9 +74,9 @@ return function(T, Loader)
 		return { id = if player then nextId else -nextId, isBot = player == nil, player = player }
 	end
 
-	T.describe("CreditGains : shop coupé (#744)", function()
-		T.it("kills, manche jouée et victoire : rien crédité, aucun RoundCredits publié", function()
-			local env = setup({ shopOff = true })
+	T.describe("DollarGains : gains coupés (EARNING_ENABLED)", function()
+		T.it("kills, manche jouée et victoire : rien crédité, aucun RoundDollars publié", function()
+			local env = setup({ earningOff = true })
 			local alice = makePlayer("alice")
 			local a = participant(alice)
 			env.Gains.onSpawn(alice)
@@ -94,18 +86,18 @@ return function(T, Loader)
 			walk(env, alice, nil, 300)
 			env.Gains.onRoundEnd({ a }, a)
 			T.expectEqual(env.credited.alice, nil, "aucun crédit")
-			T.expectEqual(alice.attributes.RoundCredits, nil, "rien pour le bandeau de fin")
+			T.expectEqual(alice.attributes.RoundDollars, nil, "rien pour le bandeau de fin")
 		end)
 	end)
 
-	T.describe("CreditGains : kills", function()
-		T.it("kill sur un joueur +5, sur un bot +1, crédités tout de suite", function()
+	T.describe("DollarGains : kills", function()
+		T.it("kill sur un joueur 2 500 $, sur un bot 500 $, crédités tout de suite", function()
 			local env = setup()
 			local alice = makePlayer("alice")
 			local a = participant(alice)
 			env.Gains.onKill(a, participant(makePlayer("bob")))
 			env.Gains.onKill(a, participant(nil))
-			T.expectEqual(env.credited.alice, 6)
+			T.expectEqual(env.credited.alice, 3000)
 		end)
 
 		T.it("bot tueur, pas de tueur ou suicide : rien", function()
@@ -129,30 +121,148 @@ return function(T, Loader)
 			T.expectEqual(training.credited.alice, nil, "entraînement")
 		end)
 
-		T.it("plafond de manche : 12 kills sur joueurs = 60, fin de manche sans rien de plus", function()
+		T.it(
+			"rendements décroissants : chaque kill de la manche vaut moins, joueurs et bots comptés à part",
+			function()
+				local env = setup()
+				local alice = makePlayer("alice")
+				local a = participant(alice)
+				env.Gains.onKill(a, participant(makePlayer("bob")))
+				env.Gains.onKill(a, participant(nil))
+				env.Gains.onKill(a, participant(makePlayer("carl")))
+				env.Gains.onKill(a, participant(nil))
+				-- 2 500 + 500 + 2 250 (2e joueur) + 430 (2e bot)
+				T.expectEqual(env.credited.alice, 5680)
+			end
+		)
+
+		T.it("une nouvelle manche repart du premier rang", function()
 			local env = setup()
 			local alice = makePlayer("alice")
 			local a = participant(alice)
-			for _ = 1, 14 do
+			env.Gains.onKill(a, participant(makePlayer("bob")))
+			env.Gains.onKill(a, participant(makePlayer("bob")))
+			env.Gains.onRoundEnd({ a }, nil)
+			local before = env.credited.alice
+			env.Gains.onKill(a, participant(makePlayer("bob")))
+			T.expectEqual(env.credited.alice - before, 2500, "1er kill de la nouvelle manche : pleine valeur")
+		end)
+
+		T.it("farmer des bots : au-delà de 30 kills de bots, plus rien", function()
+			local env = setup()
+			local alice = makePlayer("alice")
+			local a = participant(alice)
+			for _ = 1, 30 do
+				env.Gains.onKill(a, participant(nil))
+			end
+			local thirty = env.credited.alice
+			for _ = 1, 30 do
+				env.Gains.onKill(a, participant(nil))
+			end
+			T.expectEqual(env.credited.alice, thirty)
+			T.expect(thirty < 3400, "~3 300 $ de kills de bots au plus")
+		end)
+
+		T.it("plafond de manche : 40 000 $, kills et fin de manche réunis", function()
+			local env = setup()
+			local alice = makePlayer("alice")
+			local a = participant(alice)
+			local others = {}
+			local scores = { { id = a.id, isBot = false, kills = 30, deaths = 0 } }
+			for i = 1, 3 do
+				local other = participant(makePlayer("p" .. i))
+				table.insert(others, other)
+				table.insert(scores, { id = other.id, isBot = false, kills = 1, deaths = 9 })
+			end
+			for _ = 1, 30 do
 				env.Gains.onKill(a, participant(makePlayer("x")))
 			end
-			T.expectEqual(env.credited.alice, 60)
-			env.Gains.onRoundEnd({ a }, a)
-			T.expectEqual(env.credited.alice, 60)
-			T.expectEqual(alice.attributes.RoundCredits, 60)
+			T.expect(env.credited.alice < env.Economy.ROUND_CAP, "les kills seuls restent sous le plafond")
+			env.Gains.onRoundEnd({ a, others[1], others[2], others[3] }, a, scores)
+			T.expectEqual(env.credited.alice, env.Economy.ROUND_CAP)
+			T.expectEqual(alice.attributes.RoundDollars, env.Economy.ROUND_CAP)
 		end)
 	end)
 
-	T.describe("CreditGains : fin de manche", function()
-		T.it("manche jouée par un kill sur bot + victoire : 1 + 15 + 25", function()
+	T.describe("DollarGains : victoire et place parmi les humains", function()
+		-- Cette méthode permet de construire le score d'un participant lorsqu'un test simule le classement de fin.
+		local function score(p, kills: number, deaths: number)
+			return { id = p.id, isBot = p.isBot, kills = kills, deaths = deaths }
+		end
+
+		T.it("partie à 4 humains et des bots : victoire pleine et place sur les 3 humains battus", function()
+			local env = setup()
+			local players = {}
+			for _, name in { "alice", "bob", "carl", "dana" } do
+				table.insert(players, participant(makePlayer(name)))
+			end
+			local bot = participant(nil)
+			local a = players[1]
+			env.Gains.onKill(a, participant(makePlayer("bob")))
+			local scores = {
+				score(a, 9, 1),
+				score(bot, 12, 2), -- un bot devant : ne prive pas de la place, ne compte pas non plus
+				score(players[2], 5, 3),
+				score(players[3], 2, 4),
+				score(players[4], 0, 0),
+			}
+			for i = 2, 4 do
+				env.Gains.onHit(players[i].player)
+				env.Gains.onSpawn(players[i].player)
+			end
+			env.Gains.onRoundEnd({ a, bot, players[2], players[3], players[4] }, a, scores)
+			-- 2 500 (kill) + 5 000 (manche) + 10 000 (victoire, 3 humains) + 4 500 (3 humains battus)
+			T.expectEqual(env.credited.alice, 22000)
+		end)
+
+		T.it("place : seuls les humains finis derrière comptent, égalité parfaite non comptée", function()
+			local env = setup()
+			local a, b, c =
+				participant(makePlayer("alice")), participant(makePlayer("bob")), participant(makePlayer("carl"))
+			env.Gains.onKill(a, participant(nil))
+			env.Gains.onRoundEnd({ a, b, c }, nil, { score(a, 3, 2), score(b, 3, 2), score(c, 1, 5) })
+			-- 500 (bot) + 5 000 + 1 500 (carl battu ; bob à égalité)
+			T.expectEqual(env.credited.alice, 7000)
+		end)
+
+		T.it("victoire avec un seul autre humain : au prorata (1/3)", function()
+			local env = setup()
+			local a, b = participant(makePlayer("alice")), participant(makePlayer("bob"))
+			env.Gains.onKill(a, participant(nil))
+			env.Gains.onRoundEnd({ a, b }, a, { score(a, 1, 0), score(b, 0, 1) })
+			-- 500 + 5 000 + 3 330 + 1 500
+			T.expectEqual(env.credited.alice, 10330)
+		end)
+
+		T.it("sans scores : victoire et humains présents comptés, aucune place", function()
+			local env = setup()
+			local a, b = participant(makePlayer("alice")), participant(makePlayer("bob"))
+			env.Gains.onKill(a, participant(nil))
+			env.Gains.onRoundEnd({ a, b }, a)
+			T.expectEqual(env.credited.alice, 500 + 5000 + 3330)
+		end)
+
+		T.it("AFK dans une partie de joueurs : 0, même classé devant d'autres humains", function()
+			local env = setup()
+			local a, b = participant(makePlayer("alice")), participant(makePlayer("bob"))
+			env.Gains.onSpawn(a.player)
+			env.clock = 300
+			env.Gains.onRoundEnd({ a, b }, nil, { score(a, 0, 0), score(b, 0, 7) })
+			T.expectEqual(env.credited.alice, nil)
+			T.expectEqual(a.player.attributes.RoundDollars, 0)
+		end)
+	end)
+
+	T.describe("DollarGains : fin de manche", function()
+		T.it("seul contre des bots : kill de bot + manche jouée + demi-victoire, 500 + 5 000 + 5 000", function()
 			local env = setup()
 			local alice = makePlayer("alice")
 			local a = participant(alice)
 			env.Gains.onSpawn(alice)
 			env.Gains.onKill(a, participant(nil))
 			env.Gains.onRoundEnd({ a }, a)
-			T.expectEqual(env.credited.alice, 41)
-			T.expectEqual(alice.attributes.RoundCredits, 41)
+			T.expectEqual(env.credited.alice, 10500)
+			T.expectEqual(alice.attributes.RoundDollars, 10500)
 		end)
 
 		T.it("sans kill : 120 s en vie cumulées sur plusieurs vies font une manche jouée", function()
@@ -170,9 +280,9 @@ return function(T, Loader)
 			env.Gains.onSpawn(alice) -- réapparition
 			env.clock = 125
 			env.Gains.onRoundEnd({ a, b }, nil)
-			T.expectEqual(env.credited.alice, 15, "70 + 50 s en vie")
+			T.expectEqual(env.credited.alice, 5000, "70 + 50 s en vie")
 			T.expectEqual(env.credited.bob, nil, "70 s seulement : AFK écarté")
-			T.expectEqual(bob.attributes.RoundCredits, 0, "manche sans gain : 0 (le bandeau n'affiche rien)")
+			T.expectEqual(bob.attributes.RoundDollars, 0, "manche sans gain : 0 (le bandeau n'affiche rien)")
 		end)
 
 		T.it("un corps détruit en retard n'arrête pas la vie suivante", function()
@@ -187,7 +297,7 @@ return function(T, Loader)
 			env.Gains.onHit(alice)
 			env.clock = 125
 			env.Gains.onRoundEnd({ participant(alice) }, nil)
-			T.expectEqual(env.credited.alice, 15, "10 + 115 s en vie")
+			T.expectEqual(env.credited.alice, 5000, "10 + 115 s en vie")
 		end)
 
 		T.it("le temps passé hors manche active ne compte pas", function()
@@ -207,13 +317,13 @@ return function(T, Loader)
 			local a = participant(alice)
 			env.Gains.onKill(a, participant(makePlayer("bob")))
 			env.Gains.onRoundEnd({ a }, nil)
-			T.expectEqual(alice.attributes.RoundCredits, 20)
+			T.expectEqual(alice.attributes.RoundDollars, 7500)
 			env.active = false
 			env.Gains.onSpawn(alice)
-			T.expectEqual(alice.attributes.RoundCredits, 20)
+			T.expectEqual(alice.attributes.RoundDollars, 7500)
 			env.active = true
 			env.Gains.onSpawn(alice)
-			T.expectEqual(alice.attributes.RoundCredits, nil, "effacé à l'apparition de la manche suivante")
+			T.expectEqual(alice.attributes.RoundDollars, nil, "effacé à l'apparition de la manche suivante")
 		end)
 
 		T.it("les manches repartent de zéro (kills et plafond de manche)", function()
@@ -223,22 +333,18 @@ return function(T, Loader)
 			env.Gains.onKill(a, participant(makePlayer("bob")))
 			env.Gains.onRoundEnd({ a }, nil)
 			env.Gains.onRoundEnd({ a }, nil)
-			T.expectEqual(env.credited.alice, 20, "seconde manche sans kill ni temps en vie : rien")
+			T.expectEqual(env.credited.alice, 7500, "seconde manche sans kill ni temps en vie : rien")
 		end)
 
-		T.it("plafond du jour atteint : crédit réduit puis nul, attribut à 0", function()
+		T.it("pas de plafond par jour (#736) : dix manches de suite créditées en entier", function()
 			local env = setup()
 			local alice = makePlayer("alice")
 			local a = participant(alice)
-			env.daily["alice:" .. DAY] = 240
-			env.Gains.onKill(a, participant(makePlayer("bob")))
-			env.Gains.onRoundEnd({ a }, a)
-			T.expectEqual(env.credited.alice, 10)
-			T.expectEqual(alice.attributes.RoundCredits, 10)
-			T.expectEqual(env.daily["alice:" .. DAY], 250)
-			local banner = env.Economy.roundBanner(alice.attributes.RoundCredits, env.daily["alice:" .. DAY])
-			assert(banner)
-			T.expect(banner.capReached)
+			for _ = 1, 10 do
+				env.Gains.onKill(a, participant(makePlayer("bob")))
+				env.Gains.onRoundEnd({ a }, nil)
+			end
+			T.expectEqual(env.credited.alice, 10 * 7500)
 		end)
 
 		T.it("solde qui ne peut pas changer (sauvegarde coupée) : rien, pas d'attribut", function()
@@ -248,7 +354,7 @@ return function(T, Loader)
 			env.Gains.onKill(a, participant(makePlayer("bob")))
 			env.Gains.onRoundEnd({ a }, a)
 			T.expectEqual(env.credited.alice, nil)
-			T.expectEqual(alice.attributes.RoundCredits, nil)
+			T.expectEqual(alice.attributes.RoundDollars, nil)
 		end)
 
 		T.it("entraînement : pas de gain de fin de manche", function()
@@ -259,7 +365,7 @@ return function(T, Loader)
 			env.clock = 300
 			env.Gains.onRoundEnd({ a }, a)
 			T.expectEqual(env.credited.alice, nil)
-			T.expectEqual(alice.attributes.RoundCredits, nil)
+			T.expectEqual(alice.attributes.RoundDollars, nil)
 		end)
 
 		T.it("bots ignorés en fin de manche", function()
@@ -270,7 +376,7 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("CreditGains : activité réelle (#401)", function()
+	T.describe("DollarGains : activité réelle (#401)", function()
 		T.it("AFK sans kill, 300 s en vie, immobile ou qui tourne sur place : pas crédité", function()
 			local env = setup()
 			local alice = makePlayer("alice")
@@ -285,7 +391,7 @@ return function(T, Loader)
 			env.clock = 300
 			env.Gains.onRoundEnd({ participant(alice) }, nil)
 			T.expectEqual(env.credited.alice, nil)
-			T.expectEqual(alice.attributes.RoundCredits, 0)
+			T.expectEqual(alice.attributes.RoundDollars, 0)
 		end)
 
 		T.it("actif sans kill : éloigné de son point d'apparition ou touche, crédité", function()
@@ -298,8 +404,8 @@ return function(T, Loader)
 			env.Gains.onHit(bob)
 			env.clock = 130
 			env.Gains.onRoundEnd({ a, b }, nil)
-			T.expectEqual(env.credited.alice, 15, "portée")
-			T.expectEqual(env.credited.bob, 15, "touche")
+			T.expectEqual(env.credited.alice, 5000, "portée")
+			T.expectEqual(env.credited.bob, 5000, "touche")
 		end)
 
 		T.it("avec un kill : crédité comme avant, sans activité ni temps en vie", function()
@@ -310,7 +416,7 @@ return function(T, Loader)
 			env.Gains.onKill(a, participant(nil))
 			env.clock = 10
 			env.Gains.onRoundEnd({ a }, nil)
-			T.expectEqual(env.credited.alice, 16, "1 (bot) + 15")
+			T.expectEqual(env.credited.alice, 5500, "500 (bot) + 5 000")
 		end)
 
 		T.it("portée juste sous le seuil : pas crédité", function()
@@ -383,7 +489,7 @@ return function(T, Loader)
 			env.clock = 130
 			env.Gains.onRoundEnd({ a, b }, nil)
 			T.expectEqual(env.credited.alice, nil, "deux vies sous la moitié du seuil")
-			T.expectEqual(env.credited.bob, 15, "revenir au départ ne retire rien")
+			T.expectEqual(env.credited.bob, 5000, "revenir au départ ne retire rien")
 		end)
 
 		T.it("joueur actif tué souvent : portée de ses vies additionnée, crédité", function()
@@ -399,7 +505,7 @@ return function(T, Loader)
 				env.Gains.onDespawn(alice, char)
 			end
 			env.Gains.onRoundEnd({ participant(alice) }, nil)
-			T.expectEqual(env.credited.alice, 15, "160 s en vie, portée cumulée au-dessus du seuil")
+			T.expectEqual(env.credited.alice, 5000, "160 s en vie, portée cumulée au-dessus du seuil")
 		end)
 
 		T.it(
@@ -426,11 +532,11 @@ return function(T, Loader)
 			env.Gains.onHit(alice)
 			env.clock = 130
 			env.Gains.onRoundEnd({ a }, nil)
-			T.expectEqual(env.credited.alice, 15)
+			T.expectEqual(env.credited.alice, 5000)
 			env.Gains.onSpawn(alice)
 			env.clock = 300
 			env.Gains.onRoundEnd({ a }, nil)
-			T.expectEqual(env.credited.alice, 15, "seconde manche AFK : rien de plus")
+			T.expectEqual(env.credited.alice, 5000, "seconde manche AFK : rien de plus")
 		end)
 	end)
 end

@@ -45,7 +45,7 @@ return {
 	["TOUT OBTENU"] = "ALL OWNED",
 	["OBTENU"] = "OBTAINED",
 	["DOUBLON"] = "DUPLICATE",
-	["DOUBLON  ·  +{amount} CRÉDITS"] = "DUPLICATE  ·  +{amount} CREDITS",
+	["DOUBLON  ·  +{amount} $"] = "DUPLICATE  ·  +{amount} $",
 	["CONTINUER"] = "CONTINUE",
 
 	-- Refus d'achat (ShopScreen, CreditPackWindow, PurchaseStatus)
@@ -54,7 +54,7 @@ return {
 	["RÉSERVÉ"] = "RESERVED",
 	["CAISSE INCONNUE"] = "UNKNOWN CRATE",
 	["CAISSE VIDE"] = "EMPTY CRATE",
-	["CRÉDITS INSUFFISANTS"] = "NOT ENOUGH CREDITS",
+	["SOLDE INSUFFISANT"] = "NOT ENOUGH FUNDS",
 	["ÉCHEC"] = "FAILED",
 	["PATIENTE"] = "PLEASE WAIT",
 	["INDISPONIBLE DANS TA RÉGION"] = "NOT AVAILABLE IN YOUR REGION",
@@ -79,11 +79,11 @@ return {
 	["Casque fermé à visière, plastron et tablier de protection, épaulières à liseré laiton."] = "Closed visor helmet, protective breastplate and apron, brass-trimmed shoulder pads.",
 	["Combinaison étanche moutarde, masque à gaz à deux filtres, gants et bottes scellés au ruban."] = "Mustard sealed suit, twin-filter gas mask, gloves and boots taped shut.",
 
-	-- Packs de crédits (CreditPackWindow, CreditPacks)
-	["+ CRÉDITS"] = "+ CREDITS",
-	["PACKS DE CRÉDITS"] = "CREDIT PACKS",
-	["PAIEMENT EN ROBUX  ·  LES CRÉDITS ARRIVENT DÈS QUE ROBLOX CONFIRME L'ACHAT"] = "PAID IN ROBUX  ·  CREDITS ARRIVE AS SOON AS ROBLOX CONFIRMS THE PURCHASE",
-	["+{amount} CRÉDITS"] = "+{amount} CREDITS",
+	-- Packs de gemmes (CreditPackWindow, GemPacks)
+	["+ GEMMES"] = "+ GEMS",
+	["PACKS DE GEMMES"] = "GEM PACKS",
+	["PAIEMENT EN ROBUX  ·  LES GEMMES ARRIVENT DÈS QUE ROBLOX CONFIRME L'ACHAT"] = "PAID IN ROBUX  ·  GEMS ARRIVE AS SOON AS ROBLOX CONFIRMS THE PURCHASE",
+	["+{amount} GEMMES"] = "+{amount} GEMS",
 	["PACK INCONNU"] = "UNKNOWN PACK",
 	["PACKS PAS ENCORE EN VENTE"] = "PACKS NOT ON SALE YET",
 	["SOLDE AU MAXIMUM"] = "BALANCE AT MAXIMUM",

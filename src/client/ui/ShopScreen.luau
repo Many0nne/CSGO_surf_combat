@@ -6,7 +6,7 @@
 -- passage à la caisse voisine. Aperçu d'un skin (#424) : survoler une ligne montre l'arme habillée en grand au-dessus
 -- de la caisse (ShopScene.preview), un clic la retient (glisser dans la salle la tourne), un second clic la relâche.
 -- ACHETER (#393, remote `BuyCrate`) : le serveur débite, tire et donne le skin (ou rembourse le doublon) en une écriture,
--- puis la scène joue l'ouverture et la colonne laisse place à la révélation (« OBTENU » ou « DOUBLON · +N CRÉDITS »,
+-- puis la scène joue l'ouverture et la colonne laisse place à la révélation (« OBTENU » ou « DOUBLON · +N $ »,
 -- skin et rareté) jusqu'au clic. Pendant l'achat : « ACHAT… », pas de second clic ; tout le contenu possédé : ACHETER
 -- inactif « TOUT OBTENU » ; refus ou échec : message sous le bouton. Pour l'admin et dans Studio, ouverture de test
 -- gratuite en plus (#332, remote `OpenCrate`), sous ACHETER. Tenues (#543) : onglets CAISSES / TENUES de la vue
@@ -17,7 +17,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AnalyticsRules = require(Shared:WaitForChild("AnalyticsRules"))
-local CreditPacks = require(Shared:WaitForChild("CreditPacks"))
+local GemPacks = require(Shared:WaitForChild("GemPacks"))
 local InventoryRules = require(Shared:WaitForChild("InventoryRules"))
 local Locale = require(Shared:WaitForChild("Locale"))
 local NetworkProtocol = require(Shared:WaitForChild("NetworkProtocol"))
@@ -97,6 +97,7 @@ local title: { TextLabel }
 local subtitle: { TextLabel }
 local countLabel: { TextLabel }
 local price: { TextLabel }
+local priceUnit: TextLabel -- unité du prix (« $ », « GEMMES », #736), écrite avec le prix
 local position: TextLabel
 local back: MenuShot.Choice
 local current = 1
@@ -138,7 +139,7 @@ local OPEN_TEXT = "OUVERTURE DE TEST  ·  GRATUITE"
 -- Joueur restreint (objets aléatoires payants, #395) : ACHETER inactif avec cette étiquette, refus `region` du serveur
 local REGION_TEXT = PurchaseStatus.REFUSALS.region
 -- Packs de crédits (#395) : bouton sous les gains du jour (MainMenu, en haut à droite), fenêtre CreditPackWindow
-local PACKS_TEXT = "+ CRÉDITS"
+local PACKS_TEXT = "+ GEMMES"
 local PACKS_Y = 100 -- sous « GAINS DU JOUR » de la barre du menu (68 à 90)
 local PACKS_SIZE = Vector2.new(124, 34)
 local shopColumn: Frame
@@ -365,7 +366,7 @@ local function paintDetail()
 		UIKit.creditIcon(refund, REFUND_ICON, 1, { LayoutOrder = 0 })
 		UIKit.text({
 			Name = "Amount",
-			Text = WalletRules.format(ShopCatalog.refund(crate, row.rarity.id)),
+			Text = WalletRules.format(ShopCatalog.refund(row.rarity.id)),
 			FontFace = F.Display,
 			TextSize = 18,
 			TextColor3 = C.TextSoft,
@@ -388,6 +389,7 @@ local function paintDetail()
 	status.Position = UDim2.fromOffset(EDGE, actionsY + BUY_SIZE.Y + STATUS_GAP)
 	testRow.Position = UDim2.fromOffset(EDGE, actionsY + BUY_SIZE.Y + TEST_GAP)
 	setText(price, ShopCatalog.priceLabel(crate))
+	Locale.apply(priceUnit, ShopCatalog.unitOf(crate))
 	Locale.apply(position, "CAISSE  {n} / {total}", { n = current, total = #ShopCatalog.CRATES })
 	paintActions()
 end
@@ -625,7 +627,7 @@ local showStatus = PurchaseStatus.presenter(function()
 end)
 
 -- Cette méthode permet d'écrire la ligne au-dessus du skin révélé lorsque l'ouverture le montre : « OBTENU », ou pour un
--- skin déjà possédé « DOUBLON », suivi des crédits rendus par un achat (« DOUBLON · +200 CRÉDITS », #393).
+-- skin déjà possédé « DOUBLON », suivi des crédits rendus par un achat (« DOUBLON · +4 000 $ », #393, #736).
 -- Renvoie le texte français (gabarit `{amount}` + paramètres), traduit par l'appelant.
 local function revealHeadline(added: boolean?, refund: number): (string, { [string]: any }?)
 	if added == nil then
@@ -634,7 +636,7 @@ local function revealHeadline(added: boolean?, refund: number): (string, { [stri
 	elseif added then
 		return "OBTENU", nil
 	elseif refund > 0 then
-		return "DOUBLON  ·  +{amount} CRÉDITS", { amount = WalletRules.format(refund) }
+		return "DOUBLON  ·  +{amount} $", { amount = WalletRules.format(refund) }
 	end
 	return "DOUBLON", nil
 end
@@ -979,9 +981,9 @@ local function buildDetail(column: Frame)
 		AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.fromScale(0, 1),
 	}, 3)
-	UIKit.text({
+	priceUnit = UIKit.text({
 		Name = "Currency",
-		Text = ShopCatalog.CURRENCY,
+		Text = "",
 		FontFace = F.DisplayMedium,
 		TextSize = UITheme.TextSize.Min,
 		TextColor3 = C.TextSoft,
@@ -1096,7 +1098,7 @@ paintPackButton = function()
 	packButton.Visible = gui.Enabled
 		and requesting == nil
 		and not OutfitShopPanel.isBusy()
-		and (CreditPacks.isReady() or RunService:IsStudio())
+		and (GemPacks.isReady() or RunService:IsStudio())
 		and LocalWallet.restricted() == false
 		and not CreditPackWindow.isOpen()
 		and (overview.Visible or detail.Visible or OutfitShopPanel.isVisible())
@@ -1134,7 +1136,7 @@ end
 -- os, survol en rouge d'impact comme ACHETER, en plus petit) lorsque l'écran est construit.
 local function buildPackButton(root: Frame)
 	packButton = UIKit.frame({
-		Name = "CreditPacks",
+		Name = "GemPacks",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -EDGE, 0, PACKS_Y),

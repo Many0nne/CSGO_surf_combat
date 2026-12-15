@@ -1,36 +1,40 @@
--- Gains de crédits en jouant (#394), branchés par init.server : kill crédité tout de suite (`onKill`, appelé par
--- `onDeathCounted`, seul point commun de la mort normale et du départ par MENU PRINCIPAL), manche jouée et victoire en
--- fin de manche (`onRoundEnd`). Barème et plafonds dans EconomyRules ; plafond de la manche tenu ici, plafond du jour
--- par le portefeuille (WalletStore.addPlayGain, réappliqué à l'écriture).
--- Pas de gain : serveur d'entraînement, kill hors manche active, solde qui ne peut pas changer (pas chargé, sauvegarde
--- coupée : Studio sans accès aux API). Temps en vie : compté de l'apparition dans une manche active jusqu'à la mort,
--- au retour au menu ou à la fin de la manche (`onSpawn`, `onDespawn`). Activité réelle (#401, manche sans kill) :
--- portée (`onMove` : plus grand écart horizontal au point d'apparition, en cumulant les seuls pas acceptés sans
--- signalement par CharacterSync) et touches qui ont fait des dégâts (`onHit`), comptées seulement pendant une vie.
--- Attribut informatif `RoundCredits` du Player (gains de la manche, posé en fin de manche, effacé à chaque apparition),
--- lu par le bandeau de fin de manche (RoundHUD) avec `DailyCredits` (InventoryStore). Aucun remote.
+-- Gains en dollars en jouant (#394, barème de #736), branchés par init.server : kill crédité tout de suite (`onKill`,
+-- appelé par `onDeathCounted`, seul point commun de la mort normale et du départ par MENU PRINCIPAL), à la valeur de son
+-- rang dans la manche ; manche jouée, victoire et place parmi les humains en fin de manche (`onRoundEnd`). Barème et
+-- plafond de la manche dans EconomyRules, plafond tenu ici ; pas de plafond par jour (#736).
+-- Pas de gain : gains coupés (EconomyRules.EARNING_ENABLED), serveur d'entraînement, kill hors manche active, solde qui
+-- ne peut pas changer (pas chargé, sauvegarde coupée : Studio sans accès aux API). Temps en vie : compté de
+-- l'apparition dans une manche active jusqu'à la mort, au retour au menu ou à la fin de la manche (`onSpawn`,
+-- `onDespawn`). Activité réelle (#401, manche sans kill) : portée (`onMove` : plus grand écart horizontal au point
+-- d'apparition, en cumulant les seuls pas acceptés sans signalement par CharacterSync) et touches qui ont fait des
+-- dégâts (`onHit`), comptées seulement pendant une vie.
+-- Attribut informatif `RoundDollars` du Player (gains de la manche, posé en fin de manche, effacé à chaque apparition),
+-- lu par le bandeau de fin de manche (RoundHUD). Aucun remote.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local EconomyRules = require(ReplicatedStorage.Shared.EconomyRules)
+local ScoreRules = require(ReplicatedStorage.Shared.ScoreRules)
 
 -- Participant vu par ce module (Participants.Participant) : seuls ces champs sont lus
 type Participant = { id: number, isBot: boolean, player: Player? }
 -- Dépendances, injectées par init (testables sans DataStore) : mode entraînement, manche active, crédit d'un gain en
--- jouant (montant crédité, nil si le solde ne peut pas changer), horloges (os.time, os.clock), journal de Studio
+-- dollars (montant crédité, nil si le solde ne peut pas changer), horloge (os.clock), journal de Studio
 export type Deps = {
 	training: boolean,
 	roundActive: () -> boolean,
-	credit: (player: Player, amount: number, day: number) -> number?,
-	now: () -> number,
+	credit: (player: Player, amount: number) -> number?,
 	clock: () -> number,
 	log: ((string) -> ())?,
 }
--- Manche d'un joueur : kills (comptés même au plafond, pour « manche jouée »), crédits gagnés, secondes en vie
--- cumulées, début de la vie en cours (nil : pas en vie dans la manche) et son personnage, activité réelle (#401 :
--- écart horizontal au point d'apparition de la vie en cours, somme des seuls pas propres, et sa plus grande longueur
--- dans cette vie ; portée des vies terminées de la manche, additionnées ; touches qui ont fait des dégâts)
+-- Manche d'un joueur : kills (comptés même au plafond, pour « manche jouée »), dont kills de joueurs et de bots (rang du
+-- kill suivant, #736), dollars gagnés, secondes en vie cumulées, début de la vie en cours (nil : pas en vie dans la
+-- manche) et son personnage, activité réelle (#401 : écart horizontal au point d'apparition de la vie en cours, somme
+-- des seuls pas propres, et sa plus grande longueur dans cette vie ; portée des vies terminées de la manche,
+-- additionnées ; touches qui ont fait des dégâts)
 type RoundState = {
 	kills: number,
+	playerKills: number,
+	botKills: number,
 	earned: number,
 	alive: number,
 	aliveSince: number?,
@@ -42,14 +46,14 @@ type RoundState = {
 	hits: number,
 }
 
-local CreditGains = {}
+local DollarGains = {}
 
 local deps: Deps? = nil
 local rounds: { [Player]: RoundState } = {}
 
 -- Cette méthode permet de brancher les dépendances lorsque le serveur démarre (ou qu'un test monte le module) ; les
 -- manches en cours sont oubliées.
-function CreditGains.init(dependencies: Deps)
+function DollarGains.init(dependencies: Deps)
 	deps = dependencies
 	rounds = {}
 end
@@ -58,6 +62,8 @@ end
 local function newRound(): RoundState
 	return {
 		kills = 0,
+		playerKills = 0,
+		botKills = 0,
 		earned = 0,
 		alive = 0,
 		aliveSince = nil,
@@ -80,20 +86,21 @@ local function roundOf(player: Player): RoundState
 	return state
 end
 
--- Cette méthode permet de créditer un gain sous le plafond de la manche puis celui du jour (portefeuille) lorsqu'un kill
--- ou une fin de manche rapporte ; renvoie le montant crédité, nil si le solde ne peut pas changer.
+-- Cette méthode permet de créditer un gain sous le plafond de la manche lorsqu'un kill ou une fin de manche rapporte ;
+-- renvoie le montant crédité, nil si le solde ne peut pas changer.
 local function credit(d: Deps, player: Player, state: RoundState, amount: number): number?
 	-- Au plafond de la manche, montant 0 : le portefeuille répond quand même 0 ou nil (solde qui ne peut pas changer)
-	local credited = d.credit(player, EconomyRules.capRound(amount, state.earned), EconomyRules.day(d.now()))
+	local credited = d.credit(player, EconomyRules.capRound(amount, state.earned))
 	if credited then
 		state.earned += credited
 	end
 	return credited
 end
 
--- Cette méthode permet de créditer le kill d'un joueur (joueur tué : PLAYER_KILL, bot : BOT_KILL) lorsque
--- `onDeathCounted` compte une mort avec un tueur ; rien en entraînement, hors manche active ou pour un bot tueur.
-function CreditGains.onKill(killer: Participant?, victim: Participant)
+-- Cette méthode permet de créditer le kill d'un joueur à la valeur de son rang dans la manche (kills de joueurs et de
+-- bots comptés à part, EconomyRules.killGain) lorsque `onDeathCounted` compte une mort avec un tueur ; rien en
+-- entraînement, hors manche active ou pour un bot tueur.
+function DollarGains.onKill(killer: Participant?, victim: Participant)
 	local d = deps
 	if not d or not killer or killer.isBot or not killer.player or killer.id == victim.id then
 		return
@@ -104,7 +111,15 @@ function CreditGains.onKill(killer: Participant?, victim: Participant)
 	local player = killer.player :: Player
 	local state = roundOf(player)
 	state.kills += 1
-	local credited = credit(d, player, state, EconomyRules.killGain(victim.isBot))
+	local rank
+	if victim.isBot then
+		state.botKills += 1
+		rank = state.botKills
+	else
+		state.playerKills += 1
+		rank = state.playerKills
+	end
+	local credited = credit(d, player, state, EconomyRules.killGain(victim.isBot, rank))
 	if d.log then
 		d.log(string.format("kill %s : +%s (manche %d)", player.Name, tostring(credited), state.earned))
 	end
@@ -124,7 +139,7 @@ end
 
 -- Cette méthode permet de démarrer le temps en vie d'un joueur et d'effacer les gains de sa manche précédente lorsque
 -- son personnage apparaît dans une manche active.
-function CreditGains.onSpawn(player: Player, character: Instance?)
+function DollarGains.onSpawn(player: Player, character: Instance?)
 	local d = deps
 	-- Hors manche active (personnage arrivé pendant la bannière de fin, détruit aussitôt) : le bandeau garde ses gains
 	if not d or not EconomyRules.canEarn(d.training, d.roundActive()) then
@@ -146,7 +161,7 @@ end
 
 -- Cette méthode permet d'arrêter le temps en vie d'un joueur lorsque son personnage meurt ou disparaît ; un autre
 -- personnage que celui de la vie en cours (corps détruit en retard) est ignoré.
-function CreditGains.onDespawn(player: Player, character: Instance?)
+function DollarGains.onDespawn(player: Player, character: Instance?)
 	local d = deps
 	local state = rounds[player]
 	if not d or not state or not isCurrentCharacter(state, character) then
@@ -168,7 +183,7 @@ end
 -- Cette méthode permet d'ajouter un pas à l'écart au point d'apparition, et de relever la portée de la vie, lorsque
 -- CharacterSync accepte une position du joueur sans la signaler (`from` = position acceptée précédente). Seuls ces pas
 -- sont cumulés : un déplacement refusé, signalé (noclip, vol en journal seul) ou téléporté n'éloigne jamais.
-function CreditGains.onMove(player: Player, character: Instance?, from: Vector3, to: Vector3)
+function DollarGains.onMove(player: Player, character: Instance?, from: Vector3, to: Vector3)
 	local d = deps
 	if not d then
 		return
@@ -184,7 +199,7 @@ end
 
 -- Cette méthode permet de compter une touche à l'activité de la manche lorsqu'un tir ou un coup de mêlée du joueur,
 -- validé par le serveur, a fait des dégâts.
-function CreditGains.onHit(player: Player)
+function DollarGains.onHit(player: Player)
 	local d = deps
 	if not d then
 		return
@@ -195,17 +210,45 @@ function CreditGains.onHit(player: Player)
 	end
 end
 
--- Cette méthode permet de créditer manche jouée et victoire des joueurs en jeu et de publier leurs gains (`RoundCredits`)
--- lorsque RoundManager termine une manche, avant la destruction des personnages ; toutes les manches repartent de zéro.
-function CreditGains.onRoundEnd(participants: { Participant }, winner: Participant?)
+-- Cette méthode permet de situer un joueur parmi les humains de la manche lorsqu'elle se termine : autres humains en jeu
+-- et ceux finis derrière lui au classement (ScoreRules.compare) ; sans score du joueur, aucun humain battu.
+local function standingOf(participant: Participant, participants: { Participant }, scores: { ScoreRules.Score }?)
+	local humans = 0
+	for _, other in participants do
+		if not other.isBot and other.id ~= participant.id then
+			humans += 1
+		end
+	end
+	local list: { ScoreRules.Score } = scores or {}
+	local own: ScoreRules.Score? = nil
+	for _, score in list do
+		if score.id == participant.id then
+			own = score
+		end
+	end
+	local beaten = 0
+	if own then
+		for _, score in list do
+			if not score.isBot and score.id ~= participant.id and ScoreRules.compare(own, score) < 0 then
+				beaten += 1
+			end
+		end
+	end
+	return { humans = humans, beaten = beaten }
+end
+
+-- Cette méthode permet de créditer manche jouée, victoire et place des joueurs en jeu et de publier leurs gains
+-- (`RoundDollars`) lorsque RoundManager termine une manche, avant la destruction des personnages ; toutes les manches
+-- repartent de zéro.
+function DollarGains.onRoundEnd(participants: { Participant }, winner: Participant?, scores: { ScoreRules.Score }?)
 	local d = deps
 	if not d then
 		return
 	end
 	local finished = rounds
 	rounds = {}
-	-- Entraînement, ou shop coupé (#744) : aucun gain ni `RoundCredits` publié
-	if d.training or not EconomyRules.SHOP_ENABLED then
+	-- Entraînement, ou gains coupés : aucun gain ni `RoundDollars` publié
+	if d.training or not EconomyRules.EARNING_ENABLED then
 		return
 	end
 	for _, participant in participants do
@@ -214,9 +257,11 @@ function CreditGains.onRoundEnd(participants: { Participant }, winner: Participa
 			local state = finished[player] or newRound()
 			local alive = state.alive + (if state.aliveSince then math.max(d.clock() - state.aliveSince, 0) else 0)
 			local won = winner ~= nil and winner.id == participant.id
+			local standing = standingOf(participant, participants, scores)
 			-- Même pour 0 : le portefeuille répond nil si le solde ne peut pas changer
 			local activity = { reach = state.reach + state.lifeReach, hits = state.hits }
-			local credited = credit(d, player, state, EconomyRules.roundGain(state.kills, alive, activity, won))
+			local gain = EconomyRules.roundGain(state.kills, alive, activity, won, standing)
+			local credited = credit(d, player, state, gain)
 			-- Solde qui ne peut pas changer : rien à montrer (pas de « +0 » trompeur)
 			if credited ~= nil then
 				player:SetAttribute(EconomyRules.ROUND_ATTRIBUTE, state.earned)
@@ -224,16 +269,19 @@ function CreditGains.onRoundEnd(participants: { Participant }, winner: Participa
 			if d.log then
 				d.log(
 					string.format(
-						"fin de manche %s : kills %d, en vie %.0f s, portée %.0f studs, touches %d, victoire %s, +%s, manche %d, jour %s",
+						"fin de manche %s : kills %d (joueurs %d, bots %d), en vie %.0f s, portée %.0f studs, touches %d, victoire %s, humains %d dont battus %d, +%s, manche %d $",
 						player.Name,
 						state.kills,
+						state.playerKills,
+						state.botKills,
 						alive,
 						activity.reach,
 						state.hits,
 						tostring(won),
+						standing.humans,
+						standing.beaten,
 						tostring(credited),
-						state.earned,
-						tostring(player:GetAttribute(EconomyRules.DAILY_ATTRIBUTE))
+						state.earned
 					)
 				)
 			end
@@ -242,8 +290,8 @@ function CreditGains.onRoundEnd(participants: { Participant }, winner: Participa
 end
 
 -- Cette méthode permet d'oublier la manche d'un joueur lorsqu'il quitte le serveur.
-function CreditGains.forget(player: Player)
+function DollarGains.forget(player: Player)
 	rounds[player] = nil
 end
 
-return CreditGains
+return DollarGains

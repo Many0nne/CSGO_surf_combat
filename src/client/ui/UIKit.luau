@@ -157,6 +157,34 @@ function UIKit.creditIcon(parent: Instance, size: number, shadowOffset: number, 
 	return holder
 end
 
+-- Cette méthode permet de poser le signe du dollar (#736 : « $ » ambré en Oswald gras, ombre noire décalée de 2 px, à
+-- la hauteur `size` du montant qu'il suit) lorsqu'un solde ou un gain en dollars est affiché ; renvoie son cadre.
+function UIKit.dollarSign(parent: Instance, size: number, props: { [string]: any }?): Frame
+	local holder = UIKit.frame({
+		Name = "Dollar",
+		BackgroundTransparency = 1,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, size + 4),
+	})
+	if props then
+		for key, value in props do
+			(holder :: any)[key] = value
+		end
+	end
+	UIKit.shadowedText(holder, {
+		Name = "Sign",
+		Text = WalletRules.UNITS.dollars,
+		FontFace = UITheme.Fonts.Display,
+		TextSize = size,
+		TextColor3 = C.Accent,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromScale(0, 1),
+		ZIndex = 2,
+	}, 2)
+	holder.Parent = parent
+	return holder
+end
+
 -- Taille des libellés ambrés du menu (#280) : à 13 px avec contour noir, l'utilisateur les trouvait illisibles
 local ACCENT_LABEL_SIZE = 16
 

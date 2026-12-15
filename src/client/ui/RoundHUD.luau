@@ -23,7 +23,6 @@ local MapVoteRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChi
 local HUDRules = require(script.Parent.HUDRules)
 local HUDState = require(script.Parent.HUDState)
 local KillStreakRules = require(script.Parent.Parent.systems.game.KillStreakRules)
-local LocalWallet = require(script.Parent.Parent.systems.inventory.LocalWallet)
 
 local C = UITheme.Colors
 local F = UITheme.Fonts
@@ -89,13 +88,12 @@ local RESULT_RULE_WIDTH = 420
 local RESULT_VEIL_TRANSPARENCY = 0.2
 local RESULT_BOARD_TOP = 184
 local RESULT_ME_GAP = 14
--- Crédits gagnés dans la manche (#394), sous la dernière ligne du classement : jeton, « +N CRÉDITS » en os, puis
--- « PLAFOND DU JOUR ATTEINT » en ambre le cas échéant (attributs RoundCredits et DailyCredits, EconomyRules.roundBanner)
+-- Dollars gagnés dans la manche (#394, #736), sous la dernière ligne du classement : « +N » en os puis « $ » ambré
+-- (attribut RoundDollars, EconomyRules.roundBanner)
 local RESULT_CREDITS_GAP = 18
 local RESULT_CREDITS_HEIGHT = 32
-local RESULT_CREDITS_ICON = 26
 local RESULT_CREDITS_SIZE = 26
--- Map du round suivant (#594), sous les crédits : « PROCHAINE MAP » en ambre, puis son nom en os
+-- Map du round suivant (#594), sous les gains : « PROCHAINE MAP » en ambre, puis son nom en os
 local RESULT_NEXT_GAP = 16
 local RESULT_NEXT_HEIGHT = 30
 local RESULT_NEXT_SIZE = 28
@@ -173,10 +171,7 @@ local resultNameShadow: TextLabel
 local resultLabel: TextLabel
 local resultRows: Frame
 local resultCredits: Frame
-local resultCreditsIcon: Frame
-local resultCreditsAmountBox: Frame
 local resultCreditsAmount: { TextLabel }
-local resultCreditsCap: Frame
 local resultNext: Frame
 local resultNextName: { TextLabel }
 -- Vote de la map suivante (#721), à la place de « PROCHAINE MAP » quand la manche se termine avec un vote
@@ -195,8 +190,7 @@ local tabConn: RBXScriptConnection?
 -- Bouton du classement à la manette (#276), tenu comme Tab
 local PAD_SCOREBOARD = (Enum.KeyCode :: any)[KeyBindings.GAMEPAD_BUTTONS.scoreboard]
 local tabEndConn: RBXScriptConnection?
-local creditConns: { RBXScriptConnection } = {} -- attributs des crédits de la manche (#394)
-local dailyUnobserve: (() -> ())? = nil -- désabonnement des gains du jour (LocalWallet.observeDaily, #446)
+local creditConns: { RBXScriptConnection } = {} -- attribut des gains de la manche (#394)
 local respawnTask: thread?
 
 -- ── Timer et rang ──────────────────────────────────────────────────────────────
@@ -847,9 +841,9 @@ local function buildResultBanner(root: Frame)
 		Size = UDim2.new(1, 0, 1, -LB_ROW),
 		Parent = board,
 	})
-	-- Crédits de la manche (#394) : placés par showResult sous la dernière ligne
+	-- Dollars de la manche (#394, #736) : placés par showResult sous la dernière ligne
 	resultCredits = UIKit.frame({
-		Name = "Credits",
+		Name = "Dollars",
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, RESULT_CREDITS_HEIGHT),
 		Visible = false,
@@ -863,16 +857,15 @@ local function buildResultBanner(root: Frame)
 		Padding = UDim.new(0, 10),
 		Parent = resultCredits,
 	})
-	resultCreditsIcon = UIKit.creditIcon(resultCredits, RESULT_CREDITS_ICON, 2, { LayoutOrder = 1 })
-	resultCreditsAmountBox = UIKit.frame({
+	local amountBox = UIKit.frame({
 		Name = "Amount",
 		BackgroundTransparency = 1,
 		AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.fromOffset(0, RESULT_CREDITS_SIZE + 4),
-		LayoutOrder = 2,
+		LayoutOrder = 1,
 		Parent = resultCredits,
 	})
-	local amountText, amountShadow = shadowedText(resultCreditsAmountBox, {
+	local amountText, amountShadow = shadowedText(amountBox, {
 		Name = "Value",
 		FontFace = F.Display,
 		TextSize = RESULT_CREDITS_SIZE,
@@ -882,22 +875,8 @@ local function buildResultBanner(root: Frame)
 		ZIndex = 2,
 	}, 2)
 	resultCreditsAmount = { amountText, amountShadow }
-	-- Texte et ombre dans un cadre : posés directement dans la liste, ils seraient rangés côte à côte
-	resultCreditsCap = UIKit.frame({
-		Name = "Cap",
-		BackgroundTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, 20),
-		LayoutOrder = 3,
-		Parent = resultCredits,
-	})
-	UIKit.accentLabel(resultCreditsCap, {
-		Name = "Value",
-		Text = "PLAFOND DU JOUR ATTEINT",
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromScale(0, 1),
-	})
-	-- Map du round suivant (#594) : placée par showResult sous les crédits
+	UIKit.dollarSign(resultCredits, RESULT_CREDITS_SIZE, { LayoutOrder = 2 })
+	-- Map du round suivant (#594) : placée par showResult sous les gains
 	resultNext = UIKit.frame({
 		Name = "NextMap",
 		BackgroundTransparency = 1,
@@ -996,27 +975,20 @@ local function buildMapTitle(root: Frame)
 	end
 end
 
--- Cette méthode permet d'afficher les crédits gagnés dans la manche (« +N CRÉDITS », « PLAFOND DU JOUR ATTEINT ») lorsque
--- l'écran de fin s'affiche ou que le serveur publie ces gains (attributs arrivés après RoundResult) ; rien sinon.
+-- Cette méthode permet d'afficher les dollars gagnés dans la manche (« +N $ ») lorsque l'écran de fin s'affiche ou que
+-- le serveur publie ces gains (attribut arrivé après RoundResult) ; rien sinon.
 local function paintCredits()
 	if not resultCredits then
 		return
 	end
-	local player = Players.LocalPlayer
-	local view = EconomyRules.roundBanner(player:GetAttribute(EconomyRules.ROUND_ATTRIBUTE), LocalWallet.dailyEarned())
-	resultCredits.Visible = view ~= nil
-	if not view then
+	local amount = EconomyRules.roundBanner(Players.LocalPlayer:GetAttribute(EconomyRules.ROUND_ATTRIBUTE))
+	resultCredits.Visible = amount ~= nil
+	if not amount then
 		return
 	end
-	local amount = view.amount
 	for _, label in resultCreditsAmount do
-		Locale.bind(label, function()
-			return if amount then "+" .. WalletRules.format(amount) .. " " .. Locale.t(WalletRules.CURRENCY) else ""
-		end)
+		label.Text = "+" .. WalletRules.format(amount)
 	end
-	resultCreditsAmountBox.Visible = view.amount ~= nil
-	resultCreditsIcon.Visible = view.amount ~= nil
-	resultCreditsCap.Visible = view.capReached
 end
 
 -- Cette méthode permet de poser le timer au-dessus du menu en partie, ou de le rendre au HUD, lorsque l'état du HUD
@@ -1086,12 +1058,6 @@ function RoundHUD.init()
 			end
 		end)
 	)
-	-- Gains du jour (attribut ou minuit UTC passé pendant l'écran de fin) : le bandeau « PLAFOND DU JOUR ATTEINT » suit
-	dailyUnobserve = LocalWallet.observeDaily(function()
-		if resultShown then
-			paintCredits()
-		end
-	end)
 	hudStateConn = HUDState.onChanged(applyTimerLayer)
 	applyTimerLayer()
 
@@ -1602,10 +1568,6 @@ function RoundHUD.destroy()
 		conn:Disconnect()
 	end
 	table.clear(creditConns)
-	if dailyUnobserve then
-		dailyUnobserve()
-		dailyUnobserve = nil
-	end
 	if deathGrade then
 		deathGrade:Destroy()
 	end

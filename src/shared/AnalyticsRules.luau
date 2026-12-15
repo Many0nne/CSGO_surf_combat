@@ -177,8 +177,9 @@ AnalyticsRules.Field = {
 	THREE = "CustomField03",
 }
 
--- Monnaie du jeu pour LogEconomyEvent, et types de transaction (Enum.AnalyticsEconomyTransactionType.<x>.Name)
-AnalyticsRules.CURRENCY = "Credits"
+-- Monnaies du jeu pour LogEconomyEvent (#736 : dollars gagnés, gemmes achetées), par WalletRules.Currency, et types de
+-- transaction (Enum.AnalyticsEconomyTransactionType.<x>.Name)
+AnalyticsRules.CURRENCIES = { dollars = "Dollars", gems = "Gems" }
 AnalyticsRules.Transaction = {
 	GAMEPLAY = "Gameplay",
 	IAP = "IAP",
@@ -187,7 +188,7 @@ AnalyticsRules.Transaction = {
 }
 -- Objet de la récompense du jour (#616)
 AnalyticsRules.DAILY_REWARD_SKU = "recompense_jour"
--- Objet d'un gain en jouant (kill, manche, victoire : non distingués par WalletStore.addPlayGain)
+-- Objet d'un gain en dollars en jouant (kill, manche, victoire, place : non distingués par WalletStore.addDollars)
 AnalyticsRules.PLAY_GAIN_SKU = "jeu"
 
 -- Paliers de morts d'affilée sans kill signalés une fois chacun par série
