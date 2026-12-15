@@ -37,8 +37,7 @@ return function(T, Loader)
 		T.it("reprend l'equip de CS:GO", function()
 			local weapons = WeaponConfig.Weapons
 			T.expectNear(weapons.AWP.EquipTime, 1.267, 1e-9, "AWP : séquence draw de 38 images à 30 i/s")
-			T.expectEqual(weapons.M9Bayonet.EquipTime, 1, "couteaux : hardcoded_knife_deploy_time")
-			T.expectEqual(weapons.Karambit.EquipTime, 1)
+			T.expectEqual(weapons.Karambit.EquipTime, 1, "couteaux : hardcoded_knife_deploy_time")
 			T.expectEqual(weapons.Balisong.EquipTime, 1)
 		end)
 
@@ -51,9 +50,14 @@ return function(T, Loader)
 			T.expectEqual(WeaponConfig.Weapons.AWP.FireDelay > 0, true, "AWP : la cadence reste")
 		end)
 
-		T.it("ne règle plus la vitesse de la piste Equip : le verrou ne dépend que d'EquipTime", function()
+		T.it("accélère la piste Equip de la M9 seule (×1,25 : 1 s → 0,8 s), le verrou suivant la piste", function()
+			local m9 = WeaponConfig.Weapons.M9Bayonet
+			T.expectEqual(m9.EquipAnimSpeed, 1.25)
+			T.expectNear(1 / m9.EquipAnimSpeed, m9.EquipTime, 1e-9, "verrou = piste de 1 s accélérée")
 			for name, cfg in WeaponConfig.Weapons do
-				T.expectEqual(cfg.EquipAnimSpeed, nil, name)
+				if name ~= "M9Bayonet" then
+					T.expectEqual(cfg.EquipAnimSpeed, nil, name .. " : piste Equip à sa vitesse")
+				end
 			end
 		end)
 
@@ -105,7 +109,6 @@ return function(T, Loader)
 						"MeleeRange",
 						"BackstabMultiplier",
 						"ShootAnimTime",
-						"EquipTime",
 					}
 				do
 					T.expectEqual(knife[key], m9[key], name .. " : " .. key)

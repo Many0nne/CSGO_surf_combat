@@ -213,15 +213,19 @@ local function playIdleAnimation()
 	track:Play(0)
 end
 
-local function playEquipAnimation(model: Model)
+-- Cette méthode permet de jouer la piste Equip lorsqu'on sort une arme : sans fondu (la piste démarre hors champ), à la
+-- vitesse `EquipAnimSpeed` de la config (1 par défaut). Le verrou d'equip (EquipTime) ne dépend pas d'elle (#404) : la
+-- config le règle à part. ViewKick et les marqueurs de son lisent le temps de la piste, ils suivent donc sa vitesse.
+local function playEquipAnimation(model: Model, speed: number?)
 	local track = preloadedTracks["Equip"]
 	if not track then
 		return
 	end
 
 	equipTrack = track
-	-- Sans fondu (la piste démarre hors champ), à sa vitesse : le verrou d'equip (EquipTime) ne dépend pas d'elle (#404)
 	equipTrack:Play(0)
+	-- Une piste réutilisée garde la vitesse du dernier equip : toujours la réécrire, même à 1
+	equipTrack:AdjustSpeed(speed or 1)
 	ViewKick.start(activeViewmodelName, "Equip", equipTrack)
 
 	local sounds = currentAnimSounds and currentAnimSounds["Equip"] or {}
@@ -278,7 +282,7 @@ local function equipTool(tool: Tool)
 	end
 
 	playIdleAnimation()
-	playEquipAnimation(activeViewmodel)
+	playEquipAnimation(activeViewmodel, cfg and cfg.EquipAnimSpeed)
 	-- Visible seulement après le pas d'animation qui applique la sortie (PostSimulation, init) : l'image rendue d'ici là
 	-- montrerait la pose restée dans les joints (#694, E2b)
 	local revealTrack = equipTrack or idleTrack
