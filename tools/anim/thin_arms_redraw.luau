@@ -51,6 +51,12 @@ local KNIFE_VARIANTS = {
 	E = { angle = 70, alpha = 0,   tip = 0.5,  label = "poing : avant-bras à 70° du manche, bout au milieu du manche" },
 	B2z = { angle = 50, alpha = 0, tip = 0.3,  behind = 0.425, orient = "D",
 		label = "poing paume vers le bas : bout à 0,30 du manche, 0,425 derrière lui vu de l'œil, bras de D (#712)" },
+	-- Balisong (#725) : manches de 1,9 stud, deux fois la section du bras ; `centre` : l'axe de l'avant-bras passe par le
+	-- milieu de la partie tenue du manche (de `tip` au bout), qui traverse le bras sans sortir derrière lui
+	BalA = { angle = 12, alpha = 0, tip = 0.08, centre = true,
+		label = "balisong : avant-bras à 12° du manche, manche centré dans le bras, pivots au bout du bras" },
+	BalB = { angle = 12, alpha = 0, tip = 0.16, centre = true,
+		label = "balisong : comme BalA, bout du bras 0,31 stud derrière les pivots (manche visible devant le bras)" },
 }
 
 -- Réglages par viewmodel :
@@ -83,6 +89,13 @@ local TUNING = {
 		follow   = { Right = 0.35, Left = 0.35 },
 		knifeVariant = "B2z", -- prise validée le 12/12 (#712) ; D avant
 		knife    = { guard = Vector3.new(0.05, 0, -0.62), pommel = Vector3.new(0, 0, -1), pommelEnd = Vector3.new(0.05, 0, -1.8) },
+	},
+	-- Handle invisible au milieu des pivots (pointe -Z) ; manches de z = -0,08 à 1,91 (docs/assets.md, Balisong)
+	Balisong = {
+		shoulder = {},
+		follow   = { Right = 0.35, Left = 0.35 },
+		knifeVariant = "BalA",
+		knife    = { guard = Vector3.new(0, 0, 0), pommel = Vector3.new(0, 0, 1), pommelEnd = Vector3.new(0, 0, 1.91) },
 	},
 }
 
@@ -385,6 +398,13 @@ local function solveSide(side, old, shoulder, alpha, prevBend, fix)
 			end
 		end
 		local dir = grip:Lerp(ikDir, alpha).Unit
+		if knifeVariant.centre then
+			-- bout décalé en travers de l'avant-bras : son axe passe par le milieu de la partie tenue du manche
+			local k = tuning.knife
+			local mid = handle * k.guard:Lerp(k.pommelEnd, (knifeVariant.tip + 1) / 2)
+			local off = mid - target
+			target += off - dir * dir:Dot(off)
+		end
 		local elbow = target + dir * s.LOWER_LENGTH
 		local upperDir = (shoulder - elbow).Unit
 		local bend = dir:Cross(upperDir)
