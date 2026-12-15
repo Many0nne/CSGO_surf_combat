@@ -1160,16 +1160,29 @@ python -I tools/shop/outfit_sheet.py <rendus> <planches> [préfixe]
   compris. Debout sur le socle, sa tête arrive à 0,6 stud de la cloche de la suspension (`LAMP_LIFT` 0,7) : la planche
   remonte la cloche de 2 studs.
 
-## Dollars (#736 ; jeton des crédits de #391)
+## Dollars (#736, icône #752 ; jeton des crédits de #391)
 
 Monnaie gagnée en jouant (règles : `docs/economie.md`, « Deux monnaies » ; sauvegarde : `docs/architecture.md`,
 « Monnaies »). Les gemmes ne s'affichent pas tant que le shop est masqué. Achat des caisses : « Achat d'une caisse
 (#393) ».
 
-- **Signe « $ »** (#736, proposition retenue à la relecture) : typographique, « $ » ambré (`UITheme.Colors.Accent`) en
-  Oswald gras à la hauteur du montant, ombre noire décalée de 2 px, **après** le montant en os (« 21 860 $ », ordre
-  français) : `UIKit.dollarSign`. Pas d'icône : l'ambre est la couleur d'accent de la DA, et le signe se lit à toutes
-  les tailles sans nouvelle image. Le jeton en laiton ci-dessous reste sur les prix du shop masqué.
+- **Icône des dollars** (#752, choisie par l'utilisateur le 15/12/2026) : liasse de billets verte vue de 3/4, ceinturée
+  d'orange, liseré sombre, **après** le montant en os (ordre français), à **36 px** de côté (montant en 24 ou 26 px : à
+  26, l'utilisateur la trouvait trop petite). Image du Creator Store utilisée telle quelle, rien de publié : Decal
+  92551349837161 « dinheiro » (emanuel14480), image 99926930625580 (`WalletRules.DOLLAR_ICON`, id de l'image retrouvé
+  par l'Asset Delivery API, cf. `docs/assets.md`), posée par `UIKit.dollarIcon` (ombre noire décalée de 2 px, même
+  code que le jeton). Si l'image disparaît du Creator Store (retirée, modérée), la republier en Decal du créateur de
+  l'expérience. Le jeton en laiton ci-dessous reste sur les prix du shop masqué et la récompense du jour.
+- Pistes écartées (#752) :
+  - « $ » ambré typographique (#736, `UIKit.dollarSign`) : l'utilisateur voulait « un dessin de stack de billets ou
+    quelque chose du genre plutôt que juste un dollar ».
+  - Liasse générée par script (`make_dollar_icon.py`, Pillow, dans l'esprit du jeton) en trois variantes : éventail
+    vert, pile de 3/4 à bande ambrée, liasse kaki ceinturée de laiton. Jugées « pas ouf » : pas assez de couleurs,
+    trop petites. La référence de l'utilisateur : icônes de jeu mobile brillantes, liasse vert vif à bande crème.
+  - Billets os à encre sépia (tons de la DA) : à 26 px, ils se lisaient « domino » puis « livre ouvert » ; le vert fait
+    l'argent.
+  - Le Creator Store a des dizaines de liasses de ce style (recherche « cash icon », « money stack », Decals) : le
+    chercher avant de dessiner une icône d'objet courant.
 
 - **Jeton** (choisi par l'utilisateur le 15/11/2026, sans référence précise) : pièce en laiton, le métal des douilles,
   frappée d'un réticule en creux (cercle, quatre branches, point central), tranche plus claire en haut à gauche, liseré
@@ -1181,11 +1194,12 @@ Monnaie gagnée en jouant (règles : `docs/economie.md`, « Deux monnaies » ; s
 - Pistes écartées (même question) : douille seule (se lit « munitions »), plaque d'identité (mal lue en petit), « C »
   barré (générique).
 - **Solde** : en haut à droite de la barre du menu, à hauteur des onglets, sur toutes les pages (dans `MenuTabs`, donc
-  au-dessus du shop) : montant en os à ombre (Oswald gras 24 px) puis « $ » ambré, chiffres groupés par trois
+  au-dessus du shop) : montant en os à ombre (Oswald gras 24 px) puis l'icône des dollars (36 px), chiffres groupés par trois
   (`WalletRules.format`), « — » tant que le solde n'est pas chargé. Rien dans le HUD en partie (#394 : les gains se
   lisent à la fin de la manche, pas pendant).
 - **Fin de manche (#394, #736)** : sous la dernière ligne du classement de l'écran de fin, centrés : « +N » en os à ombre
-  (Oswald gras 26 px) puis « $ » ambré (attribut `RoundDollars`). Rien si la manche n'a rien rapporté, ou si le solde
+  (Oswald gras 26 px) puis l'icône des dollars (36 px ; rangée de 36 px de haut, attribut `RoundDollars`). Rien si la
+  manche n'a rien rapporté, ou si le solde
   ne peut pas changer. Plus de « GAINS DU JOUR » ni de « PLAFOND DU JOUR ATTEINT » (plus de plafond par jour, #736).
 - **Prix du shop** : voir « Shop : salle de présentation ».
 

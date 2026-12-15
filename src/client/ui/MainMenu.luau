@@ -39,8 +39,9 @@ local TITLE_Y = MenuPage.GameTitleY
 local TABS_Y = 18
 local NOTICE_Y = 72 -- message sous les onglets (apparition impossible, #219)
 local NOTICE_TIME = 5 -- s d'affichage de ce message
--- Solde en dollars (#391, #736), à droite à hauteur des onglets : montant en os puis « $ » ambré
+-- Solde en dollars (#391, #736), à droite à hauteur des onglets : montant en os puis icône des dollars (#752)
 local BALANCE_SIZE = 24
+local BALANCE_ICON_SIZE = 36 -- côté de l'icône : à 26 px, l'utilisateur la trouvait trop petite (#752)
 -- Récompense du jour (#616), sous le solde sur toutes les pages ; au shop, sous « + CRÉDITS » (ShopScreen, 100 à 134)
 local REWARD_Y = TABS_Y + 50
 local REWARD_SHOP_Y = 148
@@ -203,7 +204,7 @@ local function buildTabs(root: Frame)
 end
 
 -- Cette méthode permet de construire le solde en dollars en haut à droite (montant en os à ombre, « — » tant qu'il
--- n'est pas chargé, puis « $ » ambré, #736) lorsque le menu est initialisé ; il suit l'attribut `Dollars` (LocalWallet).
+-- n'est pas chargé, puis l'icône des dollars, #752) lorsque le menu est initialisé ; il suit l'attribut `Dollars` (LocalWallet).
 local function buildBalance(root: Frame)
 	local row = UIKit.frame({
 		Name = "Balance",
@@ -222,7 +223,7 @@ local function buildBalance(root: Frame)
 		Padding = UDim.new(0, 8),
 		Parent = row,
 	})
-	balanceIcon = UIKit.dollarSign(row, BALANCE_SIZE, { LayoutOrder = 2 })
+	balanceIcon = UIKit.dollarIcon(row, BALANCE_ICON_SIZE, { LayoutOrder = 2 })
 	balanceScale = UIKit.create("UIScale", { Parent = balanceIcon })
 	local amount = UIKit.frame({
 		Name = "Amount",
