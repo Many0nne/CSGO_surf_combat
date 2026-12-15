@@ -813,7 +813,9 @@ interrupteur unique `EconomyRules.SHOP_ENABLED = false` (`src/shared/EconomyRule
 d'onglet SHOP (ARMES · INFOS · APPRENDRE · JOUER · RÉGLAGES · FEEDBACK), ni solde et jeton en haut à droite, ni
 récompense du jour, ni gains du jour, ni « + CRÉDITS » (inaccessibles avec le shop) ; le bandeau de fin de manche
 (`RoundHUD`) ne montre plus de crédits (`EconomyRules.roundBanner` rend nil). Les tenues restent masquées par leur
-propre interrupteur (`InventoryRules.OUTFITS_ENABLED`, #704 : pas d'onglet TENUE). Le code des écrans (`ShopScreen`,
+propre interrupteur (`InventoryRules.OUTFITS_ENABLED`, #704 : pas d'onglet TENUE). L'onglet EFFET de l'équipement
+est masqué par `SHOP_ENABLED` (les effets viennent des caisses) : l'équipement n'a plus que 1 · SNIPER et 2 · COUTEAU.
+Le code des écrans (`ShopScreen`,
 `ShopScene`, `CreditPackWindow`, `DailyRewardBlock`, `OutfitShopPanel`) reste en place, construit mais jamais ouvert.
 Réactiver : `SHOP_ENABLED = true` (côté serveur aussi, cf. `docs/economie.md`). Les sections ci-dessous décrivent les
 écrans tels qu'ils reviendront.

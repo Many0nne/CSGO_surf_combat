@@ -18,6 +18,10 @@ encore joué : aucun solde, skin ni tenue à préserver. Coupé :
 - **`ProcessReceipt` inchangé** : un reçu déjà payé (prompt d'avant, achat par l'onglet Store de la page du jeu) est
   traité normalement, jamais laissé en attente avec les Robux du joueur. Désactiver aussi les Developer Products sur le
   dashboard pour ne plus les vendre sur la page du jeu (à faire à la main, pas fait par #744).
+- **Effets de tir ignorés** (ils viennent des caisses) : `InventoryRules.resolveEquipped` n'en résout aucun (effet
+  équipé gardé dans les données, rayon ordinaire pour tous, bots compris, y compris chez les autres clients via
+  `ShotEffectRules.styleOfPlayer`) et `equipEffect` refuse `disabled` (hors `SUSPECT_REFUSALS`, rien dans le journal
+  anti-triche). Pas d'onglet EFFET à l'équipement.
 - **Solde stocké intact** : rien n'est effacé ni migré ; l'attribut `Credits` est toujours publié, seulement plus affiché.
 - Côté client : voir `docs/ui.md`, « Shop et monnaie masqués ». Tenues : interrupteur à part (`InventoryRules.OUTFITS_ENABLED`, #704).
 - Funnels `Shop`, `Tenues` et `PacksRobux` (`docs/analytics.md`) : plus aucune étape émise tant que c'est coupé ; les

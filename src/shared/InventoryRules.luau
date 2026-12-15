@@ -21,6 +21,7 @@
 -- docs/architecture.md (« Crédits »).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local EconomyRules = require(ReplicatedStorage.Shared.EconomyRules)
 local WalletRules = require(ReplicatedStorage.Shared.WalletRules)
 
 local InventoryRules = {}
@@ -904,8 +905,9 @@ function InventoryRules.resolveEquipped(equipped: Equipped?, owned: Owned): Equi
 	if item and item.type == "outfit" and owned[item.id] then
 		resolved[InventoryRules.OUTFIT_SLOT] = { weapon = item.id }
 	end
-	-- Effet de tir (#566) : même principe, sinon aucun effet
-	local effect = equipped and equipped[InventoryRules.EFFECT_SLOT]
+	-- Effet de tir (#566) : même principe, sinon aucun effet ; shop coupé (#744) : les effets viennent des caisses,
+	-- aucun n'est résolu (effet équipé ignoré, rayon ordinaire pour tous)
+	local effect = EconomyRules.SHOP_ENABLED and equipped and equipped[InventoryRules.EFFECT_SLOT]
 	local effectItem = effect and byId[effect.weapon]
 	if effectItem and effectItem.type == "effect" and owned[effectItem.id] then
 		resolved[InventoryRules.EFFECT_SLOT] = { weapon = effectItem.id }
@@ -965,6 +967,9 @@ end
 -- Cette méthode permet de valider le choix d'un effet de tir (#566) lorsque le joueur clique dans l'emplacement EFFET :
 -- nouvel équipement (copie), ou nil et le motif ; nil, "" ou EFFECT_NONE retirent l'effet.
 function InventoryRules.equipEffect(equipped: Equipped, owned: Owned, effectId: any): (Equipped?, string?)
+	if not EconomyRules.SHOP_ENABLED then
+		return nil, "disabled" -- effets masqués avec le shop (#744) : aucun choix enregistré
+	end
 	local chosen = InventoryRules.EFFECT_NONE
 	if effectId ~= nil and effectId ~= "" and effectId ~= InventoryRules.EFFECT_NONE then
 		local item = type(effectId) == "string" and byId[effectId]
