@@ -668,8 +668,11 @@ cible rend le kill aura (M1) praticable sur toute la map.
    `SpawnManager` à chaque nouveau personnage ; tout futur téléport de gameplay devra passer par le serveur et
    réinitialiser la piste. Outil prêt : `CharacterSync.teleport(player, pos)` pose la racine, repart la piste de là
    (seau plein, noclip et vol remis à zéro) et envoie une correction numérotée sans violation ; les paquets partis de
-   l'ancienne position sont ignorés. Seul appelant (#379) : le rejeu des parcours de mesure, par le remote
-   `PerfRouteTeleport`, refusé sauf dans Studio ou pour le créateur du jeu publié (`PerfRules.canUse`).
+   l'ancienne position sont ignorés. Appelants : le rejeu des parcours de mesure (#379, remote `PerfRouteTeleport`,
+   refusé sauf dans Studio ou pour le créateur du jeu publié, `PerfRules.canUse`), le tutoriel (#702) et la prison de
+   Ski2 (#743, `PrisonService.jail` : la chute y téléporte au lieu de tuer ; mesuré : 0 ligne `CheatLog` sur 14
+   envois). Un prisonnier qui tire ou frappe est refusé par `PrisonService.blocksAttack` sans journal : ce n'est pas
+   une triche (son client ne l'envoie pas, cf. `docs/maps.md` « Prison »).
 4. Option non faite : borne d'accélération plutôt que de vitesse (la vitesse ne peut croître que de `AIR_ACCEL`/gravité
    × dt), plus serrée mais délicate avec les rampes ; à n'envisager qu'après mesure.
 
