@@ -693,6 +693,7 @@ class Tenue:
 # des images 18 à 20). Solution « lame vers l'horizon » (pointe 2,3 stud plus loin que l'anneau), coût 24,8 contre 43,6
 # pour sa miroir « lame vers la caméra » (celle que suivaient la S3 sur la tenue et A'). Rotation, repère caméra.
 REF_HOLD = np.array([[-0.93795, -0.07478, -0.33862], [-0.1068, -0.86672, 0.48723], [-0.32992, 0.49316, 0.80495]])
+REF_HOLD_POS = np.array([2.02803, 0.79638, -1.96404])  # position du repère du couteau de la réf. à 19 (même ajustement)
 AL_END = 5.0  # fin de l'aller gardé tel quel (images)
 # Variantes « lame vers l'horizon » : fin du passage de l'orientation de l'aller à celle de la réf. (hors champ), fenêtre
 # de la rotation vers le repos, horloge de l'anneau (« s3 » : trajet de la S3, repos à 28 ; « ref » : repos à 29).
@@ -726,6 +727,8 @@ class Horizon:
 	fin de l'aller jusqu'à la rotation vers le repos (orientation de la réf. ajustée sur sa lame, tenue), anneau qui
 	descend en ligne droite à l'écran du haut de la tenue au repos, une seule rotation vers le repos ; l'avant-bras porté
 	par un poignet lisse dont le bout ne repart jamais à droite ni ne remonte pendant la descente."""
+
+	ARM_FROM = 18.0  # instant à partir duquel le grand axe visible du bras est visé
 
 	def __init__(self, turn_end=8.0, rot=(23.0, 28.0), clock="s3", top_x=None, chord_w=0.0, end_w=None, straight=False, bend=None, vis_w=0.0, cap=None):
 		"""Cette méthode permet de relever les bouts, de régler la rotation vers le repos, puis le poignet ; top_x : x à
@@ -1045,7 +1048,7 @@ class Horizon:
 						self._vis5 = arm_centroid_smooth(self.lo5)[0]
 					if cc is not None:
 						cost += (max(0.0, abs(cc[0] - self._vis5) - HZ_VIS_TOL) * self.vis_w) ** 2
-				if kn >= 18.0:
+				if kn >= self.ARM_FROM:
 					ax = arm_axis_smooth(lo)
 					cost += 1e4 if ax is None else ((ax - self.arm_target(kn)) / HZ_ARM_W) ** 2
 				c[i] = cost
@@ -1491,6 +1494,152 @@ class Bloc:
 		return sorted({t for t in pk if t <= self.t_line or t >= self.t_b} | {round(self.t_line + H * i, 2) for i in range(int((self.t_b - self.t_line) / H) + 1)})
 
 
+# Variante M (stab-droit, étape 1c) : L avec la lame réorientée vers l'horizon (orientation de la réf. ajustée à 19,
+# celle de E'), anneau de L tenu, bras le plus près de celui de L.
+LAME_M = {
+	"turn_end": float(os.environ.get("STAB_M_TURN", "9.0")),  # fin du passage de l'orientation de l'aller à celle de la réf.
+	"rot": (float(os.environ.get("STAB_M_ROT_A", "22.5")), float(os.environ.get("STAB_M_ROT_B", "28.25"))),  # rotation vers le repos
+	"turn_from": float(os.environ.get("STAB_M_FROM", "5.0")),  # début du passage (aller de la publiée gardé jusque-là)
+}
+M_ARM_W = float(os.environ.get("STAB_M_ARM_W", "1.0"))  # degrés d'écart au bras de L qui pèsent 1
+M_RIGHT_W = float(os.environ.get("STAB_M_RIGHT_W", "1500"))  # poids du bras visible qui va plus à droite que celui de L
+
+
+def edge_top(lower):
+	"""Cette méthode permet de donner le x (0-1) du milieu du croisement du bras visible avec le bord haut, None sinon."""
+	poly = _arm_poly(lower)
+	xs = [p[0] * 9 / 16 for p in poly if abs(p[1]) < 1e-9]
+	return None if not xs else (min(xs) + max(xs)) / 2
+
+
+def far_penalty(lower):
+	"""Cette méthode permet de mesurer de combien la coupe du bras (rallongé) entre dans le cadre 16:9 ; le coude tendu
+	peut entrer (raccord invisible, étape 1b)."""
+	return max(af.inside_frame(p, 16 / 9) for p in af.far_points(lower))
+
+
+class Lame(Horizon):
+	"""Cette classe permet de construire M : trajet de l'anneau de L (à l'identique), orientation du couteau de la publiée
+	jusqu'à turn_from, passage à l'orientation de la réf. (lame vers l'horizon), tenue, puis une seule rotation vers le
+	repos ; poignet réglé pour garder le bras visible au plus près de celui de L, sans aller plus à droite que lui."""
+
+	ARM_FROM = AL_END
+
+	def __init__(self, bloc, turn_from=5.0, **hz):
+		"""Cette méthode permet de garder L (trajet de l'anneau, bras visé), puis de construire comme Horizon."""
+		self.bloc = bloc
+		self.t0 = turn_from
+		self._lo_L, self._ax_L, self._c_L = {}, {}, {}
+		super().__init__(clock="s3", **hz)
+
+	def ring(self, t):
+		"""Cette méthode permet de donner l'anneau de L à l'instant t (repère caméra)."""
+		return bp.point(self.bloc(min(t, LAST))[0], KP.ring)
+
+	def lo_L(self, t):
+		"""Cette méthode permet de donner l'avant-bras de L à l'instant t (mis en cache)."""
+		t = round(t, 4)
+		if t not in self._lo_L:
+			self._lo_L[t] = self.bloc(min(t, LAST))[1]
+		return self._lo_L[t]
+
+	def arm_target(self, t):
+		"""Cette méthode permet de donner le grand axe visible du bras de L à l'instant t (visé)."""
+		t = round(t, 4)
+		if t not in self._ax_L:
+			self._ax_L[t] = arm_axis_smooth(self.lo_L(t))
+		return self._ax_L[t] if self._ax_L[t] is not None else self.ax_rest
+
+	def centre_L(self, t):
+		"""Cette méthode permet de donner le x du centre du bras visible de L (None hors champ)."""
+		t = round(t, 4)
+		if t not in self._c_L:
+			c = arm_centroid_smooth(self.lo_L(t))
+			self._c_L[t] = None if c is None else c[0]
+		return self._c_L[t]
+
+	def view_hold(self, t):
+		"""Cette méthode permet de donner l'orientation de la réf. (image 19) vue depuis l'anneau de L à t : la rotation de
+		la réf. tournée du plus petit angle qui amène sa ligne de visée (caméra → anneau) sur celle de l'anneau de L, pour
+		que la lame garde à l'écran l'aspect de la réf. (longueur, angle) là où passe notre anneau."""
+		a = bp.unit(REF_HOLD @ KP.ring + REF_HOLD_POS)
+		b = bp.unit(self.ring(t))
+		ax = np.cross(a, b)
+		n = float(np.linalg.norm(ax))
+		q = np.eye(3) if n < 1e-9 else Rotation.from_rotvec(ax / n * math.atan2(n, float(a @ b))).as_matrix()
+		return q @ self.Rh
+
+	def orient(self, t, bv=None):
+		"""Cette méthode permet de donner l'orientation : publiée jusqu'à turn_from, passage (vitesse de la publiée reprise)
+		à l'orientation de la réf. vue depuis l'anneau, tenue à cet aspect jusqu'à la rotation, puis une seule rotation
+		(Slerp corrigé par la cloche et le S d'Horizon) vers le repos."""
+		if t <= self.t0:
+			return played(t)[0][:3, :3]
+		if t < self.t1:
+			R0 = played(self.t0)[0][:3, :3]
+			if not hasattr(self, "_om0"):
+				self._om0 = Rotation.from_matrix(R0 @ played(self.t0 - H)[0][:3, :3].T).as_rotvec() / H
+				self._rend0 = Rotation.from_matrix(self.view_hold(self.t1) @ R0.T).as_rotvec()
+			T_ = self.t1 - self.t0
+			s = (t - self.t0) / T_
+			h10, h01 = s**3 - 2 * s * s + s, -2 * s**3 + 3 * s * s
+			return Rotation.from_rotvec(h10 * T_ * self._om0 + h01 * self._rend0).as_matrix() @ R0
+		if t <= self.a:
+			return self.view_hold(t)
+		if t >= self.b:
+			return self.kR[:3, :3]
+		Ra = self.view_hold(t)  # départ de la tenue qui continue de suivre l'anneau : vitesse reprise sans raté
+		s = smooth_step((t - self.a) / (self.b - self.a))
+		bv = self.bv if bv is None else bv
+		v = Rotation.from_matrix(Ra.T @ self.kR[:3, :3]).as_rotvec()
+		bump = bv[:3] * 4 * s * (1 - s) + bv[3:] * 10.4 * s * (1 - s) * (1 - 2 * s)
+		return Rotation.from_rotvec(bump).as_matrix() @ Ra @ Rotation.from_rotvec(v * s).as_matrix()
+
+	def knife(self, t, bv=None):
+		"""Cette méthode permet de donner le couteau à l'instant t : orientation, anneau de L à sa place."""
+		if t <= self.t0:
+			return played(t)[0]
+		R = self.orient(t, bv)
+		return bp.frame(R, self.ring(t) - R @ KP.ring)
+
+	def _terms(self, t, k, lo, ax, axp, Rp, wp):
+		"""Cette méthode permet de donner les écarts d'une pose du bras : coupe (rallongée) hors du cadre, seuils de la
+		prise, grand axe visible au plus près de celui de L, bras visible qui ne va pas plus à droite que celui de L,
+		accélération angulaire du bras."""
+		fm = at.frame_measures(G, k, lo)
+		wr = Rotation.from_matrix(lo[:3, :3] @ Rp.T).as_rotvec()
+		out = [
+			far_penalty(lo) * 2000.0,
+			max(0.0, 0.55 - fm["axe_dans_bras"]) * 100.0,
+			max(0.0, fm["anneau_hors"] - RING_FIT) * 400.0,
+			fm["lame_dans_bras"] * 200.0,
+			(ax - self.arm_target(t)) / M_ARM_W,
+		]
+		c = arm_centroid_smooth(lo)
+		cL, cLp = self.centre_L(t), self.centre_L(t - H)
+		prev = getattr(self, "_cprev", None)
+		if c is not None and prev is not None and cL is not None and cLp is not None and t > AL_END + H:
+			out.append(max(0.0, (c[0] - prev) - max(0.0, cL - cLp)) * M_RIGHT_W)
+		else:
+			out.append(0.0)
+		self._cprev = None if c is None or t >= self.rest - 1e-9 else c[0]
+		e, eL, eLp = edge_top(lo), edge_top(self.lo_L(t)), edge_top(self.lo_L(t - H))
+		eprev = getattr(self, "_eprev", None)
+		if e is not None and eprev is not None and eL is not None and eLp is not None and t > AL_END + H:
+			out.append(max(0.0, (e - eprev) - max(0.0, eL - eLp)) * M_RIGHT_W / 2)
+		else:
+			out.append(0.0)
+		self._eprev = None if e is None or t >= self.rest - 1e-9 else e
+		out += list(np.degrees(wr - wp) * SMOOTH)
+		return np.array(out), wr
+
+	def __call__(self, t):
+		"""Cette méthode permet de donner (couteau, avant-bras) à l'instant t (images)."""
+		if t <= min(self.t0, AL_END):
+			return played(t)
+		return super().__call__(t)
+
+
 def write(pose, path, rest, start=T0, keys=None):
 	"""Cette méthode permet d'écrire la piste (format make_rbxm) : clés de la S3 jusqu'à `start`, quarts d'image ensuite
 	jusqu'au repos, images entières après (ou les instants `keys`), marqueurs de la S3."""
@@ -1547,6 +1696,14 @@ if __name__ == "__main__":
 	if cmd == "build":
 		name = sys.argv[2] if len(sys.argv) > 2 else "A"
 		target = sys.argv[3] if len(sys.argv) > 3 else OUT_DEFAULT
+		if name == "M":
+			af.FAR_END += ARM_EXT  # coupe du bras rallongé
+			jf.frame_penalty = far_penalty  # coude tendu admis dans le cadre (raccord invisible), coupe seule contrôlée
+			b = Bloc(**BLOC_L)
+			d = Lame(b, **LAME_M, top_x=1.05, end_w=float(os.environ.get("STAB_M_END_W", "0")))
+			write(d, target, d.rest, start=AL_END)
+			check(target)
+			raise SystemExit(0)
 		if name == "L":
 			for m in {id(af): af, id(jf.af): jf.af}.values():  # contrôle de la coupe sur le bras rallongé (deux instances du module)
 				m.FAR_END += ARM_EXT
