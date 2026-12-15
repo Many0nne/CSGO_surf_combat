@@ -620,7 +620,7 @@ return function(T, Loader)
 			T.expectEqual(Validator.authorizeHitscan(a, b.Character, rootOf(b.Character), 10 + AWP_EQUIP), 115)
 			local knifer = makePlayer(Vector3.zero)
 			equip(knifer, "M9Bayonet", nil, 20)
-			-- Verrou d'equip du couteau (1 s, CS:GO) : le client frappe au plus tôt à EquipTime, quelle que soit sa piste
+			-- Verrou d'equip de la M9 (0,8 s, piste accélérée) : le client frappe au plus tôt à EquipTime, quelle que soit sa piste
 			T.expectEqual(Validator.authorizeMelee(knifer, b.Character, "primary", 20 + KNIFE_EQUIP), 50)
 			T.expectEqual(#world.reports, 0)
 		end)

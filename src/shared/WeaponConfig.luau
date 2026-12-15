@@ -19,7 +19,9 @@ local MIASMA_STAB_TIME = 66 / 30
 -- Verrous d'action (#404) : ils reprennent les valeurs de CS:GO et ne dépendent pas de la longueur des pistes. Une piste
 -- plus longue que son verrou est coupée par l'action suivante (tir, lunette), comme dans CS:GO.
 --   EquipTime : arme inutilisable après la sortie (AWP : séquence draw, 1,267 s, `m_flDeployDuration` de CS2 ;
---               couteaux : 1 s codé en dur pour tous les couteaux, `hardcoded_knife_deploy_time` de weapon_knife.cpp).
+--               couteaux : 1 s codé en dur pour tous les couteaux, `hardcoded_knife_deploy_time` de weapon_knife.cpp ;
+--               exception assumée : la M9 sort en 0,8 s, piste Equip accélérée à ×1,25 (EquipAnimSpeed), comme MIASMA).
+--   EquipAnimSpeed : vitesse de lecture de la piste Equip (1 sans ce champ), pour que le verrou suive la piste.
 -- Pas de chargeur ni de rechargement : seule la cadence (FireDelay) limite les tirs.
 
 WeaponConfig.Weapons = {
@@ -104,7 +106,9 @@ WeaponConfig.Weapons = {
 		SecondaryDelay = 0.5,
 		Penetration = 0,
 		RunSpeedMultiplier = 1.0,
-		EquipTime = 1, -- piste Equip de 1 s, jouée à sa vitesse
+		-- Piste Equip de 1 s jouée à ×1,25 = 0,8 s ; le verrou suit la piste (on frappe dès la fin de la sortie)
+		EquipTime = 0.8,
+		EquipAnimSpeed = 1.25,
 		ShootAnimTime = 0.4, -- verrou d'action : le coup suivant coupe la fin de la piste (0,7 s)
 		ShootAnimations = { "Shoot", "Shoot2" }, -- slashs du clic gauche, joués en alternance
 		AttackFadeTime = 0, -- les coups partent sans fondu : la piste commence sur la pose de repos
@@ -145,7 +149,7 @@ WeaponConfig.Weapons = {
 		SecondaryDelay = 0.5,
 		Penetration = 0,
 		RunSpeedMultiplier = 1.0,
-		EquipTime = 1, -- comme la M9
+		EquipTime = 1, -- 1 s, valeur CS:GO des couteaux
 		ShootAnimTime = 0.4, -- verrou d'action, comme la M9
 		ShootAnimations = { "Shoot", "Shoot2" }, -- coups du clic gauche, joués en alternance
 		AttackFadeTime = 0, -- les coups partent sans fondu : la piste commence sur la pose de repos
@@ -243,7 +247,7 @@ WeaponConfig.Weapons = {
 		SecondaryDelay = 0.5,
 		Penetration = 0,
 		RunSpeedMultiplier = 1.0,
-		EquipTime = 1, -- comme la M9
+		EquipTime = 1, -- 1 s, valeur CS:GO des couteaux
 		ShootAnimTime = 0.4, -- verrou d'action, comme la M9
 		ShootAnimations = { "Shoot", "Shoot2" }, -- pistes de la M9, jouées en alternance
 		AttackFadeTime = 0, -- les coups partent sans fondu : la piste commence sur la pose de repos

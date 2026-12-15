@@ -170,6 +170,10 @@ identiques, seul `Eject` en plus.
 Le temps pendant lequel une arme est inutilisable (equip, tir, coup) est une valeur de jeu, réglée dans
 `WeaponConfig` (`EquipTime`, `FireDelay`/`ShootAnimTime`, `SecondaryAttack.AnimTime`) d'après CS:GO. Il ne
 se déduit jamais de la longueur d'une piste, et une piste ne s'étire ni ne s'accélère pour régler l'équilibrage.
+Exception assumée (comme MIASMA) : la M9 sort en 0,8 s au lieu de 1 s, par demande de l'utilisateur. Sa piste Equip est
+jouée à `EquipAnimSpeed = 1.25` (`AdjustSpeed` dans `ViewmodelSystem.playEquipAnimation`, `.rbxm` inchangé) et son
+`EquipTime` vaut 0,8 : le verrou suit la piste. `ViewKick` et les marqueurs de son lisent le temps de la piste, ils
+restent synchrones ; la 3e personne est plafonnée à 0,6 s (`WeaponThirdPerson.EQUIP_TIME_MAX`), donc inchangée.
 
 - **Piste plus longue que le verrou :** l'action suivante la coupe (tir et coup : `ViewmodelSystem.playAnimation`, fondu
   de l'arme ; lunette : `ViewmodelSystem.cutEquip`, sans fondu, l'arme est masquée). C'est
