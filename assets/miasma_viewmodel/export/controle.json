@@ -1,11 +1,10 @@
 {
- "descente_equip_studs": 5.919,
  "Equip": {
-  "images": 19,
-  "duree_s": 0.6,
+  "images": 37,
+  "duree_s": 1.2,
   "depart_vs_repos": [
-   5.9185,
-   0.0
+   9.1023,
+   59.527
   ],
   "fin_vs_repos": [
    0.0,
@@ -113,6 +112,26 @@
     "name": "Sursaut",
     "t": 4.2
    }
+  ]
+ },
+ "Idle": {
+  "images": 241,
+  "duree_s": 8.0,
+  "depart_vs_repos": [
+   0.0,
+   0.0
+  ],
+  "fin_vs_repos": [
+   0.0,
+   0.0
+  ],
+  "vue_max_deg": 0.0,
+  "vue_fin_deg": 0.0,
+  "marqueurs": [],
+  "boucle": true,
+  "ecart_max_vs_repos": [
+   0.0368,
+   0.288
   ]
  }
 }

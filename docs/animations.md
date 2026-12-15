@@ -644,6 +644,35 @@ mode Edit, cloner `StarterPlayer.StarterCharacter`, ancrer, poser chaque pièce 
 `WeaponThirdPerson.build(char, nom)` et placer les pièces soudées. Le `Grip` 3P du karambit se déduit de la prise du
 viewmodel : avant-bras fin → main R15 (X → -Z, Y → Y, Z → X).
 
+## MIASMA (#694) : Idle et Equip
+
+Chaîne : `assets/concepts/couteau-miasma/anim/specs_ie1.py` (Idle A, boucle de 8 s) et `specs_ie1b.py <d> A4` (sortie
+« Soulevée », 1,20 s) écrivent des `poses.json` ; `assets/miasma_viewmodel/export_anims.py <export> Idle=… Equip=…`
+ne réécrit que les pistes données (inutile de relancer le coup lourd H3, 15 min) ; `build.sh` écrit les
+KeyframeSequence et le viewmodel ; `tools/anim/publish.sh … Miasma_ Idle Equip`, ids dans `export/ids.json`, puis de
+nouveau `build.sh`. Preuve dans Studio : `preuve/preuve.luau` (mode Edit, `TRACK = "Idle"`) ; en jeu :
+`preuve/sonde_jeu.luau` (contexte Client) et `preuve/sonde_analyse.py` (`preuve/repos_rig.luau` relève les repères au
+repos du viewmodel construit).
+
+Ce qui a marché :
+- **Idle = piste bouclée en priorité Idle** (`Loop` et `Priority` de la KeyframeSequence, `loop`/`priority` de
+  `anim_Idle.json`) : l'image 240 (= image 0) est rajoutée pour que la boucle dure 8 s pile. `ViewmodelSystem` la lance
+  à l'équipement, sous les actions : les pistes d'action couvrent tous les joints à poids 1, l'Idle n'y transparaît pas,
+  et le fondu de fin naturel (0,3 s) ramène sur l'Idle au temps où elle en est. Écart de l'Idle à R2 : 0,037 stud et
+  0,29° au plus, donc un départ d'attaque (`AttackFadeTime = 0`) saute de 3,3 px au pire instant de la boucle.
+- **Respiration dans la piste, pas dans le code** : le balancement du viewmodel (`ViewmodelSystem`) ne lit que la visée
+  de la souris, nul à l'arrêt ; les deux s'additionnent sans se contredire.
+- **`EquipTime` = instant où l'arme arrive en tenue** (0,93 s), pas la durée de la piste (1,20 s) : le reste est le
+  tassement, qu'une attaque peut couper sans saut visible.
+- **Sortie sans vue** : la caméra ne bouge pas (pas de table dans `WeaponViewTables`).
+
+Pièges :
+- **Les mains sont déjà au bord bas de l'écran en R2.** Une sortie qui fait pendre la lame longtemps sous les mains se
+  passe hors cadre : l'image paraît figée (premiers essais, A2 et A3). Faire entrer l'arme en diagonale depuis le coin bas
+  droit, en mouvement continu (pointe ≥ 14 px par image de la première image visible au dépassement).
+- **Test de visibilité sur le contour de la lame et les avant-bras**, pas seulement sur la pointe, l'œil et les mains :
+  la base du fil, large, dépassait dans le coin dès l'image 0 (premier rendu d'A4, refait).
+
 ## Rig et code du viewmodel
 
 Repris du retour d'expérience de la M9 (`docs/notes/retex-viewmodel-m9.md`).

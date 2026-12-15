@@ -30,7 +30,7 @@ local Vector3 = roblox.Vector3
 local Enum = roblox.Enum
 
 local PREFIX = "Miasma_"
-local TRACKS = { "Equip", "Shoot", "Shoot2", "Stab", "Inspect" }
+local TRACKS = { "Idle", "Equip", "Shoot", "Shoot2", "Stab", "Inspect" }
 local BANDE_CENTRE = Vector3.new(-0.0016, 0.7155, 0.0065) -- origine_roblox de la Bande (miasma.json)
 local PIVOT_OEIL = Vector3.new(-0.066, -1.365, 0.02) -- repère PivotOeil (miasma.json)
 local PUPILLE = { OeilIris = true, OeilCornee = true }
@@ -172,15 +172,20 @@ local sounds = karambit:FindFirstChild("Sounds")
 assert(sounds, "dossier Sounds absent du viewmodel Karambit")
 sounds:Clone().Parent = model
 
--- pistes publiées (export/ids.json, sortie de tools/anim/publish.sh) : une Animation par piste lue par WeaponConfig
+-- pistes publiées (export/ids.json, sortie de tools/anim/publish.sh) : une Animation par piste lue par WeaponConfig.
+-- Une piste pas encore publiée (pas d'id) n'a pas d'Animation : build de contrôle avant publication, signalé ici.
 local idsPath = exportDir .. "/ids.json"
+local unpublished = {}
 if fs.isFile(idsPath) then
 	local ids = serde.decode("json", fs.readFile(idsPath))
 	local animations = Instance.new("Folder")
 	animations.Name = "Animations"
 	animations.Parent = model
 	for _, name in TRACKS do
-		assert(ids[name], "id d'animation manquant dans ids.json : " .. name)
+		if not ids[name] then
+			table.insert(unpublished, name)
+			continue
+		end
 		local anim = Instance.new("Animation")
 		anim.Name = name
 		anim.AnimationId = "rbxassetid://" .. tostring(ids[name])
@@ -341,8 +346,9 @@ end
 local function buildSequence(data)
 	local ks = Instance.new("KeyframeSequence")
 	ks.Name = PREFIX .. data.name
-	ks.Loop = false
-	ks.Priority = Enum.AnimationPriority.Action
+	-- Idle : bouclée, priorité Idle (jouée sous les actions) ; les autres pistes : une fois, priorité Action
+	ks.Loop = data.loop == true
+	ks.Priority = Enum.AnimationPriority[data.priority or "Action"]
 	local times, trs = {}, {}
 	for i, fr in data.frames do
 		times[i] = fr.t
@@ -420,4 +426,7 @@ for _ in motors do
 end
 print(string.format("rig : %d Motor6D, écart au repos %.2e stud, échelle de l'arme %.3f", count, worst, S))
 print(table.concat(report, "\n"))
+if #unpublished > 0 then
+	print("ATTENTION : pistes sans id dans ids.json, absentes du viewmodel : " .. table.concat(unpublished, ", "))
+end
 print("écrit : " .. outVm .. ", " .. outTool)

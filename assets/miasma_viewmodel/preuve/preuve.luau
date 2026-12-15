@@ -9,7 +9,7 @@
 -- éclairage rendus). Lire la ligne « [miasma_preuve] » avec get_console_output.
 
 local BASE = "http://localhost:34990"
-local TRACK = "Shoot" -- Equip, Shoot, Shoot2, Stab, Inspect
+local TRACK = "Shoot" -- Idle, Equip, Shoot, Shoot2, Stab, Inspect
 local FROM, TO = 1, math.huge -- images (index 1 = t 0)
 local CAPTURE = true -- false : mesures seules
 local SETTLE = 0.2
@@ -201,7 +201,7 @@ local function render()
 	local poses =
 		Http:JSONDecode(Http:GetAsync(BASE .. "/json?f=poses_" .. (if TRACK == "Shoot2" then "Shoot" else TRACK)))
 	local vue = nil
-	if TRACK ~= "Equip" then
+	if TRACK ~= "Equip" and TRACK ~= "Idle" then -- l'Idle et l'Equip ne tournent pas la vue
 		vue = Http:JSONDecode(Http:GetAsync(BASE .. "/json?f=vue_" .. TRACK)).rxryrz
 	end
 	local bande = src:FindFirstChild("Bande", true)

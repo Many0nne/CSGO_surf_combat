@@ -9,19 +9,23 @@ Sources (poses.json de `motion.to_json`, à 30 i/s, celles des rendus validés) 
 - `Shoot` et `Shoot2` : attaque 1 A10 avec la secousse B (`specs_s1.py`, piste `SecousseB`) ;
 - `Stab` : coup lourd H3 (`specs_h3.py`, piste `LourdH3`) ;
 - `Inspect` : B3 (`specs_i3.py`) ;
-- `Equip` : sortie provisoire (décision du relecteur, 14/12) : la tenue R2 monte depuis le bas du cadre en 0,6 s, sans
-  autre mouvement ; elle sera remplacée.
+- `Idle` : boucle A de 8 s (`specs_ie1.py`, piste `IdleA`), bouclée et en priorité Idle : l'image 240 (= image 0) est
+  rajoutée pour que la boucle dure 8 s ;
+- `Equip` : sortie A4 « Soulevée », 1,20 s, arme en R2 à 0,93 s (`specs_ie1b.py <d> A4`, piste `EquipA4`). Elle
+  remplace la sortie provisoire d'E1 (R2 montée du bas du cadre en 0,6 s).
 
 La pose de repos du rig (Transform identité) est la tenue R2, première image de l'attaque 1 : sans piste, le viewmodel
 y reste. La vue (rotation de la caméra avec le coup, secousses) ne va pas dans une KeyframeSequence : elle est écrite
 par image dans `vue_<Nom>.json` pour le code caméra, en angles de `CFrame.fromEulerAnglesYXZ(rx, ry, rz)` composés à
 droite de la caméra du joueur. C'est la matrice du rendu validé (`studio_poses.luau` : `camCF * vue`), donc l'ordre
-des angles du rendu, pas celui des tables `VUE` des specs (piège de la reprise).
+des angles du rendu, pas celui des tables `VUE` des specs (piège de la reprise). L'Idle et l'Equip n'ont pas de vue.
 
-Usage (racine du worktree) :
-  uv run assets/miasma_viewmodel/export_anims.py <poses_s1.json> <poses_h3.json> <poses_i3.json> <sortie>
-Produire les poses : `uv run motion.py specs_s1.py <d> SecousseB`, `uv run motion.py specs_h3.py <d> LourdH3`
-(≈ 15 min), `uv run specs_i3.py <d>`, depuis `assets/concepts/couteau-miasma/anim/`.
+Usage (racine du worktree), seules les pistes données sont réécrites (les autres gardent leur export) :
+  uv run assets/miasma_viewmodel/export_anims.py <sortie> [Shoot=<poses_s1.json>] [Stab=<poses_h3.json>]
+      [Inspect=<poses_i3.json>] [Idle=<poses_ie1.json>] [Equip=<poses_ie1b.json>]
+Produire les poses, depuis `assets/concepts/couteau-miasma/anim/` : `uv run motion.py specs_s1.py <d> SecousseB`,
+`uv run motion.py specs_h3.py <d> LourdH3` (≈ 15 min), `uv run specs_i3.py <d>`, `uv run specs_ie1.py <d>` (≈ 20 s),
+`uv run specs_ie1b.py <d> A4` (≈ 35 s).
 """
 
 import json
@@ -47,8 +51,11 @@ SURSAUT = 4.2  # specs_i3.TS
 AVANCE_SON = 0.22
 EXTINCTIONS = [2.4, 3.6, SURSAUT]
 
-EQUIP_DUREE = 0.6
-EQUIP_MARGE = 0.15  # studs sous le bas du cadre à la première image
+# piste des poses.json à garder quand le fichier en contient plusieurs (specs_ie1 : IdleA, IdleB, EquipA… ;
+# specs_ie1b : EquipA4, RaccordA4)
+PISTE_SOURCE = {"Idle": "IdleA", "Equip": "EquipA4"}
+BOUCLES = {"Idle"}  # pistes bouclées, en priorité Idle (les autres : priorité Action)
+VUES = ("Shoot", "Stab", "Inspect")  # pistes qui tournent la vue (WeaponViewTables)
 
 
 # Cette méthode permet de convertir une matrice 4x4 (rotation éventuellement mise à l'échelle) en 12 composantes de
@@ -76,70 +83,19 @@ def image(p, t):
             "arms": arms}
 
 
-# Cette méthode permet de lire une piste de poses.json (une image tous les 1/30 s) en images de piste et en vue.
-def lire(chemin):
+# Cette méthode permet de lire une piste de poses.json (une image tous les 1/30 s) en images de piste et en vue,
+# lorsque le fichier ne contient que cette piste ou qu'on la désigne par son nom (`piste`). Une piste bouclée reçoit sa
+# première image à la fin (t = durée), pour que la boucle dure le temps de la source.
+def lire(chemin, piste=None, boucle=False):
     poses = json.load(open(chemin, encoding="utf-8"))
+    if piste is not None:
+        poses = [p for p in poses if p["meta"]["track"] == piste]
+        assert poses, f"piste {piste} absente de {chemin}"
+    if boucle:
+        poses = poses + [poses[0]]
     frames = [image(p, i / FPS) for i, p in enumerate(poses)]
     vues = [np.eye(4) if p.get("vue") is None else np.asarray(p["vue"], float) for p in poses]
     return poses, frames, vues
-
-
-# Cette méthode permet de déplacer toute une image (arme et bras) dans l'espace caméra lorsqu'on construit l'Equip.
-def decaler(fr, d, t):
-    out = json.loads(json.dumps(fr))
-    out["t"] = round(t, 6)
-    out["W"][1] += d
-    for a in out["arms"].values():
-        a["upper"][1] += d
-        a["lower"][1] += d
-    return out
-
-
-# Cette méthode permet de calculer de combien descendre la tenue R2 pour qu'arme et avant-bras soient sous le bas du
-# cadre (FOV 90° vertical, 16:9) : boîtes des pièces de l'arme et des avant-bras, points le long des arêtes.
-def descente_hors_cadre(pose):
-    M = np.asarray(pose["M"], float)
-    pts = []
-    for pc in MIASMA["pieces"].values():
-        c, h = np.asarray(pc["centre_boite_roblox"], float), np.asarray(pc["taille_studs_roblox"], float) / 2
-        for sx in (-1, 1):
-            for sy in (-1, 1):
-                for sz in (-1, 1):
-                    pts.append(M[:3, :3] @ (c + h * [sx, sy, sz]) + M[:3, 3])
-    for a in pose["arms"].values():
-        L = np.asarray(a["lower"], float)
-        for k in np.linspace(-0.5, 0.5, 21):
-            for sx in (-1, 1):
-                for sz in (-1, 1):
-                    pts.append(L[:3, :3] @ np.array([0.425 * sx, a["lower_len"] * k, 0.425 * sz]) + L[:3, 3])
-    need = 0.0
-    for p in pts:
-        depth = -p[2]
-        if depth <= 0.1 or abs(p[0]) > depth * 16 / 9 * 1.05:
-            continue  # derrière la caméra, ou hors du cadre sur le côté
-        need = max(need, p[1] + depth)  # il faut y + d < -profondeur
-    return need + EQUIP_MARGE
-
-
-# Cette méthode permet de construire la sortie provisoire : la tenue R2 monte depuis le bas du cadre en 0,6 s
-# (décélération jusqu'à l'arrêt, départ franc), sans rotation ni rotation de vue ; renvoie aussi ces images au format
-# poses.json, pour le rendu de contrôle.
-def equip(repos_pose, repos):
-    D = descente_hors_cadre(repos_pose)
-    n = int(round(EQUIP_DUREE * FPS))
-    frames = []
-    poses = []
-    for i in range(n + 1):
-        u = i / n
-        d = -D * (1 - u) ** 3
-        frames.append(decaler(repos, d, i / FPS))
-        # même image au format poses.json (rendu de contrôle par studio_poses.luau)
-        p = json.loads(json.dumps(repos_pose))
-        p["name"], p["meta"], p["vue"] = f"Equip_{i:04d}", {"track": "Equip", "t": i / FPS}, None
-        for M in [p["M"]] + [a[k] for a in p["arms"].values() for k in ("upper", "lower")]:
-            M[1][3] += d
-        poses.append(p)
-    return frames, D, poses
 
 
 # Cette méthode permet de mesurer l'écart entre deux images (position de la pointe et des poignets en studs, angle de
@@ -184,35 +140,52 @@ def ecrire_luau(vues, chemin):
 
 
 if __name__ == "__main__":
-    src_s1, src_h3, src_i3, out = sys.argv[1:5]
+    out = sys.argv[1]
+    sources = dict(a.split("=", 1) for a in sys.argv[2:])
+    inconnues = set(sources) - {"Shoot", "Stab", "Inspect", "Idle", "Equip"}
+    assert not inconnues, f"pistes inconnues : {sorted(inconnues)}"
     os.makedirs(out, exist_ok=True)
+    rig_path = os.path.join(out, "rig_miasma.json")
+    # pose de repos du rig : première image de l'attaque 1, ou celle de l'export existant
+    rig = None
+    if "Shoot" not in sources:
+        rig = json.load(open(rig_path, encoding="utf-8"))
     pistes = {}
-    poses_s1, fr_s1, vue_s1 = lire(src_s1)
-    poses_h3, fr_h3, vue_h3 = lire(src_h3)
-    poses_i3, fr_i3, vue_i3 = lire(src_i3)
-    repos_pose, repos = poses_s1[0], fr_s1[0]
-    fr_eq, descente, poses_eq = equip(repos_pose, repos)
-    json.dump(poses_eq, open(os.path.join(out, "poses_Equip.json"), "w", encoding="utf-8"))
-    stab = {"name": "Stab Sound", "t": DEGATS_ATTAQUE}
-    pistes["Equip"] = (fr_eq, [np.eye(4)] * len(fr_eq), [])
-    pistes["Shoot"] = (fr_s1, vue_s1, [stab])
-    pistes["Shoot2"] = (fr_s1, vue_s1, [stab])
-    pistes["Stab"] = (fr_h3, vue_h3, [{"name": "Stab Sound", "t": DEGATS_LOURD}])
-    murm = [{"name": "Murmure1", "t": 0.0}] + [
-        {"name": f"Murmure{k + 2}", "t": round(MURMURES[k + 1] - AVANCE_SON, 4)} for k in range(2)]
-    fins = [{"name": f"Murmure{k + 1}Fin", "t": t} for k, t in enumerate(EXTINCTIONS[:2])]
-    pistes["Inspect"] = (fr_i3, vue_i3, murm + fins + [{"name": "Sursaut", "t": SURSAUT}])
+    lues = {nom: lire(chemin, PISTE_SOURCE.get(nom), nom in BOUCLES) for nom, chemin in sources.items()}
+    repos = lues["Shoot"][1][0] if "Shoot" in lues else rig["repos"]
+    if "Shoot" in lues:
+        _, fr_s1, vue_s1 = lues["Shoot"]
+        stab = {"name": "Stab Sound", "t": DEGATS_ATTAQUE}
+        pistes["Shoot"] = (fr_s1, vue_s1, [stab])
+        pistes["Shoot2"] = (fr_s1, vue_s1, [stab])
+    if "Stab" in lues:
+        pistes["Stab"] = (lues["Stab"][1], lues["Stab"][2], [{"name": "Stab Sound", "t": DEGATS_LOURD}])
+    if "Inspect" in lues:
+        murm = [{"name": "Murmure1", "t": 0.0}] + [
+            {"name": f"Murmure{k + 2}", "t": round(MURMURES[k + 1] - AVANCE_SON, 4)} for k in range(2)]
+        fins = [{"name": f"Murmure{k + 1}Fin", "t": t} for k, t in enumerate(EXTINCTIONS[:2])]
+        pistes["Inspect"] = (lues["Inspect"][1], lues["Inspect"][2], murm + fins + [{"name": "Sursaut", "t": SURSAUT}])
+    for nom in ("Idle", "Equip"):
+        if nom in lues:
+            poses, frames, vues = lues[nom]
+            assert all(np.allclose(V, np.eye(4)) for V in vues), f"{nom} : la vue ne doit pas bouger"
+            pistes[nom] = (frames, vues, [])
+            # poses du rendu validé, pour la preuve d'identité (preuve/serveur.py) ; sans l'image de bouclage
+            json.dump(poses[:-1] if nom in BOUCLES else poses,
+                      open(os.path.join(out, f"poses_{nom}.json"), "w", encoding="utf-8"))
 
-    tables = {nom: [yxz(V) for V in pistes[nom][1]] for nom in ("Shoot", "Stab", "Inspect")}
-    ecrire_luau(tables, os.path.join(HERE, "..", "..", "src", "shared", "WeaponViewTables.luau"))
-    controle = {"descente_equip_studs": round(descente, 3)}
-    echelles = sorted({round(f["scale"], 6) for p in pistes.values() for f in p[0]})
+    controle_path = os.path.join(out, "controle.json")
+    controle = json.load(open(controle_path, encoding="utf-8")) if os.path.isfile(controle_path) else {}
+    controle.pop("descente_equip_studs", None)  # sortie provisoire d'E1, remplacée par A4
+    echelles = sorted({round(f["scale"], 6) for p in pistes.values() for f in p[0]}
+                      | ({round(rig["scale"], 6)} if rig else set()))
     assert len(echelles) == 1, f"échelle de l'arme non constante : {echelles}"
     for nom, (frames, vues, marqueurs) in pistes.items():
         duree = frames[-1]["t"]
-        json.dump({"name": nom, "loop": False, "duree": duree, "frames": frames, "markers": marqueurs},
+        json.dump({"name": nom, "loop": nom in BOUCLES, "priority": "Idle" if nom in BOUCLES else "Action",
+                   "duree": duree, "frames": frames, "markers": marqueurs},
                   open(os.path.join(out, f"anim_{nom}.json"), "w", encoding="utf-8"))
-        if nom != "Equip":
+        if nom in VUES or nom == "Shoot2":
             json.dump({"piste": nom, "fps": FPS, "duree": duree,
                        "note": "rotation de vue par image, composée à droite de la caméra du joueur : "
                                "camera.CFrame * CFrame.fromEulerAnglesYXZ(rx, ry, rz) ; secousse comprise",
@@ -224,7 +197,13 @@ if __name__ == "__main__":
                                                   for V in vues), 2),
                          "vue_fin_deg": round(math.degrees(Rotation.from_matrix(vues[-1][:3, :3]).magnitude()), 3),
                          "marqueurs": marqueurs}
-    json.dump({"scale": echelles[0], "repos": repos, "fps": FPS}, open(os.path.join(out, "rig_miasma.json"), "w",
-                                                                       encoding="utf-8"))
-    json.dump(controle, open(os.path.join(out, "controle.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    print(json.dumps(controle, ensure_ascii=False))
+        if nom in BOUCLES:
+            controle[nom]["boucle"] = True
+            controle[nom]["ecart_max_vs_repos"] = list(np.max([ecart(f, repos) for f in frames], axis=0).tolist())
+    # tables de vue du code caméra, relues des vue_<Nom>.json (pistes réécrites ou export existant)
+    tables = {nom: json.load(open(os.path.join(out, f"vue_{nom}.json"), encoding="utf-8"))["rxryrz"] for nom in VUES}
+    ecrire_luau(tables, os.path.join(HERE, "..", "..", "src", "shared", "WeaponViewTables.luau"))
+    if "Shoot" in lues:
+        json.dump({"scale": echelles[0], "repos": repos, "fps": FPS}, open(rig_path, "w", encoding="utf-8"))
+    json.dump(controle, open(controle_path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print(json.dumps({nom: controle[nom] for nom in pistes}, ensure_ascii=False))
