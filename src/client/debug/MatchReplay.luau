@@ -625,7 +625,7 @@ local function handleEvent(session: Session, event: Event, live: boolean)
 		return
 	elseif event.k == E.HIT then
 		if mine then
-			HitSound.play()
+			HitSound.play(event.kl == true, event.hs == true)
 			if session.gameHud and session.alive then
 				Hitmarker.show(event.kl == true, event.hs == true)
 			end

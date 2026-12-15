@@ -1,6 +1,7 @@
 -- Hitmarker (#44, dessin #467) : éclats d'impact au centre de l'écran quand le serveur confirme une touche (HitShards),
 -- os à ombre noire. Un tir à la tête les affiche en rouge d'impact (#60) ; un kill les fait plus grands, tenus plus
--- longtemps et jaillir plus loin. Chaque touche confirmée joue aussi un tick (HitSound, #402).
+-- longtemps et jaillir plus loin. Chaque touche confirmée joue aussi un son de touche, de tête ou de kill (HitSound,
+-- #402, #726).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -73,7 +74,7 @@ function Hitmarker.init()
 	NetworkProtocol.getRemote(NetworkProtocol.Names.HIT_CONFIRM).OnClientEvent
 		:Connect(function(isKill: boolean, isHeadshot: boolean)
 			Hitmarker.show(isKill == true, isHeadshot == true)
-			HitSound.play()
+			HitSound.play(isKill == true, isHeadshot == true)
 		end)
 end
 
