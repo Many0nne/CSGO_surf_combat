@@ -73,9 +73,8 @@ function KillEffectRules.shardFrame(t: number): (number, number, number, number)
 	return travel, grow * shrink, transparency, t * t
 end
 
--- Cette méthode permet de tirer la direction d'un éclat lorsqu'une gerbe jaillit : `away` va du tueur vers la victime,
--- l'éclat `index` sur `count` prend sa place sur une étoile dans le plan de l'écran, décalée au hasard, puis penche
--- vers le tueur et vers le haut. Vecteur unitaire.
+-- Cette méthode permet de tirer la direction unitaire de l'éclat `index` sur `count` lorsqu'une gerbe jaillit : place
+-- sur une étoile dans le plan de l'écran (`away` : tueur → victime), décalée au hasard, penchée vers le tueur et le haut.
 function KillEffectRules.shardDirection(away: Vector3, index: number, count: number, rand: Rand): Vector3
 	local forward = if away.Magnitude > 1e-6 then away.Unit else Vector3.zAxis
 	local right = forward:Cross(Vector3.yAxis)
