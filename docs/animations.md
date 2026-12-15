@@ -672,6 +672,20 @@ Pièges :
   droit, en mouvement continu (pointe ≥ 14 px par image de la première image visible au dépassement).
 - **Test de visibilité sur le contour de la lame et les avant-bras**, pas seulement sur la pointe, l'œil et les mains :
   la base du fil, large, dépassait dans le coin dès l'image 0 (premier rendu d'A4, refait).
+- **Vérification en jeu** (E2, 15/12) :
+  - `PrimaryPart` du viewmodel absent dans Studio, et une reconnexion Rojo (nouvelle `rev` dans
+    `worktrees/.run/studio.target`) ne le rétablit pas : le remettre sur `HumanoidRootPart` en mode Edit, comme dans
+    le fichier, avant le playtest.
+  - MIASMA n'est pas dans `DEFAULT_ITEMS` : `DebugPlaytest` échoue (« aucun outil ») tant qu'il n'est pas équipé. Au
+    menu (personnage absent), `EquipItem:FireServer("knife", "weapon.miasma", "")` depuis le client ; un Tool cloné
+    dans le sac est retiré par `InventoryStore`. Remettre ensuite le couteau d'avant : l'équipement est sauvegardé.
+  - Appuyer sur la touche de l'arme en main ne la range pas : pour rejouer une sortie, passer par l'autre arme (1 puis
+    2).
+  - `record_window.py` lit l'écran : Studio doit être au premier plan, sinon rien n'est gardé.
+  - Une réponse d'`execute_luau` est coupée à 100 000 caractères : relire la sonde par tranches de 180 relevés.
+  - Mesures (sonde en jeu) : Idle à 0,0008 stud et 0,03° de l'export, Equip à 0,0016 stud (avant-bras 0,008 stud) ;
+    retour sur l'Idle en fin d'Equip, d'attaque 1, de coup lourd et d'Inspect par pas de 0,2 à 0,44 px, comme l'Idle
+    seule (0,3 px).
 
 ## Rig et code du viewmodel
 
