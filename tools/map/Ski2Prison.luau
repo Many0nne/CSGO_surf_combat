@@ -1,20 +1,23 @@
 --!nocheck
 -- Prison de Ski2 (#743), posée par build_ski2.luau à la place des murs pleins de la boîte au-dessus de la salle
 -- d'apparition (brushes retirés dans Ski2Brushes) : sol plein d'origine gardé, quatre murs et un plafond en barreaux.
+-- Mécanique (chute → prison, décompte, ouverture) : src/server/PrisonService.luau, règles dans src/shared/PrisonRules.luau
+-- (mêmes noms et attributs que ci-dessous).
 -- Coordonnées du relevé (sans le décalage de la map, ajouté par build_ski2). Cf. docs/maps.md « Ski2 ».
 --
 -- Collision : les barreaux sont du décor (ni collision ni requête). Chaque mur et le plafond ont un panneau invisible
 -- (`Blocker`, Transparency 1) qui arrête les corps (rayons du mouvement) et porte le groupe `prison_bars` : les rayons de
 -- tir et de vue l'écartent (MapGeometry.PASSBULLETS_GROUPS). Le cadre (traverses, poteaux d'angle) arrête tout.
--- Ouverture : un mur `Opens` escamote ses barreaux dans sa traverse basse (attributs OpenSize et OpenOffset de chaque
--- barreau : taille et déplacement relatif, indépendants du décalage de la map) et coupe son panneau.
+-- Ouverture : chaque face `Opens` (les cinq, #743) escamote ses barreaux dans une traverse (attributs OpenSize et
+-- OpenOffset de chaque barreau : taille et déplacement relatif, indépendants du décalage de la map) et coupe son panneau :
+-- les murs dans leur traverse basse, le plafond dans la traverse haute sud (ses plats dans l'ouest).
 --
 -- Arborescence (dans Geometry) :
 --   Prison/Cell             volume intérieur (invisible, sans collision) : qui est dedans
 --   Prison/Arrivals/ArrNN   points d'arrivée au sol (comme GroundSpawns), relevés sur les destinations d'origine
 --   Prison/Frame            traverses basses et hautes, poteaux d'angle
---   Prison/Ceiling          barreaux et panneau du plafond (fixe)
---   Prison/Walls/<Côté>     Model North, South, East, West : barreaux et panneau, attribut Opens
+--   Prison/Walls/<Face>     Model North, South, East, West, Ceiling : barreaux (et plats) et panneau, attribut Opens
+-- Attribut de Prison : BotExit (direction horizontale par laquelle un bot sort, vers le toit de la salle d'apparition).
 
 local roblox = if Vector3 then nil else require("@lune/roblox")
 local V3 = if roblox then roblox.Vector3 else Vector3
@@ -35,6 +38,7 @@ Ski2Prison.OPENS = "Opens" -- attribut d'un mur : vrai s'il s'ouvre
 Ski2Prison.OPEN_SIZE = "OpenSize" -- attribut d'un barreau : taille ouvert
 Ski2Prison.OPEN_OFFSET = "OpenOffset" -- attribut d'un barreau : déplacement du centre, ouvert
 Ski2Prison.GROUP = "prison_bars" -- groupe des panneaux (MapGeometry.PASSBULLETS_GROUPS)
+Ski2Prison.BOT_EXIT = "BotExit" -- attribut de Prison : direction de sortie des bots
 
 -- Boîte d'origine (relevé, studs) : faces intérieures des murs retirés, sol des brushes 4 et 1695
 Ski2Prison.FLOOR = 297.2
@@ -44,9 +48,14 @@ Ski2Prison.WEST = -55.85
 Ski2Prison.EAST = 25.35
 Ski2Prison.SOUTH = -272.9
 Ski2Prison.NORTH = -233.7
--- Murs qui s'ouvrent : le sud donne sur le toit de la salle d'apparition (42,6 studs plus bas) ; l'est donne sur le
--- vide (fond de la map), il ne s'ouvre jamais (cf. docs/maps.md « Prison »)
-Ski2Prison.EXITS = { South = true }
+-- Faces qui s'ouvrent : toutes (choix de l'utilisateur, #743). Le sud donne sur le toit de la salle d'apparition
+-- (42,6 studs plus bas), le nord sur la première rampe, l'ouest sur la rampe 533, l'est sur le vide (retour en prison,
+-- voulu) ; cf. docs/maps.md « Prison ».
+Ski2Prison.EXITS = { North = true, South = true, West = true, East = true, Ceiling = true }
+-- Sortie des bots : vers le sud, sur le toit de la salle d'apparition (dans leur plan de navigation)
+Ski2Prison.BOT_EXIT_DIR = V3.new(0, 0, -1)
+-- Regard à l'arrivée : vers le nord, l'arène
+Ski2Prison.ARRIVAL_LOOK = V3.new(0, 0, 1)
 
 local DEPTH = 0.7 -- épaisseur des traverses et des panneaux
 local SILL = 0.6 -- hauteur de la traverse basse (marche franchie : STEPUP_HEIGHT 1,2)
@@ -124,6 +133,23 @@ local function bar(a, b, parent)
 	return p
 end
 
+-- Cette méthode permet de créer une face qui s'ouvre (Model, attribut Opens selon EXITS) dans `parent`.
+local function face(name, parent)
+	local m = New("Model")
+	m.Name = name
+	m:SetAttribute(Ski2Prison.OPENS, Ski2Prison.EXITS[name] == true)
+	m.Parent = parent
+	return m
+end
+
+-- Cette méthode permet de donner à une pièce sa pose ouverte : rétractée le long de son axe X (longueur), vers le
+-- bout `toward` (-1 : bout -X), jusqu'à STUB.
+local function retract(p, toward)
+	local size = p.Size
+	p:SetAttribute(Ski2Prison.OPEN_SIZE, V3.new(STUB, size.Y, size.Z))
+	p:SetAttribute(Ski2Prison.OPEN_OFFSET, p.CFrame.RightVector * (toward * (size.X - STUB) / 2))
+end
+
 -- Cette méthode permet de poser un panneau invisible qui arrête les corps et laisse passer balles et regard.
 local function blocker(cf, size, parent)
 	local p = piece(Ski2Prison.BLOCKER, cf, size, nil, parent)
@@ -142,10 +168,10 @@ function Ski2Prison.build(geometry, folderOf)
 	local prison = folderOf(geometry, Ski2Prison.FOLDER)
 	local frame = folderOf(prison, "Frame")
 	local walls = folderOf(prison, Ski2Prison.WALLS)
-	local ceiling = folderOf(prison, "Ceiling")
 	local arrivals = folderOf(prison, Ski2Prison.ARRIVALS)
 	local floor, top = Ski2Prison.FLOOR, Ski2Prison.TOP
 	local w, e, s, n = Ski2Prison.WEST, Ski2Prison.EAST, Ski2Prison.SOUTH, Ski2Prison.NORTH
+	prison:SetAttribute(Ski2Prison.BOT_EXIT, Ski2Prison.BOT_EXIT_DIR)
 	local barLo, barHi = floor + SILL - SINK, top - HEADER + SINK
 
 	-- poteaux d'angle
@@ -170,36 +196,34 @@ function Ski2Prison.build(geometry, folderOf)
 		piece("Sill", axisCf + V3.new(0, floor + SILL / 2, 0), V3.new(len, SILL, DEPTH), FRAME, frame)
 		piece("Header", axisCf + V3.new(0, top - HEADER / 2, 0), V3.new(len, HEADER, DEPTH), FRAME, frame)
 		count += 2
-		local wall = New("Model")
-		wall.Name = side
-		wall:SetAttribute(Ski2Prison.OPENS, Ski2Prison.EXITS[side] == true)
-		wall.Parent = walls
+		local wall = face(side, walls)
 		local nBars = math.max(1, math.floor(len / PITCH + 0.5) - 1)
 		local step = len / (nBars + 1)
-		local barLen = barHi - barLo
 		for k = 1, nBars do
 			local p = mid + along * (-len / 2 + k * step)
-			local b0 = bar(V3.new(p.X, barLo, p.Z), V3.new(p.X, barHi, p.Z), wall)
-			b0:SetAttribute(Ski2Prison.OPEN_SIZE, V3.new(STUB, BAR, BAR))
-			b0:SetAttribute(Ski2Prison.OPEN_OFFSET, V3.new(0, -(barLen - STUB) / 2, 0))
+			-- axe X du barreau vers le haut : rétracté vers le bas, dans la traverse basse
+			retract(bar(V3.new(p.X, barLo, p.Z), V3.new(p.X, barHi, p.Z), wall), -1)
 			count += 1
 		end
 		blocker(axisCf + V3.new(0, (floor + top) / 2, 0), V3.new(len, top - floor, DEPTH), wall)
 		count += 1
 	end
 
-	-- plafond : barreaux nord-sud entre les traverses hautes, deux plats en travers, panneau
+	-- plafond : barreaux nord-sud entre les traverses hautes (rétractés dans la traverse sud), deux plats en travers
+	-- d'axe à axe (rétractés dans la traverse ouest), panneau
+	local ceiling = face("Ceiling", walls)
 	local spanX = (e - w) - POST
 	local nRoof = math.floor(spanX / PITCH + 0.5) - 1
 	local stepX = spanX / (nRoof + 1)
 	local roofY = top - BAR / 2
 	for k = 1, nRoof do
 		local x = w + POST / 2 + k * stepX
-		bar(V3.new(x, roofY, s), V3.new(x, roofY, n), ceiling)
+		-- axe X du barreau vers le nord : rétracté vers le sud
+		retract(bar(V3.new(x, roofY, s), V3.new(x, roofY, n), ceiling), -1)
 		count += 1
 	end
 	for _, z in STRAPS do
-		ghost(piece("Strap", CF.new((w + e) / 2, top - 0.15, z), V3.new(spanX, 0.3, 0.6), FRAME, ceiling))
+		retract(ghost(piece("Strap", CF.new((w + e) / 2, top - 0.15, z), V3.new(e - w, 0.3, 0.6), FRAME, ceiling)), -1)
 		count += 1
 	end
 	blocker(CF.new((w + e) / 2, top - HEADER / 2, (s + n) / 2), V3.new(e - w, HEADER, n - s), ceiling)
@@ -220,19 +244,8 @@ function Ski2Prison.build(geometry, folderOf)
 	count += 1
 
 	-- points d'arrivée au sol (convention de MapBuild.spawnPoint : boîte de 2 × 1 × 2 posée 0,029 au-dessus du sol),
-	-- regard vers le mur qui s'ouvre
-	local look = V3.new(0, 0, -1)
-	for side, open in Ski2Prison.EXITS do
-		if open then
-			look = ({
-				North = V3.new(0, 0, 1),
-				South = V3.new(0, 0, -1),
-				West = V3.new(-1, 0, 0),
-				East = V3.new(1, 0, 0),
-			})[side]
-			break
-		end
-	end
+	-- regard vers l'arène
+	local look = Ski2Prison.ARRIVAL_LOOK
 	for i, xz in Ski2Prison.ARRIVAL_XZ do
 		local pos = V3.new(xz[1], floor + 0.029 + 0.5, xz[2])
 		-- repère horizontal construit à la main : CFrame.lookAt est faux sous Lune pour ±Z (docs/maps.md « Pièges »)

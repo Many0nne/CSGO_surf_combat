@@ -74,16 +74,36 @@ return function(T, Loader)
 			end
 		end)
 
-		T.it("n'ouvre que les murs de sortie, jamais l'est (vide)", function()
+		T.it("ouvre les cinq faces, plafond et est compris (#743), et donne la sortie des bots", function()
 			local _, prison = build()
 			local walls = prison[Ski2Prison.WALLS]
-			T.expectEqual(walls.East:GetAttribute(Ski2Prison.OPENS), false)
-			T.expectEqual(walls.South:GetAttribute(Ski2Prison.OPENS), Ski2Prison.EXITS.South == true)
-			local any = false
-			for _, wall in walls:GetChildren() do
-				any = any or wall:GetAttribute(Ski2Prison.OPENS)
+			T.expectEqual(#walls:GetChildren(), 5)
+			for _, name in { "North", "South", "East", "West", "Ceiling" } do
+				T.expectEqual(walls[name]:GetAttribute(Ski2Prison.OPENS), true)
 			end
-			T.expect(any, "au moins un mur qui s'ouvre")
+			T.expectEqual(prison:GetAttribute(Ski2Prison.BOT_EXIT), Vector3.new(0, 0, -1))
+		end)
+
+		T.it("rentre les barreaux et les plats du plafond dans les traverses hautes sud et ouest", function()
+			local _, prison = build()
+			local half = 0.35 -- demi-épaisseur des traverses
+			local bars = 0
+			for _, p in prison[Ski2Prison.WALLS].Ceiling:GetChildren() do
+				if p.Name ~= Ski2Prison.BLOCKER then
+					local size = p:GetAttribute(Ski2Prison.OPEN_SIZE)
+					local offset = p:GetAttribute(Ski2Prison.OPEN_OFFSET)
+					local center = p.CFrame.Position + offset
+					local axis = p.CFrame.RightVector
+					local a, b = center - axis * (size.X / 2), center + axis * (size.X / 2)
+					if p.Name == "Bar" then
+						bars += 1
+						T.expect(math.max(a.Z, b.Z) <= Ski2Prison.SOUTH + half, "barreau hors de la traverse sud")
+					else
+						T.expect(math.max(a.X, b.X) <= Ski2Prison.WEST + half, "plat hors de la traverse ouest")
+					end
+				end
+			end
+			T.expect(bars >= 40, "barreaux du plafond")
 		end)
 
 		T.it("escamote chaque barreau ouvert dans la traverse basse", function()
@@ -100,6 +120,17 @@ return function(T, Loader)
 					T.expectNear(p.CFrame.Position.Y + offset.Y - size.X / 2, bottom, 1e-3)
 				end
 			end
+		end)
+
+		T.it("reprend les noms et attributs lus par le jeu (PrisonRules)", function()
+			local PrisonRules = Loader.new():require("src/shared/PrisonRules")
+			for _, key in
+				{ "FOLDER", "CELL", "ARRIVALS", "WALLS", "BLOCKER", "OPENS", "OPEN_SIZE", "OPEN_OFFSET", "BOT_EXIT" }
+			do
+				T.expectEqual(Ski2Prison[key], PrisonRules[key])
+			end
+			local _, prison = build()
+			T.expectEqual(PrisonRules.find(prison.Parent.Parent), prison)
 		end)
 
 		T.it("pose les points d'arrivée au sol, dans le volume intérieur", function()
