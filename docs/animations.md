@@ -870,6 +870,18 @@ Pièges et mesures :
 - **Studio et Rojo :** le code d'un worktree n'arrive dans Studio qu'après la connexion du plugin à son port (un clic
   de l'utilisateur, en mode Edit). Vérifier que le code attendu est bien là avant de conclure sur un test.
 
+- **Sortie d'arme : une image de pose de repos avant l'Equip (#694, E2b) :** le viewmodel était rendu visible dans
+  `equipTool` en même temps que `Play` de l'Equip. Or Roblox rend l'image avant le pas d'animation qui applique la
+  piste. Le joueur voyait donc une image de la pose restée dans les joints : MIASMA entier en R2 avant d'entrer par le
+  coin, Karambit à sa pose de repos. À la première sortie d'une session, une piste pas encore chargée reste à t = 0 :
+  l'AWP restait 14 images (0,3 s) à sa pose de repos.
+  - Correctif : `ViewmodelReveal` (testé), branché en `PostSimulation`. Le viewmodel n'apparaît qu'une fois sa piste de
+    sortie chargée et avancée d'un pas, avec un secours à 1 s.
+  - `setVisible(true)` (lunette) attend aussi ce moment, `setVisible(false)` l'annule.
+  - Mesure par la sonde `preuve/sonde_sortie.luau` (image rendue : visibilité, position, temps et poids des pistes).
+    Images fautives avant / après : Karambit 1 → 0, AWP 14 → 0, MIASMA 1 à 2 → 0.
+  - Les rejeux (`ViewmodelClone`) suivent encore l'ancien schéma : #738.
+  - Une sonde qui compare la pose au temps de la piste ne voit pas ce défaut : il faut relever ce qui est rendu.
 - **Fondu des pistes d'action (#42) :** `ViewmodelSystem.playAnimation(name, markerOverrides, fadeTime)` passe `fadeTime` à
   `track:Play()` et à l'arrêt des pistes précédentes. Sans valeur, Roblox applique son fondu par défaut de 0,1 s, qui
   absorbe l'armé d'un coup court (celui des slashs de la M9 dure 0,09 à 0,1 s) et rend le coup mou. Le réglage est **par

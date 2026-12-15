@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 local AnimationSoundSystem = require(script.Parent.AnimationSoundSystem)
 local CasingEjection = require(script.Parent.CasingEjection)
 local TrackStop = require(script.Parent.TrackStop)
+local ViewmodelReveal = require(script.Parent.ViewmodelReveal)
 local SoundChannels = require(script.Parent.Parent.settings.SoundChannels)
 local LocalInventory = require(script.Parent.Parent.inventory.LocalInventory)
 local CharacterAppearance = require(ReplicatedStorage.Shared.CharacterAppearance)
@@ -33,6 +34,9 @@ local lastCamCFrame = nil :: CFrame?
 local swayPos = Vector3.zero
 local swayVel = Vector3.zero
 local currentOffset = CFrame.new()
+-- Apparition en attente du viewmodel équipé (#694, E2b) : il reste caché jusqu'à ce que l'Animator ait appliqué la
+-- première pose de sa piste de sortie (ViewmodelReveal), sinon une image de la pose de repos passe avant l'Equip
+local pendingReveal = nil :: { name: string, track: AnimationTrack?, since: number }?
 
 -- Pre-built caches: cloned models (always in camera, invisible until equip) + loaded tracks
 local viewmodelCache = {} :: { [string]: Model }
@@ -73,6 +77,7 @@ local function clearViewmodel()
 	stopTrack(actionTrack)
 	actionTrack = nil
 	ViewKick.release()
+	pendingReveal = nil
 	if activeViewmodel then
 		setModelVisibility(activeViewmodelName, false)
 		activeViewmodel = nil
@@ -271,10 +276,34 @@ local function equipTool(tool: Tool)
 	if cam then
 		activeViewmodel:PivotTo(cam.CFrame * currentOffset)
 	end
-	setModelVisibility(viewmodelName, true)
 
 	playIdleAnimation()
 	playEquipAnimation(activeViewmodel)
+	-- Visible seulement après le pas d'animation qui applique la sortie (PostSimulation, init) : l'image rendue d'ici là
+	-- montrerait la pose restée dans les joints (#694, E2b)
+	local revealTrack = equipTrack or idleTrack
+	if ViewmodelReveal.ready(revealTrack, 0) then
+		setModelVisibility(viewmodelName, true)
+	else
+		pendingReveal = { name = viewmodelName, track = revealTrack, since = os.clock() }
+	end
+end
+
+-- Cette méthode permet de montrer le viewmodel équipé lorsque l'Animator a appliqué la première pose de sa piste de
+-- sortie (appelée après chaque pas d'animation), ou passé le délai de secours.
+local function revealWhenPosed()
+	local pending = pendingReveal
+	if not pending then
+		return
+	end
+	if pending.name ~= activeViewmodelName then
+		pendingReveal = nil
+		return
+	end
+	if ViewmodelReveal.ready(pending.track, os.clock() - pending.since) then
+		pendingReveal = nil
+		setModelVisibility(pending.name, true)
+	end
 end
 
 local function hookTool(tool: Instance)
@@ -374,9 +403,17 @@ function ViewmodelSystem.playAnimation(
 	return track
 end
 
+-- Cette méthode permet de montrer ou cacher le viewmodel actif (lunette) ; pendant une apparition en attente (#694, E2b),
+-- montrer attend la première pose de la sortie, cacher l'annule.
 function ViewmodelSystem.setVisible(visible: boolean)
 	if not activeViewmodel then
 		return
+	end
+	if pendingReveal then
+		if visible then
+			return
+		end
+		pendingReveal = nil
 	end
 	setModelVisibility(activeViewmodelName, visible)
 end
@@ -461,6 +498,9 @@ function ViewmodelSystem.init(player: Player?)
 			activeViewmodel:PivotTo(cam.CFrame * currentOffset * sway)
 		end)
 	)
+
+	-- après le pas d'animation de l'image : la pose de la sortie est appliquée, l'image suivante peut la montrer
+	RunService.PostSimulation:Connect(revealWhenPosed)
 
 	local backpack = localPlayer:WaitForChild("Backpack", 5)
 	if backpack then
