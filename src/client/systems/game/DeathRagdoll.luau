@@ -20,7 +20,8 @@ local DeathRagdoll = {}
 local JOINT_CONE = 55
 local JOINT_TWIST = 40
 
-type Corpse = { model: Model, bornAt: number, parts: { BasePart }, decals: { Decal } }
+-- source : personnage tué dont le corps est la copie (effet de kill du tueur, #727)
+type Corpse = { model: Model, source: Model, bornAt: number, parts: { BasePart }, decals: { Decal } }
 
 local corpses: { Corpse } = {}
 local folder: Folder? = nil
@@ -227,7 +228,7 @@ local function spawnRagdoll(char: Model?, direction: Vector3?, weapon: string?, 
 	for _, part in parts do
 		part.AssemblyLinearVelocity = start
 	end
-	table.insert(corpses, { model = clone, bornAt = os.clock(), parts = parts, decals = decals })
+	table.insert(corpses, { model = clone, source = char, bornAt = os.clock(), parts = parts, decals = decals })
 	if not fadeConn then
 		fadeConn = RunService.Heartbeat:Connect(timedFade)
 	end
@@ -239,6 +240,17 @@ local timedSpawn = PerfMarkers.wrap("kill : corps", spawnRagdoll)
 -- « kill : corps » (#606) : coût de la frame du kill, visible dans l'overlay et le MicroProfiler.
 function DeathRagdoll.spawn(char: Model?, direction: Vector3?, weapon: string?, headshot: boolean, velocity: Vector3?)
 	timedSpawn(char, direction, weapon, headshot, velocity)
+end
+
+-- Cette méthode permet de retrouver le corps (ragdoll local) d'un personnage tué lorsque l'effet de kill du tueur le
+-- souligne (#727) ; nil tant qu'il n'est pas créé ou une fois effacé.
+function DeathRagdoll.corpseOf(char: Model): Model?
+	for i = #corpses, 1, -1 do
+		if corpses[i].source == char then
+			return corpses[i].model
+		end
+	end
+	return nil
 end
 
 -- Cette méthode permet de retirer tous les corps lorsque le joueur quitte la partie (menu, fin de round).

@@ -344,6 +344,20 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   la visée. Image `assets/ui/hud/eclat_hitmarker.png` (`tools/ui/make_hit_shard.py`, Decal 71617191362660), teinte
   par `ImageColor3`, préchargée à l'init. Même dessin autour du crâne de la série de kills. Remplace le X blanc à
   contour noir de #44, générique.
+- **Effet de kill sur la victime (#727, `src/client/systems/game/KillEffect.luau`, règles dans `KillEffectRules`)** :
+  vu du seul tueur, déclenché par `HIT_CONFIRM` (kill), dont le payload porte alors la victime et la position de sa
+  mort ; rien n'est répliqué, le ragdoll vu de tous ne change pas. Deux pièces dans la matière du crâne : un contour
+  bref (`Highlight` local, remplissage rouge d'impact, contour os, 0,3 s puis fondu de 0,25 s, `DepthMode.Occluded`
+  pour que les éclats devant le corps ne soient pas recouverts), qui passe sur le ragdoll dès qu'il existe
+  (`DeathRagdoll.corpseOf`) ; une gerbe de 10 éclats néon en volume (`WedgePart`, 4 rouge d'impact, 6 os), en étoile
+  dans le plan de l'écran, partie 1,2 stud devant le corps, 0,45 s, restée au point de la mort. Sa taille suit la
+  distance (`burstScale`) pour garder ~12 % de la hauteur de l'écran (FOV 90°), de 0,15 (couteau) à 10 (300 studs) :
+  à l'AWP à 200 studs elle déborde nettement du hitmarker, alors que le corps n'y fait qu'une dizaine de pixels et
+  que le contour seul ne s'y lit pas. Sang « non réaliste » seulement (classification) : ni flaque, ni tache, ni plaie.
+  Réserves fixes (3 contours, 3 gerbes) remplies au démarrage en tâche de fond, reprises à tour de rôle (`pick`) :
+  un kill ne crée aucune Instance (#608). Repères `kill : effet` et `effets de kill`.
+  **Piège de test :** un `Humanoid` mort ne revient pas à la vie en remettant `Health` à 1 (il retombe à 0) : pour
+  enchaîner des kills sur la cible `DebugDummy`, relancer `DebugPlaytest` (cible neuve) ou tuer des bots figés.
 - `src/client/ui/KillFeed.luau` (#102) : en haut à droite, sans fond, une ligne par mort (tueur et victime en os, arme
   en ambre plus petite), 4 lignes, 5 s chacune ; les lignes du joueur sont sur une bande rouge d'impact droite qui
   s'efface vers la gauche, comme sa ligne au classement. Affiché vivant ou mort (`HUDRules.killFeedVisible`), pas au
