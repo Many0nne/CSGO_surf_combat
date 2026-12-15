@@ -470,6 +470,42 @@ que le karambit et l'OTF : pris tel quel, seuls l'échelle, l'orientation, la d�
   pose pour le balisong, le karambit et l'OTF (#722, FBX gardé dans `worktrees/.briefs/otf-e1/`) : lame hors du poing
   102,6 / 55,9 / 77,6 mm, avant du poing -> pointe 191 / 160 / 158 px (1920 × 1080).
 
+### Balisong en jeu (#725, étape 2 : admin, animations de la M9)
+
+- **Publié** (créateur 434916384, 2026-12-15) : `Balisong_NOX_Mesh` (Model, 4 MeshParts `Blade`, `SafeHandle`,
+  `BiteHandle`, `Latch`) `101946360410342` ; deux jeux de cartes, ids des images dans
+  `assets/balisong_knife/texture_ids.json` (lame : Color `114811833172034`, Metal `90688491908402`, Normal
+  `83874559843964`, Rough `107996425097223` ; manches et loquet : Color `137318890995783`, Metal `135972841078943`,
+  Normal `129385890166007`, Rough `74709665882183`), publiées par `tools/skins/publish_skin.py` sur un dossier
+  `<x>/Balisong/Balisong_*.png`.
+- **Repère du Model inséré** : Blender (x, y, z) -> Roblox local **(x, z, -y)** : pointe à -Z, dos à +Y, épaisseur sur X
+  (pas le (-x, z, y) annoncé par `export_balisong.py`, vérifié sur les positions relatives des pièces).
+- **Montage** (viewmodel = clone de la M9, animations comprises) : la `Handle` est une `Part` **invisible** de 0,2 au
+  milieu des deux pivots, repère du Model ; elle garde le Motor6D `Handle` (RightHand -> Handle) que les animations de la
+  M9 pilotent, seul son `C1` change (`C1 = K⁻¹ · C1_M9`, `K = CFrame.new(0, 0, -0.72) · rot` dans le repère de l'ancienne
+  Handle : pointe -Z -> +Z, tranchant -Y -> +X). Les pièces (× 1,3, attribut `KnifeScaled`) pendent à des Motor6D rangés
+  dans un dossier **`KnifeJoints`** : Handle -> SafeHandle (manche tenu), SafeHandle -> Blade sur l'axe du pivot côté
+  dos, Blade -> BiteHandle sur l'axe côté fil, BiteHandle -> Latch sur l'axe du loquet (`C0`/`C1` posés sur les axes,
+  rotation nulle : une future animation n'a qu'à tourner le `Transform` autour de X). Le dossier évite que le 3P
+  (`WeaponThirdPerson.buildModel`, qui clone les pièces enfants directes) et le ragdoll (`convertMotor`) ne récupèrent
+  des joints qui pointent vers le modèle source.
+- **Prise recalée** : sur l'axe de la M9, l'avant-bras fin couvre z ∈ [-1,90 ; -0,78] (repère de l'ancienne Handle) ;
+  l'origine du balisong à -0,72 met l'avant du poing au pivot. Les manches (1,98 stud à × 1,3) vont jusqu'à -2,63 : leur
+  queue sort de 0,73 stud de l'arrière du bras, visible quand l'animation montre le bras de dos (estoc, slash). Corrigé
+  seulement par une animation propre au balisong.
+- **Mesure au repos** (FOV 90, même caméra, lame hors du poing le long de l'axe) : A (× 1,3) 1,72 stud / 325 px en
+  1080p, B (× 1,3 × 1,15) 1,98 / 377 px, M9 2,64 / 504 px (garde comprise), karambit ≈ 0,9 / ≈ 225 px.
+- **Variante de taille** : `WeaponConfig.Weapons.Balisong.ViewmodelScale` (1 = A, 1.15 = B), appliquée au clone du
+  viewmodel par `ViewmodelSystem` (tailles et décalages des joints de `KnifeJoints`, autour du pivot). 1P seulement.
+- **Piège : `PivotOffset` du FBX.** Les MeshParts d'un Model inséré gardent un `PivotOffset` au repère Blender ;
+  `WeaponProfile.of` prête la pièce de référence comme `PrimaryPart`, la boîte suit alors ce pivot et la vignette sort
+  de travers (balisong vertical). Remettre `PivotOffset = CFrame.new()` sur les pièces avant l'export du `.rbxm`.
+- **Captures 1P en mode Edit** : clone ancré du viewmodel, `Animator:LoadAnimation` + `Play`, attendre `Length > 0`,
+  `TimePosition` puis `AdjustSpeed(0)`, `Animator:StepAnimations(0.001)` ; capturer avec `camera_position` /
+  `look_at_position` de `screen_capture` (sans eux, la capture prend la caméra de l'éditeur, pas `CurrentCamera`).
+- **3P à l'écran** : le client ne pose pas la tenue `Melee` sur son propre personnage ; pour voir l'arme tenue, l'équiper
+  à un bot figé (`DebugBotsFreeze`) en contexte serveur (`Humanoid:EquipTool`).
+
 ## AWP : modèle procédural (#403)
 
 Source : `assets/awp/` (remplace `assets/sniper/Sniper.blend`, fusil générique à crosse en bois, qui ne sert plus qu'aux

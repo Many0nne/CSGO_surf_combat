@@ -7,8 +7,8 @@ tools/export_mesh_fbx.py (rotation de 180° autour de Z pour l'importeur Roblox)
 Pièces : Blade, SafeHandle, BiteHandle, Latch ; transformations cuites dans les maillages (objets à l'identité), ouvert,
 loquet tel que dans le GLB. Aucun décimage : 6 698 triangles en tout, le karambit en jeu en a 33 049.
 Donne, pour le montage des Motor6D (étape 2), le centre de chaque pièce et ses axes de rotation, en studs, taille réelle
-(avant le x1,3 du viewmodel), dans le repère Blender et le repère Roblox du Model inséré ((x, y, z) -> (-x, z, y) après
-la rotation de 180° : à vérifier sur le Model publié, comme pour le karambit).
+(avant le x1,3 du viewmodel), dans le repère Blender. Repère Roblox du Model publié (vérifié à l'étape 2) :
+(x, y, z) -> (x, z, -y), pointe à -Z local, dos à +Y.
 """
 
 import os

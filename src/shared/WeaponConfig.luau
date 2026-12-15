@@ -180,6 +180,47 @@ WeaponConfig.Weapons = {
 			Inspect = {},
 		},
 	},
+	-- Balisong (#725) : mêmes dégâts, cadences et portée que la M9, et ses animations (provisoires, couteau ouvert et
+	-- rigide) ; modèle NOX (assets/balisong_knife). Réservé à l'admin pour l'instant (InventoryRules).
+	Balisong = {
+		Name = "Balisong",
+		Category = "COUTEAU",
+		Accuracy = 0.7,
+		Damage = 50,
+		RPM = 150,
+		FireDelay = 0.4, -- cadences du clic gauche, comme la M9
+		HitFireDelay = 0.5,
+		SecondaryDelay = 0.5,
+		Penetration = 0,
+		RunSpeedMultiplier = 1.0,
+		EquipTime = 1, -- comme la M9
+		ShootAnimTime = 0.4, -- verrou d'action, comme la M9
+		ShootAnimations = { "Shoot", "Shoot2" }, -- pistes de la M9, jouées en alternance
+		AttackFadeTime = 0, -- les coups partent sans fondu : la piste commence sur la pose de repos
+		-- Clic droit : estoc, mêmes dégâts et cadence que l'estoc de la M9.
+		SecondaryAttack = { Animation = "Stab", Damage = 65, FireDelay = 1, HitFireDelay = 1.1, AnimTime = 1 },
+		InspectAnimation = "Inspect", -- touche F : purement visuel, interrompu par une attaque
+		IsMelee = true,
+		MeleeRange = 7.5,
+		BackstabMultiplier = 2,
+		-- Taille en vue joueur, le temps du choix (#725) : 1 = variante A (taille réelle × 1,3, comme le karambit),
+		-- 1.15 = variante B. Appliquée autour du pivot (Handle) aux pièces de KnifeJoints (ViewmodelSystem).
+		ViewmodelScale = 1,
+		-- Handle invisible au milieu des pivots, repère du Model publié (pointe -Z, dos +Y). Grip = celui de la M9 suivi
+		-- de la prise du viewmodel (origine 0,72 devant la main sur l'axe de la M9, lame tournée tranchant vers le bas).
+		ThirdPerson = {
+			Scale = 1,
+			Grip = CFrame.new(0, -0.4733, -0.12682, 1, 0, 0, 0, 0.25882, 0.96593, 0, -0.96593, 0.25882),
+			Pose = "Melee",
+		},
+		AnimationSounds = {
+			Equip = { "Equip" },
+			Shoot = {},
+			Shoot2 = {},
+			Stab = {},
+			Inspect = {},
+		},
+	},
 }
 
 -- Types d'attaque de mêlée envoyés par le client dans le remote MeleeDamage : le serveur en déduit dégâts et cadence.
