@@ -1502,7 +1502,9 @@ LAME_M = {
 	"turn_from": float(os.environ.get("STAB_M_FROM", "5.0")),  # début du passage (aller de la publiée gardé jusque-là)
 }
 M_ARM_W = float(os.environ.get("STAB_M_ARM_W", "1.0"))  # degrés d'écart au bras de L qui pèsent 1
-M_RIGHT_W = float(os.environ.get("STAB_M_RIGHT_W", "1500"))  # poids du bras visible qui va plus à droite que celui de L
+M_RIGHT_W = float(os.environ.get("STAB_M_RIGHT_W", "1500"))
+# inclinaison de la lame vers le plan de l'écran (degrés), installée pendant la tenue (de, à : images)
+M_TILT = (float(os.environ.get("STAB_M_TILT", "25")), float(os.environ.get("STAB_M_TILT_A", "11")), float(os.environ.get("STAB_M_TILT_B", "15")))  # poids du bras visible qui va plus à droite que celui de L
 
 
 def edge_top(lower):
@@ -1567,7 +1569,14 @@ class Lame(Horizon):
 		ax = np.cross(a, b)
 		n = float(np.linalg.norm(ax))
 		q = np.eye(3) if n < 1e-9 else Rotation.from_rotvec(ax / n * math.atan2(n, float(a @ b))).as_matrix()
-		return q @ self.Rh
+		R = q @ self.Rh
+		th = math.radians(M_TILT[0]) * smooth_step((t - M_TILT[1]) / (M_TILT[2] - M_TILT[1]))
+		if th:
+			# lame inclinée vers le plan de l'écran (autour de l'anneau) : vue moins en bout, longueur de la réf.
+			bl = R @ (KP.tip - KP.ring)
+			k = np.cross(b, bl)
+			R = Rotation.from_rotvec(k / float(np.linalg.norm(k)) * th).as_matrix() @ R
+		return R
 
 	def orient(self, t, bv=None):
 		"""Cette méthode permet de donner l'orientation : publiée jusqu'à turn_from, passage (vitesse de la publiée reprise)
