@@ -26,6 +26,8 @@ Variante E3 (étape 1c, E'') : E2, avec la fin de la montée (4 → 10) décalé
 Variante F (étape 1c, retour 1) : même décalage, réglé pour le plus petit pas par image, anneau sortant près de la réf.
 Variante J (étape 1e) : montée de la publiée sur la ligne x de 5, arrêt juste après la sortie du couteau, tenue figée, raccord à H.
 Variante K (étape 1e, retour 1) : montée de H arrêtée dès que la main a passé le bord haut, tenue figée, descente de H sans rotation.
+Variante M (stab-droit, étape 1c) : L avec la lame vers l'horizon ; N (stab-lame) : M, lame de la descente montrée de plat
+comme la réf., bras visible tenu sur celui de L.
 Mesures, vidéos et choix : worktrees/.briefs/karambit-695-stab-descente.
 """
 
@@ -1051,6 +1053,7 @@ class Horizon:
 				if kn >= self.ARM_FROM:
 					ax = arm_axis_smooth(lo)
 					cost += 1e4 if ax is None else ((ax - self.arm_target(kn)) / HZ_ARM_W) ** 2
+				cost += self._dp_extra(kn, lo)
 				c[i] = cost
 			node.append(c)
 			ends.append(e)
@@ -1082,6 +1085,10 @@ class Horizon:
 		out = {kn: grid[i].copy() for kn, i in zip(knots, path)}
 		print("poignet, programmation dynamique :", {kn: tuple(np.round(v, 1)) for kn, v in out.items()})
 		return out
+
+	def _dp_extra(self, t, lo):
+		"""Cette méthode permet d'ajouter un coût de nœud propre à une variante (aucun ici)."""
+		return 0.0
 
 	def wrist(self, t):
 		"""Cette méthode permet de donner le poignet (pli, déviation) à l'instant t."""
@@ -1649,6 +1656,155 @@ class Lame(Horizon):
 		return super().__call__(t)
 
 
+# Variante N (stab-lame, étape 1) : M jusqu'à N_FROM, puis lame de la descente montrée de plat comme la réf. (aire, angle
+# à l'écran, pointe à +1,0-1,2 de l'anneau : vu depuis notre anneau, plus loin de la caméra que celui de la réf., l'
+# orientation ajustée de la réf. ne montre qu'une lame en bout) ; bras visible tenu sur celui de L (centre, bord haut).
+# Orientations conçues image par image sur l'anneau de L (lame_design.py, brief stab-lame), ramenées à la ligne de
+# visée (0, 0, −1) : vecteurs de rotation, images 18 → 21.
+N_KEYS = {
+	18: (-1.91599, -1.67562, -1.35687),
+	19: (-1.64924, -1.44113, -1.20313),
+	20: (-1.29223, -1.70085, -1.30514),
+	21: (-1.20807, -1.57915, -1.34160),
+}
+N_FROM = float(os.environ.get("STAB_N_FROM", "16.0"))  # orientation de M gardée jusque-là, puis vers les orientations conçues
+N_TRACK = float(os.environ.get("STAB_N_TRACK", "7.0"))  # début du suivi du bras visible de L (centre, bord haut)
+N_TRACK_END = float(os.environ.get("STAB_N_TRACK_END", "20.5"))  # fin du suivi (le bras de L part vers le repos dès 19,5 ; au-delà, la lame entre dans le bras) ; ensuite, pas plus à droite que L
+N_C_W = float(os.environ.get("STAB_N_CW", "400"))  # poids de l'écart au bras de L au-delà de N_C_TOL (par unité d'écran)
+N_C_TOL = float(os.environ.get("STAB_N_CTOL", "0.01"))
+EYE = np.array([0.0, 0.0, -1.0])
+N_OFF_KNOTS = [6.0, 7.0, 8.0, 9.0, 10.0, 12.0, 14.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0]  # nœuds du décalage
+N_OFF_MAX = float(os.environ.get("STAB_N_OFF_MAX", "0.2"))  # décalage du bras dans sa section au plus (stud)
+N_OFF_SMOOTH = float(os.environ.get("STAB_N_OFF_SMOOTH", "300"))  # poids de l'accélération du décalage (par stud / quart²)
+
+
+def view_turn(R, a, b):
+	"""Cette méthode permet de tourner une orientation vue le long de la direction a pour qu'elle garde son aspect vue le
+	long de b (plus petite rotation qui amène a sur b)."""
+	a, b = bp.unit(a), bp.unit(b)
+	ax = np.cross(a, b)
+	n = float(np.linalg.norm(ax))
+	q = np.eye(3) if n < 1e-9 else Rotation.from_rotvec(ax / n * math.atan2(n, float(a @ b))).as_matrix()
+	return q @ R
+
+
+class LameN(Lame):
+	"""Cette classe permet de construire N : M (trajet de l'anneau de L, montée de M) jusqu'à N_FROM, puis passage aux
+	orientations conçues de la descente (spline de rotations vue depuis l'anneau), tenue de celle de 21 jusqu'à la
+	rotation finale ; poignet réglé pour garder en plus le centre et le bord haut du bras visible sur ceux de L."""
+
+	def _n_spline(self):
+		"""Cette méthode permet de faire la spline des orientations (ramenées à la ligne de visée (0, 0, −1)) : M à
+		N_FROM − 0,5 et N_FROM (vitesse de M reprise), orientations conçues de 18 à 21, arrêt en 21,5."""
+		from scipy.spatial.transform import RotationSpline
+
+		if getattr(self, "_nsp", None) is None:
+			ts = [N_FROM - 0.5, N_FROM] + sorted(N_KEYS) + [21.5]
+			Rs = [view_turn(Lame.view_hold(self, t), self.ring(t), EYE) for t in ts[:2]]
+			Rs += [Rotation.from_rotvec(N_KEYS[i]).as_matrix() for i in sorted(N_KEYS)] + [Rotation.from_rotvec(N_KEYS[21]).as_matrix()]
+			self._nsp = RotationSpline(ts, Rotation.from_matrix(np.array(Rs)))
+		return self._nsp
+
+	def view_hold(self, t):
+		"""Cette méthode permet de donner l'orientation tenue : celle de M jusqu'à N_FROM, puis la spline des orientations
+		conçues, vue depuis l'anneau de L à t, figée à celle de 21 ensuite."""
+		if t <= N_FROM:
+			return Lame.view_hold(self, t)
+		Rn = self._n_spline()(min(t, 21.0)).as_matrix()
+		return view_turn(Rn, EYE, self.ring(t))
+
+	def _track(self, t, lo):
+		"""Cette méthode permet de mesurer l'écart du bras visible à celui de L au-delà de N_C_TOL : centre, bord haut."""
+		if t < N_TRACK or t > N_TRACK_END:
+			return [0.0, 0.0]
+		c, cL = arm_centroid_smooth(lo), self.centre_L(t)
+		e, eL = edge_top(lo), edge_top(self.lo_L(t))
+		dc = 0.0 if c is None or cL is None else max(0.0, abs(c[0] - cL) - N_C_TOL) * N_C_W
+		de = 0.0 if e is None or eL is None else max(0.0, abs(e - eL) - N_C_TOL) * N_C_W / 2
+		return [dc, de]
+
+	def _dp_extra(self, t, lo):
+		"""Cette méthode permet d'ajouter au choix de départ du poignet l'écart au bras visible de L."""
+		return float(sum(v * v for v in self._track(t, lo)))
+
+	def _terms(self, t, k, lo, ax, axp, Rp, wp):
+		"""Cette méthode permet de donner les écarts de M, plus l'écart au centre et au bord haut du bras visible de L."""
+		out, wr = super()._terms(t, k, lo, ax, axp, Rp, wp)
+		return np.r_[out, self._track(t, lo)], wr
+
+	def __init__(self, bloc, turn_from=5.0, **hz):
+		"""Cette méthode permet de construire comme M, puis (STAB_N_OFFSET=1) de régler le décalage du bras dans sa section."""
+		super().__init__(bloc, turn_from=turn_from, **hz)
+		self._osp = None
+		if os.environ.get("STAB_N_OFFSET", "0") == "1":
+			self._fit_offset()
+
+	def offset(self, t):
+		"""Cette méthode permet de donner le décalage (ox, oz) du bras dans sa section à t (nul hors réglage)."""
+		if self._osp is None or t <= AL_END or t >= self.rest:
+			return np.zeros(2)
+		return np.asarray(self._osp(t))
+
+	def _fit_offset(self):
+		"""Cette méthode permet de régler, poignet fixé, le décalage du bras dans sa section (spline, nul et immobile à 5
+		et au repos) pour tenir le bras visible sur celui de L sans aller plus à droite que lui, dans les seuils de prise ;
+		décalage borné à N_OFF_MAX, accélération pénalisée."""
+		from scipy.interpolate import CubicSpline
+		from scipy.optimize import least_squares
+
+		knots = [k for k in N_OFF_KNOTS if AL_END < k < self.rest]
+		xs = [AL_END] + knots + [self.rest]
+		ts = self.ts
+
+		def make(x):
+			"""Cette méthode permet de faire la spline du décalage depuis ses valeurs aux nœuds."""
+			return CubicSpline(xs, np.vstack([np.zeros(2), x.reshape(-1, 2), np.zeros(2)]), bc_type=((1, np.zeros(2)), (1, np.zeros(2))))
+
+		def res(x):
+			"""Cette méthode permet de mesurer les écarts de tout le trajet pour des décalages x aux nœuds."""
+			sp = make(x)
+			out, prev_o, prev_d, cprev, eprev = [], None, None, None, None
+			for t in ts:
+				k = self.knives[t]
+				o = np.asarray(sp(t))
+				w = self.wrist(t)
+				lo = jf.wrist_arm(k, self.grip, math.radians(w[0]), math.radians(w[1]), o[0], o[1])
+				fm = at.frame_measures(G, k, lo)
+				out += [far_penalty(lo) * 2000.0, max(0.0, 0.55 - fm["axe_dans_bras"]) * 100.0, max(0.0, fm["anneau_hors"] - RING_FIT) * 400.0, fm["lame_dans_bras"] * 2000.0]
+				out += self._track(t, lo)
+				c, e = arm_centroid_smooth(lo), edge_top(lo)
+				cL, cLp = self.centre_L(t), self.centre_L(t - H)
+				eL, eLp = edge_top(self.lo_L(t)), edge_top(self.lo_L(t - H))
+				r1 = max(0.0, (c[0] - cprev) - max(0.0, cL - cLp)) * M_RIGHT_W if c is not None and cprev is not None and cL is not None and cLp is not None and t > N_TRACK else 0.0
+				r2 = max(0.0, (e - eprev) - max(0.0, eL - eLp)) * M_RIGHT_W / 2 if e is not None and eprev is not None and eL is not None and eLp is not None and t > N_TRACK else 0.0
+				out += [r1, r2]
+				cprev, eprev = (None if c is None else c[0]), e
+				out += list(np.maximum(0.0, np.abs(o) - N_OFF_MAX) * 200.0)
+				if prev_o is not None:
+					d = o - prev_o
+					if prev_d is not None:
+						out += list((d - prev_d) * N_OFF_SMOOTH)
+					prev_d = d
+				prev_o = o
+			return np.array(out)
+
+		x0 = np.zeros(2 * len(knots))
+		c0 = float(np.sum(res(x0) ** 2) / 2)
+		sol = least_squares(res, x0, max_nfev=int(os.environ.get("STAB_N_NFEV", "40")))
+		self._osp = make(sol.x)
+		print("décalage du bras : coût", round(c0, 2), "->", round(float(sol.cost), 2))
+		for kn, v in zip(knots, sol.x.reshape(-1, 2)):
+			print(f"  nœud {kn:5.2f} ox {v[0]:+.3f} oz {v[1]:+.3f}")
+
+	def __call__(self, t):
+		"""Cette méthode permet de donner (couteau, avant-bras) à l'instant t (images), décalage du bras compris."""
+		if t <= min(self.t0, AL_END) or t >= self.rest or self._osp is None:
+			return super().__call__(t)
+		k = self.knife(t)
+		w, o = self.wrist(t), self.offset(t)
+		return k, jf.wrist_arm(k, self.grip, math.radians(w[0]), math.radians(w[1]), o[0], o[1])
+
+
 def write(pose, path, rest, start=T0, keys=None):
 	"""Cette méthode permet d'écrire la piste (format make_rbxm) : clés de la S3 jusqu'à `start`, quarts d'image ensuite
 	jusqu'au repos, images entières après (ou les instants `keys`), marqueurs de la S3."""
@@ -1705,11 +1861,11 @@ if __name__ == "__main__":
 	if cmd == "build":
 		name = sys.argv[2] if len(sys.argv) > 2 else "A"
 		target = sys.argv[3] if len(sys.argv) > 3 else OUT_DEFAULT
-		if name == "M":
+		if name in ("M", "N"):
 			af.FAR_END += ARM_EXT  # coupe du bras rallongé
 			jf.frame_penalty = far_penalty  # coude tendu admis dans le cadre (raccord invisible), coupe seule contrôlée
 			b = Bloc(**BLOC_L)
-			d = Lame(b, **LAME_M, top_x=1.05, end_w=float(os.environ.get("STAB_M_END_W", "0")))
+			d = (Lame if name == "M" else LameN)(b, **LAME_M, top_x=1.05, end_w=float(os.environ.get("STAB_M_END_W", "0")))
 			write(d, target, d.rest, start=AL_END)
 			check(target)
 			raise SystemExit(0)
