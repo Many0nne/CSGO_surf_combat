@@ -64,6 +64,13 @@ return function(T, Loader)
 			T.expect(not has(list, parts.crate), "caisse gardée")
 		end)
 
+		T.it("liste les panneaux des barreaux de la prison (#743)", function()
+			local map, parts = fakeMap()
+			local bars = make("Part", "Blocker", parts.decor)
+			bars:SetAttribute("Group", "prison_bars")
+			T.expect(has(MapGeometry.bulletTransparent(map), bars), "panneau de prison")
+		end)
+
 		T.it("ne liste pas deux fois une pièce passbullets rangée dans les murs d'air", function()
 			local map, parts = fakeMap()
 			make("Part", "Clip", parts.clips):SetAttribute("Group", "passbullets_chainlink")

@@ -277,6 +277,10 @@ remove({ 567, 568, 569 }, "rampe isolée de l'angle nord-ouest, hors parcours")
 remove({ 968, 969 }, "plaquettes de part et d'autre de la fin de la première rampe (Y 85)")
 remove({ 269 }, "bloc posé en travers de la crête au départ de la première rampe (dépasse de 7,5 studs)")
 remove({ 1757 }, "faux mur gris du passage de la tour du milieu (remplacé par un boost visible)")
+remove(
+	{ 275, 276, 277, 1721, 451, 965, 966, 967 },
+	"murs, porte, rebords et corniche de la prison (remplacés par les barreaux de Ski2Prison, #743)"
+)
 -- brushes d'entité sans rôle chez nous (par nom d'entité ; les autres entités restent des solides)
 local REMOVED_ENTITIES = {
 	["locked uzrasas"] = "inscription « locked » sur la porte de la prison",
