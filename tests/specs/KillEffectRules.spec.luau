@@ -1,4 +1,4 @@
--- Effet de kill vu du seul tueur (#727) : variantes, contour, taille selon la distance, réserve tournante, éclats.
+-- Effet de kill vu du seul tueur (#727) : durée, taille selon la distance, réserve tournante, éclats.
 return function(T, Loader)
 	local KillEffectRules = Loader.new():require("src/client/systems/game/KillEffectRules")
 
@@ -12,35 +12,8 @@ return function(T, Loader)
 		end
 	end
 
-	T.describe("KillEffectRules.variant", function()
-		T.it("lit V1, V2, V3 (et leur numéro), sinon la variante par défaut", function()
-			T.expectEqual(KillEffectRules.variant("V1"), KillEffectRules.VARIANTS.V1)
-			T.expectEqual(KillEffectRules.variant("v2"), KillEffectRules.VARIANTS.V2)
-			T.expectEqual(KillEffectRules.variant(3), KillEffectRules.VARIANTS.V3)
-			local default = KillEffectRules.VARIANTS[KillEffectRules.DEFAULT_VARIANT]
-			T.expectEqual(KillEffectRules.variant(nil), default)
-			T.expectEqual(KillEffectRules.variant("autre"), default)
-		end)
-
-		T.it("V1 contour seul, V2 gerbe seule, V3 les deux", function()
-			T.expect(KillEffectRules.VARIANTS.V1.outline and not KillEffectRules.VARIANTS.V1.burst, "V1")
-			T.expect(KillEffectRules.VARIANTS.V2.burst and not KillEffectRules.VARIANTS.V2.outline, "V2")
-			T.expect(KillEffectRules.VARIANTS.V3.burst and KillEffectRules.VARIANTS.V3.outline, "V3")
-		end)
-	end)
-
-	T.describe("KillEffectRules.outlineAlpha", function()
-		T.it("tient plein, puis s'efface jusqu'à 0 en fin de vie", function()
-			T.expectEqual(KillEffectRules.outlineAlpha(0), 1)
-			T.expectEqual(KillEffectRules.outlineAlpha(KillEffectRules.OUTLINE_HOLD * 0.99), 1)
-			local mid = KillEffectRules.outlineAlpha(KillEffectRules.OUTLINE_HOLD + KillEffectRules.OUTLINE_FADE / 2)
-			T.expectNear(mid, 0.5)
-			T.expectEqual(KillEffectRules.outlineAlpha(KillEffectRules.outlineLifetime()), 0)
-			T.expectEqual(KillEffectRules.outlineAlpha(10), 0)
-		end)
-
-		T.it("reste bref : moins d'une seconde en tout", function()
-			T.expect(KillEffectRules.outlineLifetime() < 1, "contour bref")
+	T.describe("KillEffectRules : durée", function()
+		T.it("la gerbe reste brève : moins d'une seconde", function()
 			T.expect(KillEffectRules.BURST_LIFETIME < 1, "gerbe brève")
 		end)
 	end)

@@ -1,34 +1,14 @@
 -- Effet de kill vu du seul tueur (#727) : règles pures du rendu client (KillEffect), testées sous Lune
 -- (tests/specs/KillEffectRules.spec.luau).
--- Deux pièces, commutables pour la comparaison (attribut de debug `KillEffect`, Studio seulement) : un contour bref du
--- corps (Highlight local) et une gerbe d'éclats en volume (Parts néon os et rouge d'impact) au point de la mort. La
--- gerbe s'étale dans le plan de l'écran du tueur, comme les éclats du hitmarker, et grandit avec la distance pour
--- rester lisible de loin sans couvrir l'écran de près. Réserves de taille fixe, prises à tour de rôle : trois kills
--- rapprochés ne font jamais plus de MAX effets à la fois.
+-- Une gerbe d'éclats en volume (Parts néon os et rouge d'impact) au point de la mort : elle s'étale dans le plan de
+-- l'écran du tueur, comme les éclats du hitmarker, et grandit avec la distance pour rester lisible de loin sans couvrir
+-- l'écran de près. Réserve de taille fixe, prise à tour de rôle : trois kills rapprochés ne font jamais plus de
+-- BURST_MAX gerbes à la fois.
 
 local KillEffectRules = {}
 
 -- Tirage au hasard fourni par l'appelant : nombre réel dans [min, max] (Random:NextNumber en jeu, suite fixe en test)
 export type Rand = (min: number, max: number) -> number
--- Pièces montrées par une variante
-export type Variant = { outline: boolean, burst: boolean }
-
--- Variantes à comparer (étape 1 de #727) : V1 contour seul, V2 gerbe seule, V3 les deux
-KillEffectRules.VARIANTS = {
-	V1 = { outline = true, burst = false },
-	V2 = { outline = false, burst = true },
-	V3 = { outline = true, burst = true },
-} :: { [string]: Variant }
-KillEffectRules.DEFAULT_VARIANT = "V3"
--- Attribut du joueur local (Studio seulement) qui choisit la variante sans redéploiement : "V1", "V2" ou "V3"
-KillEffectRules.DEBUG_ATTRIBUTE = "KillEffect"
-
--- Contour : tenu OUTLINE_HOLD s puis effacé en OUTLINE_FADE s ; transparence du remplissage au plus fort (le contour
--- lui-même est opaque) ; au plus OUTLINE_MAX contours à la fois.
-KillEffectRules.OUTLINE_HOLD = 0.3
-KillEffectRules.OUTLINE_FADE = 0.25
-KillEffectRules.OUTLINE_FILL = 0.45
-KillEffectRules.OUTLINE_MAX = 3
 
 -- Gerbe : SHARDS éclats dont RED_SHARDS en rouge d'impact (le reste en os), vie de BURST_LIFETIME s, au plus BURST_MAX
 -- gerbes à la fois. Tailles en studs à l'échelle 1 : distance parcourue par l'éclat le plus rapide, longueur et
@@ -56,28 +36,6 @@ KillEffectRules.ORIGIN_FORWARD = 1.2
 KillEffectRules.SCALE_REFERENCE = 30
 KillEffectRules.SCALE_MIN = 0.15
 KillEffectRules.SCALE_MAX = 10
-
--- Cette méthode permet de lire la variante demandée par l'attribut de debug lorsqu'un kill est confirmé ; une valeur
--- absente ou inconnue donne la variante par défaut.
-function KillEffectRules.variant(value: any): Variant
-	local key = if type(value) == "number" then "V" .. tostring(value) else value
-	return KillEffectRules.VARIANTS[if type(key) == "string" then string.upper(key) else ""]
-		or KillEffectRules.VARIANTS[KillEffectRules.DEFAULT_VARIANT]
-end
-
--- Cette méthode permet de calculer l'opacité du contour (1 plein, 0 effacé) lorsqu'une frame passe ; elle vaut 0 une
--- fois la vie du contour finie.
-function KillEffectRules.outlineAlpha(elapsed: number): number
-	if elapsed < KillEffectRules.OUTLINE_HOLD then
-		return 1
-	end
-	return math.clamp(1 - (elapsed - KillEffectRules.OUTLINE_HOLD) / KillEffectRules.OUTLINE_FADE, 0, 1)
-end
-
--- Cette méthode permet de donner la durée de vie totale du contour lorsqu'on vérifie s'il est fini.
-function KillEffectRules.outlineLifetime(): number
-	return KillEffectRules.OUTLINE_HOLD + KillEffectRules.OUTLINE_FADE
-end
 
 -- Cette méthode permet de calculer l'échelle de la gerbe selon la distance du tueur à la victime lorsqu'elle jaillit :
 -- taille à l'écran constante au-delà de SCALE_REFERENCE, bornée des deux côtés.

@@ -1,14 +1,11 @@
 -- KillEffect.luau
 -- Effet de kill vu du seul tueur (#727) : quand le serveur confirme un kill (HIT_CONFIRM, victime et position de la
--- mort dans le payload), un contour bref du corps (Highlight local, remplissage rouge d'impact, contour os, caché par le
--- décor comme le corps : les éclats devant lui restent visibles) et une gerbe d'éclats en volume (WedgeParts néon os et rouge d'impact) au point de la mort. Rien
--- n'est répliqué : tout est créé par ce client, que seul le tueur reçoit. Le ragdoll (DeathRagdoll), vu de tous, ne
--- change pas ; le contour passe sur lui dès qu'il existe, la gerbe reste où la victime est morte.
--- Réserves de taille fixe (KillEffectRules.OUTLINE_MAX contours, BURST_MAX gerbes), remplies au démarrage en tâche de
--- fond (#606) : un kill ne crée aucune Instance, il pose et allume. Pièces et réglages dans KillEffectRules ; variante
--- choisie par l'attribut de debug `KillEffect` du joueur local (Studio seulement).
+-- mort dans le payload), une gerbe d'éclats en volume (WedgeParts néon os et rouge d'impact) jaillit au point de la
+-- mort et y reste (elle ne suit pas le corps projeté). Rien n'est répliqué : tout est créé par ce client, que seul le
+-- tueur reçoit ; le ragdoll (DeathRagdoll), vu de tous, ne change pas.
+-- Réserve de taille fixe (KillEffectRules.BURST_MAX gerbes), remplie au démarrage en tâche de fond (#606) : un kill ne
+-- crée aucune Instance, il pose et allume. Réglages dans KillEffectRules.
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -16,7 +13,6 @@ local NetworkProtocol = require(ReplicatedStorage.Shared.NetworkProtocol)
 local PerfMarkers = require(ReplicatedStorage.Shared.PerfMarkers)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local AssetPreload = require(script.Parent.AssetPreload)
-local DeathRagdoll = require(script.Parent.DeathRagdoll)
 local EffectClock = require(script.Parent.EffectClock)
 local KillEffectRules = require(script.Parent.KillEffectRules)
 
@@ -25,21 +21,17 @@ local KillEffect = {}
 -- Nom du dossier local et des Instances (repérables en Studio)
 KillEffect.INSTANCE_NAME = "KillEffect"
 
--- Contour de la réserve : son Highlight et la victime suivie (le contour passe sur son corps dès qu'il existe)
-type Outline = { highlight: Highlight, victim: Model? }
 -- Éclat d'une gerbe : sa pièce, sa direction, sa part de vitesse, sa part de longueur, sa rotation sur son axe
 type Shard = { part: BasePart, direction: Vector3, speed: number, stretch: number, roll: number }
--- Gerbe de la réserve : ses éclats, son point de départ (mort) et son échelle (distance)
+-- Gerbe de la réserve : ses éclats, son point de départ (devant le corps) et son échelle (distance)
 type Burst = { shards: { Shard }, origin: Vector3, scale: number }
 
-local outlines: { Outline } = {}
 local bursts: { Burst } = {}
--- Instant de départ (EffectClock) de chaque place des réserves, nil si libre
-local outlineBorn: { number? } = {}
+-- Instant de départ (EffectClock) de chaque gerbe de la réserve, nil si libre
 local burstBorn: { number? } = {}
 local folder: Folder? = nil
 local stepConn: RBXScriptConnection? = nil
-local prewarmed = false
+local started = false
 local rng = Random.new()
 -- Rangée hors de vue des éclats au repos (studs) : pas de pièce qui traîne devant une caméra
 local PARKED = CFrame.new(0, -10000, 0)
@@ -51,7 +43,7 @@ local function rand(min: number, max: number): number
 	return rng:NextNumber(min, max)
 end
 
--- Cette méthode permet de retrouver (ou créer) le dossier local des effets lorsque les réserves se remplissent.
+-- Cette méthode permet de retrouver (ou créer) le dossier local des effets lorsque la réserve se remplit.
 local function effectFolder(): Folder
 	if folder and folder.Parent then
 		return folder
@@ -61,18 +53,6 @@ local function effectFolder(): Folder
 	created.Parent = workspace
 	folder = created
 	return created
-end
-
--- Cette méthode permet de créer un contour éteint de la réserve lorsqu'elle se remplit.
-local function newOutline(): Outline
-	local highlight = Instance.new("Highlight")
-	highlight.Name = KillEffect.INSTANCE_NAME
-	highlight.FillColor = RED
-	highlight.OutlineColor = BONE
-	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
-	highlight.Enabled = false
-	highlight.Parent = effectFolder()
-	return { highlight = highlight, victim = nil }
 end
 
 -- Cette méthode permet de créer une gerbe cachée de la réserve (SHARDS éclats, les premiers en rouge d'impact) lorsque
@@ -97,15 +77,9 @@ local function newBurst(): Burst
 	return { shards = shards, origin = Vector3.zero, scale = 1 }
 end
 
--- Cette méthode permet de remplir les réserves lorsque le client démarre (tâche de fond, `paced` : une frame cédée par
+-- Cette méthode permet de remplir la réserve lorsque le client démarre (tâche de fond, `paced` : une frame cédée par
 -- lot, AssetPreload.created) ou, à défaut, au premier kill.
 local function fill(paced: boolean)
-	while #outlines < KillEffectRules.OUTLINE_MAX do
-		table.insert(outlines, newOutline())
-		if paced then
-			AssetPreload.created(1)
-		end
-	end
 	while #bursts < KillEffectRules.BURST_MAX do
 		table.insert(bursts, newBurst())
 		if paced then
@@ -121,15 +95,6 @@ local function parkBurst(index: number)
 		shard.part.Transparency = 1
 		shard.part.CFrame = PARKED
 	end
-end
-
--- Cette méthode permet d'éteindre un contour lorsque sa vie est finie ou que sa place est reprise.
-local function releaseOutline(index: number)
-	outlineBorn[index] = nil
-	local outline = outlines[index]
-	outline.highlight.Enabled = false
-	outline.highlight.Adornee = nil
-	outline.victim = nil
 end
 
 -- Cette méthode permet de poser les éclats d'une gerbe à un instant de sa vie (`elapsed`, s) lorsqu'une frame passe :
@@ -151,30 +116,11 @@ local function poseBurst(burst: Burst, elapsed: number)
 	end
 end
 
--- Cette méthode permet d'animer contours et gerbes en cours lorsqu'une frame passe, de ranger ce qui a fini, et
--- d'arrêter la boucle quand plus rien ne vit.
+-- Cette méthode permet d'animer les gerbes en cours lorsqu'une frame passe, de ranger celles qui ont fini, et d'arrêter
+-- la boucle quand plus aucune ne vit.
 local function step()
 	local now = EffectClock.now()
 	local active = 0
-	for i, outline in outlines do
-		local born = outlineBorn[i]
-		if born then
-			local elapsed = now - born
-			if elapsed >= KillEffectRules.outlineLifetime() then
-				releaseOutline(i)
-			else
-				active += 1
-				local victim = outline.victim
-				local corpse = victim and DeathRagdoll.corpseOf(victim)
-				if corpse and outline.highlight.Adornee ~= corpse then
-					outline.highlight.Adornee = corpse
-				end
-				local alpha = KillEffectRules.outlineAlpha(elapsed)
-				outline.highlight.FillTransparency = 1 - (1 - KillEffectRules.OUTLINE_FILL) * alpha
-				outline.highlight.OutlineTransparency = 1 - alpha
-			end
-		end
-	end
 	for i, burst in bursts do
 		local born = burstBorn[i]
 		if born then
@@ -194,20 +140,6 @@ local function step()
 end
 
 local timedStep = PerfMarkers.wrap("effets de kill", step)
-
--- Cette méthode permet d'allumer un contour sur le corps de la victime lorsqu'un kill est montré (place libre, sinon la
--- plus ancienne).
-local function startOutline(victim: Model, now: number)
-	local index = KillEffectRules.pick(outlineBorn, #outlines, now, KillEffectRules.outlineLifetime())
-	releaseOutline(index)
-	local outline = outlines[index]
-	outline.victim = victim
-	outline.highlight.Adornee = DeathRagdoll.corpseOf(victim) or victim
-	outline.highlight.FillTransparency = 1 - (1 - KillEffectRules.OUTLINE_FILL)
-	outline.highlight.OutlineTransparency = 0
-	outline.highlight.Enabled = true
-	outlineBorn[index] = now
-end
 
 -- Cette méthode permet de faire jaillir une gerbe au point de la mort lorsqu'un kill est montré : étoile dans le plan
 -- de l'écran du tueur (`eye`), échelle selon la distance (place libre, sinon la plus ancienne).
@@ -246,39 +178,29 @@ local function deathPoint(victim: Model?, headshot: boolean, fallback: Vector3?)
 	return fallback
 end
 
--- Cette méthode permet de montrer l'effet de kill choisi (variante) lorsque le serveur confirme un kill du joueur local.
+-- Cette méthode permet de montrer la gerbe lorsque le serveur confirme un kill du joueur local.
 local function show(victim: Model?, headshot: boolean, position: Vector3?)
 	fill(false)
-	local debugValue = if RunService:IsStudio()
-		then Players.LocalPlayer:GetAttribute(KillEffectRules.DEBUG_ATTRIBUTE)
-		else nil
-	local variant = KillEffectRules.variant(debugValue)
-	local now = EffectClock.now()
-	local started = false
-	if variant.outline and victim then
-		startOutline(victim, now)
-		started = true
-	end
 	local camera = workspace.CurrentCamera
 	local origin = deathPoint(victim, headshot, position)
-	if variant.burst and origin and camera then
-		startBurst(origin, camera.CFrame.Position, now)
-		started = true
+	if not (origin and camera) then
+		return
 	end
-	if started and not stepConn then
+	startBurst(origin, camera.CFrame.Position, EffectClock.now())
+	if not stepConn then
 		stepConn = RunService.Heartbeat:Connect(timedStep)
 	end
 end
 
 local timedShow = PerfMarkers.wrap("kill : effet", show)
 
--- Cette méthode permet de remplir les réserves en tâche de fond et d'écouter la confirmation des kills lorsque le
--- client démarre.
+-- Cette méthode permet de remplir la réserve en tâche de fond et d'écouter la confirmation des kills lorsque le client
+-- démarre.
 function KillEffect.init()
-	if prewarmed then
+	if started then
 		return
 	end
-	prewarmed = true
+	started = true
 	task.spawn(fill, true)
 	task.spawn(function()
 		NetworkProtocol.getRemote(NetworkProtocol.Names.HIT_CONFIRM).OnClientEvent
@@ -288,12 +210,7 @@ function KillEffect.init()
 				end
 				local model = if typeof(victim) == "Instance" and victim:IsA("Model") then victim else nil
 				local point = if typeof(position) == "Vector3" then position else nil
-				local t0 = os.clock()
 				timedShow(model, isHeadshot == true, point)
-				-- Mesure de la comparaison des variantes (étape 1 de #727, Studio seulement) : coût de la frame du kill
-				if RunService:IsStudio() and Players.LocalPlayer:GetAttribute(KillEffectRules.DEBUG_ATTRIBUTE) then
-					print(string.format("[KillEffect] kill montré en %.3f ms", (os.clock() - t0) * 1000))
-				end
 			end)
 	end)
 end
