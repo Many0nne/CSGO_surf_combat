@@ -483,8 +483,10 @@ def mesurer(frames):
                "pupille_demandee_deg": round(fr["asked"], 1),
                "avant_bras_max": max(s1.largeur_reelle(fr["arms"][s]) for s in ("Right", "Left")),
                "reticule_dans_lame": bool(reticule_dans_lame(M)),
-               # visible : pointe, œil, centre de la lame ou mains dans l'image
-               "visible": any(pl.project(p)[2] for p in (tip, eye, fr["H"], pl.apply(M, [0.0, -2.9, 0.0]))),
+               # visible : pointe, œil, centre de la lame, centre des mains ou un poignet dans l'image
+               "visible": any(pl.project(p)[2] for p in (tip, eye, fr["H"], pl.apply(M, [0.0, -2.9, 0.0]),
+                                                         *(a["wrist"] for a in fr["arms"].values()))),
+               "mains_visibles": bool(pl.project(fr["H"])[2]),
                "oeil_visible": bool(pl.project(eye)[2]),
                "defauts": fr.get("defauts", [])}
         if prev is not None:

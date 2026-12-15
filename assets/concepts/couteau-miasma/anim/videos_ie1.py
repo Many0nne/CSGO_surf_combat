@@ -84,10 +84,11 @@ def video_idle(dossier, sortie):
     v1.encoder(seq, sortie)
 
 
-# Cette méthode permet de monter la vidéo des deux Equip : ×1 puis ×0,25, chaque passage suivi d'1 s d'Idle (raccord).
-def video_equip(dossier, rapport, sortie):
+# Cette méthode permet de monter la vidéo des Equip demandés : ×1 puis ×0,25, chaque passage suivi d'1 s d'Idle
+# (raccord).
+def video_equip(dossier, rapport, sortie, variantes=("A", "B")):
     seq = []
-    for var in ("A", "B"):
+    for var in variantes:
         fr = v1.images(dossier, "Equip" + var)
         rac = v1.images(dossier, "Raccord" + var)
         r = rapport["Equip" + var]["resume"]
@@ -101,6 +102,29 @@ def video_equip(dossier, rapport, sortie):
                 t = len(fr) / FPS + k / FPS
                 seq.append(etiqueter(f, var, titre, "x1", t, ("RACCORD : IDLE A (fondu 0,3 s)", (60, 60, 60))))
     v1.encoder(seq, sortie)
+
+
+# Cette méthode permet de faire la planche image par image d'un Equip de 0 à `fin` s (6 colonnes), chaque vignette
+# avec son numéro, son temps, l'angle de la lame sous R2 et le réticule, lorsqu'on relit le geste sans vidéo.
+def planche(dossier, rapport, var, sortie, fin=1.2):
+    mes = rapport["Equip" + var]["par_image"]
+    fr = v1.images(dossier, "Equip" + var, 320, 180)
+    n = int(round(fin * FPS)) + 1
+    cols = 6
+    rows = (n + cols - 1) // cols
+    im = Image.new("RGB", (cols * 320, rows * 180), (30, 30, 30))
+    for i in range(n):
+        f = fr[i].copy()
+        d = ImageDraw.Draw(f)
+        a = mes[i].get("angle_sous_R2_deg")
+        d.rectangle((0, 0, 320, 20), fill=(20, 20, 20))
+        d.text((4, 2), f"{var} im. {i:02d}  {i / FPS:.2f} s" + ("" if a is None else f"  lame {a:+.1f}° /R2"),
+               fill="white", font=v1.SMALL)
+        d.line((154, 90, 166, 90), fill=(255, 40, 40), width=1)
+        d.line((160, 84, 160, 96), fill=(255, 40, 40), width=1)
+        im.paste(f, ((i % cols) * 320, (i // cols) * 180))
+    im.save(sortie)
+    print("OK", sortie)
 
 
 # Cette méthode permet de tracer l'angle de la pupille au joueur et l'écart de la pointe à R2 pour les quatre pistes.
@@ -134,6 +158,14 @@ def courbes(rapport, sortie):
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "equip":  # E1b : uv run videos_ie1.py equip <images> <rapport.json> <sortie> A2 A3
+        dossier, rapport, sortie, variantes = sys.argv[2], json.load(open(sys.argv[3], encoding="utf-8")), sys.argv[4], \
+            sys.argv[5:]
+        os.makedirs(sortie, exist_ok=True)
+        video_equip(dossier, rapport, os.path.join(sortie, "Equip_" + "_".join(variantes) + ".mp4"), variantes)
+        for var in variantes:
+            planche(dossier, rapport, var, os.path.join(sortie, f"planche_Equip{var}_0-1,2s.png"))
+        sys.exit(0)
     dossier, rapport, sortie = sys.argv[1], json.load(open(sys.argv[2], encoding="utf-8")), sys.argv[3]
     os.makedirs(sortie, exist_ok=True)
     courbes(rapport, os.path.join(sortie, "courbes.png"))
