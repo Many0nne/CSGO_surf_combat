@@ -10,6 +10,7 @@ local ScopeSystem = require(script.Parent.ScopeSystem)
 local EquipRules = require(script.Parent.EquipRules)
 local MeleeHitDetection = require(script.Parent.MeleeHitDetection)
 local HitscanSystem = require(script.Parent.HitscanSystem)
+local PrisonClient = require(script.Parent.Parent.game.PrisonClient)
 local FPSCamera = require(script.Parent.Parent.Parent.camera.FPSCamera)
 local InputModule = require(script.Parent.Parent.Parent.input.InputModule)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
@@ -181,6 +182,11 @@ local function onSecondaryAttack(tool, cfg)
 	if tick() < s.nextSecondaryTime then
 		return
 	end
+	-- En prison (#743) : pas de coup, sens interdit sur le viseur
+	if PrisonClient.isLocalJailed() then
+		PrisonClient.denyAttack()
+		return
+	end
 	startMeleeAttack(tool, cfg, s, attack.Animation, WeaponConfig.AttackKind.SECONDARY, attack.AnimTime)
 end
 
@@ -194,6 +200,11 @@ local function onToolActivated(tool)
 		return
 	end
 	if now < s.nextFireTime then
+		return
+	end
+	-- En prison (#743) : ni tir ni coup (le serveur les refuse aussi), sens interdit sur le viseur
+	if PrisonClient.isLocalJailed() then
+		PrisonClient.denyAttack()
 		return
 	end
 

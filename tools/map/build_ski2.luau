@@ -20,6 +20,7 @@ local BrushSkin = require("./BrushSkin")
 local MapBuild = require("./MapBuild")
 local Ridge = require("./Ridge")
 local Ski2Brushes = require("./Ski2Brushes")
+local Ski2Prison = require("./Ski2Prison")
 local SpawnSight = require("./SpawnSight")
 
 local CFrame = roblox.CFrame
@@ -454,6 +455,10 @@ for _, b in SOLIDS do
 	end
 end
 print(string.format("  conversion : %.1f s", os.clock() - t0))
+
+-- Prison (#743) : barreaux à la place des murs pleins retirés (Ski2Brushes), sol d'origine gardé
+local _, prisonCount = Ski2Prison.build(geometry, folder)
+print(string.format("  prison : %d pièces (barreaux, cadre, panneaux, volume, arrivées)", prisonCount))
 
 -- Cette méthode permet de trouver le dessus du sol sous un point (premier solide gardé sous `y`), ou nil.
 local function floorBelow(x, y, z)

@@ -723,9 +723,11 @@ sonde.
   de l'angle nord-ouest (567-569), plaquettes de part et d'autre de la fin de la première rampe (968, 969), bloc posé
   en travers de la crête au départ de la première rampe (269, dépassait de 7,5 studs : le « mur qui dépasse »),
   inscription « locked » de la prison, boutons, croix de la machine à soins ;
+- les murs, la porte, les rebords et la corniche de la prison (275, 276, 277, 1721, 451, 965-967) : remplacés par des
+  barreaux (#743, « Prison » ci-dessous) ;
 - le faux mur du passage de la tour du milieu (`func_brush` 1757) et les quatre bandes `func_illusionary` des faces de
   la tour (devant les échelles) : plus de dossier `Fake`.
-La prison (boîte au-dessus de la salle d'apparition) reste : #651 pourra s'en servir.
+La prison (boîte au-dessus de la salle d'apparition) garde son sol d'origine ; ses murs sont des barreaux (#743).
 
 **Conversion :**
 - **Boîte** → une `Part` ; **prisme droit exact** → section découpée en éventail, chaque triangle en un ou deux
@@ -754,7 +756,8 @@ La prison (boîte au-dessus de la salle d'apparition) reste : #651 pourra s'en s
 
 **Adapté aux règles du jeu :**
 - **Fond** : `KillHeight` 16 (racine), soit les pieds dans les anciens téléporteurs vers la prison (Y 0 à 12,7) ; plus
-  bas sol marchable : 18,6 (puits nord, ses quatre échelles remontent à 236).
+  bas sol marchable : 18,6 (puits nord, ses quatre échelles remontent à 236). **Sous `KillHeight`, on va en prison au
+  lieu de mourir** (#743, comme les téléporteurs du fond de l'original) : section « Prison » ci-dessous.
 - **Pushes horizontaux (8, hors tour)** → `Portal` à `BOOST_SPEED` (200 studs/s, #679), volume épaissi à 6 studs (un
   push de 0,6 stud serait traversé entre deux ticks). Plus de direction ni de vitesse d'origine (selon le push, jusqu'à 240) : le joueur
   est amené à 200 studs/s horizontaux dans le sens où il va déjà, gardé s'il est plus rapide, verticale intacte ; le
@@ -783,8 +786,7 @@ La prison (boîte au-dessus de la salle d'apparition) reste : #651 pourra s'en s
 - **Apparitions** : les 64 de l'original, pieds posés sur le sol par rayon, regard vers +Z (lacet Source 270°), zones T
   et CT (deux cellules de la salle séparées par un pilier, ouvertes sur la map) ; `SpawnSight` : 1 024 paires,
   0 visible. `SpawnManager` ne lit que la position du point : le joueur apparaît toujours tourné vers −Z.
-- Pas de téléporteurs, de prison (la boîte reste au-dessus de la salle d'apparition, inaccessible), de salles secrètes
-  ni de pickups d'armes (suite : #651).
+- Pas de téléporteurs, de salles secrètes ni de pickups d'armes (suite : #651). La prison est en jeu depuis #743.
 - **Bots** (#696) : les rails, boosts, pads et l'ascenseur ne sont pas des arêtes du plan ; les bots y circulent par
   des **circuits enregistrés** (runs de l'utilisateur, `src/server/bots/circuits/Ski2.luau`), cf. `docs/bots.md`
   « Circuits enregistrés ». Si la map change, réexporter le plan et relancer `tools/bots/matchrec_circuits.luau`
@@ -877,6 +879,57 @@ la face le long de la normale.
 - **Sonde sur 20 000 pièces** : `get_console_output` ne répond plus (journal trop long) ; ranger le bilan dans `_G` et
   le relire par un `execute_luau` suivant. Pour mesurer l'ancienne version, une copie de son `.rbxm` sous un autre nom
   dans `assets/rbx/Maps/` (posée avant de connecter Studio, jamais commitée) est servie par Rojo à côté de la nouvelle.
+
+### Prison (#743)
+
+Demande de l'utilisateur : pour quelqu'un qui apprend à surfer, la chute faisait beaucoup de morts ; dans l'original, le
+fond envoie dans une prison à barreaux. Décisions (ne pas rediscuter sans lui) : timer de 10 s lancé par le premier
+prisonnier, pas relancé par les suivants ; pas de tir ni de couteau dedans, on tire dedans depuis dehors ; à
+l'ouverture, **les cinq faces** s'escamotent (l'est donne sur le vide : on y retombe en prison, voulu), on sort à pied,
+elles reviennent 4 s plus tard, nouveau décompte si quelqu'un est resté ; Ski2 seulement.
+
+**Géométrie** (`tools/map/Ski2Prison.luau`, appelé par `build_ski2.luau`, testé par `tests/specs/Ski2Prison.spec.luau`) :
+- Boîte d'origine : intérieur x −55,2 à 24,7, z −272,6 à −234,0 (80 × 38,6 studs), sol plein Y 297,2 (brushes 4 et
+  1695), 42,6 studs au-dessus du toit de la salle d'apparition. Sous chaque face : sud, le toit (Y 254,6) ; nord, la
+  première rampe (100 à 135 studs plus bas) ; ouest, la rampe de surf 533 (31 plus bas) ; est, le vide.
+- 233 pièces dans `Geometry.Prison` : barreaux ronds acier sombre (0,32 stud, tous les 1,6), traverses basses (0,6, une
+  marche) et hautes, poteaux d'angle, plafond en barreaux nord-sud et deux plats, volume `Cell`, 20 points `Arrivals`
+  (destinations d'origine `jailed1` à `jailed20`, regard au nord), attribut `BotExit` (sortie des bots, vers le sud).
+- **Barreaux : arrêtent les corps, laissent passer balles et vue.** Les barreaux sont du décor (`CanCollide` et
+  `CanQuery` faux). Chaque face a un panneau invisible `Blocker` (`CanCollide`, `CanQuery`, `Group = prison_bars`) :
+  le mouvement s'y arrête, les rayons de tir et de vue l'écartent (`MapGeometry.PASSBULLETS_GROUPS`, même règle que
+  les grillages de Dizzy, « Murs d'air et balles »). Le cadre arrête les balles. Prouvé par rayons dans Studio : tir du
+  joueur et ligne de vue du serveur traversent murs et plafond, rayon et balayage du corps s'arrêtent sur `Blocker`.
+- Faces `Walls.<North|South|East|West|Ceiling>` (Model, attribut `Opens`) : chaque barreau (et plat) porte sa pose
+  ouverte (`OpenSize`, `OpenOffset`, relatifs, indépendants du décalage de la map) : rentré dans sa traverse (murs :
+  basse ; plafond : haute sud, plats : haute ouest). Rien ne dépasse sous le sol.
+- Vues (étude du 15/12/2026, 11 218 points où l'on se tient) : 21 % voient l'intérieur, presque tous de loin (250 studs
+  et plus, au nord) ; à moins de 200 studs, la rampe ouest et quelques rampes à 130-150 studs ; le toit de la salle
+  d'apparition ne voit rien (sol de la cellule 42 studs au-dessus). L'utilisateur a gardé ce placement et le sol plein.
+
+**Mécanique** (`src/shared/PrisonRules.luau` testé, `src/server/PrisonService.luau`, `src/client/systems/game/PrisonClient.luau`,
+`src/client/ui/PrisonHUD.luau`) : une map qui a `Geometry.Prison` envoie en prison ; sans, la chute tue.
+- Les deux chemins de la chute (hauteur de mort, règle du vide) passent par `KillZone.kill`, détourné vers
+  `PrisonService.jail` : téléport serveur (`CharacterSync.teleport` pour un joueur, `BotManager.teleport` pour un bot)
+  sur le point d'arrivée le plus loin des prisonniers ; ni mort, ni point perdu, ni journal anti-triche.
+- Boucle du serveur (0,1 s) : prisonniers = racine dans `Cell` (attribut `Jailed` sur le personnage) ; état publié sur
+  `Prison` (`State`, `OpenAt`, `CloseAt`) ; panneaux coupés à l'ouverture. Le serveur ne touche jamais aux barreaux :
+  chaque client les anime (vague le long de la face, 0,5 s par barreau, 0,3 s de décalage).
+- Prisonnier : décompte au-dessus du viseur (cadenas, chiffres, barre ambre ; cadenas ouvert ambre à l'ouverture), tir
+  et couteau refusés au client (sens interdit sur le viseur) et au serveur (`relayShot`, touches, coups, pose ; bots
+  compris), sans journal.
+- Bots : direction de marche imposée vers `BotExit` à l'ouverture (ils sortent sur le toit et reprennent leur chemin),
+  replacés au sol s'ils sont encore dedans à la fermeture.
+- **Mesures (15/12/2026, Studio, 2 bots)** : décompte réel 10,02 à 10,12 s (9 cycles), ouverture 4,01 à 4,12 s ; 2ᵉ
+  entrée à 4,02 s sans relance (ouverture 10,08 s après la 1ʳᵉ) ; fermeture avec un prisonnier → nouveau décompte ; 20
+  clics simulés en prison, aucun tir parti ; tir envoyé à la main au serveur depuis la cage refusé ; kill d'un bot
+  prisonnier par le joueur à travers le plafond (AWP, tête) ; 7 chutes naturelles de bots en ~6 min, toutes en prison et
+  sorties ; 0 ligne `CheatLog` sur 14 envois.
+- **Mesurer dans Studio** : attribut Workspace `DebugPrison` = `drop:<nom>` (lâché au-dessus du vide à l'est de la cage :
+  vrai chemin de la chute) ou `above:<nom>` (posé sur le toit de la cage) ; journal `[Prison]` dans la console (décompte,
+  ouverture, sorties, tirs refusés). Viser et tirer depuis le MCP : commandes `aim` et `attack` du remote
+  `DebugPlaytest` envoyées au client (contexte Server), pas un `require` (autre instance).
+- Hors périmètre : les 4 rampes tournantes de la prison d'origine, un son d'ouverture.
 
 ### Coutures et crête des rails (#667, mouvement)
 
@@ -1394,10 +1447,12 @@ Rojo gère `Workspace.Maps` : un objet posé à la main dans une map est supprim
   studs/s, norme 3D) au plus (`MapRules.imposedVelocity`), puis l'horizontale à 420 par le
   client : un lanceur réglé au-delà rate son point de chute (`docs/anticheat.md` « D1 »). Le visuel est à part
   (`BoostFx`).
-- Attribut `KillHeight` sur `Maps.Map` : mort sous cette hauteur (absent : pas de mort par chute). C'est le client
-  qui détecte la chute : **le serveur ne voit pas la position des joueurs** (racine ancrée, mouvement fait par le
-  client ; côté serveur le personnage reste figé à son point d'apparition). Une première version qui testait la
-  position côté serveur ne tuait jamais personne.
+- Attribut `KillHeight` sur `Maps.Map` : mort sous cette hauteur (absent : pas de mort par chute), testée par le
+  serveur (`KillZone`) sur chaque position acceptée par `CharacterSync` (#75), plus la règle du vide pour un joueur
+  silencieux. Avant #75, le serveur ne voyait pas la position des joueurs (racine ancrée) et ne tuait jamais personne.
+- `Maps.Map.Geometry.Prison` (facultatif, #743, Ski2) : la chute envoie en prison au lieu de tuer (section « Prison »
+  de Ski2 : `Cell`, `Arrivals`, `Walls.<face>` avec `Opens`, `Blocker` et poses ouvertes, `BotExit` ; noms dans
+  `PrisonRules`).
 - La lumière est dans `default.project.json` (Lighting + Atmosphere), reprise telle quelle par l'accueil du menu (`MenuScene`, #253) :
   `ClockTime` 17.9 et latitude 0. Jugée un peu sombre le 06/11/2026 : éclaircie par
   les ambiances (`OutdoorAmbient` 122,110,130, `Ambient` 74,69,88), `Brightness` 3.6 et `ExposureCompensation` 0.35,

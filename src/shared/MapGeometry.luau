@@ -20,7 +20,8 @@ MapGeometry.NO_WAYPOINT = "NoWaypoint"
 
 -- Attribut posé par le générateur sur une boîte de décor (groupe du relevé), et groupes que les balles traversent
 MapGeometry.GROUP_ATTRIBUTE = "Group"
-MapGeometry.PASSBULLETS_GROUPS = { passbullets_chainlink = true } :: { [string]: boolean }
+-- (grillages de Dizzy, panneaux des barreaux de la prison de Ski2 : #743)
+MapGeometry.PASSBULLETS_GROUPS = { passbullets_chainlink = true, prison_bars = true } :: { [string]: boolean }
 
 -- Dossiers que le code lit dans chaque map, chemin depuis la map : un renommage fait échouer verify_place (CI)
 MapGeometry.REQUIRED_FOLDERS = {

@@ -40,6 +40,7 @@ local FeedbackService = require(script.FeedbackService)
 local ChatService = require(script.ChatService)
 local DebugPlaytest = require(script.DebugPlaytest)
 local KillZone = require(script.KillZone)
+local PrisonService = require(script.PrisonService)
 local MapRotation = require(script.MapRotation)
 local MapVote = require(script.MapVote)
 local CharacterSync = require(script.CharacterSync)
@@ -393,6 +394,10 @@ weaponActionRmt.OnServerEvent:Connect(function(player, action)
 	if action == "Shoot" and not isMeleeTool(tool) then
 		return
 	end
+	-- En prison (#743) : pas de coup de couteau
+	if PrisonService.blocksAttack(char) then
+		return
+	end
 	local now = os.clock()
 	if now - (lastWeaponAction[player] or 0) < WEAPON_ACTION_MIN_INTERVAL then
 		return
@@ -430,6 +435,10 @@ local function relayShot(
 	local humanoid = char and char:FindFirstChildWhichIsA("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not char or not humanoid or humanoid.Health <= 0 or not (root and root:IsA("BasePart")) then
+		return false
+	end
+	-- En prison (#743) : pas de tir, refusé sans journal (ni chargeur, ni son, ni pose)
+	if PrisonService.blocksAttack(char) then
 		return false
 	end
 	local tool = char:FindFirstChildOfClass("Tool")
@@ -681,6 +690,15 @@ end
 -- Position des joueurs envoyée par leur client, validée et relayée ; mort par chute hors de la map (attribut
 -- KillHeight de la map jouée) testée sur chaque position acceptée, et sur un joueur silencieux tombé dans le vide
 KillZone.init()
+-- Prison (#743, map qui en a une : Ski2) : la chute y envoie au lieu de tuer (hauteur de mort et règle du vide passent
+-- toutes deux par KillZone.kill) ; téléports décidés par le serveur, jamais journalisés par l'anti-triche
+PrisonService.init({
+	teleportPlayer = CharacterSync.teleport,
+	teleportBot = BotManager.teleport,
+	setBotExit = BotManager.setExitWish,
+	releaseBot = BotManager.releaseToGround,
+})
+KillZone.setRedirect(PrisonService.jail)
 -- Tutoriel (#702) : zone construite avant CharacterSync, qui la compte dans la géométrie de l'anti-vol
 TutorialService.init(tutorialRmt, {
 	outfit = function(player)
@@ -885,6 +903,10 @@ meleeRmt.OnServerEvent:Connect(function(player, targetCharacter, attackKind, hit
 	if not CheatLog.admit(player, N.MELEE_DAMAGE, targetCharacter, attackKind, hitTime) then
 		return
 	end
+	-- En prison (#743) : coup refusé sans journal (le client ne l'envoie pas)
+	if PrisonService.blocksAttack(player.Character) then
+		return
+	end
 	local damage =
 		Validator.authorizeMelee(Participants.fromPlayer(player), targetCharacter, attackKind, os.clock(), hitTime)
 	onHitVerdict(player, meleeRmt, targetCharacter, damage, false)
@@ -1015,6 +1037,10 @@ hitscanRmt.OnServerEvent:Connect(function(player, targetCharacter, hitPart, orig
 	if not CheatLog.admit(player, N.HITSCAN_DAMAGE, targetCharacter, hitPart, origin, direction, hitPos, shotTime) then
 		return
 	end
+	-- En prison (#743) : touche refusée sans journal (le client ne tire pas)
+	if PrisonService.blocksAttack(player.Character) then
+		return
+	end
 	local participant = Participants.fromPlayer(player)
 	local shot = { origin = origin, direction = direction, hitPos = hitPos, shotTime = shotTime }
 	local damage, isHeadshot, linkedShotTime =
@@ -1056,10 +1082,17 @@ if not training then
 		flushRelay = CharacterSync.flushBots,
 		-- Touches d'un bot (#143) : même validation (arme en main, portée, cadence) et mêmes dégâts qu'un joueur
 		hitscan = function(bot, targetCharacter, hitPart)
+			-- En prison (#743) : pas de touche
+			if PrisonService.blocksAttack(Participants.characterOf(bot)) then
+				return nil
+			end
 			local damage, isHeadshot = Validator.authorizeHitscan(bot, targetCharacter, hitPart, os.clock())
 			return if damage then applyHit(bot, targetCharacter, damage, isHeadshot) else nil
 		end,
 		melee = function(bot, targetCharacter)
+			if PrisonService.blocksAttack(Participants.characterOf(bot)) then
+				return nil
+			end
 			-- Geste du clip de la partie (#499), sans visée
 			local botChar = Participants.characterOf(bot)
 			local botRoot = botChar and botChar:FindFirstChild("HumanoidRootPart")
