@@ -348,7 +348,8 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   vu du seul tueur, déclenché par `HIT_CONFIRM` (kill), dont le payload porte alors la victime et la position de sa
   mort ; rien n'est répliqué, le ragdoll vu de tous ne change pas. Dans la matière du crâne : une gerbe de 10 éclats
   néon en volume (`WedgePart`, 4 rouge d'impact, 6 os), en étoile dans le plan de l'écran, partie 1,2 stud devant le
-  corps (derrière, il la cacherait de près), 0,45 s, restée au point de la mort. Sa taille suit la distance
+  corps (derrière, il la cacherait de près), 0,45 s, restée au point de la mort. Le plan de l'étoile est celui de la
+  caméra au moment du kill : un tueur qui surfe vite peut finir par la voir de biais, accepté (effet bref). Sa taille suit la distance
   (`burstScale`) pour garder ~12 % de la hauteur de l'écran (FOV 90°), de 0,15 (couteau) à 10 (300 studs) : à l'AWP à
   200 studs elle déborde nettement du hitmarker (une taille fixe y était invisible). Sang « non réaliste » seulement
   (classification) : ni flaque, ni tache, ni plaie. Réserve fixe de 3 gerbes remplie au démarrage en tâche de fond,
