@@ -1418,10 +1418,84 @@ class MainHaute(Horizon):
 		return self.t_stop
 
 
-def write(pose, path, rest, start=T0):
+# Variante L (stab-droit, étape 1) : P déplacée d'un bloc en x caméra (couteau et bras ensemble, aucune rotation).
+ARM_EXT = float(os.environ.get("STAB_ARM_EXT", "0"))  # rallonge du bras vers l'arrière (stud), au-delà de sa coupe
+BLOC_L = {
+	"t_line": 5.0,  # l'anneau reste à son x de cette image (ligne de la montée)
+	"lead": float(os.environ.get("STAB_L_LEAD", "0.75")),  # départ vers la gauche avant le recroisement de P (images)
+	"lag": float(os.environ.get("STAB_L_LAG", "0.75")),  # raccord à P après le recroisement (images)
+}
+
+
+class Bloc:
+	"""Cette classe permet de construire L : la piste publiée P, déplacée à chaque instant d'un bloc le long de l'axe x de
+	la caméra (couteau et bras ensemble, orientations de P), pour que l'anneau garde le x de l'image 5 jusqu'à rejoindre P."""
+
+	def __init__(self, t_line=5.0, lead=0.75, lag=0.75):
+		"""Cette méthode permet de trouver le recroisement de P avec la ligne de la montée et de fixer le raccord (Hermite
+		cubique : vitesse nulle au départ, vitesse de P à l'arrivée)."""
+		self.t_line = t_line
+		self.x_line = self.ring_x(t_line)
+		ts = np.arange(T0, 28.0, 0.01)
+		xs = np.array([self.ring_x(float(t)) for t in ts])
+		i = int(np.argmax(xs < self.x_line))
+		self.t_cross = float(ts[i - 1] + (ts[i] - ts[i - 1]) * (xs[i - 1] - self.x_line) / (xs[i - 1] - xs[i]))
+		self.t_a = round((self.t_cross - lead) / H) * H
+		self.t_b = round((self.t_cross + lag) / H) * H
+		e = 0.01
+		self.xb = self.ring_x(self.t_b)
+		self.vb = (self.ring_x(self.t_b + e) - self.ring_x(self.t_b - e)) / (2 * e)
+		self.rest = self.t_b
+
+	@staticmethod
+	def ring_x(t):
+		"""Cette méthode permet de donner le x à l'écran de l'anneau de P joué à t."""
+		k, _ = played(t)
+		return float(ae.screen(bp.point(k, KP.ring))[0])
+
+	def target_x(self, t):
+		"""Cette méthode permet de donner le x visé de l'anneau : P avant la ligne et après le raccord, la ligne entre les
+		deux, Hermite de la ligne vers P sur le raccord."""
+		if t <= self.t_line or t >= self.t_b:
+			return None
+		if t <= self.t_a:
+			return self.x_line
+		L = self.t_b - self.t_a
+		s = (t - self.t_a) / L
+		h00, h01, h11 = 2 * s**3 - 3 * s**2 + 1, -2 * s**3 + 3 * s**2, s**3 - s**2
+		return h00 * self.x_line + h01 * self.xb + h11 * L * self.vb
+
+	def shift(self, t):
+		"""Cette méthode permet de donner le décalage du bloc (stud, axe x de la caméra) qui met l'anneau de P sur le x visé."""
+		x = self.target_x(t)
+		if x is None:
+			return 0.0
+		k, _ = played(t)
+		r = bp.point(k, KP.ring)
+		dxdX = float(ae.screen(r + np.array([1.0, 0.0, 0.0]))[0] - ae.screen(r)[0])  # projection linéaire en X à profondeur fixe
+		return (x - float(ae.screen(r)[0])) / dxdX
+
+	def __call__(self, t):
+		"""Cette méthode permet de donner (couteau, avant-bras) de L à t : P jouée, translatée du décalage."""
+		k, lo = played(t)
+		dx = self.shift(t)
+		if dx:
+			k, lo = k.copy(), lo.copy()
+			k[0, 3] += dx
+			lo[0, 3] += dx
+		return k, lo
+
+	def keys(self):
+		"""Cette méthode permet de donner les instants des clés : celles de P hors du décalage, quarts d'image dedans."""
+		pk = {round(f["t"] * FPS, 4) for f in PUB["frames"]}
+		return sorted({t for t in pk if t <= self.t_line or t >= self.t_b} | {round(self.t_line + H * i, 2) for i in range(int((self.t_b - self.t_line) / H) + 1)})
+
+
+def write(pose, path, rest, start=T0, keys=None):
 	"""Cette méthode permet d'écrire la piste (format make_rbxm) : clés de la S3 jusqu'à `start`, quarts d'image ensuite
-	jusqu'au repos, images entières après, marqueurs de la S3."""
-	keys = sorted({round(f["t"] * FPS, 4) for f in PUB["frames"] if f["t"] * FPS <= start} | {round(start + H * i, 2) for i in range(int((math.ceil(rest) - start) / H) + 1)} | {float(i) for i in range(int(math.ceil(rest)), int(LAST) + 1)})
+	jusqu'au repos, images entières après (ou les instants `keys`), marqueurs de la S3."""
+	if keys is None:
+		keys = sorted({round(f["t"] * FPS, 4) for f in PUB["frames"] if f["t"] * FPS <= start} | {round(start + H * i, 2) for i in range(int((math.ceil(rest) - start) / H) + 1)} | {float(i) for i in range(int(math.ceil(rest)), int(LAST) + 1)})
 	frames = []
 	for t in keys:
 		k, lo = pose(t)
@@ -1473,6 +1547,14 @@ if __name__ == "__main__":
 	if cmd == "build":
 		name = sys.argv[2] if len(sys.argv) > 2 else "A"
 		target = sys.argv[3] if len(sys.argv) > 3 else OUT_DEFAULT
+		if name == "L":
+			for m in {id(af): af, id(jf.af): jf.af}.values():  # contrôle de la coupe sur le bras rallongé (deux instances du module)
+				m.FAR_END += ARM_EXT
+			d = Bloc(**BLOC_L)
+			print(f"L : ligne x {d.x_line:.4f} (image {d.t_line:g}), recroisement de P à {d.t_cross:.2f}, raccord {d.t_a:g} → {d.t_b:g}, rallonge {ARM_EXT:g}")
+			write(d, target, d.rest, keys=d.keys())
+			check(target)
+			raise SystemExit(0)
 		if name == "K":
 			d = MainHaute(**MAIN_K, **HZ_VARIANTS["H"])
 			write(d, target, d.rest, start=AL_END)
