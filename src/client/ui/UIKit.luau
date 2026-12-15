@@ -124,11 +124,18 @@ function UIKit.headshotIcon(parent: GuiObject, size: number, shadowOffset: numbe
 	return holder
 end
 
--- Cette méthode permet de poser le jeton du crédit (doublé d'une ombre noire décalée si `shadowOffset` > 0) lorsqu'un
--- solde ou un prix est affiché ; renvoie son cadre, à la taille du jeton.
-function UIKit.creditIcon(parent: Instance, size: number, shadowOffset: number, props: { [string]: any }?): Frame
+-- Cette méthode permet de poser une icône de monnaie en couleur (doublée d'une ombre noire décalée si `shadowOffset` > 0)
+-- lorsqu'un solde, un gain ou un prix est affiché ; renvoie son cadre carré, de côté `size`.
+local function walletIcon(
+	name: string,
+	image: string,
+	parent: Instance,
+	size: number,
+	shadowOffset: number,
+	props: { [string]: any }?
+): Frame
 	local holder = UIKit.frame({
-		Name = "Credit",
+		Name = name,
 		BackgroundTransparency = 1,
 		Size = UDim2.fromOffset(size, size),
 	})
@@ -143,12 +150,13 @@ function UIKit.creditIcon(parent: Instance, size: number, shadowOffset: number, 
 		end
 		UIKit.create("ImageLabel", {
 			Name = if shadow then "IconShadow" else "Icon",
-			Image = WalletRules.ICON,
+			Image = image,
 			ImageColor3 = if shadow then C.Black else C.White,
 			ImageTransparency = if shadow then 0.35 else 0,
 			BackgroundTransparency = 1,
 			Position = if shadow then UDim2.fromOffset(shadowOffset, shadowOffset) else UDim2.new(),
 			Size = UDim2.fromScale(1, 1),
+			ScaleType = Enum.ScaleType.Fit,
 			ZIndex = if shadow then 1 else 2,
 			Parent = holder,
 		})
@@ -157,32 +165,16 @@ function UIKit.creditIcon(parent: Instance, size: number, shadowOffset: number, 
 	return holder
 end
 
--- Cette méthode permet de poser le signe du dollar (#736 : « $ » ambré en Oswald gras, ombre noire décalée de 2 px, à
--- la hauteur `size` du montant qu'il suit) lorsqu'un solde ou un gain en dollars est affiché ; renvoie son cadre.
-function UIKit.dollarSign(parent: Instance, size: number, props: { [string]: any }?): Frame
-	local holder = UIKit.frame({
-		Name = "Dollar",
-		BackgroundTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, size + 4),
-	})
-	if props then
-		for key, value in props do
-			(holder :: any)[key] = value
-		end
-	end
-	UIKit.shadowedText(holder, {
-		Name = "Sign",
-		Text = WalletRules.UNITS.dollars,
-		FontFace = UITheme.Fonts.Display,
-		TextSize = size,
-		TextColor3 = C.Accent,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromScale(0, 1),
-		ZIndex = 2,
-	}, 2)
-	holder.Parent = parent
-	return holder
+-- Cette méthode permet de poser le jeton du crédit (doublé d'une ombre noire décalée si `shadowOffset` > 0) lorsqu'un
+-- prix du shop est affiché ; renvoie son cadre, à la taille du jeton.
+function UIKit.creditIcon(parent: Instance, size: number, shadowOffset: number, props: { [string]: any }?): Frame
+	return walletIcon("Credit", WalletRules.ICON, parent, size, shadowOffset, props)
+end
+
+-- Cette méthode permet de poser l'icône des dollars (#752 : liasse de billets verte, ombre noire décalée de 2 px) après
+-- un solde ou un gain en dollars lorsqu'il est affiché ; `size` = côté de l'icône, renvoie son cadre.
+function UIKit.dollarIcon(parent: Instance, size: number, props: { [string]: any }?): Frame
+	return walletIcon("Dollar", WalletRules.DOLLAR_ICON, parent, size, 2, props)
 end
 
 -- Taille des libellés ambrés du menu (#280) : à 13 px avec contour noir, l'utilisateur les trouvait illisibles

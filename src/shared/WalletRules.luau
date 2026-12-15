@@ -35,6 +35,9 @@ WalletRules.UNITS = { dollars = "$", gems = "GEMMES" } :: { [Currency]: string }
 -- assets/ui/credits/jeton_credit.png (tools/ui/make_credit_icon.py, Decal 103980310535300 ; ci-dessous l'id de l'image
 -- contenue dans le Decal). À remplacer par une icône par monnaie quand le shop revient (#730)
 WalletRules.ICON = "rbxassetid://133766247138455"
+-- Icône des dollars (#752, choisie par l'utilisateur au Creator Store) : liasse de billets verte ceinturée d'orange,
+-- liseré sombre, image carrée. Decal 92551349837161 « dinheiro » ; ci-dessous l'id de l'image contenue dans le Decal
+WalletRules.DOLLAR_ICON = "rbxassetid://99926930625580"
 -- Solde d'un nouveau joueur, dans chaque monnaie
 WalletRules.STARTING_BALANCE = 0
 -- Crédits d'avant #736 par gemme (taux des packs : 500 crédits → 100 gemmes), pour convertir les crédits achetés

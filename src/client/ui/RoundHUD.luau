@@ -88,11 +88,12 @@ local RESULT_RULE_WIDTH = 420
 local RESULT_VEIL_TRANSPARENCY = 0.2
 local RESULT_BOARD_TOP = 184
 local RESULT_ME_GAP = 14
--- Dollars gagnés dans la manche (#394, #736), sous la dernière ligne du classement : « +N » en os puis « $ » ambré
--- (attribut RoundDollars, EconomyRules.roundBanner)
+-- Dollars gagnés dans la manche (#394, #736), sous la dernière ligne du classement : « +N » en os puis l'icône des
+-- dollars (#752, 36 px : à 26, l'utilisateur la trouvait trop petite ; attribut RoundDollars, EconomyRules.roundBanner)
 local RESULT_CREDITS_GAP = 18
-local RESULT_CREDITS_HEIGHT = 32
 local RESULT_CREDITS_SIZE = 26
+local RESULT_DOLLAR_ICON_SIZE = 36
+local RESULT_CREDITS_HEIGHT = RESULT_DOLLAR_ICON_SIZE
 -- Map du round suivant (#594), sous les gains : « PROCHAINE MAP » en ambre, puis son nom en os
 local RESULT_NEXT_GAP = 16
 local RESULT_NEXT_HEIGHT = 30
@@ -875,7 +876,7 @@ local function buildResultBanner(root: Frame)
 		ZIndex = 2,
 	}, 2)
 	resultCreditsAmount = { amountText, amountShadow }
-	UIKit.dollarSign(resultCredits, RESULT_CREDITS_SIZE, { LayoutOrder = 2 })
+	UIKit.dollarIcon(resultCredits, RESULT_DOLLAR_ICON_SIZE, { LayoutOrder = 2 })
 	-- Map du round suivant (#594) : placée par showResult sous les gains
 	resultNext = UIKit.frame({
 		Name = "NextMap",
