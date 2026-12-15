@@ -1,4 +1,4 @@
--- Règles pures des reçus Robux (#395) : opération (crédits dans `purchased` et PurchaseId inscrits ensemble, reçu déjà
+-- Règles pures des reçus Robux (#395, gemmes depuis #736) : opération (gemmes et PurchaseId inscrits ensemble, reçu déjà
 -- traité, plafond, liste des reçus bornée) et décision rendue à Roblox selon l'issue de la transaction. L'écriture
 -- (DataStore, rejeu, deux serveurs, joueur absent) : tests/specs/WalletStore.spec.luau, « Reçus Robux ».
 return function(T, Loader)
@@ -6,24 +6,21 @@ return function(T, Loader)
 	local Wallet = Loader.new({}):require("src/shared/WalletRules")
 
 	-- Cette méthode permet de construire un enregistrement stocké lorsqu'un test applique l'opération.
-	local function record(earned: number, purchased: number, receipts: { string }?)
+	local function record(dollars: number, gems: number, receipts: { string }?)
 		local w = Wallet.empty()
-		w.earned = earned
-		w.purchased = purchased
-		w.day = 20000
-		w.dayEarned = 120
+		w.dollars = dollars
+		w.gems = gems
 		w.receipts = receipts or {}
-		return { schemaVersion = 2, items = {}, wallet = w }
+		return { schemaVersion = 4, items = {}, wallet = w }
 	end
 
 	T.describe("ReceiptRules.operation", function()
-		T.it("crédits dans `purchased` et PurchaseId inscrit dans la même opération", function()
-			local rec, result = Rules.operation("achat-1", 500)(record(40, 10))
-			T.expectEqual(rec.wallet.purchased, 510)
-			T.expectEqual(rec.wallet.earned, 40, "gagnés intacts")
-			T.expectEqual(rec.wallet.dayEarned, 120, "hors plafond du jour")
+		T.it("gemmes ajoutées et PurchaseId inscrit dans la même opération, dollars intacts (#736)", function()
+			local rec, result = Rules.operation("achat-1", 100)(record(40000, 10))
+			T.expectEqual(rec.wallet.gems, 110)
+			T.expectEqual(rec.wallet.dollars, 40000, "dollars intacts : jamais de gemmes en dollars")
 			T.expectEqual(rec.wallet.receipts[#rec.wallet.receipts], "achat-1")
-			T.expectEqual(result.credits, 500)
+			T.expectEqual(result.gems, 100)
 		end)
 
 		T.it("PurchaseId déjà inscrit : refus `duplicate`, rien ajouté", function()
@@ -36,19 +33,22 @@ return function(T, Loader)
 			local op = Rules.operation("achat-1", 1100)
 			local a = op(record(0, 0))
 			local b = op(record(0, 0))
-			T.expectEqual(a.wallet.purchased, b.wallet.purchased)
+			T.expectEqual(a.wallet.gems, b.wallet.gems)
 			T.expectEqual(#a.wallet.receipts, #b.wallet.receipts)
 		end)
 
-		T.it("solde près du plafond : crédits écrêtés, reçu inscrit (jamais laissé en attente)", function()
-			local rec, result = Rules.operation("achat-1", 500)(record(Wallet.MAX_BALANCE - 100, 0))
-			T.expectEqual(rec.wallet.purchased, 100)
-			T.expectEqual(result.credits, 100)
-			T.expectEqual(rec.wallet.receipts[1], "achat-1")
-			local full = Rules.operation("achat-2", 500)(record(Wallet.MAX_BALANCE, 0))
-			T.expectEqual(full.wallet.purchased, 0, "rien à ajouter")
-			T.expectEqual(full.wallet.receipts[1], "achat-2")
-		end)
+		T.it(
+			"solde de gemmes près du plafond : gemmes écrêtées, reçu inscrit (jamais laissé en attente)",
+			function()
+				local rec, result = Rules.operation("achat-1", 500)(record(0, Wallet.MAX_BALANCE - 100))
+				T.expectEqual(rec.wallet.gems, Wallet.MAX_BALANCE)
+				T.expectEqual(result.gems, 100)
+				T.expectEqual(rec.wallet.receipts[1], "achat-1")
+				local full = Rules.operation("achat-2", 500)(record(0, Wallet.MAX_BALANCE))
+				T.expectEqual(full.wallet.gems, Wallet.MAX_BALANCE, "rien à ajouter")
+				T.expectEqual(full.wallet.receipts[1], "achat-2")
+			end
+		)
 
 		T.it("montant ou PurchaseId invalides : refus `invalid`", function()
 			T.expectEqual(select(2, Rules.operation("achat-1", 0)(record(0, 0))), "invalid")
@@ -71,7 +71,7 @@ return function(T, Loader)
 
 	T.describe("ReceiptRules.decide", function()
 		T.it("écrit : accordé ; écriture rejouée (sans résultat) : accordé", function()
-			T.expectEqual((Rules.decide("ok", { credits = 500 })), "granted")
+			T.expectEqual((Rules.decide("ok", { gems = 100 })), "granted")
 			local verdict, why = Rules.decide("ok", nil)
 			T.expectEqual(verdict, "granted")
 			T.expect(string.find(why, "rejouée", 1, true) ~= nil)

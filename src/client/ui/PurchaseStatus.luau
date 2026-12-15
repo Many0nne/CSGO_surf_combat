@@ -20,7 +20,7 @@ PurchaseStatus.REFUSALS = {
 	failed = "ACHAT IMPOSSIBLE  ·  RÉESSAIE PLUS TARD",
 	busy = "ACHAT DÉJÀ EN COURS",
 	loading = "INVENTAIRE EN CHARGEMENT",
-	insufficient = "CRÉDITS INSUFFISANTS",
+	insufficient = "SOLDE INSUFFISANT",
 }
 
 -- Libellés propres à l'achat d'une tenue au portant (#543, OutfitService), passés à `labels` par la vue détail d'une

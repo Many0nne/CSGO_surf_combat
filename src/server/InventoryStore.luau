@@ -11,11 +11,12 @@
 -- Le choix est résolu contre les items possédés : un item qui ne l'est plus laisse la place à l'équipement par défaut.
 -- Studio seulement : attribut Player `DebugInventory` = "default" (posé en contexte serveur), le joueur est traité
 -- comme un non-admin, pour vérifier l'inventaire par défaut avec le compte propriétaire.
--- Crédits (#396) : le portefeuille (`wallet`, WalletRules) est dans le même enregistrement. Les gains de la session
--- partent en lots numérotés avec chaque écriture (`addCredits`) ; un débit ou un achat passe par `transact`, une
--- UpdateAsync immédiate qui applique une opération pure à l'enregistrement stocké et rend son résultat après
--- l'écriture. Les écritures d'un joueur (sauvegarde ou transaction) passent une à la fois, dans l'ordre d'arrivée.
--- Façade de l'API des crédits : WalletStore. Contrat de `transact` : docs/architecture.md (« Crédits »).
+-- Monnaies (#396, dollars et gemmes depuis #736) : le portefeuille (`wallet`, WalletRules) est dans le même
+-- enregistrement. Les gains en dollars de la session partent en lots numérotés avec chaque écriture (`addDollars`) ; un
+-- débit, un achat ou un reçu de gemmes passe par `transact`, une UpdateAsync immédiate qui applique une opération pure à
+-- l'enregistrement stocké et rend son résultat après l'écriture. Les écritures d'un joueur (sauvegarde ou transaction)
+-- passent une à la fois, dans l'ordre d'arrivée. Façade : WalletStore. Contrat de `transact` : docs/architecture.md
+-- (« Monnaies »).
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -24,7 +25,6 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local StarterPack = game:GetService("StarterPack")
 
-local EconomyRules = require(ReplicatedStorage.Shared.EconomyRules)
 local DailyRewardRules = require(ReplicatedStorage.Shared.DailyRewardRules)
 local InventoryRules = require(ReplicatedStorage.Shared.InventoryRules)
 local TutorialRules = require(ReplicatedStorage.Shared.TutorialRules)
@@ -51,7 +51,7 @@ local CLOSE_IN_FLIGHT_GRACE = 4
 -- s minimum entre deux écritures d'un même profil après un changement d'équipement : Roblox limite les écritures d'une
 -- clé (une toutes les 6 s), des clics rapprochés sont réunis en une seule écriture
 local EQUIP_SAVE_SPACING = 6
--- s entre un gain de crédits et son écriture (#396) : les gains rapprochés (une manche) partent ensemble. Une
+-- s entre un gain en dollars et son écriture (#396) : les gains rapprochés (une manche) partent ensemble. Une
 -- transaction ou un don écrivent tout de suite, sans attendre cet espacement (Roblox met alors l'écriture en file)
 local GAINS_SAVE_DELAY = 6
 
@@ -59,9 +59,8 @@ local GAINS_SAVE_DELAY = 6
 -- equipped : choix relu puis modifié (#280, nil tant que rien n'est choisi ni relu) ; chosen : emplacements choisis dans
 -- cette session, seuls écrits (un autre serveur garde les siens) ; resolved : équipement appliqué, recalculé avec owned.
 -- Portefeuille (#396) : wallet, dernier état stocké connu ; session/seq, id de cette session et dernier numéro de lot
--- donné ; batches, lots de gains envoyés et pas encore confirmés (renvoyés tels quels) ; gains, crédits hors plafond
--- du jour depuis le dernier lot ; playGains, gains en jouant (#394) depuis le dernier lot, tous du jour UTC playDay ;
--- sessionOnly, solde de session de Studio (DebugCredits sans accès aux API), jamais écrit ; loadFailed, la
+-- donné ; batches, lots de gains envoyés et pas encore confirmés (renvoyés tels quels) ; gains, dollars gagnés depuis
+-- le dernier lot ; sessionOnly, solde de session de Studio (DebugDollars sans accès aux API), jamais écrit ; loadFailed, la
 -- lecture DataStore a échoué (seul cas où ce solde de session est permis).
 -- saving : une écriture du profil est en cours ; waiters : transactions en attente de leur tour (FIFO).
 type Profile = {
@@ -82,8 +81,6 @@ type Profile = {
 	seq: number,
 	batches: { WalletRules.Batch },
 	gains: number,
-	playGains: number,
-	playDay: number,
 	sessionOnly: boolean,
 	loadFailed: boolean,
 }
@@ -258,47 +255,33 @@ local function walletReady(profile: Profile?): boolean
 	return profile ~= nil and profile.loaded and (profile.canSave or profile.sessionOnly)
 end
 
--- Cette méthode permet de calculer les gains pas encore confirmés d'un profil (lots envoyés, gains en attente, hors
--- plafond et en jouant) lorsque le solde est lu ou qu'une sauvegarde coupée les signale perdus.
+-- Cette méthode permet de calculer les dollars pas encore confirmés d'un profil (lots envoyés, gains en attente)
+-- lorsque le solde est lu ou qu'une sauvegarde coupée les signale perdus.
 local function pendingGains(profile: Profile): number
-	local pending = profile.gains + profile.playGains
+	local pending = profile.gains
 	for _, batch in profile.batches do
-		pending += batch.earned + (batch.capped or 0)
+		pending += batch.dollars
 	end
 	return pending
 end
 
--- Cette méthode permet de calculer le solde d'un profil (stocké connu, plus lots pas encore confirmés et gains pas
--- encore mis en lot) lorsqu'un système serveur ou l'attribut du Player le lit.
-local function walletBalance(profile: Profile): number
-	return WalletRules.clamp(WalletRules.balance(profile.wallet) + pendingGains(profile))
+-- Cette méthode permet de calculer le solde d'une monnaie d'un profil (stocké connu, plus, pour les dollars, les lots pas
+-- encore confirmés et les gains pas encore mis en lot) lorsqu'un système serveur ou un attribut du Player le lit.
+local function walletBalance(profile: Profile, currency: WalletRules.Currency): number
+	local stored = WalletRules.balance(profile.wallet, currency)
+	if currency == WalletRules.GEMS then
+		return stored
+	end
+	return WalletRules.clamp(stored + pendingGains(profile))
 end
 
--- Cette méthode permet de calculer les gains en jouant d'un jour UTC (#394) vus par cette session (stockés, lots pas
--- confirmés, gains en attente) lorsqu'un gain est plafonné ou publié ; la fusion de l'écriture fait foi.
-local function dayEarnedView(profile: Profile, day: number): number
-	local total = if profile.wallet.day == day then profile.wallet.dayEarned else 0
-	for _, batch in profile.batches do
-		if batch.day == day then
-			total += batch.capped or 0
-		end
-	end
-	if profile.playDay == day then
-		total += profile.playGains
-	end
-	return total
-end
-
--- Cette méthode permet de poser les attributs informatifs `Credits`, `DailyCredits` (#394) et `DailyReward` (#616, dernier
--- jour de récompense récupéré) lorsque le solde change ou est relu ; rien tant qu'il n'est pas connu, pour que le menu affiche « — » plutôt qu'un 0 trompeur.
+-- Cette méthode permet de poser les attributs informatifs `Dollars`, `Gems` (#736) et `DailyReward` (#616, dernier jour
+-- de récompense récupéré) lorsque les soldes changent ou sont relus ; rien tant qu'ils ne sont pas connus, pour que le
+-- menu affiche « — » plutôt qu'un 0 trompeur.
 local function publishWallet(player: Player, profile: Profile)
 	if walletReady(profile) and profiles[player] == profile and player.Parent then
-		player:SetAttribute(WalletRules.ATTRIBUTE, walletBalance(profile))
-		local today = EconomyRules.day(os.time())
-		player:SetAttribute(
-			EconomyRules.DAILY_ATTRIBUTE,
-			EconomyRules.encodeDaily(today, dayEarnedView(profile, today))
-		)
+		player:SetAttribute(WalletRules.ATTRIBUTE, walletBalance(profile, WalletRules.DOLLARS))
+		player:SetAttribute(WalletRules.GEMS_ATTRIBUTE, walletBalance(profile, WalletRules.GEMS))
 		player:SetAttribute(DailyRewardRules.ATTRIBUTE, profile.wallet.rewardDay)
 	end
 end
@@ -317,21 +300,14 @@ local function adoptWallet(profile: Profile, raw: any)
 	profile.batches = remaining
 end
 
--- Cette méthode permet de mettre les gains en attente dans un nouveau lot numéroté lorsqu'une écriture part, ou qu'un
--- gain en jouant d'un autre jour UTC arrive (un lot ne porte des gains plafonnés que d'un seul jour, #394).
+-- Cette méthode permet de mettre les dollars en attente dans un nouveau lot numéroté lorsqu'une écriture part.
 local function closeBatch(profile: Profile)
-	if profile.gains <= 0 and profile.playGains <= 0 then
+	if profile.gains <= 0 then
 		return
 	end
 	profile.seq += 1
-	local batch: WalletRules.Batch = { seq = profile.seq, earned = profile.gains }
-	if profile.playGains > 0 then
-		batch.capped = profile.playGains
-		batch.day = profile.playDay
-	end
-	table.insert(profile.batches, batch)
+	table.insert(profile.batches, { seq = profile.seq, dollars = profile.gains } :: WalletRules.Batch)
 	profile.gains = 0
-	profile.playGains = 0
 end
 
 -- Cette méthode permet de préparer la part portefeuille d'une écriture lorsqu'elle part : les gains en attente forment
@@ -458,12 +434,12 @@ local function noteRefused(player: Player, profile: Profile)
 	warn(
 		"[InventoryStore] format enregistré inconnu pour",
 		player.Name,
-		"— inventaire et crédits non sauvegardés, gains perdus :",
+		"— inventaire et monnaies non sauvegardés, dollars perdus :",
 		unsaved
 	)
 	if profiles[player] == profile and player.Parent then
 		player:SetAttribute(WalletRules.ATTRIBUTE, nil)
-		player:SetAttribute(EconomyRules.DAILY_ATTRIBUTE, nil)
+		player:SetAttribute(WalletRules.GEMS_ATTRIBUTE, nil)
 	end
 end
 
@@ -554,7 +530,7 @@ local function runWrite(
 		profile.failures = 0
 		-- Rien d'écrit : l'état stocké relu remplace la copie locale ; ce qui a changé pendant l'attente reste à écrire
 		adoptWallet(profile, if type(seen) == "table" then seen.wallet else nil)
-		profile.dirty = profile.dirty or wasDirty or #profile.batches > 0 or profile.gains > 0 or profile.playGains > 0
+		profile.dirty = profile.dirty or wasDirty or #profile.batches > 0 or profile.gains > 0
 		profile.lastSaveAt = lastSaveAt
 		if opError ~= nil then
 			warn("[InventoryStore] opération en erreur pour", player.Name, ":", opError)
@@ -675,8 +651,6 @@ function InventoryStore.setup(player: Player)
 		seq = 0,
 		batches = {},
 		gains = 0,
-		playGains = 0,
-		playDay = 0,
 		sessionOnly = false,
 		loadFailed = false,
 	}
@@ -722,22 +696,28 @@ function InventoryStore.load(player: Player)
 	-- Rien d'enregistré : nil, pour qu'une sauvegarde garde l'équipement qu'un autre serveur aurait écrit entre-temps
 	profile.equipped = if next(equipped) ~= nil then equipped else nil
 	profile.loaded = true
+	-- Portefeuille de crédits d'avant #736 : ses crédits achetés viennent d'être convertis en gemmes, à journaliser
+	local converted = WalletRules.legacyGems(if ok and type(data) == "table" then data.wallet else nil)
+	if converted > 0 then
+		print("[InventoryStore] crédits achetés convertis en", converted, "gemmes pour", player.Name)
+	end
 	if not canSave then
-		-- Pas d'attribut `Credits` non plus : le menu reste sur « — »
+		-- Pas d'attribut `Dollars` non plus : le menu reste sur « — »
 		warn("[InventoryStore] chargement impossible pour", player.Name, "— inventaire par défaut, non sauvegardé")
 	end
 	refresh(player, profile)
 	publishWallet(player, profile)
 end
 
--- Cette méthode permet de lire le solde de crédits d'un joueur (stocké connu plus gains pas encore écrits) lorsqu'un
--- système serveur le consulte (WalletStore.balance) ; nil tant qu'il n'est pas chargé ou si son chargement a échoué.
-function InventoryStore.credits(player: Player): number?
+-- Cette méthode permet de lire le solde d'une monnaie d'un joueur (stocké connu, plus les dollars pas encore écrits)
+-- lorsqu'un système serveur le consulte (WalletStore.balance) ; nil tant qu'il n'est pas chargé ou si son chargement a
+-- échoué.
+function InventoryStore.balance(player: Player, currency: WalletRules.Currency): number?
 	local profile = profiles[player]
 	if not walletReady(profile) then
 		return nil
 	end
-	return walletBalance(profile :: Profile)
+	return walletBalance(profile :: Profile, currency)
 end
 
 -- Cette méthode permet de savoir si la lecture de l'inventaire d'un joueur est terminée (réussie ou non) lorsqu'un reçu
@@ -749,61 +729,31 @@ end
 
 -- Cette méthode permet de savoir si le solde d'un joueur peut changer lorsqu'un système serveur s'apprête à donner ou
 -- faire payer (WalletStore.canChange).
-function InventoryStore.canChangeCredits(player: Player): boolean
+function InventoryStore.canChangeWallet(player: Player): boolean
 	return walletReady(profiles[player])
 end
 
--- Cette méthode permet de créditer des gains (WalletStore.add), écrits en lot numéroté GAINS_SAVE_DELAY s plus tard et
--- écrêtés au plafond ; false si le montant est invalide ou si le solde ne peut pas changer.
-function InventoryStore.addCredits(player: Player, amount: number): boolean
-	local profile = profiles[player]
-	if not (WalletRules.isAmount(amount) and walletReady(profile)) then
-		return false
-	end
-	local p = profile :: Profile
-	local room = WalletRules.MAX_BALANCE - walletBalance(p)
-	if room <= 0 then
-		return true
-	end
-	local gain = math.min(amount, room)
-	if p.sessionOnly then
-		p.wallet.earned += gain
-	else
-		p.gains += gain
-		p.dirty = true
-		queueSave(player, p, GAINS_SAVE_DELAY)
-	end
-	publishWallet(player, p)
-	return true
-end
-
--- Cette méthode permet de créditer un gain en jouant du jour UTC `day` (#394), écrêté au plafond du jour vu par la
--- session et écrit en lot, lorsqu'un kill ou une fin de manche rapporte ; nil si le solde ne peut pas changer.
-function InventoryStore.addPlayCredits(player: Player, amount: number, day: number): number?
+-- Cette méthode permet de créditer des dollars (gain en jouant, debug ; WalletStore.addDollars), écrits en lot numéroté
+-- GAINS_SAVE_DELAY s plus tard et écrêtés au plafond du solde ; rend le montant crédité (0 si le montant est invalide
+-- ou le solde au plafond), nil si le solde ne peut pas changer.
+function InventoryStore.addDollars(player: Player, amount: number): number?
 	local profile = profiles[player]
 	if not walletReady(profile) then
 		return nil
 	end
 	local p = profile :: Profile
-	if not (WalletRules.isAmount(amount) and EconomyRules.isDay(day)) then
+	if not WalletRules.isAmount(amount) then
 		return 0
 	end
-	local room = WalletRules.MAX_BALANCE - walletBalance(p)
-	local gain = math.min(EconomyRules.capDay(amount, dayEarnedView(p, day)), math.max(room, 0))
+	local gain = math.min(amount, math.max(WalletRules.MAX_BALANCE - walletBalance(p, WalletRules.DOLLARS), 0))
 	if gain <= 0 then
 		return 0
 	end
 	if p.sessionOnly then
-		-- Solde de session de Studio (DebugCredits) : même plafond du jour, en mémoire
-		gain = WalletRules.countDaily(p.wallet, gain, day)
-		p.wallet.earned += gain
+		-- Solde de session de Studio (DebugDollars) : en mémoire, jamais écrit
+		p.wallet.dollars += gain
 	else
-		if p.playGains > 0 and p.playDay ~= day then
-			-- Minuit UTC passé depuis les gains en attente : ils partent dans leur propre lot, daté de leur jour
-			closeBatch(p)
-		end
-		p.playDay = day
-		p.playGains += gain
+		p.gains += gain
 		p.dirty = true
 		queueSave(player, p, GAINS_SAVE_DELAY)
 	end
@@ -812,7 +762,7 @@ function InventoryStore.addPlayCredits(player: Player, amount: number, day: numb
 end
 
 -- Cette méthode permet, dans Studio sans accès aux API (lecture en échec, pas format refusé), de passer le portefeuille
--- d'un joueur en solde de session (départ, jamais écrit) lorsque `DebugCredits` est posé.
+-- d'un joueur en solde de session (départ, jamais écrit) lorsque `DebugDollars` ou `DebugGems` est posé.
 function InventoryStore.startSessionWallet(player: Player)
 	local profile = profiles[player]
 	if profile and profile.loaded and profile.loadFailed and not profile.sessionOnly then

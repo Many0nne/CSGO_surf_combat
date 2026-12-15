@@ -1,24 +1,24 @@
--- Packs de crédits en Robux (#395) : config cohérente (ids et produits uniques, montants valides, prix croissants) et
+-- Packs de gemmes en Robux (#395, #736) : config cohérente (ids et produits uniques, montants valides, prix croissants) et
 -- recherche par id ou par Developer Product.
 return function(T, Loader)
-	local Packs = Loader.new({}):require("src/shared/CreditPacks")
+	local Packs = Loader.new({}):require("src/shared/GemPacks")
 	local Wallet = Loader.new({}):require("src/shared/WalletRules")
 
-	T.describe("CreditPacks", function()
-		T.it("en vente : 500 à 99 R$, 1 100 à 199 R$, 2 400 à 399 R$, 5 000 à 799 R$ (#555)", function()
+	T.describe("GemPacks", function()
+		T.it("en vente : 100 gemmes à 99 R$, 220 à 199 R$, 480 à 399 R$, 1 000 à 799 R$ (#555, #736)", function()
 			local sale = Packs.onSale()
 			T.expectEqual(#sale, 4)
-			local expected = { { 500, 99 }, { 1100, 199 }, { 2400, 399 }, { 5000, 799 } }
+			local expected = { { 100, 99 }, { 220, 199 }, { 480, 399 }, { 1000, 799 } }
 			for i, pack in sale do
-				T.expectEqual(pack.credits, expected[i][1])
+				T.expectEqual(pack.gems, expected[i][1])
 				T.expectEqual(pack.robux, expected[i][2])
 			end
 		end)
 
-		T.it("plus de crédits par Robux à chaque pack plus cher", function()
+		T.it("plus de gemmes par Robux à chaque pack plus cher", function()
 			local previous = 0
 			for _, pack in Packs.onSale() do
-				local rate = pack.credits / pack.robux
+				local rate = pack.gems / pack.robux
 				T.expect(rate > previous, "taux non croissant : " .. pack.id)
 				previous = rate
 			end
@@ -28,7 +28,7 @@ return function(T, Loader)
 		T.it("pack à 499 R$ retiré de la vente mais reconnu pour ses reçus", function()
 			local old = Packs.byProduct(3_732_001_987)
 			T.expect(old ~= nil, "produit vendu avant #555 encore connu")
-			T.expectEqual(old.credits, 3000)
+			T.expectEqual(old.gems, 600)
 			T.expectEqual(old.retired, true)
 			for _, pack in Packs.onSale() do
 				T.expect(pack.id ~= old.id, "pack retiré encore affiché")
@@ -42,7 +42,7 @@ return function(T, Loader)
 				T.expect(not products[pack.productId], "produit en double : " .. pack.id)
 				ids[pack.id] = true
 				products[pack.productId] = true
-				T.expect(Wallet.isAmount(pack.credits), "crédits invalides : " .. pack.id)
+				T.expect(Wallet.isAmount(pack.gems), "gemmes invalides : " .. pack.id)
 				T.expect(type(pack.productId) == "number" and pack.productId > 0, "produit invalide : " .. pack.id)
 				T.expect(#pack.id <= 64, "id trop long pour la garde du remote")
 			end
@@ -58,7 +58,7 @@ return function(T, Loader)
 		end)
 
 		T.it("prêt seulement quand aucun pack ne garde un id provisoire", function()
-			local fresh = Loader.new({}):require("src/shared/CreditPacks")
+			local fresh = Loader.new({}):require("src/shared/GemPacks")
 			for i, pack in fresh.PACKS do
 				pack.productId = 1_000_000_000 + i
 			end

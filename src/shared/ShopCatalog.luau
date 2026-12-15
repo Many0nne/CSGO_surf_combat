@@ -3,8 +3,10 @@
 -- d'ensemble. Règles pures, testées (tests/specs/ShopCatalog.spec.luau).
 --
 -- Provisoire : prix, chances et remboursements sont des valeurs d'attente (points ouverts de #347, #332 et
--- #393). Les prix sont en crédits, la monnaie du jeu (#391, WalletRules) ; l'achat (#393, CrateService) relit le prix et
--- le remboursement d'un doublon dans ce module côté serveur : ce que le client affiche ne fait jamais foi.
+-- #393 ; contenu et chances des deux gammes : #730). Deux gammes de caisses (#736) : basiques payées en dollars (gagnés
+-- en jouant, pas un objet aléatoire payant) et premium payées en gemmes (achetées en Robux : objet aléatoire payant,
+-- PaidRandomPolicy). Doublon toujours remboursé en dollars. L'achat (#393, CrateService) relit prix, monnaie et
+-- remboursement dans ce module côté serveur : ce que le client affiche ne fait jamais foi.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local WalletRules = require(ReplicatedStorage.Shared.WalletRules)
@@ -13,7 +15,8 @@ local ShopCatalog = {}
 
 export type Rgb = { number }
 -- `chance` : part de la rareté en pour cent, partagée à parts égales entre ses skins dans une caisse (#424) ; `refund` :
--- part du prix de la caisse rendue en crédits pour un doublon (#393), en pour cent (entier, 0 à 100) ; `perCrate` :
+-- part du prix d'une caisse basique (BASIC_PRICE) rendue en dollars pour un doublon (#393, #736), en pour cent (entier,
+-- 0 à 100), quelle que soit la gamme de la caisse ouverte ; `perCrate` :
 -- nombre exact de skins de cette rareté dans une caisse en vente (4 / 3 / 2 / 1)
 export type Rarity = { id: string, label: string, chance: number, color: Rgb, refund: number, perCrate: number? }
 -- `weapon` : id de l'arme dont la caisse donne un skin (`id` d'un item `weapon` de InventoryRules.ITEMS) ; `contents` :
@@ -21,12 +24,15 @@ export type Rarity = { id: string, label: string, chance: number, color: Rgb, re
 -- `series` (facultatif, #454) : code de série du pochoir (« FO » pour une série `foam` qui donnerait « FM » comme `film`),
 -- prioritaire sur le code tiré de l'id, pour lever une collision sans renommer un id déjà en inventaire ; `kind`
 -- (facultatif, #566) : type d'item donné, "skin" par défaut ou "effect" (effets de tir : `contents` liste leurs
--- `appearance`, `weapon` est l'arme qui les montre en vignette, rien ne les lie à elle)
+-- `appearance`, `weapon` est l'arme qui les montre en vignette, rien ne les lie à elle) ; `range` (#736) : gamme,
+-- "basic" (prix en dollars) ou "premium" (prix en gemmes), dont découle la monnaie du prix (`currencyOf`)
+export type Range = "basic" | "premium"
 export type Crate = {
 	id: string,
 	name: string,
 	weapon: string,
 	stripe: Rgb,
+	range: Range,
 	price: number,
 	contents: { [string]: { string } },
 	series: string?,
@@ -37,12 +43,21 @@ export type Crate = {
 export type Row = { rarity: Rarity, name: string, skin: string, weapon: string, viewmodel: string }
 export type Slot = { index: number, row: number, column: number }
 
-ShopCatalog.CURRENCY = WalletRules.CURRENCY
+-- Monnaie du prix de chaque gamme (#736)
+ShopCatalog.RANGE_CURRENCY = {
+	basic = WalletRules.DOLLARS,
+	premium = WalletRules.GEMS,
+} :: { [Range]: WalletRules.Currency }
+-- Prix d'une caisse basique (#736 : environ une par manche en partie moyenne, simulation dans docs/economie.md) et
+-- d'une caisse premium (= 99 R$, le pack de gemmes de base)
+ShopCatalog.BASIC_PRICE = 20_000
+ShopCatalog.PREMIUM_PRICE = 100
 
 -- Raretés, de la plus courante à la plus rare ; chances en pour cent (total 100) : 72 / 20 / 6 / 2 (#554, par skin 18 /
 -- 6,67 / 3 / 2 : légendaire en ~50 ouvertures, barème et simulation dans docs/economie.md). Remboursement d'un doublon
--- (#393) en part du prix, pour qu'une caisse d'un autre prix suive sans nouvelle table : 20 / 40 / 70 / 100 % (100, 200,
--- 350, 500 crédits pour une caisse à 500)
+-- (#393) en part du prix d'une caisse basique, en dollars, quelle que soit la gamme (#736) : 20 / 40 / 70 / 100 %
+-- (4 000, 8 000, 14 000, 20 000 $). Un doublon premium ne rend pas plus qu'une caisse basique : des gemmes ne
+-- rachètent jamais plus de dollars qu'une manche n'en rapporte
 ShopCatalog.RARITIES = {
 	{ id = "common", label = "COMMUN", chance = 72, color = { 150, 160, 172 }, refund = 20, perCrate = 4 },
 	{ id = "rare", label = "RARE", chance = 20, color = { 70, 120, 230 }, refund = 40, perCrate = 3 },
@@ -53,14 +68,16 @@ ShopCatalog.RARITIES = {
 -- Caisses en vente, dans l'ordre de la vitrine : une par arme et par série, une ouverture donne un seul skin de l'arme
 -- (#332). Composition fixe (choix de l'utilisateur, 17/11/2026) : 4 communs, 3 rares, 2 exceptionnels, 1 légendaire
 -- (`perCrate` de RARITIES), et un skin n'est que dans une caisse. Une caisse qu'on ne peut pas remplir n'est pas en vente :
--- ses skins attendent dans RESERVE. Ajouter une série = une caisse par arme ici, ses skins dans InventoryRules
+-- ses skins attendent dans RESERVE. Ajouter une série = une caisse par arme ici, ses skins dans InventoryRules. Toutes
+-- premium (gemmes) en attendant le contenu des deux gammes (#730) : leurs chances sont celles des meilleurs skins
 ShopCatalog.CRATES = {
 	{
 		id = "crate.awp.serie1",
 		name = "AWP · SÉRIE 1",
 		weapon = "weapon.awp",
 		stripe = { 226, 58, 40 },
-		price = 500,
+		range = "premium",
+		price = ShopCatalog.PREMIUM_PRICE,
 		contents = {
 			common = { "maquis", "epure", "tartan", "banche" },
 			rare = { "mue", "orage", "circuit" },
@@ -73,7 +90,8 @@ ShopCatalog.CRATES = {
 		name = "M9 · SÉRIE 1",
 		weapon = "weapon.m9bayonet",
 		stripe = { 40, 150, 160 },
-		price = 500,
+		range = "premium",
+		price = ShopCatalog.PREMIUM_PRICE,
 		contents = {
 			common = { "artdeco", "leurre", "chantier", "ceramique" },
 			rare = { "patrouille", "releve", "guilloche" },
@@ -89,7 +107,8 @@ ShopCatalog.CRATES = {
 		name = "AWP · SÉRIE 2",
 		weapon = "weapon.awp",
 		stripe = { 205, 150, 55 },
-		price = 500,
+		range = "premium",
+		price = ShopCatalog.PREMIUM_PRICE,
 		contents = {
 			common = { "ardoise", "parquet", "cannage", "tole" },
 			rare = { "capiton", "vitrail", "laque" },
@@ -106,7 +125,8 @@ ShopCatalog.CRATES = {
 		name = "M9 · SÉRIE 2",
 		weapon = "weapon.m9bayonet",
 		stripe = { 70, 160, 90 },
-		price = 500,
+		range = "premium",
+		price = ShopCatalog.PREMIUM_PRICE,
 		contents = {
 			common = { "topo", "azulejo", "piedpoule", "tomette" },
 			rare = { "damasse", "domino", "nacre" },
@@ -129,7 +149,8 @@ ShopCatalog.OFF_SALE = {
 		weapon = "weapon.awp",
 		kind = "effect",
 		stripe = { 235, 195, 40 },
-		price = 500,
+		range = "premium",
+		price = ShopCatalog.PREMIUM_PRICE,
 		contents = {
 			rare = { "eclair", "balise" },
 			exceptional = { "pan", "circuit" },
@@ -357,16 +378,29 @@ function ShopCatalog.cycle(index: number, step: number, count: number): number
 	return (index - 1 + step) % count + 1
 end
 
--- Cette méthode permet de lire les crédits rendus pour un doublon d'une rareté (part `refund` du prix, arrondie en
--- dessous ; 0 si inconnue) lorsque le serveur règle un achat ou que la vue détail l'affiche (#393).
-function ShopCatalog.refund(crate: Crate, rarityId: string): number
+-- Cette méthode permet de lire les dollars rendus pour un doublon d'une rareté (part `refund` du prix d'une caisse
+-- basique, arrondie en dessous ; 0 si inconnue), quelle que soit la gamme, lorsque le serveur règle un achat ou que la
+-- vue détail l'affiche (#393, #736).
+function ShopCatalog.refund(rarityId: string): number
 	for _, rarity in ShopCatalog.RARITIES do
 		if rarity.id == rarityId then
 			local share = math.clamp(math.floor(rarity.refund), 0, 100)
-			return crate.price * share // 100
+			return ShopCatalog.BASIC_PRICE * share // 100
 		end
 	end
 	return 0
+end
+
+-- Cette méthode permet de donner la monnaie du prix d'une caisse (dollars pour une basique, gemmes pour une premium ;
+-- gemmes pour une gamme inconnue, la plus prudente) lorsque le serveur la débite ou que le shop l'affiche (#736).
+function ShopCatalog.currencyOf(crate: { range: string? }): WalletRules.Currency
+	return if crate.range == "basic" then WalletRules.DOLLARS else WalletRules.GEMS
+end
+
+-- Cette méthode permet de savoir si ouvrir une caisse est un objet aléatoire payant (payée en gemmes, donc en Robux)
+-- lorsque le serveur décide d'appliquer la restriction de PolicyService (#395, #736) ; une caisse basique ne l'est pas.
+function ShopCatalog.isPaidRandom(crate: { range: string? }): boolean
+	return ShopCatalog.currencyOf(crate) == WalletRules.GEMS
 end
 
 -- Mêmes proportions que `draw` ; arrondi au plus fort reste, à égalité la ligne la plus courante ; vide si total nul.
@@ -432,10 +466,16 @@ function ShopCatalog.allOwned(crate: Crate, items: { any }, owned: { [string]: b
 	return true
 end
 
--- Cette méthode permet d'écrire le montant d'un prix (« 500 », « 1 500 ») lorsque la vitrine ou la vue détail
--- l'affiche après le jeton du crédit.
+-- Cette méthode permet d'écrire le montant d'un prix (« 100 », « 20 000 ») lorsque la vitrine ou la vue détail
+-- l'affiche après le jeton.
 function ShopCatalog.priceLabel(crate: Crate): string
 	return WalletRules.format(crate.price)
+end
+
+-- Cette méthode permet de donner l'unité du prix d'une caisse (« $ », « GEMMES ») lorsque la vue détail l'écrit après
+-- le montant (#736).
+function ShopCatalog.unitOf(crate: { range: string? }): string
+	return WalletRules.UNITS[ShopCatalog.currencyOf(crate)]
 end
 
 -- Cette méthode permet de composer le pochoir du couvercle d'une caisse (« S1-AWP », « FM-M9 », #434) lorsque le shop la

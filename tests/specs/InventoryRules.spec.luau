@@ -747,22 +747,22 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("InventoryRules : portefeuille et transactions (#396)", function()
+	T.describe("InventoryRules : portefeuille et transactions (#396, deux monnaies #736)", function()
 		local Wallet = Loader.new({}):require("src/shared/WalletRules")
 
-		-- Cette méthode permet de construire un enregistrement de schéma 2 lorsqu'un test part d'un solde stocké.
-		local function record(earned: number, purchased: number?, items: { string }?)
+		-- Cette méthode permet de construire un enregistrement de schéma 4 lorsqu'un test part de soldes stockés.
+		local function record(dollars: number, gems: number?, items: { string }?)
 			local w = Wallet.empty()
-			w.earned = earned
-			w.purchased = purchased or 0
-			return { schemaVersion = 2, items = items or {}, wallet = w }
+			w.dollars = dollars
+			w.gems = gems or 0
+			return { schemaVersion = 4, items = items or {}, wallet = w }
 		end
 
-		-- Cette méthode permet de construire l'opération d'une dépense lorsqu'un test simule un achat (#393) : débit,
-		-- objet donné en option, refus avec le motif.
-		local function buy(price: number, itemId: string?)
+		-- Cette méthode permet de construire l'opération d'une dépense lorsqu'un test simule un achat (#393) : débit
+		-- (dollars par défaut), objet donné en option, refus avec le motif.
+		local function buy(price: number, itemId: string?, currency: string?)
 			return function(rec)
-				local w, reason = Wallet.debit(rec.wallet, price)
+				local w, reason = Wallet.debit(rec.wallet, price, (currency or "dollars") :: any)
 				if not w then
 					return nil, reason
 				end
@@ -786,130 +786,144 @@ return function(T, Loader)
 				T.expect(canSave)
 				T.expectEqual(table.concat(stored, ","), "weapon.m9bayonet")
 				T.expectEqual(equipped.knife.weapon, "weapon.m9bayonet")
-				T.expectEqual(Wallet.balance(wallet), Wallet.STARTING_BALANCE)
+				T.expectEqual(Wallet.balance(wallet, "dollars"), Wallet.STARTING_BALANCE)
 				local written, status = Rules.mergeForSave(v1, {}, nil)
 				assert(written)
 				T.expectEqual(status, "merged")
 				T.expectEqual(written.schemaVersion, Rules.SCHEMA_VERSION)
-				T.expectEqual(written.schemaVersion, 3)
+				T.expectEqual(written.schemaVersion, 4)
 				T.expectEqual(written.items[1], "weapon.m9bayonet", "items intacts")
 				T.expectEqual(written.equipped.knife.weapon, "weapon.m9bayonet", "équipement intact")
-				T.expectEqual(Wallet.balance(written.wallet), Wallet.STARTING_BALANCE)
+				T.expectEqual(Wallet.balance(written.wallet, "dollars"), Wallet.STARTING_BALANCE)
+			end
+		)
+
+		T.it(
+			"enregistrement v3 de crédits : achetés convertis en gemmes, réécrit en v4 sans les anciens champs (#736)",
+			function()
+				local v3 = {
+					schemaVersion = 3,
+					items = { "skin.awp.balise" },
+					wallet = {
+						earned = 400,
+						purchased = 500,
+						day = 20400,
+						dayEarned = 60,
+						rewardDay = 20400,
+						receipts = { "achat-1" },
+						writes = {},
+					},
+				}
+				local stored, canSave, _, wallet = Rules.loadOutcome(true, v3)
+				T.expect(canSave, "format connu : sauvegarde gardée")
+				T.expectEqual(stored[1], "skin.awp.balise", "objets gardés")
+				T.expectEqual(wallet.dollars, 0, "crédits gagnés : pas de conversion")
+				T.expectEqual(wallet.gems, 100, "500 crédits achetés : 100 gemmes")
+				T.expectEqual(
+					wallet.receipts[1],
+					"achat-1",
+					"reçus gardés : un reçu rejoué n'est pas accordé deux fois"
+				)
+				local written = Rules.mergeForSave(
+					v3,
+					{},
+					nil,
+					{ session = "a", batches = { { seq = 1, dollars = 5000 } }, upTo = 1 }
+				)
+				assert(written)
+				T.expectEqual(written.schemaVersion, 4)
+				T.expectEqual(written.wallet.dollars, 5000)
+				T.expectEqual((written.wallet :: any).earned, nil, "anciens champs non réécrits")
+				T.expectEqual(written.wallet.rewardDay, 20400)
 			end
 		)
 
 		T.it("schéma plus récent ou portefeuille illisible : sauvegarde coupée, rien d'écrit", function()
 			local _, canSave = Rules.loadOutcome(true, { schemaVersion = Rules.SCHEMA_VERSION + 1, items = {} })
 			T.expect(not canSave)
-			local bad = { schemaVersion = 2, items = {}, wallet = { earned = -4, purchased = 0 } }
+			local bad = { schemaVersion = 4, items = {}, wallet = { dollars = -4, gems = 0 } }
 			local _, badSave, _, wallet = Rules.loadOutcome(true, bad)
 			T.expect(not badSave)
-			T.expectEqual(Wallet.balance(wallet), Wallet.STARTING_BALANCE)
+			T.expectEqual(Wallet.balance(wallet, "dollars"), Wallet.STARTING_BALANCE)
 			local written, status = Rules.mergeForSave(bad, {}, nil, { session = "a", batches = {}, upTo = 1 }, buy(1))
 			T.expectEqual(written, nil)
 			T.expectEqual(status, "refused")
+			local newer = { schemaVersion = Rules.SCHEMA_VERSION + 1, items = {}, wallet = { dollars = 9, gems = 9 } }
+			local none, refused = Rules.mergeForSave(
+				newer,
+				{},
+				nil,
+				{ session = "a", batches = { { seq = 1, dollars = 5 } }, upTo = 1 }
+			)
+			T.expectEqual(none, nil, "un enregistrement plus récent n'est jamais écrasé")
+			T.expectEqual(refused, "refused")
 		end)
 
-		T.it("relit le portefeuille d'un enregistrement v2", function()
-			local _, canSave, _, wallet = Rules.loadOutcome(true, record(300, 200))
+		T.it("relit les deux soldes d'un enregistrement v4", function()
+			local _, canSave, _, wallet = Rules.loadOutcome(true, record(30000, 220))
 			T.expect(canSave)
-			T.expectEqual(Wallet.balance(wallet), 500)
+			T.expectEqual(Wallet.balance(wallet, "dollars"), 30000)
+			T.expectEqual(Wallet.balance(wallet, "gems"), 220)
 		end)
 
-		T.it("fusion : lots de gains ajoutés, lot rejoué non recompté, deux serveurs additionnés", function()
-			local change = { session = "a", batches = { { seq = 1, earned = 40 } }, upTo = 1 }
-			local first = Rules.mergeForSave(record(100), { "weapon.m9bayonet" }, nil, change)
+		T.it("fusion : lots de dollars ajoutés, lot rejoué non recompté, deux serveurs additionnés", function()
+			local change = { session = "a", batches = { { seq = 1, dollars = 4000 } }, upTo = 1 }
+			local first = Rules.mergeForSave(record(10000, 7), { "weapon.m9bayonet" }, nil, change)
 			assert(first)
-			T.expectEqual(first.wallet.earned, 140)
+			T.expectEqual(first.wallet.dollars, 14000)
+			T.expectEqual(first.wallet.gems, 7, "gemmes intactes")
 			local replay = Rules.mergeForSave(first, {}, nil, change)
 			assert(replay)
-			T.expectEqual(replay.wallet.earned, 140, "lot rejoué")
+			T.expectEqual(replay.wallet.dollars, 14000, "lot rejoué")
 			local other = Rules.mergeForSave(
 				replay,
 				{},
 				nil,
-				{ session = "b", batches = { { seq = 1, earned = 7 } }, upTo = 1 }
+				{ session = "b", batches = { { seq = 1, dollars = 700 } }, upTo = 1 }
 			)
 			assert(other)
-			T.expectEqual(other.wallet.earned, 147)
+			T.expectEqual(other.wallet.dollars, 14700)
 			T.expectEqual(other.items[1], "weapon.m9bayonet")
 		end)
-
-		T.it(
-			"fusion (#394) : deux serveurs au plafond du jour ne le dépassent pas, remboursement hors plafond",
-			function()
-				local day = 20407
-				local stored = record(500)
-				stored.wallet.day = day
-				stored.wallet.dayEarned = 210
-				-- Chaque serveur a vu 210 et crédité 40 de son côté
-				local function play(session: string)
-					return { session = session, batches = { { seq = 1, earned = 0, capped = 40, day = day } }, upTo = 1 }
-				end
-				local a = Rules.mergeForSave(stored, {}, nil, play("a"))
-				assert(a)
-				local b = Rules.mergeForSave(a, {}, nil, play("b"))
-				assert(b)
-				T.expectEqual(b.wallet.dayEarned, 250)
-				T.expectEqual(b.wallet.earned, 540, "le second serveur n'ajoute rien au-delà du plafond")
-				-- Doublon remboursé par une transaction (#393) : `earned` seul, sans toucher `dayEarned`
-				local refund = function(rec)
-					rec.wallet.earned += 100
-					return rec, nil
-				end
-				local refunded, status = Rules.mergeForSave(
-					b,
-					{},
-					nil,
-					{ session = "a", batches = {}, upTo = 2 },
-					refund
-				)
-				assert(refunded)
-				T.expectEqual(status, "applied")
-				T.expectEqual(refunded.wallet.earned, 640)
-				T.expectEqual(refunded.wallet.dayEarned, 250)
-				T.expectEqual(refunded.wallet.day, day)
-			end
-		)
 
 		T.it("fusion sans portefeuille de session : celui stocké est gardé tel quel", function()
 			local written = Rules.mergeForSave(record(70, 30), {}, nil)
 			assert(written)
-			T.expectEqual(written.wallet.earned, 70)
-			T.expectEqual(written.wallet.purchased, 30)
+			T.expectEqual(written.wallet.dollars, 70)
+			T.expectEqual(written.wallet.gems, 30)
 		end)
 
 		T.it("transaction : débit et objet dans la même écriture, gains de la session comptés avant", function()
-			local change = { session = "a", batches = { { seq = 1, earned = 20 } }, upTo = 2 }
+			local change = { session = "a", batches = { { seq = 1, dollars = 2000 } }, upTo = 2 }
 			local written, status, result =
-				Rules.mergeForSave(record(90, 0), {}, nil, change, buy(100, "skin.awp.balise"))
+				Rules.mergeForSave(record(19000, 0), {}, nil, change, buy(20000, "skin.awp.balise"))
 			assert(written)
 			T.expectEqual(status, "applied")
 			T.expectEqual(result, "achat")
-			T.expectEqual(Wallet.balance(written.wallet), 10)
+			T.expectEqual(Wallet.balance(written.wallet, "dollars"), 1000)
 			T.expect(table.find(written.items, "skin.awp.balise") ~= nil, "objet donné")
 			T.expectEqual(Wallet.appliedSeq(written.wallet, "a"), 2, "marque de l'opération")
 		end)
 
 		T.it("transaction refusée (solde stocké insuffisant) : rien à écrire", function()
-			local old = record(50)
+			local old = record(50, 1000)
 			local change = { session = "a", batches = {}, upTo = 1 }
 			local written, status, result = Rules.mergeForSave(old, {}, nil, change, buy(80, "skin.awp.balise"))
 			T.expectEqual(written, nil)
 			T.expectEqual(status, "rejected")
-			T.expectEqual(result, "insufficient")
-			T.expectEqual(old.wallet.earned, 50, "stocké intact")
+			T.expectEqual(result, "insufficient", "les gemmes ne paient pas une dépense en dollars")
+			T.expectEqual(old.wallet.dollars, 50, "stocké intact")
 			T.expectEqual(#old.items, 0, "stocké intact")
 		end)
 
 		T.it("transaction déjà écrite (réponse perdue) : pas rejouée", function()
 			local change = { session = "a", batches = {}, upTo = 1 }
-			local first = Rules.mergeForSave(record(100), {}, nil, change, buy(30))
+			local first = Rules.mergeForSave(record(0, 100), {}, nil, change, buy(30, nil, "gems"))
 			assert(first)
-			local again, status = Rules.mergeForSave(first, {}, nil, change, buy(30))
+			local again, status = Rules.mergeForSave(first, {}, nil, change, buy(30, nil, "gems"))
 			assert(again)
 			T.expectEqual(status, "replayed")
-			T.expectEqual(Wallet.balance(again.wallet), 70)
+			T.expectEqual(Wallet.balance(again.wallet, "gems"), 70)
 		end)
 
 		T.it("transaction : une opération ne retire pas d'objet et ne rend pas un solde négatif", function()
@@ -920,13 +934,15 @@ return function(T, Loader)
 			end)
 			assert(kept)
 			T.expectEqual(kept.items[1], "weapon.m9bayonet")
-			local negative, status, reason = Rules.mergeForSave(record(10), {}, nil, change, function(rec)
-				rec.wallet.earned = -5
-				return rec, nil
-			end)
-			T.expectEqual(negative, nil)
-			T.expectEqual(status, "rejected")
-			T.expectEqual(reason, "invalid")
+			for _, field in { "dollars", "gems" } do
+				local negative, status, reason = Rules.mergeForSave(record(10, 10), {}, nil, change, function(rec)
+					rec.wallet[field] = -5
+					return rec, nil
+				end)
+				T.expectEqual(negative, nil, field)
+				T.expectEqual(status, "rejected")
+				T.expectEqual(reason, "invalid")
+			end
 		end)
 
 		T.it("transaction : un reçu mal formé est refusé, pas retiré en silence", function()
@@ -934,7 +950,7 @@ return function(T, Loader)
 			local tooLong = string.rep("x", Wallet.MAX_RECEIPT_LENGTH + 1)
 			for _, bad in { tooLong, "", 42 } do
 				local written, status, reason = Rules.mergeForSave(record(0), {}, nil, change, function(rec)
-					rec.wallet.purchased += 500
+					rec.wallet.gems += 100
 					table.insert(rec.wallet.receipts, bad)
 					return rec, nil
 				end)
@@ -946,16 +962,16 @@ return function(T, Loader)
 
 		T.it("transaction : l'opération reçoit une copie, la fusion est pure", function()
 			local old = record(100)
-			local change = { session = "a", batches = { { seq = 1, earned = 5 } }, upTo = 2 }
+			local change = { session = "a", batches = { { seq = 1, dollars = 5 } }, upTo = 2 }
 			local seen
 			Rules.mergeForSave(old, {}, nil, change, function(rec)
 				seen = rec
-				rec.wallet.earned = 0
+				rec.wallet.dollars = 0
 				return nil, "non"
 			end)
-			T.expectEqual(old.wallet.earned, 100)
+			T.expectEqual(old.wallet.dollars, 100)
 			T.expectEqual(#old.wallet.writes, 0)
-			T.expectEqual(seen.wallet.earned, 0, "copie modifiée par l'opération seulement")
+			T.expectEqual(seen.wallet.dollars, 0, "copie modifiée par l'opération seulement")
 			T.expectEqual(#change.batches, 1)
 		end)
 	end)

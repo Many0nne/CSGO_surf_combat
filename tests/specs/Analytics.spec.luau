@@ -206,45 +206,69 @@ return function(T, Loader)
 	end)
 
 	T.describe("Analytics : shop et packs Robux", function()
-		T.it("suit une visite du shop jusqu'au skin équipé, avec les crédits dépensés et remboursés", function()
+		T.it(
+			"suit une visite du shop jusqu'au skin équipé, avec les dollars dépensés et remboursés (caisse basique, #736)",
+			function()
+				local env = setup()
+				local A = env.Analytics
+				local p = { Name = "Acheteur" }
+				A.playerAdded(p)
+				A.screen(p, S.HOME)
+				A.screen(p, S.SHOP)
+				A.screen(p, S.SHOP_DETAIL)
+				A.screen(p, S.CRATE_OPENING)
+				local result = { ok = true, skinId = "skin.awp.x", rarity = "rare", added = false, refund = 8000 }
+				A.crateBought(p, "crate.awp.serie1", result, 20000, "dollars", { dollars = 30000, gems = 5 })
+				A.screen(p, S.SHOP_DETAIL)
+				A.screen(p, S.HOME)
+				A.equipped(p, "skin.autre")
+				A.equipped(p, "skin.awp.x")
+				A.equipped(p, "skin.awp.x")
+				expectList(stepsOf(env, Rules.SHOP_FUNNEL), { 1, 2, 3, 4, 5 }, "étapes du shop")
+				local shopIds = {}
+				for _, args in callsOf(env, "LogFunnelStepEvent") do
+					if args[2] == Rules.SHOP_FUNNEL then
+						shopIds[args[3]] = true
+					end
+				end
+				local count = 0
+				for _ in shopIds do
+					count += 1
+				end
+				T.expectEqual(count, 1, "une seule visite (ouverture et retour au détail compris)")
+				local eco = callsOf(env, "LogEconomyEvent")
+				T.expectEqual(#eco, 2, "dépense puis remboursement")
+				T.expectEqual(eco[1][2], "Sink")
+				T.expectEqual(eco[1][3], Rules.CURRENCIES.dollars)
+				T.expectEqual(eco[1][4], 20000, "prix")
+				T.expectEqual(eco[1][5], 22000, "solde après la dépense, avant le remboursement")
+				T.expectEqual(eco[1][6], Rules.Transaction.SHOP)
+				T.expectEqual(eco[1][7], "crate.awp.serie1")
+				T.expectEqual(eco[2][2], "Source")
+				T.expectEqual(eco[2][3], Rules.CURRENCIES.dollars)
+				T.expectEqual(eco[2][4], 8000, "remboursement du doublon")
+				T.expectEqual(eco[2][5], 30000, "solde final")
+			end
+		)
+
+		T.it("caisse premium : dépense en gemmes, doublon remboursé en dollars (#736)", function()
 			local env = setup()
 			local A = env.Analytics
-			local p = { Name = "Acheteur" }
+			local p = { Name = "Premium" }
 			A.playerAdded(p)
-			A.screen(p, S.HOME)
 			A.screen(p, S.SHOP)
-			A.screen(p, S.SHOP_DETAIL)
-			A.screen(p, S.CRATE_OPENING)
-			local result = { ok = true, skinId = "skin.awp.x", rarity = "rare", added = false, refund = 100 }
-			A.crateBought(p, "crate.awp.serie1", result, 500, 1600)
-			A.screen(p, S.SHOP_DETAIL)
-			A.screen(p, S.HOME)
-			A.equipped(p, "skin.autre")
-			A.equipped(p, "skin.awp.x")
-			A.equipped(p, "skin.awp.x")
-			expectList(stepsOf(env, Rules.SHOP_FUNNEL), { 1, 2, 3, 4, 5 }, "étapes du shop")
-			local shopIds = {}
-			for _, args in callsOf(env, "LogFunnelStepEvent") do
-				if args[2] == Rules.SHOP_FUNNEL then
-					shopIds[args[3]] = true
-				end
-			end
-			local count = 0
-			for _ in shopIds do
-				count += 1
-			end
-			T.expectEqual(count, 1, "une seule visite (ouverture et retour au détail compris)")
+			local result = { ok = true, skinId = "skin.awp.x", rarity = "common", added = false, refund = 4000 }
+			A.crateBought(p, "crate.awp.serie1", result, 100, "gems", { dollars = 4000, gems = 120 })
 			local eco = callsOf(env, "LogEconomyEvent")
-			T.expectEqual(#eco, 2, "dépense puis remboursement")
+			T.expectEqual(#eco, 2)
 			T.expectEqual(eco[1][2], "Sink")
-			T.expectEqual(eco[1][3], Rules.CURRENCY)
-			T.expectEqual(eco[1][4], 500, "prix")
-			T.expectEqual(eco[1][5], 1500, "solde après la dépense, avant le remboursement")
-			T.expectEqual(eco[1][6], Rules.Transaction.SHOP)
-			T.expectEqual(eco[1][7], "crate.awp.serie1")
+			T.expectEqual(eco[1][3], Rules.CURRENCIES.gems)
+			T.expectEqual(eco[1][4], 100)
+			T.expectEqual(eco[1][5], 120, "solde de gemmes après l'achat")
 			T.expectEqual(eco[2][2], "Source")
-			T.expectEqual(eco[2][4], 100, "remboursement du doublon")
-			T.expectEqual(eco[2][5], 1600, "solde final")
+			T.expectEqual(eco[2][3], Rules.CURRENCIES.dollars)
+			T.expectEqual(eco[2][4], 4000)
+			T.expectEqual(eco[2][5], 4000)
 		end)
 
 		T.it("compte la demande refusée à ACHETER sans ouverture ni crédits", function()
@@ -254,7 +278,7 @@ return function(T, Loader)
 			A.playerAdded(p)
 			A.screen(p, S.SHOP)
 			A.screen(p, S.SHOP_DETAIL)
-			A.crateBought(p, "crate.awp.serie1", { ok = false, reason = "insufficient" }, 500, 20)
+			A.crateBought(p, "crate.awp.serie1", { ok = false, reason = "insufficient" }, 100, "gems", { gems = 20 })
 			expectList(stepsOf(env, Rules.SHOP_FUNNEL), { 1, 2, 3 }, "pas de caisse ouverte")
 			T.expectEqual(#callsOf(env, "LogEconomyEvent"), 0, "rien dépensé")
 		end)
@@ -269,9 +293,10 @@ return function(T, Loader)
 				A.screen(p, S.HOME)
 				A.screen(p, S.SHOP)
 				A.screen(p, S.SHOP_OUTFIT)
-				A.outfitBought(p, "outfit.mercure", { ok = false, reason = "busy" }, 4000)
-				local result = { ok = true, outfitId = "outfit.mercure", rarity = "exceptional", price = 2500 }
-				A.outfitBought(p, "outfit.mercure", result, 1500)
+				A.outfitBought(p, "outfit.mercure", { ok = false, reason = "busy" }, { gems = 800 })
+				local result =
+					{ ok = true, outfitId = "outfit.mercure", rarity = "exceptional", price = 500, currency = "gems" }
+				A.outfitBought(p, "outfit.mercure", result, { dollars = 9000, gems = 300 })
 				A.screen(p, S.HOME)
 				A.equipped(p, nil, "outfit.autre")
 				A.equipped(p, nil, "outfit.mercure")
@@ -292,8 +317,9 @@ return function(T, Loader)
 				local eco = callsOf(env, "LogEconomyEvent")
 				T.expectEqual(#eco, 1, "une dépense, pas de remboursement")
 				T.expectEqual(eco[1][2], "Sink")
-				T.expectEqual(eco[1][4], 2500, "prix de la réponse")
-				T.expectEqual(eco[1][5], 1500, "solde après l'achat")
+				T.expectEqual(eco[1][3], Rules.CURRENCIES.gems)
+				T.expectEqual(eco[1][4], 500, "prix de la réponse")
+				T.expectEqual(eco[1][5], 300, "solde de gemmes après l'achat")
 				T.expectEqual(eco[1][6], Rules.Transaction.SHOP)
 				T.expectEqual(eco[1][7], "outfit.mercure")
 			end
@@ -307,7 +333,7 @@ return function(T, Loader)
 				local p = { Name = "Pauvre" }
 				A.playerAdded(p)
 				A.screen(p, S.SHOP)
-				A.outfitBought(p, "outfit.mercure", { ok = false, reason = "insufficient" }, 20)
+				A.outfitBought(p, "outfit.mercure", { ok = false, reason = "insufficient" }, { gems = 20 })
 				A.equipped(p, nil, "outfit.mercure")
 				expectList(stepsOf(env, Rules.OUTFIT_FUNNEL), { 2 }, "pas de détail signalé, pas d'achat")
 				T.expectEqual(#callsOf(env, "LogEconomyEvent"), 0, "rien dépensé")
@@ -325,7 +351,7 @@ return function(T, Loader)
 			expectList(stepsOf(env, Rules.SHOP_FUNNEL), { 1, 1 }, "deux visites")
 		end)
 
-		T.it("suit les packs Robux et compte les crédits achetés", function()
+		T.it("suit les packs Robux et compte les gemmes achetées", function()
 			local env = setup()
 			local A = env.Analytics
 			local p = { Name = "P" }
@@ -333,25 +359,27 @@ return function(T, Loader)
 			A.screen(p, S.SHOP)
 			A.screen(p, S.CREDIT_PACKS)
 			A.packPrompted(p, "pack.500")
-			A.packCredited(p, "pack.500", 500, 700)
+			A.packCredited(p, "pack.500", 100, 140)
 			expectList(stepsOf(env, Rules.PACK_FUNNEL), { 1, 2, 3 }, "étapes des packs")
 			local eco = callsOf(env, "LogEconomyEvent")
 			T.expectEqual(#eco, 1)
 			T.expectEqual(eco[1][2], "Source")
-			T.expectEqual(eco[1][4], 500)
-			T.expectEqual(eco[1][5], 700)
+			T.expectEqual(eco[1][3], Rules.CURRENCIES.gems)
+			T.expectEqual(eco[1][4], 100)
+			T.expectEqual(eco[1][5], 140)
 			T.expectEqual(eco[1][6], Rules.Transaction.IAP)
 			T.expectEqual(eco[1][7], "pack.500")
 		end)
 
-		T.it("compte les gains en jouant, jamais un gain nul", function()
+		T.it("compte les gains en jouant en dollars, jamais un gain nul", function()
 			local env = setup()
 			local p = { Name = "P" }
 			env.Analytics.playerAdded(p)
-			env.Analytics.playGain(p, 5, 105)
-			env.Analytics.playGain(p, 0, 105)
+			env.Analytics.playGain(p, 2500, 7500)
+			env.Analytics.playGain(p, 0, 7500)
 			local eco = callsOf(env, "LogEconomyEvent")
 			T.expectEqual(#eco, 1)
+			T.expectEqual(eco[1][3], Rules.CURRENCIES.dollars)
 			T.expectEqual(eco[1][6], Rules.Transaction.GAMEPLAY)
 			T.expectEqual(eco[1][7], Rules.PLAY_GAIN_SKU)
 		end)

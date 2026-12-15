@@ -20,7 +20,6 @@ return {
 	["AUCUN VAINQUEUR"] = "NO WINNER",
 	["TU REMPORTES LE ROUND"] = "YOU WIN THE ROUND",
 	["REMPORTE LE ROUND"] = "WINS THE ROUND",
-	["PLAFOND DU JOUR ATTEINT"] = "DAILY CAP REACHED",
 	-- Rotation des maps (#594) : bandeau de fin et nom de la map à l'arrivée
 	["PROCHAINE MAP"] = "NEXT MAP",
 	-- Vote de la map suivante (#721), sur le bandeau de fin

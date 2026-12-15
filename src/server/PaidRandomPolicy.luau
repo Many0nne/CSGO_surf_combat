@@ -4,14 +4,14 @@
 --
 -- Réponse mise en cache par joueur, demandée à son arrivée. Appel en échec ou réponse illisible = **restreint** ; un
 -- échec est redemandé d'office RETRY_AFTER s plus tard (panne passagère), une réponse lue est gardée pour la session.
--- L'attribut informatif `PaidRandomRestricted` du Player (CreditPacks.RESTRICTED_ATTRIBUTE) en est la copie pour le
+-- L'attribut informatif `PaidRandomRestricted` du Player (GemPacks.RESTRICTED_ATTRIBUTE) en est la copie pour le
 -- client, jamais relu par le serveur. Studio seulement : attribut Player `DebugPaidRandomRestricted` (true/false, en
 -- contexte serveur) remplace la réponse de PolicyService, pour voir les deux cas.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local CreditPacks = require(ReplicatedStorage.Shared.CreditPacks)
+local GemPacks = require(ReplicatedStorage.Shared.GemPacks)
 
 local DEBUG_ATTRIBUTE = "DebugPaidRandomRestricted"
 local RETRY_AFTER = 30 -- s avant de redemander une réponse en échec
@@ -38,7 +38,7 @@ end
 -- Cette méthode permet de publier la restriction connue d'un joueur pour le client lorsqu'elle change.
 local function publish(player: Player, restricted: boolean)
 	if player.Parent then
-		player:SetAttribute(CreditPacks.RESTRICTED_ATTRIBUTE, restricted)
+		player:SetAttribute(GemPacks.RESTRICTED_ATTRIBUTE, restricted)
 	end
 end
 

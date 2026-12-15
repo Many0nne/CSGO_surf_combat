@@ -126,21 +126,24 @@ Une visite = une ouverture de la fenêtre des packs. Champ 1 des étapes 2 et 3 
 |---|---|---|
 | 1 | Packs affichés | écran `credit_packs` |
 | 2 | Prompt d'achat | prompt Roblox ouvert par le serveur (`ReceiptService`, rappel `onPrompted`) |
-| 3 | Reçu traité | crédits d'un reçu écrits (`ReceiptService.handle`, rappel `onCredited` ; pas un reçu rejoué) |
+| 3 | Reçu traité | gemmes d'un reçu écrites (`ReceiptService.handle`, rappel `onCredited` ; pas un reçu rejoué) |
 
-## Économie (`LogEconomyEvent`, monnaie `Credits`)
+## Économie (`LogEconomyEvent`, monnaies `Dollars` et `Gems`, #736)
+
+Deux monnaies (`AnalyticsRules.CURRENCIES`) : `Dollars` (gagnés en jouant, remboursements, récompense du jour) et
+`Gems` (achetées en Robux). Avant #736, une seule monnaie `Credits`.
 
 | Flux | Type de transaction | Objet (SKU) | Émis par |
 |---|---|---|---|
-| Source | `Gameplay` | `jeu` | gain en jouant crédité (kill, manche, victoire ; `CreditGains`, dépendance `credit` de `init.server`) |
-| Source | `IAP` | id du pack | crédits d'un reçu écrits |
-| Source | `TimedReward` | `recompense_jour` | récompense du jour récupérée (#616, `DailyRewardService`) |
-| Sink | `Shop` | id de la caisse | achat de caisse réussi (prix) |
-| Source | `Shop` | id de la caisse | remboursement d'un doublon tiré |
-| Sink | `Shop` | id de la tenue | achat d'une tenue au portant réussi (prix, #543) |
+| Source | `Gameplay` | `jeu` | dollars gagnés en jouant (kill, manche, victoire, place ; `DollarGains`, dépendance `credit` de `init.server`) |
+| Source | `IAP` | id du pack | gemmes d'un reçu écrites |
+| Source | `TimedReward` | `recompense_jour` | récompense du jour récupérée, en dollars (#616, `DailyRewardService`) |
+| Sink | `Shop` | id de la caisse | achat de caisse réussi (prix, dans la monnaie de la caisse : dollars basique, gemmes premium) |
+| Source | `Shop` | id de la caisse | remboursement d'un doublon tiré (toujours en dollars) |
+| Sink | `Shop` | id de la tenue | achat d'une tenue au portant réussi (prix dans sa monnaie, gemmes, #543) |
 
-Solde final : `WalletStore.balance` après l'opération (pour la dépense d'une caisse remboursée : solde final moins le
-remboursement, le flux réel étant débit puis remboursement).
+Solde final : `WalletStore.balance` de la monnaie après l'opération (pour la dépense en dollars d'une caisse remboursée :
+solde final moins le remboursement, le flux réel étant débit puis remboursement).
 
 ## Événements personnalisés (`LogCustomEvent`)
 
@@ -165,7 +168,7 @@ Creator Hub → l'expérience → **Analytics** :
 
 - **Funnels** : l'onboarding (où décrochent les nouveaux), puis les funnels récurrents `Session`, `Shop`, `Tenues`, `PacksRobux`
   (conversion d'une étape à l'autre).
-- **Economy** : sources et puits de `Credits` par type de transaction et SKU.
+- **Economy** : sources et puits de `Dollars` et de `Gems` par type de transaction et SKU.
 - **Custom events** : `Depart` découpé par le champ 1 donne où l'on quitte le jeu (ex. beaucoup de `menu_home` avec
   `0` manche : bloqués au menu) ; `Mort` découpé par zone et cause montre la rampe où l'on tombe le plus ; `TempsEcran`
   et `MenuAvantJouer` donnent les temps moyens.

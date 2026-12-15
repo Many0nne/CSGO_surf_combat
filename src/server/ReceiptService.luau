@@ -1,20 +1,20 @@
--- Packs de crédits achetés en Robux (#395) : **seul** callback `MarketplaceService.ProcessReceipt` du jeu, et prompt
--- d'achat demandé par le client (remote `BuyCreditPack`). Règles d'économie : docs/economie.md.
+-- Packs de gemmes achetés en Robux (#395, gemmes depuis #736) : **seul** callback `MarketplaceService.ProcessReceipt`
+-- du jeu, et prompt d'achat demandé par le client (remote `BuyCreditPack`). Règles d'économie : docs/economie.md.
 --
--- Reçu : `PurchaseGranted` seulement après la `InventoryStore.transact` réussie qui ajoute les crédits du pack dans
--- `purchased` **et** inscrit le PurchaseId dans `wallet.receipts` (ReceiptRules) ; PurchaseId déjà inscrit →
+-- Reçu : `PurchaseGranted` seulement après la `InventoryStore.transact` réussie qui ajoute les gemmes du pack au
+-- solde de gemmes **et** inscrit le PurchaseId dans `wallet.receipts` (ReceiptRules) ; PurchaseId déjà inscrit →
 -- `PurchaseGranted` sans rien ajouter. `NotProcessedYet` (Roblox rejoue le reçu au prochain achat ou à la prochaine
 -- connexion du joueur, sans délai programmé ni remboursement) : produit inconnu, PurchaseId invalide, joueur absent,
 -- inventaire pas chargé (attendu LOAD_WAIT s, le reçu arrive souvent à la connexion) ou pas sauvegardable, écriture en
 -- échec (WRITE_ROUNDS tours espacés de ROUND_GAP s, sans risque : le PurchaseId rend chaque tour idempotent) ou refus
--- de l'opération (`invalid`). Solde au plafond : crédits écrêtés, reçu accordé (ReceiptRules). Chaque reçu est
+-- de l'opération (`invalid`). Solde au plafond : gemmes écrêtées, reçu accordé (ReceiptRules). Chaque reçu est
 -- journalisé (accordé, rejoué, refusé, motif). Le thread qui appelle `transact` n'est jamais annulé (Roblox n'impose
 -- pas de délai à ProcessReceipt).
 --
 -- Joueur restreint (objets aléatoires payants, PaidRandomPolicy) : le prompt lui est refusé (`region`) et le bouton des
 -- packs lui est masqué ; un reçu qui arrive quand même (achat par l'onglet Store de la page du jeu, client modifié) est
--- **accordé** et journalisé : Roblox ne rembourse jamais un reçu en attente, et les caisses lui sont bloquées
--- (CrateService), ses crédits achetés ne mènent donc à aucun objet aléatoire (choix de l'utilisateur, #395).
+-- **accordé** et journalisé : Roblox ne rembourse jamais un reçu en attente, et les caisses premium lui sont bloquées
+-- (CrateService) : ses gemmes ne mènent à aucun objet aléatoire (tenues sans tirage ; choix de l'utilisateur, #395).
 --
 -- Shop coupé (#744, `EconomyRules.SHOP_ENABLED`) : le prompt est refusé (`disabled`), mais un reçu déjà payé est
 -- toujours traité normalement (ProcessReceipt inchangé) : ne jamais garder des Robux sans rien donner.
@@ -23,7 +23,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
-local CreditPacks = require(ReplicatedStorage.Shared.CreditPacks)
+local GemPacks = require(ReplicatedStorage.Shared.GemPacks)
 local EconomyRules = require(ReplicatedStorage.Shared.EconomyRules)
 local WalletRules = require(ReplicatedStorage.Shared.WalletRules)
 local CheatLog = require(ServerScriptService.Server.CheatLog)
@@ -40,10 +40,10 @@ local ROUND_GAP = 5 -- s entre deux de ces transactions
 local DEBUG_RECEIPT = "DebugReceipt"
 
 export type Reply = { ok: boolean, reason: string? }
--- Rappels des analytics (#527) : prompt ouvert, crédits d'un reçu écrits (crédits réellement ajoutés)
+-- Rappels des analytics (#527) : prompt ouvert, gemmes d'un reçu écrites (gemmes réellement ajoutées)
 export type Observers = {
 	onPrompted: ((player: Player, packId: string) -> ())?,
-	onCredited: ((player: Player, packId: string, credits: number) -> ())?,
+	onCredited: ((player: Player, packId: string, gems: number) -> ())?,
 }
 
 local observers: Observers = {}
@@ -79,10 +79,10 @@ local function waitLoaded(player: Player)
 	end
 end
 
--- Cette méthode permet de décider d'un reçu (crédits écrits avec le PurchaseId, ou reçu laissé en attente) lorsque
+-- Cette méthode permet de décider d'un reçu (gemmes écrites avec le PurchaseId, ou reçu laissé en attente) lorsque
 -- Roblox appelle ProcessReceipt ; bloquante jusqu'à l'écriture. Renvoie la décision, le motif et un détail journalisé.
 function ReceiptService.handle(info: any): (ReceiptRules.Verdict, string, string?)
-	local pack = CreditPacks.byProduct(info.ProductId)
+	local pack = GemPacks.byProduct(info.ProductId)
 	if not pack then
 		return "retry", "produit inconnu"
 	end
@@ -97,7 +97,7 @@ function ReceiptService.handle(info: any): (ReceiptRules.Verdict, string, string
 	if not (player.Parent and WalletStore.canChange(player)) then
 		return "retry", "profil pas chargé ou pas sauvegardable"
 	end
-	local extra = string.format("pack de %d crédits", pack.credits)
+	local extra = string.format("pack de %d gemmes", pack.gems)
 	-- Lecture du cache seule : le reçu n'attend pas PolicyService pour une note du journal
 	if PaidRandomPolicy.cached(player) == true then
 		-- Accordé quand même (voir l'en-tête) : signalé pour qu'on sache d'où viennent ces achats
@@ -106,16 +106,16 @@ function ReceiptService.handle(info: any): (ReceiptRules.Verdict, string, string
 	local verdict, why = "retry", "écriture en échec"
 	local status, result
 	for round = 1, WRITE_ROUNDS do
-		status, result = InventoryStore.transact(player, ReceiptRules.operation(info.PurchaseId, pack.credits))
+		status, result = InventoryStore.transact(player, ReceiptRules.operation(info.PurchaseId, pack.gems))
 		verdict, why = ReceiptRules.decide(status, result)
 		if status ~= "failed" or round == WRITE_ROUNDS or not player.Parent then
 			break
 		end
 		task.wait(ROUND_GAP)
 	end
-	-- Crédits écrits par ce reçu (pas un reçu rejoué ni une écriture retrouvée sans résultat) : comptés par les analytics
-	if status == "ok" and type(result) == "table" and type(result.credits) == "number" and observers.onCredited then
-		observers.onCredited(player, pack.id, result.credits)
+	-- Gemmes écrites par ce reçu (pas un reçu rejoué ni une écriture retrouvée sans résultat) : comptés par les analytics
+	if status == "ok" and type(result) == "table" and type(result.gems) == "number" and observers.onCredited then
+		observers.onCredited(player, pack.id, result.gems)
 	end
 	return verdict, why, extra
 end
@@ -135,11 +135,11 @@ end
 
 -- Cette méthode permet de décider d'une demande de prompt d'achat d'un pack lorsque le client clique sur un pack :
 -- shop ouvert (#744), pack connu, joueur non restreint ; renvoie la réponse au client et le pack à proposer.
-function ReceiptService.promptFor(player: Player, packId: string): (Reply, CreditPacks.Pack?)
+function ReceiptService.promptFor(player: Player, packId: string): (Reply, GemPacks.Pack?)
 	if not EconomyRules.SHOP_ENABLED then
 		return { ok = false, reason = EconomyRules.DISABLED_REASON }, nil
 	end
-	local pack = CreditPacks.byId(packId)
+	local pack = GemPacks.byId(packId)
 	-- Pack retiré de la vente : ses reçus restent accordés, mais il n'est plus proposé
 	if not pack or pack.retired then
 		return { ok = false, reason = "unknown" }, nil
@@ -153,13 +153,13 @@ function ReceiptService.promptFor(player: Player, packId: string): (Reply, Credi
 		return { ok = false, reason = "loading" }, nil
 	end
 	-- Ids provisoires : produit inexistant, le prompt échouerait (Studio l'accepte, ses achats sont simulés)
-	if not (CreditPacks.isReady() or RunService:IsStudio()) then
+	if not (GemPacks.isReady() or RunService:IsStudio()) then
 		return { ok = false, reason = "unavailable" }, nil
 	end
-	-- Un reçu au-delà du plafond serait écrêté (Robux payés pour moins de crédits) : ne pas proposer l'achat. Solde pas
+	-- Un reçu au-delà du plafond serait écrêté (Robux payés pour moins de gemmes) : ne pas proposer l'achat. Solde pas
 	-- encore connu : proposé, le reçu attendra le chargement
-	local balance = WalletStore.balance(player)
-	if balance and balance + pack.credits > WalletRules.MAX_BALANCE then
+	local balance = WalletStore.balance(player, WalletRules.GEMS)
+	if balance and balance + pack.gems > WalletRules.MAX_BALANCE then
 		return { ok = false, reason = "full" }, nil
 	end
 	return { ok = true }, pack
@@ -175,7 +175,7 @@ local function watchDebugReceipt(player: Player)
 		end
 		player:SetAttribute(DEBUG_RECEIPT, nil)
 		local packId, purchaseId = string.match(value, "^([^|]+)|(.+)$")
-		local pack = CreditPacks.byId(packId)
+		local pack = GemPacks.byId(packId)
 		local info = {
 			PlayerId = player.UserId,
 			ProductId = if pack then pack.productId else -1,
