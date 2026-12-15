@@ -3,8 +3,10 @@
 -- (garde `CheatLog.admit` → `rate`, achat, rappel `onBought`, réponse). Le thread d'un achat n'est jamais annulé (il
 -- porte l'écriture, cf. InventoryStore.transact) : pas de timeout ici. Le type de réponse reste celui du service, qui
 -- fournit son `refuse`.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
+local EconomyRules = require(ReplicatedStorage.Shared.EconomyRules)
 local CheatLog = require(ServerScriptService.Server.CheatLog)
 
 local PurchaseRemote = {}
@@ -34,7 +36,8 @@ function PurchaseRemote.guard<A, R>(
 end
 
 -- Cette méthode permet de brancher un remote d'achat lorsque le serveur démarre : `admit` (CheatLog.admit) sinon
--- `refuse("rate")`, puis `buy`, puis `onBought` s'il existe (avant la réponse au client), puis la réponse.
+-- `refuse("rate")`, puis `buy`, puis `onBought` s'il existe (avant la réponse au client), puis la réponse. Shop coupé
+-- (#744, `EconomyRules.SHOP_ENABLED`) : `refuse("disabled")` sans achat ni `onBought` (aucune analytics).
 function PurchaseRemote.connect<A, R>(
 	remote: RemoteFunction,
 	refuse: (reason: string) -> R,
@@ -45,6 +48,9 @@ function PurchaseRemote.connect<A, R>(
 		-- `arg` vient du client : `CheatLog.admit` en contrôle le type avant tout achat
 		if not CheatLog.admit(player, remote.Name, arg) then
 			return refuse("rate")
+		end
+		if not EconomyRules.SHOP_ENABLED then
+			return refuse(EconomyRules.DISABLED_REASON)
 		end
 		local result = buy(player, arg)
 		if onBought then

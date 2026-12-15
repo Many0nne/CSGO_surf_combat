@@ -1,7 +1,31 @@
 -- Règles pures de l'inventaire (#267) : catalogue et format des items, inventaire par défaut, admin, données
 -- sauvegardées assainies, repli si le DataStore est indisponible, synchronisation du sac, attribut informatif.
 return function(T, Loader)
-	local Rules = Loader.new({}):require("src/shared/InventoryRules")
+	local loader = Loader.new({})
+	local Rules = loader:require("src/shared/InventoryRules")
+	local Economy = loader:require("src/shared/EconomyRules")
+
+	-- Effets de tir masqués avec le shop (#744) : ils viennent des caisses, aucun n'est résolu ni accepté tant que
+	-- `EconomyRules.SHOP_ENABLED` est coupé ; les specs suivantes rallument l'interrupteur.
+	T.describe("InventoryRules : effets masqués avec le shop (#744)", function()
+		local admin = Rules.resolve(nil, true)
+
+		T.it("un effet équipé et possédé n'est pas résolu : rayon ordinaire", function()
+			T.expectEqual(Economy.SHOP_ENABLED, false)
+			local resolved = Rules.resolveEquipped({ effect = { weapon = "effect.pan" } }, admin)
+			T.expectEqual(Rules.effectOf(resolved), nil)
+			T.expectEqual(Rules.effectOf(Rules.decodeEquipped("weapon.awp,weapon.m9bayonet,,effect.pan", admin)), nil)
+		end)
+
+		T.it("équiper ou retirer un effet est refusé `disabled`, l'enregistrement est gardé", function()
+			local equipped, reason = Rules.equip({}, admin, Rules.EFFECT_SLOT, "effect.pan", nil)
+			T.expectEqual(equipped, nil)
+			T.expectEqual(reason, "disabled")
+			T.expectEqual(select(2, Rules.equip({}, admin, Rules.EFFECT_SLOT, "", nil)), "disabled")
+			local stored = { effect = { weapon = "effect.pan" } }
+			T.expectEqual(Rules.sanitizeEquipped(stored).effect.weapon, "effect.pan")
+		end)
+	end)
 
 	-- Interrupteur des tenues (#704) : éteint dans le jeu, ces règles ne montrent, ne résolvent ni n'acceptent aucune
 	-- tenue, même stockée ou équipée (corps d'origine). Les specs suivantes allument l'interrupteur pour garder testé le
@@ -38,6 +62,7 @@ return function(T, Loader)
 	end)
 
 	Rules.OUTFITS_ENABLED = true
+	Economy.SHOP_ENABLED = true
 
 	-- Cette méthode permet de lister les ids d'un ensemble possédé, triés, lorsqu'un test compare un inventaire.
 	local function ids(owned): { string }
