@@ -117,24 +117,6 @@ local function ensurePrimaryPart(model: Model)
 	end
 end
 
--- Cette méthode permet d'agrandir un couteau articulé autour de sa Handle lorsque sa config donne une échelle de
--- viewmodel (ViewmodelScale, variantes de taille du balisong #725) : pièces et décalages des joints de KnifeJoints.
-local function scaleKnifeJoints(model: Model, scale: number)
-	local joints = model:FindFirstChild("KnifeJoints")
-	if not joints or scale == 1 then
-		return
-	end
-	for _, joint in joints:GetChildren() do
-		if joint:IsA("Motor6D") then
-			joint.C0 += joint.C0.Position * (scale - 1)
-			joint.C1 += joint.C1.Position * (scale - 1)
-			if joint.Part1 then
-				joint.Part1.Size *= scale
-			end
-		end
-	end
-end
-
 -- Clones the viewmodel and pre-loads all animations ahead of equip time.
 -- The clone stays parented to the camera (invisible) so no re-registration overhead at equip.
 local function prewarmViewmodel(tool: Instance)
@@ -160,8 +142,6 @@ local function prewarmViewmodel(tool: Instance)
 	end
 
 	local model = template:Clone()
-	local cfg = WeaponConfig.Weapons[tool:GetAttribute("WeaponName") or tool.Name]
-	scaleKnifeJoints(model, cfg and cfg.ViewmodelScale or 1)
 	model.Parent = cam
 	ensurePrimaryPart(model)
 

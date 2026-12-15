@@ -203,9 +203,6 @@ WeaponConfig.Weapons = {
 		IsMelee = true,
 		MeleeRange = 7.5,
 		BackstabMultiplier = 2,
-		-- Taille en vue joueur, le temps du choix (#725) : 1 = variante A (taille réelle × 1,3, comme le karambit),
-		-- 1.15 = variante B. Appliquée autour du pivot (Handle) aux pièces de KnifeJoints (ViewmodelSystem).
-		ViewmodelScale = 1,
 		-- Handle invisible au milieu des pivots, repère du Model publié (pointe -Z, dos +Y). Grip = celui de la M9 suivi
 		-- de la prise du viewmodel (origine 0,72 devant la main sur l'axe de la M9, lame tournée tranchant vers le bas).
 		ThirdPerson = {

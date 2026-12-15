@@ -491,12 +491,13 @@ que le karambit et l'OTF : pris tel quel, seuls l'échelle, l'orientation, la d�
   des joints qui pointent vers le modèle source.
 - **Prise recalée** : sur l'axe de la M9, l'avant-bras fin couvre z ∈ [-1,90 ; -0,78] (repère de l'ancienne Handle) ;
   l'origine du balisong à -0,72 met l'avant du poing au pivot. Les manches (1,98 stud à × 1,3) vont jusqu'à -2,63 : leur
-  queue sort de 0,73 stud de l'arrière du bras, visible quand l'animation montre le bras de dos (estoc, slash). Corrigé
-  seulement par une animation propre au balisong.
-- **Mesure au repos** (FOV 90, même caméra, lame hors du poing le long de l'axe) : A (× 1,3) 1,72 stud / 325 px en
-  1080p, B (× 1,3 × 1,15) 1,98 / 377 px, M9 2,64 / 504 px (garde comprise), karambit ≈ 0,9 / ≈ 225 px.
-- **Variante de taille** : `WeaponConfig.Weapons.Balisong.ViewmodelScale` (1 = A, 1.15 = B), appliquée au clone du
-  viewmodel par `ViewmodelSystem` (tailles et décalages des joints de `KnifeJoints`, autour du pivot). 1P seulement.
+  queue sort de 0,73 stud de l'arrière du bras, visible quand l'animation montre le bras de dos (estoc, slash).
+  **Défaut connu**, à régler par les animations propres du balisong (pas en reculant le couteau, qui recouvrirait le
+  talon de la lame).
+- **Taille : A retenue le 15/12** (taille réelle × 1,3, comme le karambit ; c'est l'échelle du `.rbxm`). La variante
+  B (× 1,15 de plus) est rejetée par l'utilisateur : « avec B le manche est énorme ».
+- **Mesure au repos** (FOV 90, même caméra, lame hors du poing le long de l'axe) : A 1,72 stud / 325 px en 1080p
+  (B rejetée : 1,98 / 377 px), M9 2,64 / 504 px (garde comprise), karambit ≈ 0,9 / ≈ 225 px.
 - **Piège : `PivotOffset` du FBX.** Les MeshParts d'un Model inséré gardent un `PivotOffset` au repère Blender ;
   `WeaponProfile.of` prête la pièce de référence comme `PrimaryPart`, la boîte suit alors ce pivot et la vignette sort
   de travers (balisong vertical). Remettre `PivotOffset = CFrame.new()` sur les pièces avant l'export du `.rbxm`.
