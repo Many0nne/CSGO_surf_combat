@@ -333,7 +333,7 @@ def arm_axis_smooth(lower, near=0.05):
 # Réf. : grand axe de la manche (°) aux images 18 → 28 (refsleeve.py, masque de couleur), pour l'abaissement du bras.
 REF_SLEEVE = {18: 74.3, 19: 70.1, 20: 60.8, 21: 40.8, 22: 23.5, 23: 15.3, 24: 11.0, 25: 6.6, 26: 3.5, 27: 2.5, 28: 1.5}
 PLI = float(os.environ.get("STAB_PLI", "45"))  # borne du pli (degrés) ; 45 = celle de joint_fit.py
-DEV = 25.0  # borne de la déviation (degrés)
+DEV = float(os.environ.get("STAB_DEV", "25"))  # borne de la déviation (degrés) ; O : élargie (lame relevée de la réf.)
 MONO = float(os.environ.get("STAB_MONO", "4"))  # poids du grand axe du bras qui remonte d'un quart d'image au suivant
 ACC0 = float(os.environ.get("STAB_ACC0", "0.5"))  # poids de l'accélération du poignet avant 19,5
 POLE_Q = float(os.environ.get("STAB_POLE_Q", "10"))  # vitesse du manche à l'écran au-delà de laquelle on pénalise (°/quart)
@@ -1805,6 +1805,100 @@ class LameN(Lame):
 		return k, jf.wrist_arm(k, self.grip, math.radians(w[0]), math.radians(w[1]), o[0], o[1])
 
 
+# Variante O (stab-analyse, étape B) : trajet de l'anneau et bras de L, orientation 3D du couteau de la réf. relevée
+# image par image (worktrees/.briefs/karambit-695-stab-analyse/etapeA/releve_ref.json, anneau du maillage à sa taille),
+# sans vitesse héritée de la publiée : P jusqu'à 3, puis une courbe qui passe par les clés, interpolée composante par
+# composante sur les quaternions (Hermite cubique, pentes de PCHIP, centrées sur la descente), repos de l'Idle à la fin.
+# Clés : vecteurs de rotation du couteau en repère caméra (relevé, images entières). Tenue (8 → 14) sans clé : elle
+# va de 7 à 15 d'un trait (l'utilisateur ne voit pas l'arme changer d'orientation pendant la tenue).
+O_KEYS = {
+	4: (0.37861, -1.80789, -2.30388),  # image moyenne (lame cachée) : raccord à la publiée sans creux de vitesse ni de face
+	5: (0.03212, 1.71004, 2.50782),
+	6: (-0.28919, -0.42009, -2.35892),
+	7: (-0.21658, 0.38903, -2.42757),
+	15: (0.34474, 0.17366, -2.69563),
+	17: (0.44293, -0.15655, -2.78018),
+	18: (0.38762, -0.40661, -2.90794),
+	19: (0.48348, -0.78111, -2.93805),
+	20: (-0.57389, 1.05665, 2.66473),
+	21: (-0.62704, 1.31335, 2.41430),
+	22: (-0.68585, 1.61589, 2.18324),
+	25: (1.06936, -1.83963, -2.18157),  # 23 et 27 (moyennes, lame cachée) retirées : vitesse sans bosses entre 22 et le repos
+}
+# O2 : rotation (degrés) de la clé autour de la ligne de visée de l'anneau de L, la plus petite qui ramène la direction
+# anneau → pointe à l'écran à 5° de celle de la réf. (images où la lame se voit ; 17 porté à 14,5° pour que le cap ne
+# remonte pas de 17 à 18) ; pointe − anneau gardée > 0. Une rotation pleine (écart 0°) faisait repartir le cap à droite
+# de 5 à 5,5 puis à gauche (−5,7° puis +30°).
+O2_TURN = {5: 0.0, 6: -7.75, 7: 0.0, 15: 12.25, 17: 14.5, 18: 14.5, 19: 15.75, 20: 7.5, 21: 2.0, 22: 0.0}
+O_FROM = 3.0  # publiée gardée jusque-là (écart 3D à la réf. ≤ 9° à 3)
+O_CENTRED = 17.0  # à partir de cette clé, pente centrée (clés serrées de la descente) ; avant, pente de PCHIP
+
+
+class LameO(LameN):
+	"""Cette classe permet de construire O1 / O2 : anneau de L, bras tenu sur celui de L comme N (centre, bord haut,
+	décalage dans la section), orientation du couteau = courbe par les clés relevées sur la réf. (O_KEYS), tournées
+	autour de la ligne de visée de l'anneau pour O2 (O2_TURN)."""
+
+	def __init__(self, bloc, screen=False, **hz):
+		"""Cette méthode permet de préparer la courbe d'orientation, puis de régler le poignet comme N."""
+		self.screen = screen
+		self.bloc = bloc
+		self._osp_q = None
+		hz.pop("turn_from", None)
+		super().__init__(bloc, turn_from=O_FROM, **hz)
+
+	def _fit_rot(self):
+		"""Cette méthode permet de ne rien régler : la rotation vers le repos fait partie de la courbe par les clés."""
+		self.bv = np.zeros(6)
+
+	def _keys(self):
+		"""Cette méthode permet de donner les clés (instant, rotation) : publiée à O_FROM − 1, − 0,5 et O_FROM (raccord sans cassure),
+		clés relevées (tournées pour O2), repos de l'Idle au repos de la piste."""
+		ts, Rs = [], []
+		for t in (O_FROM - 1.0, O_FROM - 0.5, O_FROM):
+			ts.append(t)
+			Rs.append(played(t)[0][:3, :3])
+		for f in sorted(O_KEYS):
+			R = Rotation.from_rotvec(O_KEYS[f]).as_matrix()
+			if self.screen and f in O2_TURN:
+				ring = bp.point(self.bloc(float(f))[0], KP.ring)
+				R = Rotation.from_rotvec(bp.unit(ring) * math.radians(O2_TURN[f])).as_matrix() @ R
+			ts.append(float(f))
+			Rs.append(R)
+		ts.append(self.rest)
+		Rs.append(self.kR[:3, :3])
+		return ts, Rs
+
+	def _curve(self):
+		"""Cette méthode permet de faire la courbe d'orientation : quaternions des clés (signe aligné d'une clé à la
+		suivante), Hermite cubique par composante avec les pentes de PCHIP (aucun dépassement, tenue comprise), sauf aux
+		clés serrées de la descente (≥ O_CENTRED) où la pente est centrée (PCHIP l'y annulait : creux de vitesse à 22),
+		pente nulle au repos (arrêt sans à-coup) ; renormalisé."""
+		if self._osp_q is None:
+			ts, Rs = self._keys()
+			qs = Rotation.from_matrix(np.array(Rs)).as_quat()
+			for i in range(1, len(qs)):
+				if qs[i] @ qs[i - 1] < 0:
+					qs[i] = -qs[i]
+			tt = np.array(ts)
+			dq = PchipInterpolator(tt, qs, axis=0).derivative()(tt)
+			sel = (tt >= O_CENTRED) & (tt < tt[-1])
+			dq[sel] = np.gradient(qs, tt, axis=0)[sel]
+			dq[-1] = 0.0
+			self._osp_q = CubicHermiteSpline(tt, qs, dq, axis=0)
+		return self._osp_q
+
+	def orient(self, t, bv=None):
+		"""Cette méthode permet de donner l'orientation du couteau à t : publiée jusqu'à O_FROM, courbe par les clés
+		ensuite, repos de l'Idle au repos de la piste."""
+		if t <= O_FROM:
+			return played(t)[0][:3, :3]
+		if t >= self.rest:
+			return self.kR[:3, :3]
+		q = self._curve()(t)
+		return Rotation.from_quat(q / np.linalg.norm(q)).as_matrix()
+
+
 def write(pose, path, rest, start=T0, keys=None):
 	"""Cette méthode permet d'écrire la piste (format make_rbxm) : clés de la S3 jusqu'à `start`, quarts d'image ensuite
 	jusqu'au repos, images entières après (ou les instants `keys`), marqueurs de la S3."""
@@ -1866,6 +1960,17 @@ if __name__ == "__main__":
 			jf.frame_penalty = far_penalty  # coude tendu admis dans le cadre (raccord invisible), coupe seule contrôlée
 			b = Bloc(**BLOC_L)
 			d = (Lame if name == "M" else LameN)(b, **LAME_M, top_x=1.05, end_w=float(os.environ.get("STAB_M_END_W", "0")))
+			write(d, target, d.rest, start=AL_END)
+			check(target)
+			raise SystemExit(0)
+		if name in ("O1", "O2"):
+			af.FAR_END += ARM_EXT  # coupe du bras rallongé
+			jf.frame_penalty = far_penalty
+			AL_END = O_FROM  # la publiée n'est gardée que jusqu'à O_FROM (poignet réglé dès là)
+			HZ_KNOTS = [3.5, 4.0, 4.5, 5.0] + HZ_KNOTS  # nœuds du poignet sur le nouveau début du coup
+			N_OFF_KNOTS = [4.0, 5.0] + N_OFF_KNOTS
+			b = Bloc(**BLOC_L)
+			d = LameO(b, screen=name == "O2", **LAME_M, top_x=1.05, end_w=float(os.environ.get("STAB_M_END_W", "0")))
 			write(d, target, d.rest, start=AL_END)
 			check(target)
 			raise SystemExit(0)
