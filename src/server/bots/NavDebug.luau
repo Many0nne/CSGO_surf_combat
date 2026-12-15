@@ -12,6 +12,7 @@ local BotConfig = require(ReplicatedStorage.Shared.BotConfig)
 local NavRules = require(ReplicatedStorage.Shared.NavRules)
 local BotBrain = require(script.Parent.BotBrain)
 local BotNavigator = require(script.Parent.BotNavigator)
+local NavBuilder = require(script.Parent.NavBuilder)
 local NavPlan = require(script.Parent.NavPlan)
 
 local NavDebug = {}
@@ -23,6 +24,7 @@ local KIND_COLORS = {
 	[NavRules.LADDER] = Color3.fromRGB(60, 220, 90),
 	[NavRules.RAMP] = Color3.fromRGB(190, 80, 255),
 }
+local CIRCUIT_COLOR = Color3.fromRGB(40, 220, 255) -- circuit enregistré (#696), cyan
 local PATH_COLOR = Color3.fromRGB(255, 230, 40)
 local TARGET_COLOR = Color3.fromRGB(255, 40, 40)
 local STATE_COLORS = {
@@ -116,13 +118,14 @@ local function drawPlan(plan: NavPlan.Plan, withCells: boolean)
 			end
 		end
 	end
-	-- Rampes (#142) : trajet simulé de chaque arête, un trait tous les 4 ticks, boule à l'entrée
+	-- Rampes (#142) et circuits (#696, cyan) : trajet de chaque arête, un trait tous les 4 ticks, boule à l'entrée
 	for _, traj in plan.rampPaths do
 		local trail = traj.points
+		local color = if traj.circuit then CIRCUIT_COLOR else KIND_COLORS[NavRules.RAMP]
 		for i = 5, #trail, 4 do
-			segment(edges, trail[i - 4] + LIFT, trail[i] + LIFT, KIND_COLORS[NavRules.RAMP], 0.35)
+			segment(edges, trail[i - 4] + LIFT, trail[i] + LIFT, color, 0.35)
 		end
-		debugPart(edges, Vector3.one * 2, CFrame.new(trail[1] + LIFT), KIND_COLORS[NavRules.RAMP], Enum.PartType.Ball)
+		debugPart(edges, Vector3.one * 2, CFrame.new(trail[1] + LIFT), color, Enum.PartType.Ball)
 	end
 
 	if withCells then
@@ -183,6 +186,55 @@ local function drawBrain(parent: Instance, entry: Entry)
 	end
 end
 
+-- Export du plan (#696) : texte par plan, rendu par pages
+local EXPORT_PAGE = 60000
+local exportCache: { [any]: string } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Cette méthode permet d'écrire le plan réduit d'une map lorsqu'on l'exporte pour rattacher des circuits hors Studio
+-- (#696) : en-tête (map, origine des circuits, composante gardée), cases, arêtes entre composantes.
+local function exportPlan(plan: NavPlan.Plan): string
+	local graph = plan.graph
+	local comp, comps = NavRules.components(graph)
+	local keptComp = 0
+	for id in plan.keep do
+		keptComp = comp[id]
+		break
+	end
+	local maps = workspace:FindFirstChild("Maps")
+	local map = maps and maps:FindFirstChild(plan.mapName)
+	local origin = if map then NavBuilder.mapOrigin(map) else Vector3.zero
+	local lines = {
+		string.format(
+			"plan %s cells %d comps %d kept %d origin %.3f %.3f %.3f",
+			plan.mapName,
+			#graph.positions,
+			comps,
+			keptComp,
+			origin.X,
+			origin.Y,
+			origin.Z
+		),
+	}
+	for id, p in graph.positions do
+		table.insert(
+			lines,
+			string.format("c %.2f %.2f %.2f %d %d", p.X, p.Y, p.Z, comp[id], if plan.keep[id] then 1 else 0)
+		)
+	end
+	local seen: { [number]: boolean } = {}
+	for a, targets in graph.out do
+		for _, b in targets do
+			local ca, cb = comp[a], comp[b]
+			local key = ca * 1e6 + cb
+			if ca ~= cb and not seen[key] then
+				seen[key] = true
+				table.insert(lines, string.format("e %d %d", ca, cb))
+			end
+		end
+	end
+	return table.concat(lines, "\n") .. "\nend\n"
+end
+
 -- Cette méthode permet de démarrer l'affichage de debug lorsque le serveur démarre en Studio ; navigators liste
 -- les bots en jeu (chemins et états redessinés 4 fois par seconde).
 function NavDebug.init(navigators: () -> { Entry })
@@ -191,10 +243,11 @@ function NavDebug.init(navigators: () -> { Entry })
 	end
 	-- Studio : questions au plan des bots joué depuis le MCP (un require depuis le MCP charge une autre instance des
 	-- modules, au plan vide, et son _G n'est pas celui du jeu) : ServerStorage.NavDebugQuery:Invoke("rampes") liste
-	-- les arêtes de rampe et leur coût, :Invoke("chemin", depuis, vers) le chemin d'un point à l'autre (types d'arêtes)
+	-- les arêtes de rampe et leur coût, :Invoke("chemin", depuis, vers) le chemin d'un point à l'autre (types d'arêtes),
+	-- :Invoke("plateformes") les plateformes écartées du plan (circuits à enregistrer, #696)
 	local query = Instance.new("BindableFunction")
 	query.Name = "NavDebugQuery"
-	query.OnInvoke = function(command: string, from: Vector3?, to: Vector3?): any
+	query.OnInvoke = function(command: string, from: any, to: any): any
 		local plan = NavPlan.get()
 		if not plan then
 			return "plan pas prêt"
@@ -213,6 +266,52 @@ function NavDebug.init(navigators: () -> { Entry })
 						tostring(b and graph.positions[b]),
 						cost,
 						traj and traj.duration or -1
+					)
+				)
+			end
+		elseif command == "export" then
+			-- Plan réduit pour rattacher des circuits hors Studio (#696, tools/bots/matchrec_circuits.luau) : une ligne par
+			-- case (sol, composante fortement connexe, gardée), puis les arêtes entre composantes. Texte calculé une fois,
+			-- rendu par pages de EXPORT_PAGE caractères : :Invoke("export", n) pour la page n (1 d'abord), "" après la fin.
+			local text = exportCache[plan]
+			if not text then
+				text = exportPlan(plan)
+				exportCache[plan] = text
+			end
+			-- :Invoke("export", port) avec un port : tout le texte part en POST vers http://localhost:<port>/ (outil local
+			-- tools/bots/plan_receive.luau ; le MCP n'a pas le droit au HTTP, ce script si)
+			local port = tonumber(from)
+			if to == "envoyer" and port then
+				local http = game:GetService("HttpService")
+				local url = string.format("http://localhost:%d/", port)
+				for page = 1, math.ceil(#text / EXPORT_PAGE) do
+					http:PostAsync(
+						url .. "part",
+						string.sub(text, (page - 1) * EXPORT_PAGE + 1, page * EXPORT_PAGE),
+						Enum.HttpContentType.TextPlain
+					)
+				end
+				http:PostAsync(url .. "end", "", Enum.HttpContentType.TextPlain)
+				return string.format("%d caractères envoyés", #text)
+			end
+			local page = port or 1
+			return string.sub(text, (page - 1) * EXPORT_PAGE + 1, page * EXPORT_PAGE)
+		elseif command == "plateformes" then
+			-- Groupes de cases non gardées d'au moins 20 cases (~320 studs²), coordonnées du monde
+			for i, island in NavRules.islands(graph, plan.keep, 20) do
+				table.insert(
+					lines,
+					string.format(
+						"%d : %d cases, centre (%.0f, %.0f, %.0f), Y %.0f à %.0f, joignable depuis les cases gardées : %s, en revient : %s",
+						i,
+						island.cells,
+						island.center.X,
+						island.center.Y,
+						island.center.Z,
+						island.minY,
+						island.maxY,
+						if island.fromKept then "oui" else "non",
+						if island.toKept then "oui" else "non"
 					)
 				)
 			end
@@ -265,6 +364,23 @@ function NavDebug.init(navigators: () -> { Entry })
 						BotNavigator.stats.bhopTopSpeed
 					)
 				)
+				local taken = {}
+				for name, count in BotNavigator.stats.circuits do
+					table.insert(taken, string.format("%s %d", name, count))
+				end
+				if #taken > 0 then
+					table.sort(taken)
+					print("[Nav] circuits empruntés : " .. table.concat(taken, ", "))
+				end
+				if BotNavigator.stats.rideDeaths > 0 then
+					print(
+						string.format(
+							"[Nav] morts pendant un trajet rejoué ou juste après : %d, dont %d chutes",
+							BotNavigator.stats.rideDeaths,
+							BotNavigator.stats.rideFalls
+						)
+					)
+				end
 				local b = BotBrain.stats
 				print(
 					string.format(

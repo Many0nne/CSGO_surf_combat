@@ -415,6 +415,19 @@ Describe 'csgo-worktree-cleanup.ps1 : decisions' {
     Test-Alive $pidOf['act'] | Should Be $true
   }
 
+  It 'raccourci Python du Store (WindowsApps) ignore : le helper prend le vrai Python (#697, #705)' {
+    $stubDir = Join-Path $sb.Root 'Microsoft\WindowsApps'
+    New-Item -ItemType Directory -Force $stubDir | Out-Null
+    Set-Content (Join-Path $stubDir 'python.cmd') '@exit /b 9009'
+    $saved = $env:PATH
+    try {
+      $env:PATH = "$stubDir;$saved"
+      . (Join-Path $sb.Repo 'scripts\t3-threads.ps1')
+      $found = Get-RealPython
+    } finally { $env:PATH = $saved }
+    $found | Should Not Match 'WindowsApps'
+  }
+
   It 'gh en panne : rien n''est supprime' {
     Set-FakeT3 $sb -Sessions $sessions -Threads $threads
     Set-FakeGh $sb -Fail

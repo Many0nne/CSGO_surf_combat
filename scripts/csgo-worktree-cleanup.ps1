@@ -28,7 +28,7 @@ $root = (Resolve-Path (Split-Path -Parent (git -C $PSScriptRoot rev-parse --path
 $ownersFile = Join-Path $root 'worktrees\.owners.json'
 $logFile = Join-Path $root 'worktrees\.cleanup.log'
 $runDir = Join-Path $root 'worktrees\.run'
-$helper = Join-Path $PSScriptRoot 't3_threads.py'
+. (Join-Path $PSScriptRoot 't3-threads.ps1')
 $worktreeScript = Join-Path $PSScriptRoot 'csgo-worktree.ps1'
 $repo = 'Many0nne/CSGO_surf_combat'
 $mainBranch = 'main'
@@ -111,15 +111,17 @@ try {
     $threads = @($entry.threads | Where-Object { $_ })
     $recentUnresolved = $false
     foreach ($s in $entry.sessions) {
-      $t = python -I $helper thread-of $s 2>$null
+      $t = Invoke-T3Threads thread-of $s
       if ($t) { if ($t -notin $threads) { $threads += $t } }
       elseif (Test-RecentSession $s) { $recentUnresolved = $true }
     }
     # Thread T3 tout juste lance : le lien session -> thread n'est ecrit qu'apres son premier tour.
     if ($recentUnresolved) { continue }
     if (-not $threads) { continue }  # session hors T3 (terminal) : jamais supprime automatiquement
-    $states = python -I $helper status @threads | ConvertFrom-Json
-    if (@($threads | Where-Object { $states.$_ -eq 'active' })) { continue }
+    # Statut illisible (Python absent, base verrouillee) : threads consideres actifs, rien n'est arrete (#697).
+    $states = Invoke-T3Threads status @threads | ConvertFrom-Json
+    if (-not $states) { Write-Log "STATUT T3 ILLISIBLE pour $branch : rien n'est touche" -Once; continue }
+    if (@($threads | Where-Object { $states.$_ -notin 'settled', 'archived', 'deleted', 'missing' })) { continue }
 
     # Travail clos : PR mergee (ou fermee sans merge) et aucune PR encore ouverte sur la branche -> suppression.
     $prs = Get-BranchPrs $branch

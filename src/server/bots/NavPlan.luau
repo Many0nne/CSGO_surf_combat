@@ -43,10 +43,11 @@ function NavPlan.build(map: Instance, world: WorldRoot?): Plan?
 	local s = plan.stats
 	print(
 		string.format(
-			"[Nav] %s : %d cases (%d gardées, %d à éviter), %d points, arêtes marche %d / descente %d / saut %d / échelle %d / rampe %d, %d échelles, %d rampes, %.1f s (cases %.1f, marche %.1f, rebords %.1f, rampes %.1f, vue %.1f)",
+			"[Nav] %s : %d cases (%d gardées dont %d de l'apparition, %d à éviter), %d points, arêtes marche %d / descente %d / saut %d / échelle %d / rampe %d / circuit %d, %d échelles, %d rampes, %.1f s (cases %.1f, marche %.1f, rebords %.1f, rampes %.1f, vue %.1f)",
 			plan.mapName,
 			s.cells,
 			s.kept,
+			s.keptSpawn,
 			s.avoided,
 			s.waypoints,
 			s.walk,
@@ -54,6 +55,7 @@ function NavPlan.build(map: Instance, world: WorldRoot?): Plan?
 			s.jump,
 			s.ladder,
 			s.ramp,
+			s.circuit,
 			#plan.ladders,
 			s.ramps,
 			s.seconds,
@@ -124,6 +126,30 @@ function NavPlan.nearestCell(plan: Plan, foot: Vector3, radius: number, keptOnly
 		end
 	end
 	return best
+end
+
+-- Cette méthode permet de lister les cases du plan à moins de radius studs (à l'horizontale) d'un point lorsque
+-- l'enregistreur de circuits rattache un run au plan (#696).
+function NavPlan.cellsNear(plan: Plan, point: Vector3, radius: number): { { id: number, position: Vector3 } }
+	local G = plan.grid
+	local cx, cz = math.floor((point.X - plan.originX) / G), math.floor((point.Z - plan.originZ) / G)
+	local span = math.ceil(radius / G)
+	local positions = plan.graph.positions
+	local found = {}
+	for dx = -span, span do
+		for dz = -span, span do
+			local list = plan.columns[NavBuilder.columnKey(cx + dx, cz + dz)]
+			if list then
+				for _, id in list do
+					local p = positions[id]
+					if Vector3.new(p.X - point.X, 0, p.Z - point.Z).Magnitude <= radius then
+						table.insert(found, { id = id, position = p })
+					end
+				end
+			end
+		end
+	end
+	return found
 end
 
 -- Cette méthode permet de trouver le point de passage le plus proche d'une position lorsqu'un bot doit y aller (dernière

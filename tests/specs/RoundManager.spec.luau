@@ -771,4 +771,102 @@ return function(T, Loader)
 			T.expectEqual(env.RoundManager.getState(), "idle")
 		end)
 	end)
+
+	T.describe("RoundManager : vote de la map suivante (#721)", function()
+		-- Cette méthode permet de monter un RoundManager avec un faux vote lorsqu'un test en a besoin : `opening` est
+		-- renvoyé à l'ouverture (nil : pas de vote), `done` garde la fonction de fin passée à run.
+		local function setupVote(opening: any, clip: any?)
+			local vote = { opened = {}, done = nil :: (() -> ())? }
+			local env = setup({
+				mapVote = {
+					open = function(participants)
+						table.insert(vote.opened, participants)
+						return opening
+					end,
+					run = function(done)
+						vote.done = done
+					end,
+				},
+				highlight = {
+					take = function()
+						return clip
+					end,
+					reset = function() end,
+				},
+			})
+			return env, vote
+		end
+
+		T.it("joint l'ouverture au résultat et reste en result jusqu'à la fermeture du vote", function()
+			local opening = { options = { "Dizzy", "Ski2" }, counts = {}, duration = 10 }
+			local env, vote = setupVote(opening)
+			env.addPlayer(1, "Alice", Vector3.zero)
+			env.RoundManager.startRound(60)
+			table.clear(env.delays)
+			env.tick(61)
+			T.expectEqual(env.remotes.roundResult.last().vote, opening)
+			T.expectEqual(#vote.opened, 1)
+			T.expectEqual(#vote.opened[1], 1, "participants en jeu passés au vote")
+			local G = env.GameConfig
+			T.expectEqual(#env.delays, 1, "pas de durée fixe : seul le filet est programmé, la fin vient du vote")
+			T.expect(env.delays[1] >= G.MAP_VOTE_DURATION + G.MAP_VOTE_REVEAL, "filet après la fin normale du vote")
+			T.expectEqual(env.RoundManager.getState(), "result")
+			T.expect(vote.done ~= nil);
+			(vote.done :: () -> ())()
+			T.expectEqual(env.delays[2], 0, "sans clip : retour à idle dès la fermeture")
+			local idleBroadcasts = #env.remotes.roundState.sent
+			env.flush()
+			T.expectEqual(env.RoundManager.getState(), "idle")
+			T.expectEqual(
+				#env.remotes.roundState.sent,
+				idleBroadcasts + 1,
+				"filet et fin du vote : un seul retour à idle"
+			)
+		end)
+
+		T.it("vote qui ne rend jamais la main : le filet remet la manche à idle", function()
+			local env = setupVote({ options = { "Dizzy", "Ski2" }, counts = {}, duration = 10 })
+			env.addPlayer(1, "Alice", Vector3.zero)
+			env.RoundManager.startRound(60)
+			env.tick(61)
+			env.flush()
+			T.expectEqual(env.RoundManager.getState(), "idle")
+		end)
+
+		T.it("après le vote, attend encore le clip et sa marge", function()
+			local env, vote = setupVote({ options = { "Dizzy", "Ski2" }, counts = {}, duration = 10 }, { duration = 4 })
+			env.addPlayer(1, "Alice", Vector3.zero)
+			env.RoundManager.startRound(60)
+			env.tick(61)
+			table.clear(env.delays);
+			(vote.done :: () -> ())()
+			T.expectEqual(env.delays[1], env.HighlightClipRules.clipPhase(4))
+			T.expectEqual(env.delays[1], 4 + env.HighlightClipRules.CLIP_MARGIN)
+		end)
+
+		T.it("sans vote ouvert (ou vote en panne) : bandeau de durée fixe", function()
+			local env = setupVote(nil)
+			env.addPlayer(1, "Alice", Vector3.zero)
+			env.RoundManager.startRound(60)
+			table.clear(env.delays)
+			env.tick(61)
+			T.expectEqual(env.remotes.roundResult.last().vote, nil)
+			T.expectEqual(env.delays[1], env.GameConfig.RESULT_DURATION)
+			local broken = setup({
+				mapVote = {
+					open = function()
+						error("panne")
+					end,
+					run = function() end,
+				},
+			})
+			broken.addPlayer(1, "Alice", Vector3.zero)
+			broken.RoundManager.startRound(60)
+			table.clear(broken.delays)
+			broken.tick(61)
+			T.expectEqual(broken.delays[1], broken.GameConfig.RESULT_DURATION)
+			broken.flush()
+			T.expectEqual(broken.RoundManager.getState(), "idle")
+		end)
+	end)
 end

@@ -39,6 +39,7 @@ return function(T, Loader)
 			T.expectNear(weapons.AWP.EquipTime, 1.267, 1e-9, "AWP : séquence draw de 38 images à 30 i/s")
 			T.expectEqual(weapons.M9Bayonet.EquipTime, 1, "couteaux : hardcoded_knife_deploy_time")
 			T.expectEqual(weapons.Karambit.EquipTime, 1)
+			T.expectEqual(weapons.Balisong.EquipTime, 1)
 		end)
 
 		T.it("n'a ni chargeur, ni réserve, ni rechargement : seule la cadence limite les tirs", function()
@@ -57,7 +58,7 @@ return function(T, Loader)
 		end)
 
 		T.it("fond un coup qui coupe l'Inspect (0,12 s), et seulement dans ce cas (#695)", function()
-			for _, name in { "M9Bayonet", "Karambit" } do
+			for _, name in { "M9Bayonet", "Karambit", "Balisong" } do
 				local cfg = WeaponConfig.Weapons[name]
 				T.expectEqual(WeaponConfig.attackFadeTime(cfg, false), 0, name .. " : coup au repos, sans fondu")
 				T.expectEqual(WeaponConfig.attackFadeTime(cfg, true), 0.12, name .. " : coup pendant l'Inspect")
@@ -68,7 +69,7 @@ return function(T, Loader)
 
 		T.it("allonge la cadence d'un coup de couteau qui touche, comme CS:GO", function()
 			local PRIMARY, SECONDARY = WeaponConfig.AttackKind.PRIMARY, WeaponConfig.AttackKind.SECONDARY
-			for _, name in { "M9Bayonet", "Karambit" } do
+			for _, name in { "M9Bayonet", "Karambit", "Balisong" } do
 				local cfg = WeaponConfig.Weapons[name]
 				-- Cette méthode permet de lire les deux délais (clic gauche, clic droit) d'un coup lorsqu'on les compare.
 				local function cooldowns(kind, hit): { number }
@@ -90,30 +91,33 @@ return function(T, Loader)
 	end)
 
 	T.describe("WeaponConfig : couteaux", function()
-		T.it("donne au Karambit les mêmes dégâts, cadence et portée que la M9", function()
-			local m9, karambit = WeaponConfig.Weapons.M9Bayonet, WeaponConfig.Weapons.Karambit
-			T.expect(karambit ~= nil, "Karambit absent de WeaponConfig.Weapons")
-			for _, key in
-				{
-					"Damage",
-					"FireDelay",
-					"HitFireDelay",
-					"SecondaryDelay",
-					"MeleeRange",
-					"BackstabMultiplier",
-					"ShootAnimTime",
-				}
-			do
-				T.expectEqual(karambit[key], m9[key], key)
+		T.it("donne au Karambit et au Balisong les mêmes dégâts, cadence et portée que la M9", function()
+			local m9 = WeaponConfig.Weapons.M9Bayonet
+			for _, name in { "Karambit", "Balisong" } do
+				local knife = WeaponConfig.Weapons[name]
+				T.expect(knife ~= nil, name .. " absent de WeaponConfig.Weapons")
+				for _, key in
+					{
+						"Damage",
+						"FireDelay",
+						"HitFireDelay",
+						"SecondaryDelay",
+						"MeleeRange",
+						"BackstabMultiplier",
+						"ShootAnimTime",
+						"EquipTime",
+					}
+				do
+					T.expectEqual(knife[key], m9[key], name .. " : " .. key)
+				end
+				T.expectEqual(knife.SecondaryAttack.Damage, m9.SecondaryAttack.Damage)
+				T.expectEqual(knife.SecondaryAttack.FireDelay, m9.SecondaryAttack.FireDelay)
+				T.expectEqual(knife.SecondaryAttack.HitFireDelay, m9.SecondaryAttack.HitFireDelay)
 			end
-			T.expectEqual(karambit.SecondaryAttack.Damage, m9.SecondaryAttack.Damage)
-			T.expectEqual(karambit.SecondaryAttack.FireDelay, m9.SecondaryAttack.FireDelay)
-			T.expectEqual(karambit.SecondaryAttack.HitFireDelay, m9.SecondaryAttack.HitFireDelay)
-			T.expectEqual(karambit.EquipTime, m9.EquipTime)
 		end)
 
 		T.it("décrit chaque piste jouée par un couteau (coups, estoc, inspection) dans AnimationSounds", function()
-			for _, name in { "M9Bayonet", "Karambit" } do
+			for _, name in { "M9Bayonet", "Karambit", "Balisong" } do
 				local cfg = WeaponConfig.Weapons[name]
 				local played =
 					{ cfg.SecondaryAttack.Animation, cfg.InspectAnimation, table.unpack(cfg.ShootAnimations) }

@@ -1,7 +1,8 @@
--- Rotation des maps entre les rounds (#594) : une map par round, dans l'ordre de GameConfig.MAP_ROTATION. Au démarrage,
--- seule la première reste dans Workspace.Maps (MapSelection.setup) ; la suivante est publiée dans l'attribut NextMap
--- (annoncée par le bandeau de fin) et l'échange se fait après le bandeau et le clip de la partie (rejoué dans la map de
--- la manche), juste avant le retour à idle qui autorise les apparitions.
+-- Changement de map entre les rounds (#594) : une map par round. Au démarrage, seule la première de
+-- GameConfig.MAP_ROTATION reste dans Workspace.Maps (MapSelection.setup) ; la map suivante est publiée dans l'attribut
+-- NextMap : d'abord celle de la rotation, remplacée par la gagnante du vote des joueurs sur le bandeau de fin (#721,
+-- MapVote, setNext). L'échange se fait après le bandeau et le clip de la partie (rejoué dans la map de la manche), juste
+-- avant le retour à idle qui autorise les apparitions.
 -- Plans de navigation des bots : celui de la map jouée d'abord, puis ceux des autres maps, chacune construite sur une
 -- copie rangée dans un WorldModel de ServerStorage (#605 : rien n'est répliqué aux clients, la map rangée ne bouge pas),
 -- pour un échange sans attente.
@@ -129,6 +130,21 @@ function MapRotation.init(deps: { isIdle: () -> boolean })
 			publishNext()
 		end
 	end)
+end
+
+-- Cette méthode permet de lire la map forcée dans Studio lorsque le vote de map (#721) décide s'il s'ouvre : DebugMap
+-- prime sur le vote.
+function MapRotation.forced(): string?
+	return forced()
+end
+
+-- Cette méthode permet d'annoncer la map gagnante du vote (#721) comme map du round suivant (attribut NextMap)
+-- lorsque le vote se ferme ; ignorée si la map est inconnue ou si DebugMap en force une autre.
+function MapRotation.setNext(name: string)
+	if not maps or forced() or not MapSelection.find(name) then
+		return
+	end
+	maps:SetAttribute(MapSelection.NEXT_ATTRIBUTE, name)
 end
 
 -- Cette méthode permet de passer à la map suivante lorsque le résultat de la manche est fini (bandeau, puis clip de la

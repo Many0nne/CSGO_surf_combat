@@ -15,7 +15,8 @@ local serde = require("@lune/serde")
 local Instance = roblox.Instance
 local CFrame = roblox.CFrame
 
-local TRACKS = { "Equip", "Shoot", "Shoot2", "Stab", "Inspect" }
+-- Idle : repos E centrée tenu en boucle sous les actions (le rig garde l'ancien repos, que le jeu montrerait sinon)
+local TRACKS = { "Idle", "Equip", "Shoot", "Shoot2", "Stab", "Inspect" }
 
 local args = process.args
 local oldPath, rigPath, idsPath, outPath = args[1], args[2], args[3], args[4]

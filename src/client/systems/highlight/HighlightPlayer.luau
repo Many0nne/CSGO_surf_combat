@@ -15,6 +15,7 @@ local Players = game:GetService("Players")
 local CameraConfig = require(ReplicatedStorage.Shared.CameraConfig)
 local CharacterAnimator = require(ReplicatedStorage.Shared.CharacterAnimator)
 local HighlightClipRules = require(ReplicatedStorage.Shared.HighlightClipRules)
+local MapSelection = require(ReplicatedStorage.Shared.MapSelection)
 local PerfMarkers = require(ReplicatedStorage.Shared.PerfMarkers)
 local ShotSoundRules = require(ReplicatedStorage.Shared.ShotSoundRules)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
@@ -440,7 +441,8 @@ local function render(session: Session, dt: number)
 end
 
 -- Cette méthode permet de construire l'interface du clip lorsqu'il démarre : bandes noires du cadre cinéma, titre
--- « MEILLEURE ACTION » et nom du tireur, kill feed vide (à l'échelle du HUD), voile de fondu (noir d'abord).
+-- « MEILLEURE ACTION » et nom du tireur, map du round suivant à droite (#721), kill feed vide (à l'échelle du HUD), voile
+-- de fondu (noir d'abord).
 local function buildGui(clip: HighlightClipRules.Clip): (ScreenGui, Frame, KillFeed.Feed)
 	local gui = UIKit.create("ScreenGui", {
 		Name = "HighlightClip",
@@ -483,6 +485,37 @@ local function buildGui(clip: HighlightClipRules.Clip): (ScreenGui, Frame, KillF
 		ZIndex = 3,
 	}, 2)
 	shadow.ZIndex = 2
+	-- Map du round suivant (#721 : gagnante du vote), à droite dans la bande du bas, en miroir du titre
+	local nextName = MapSelection.nextName()
+	if nextName then
+		local nextCaption = UIKit.frame({
+			Name = "NextMap",
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, -32, 1, -16),
+			Size = UDim2.new(0.5, -32, BAR_HEIGHT, -16),
+			ZIndex = 2,
+			Parent = gui,
+		})
+		UIKit.accentLabel(nextCaption, {
+			Name = "Title",
+			Text = "PROCHAINE MAP",
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Size = UDim2.new(1, 0, 0, 20),
+		})
+		local _, nextShadow = UIKit.shadowedText(nextCaption, {
+			Name = "MapName",
+			Text = string.upper(nextName),
+			FontFace = F.Display,
+			TextSize = 30,
+			TextColor3 = C.Bone,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Position = UDim2.fromOffset(0, 20),
+			Size = UDim2.new(1, 0, 0, 34),
+			ZIndex = 3,
+		}, 2)
+		nextShadow.ZIndex = 2
+	end
 	local feed =
 		KillFeed.mount(UIKit.scaledRoot(gui, true), UDim2.new(1, -FEED_MARGIN_RIGHT, BAR_HEIGHT, FEED_MARGIN_TOP))
 	local fade = UIKit.frame({
