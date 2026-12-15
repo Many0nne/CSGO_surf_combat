@@ -42,12 +42,17 @@ local SIDES = { "Right", "Left" }
 -- sa composante le long du manche, recalculé à chaque image) ; `orient` : variante dont on reprend, image par image,
 -- l'orientation du bras et de l'avant-bras (seul le point de prise change), et vers la prise de laquelle on revient là où
 -- le coude se verrait ou le couteau entrerait dans le bras. Méthode et rejets : docs/animations.md, « Bras fins ».
--- `entry` : réglage du départ d'une piste (ci-dessous).
+-- `entry` : réglages du départ de certaines pistes (liste, ci-dessous). `idleEnd` : pistes qui finissent exactement sur le bras de la
+-- première image de l'Idle (épaule et direction de l'avant-bras rejointes sur END_BLEND), comme l'Equip du balisong.
 
 -- Départ de l'estoc du balisong (#725, E1b) : le couteau est près de la caméra, à plat ; à 12° l'avant-bras le suit vers
 -- la gauche et barre l'écran. De 0 à `hold` s, angle porté à `angle` et bras tourné vers `down` (espace caméra, bas de
 -- l'écran), puis retour aux 12° à `back` s. Au-delà de 35°, la queue des manches ressort (70° : emprise 0,30, queue 190 px).
 local BAL_STAB_ENTRY = { track = "Stab", angle = 35, hold = 0.10, back = 0.167, down = Vector3.new(0.4, -1, 0.6) }
+-- Equip du balisong (#725, E2b, variantes BalAe / BalBe) : couteau fermé avalé par l'avant-bras à 12° ; incliné à `angle`
+-- dès la première image (`fromStart`) tant qu'il est fermé, il se lit dans le poing, puis revient aux 12° pendant le flip.
+local BAL_EQUIP_ENTRY =
+	{ track = "Equip", angle = 50, hold = 0.15, back = 0.30, down = Vector3.new(0.5, -1, 0.3), fromStart = true }
 
 -- stylua: ignore
 local KNIFE_VARIANTS = {
@@ -60,10 +65,14 @@ local KNIFE_VARIANTS = {
 		label = "poing paume vers le bas : bout à 0,30 du manche, 0,425 derrière lui vu de l'œil, bras de D (#712)" },
 	-- Balisong (#725) : manches de 1,9 stud, deux fois la section du bras ; `centre` : l'axe de l'avant-bras passe par le
 	-- milieu de la partie tenue du manche (de `tip` au bout), qui traverse le bras sans sortir derrière lui
-	BalA = { angle = 12, alpha = 0, tip = 0.08, centre = true, entry = BAL_STAB_ENTRY,
+	BalA = { angle = 12, alpha = 0, tip = 0.08, centre = true, entry = { BAL_STAB_ENTRY }, idleEnd = { Equip = true },
 		label = "balisong : avant-bras à 12° du manche, manche centré dans le bras, pivots au bout du bras" },
-	BalB = { angle = 12, alpha = 0, tip = 0.16, centre = true, entry = BAL_STAB_ENTRY,
+	BalB = { angle = 12, alpha = 0, tip = 0.16, centre = true, entry = { BAL_STAB_ENTRY }, idleEnd = { Equip = true },
 		label = "balisong : comme BalA, bout du bras 0,31 stud derrière les pivots (manche visible devant le bras)" },
+	BalAe = { angle = 12, alpha = 0, tip = 0.08, centre = true, entry = { BAL_STAB_ENTRY, BAL_EQUIP_ENTRY },
+		idleEnd = { Equip = true }, label = "balisong : BalA, couteau fermé de l'Equip incliné dans le poing" },
+	BalBe = { angle = 12, alpha = 0, tip = 0.16, centre = true, entry = { BAL_STAB_ENTRY, BAL_EQUIP_ENTRY },
+		idleEnd = { Equip = true }, label = "balisong : BalB, couteau fermé de l'Equip incliné dans le poing" },
 }
 
 -- Réglages par viewmodel :
@@ -402,7 +411,7 @@ local function solveSide(side, old, shoulder, alpha, prevBend, fix)
 			local toward = ikDir
 			if old.entryW and old.entryW > 0 then
 				-- départ de piste (`entry`) : bras tourné vers le bas de l'écran (espace caméra), mêlé à l'IK selon le poids
-				toward = ikDir:Lerp(knifeVariant.entry.down.Unit, old.entryW)
+				toward = ikDir:Lerp(old.entryDown.Unit, old.entryW)
 			end
 			local side = toward - pommel * toward:Dot(pommel)
 			if side.Magnitude > 1e-3 then
@@ -499,13 +508,20 @@ local function readTrack(path)
 		f.old = forward(oldMotors, f.transforms, camera.Name)
 	end
 	local trackName = string.match(path, "([^/\\]+)%.rbxm$")
-	local entry = knifeVariant and knifeVariant.entry
-	if entry and entry.track == trackName then
-		-- angle bras / manche relâché au départ de la piste (bras qui entre par le bas), puis rendu sans à-coup
+	local entry = nil
+	for _, e in (knifeVariant and knifeVariant.entry) or {} do
+		if e.track == trackName then
+			entry = e
+		end
+	end
+	if entry then
+		-- angle bras / manche relâché au départ de la piste (bras qui entre par le bas), puis rendu sans à-coup ; une
+		-- attaque part de la pose de repos (poids nul à t = 0), l'Equip dès sa première image (`fromStart`)
 		for _, f in frames do
-			local w = if f.t <= 0 then 0 else 1 - smoothstep(entry.hold, entry.back, f.t)
+			local w = if f.t <= 0 and not entry.fromStart then 0 else 1 - smoothstep(entry.hold, entry.back, f.t)
 			f.old.knifeAngle = knifeVariant.angle + (entry.angle - knifeVariant.angle) * w
 			f.old.entryW = w
+			f.old.entryDown = entry.down
 		end
 	end
 	if orientFrom then
@@ -929,6 +945,25 @@ for _, a in animations:GetChildren() do
 	end
 end
 table.sort(animNames)
+-- Pistes qui doivent finir sur le bras de l'Idle (`idleEnd`) : l'Idle passe en premier pour leur donner sa première image
+local idleStart = nil
+if knifeVariant and knifeVariant.idleEnd then
+	table.sort(animNames, function(a, b)
+		return (a == "Idle" and b ~= "Idle") or ((a == "Idle") == (b == "Idle") and a < b)
+	end)
+end
+
+-- Cette méthode permet de ramener l'épaule droite et la direction de l'avant-bras d'une piste sur celles de la première
+-- image de l'Idle pendant ses END_BLEND dernières secondes, lorsque la piste doit finir exactement sur le repos.
+local function joinIdle(times, rightShoulders, alphas)
+	assert(idleStart, "idleEnd : piste Idle absente du dossier des pistes")
+	local tEnd = times[#times]
+	for i in times do
+		local w = smoothstep(tEnd - END_BLEND, tEnd, times[i])
+		rightShoulders[i] = rightShoulders[i]:Lerp(idleStart.shoulder, w)
+		alphas[i] = alphas[i] + (idleStart.alpha - alphas[i]) * w
+	end
+end
 
 for _, animName in animNames do
 	local path = tracksDir .. "/" .. animName .. ".rbxm"
@@ -978,6 +1013,11 @@ for _, animName in animNames do
 			mins[i] = knifeAlpha(f.old, shoulders.Right[i])
 		end
 		alphas = smoothAlphas(times, mins, ks.Loop)
+	end
+	if animName == "Idle" then
+		idleStart = { shoulder = shoulders.Right[1], alpha = alphas[1] }
+	elseif knifeVariant and knifeVariant.idleEnd and knifeVariant.idleEnd[animName] then
+		joinIdle(times, shoulders.Right, alphas)
 	end
 
 	-- 2 bis. images où le coude ou le bras se verrait : plus petite correction (pli tourné, épaule abaissée) qui l'évite,
