@@ -6,7 +6,8 @@ Protocol.Names = {
 	-- Combat (créés par init.server)
 	MELEE_DAMAGE = "MeleeDamage",
 	HITSCAN_DAMAGE = "HitscanDamage",
-	-- Hitmarker (#44) : serveur → tireur, touche confirmée (arguments : cible morte, tir à la tête)
+	-- Hitmarker (#44) : serveur → tireur, touche confirmée (arguments : cible morte, tir à la tête) ; pour un kill, aussi
+	-- le personnage de la victime et la position de sa mort (effet de kill du seul tireur, #727, KillEffect)
 	HIT_CONFIRM = "HitConfirm",
 	-- Tir entendu par les autres (#156) : client → serveur à chaque tir à distance, touché ou manqué (origine,
 	-- direction, instant du tir : la touche s'y rattache, #216), compté dans le chargeur serveur (#215), puis serveur →

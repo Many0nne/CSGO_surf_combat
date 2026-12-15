@@ -838,7 +838,18 @@ local function applyHit(
 	local outcome = Validator.hitOutcome(healthBefore, humanoid.Health)
 	local player = attacker.player
 	if outcome and player then
-		hitConfirmRmt:FireClient(player, outcome == "kill", isHeadshot)
+		-- Kill : victime et position de la mort pour l'effet de kill du seul tireur (#727, KillEffect) ; même point que
+		-- celui que vise le client (tête pour un tir à la tête, sinon torse), repli si la victime ne lui est pas parvenue
+		if outcome == "kill" then
+			local part = (isHeadshot and targetCharacter:FindFirstChild("Head"))
+				or targetCharacter:FindFirstChild("UpperTorso")
+				or targetCharacter:FindFirstChild("Torso")
+				or targetCharacter:FindFirstChild("HumanoidRootPart")
+			local deathAt = if part and part:IsA("BasePart") then part.Position else nil
+			hitConfirmRmt:FireClient(player, true, isHeadshot, targetCharacter, deathAt)
+		else
+			hitConfirmRmt:FireClient(player, false, isHeadshot)
+		end
 		MatchRecorder.onHitConfirm(player, outcome == "kill", isHeadshot)
 	end
 	return outcome

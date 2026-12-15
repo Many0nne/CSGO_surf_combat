@@ -344,6 +344,23 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   la visée. Image `assets/ui/hud/eclat_hitmarker.png` (`tools/ui/make_hit_shard.py`, Decal 71617191362660), teinte
   par `ImageColor3`, préchargée à l'init. Même dessin autour du crâne de la série de kills. Remplace le X blanc à
   contour noir de #44, générique.
+- **Effet de kill sur la victime (#727, `src/client/systems/game/KillEffect.luau`, règles dans `KillEffectRules`)** :
+  vu du seul tueur, déclenché par `HIT_CONFIRM` (kill), dont le payload porte alors la victime et la position de sa
+  mort ; rien n'est répliqué, le ragdoll vu de tous ne change pas. Dans la matière du crâne : une gerbe de 10 éclats
+  néon en volume (`WedgePart`, 4 rouge d'impact, 6 os), en étoile dans le plan de l'écran, partie 1,2 stud devant le
+  corps (derrière, il la cacherait de près), 0,45 s, restée au point de la mort. Le plan de l'étoile est celui de la
+  caméra au moment du kill : un tueur qui surfe vite peut finir par la voir de biais, accepté (effet bref). Sa taille suit la distance
+  (`burstScale`) pour garder ~12 % de la hauteur de l'écran (FOV 90°), de 0,15 (couteau) à 10 (300 studs) : à l'AWP à
+  200 studs elle déborde nettement du hitmarker (une taille fixe y était invisible). Sang « non réaliste » seulement
+  (classification) : ni flaque, ni tache, ni plaie. Réserve fixe de 3 gerbes remplie au démarrage en tâche de fond,
+  reprise à tour de rôle (`pick`) : un kill ne crée aucune Instance (#608), 0,25 à 0,45 ms mesurés en Studio. Repères
+  `kill : effet` et `effets de kill`.
+  **Piste écartée pour l'instant (15/12) :** contour bref du corps (`Highlight` local rouge d'impact cerclé d'os, posé
+  sur le ragdoll). Seul (V1), illisible à 200 studs (le corps y fait ~10 px sous le réticule) ; avec la gerbe (V3),
+  jugé bien de près mais douteux de loin. Code complet (réserve de `Highlight`, `DeathRagdoll.corpseOf`, commutateur
+  de variantes) au commit `12d8b023`, à reprendre si on y revient.
+  **Piège de test :** un `Humanoid` mort ne revient pas à la vie en remettant `Health` à 1 (il retombe à 0) : pour
+  enchaîner des kills sur la cible `DebugDummy`, relancer `DebugPlaytest` (cible neuve) ou tuer des bots figés.
 - `src/client/ui/KillFeed.luau` (#102) : en haut à droite, sans fond, une ligne par mort (tueur et victime en os, arme
   en ambre plus petite), 4 lignes, 5 s chacune ; les lignes du joueur sont sur une bande rouge d'impact droite qui
   s'efface vers la gauche, comme sa ligne au classement. Affiché vivant ou mort (`HUDRules.killFeedVisible`), pas au
