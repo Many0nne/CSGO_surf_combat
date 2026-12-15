@@ -10,6 +10,15 @@
 -- crédits achetés (#395), qui ne passent pas par ces règles.
 local EconomyRules = {}
 
+-- Interrupteur unique du shop et de la monnaie visible (#744), coupé en attendant le remaniement des caisses et de la
+-- monnaie (#734, #736). Coupé : ni onglet SHOP, ni solde, ni récompense du jour, ni crédits en fin de manche (client) ;
+-- aucun gain en jouant, et `BuyCrate`, `BuyOutfit`, `ClaimDailyReward`, `BuyCreditPack` refusés `disabled` (serveur).
+-- Un reçu Robux déjà payé reste accordé (ProcessReceipt inchangé) et le solde stocké n'est pas touché. Remettre à true
+-- pour tout réactiver (les tenues ont leur propre interrupteur, InventoryRules.OUTFITS_ENABLED). Cf. docs/economie.md.
+EconomyRules.SHOP_ENABLED = false
+-- Motif de refus des remotes d'achat et de récompense tant que SHOP_ENABLED est coupé
+EconomyRules.DISABLED_REASON = "disabled"
+
 -- Barème (valeurs de départ de #394, à ajuster)
 EconomyRules.ROUND_PLAYED = 15 -- manche jouée (au moins un kill, ou PLAYED_ALIVE_SECONDS en vie avec une activité réelle)
 EconomyRules.PLAYER_KILL = 5 -- kill sur un joueur
@@ -103,9 +112,9 @@ function EconomyRules.capDay(amount: number, dayEarned: number): number
 end
 
 -- Cette méthode permet de savoir si un gain en jouant est permis lorsqu'un kill ou une fin de manche arrive : jamais
--- sur un serveur d'entraînement (#345) ni hors d'une manche active.
+-- shop coupé (#744), sur un serveur d'entraînement (#345) ni hors d'une manche active.
 function EconomyRules.canEarn(training: boolean, roundActive: boolean): boolean
-	return not training and roundActive
+	return EconomyRules.SHOP_ENABLED and not training and roundActive
 end
 
 -- Cette méthode permet d'écrire l'attribut des gains du jour (« jour:montant ») lorsque le serveur les publie.
@@ -138,9 +147,9 @@ end
 export type RoundBanner = { amount: number?, capReached: boolean }
 
 -- Cette méthode permet de décider ce que montre le bandeau de fin de manche (« +N CRÉDITS », « PLAFOND DU JOUR ATTEINT »)
--- lorsqu'il s'affiche ; nil s'il n'y a rien à dire (pas de gain possible, attribut absent, manche sans gain).
+-- lorsqu'il s'affiche ; nil s'il n'y a rien à dire (shop coupé, pas de gain possible, attribut absent, manche sans gain).
 function EconomyRules.roundBanner(roundCredits: any, dailyEarned: number?): RoundBanner?
-	if not isCount(roundCredits) then
+	if not EconomyRules.SHOP_ENABLED or not isCount(roundCredits) then
 		return nil
 	end
 	local capReached = dailyEarned ~= nil and dailyEarned >= EconomyRules.DAILY_CAP

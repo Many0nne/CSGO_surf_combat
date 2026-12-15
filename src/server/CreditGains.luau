@@ -204,7 +204,8 @@ function CreditGains.onRoundEnd(participants: { Participant }, winner: Participa
 	end
 	local finished = rounds
 	rounds = {}
-	if d.training then
+	-- Entraînement, ou shop coupé (#744) : aucun gain ni `RoundCredits` publié
+	if d.training or not EconomyRules.SHOP_ENABLED then
 		return
 	end
 	for _, participant in participants do

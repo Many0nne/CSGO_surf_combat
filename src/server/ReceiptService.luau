@@ -15,12 +15,16 @@
 -- packs lui est masqué ; un reçu qui arrive quand même (achat par l'onglet Store de la page du jeu, client modifié) est
 -- **accordé** et journalisé : Roblox ne rembourse jamais un reçu en attente, et les caisses lui sont bloquées
 -- (CrateService), ses crédits achetés ne mènent donc à aucun objet aléatoire (choix de l'utilisateur, #395).
+--
+-- Shop coupé (#744, `EconomyRules.SHOP_ENABLED`) : le prompt est refusé (`disabled`), mais un reçu déjà payé est
+-- toujours traité normalement (ProcessReceipt inchangé) : ne jamais garder des Robux sans rien donner.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local CreditPacks = require(ReplicatedStorage.Shared.CreditPacks)
+local EconomyRules = require(ReplicatedStorage.Shared.EconomyRules)
 local WalletRules = require(ReplicatedStorage.Shared.WalletRules)
 local CheatLog = require(ServerScriptService.Server.CheatLog)
 local InventoryStore = require(ServerScriptService.Server.InventoryStore)
@@ -130,8 +134,11 @@ function ReceiptService.processReceipt(info: any): Enum.ProductPurchaseDecision
 end
 
 -- Cette méthode permet de décider d'une demande de prompt d'achat d'un pack lorsque le client clique sur un pack :
--- pack connu, joueur non restreint ; renvoie la réponse au client et le pack à proposer.
+-- shop ouvert (#744), pack connu, joueur non restreint ; renvoie la réponse au client et le pack à proposer.
 function ReceiptService.promptFor(player: Player, packId: string): (Reply, CreditPacks.Pack?)
+	if not EconomyRules.SHOP_ENABLED then
+		return { ok = false, reason = EconomyRules.DISABLED_REASON }, nil
+	end
 	local pack = CreditPacks.byId(packId)
 	-- Pack retiré de la vente : ses reçus restent accordés, mais il n'est plus proposé
 	if not pack or pack.retired then

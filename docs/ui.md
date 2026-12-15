@@ -806,6 +806,18 @@ workspace pendant la partie) :
 | Tenue fusil du jeu (épaulé) vue de face | Le canon pointe vers la caméra et la crosse cache le buste |
 | Garde du couteau du jeu vue de face | Avant-bras levé vers la caméra : on croit qu'il salue |
 
+## Shop et monnaie masqués (#744)
+
+**Masqués depuis le 15/12/2026**, en attendant le remaniement des caisses, de la monnaie et de l'XP (#734, #736) :
+interrupteur unique `EconomyRules.SHOP_ENABLED = false` (`src/shared/EconomyRules.luau`). Coupé, le menu n'a plus
+d'onglet SHOP (ARMES · INFOS · APPRENDRE · JOUER · RÉGLAGES · FEEDBACK), ni solde et jeton en haut à droite, ni
+récompense du jour, ni gains du jour, ni « + CRÉDITS » (inaccessibles avec le shop) ; le bandeau de fin de manche
+(`RoundHUD`) ne montre plus de crédits (`EconomyRules.roundBanner` rend nil). Les tenues restent masquées par leur
+propre interrupteur (`InventoryRules.OUTFITS_ENABLED`, #704 : pas d'onglet TENUE). Le code des écrans (`ShopScreen`,
+`ShopScene`, `CreditPackWindow`, `DailyRewardBlock`, `OutfitShopPanel`) reste en place, construit mais jamais ouvert.
+Réactiver : `SHOP_ENABLED = true` (côté serveur aussi, cf. `docs/economie.md`). Les sections ci-dessous décrivent les
+écrans tels qu'ils reviendront.
+
 ## Shop : salle de présentation (#347)
 
 **Validé par l'utilisateur sur planche (14/11/2026), construit dans Roblox** (`ShopScene`, `ShopScreen`,

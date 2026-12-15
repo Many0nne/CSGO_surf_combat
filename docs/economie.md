@@ -3,6 +3,31 @@
 Règles d'argent réel du jeu (#395). Stockage des crédits, contrat de `InventoryStore.transact` et achat d'une caisse :
 `docs/architecture.md` (« Crédits », « Achat d'une caisse »). Interface : `docs/ui.md` (« Packs de crédits »).
 
+## Shop et monnaie masqués (#744, 15/12/2026)
+
+En attendant le remaniement des caisses, de la monnaie et de l'XP (#734, #736), le shop et les crédits sont coupés par
+un seul interrupteur : **`EconomyRules.SHOP_ENABLED = false`** (`src/shared/EconomyRules.luau`). Personne n'avait
+encore joué : aucun solde, skin ni tenue à préserver. Coupé :
+
+- **Aucun gain de crédits** : `EconomyRules.canEarn` rend false (kills), `CreditGains.onRoundEnd` ne crédite ni ne
+  publie `RoundCredits` (manche jouée, victoire). Donc aucun événement d'économie `Gameplay` dans les analytics.
+- **Remotes refusés `disabled`**, sans écriture ni analytics : `BuyCrate` et `BuyOutfit` (`PurchaseRemote.connect`, avant
+  l'achat et `onBought`), `ClaimDailyReward` (`DailyRewardService.claim`), `BuyCreditPack` (`ReceiptService.promptFor`,
+  aucun prompt Robux ouvert). L'ouverture de test `OpenCrate` (admin et Studio, gratuite, sans crédits) n'est pas
+  coupée ; elle n'a plus de bouton.
+- **`ProcessReceipt` inchangé** : un reçu déjà payé (prompt d'avant, achat par l'onglet Store de la page du jeu) est
+  traité normalement, jamais laissé en attente avec les Robux du joueur. Désactiver aussi les Developer Products sur le
+  dashboard pour ne plus les vendre sur la page du jeu (à faire à la main, pas fait par #744).
+- **Solde stocké intact** : rien n'est effacé ni migré ; l'attribut `Credits` est toujours publié, seulement plus affiché.
+- Côté client : voir `docs/ui.md`, « Shop et monnaie masqués ». Tenues : interrupteur à part (`InventoryRules.OUTFITS_ENABLED`, #704).
+- Funnels `Shop`, `Tenues` et `PacksRobux` (`docs/analytics.md`) : plus aucune étape émise tant que c'est coupé ; les
+  funnels Onboarding, Session et Tutoriel ne passent pas par le shop.
+- Tests : `tests/specs/EconomyRules.spec.luau`, `CreditGains.spec.luau`, `PurchaseRemote.spec.luau`,
+  `WalletStore.spec.luau` (« Shop coupé ») vérifient le cas coupé ; les autres specs rallument l'interrupteur sur leur
+  exemplaire des règles pour garder le mécanisme testé.
+
+Réactiver : `SHOP_ENABLED = true`, puis revoir les sections ci-dessous (barème, récompense) avec le remaniement.
+
 ## Solde de départ
 
 Un nouveau joueur commence à 0 crédit depuis #616 (`WalletRules.STARTING_BALANCE`) : les 250 offerts à l'arrivée

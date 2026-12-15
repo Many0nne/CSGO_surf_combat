@@ -17,10 +17,13 @@ return function(T, Loader)
 
 	-- Cette méthode permet de monter CreditGains sur un faux portefeuille (plafond du jour simulé comme InventoryStore)
 	-- lorsqu'un test démarre ; `opts.training`, `opts.blocked` (joueurs dont le solde ne peut pas changer).
-	local function setup(opts: { training: boolean?, blocked: { any }? }?)
+	local function setup(opts: { training: boolean?, blocked: { any }?, shopOff: boolean? }?)
 		local options = opts or {}
-		local Economy = Loader.new({}):require("src/shared/EconomyRules")
-		local Gains = Loader.new({}):require("src/server/CreditGains")
+		local loader = Loader.new({})
+		local Economy = loader:require("src/shared/EconomyRules")
+		-- Shop masqué (#744) : le mécanisme gardé pour le remaniement reste testé, interrupteur rallumé sauf `shopOff`
+		Economy.SHOP_ENABLED = not options.shopOff
+		local Gains = loader:require("src/server/CreditGains")
 		local env = { active = true, clock = 0, now = DAY * 86400 + 3600, daily = {}, credited = {} }
 		-- Cette méthode permet de savoir si le solde d'un joueur peut changer dans ce test.
 		local function ready(player)
@@ -78,6 +81,22 @@ return function(T, Loader)
 		nextId += 1
 		return { id = if player then nextId else -nextId, isBot = player == nil, player = player }
 	end
+
+	T.describe("CreditGains : shop coupé (#744)", function()
+		T.it("kills, manche jouée et victoire : rien crédité, aucun RoundCredits publié", function()
+			local env = setup({ shopOff = true })
+			local alice = makePlayer("alice")
+			local a = participant(alice)
+			env.Gains.onSpawn(alice)
+			env.Gains.onKill(a, participant(makePlayer("bob")))
+			env.Gains.onKill(a, participant(nil))
+			env.clock = 200
+			walk(env, alice, nil, 300)
+			env.Gains.onRoundEnd({ a }, a)
+			T.expectEqual(env.credited.alice, nil, "aucun crédit")
+			T.expectEqual(alice.attributes.RoundCredits, nil, "rien pour le bandeau de fin")
+		end)
+	end)
 
 	T.describe("CreditGains : kills", function()
 		T.it("kill sur un joueur +5, sur un bot +1, crédités tout de suite", function()
