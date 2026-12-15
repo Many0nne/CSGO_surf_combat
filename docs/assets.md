@@ -429,6 +429,84 @@ changent. Chaîne : `cgtrader_import.py` (pose dans le repère du jeu), `cgtrade
 - **Captures de la tenue** : jamais dans le spawn de ski2 (trop sombre). Décor de capture : caméra à (16, 800, 3313),
   regard -Z, mur gris clair 400 × 300 à 40 studs devant, `ClockTime` 13.
 
+## Balisong : modèle Sketchfab « NOX Balisong » (#725)
+
+**Modèle de Frobin_G, licence CC BY 4.0** (crédit et modifications : `assets/balisong_knife/SOURCE.md`). Même démarche
+que le karambit et l'OTF : pris tel quel, seuls l'échelle, l'orientation, la découpe et les cartes changent. Chaîne :
+`balisong_import.py` (pose, pièces, pivots, contrôle de course ; bibliothèque des autres scripts), `balisong_maps.py`
+(cartes, marquages effacés), `export_balisong.py` (FBX en studs), `balisong_boards.py` + `balisong_compose.py`
+(planches). Le GLB source (12 Mo) n'est pas versionné : le copier hors du dépôt et passer son chemin aux scripts.
+
+- **GLB regroupé par matériau, pas par pièce** : séparer les îlots **soudés** (arêtes communes + sommets confondus à
+  1e-5 près ; sans la soudure, un manche se défait en ~90 îlots aux coutures UV), puis les ranger par position. Ici :
+  2 gros îlots = les manches, un îlot de 140 faces au bout = le loquet, le reste (clip, vis, goupille du loquet) va au
+  manche de son côté. Garder les asserts sur les comptes : un autre GLB doit faire échouer le script, pas le tromper.
+- **Nœuds Sketchfab** : `Sketchfab_model` porte une rotation de présentation quelconque ; partir du maillage tel
+  qu'importé (objets remis à l'identité), il est aligné sur les axes. Un second import dans la même scène renomme les
+  matériaux (`07___Default.001`) : indexer par le nom sans suffixe.
+- **`rotation_mode` QUATERNION** : l'importeur glTF le laisse sur les objets ; une copie aussi. `rotation_euler` est alors
+  ignorée **sans erreur** (poses identiques, contrôle de collision faussement vide). Le passer en `XYZ`.
+- **Pivots : ne pas prendre la première goupille venue.** Les goupilles modélisées en haut des manches sont des « zen
+  pins » (butées, en face des cercles sombres peints sur le talon) ; les vraies vis de pivot ne sont que peintes (têtes
+  Torx dans la carte de métal, relevées en UV puis placées en 3D, `uv_to_point`). Juger un axe sur la position
+  **fermée** : avec les zen pins, la pointe dépassait de 7 mm et les manches se croisaient dès 30° ; avec les vis, aucune
+  face croisée de 0 à 165°, pointe couverte de 12 mm, goupille d'arrêt de la lame posée sur le manche. La position
+  fermée est le reflet de l'ouverte par rapport au pivot : une erreur de 0,1 mm sur l'axe la décale de 0,2 mm (le fil
+  frôle le fond du canal) ; la hauteur des axes est reprise des zen pins, sur l'axe du manche.
+- **Collisions sur des coques ouvertes double face** : `BVHTree.overlap` compte aussi les contacts rasants (lame posée
+  dans le canal, manches fermés l'un contre l'autre), et un test « dedans / dehors » par la normale la plus proche donne
+  des enfoncements fantômes. Juger par des **coupes** (intersection des triangles avec un plan, `section_segments`).
+  Vérifier aussi que le test détecte un croisement provoqué (manche décalé de 0,3 po : 1 279 paires).
+- **Manches** : chacun est un U qui enjambe l'épaisseur de la lame, ouvert vers l'extérieur une fois le couteau ouvert ;
+  fermé, la lame loge dans les deux canaux. `BiteHandle` (côté fil, -Z) se ferme à +180° autour de +X, `SafeHandle` à
+  -180° ; le loquet tourne avec `BiteHandle` et se retourne de 180° sur son axe pour verrouiller les manches fermés.
+- **Marquages** : la gravure est dans la couleur, la rugosité et surtout le **métal** (lettres en acier nu sur le
+  revêtement noir), pas dans la normal map ; relever les zones sur la carte de métal. Méthode de l'OTF (morceau voisin
+  recopié sur toutes les cartes, niveau recalé) ; une zone du talon sans voisin libre reprend la face opposée au même
+  endroit, une fois l'autre marquage effacé (ordre de `MARKS`).
+- **Deux jeux de cartes** (`Balisong_Blade_*`, `Balisong_Handle_*`), pas d'atlas : chaque matériau remplit déjà son image
+  2048 ; un atlas 1024 commun diviserait par deux la résolution de chacun pour 4 images de moins à publier.
+- **Vue du tireur** (`planche_vue_tireur.png`) : poing approximatif (boîte) dont l'avant affleure l'avant du manche, même
+  pose pour le balisong, le karambit et l'OTF (#722, FBX gardé dans `worktrees/.briefs/otf-e1/`) : lame hors du poing
+  102,6 / 55,9 / 77,6 mm, avant du poing -> pointe 191 / 160 / 158 px (1920 × 1080).
+
+### Balisong en jeu (#725, étape 2 : admin, animations de la M9)
+
+- **Publié** (créateur 434916384, 2026-12-15) : `Balisong_NOX_Mesh` (Model, 4 MeshParts `Blade`, `SafeHandle`,
+  `BiteHandle`, `Latch`) `101946360410342` ; deux jeux de cartes, ids des images dans
+  `assets/balisong_knife/texture_ids.json` (lame : Color `114811833172034`, Metal `90688491908402`, Normal
+  `83874559843964`, Rough `107996425097223` ; manches et loquet : Color `137318890995783`, Metal `135972841078943`,
+  Normal `129385890166007`, Rough `74709665882183`), publiées par `tools/skins/publish_skin.py` sur un dossier
+  `<x>/Balisong/Balisong_*.png`.
+- **Repère du Model inséré** : Blender (x, y, z) -> Roblox local **(x, z, -y)** : pointe à -Z, dos à +Y, épaisseur sur X
+  (pas le (-x, z, y) annoncé par `export_balisong.py`, vérifié sur les positions relatives des pièces).
+- **Montage** (viewmodel = clone de la M9, animations comprises) : la `Handle` est une `Part` **invisible** de 0,2 au
+  milieu des deux pivots, repère du Model ; elle garde le Motor6D `Handle` (RightHand -> Handle) que les animations de la
+  M9 pilotent, seul son `C1` change (`C1 = K⁻¹ · C1_M9`, `K = CFrame.new(0, 0, -0.72) · rot` dans le repère de l'ancienne
+  Handle : pointe -Z -> +Z, tranchant -Y -> +X). Les pièces (× 1,3, attribut `KnifeScaled`) pendent à des Motor6D rangés
+  dans un dossier **`KnifeJoints`** : Handle -> SafeHandle (manche tenu), SafeHandle -> Blade sur l'axe du pivot côté
+  dos, Blade -> BiteHandle sur l'axe côté fil, BiteHandle -> Latch sur l'axe du loquet (`C0`/`C1` posés sur les axes,
+  rotation nulle : une future animation n'a qu'à tourner le `Transform` autour de X). Le dossier évite que le 3P
+  (`WeaponThirdPerson.buildModel`, qui clone les pièces enfants directes) et le ragdoll (`convertMotor`) ne récupèrent
+  des joints qui pointent vers le modèle source.
+- **Prise recalée** : sur l'axe de la M9, l'avant-bras fin couvre z ∈ [-1,90 ; -0,78] (repère de l'ancienne Handle) ;
+  l'origine du balisong à -0,72 met l'avant du poing au pivot. Les manches (1,98 stud à × 1,3) vont jusqu'à -2,63 : leur
+  queue sort de 0,73 stud de l'arrière du bras, visible quand l'animation montre le bras de dos (estoc, slash).
+  **Défaut connu**, à régler par les animations propres du balisong (pas en reculant le couteau, qui recouvrirait le
+  talon de la lame).
+- **Taille : A retenue le 15/12** (taille réelle × 1,3, comme le karambit ; c'est l'échelle du `.rbxm`). La variante
+  B (× 1,15 de plus) est rejetée par l'utilisateur : « avec B le manche est énorme ».
+- **Mesure au repos** (FOV 90, même caméra, lame hors du poing le long de l'axe) : A 1,72 stud / 325 px en 1080p
+  (B rejetée : 1,98 / 377 px), M9 2,64 / 504 px (garde comprise), karambit ≈ 0,9 / ≈ 225 px.
+- **Piège : `PivotOffset` du FBX.** Les MeshParts d'un Model inséré gardent un `PivotOffset` au repère Blender ;
+  `WeaponProfile.of` prête la pièce de référence comme `PrimaryPart`, la boîte suit alors ce pivot et la vignette sort
+  de travers (balisong vertical). Remettre `PivotOffset = CFrame.new()` sur les pièces avant l'export du `.rbxm`.
+- **Captures 1P en mode Edit** : clone ancré du viewmodel, `Animator:LoadAnimation` + `Play`, attendre `Length > 0`,
+  `TimePosition` puis `AdjustSpeed(0)`, `Animator:StepAnimations(0.001)` ; capturer avec `camera_position` /
+  `look_at_position` de `screen_capture` (sans eux, la capture prend la caméra de l'éditeur, pas `CurrentCamera`).
+- **3P à l'écran** : le client ne pose pas la tenue `Melee` sur son propre personnage ; pour voir l'arme tenue, l'équiper
+  à un bot figé (`DebugBotsFreeze`) en contexte serveur (`Humanoid:EquipTool`).
+
 ## AWP : modèle procédural (#403)
 
 Source : `assets/awp/` (remplace `assets/sniper/Sniper.blend`, fusil générique à crosse en bois, qui ne sert plus qu'aux
