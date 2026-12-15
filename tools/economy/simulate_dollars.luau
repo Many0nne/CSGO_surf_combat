@@ -64,7 +64,7 @@ local SCENARIOS: { Scenario } = {
 		played = true,
 		botKills = 3,
 		playerKills = 2,
-		humans = 3,
+		humans = 1,
 		beaten = function()
 			return math.random(0, 1)
 		end,

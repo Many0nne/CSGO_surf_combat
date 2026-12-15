@@ -18,9 +18,12 @@ Remplacent les crédits (#391 à #744). Décisions de l'utilisateur :
 - **Doublon remboursé en dollars**, en part du prix d'une caisse **basique** (20 / 40 / 70 / 100 % de 20 000 $ =
   4 000 / 8 000 / 14 000 / 20 000 $), même pour une caisse premium : un doublon premium ne rend jamais plus qu'une caisse
   basique, sinon payer des gemmes deviendrait le moyen le plus rapide d'avoir des dollars.
-- **Pas de conversion** : personne n'avait de solde (#744). Un enregistrement de crédits (schéma 3) se relit à 0 $ et
-  0 gemme, reçus et marques gardés, et se réécrit en schéma 4 sans les anciens champs (`WalletRules.isWritable` ne
-  l'accepte que si ses compteurs `earned` et `purchased` sont valides ; toute autre forme coupe la sauvegarde). À la
+- **Crédits achetés convertis en gemmes, gagnés non convertis** : un enregistrement de crédits (schéma 3) se relit avec
+  `purchased` ÷ 5 gemmes (`WalletRules.legacyGems`, arrondi au supérieur, taux des packs), 0 $, reçus et marques gardés ;
+  les crédits `earned` sont perdus (décision : pas de conversion de ce qui a été gagné). La conversion non nulle est
+  journalisée au chargement (`InventoryStore`). Il se réécrit en schéma 4 sans les anciens champs
+  (`WalletRules.isWritable` ne l'accepte que si ses compteurs `earned` et `purchased` sont valides ; toute autre forme
+  coupe la sauvegarde). À la
   publication, arrêter les serveurs en cours (« Shut Down All Servers ») : un serveur d'avant refuse un enregistrement
   réécrit en 4 (sauvegarde coupée chez lui, sans l'écraser).
 - **Plus de plafond par jour** (piste rejetée : `DAILY_CAP` de #394, « Gains du jour », « PLAFOND DU JOUR ATTEINT »).
@@ -39,12 +42,18 @@ Remplacent les crédits (#391 à #744). Décisions de l'utilisateur :
 | Manche jouée (règle anti-AFK #401 inchangée) | 5 000 $ |
 | n-ième kill de joueur de la manche | 2 500 $ × 0,9^(n−1) (2 500, 2 250, 2 030…) |
 | n-ième kill de bot de la manche | 500 $ × 0,85^(n−1) (500, 430, 360… ~3 300 $ au plus, 0 dès le 30e) |
-| Victoire | 10 000 $ × min(humains adverses, 3) / 3 ; **5 000 $ seul contre des bots** |
+| Victoire | 10 000 $ × min(humains adverses, 3) / 3, **jamais moins de 5 000 $** (part seul contre des bots) |
 | Place | 1 500 $ par humain fini derrière soi (3 au plus) ; les bots ne comptent pas |
 | Plafond | 40 000 $ par manche ; chaque gain arrondi à 10 $ |
 
 Kills de joueurs et de bots ont chacun leur rang, remis à 1 à chaque manche (`DollarGains`). Place : classement de fin
 de manche (`ScoreRules.compare`, scores passés par `RoundManager` à `onRoundEnd`) ; égalité parfaite non comptée.
+- **Manche tenue par `UserId`** : un joueur qui quitte puis revient dans la même manche reprend son rang de kill et ses
+  gains (ni décroissance ni plafond remis à zéro) ; la manche est oubliée à `onRoundEnd`.
+- **Humains inactifs non comptés** : pour la victoire et la place, seuls comptent les humains dont la manche est jouée
+  (`EconomyRules.played`) ; des alts AFK n'ajoutent ni victoire pleine ni place.
+- **Victoire contre un seul humain** : jamais sous la part contre des bots (`WIN_VS_BOTS_SHARE`), sinon gagner contre un
+  humain paierait moins que contre des bots.
 
 ### Simulation (`tools/economy/simulate_dollars.luau`)
 

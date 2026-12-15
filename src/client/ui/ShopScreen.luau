@@ -599,8 +599,10 @@ paintActions = function()
 		return
 	end
 	local complete = ownsWholeCrate()
-	-- Restriction pas encore connue : ACHETER reste ouvert, le serveur répond `region` s'il le faut
-	local region = LocalWallet.restricted() == true
+	-- Restriction pas encore connue : ACHETER reste ouvert, le serveur répond `region` s'il le faut. Seule une caisse
+	-- premium (objet aléatoire payant) est bloquée : une basique en dollars reste ouverte aux joueurs restreints
+	local crate = ShopCatalog.CRATES[current]
+	local region = crate ~= nil and ShopCatalog.isPaidRandom(crate) and LocalWallet.restricted() == true
 	local busy = requesting ~= nil
 	local buying = requesting == NetworkProtocol.Names.BUY_CRATE
 	buyChoice.setEnabled(not (busy or complete or region))

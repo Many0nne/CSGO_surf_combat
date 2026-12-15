@@ -49,7 +49,8 @@ type RoundState = {
 local DollarGains = {}
 
 local deps: Deps? = nil
-local rounds: { [Player]: RoundState } = {}
+-- Manches de la manche en cours par UserId : un joueur qui quitte puis revient dans la même manche reprend la sienne
+local rounds: { [number]: RoundState } = {}
 
 -- Cette méthode permet de brancher les dépendances lorsque le serveur démarre (ou qu'un test monte le module) ; les
 -- manches en cours sont oubliées.
@@ -78,10 +79,10 @@ end
 
 -- Cette méthode permet de lire (ou créer) la manche d'un joueur lorsqu'un gain ou une apparition la touche.
 local function roundOf(player: Player): RoundState
-	local state = rounds[player]
+	local state = rounds[player.UserId]
 	if not state then
 		state = newRound()
-		rounds[player] = state
+		rounds[player.UserId] = state
 	end
 	return state
 end
@@ -163,7 +164,7 @@ end
 -- personnage que celui de la vie en cours (corps détruit en retard) est ignoré.
 function DollarGains.onDespawn(player: Player, character: Instance?)
 	local d = deps
-	local state = rounds[player]
+	local state = rounds[player.UserId]
 	if not d or not state or not isCurrentCharacter(state, character) then
 		return
 	end
@@ -173,7 +174,7 @@ end
 -- Cette méthode permet de lire la manche d'un joueur lorsque son activité est comptée : nil s'il n'est pas en vie dans
 -- une manche active avec ce personnage (bannière de fin, corps d'une vie passée, personnage d'avant un retour au menu).
 local function livingRound(d: Deps, player: Player, character: Instance?): RoundState?
-	local state = rounds[player]
+	local state = rounds[player.UserId]
 	if not state or state.aliveSince == nil or not d.roundActive() or not isCurrentCharacter(state, character) then
 		return nil
 	end
@@ -210,13 +211,33 @@ function DollarGains.onHit(player: Player)
 	end
 end
 
--- Cette méthode permet de situer un joueur parmi les humains de la manche lorsqu'elle se termine : autres humains en jeu
--- et ceux finis derrière lui au classement (ScoreRules.compare) ; sans score du joueur, aucun humain battu.
-local function standingOf(participant: Participant, participants: { Participant }, scores: { ScoreRules.Score }?)
+-- Cette méthode permet de calculer le temps en vie et l'activité d'une manche lorsqu'elle se termine (vie en cours
+-- comprise, sans la clore).
+local function summarize(d: Deps, state: RoundState): (number, EconomyRules.Activity)
+	local alive = state.alive + (if state.aliveSince then math.max(d.clock() - state.aliveSince, 0) else 0)
+	return alive, { reach = state.reach + state.lifeReach, hits = state.hits }
+end
+
+-- Cette méthode permet de situer un joueur parmi les humains de la manche lorsqu'elle se termine : autres humains dont la
+-- manche compte comme jouée (un AFK ne fait pas nombre) et ceux finis derrière lui au classement (ScoreRules.compare) ;
+-- sans score du joueur, aucun humain battu.
+local function standingOf(
+	d: Deps,
+	participant: Participant,
+	participants: { Participant },
+	scores: { ScoreRules.Score }?,
+	finished: { [number]: RoundState }
+)
+	local counted: { [number]: boolean } = {}
 	local humans = 0
 	for _, other in participants do
-		if not other.isBot and other.id ~= participant.id then
-			humans += 1
+		local otherState = if other.player then finished[other.player.UserId] else nil
+		if not other.isBot and other.id ~= participant.id and otherState then
+			local alive, activity = summarize(d, otherState)
+			if EconomyRules.played(otherState.kills, alive, activity) then
+				counted[other.id] = true
+				humans += 1
+			end
 		end
 	end
 	local list: { ScoreRules.Score } = scores or {}
@@ -229,7 +250,7 @@ local function standingOf(participant: Participant, participants: { Participant 
 	local beaten = 0
 	if own then
 		for _, score in list do
-			if not score.isBot and score.id ~= participant.id and ScoreRules.compare(own, score) < 0 then
+			if counted[score.id] and ScoreRules.compare(own, score) < 0 then
 				beaten += 1
 			end
 		end
@@ -254,12 +275,11 @@ function DollarGains.onRoundEnd(participants: { Participant }, winner: Participa
 	for _, participant in participants do
 		local player = participant.player
 		if player and not participant.isBot then
-			local state = finished[player] or newRound()
-			local alive = state.alive + (if state.aliveSince then math.max(d.clock() - state.aliveSince, 0) else 0)
+			local state = finished[player.UserId] or newRound()
+			local alive, activity = summarize(d, state)
 			local won = winner ~= nil and winner.id == participant.id
-			local standing = standingOf(participant, participants, scores)
+			local standing = standingOf(d, participant, participants, scores, finished)
 			-- Même pour 0 : le portefeuille répond nil si le solde ne peut pas changer
-			local activity = { reach = state.reach + state.lifeReach, hits = state.hits }
 			local gain = EconomyRules.roundGain(state.kills, alive, activity, won, standing)
 			local credited = credit(d, player, state, gain)
 			-- Solde qui ne peut pas changer : rien à montrer (pas de « +0 » trompeur)
@@ -289,9 +309,14 @@ function DollarGains.onRoundEnd(participants: { Participant }, winner: Participa
 	end
 end
 
--- Cette méthode permet d'oublier la manche d'un joueur lorsqu'il quitte le serveur.
+-- Cette méthode permet de clore la vie en cours d'un joueur lorsqu'il quitte le serveur, en gardant sa manche (rang des
+-- kills, gains, plafond) par UserId : s'il revient dans la même manche il la reprend ; elle est oubliée à la fin de la manche.
 function DollarGains.forget(player: Player)
-	rounds[player] = nil
+	local d = deps
+	local state = rounds[player.UserId]
+	if d and state then
+		endLife(d, state)
+	end
 end
 
 return DollarGains

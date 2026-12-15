@@ -799,7 +799,7 @@ return function(T, Loader)
 		)
 
 		T.it(
-			"enregistrement v3 de crédits : relu sans conversion, réécrit en v4 sans les anciens champs (#736)",
+			"enregistrement v3 de crédits : achetés convertis en gemmes, réécrit en v4 sans les anciens champs (#736)",
 			function()
 				local v3 = {
 					schemaVersion = 3,
@@ -817,8 +817,8 @@ return function(T, Loader)
 				local stored, canSave, _, wallet = Rules.loadOutcome(true, v3)
 				T.expect(canSave, "format connu : sauvegarde gardée")
 				T.expectEqual(stored[1], "skin.awp.balise", "objets gardés")
-				T.expectEqual(wallet.dollars, 0, "pas de conversion des crédits (#744 : personne n'avait de solde)")
-				T.expectEqual(wallet.gems, 0)
+				T.expectEqual(wallet.dollars, 0, "crédits gagnés : pas de conversion")
+				T.expectEqual(wallet.gems, 100, "500 crédits achetés : 100 gemmes")
 				T.expectEqual(
 					wallet.receipts[1],
 					"achat-1",

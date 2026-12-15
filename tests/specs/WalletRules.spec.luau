@@ -70,7 +70,7 @@ return function(T, Loader)
 		end)
 
 		T.it(
-			"portefeuille de crédits d'avant #736 : soldes à 0 sans conversion, reçus et marques gardés",
+			"portefeuille de crédits d'avant #736 : achetés en gemmes (÷ 5, au supérieur), gagnés perdus",
 			function()
 				local raw = {
 					earned = 300,
@@ -84,7 +84,11 @@ return function(T, Loader)
 				T.expect(Wallet.isWritable(raw), "format connu : réécrit en deux monnaies")
 				local w = Wallet.read(raw)
 				T.expectEqual(w.dollars, 0)
-				T.expectEqual(w.gems, 0)
+				T.expectEqual(w.gems, 100, "500 crédits achetés = 100 gemmes, les 300 gagnés ne sont pas convertis")
+				T.expectEqual(Wallet.read({ earned = 0, purchased = 501 }).gems, 101, "arrondi au supérieur")
+				T.expectEqual(Wallet.read({ earned = 40, purchased = 0 }).gems, 0)
+				T.expectEqual(Wallet.legacyGems({ dollars = 0, gems = 7, purchased = 500 }), 0, "déjà converti")
+				T.expectEqual(Wallet.read(Wallet.read(raw)).gems, 100, "relu après sa propre écriture")
 				T.expectEqual(w.rewardDay, 20399)
 				T.expectEqual(w.receipts[1], "achat-1", "un reçu déjà accordé ne l'est jamais deux fois")
 				T.expectEqual(Wallet.appliedSeq(w, "a"), 2)

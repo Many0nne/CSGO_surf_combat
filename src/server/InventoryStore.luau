@@ -696,6 +696,11 @@ function InventoryStore.load(player: Player)
 	-- Rien d'enregistré : nil, pour qu'une sauvegarde garde l'équipement qu'un autre serveur aurait écrit entre-temps
 	profile.equipped = if next(equipped) ~= nil then equipped else nil
 	profile.loaded = true
+	-- Portefeuille de crédits d'avant #736 : ses crédits achetés viennent d'être convertis en gemmes, à journaliser
+	local converted = WalletRules.legacyGems(if ok and type(data) == "table" then data.wallet else nil)
+	if converted > 0 then
+		print("[InventoryStore] crédits achetés convertis en", converted, "gemmes pour", player.Name)
+	end
 	if not canSave then
 		-- Pas d'attribut `Dollars` non plus : le menu reste sur « — »
 		warn("[InventoryStore] chargement impossible pour", player.Name, "— inventaire par défaut, non sauvegardé")

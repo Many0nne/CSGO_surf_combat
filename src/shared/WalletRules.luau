@@ -37,6 +37,8 @@ WalletRules.UNITS = { dollars = "$", gems = "GEMMES" } :: { [Currency]: string }
 WalletRules.ICON = "rbxassetid://133766247138455"
 -- Solde d'un nouveau joueur, dans chaque monnaie
 WalletRules.STARTING_BALANCE = 0
+-- Crédits d'avant #736 par gemme (taux des packs : 500 crédits → 100 gemmes), pour convertir les crédits achetés
+WalletRules.LEGACY_CREDITS_PER_GEM = 5
 -- Plafond de chaque solde : au-delà, un gain est écrêté (garde-fou contre un montant aberrant, loin de tout gain prévu :
 -- ~50 000 manches au plafond de manche)
 WalletRules.MAX_BALANCE = 999_999_999_999
@@ -87,7 +89,7 @@ function WalletRules.empty(): Wallet
 end
 
 -- Cette méthode permet de savoir si un portefeuille relu est réécrivable : absent, portefeuille de crédits d'avant #736
--- (ni `dollars` ni `gems`, mais ses deux compteurs `earned` et `purchased` valides : relu à 0, sans conversion), ou
+-- (ni `dollars` ni `gems`, mais ses deux compteurs `earned` et `purchased` valides : `purchased` converti en gemmes), ou
 -- deux soldes valides ; champs facultatifs du bon type. Toute autre forme coupe la sauvegarde (jamais écrasée).
 function WalletRules.isWritable(raw: any): boolean
 	if raw == nil then
@@ -139,15 +141,26 @@ local function readReceipts(raw: any): { string }
 	return receipts
 end
 
+-- Cette méthode permet de donner les gemmes dues pour les crédits achetés d'un portefeuille d'avant #736 (`purchased`
+-- ÷ LEGACY_CREDITS_PER_GEM, arrondi au supérieur) lorsqu'il est relu ; 0 s'il n'est pas de ce format (les crédits gagnés
+-- ne sont pas convertis).
+function WalletRules.legacyGems(raw: any): number
+	if type(raw) ~= "table" or raw.dollars ~= nil or raw.gems ~= nil or not WalletRules.isBalance(raw.purchased) then
+		return 0
+	end
+	return math.min(math.ceil(raw.purchased / WalletRules.LEGACY_CREDITS_PER_GEM), WalletRules.MAX_BALANCE)
+end
+
 -- Cette méthode permet de lire un portefeuille (copie assainie) lorsqu'un enregistrement est chargé, fusionné ou vient
--- d'être écrit : absent ou illisible → portefeuille de départ ; crédits d'avant #736 → soldes à 0, reçus et marques gardés.
+-- d'être écrit : absent ou illisible → portefeuille de départ ; crédits d'avant #736 → crédits achetés convertis en
+-- gemmes (÷ 5), crédits gagnés perdus, reçus et marques gardés.
 function WalletRules.read(raw: any): Wallet
 	if raw == nil or not WalletRules.isWritable(raw) then
 		return WalletRules.empty()
 	end
 	return {
 		dollars = if raw.dollars ~= nil then raw.dollars else WalletRules.STARTING_BALANCE,
-		gems = if raw.gems ~= nil then raw.gems else WalletRules.STARTING_BALANCE,
+		gems = if raw.gems ~= nil then raw.gems else WalletRules.legacyGems(raw),
 		rewardDay = if raw.rewardDay ~= nil then raw.rewardDay else 0,
 		receipts = readReceipts(raw.receipts),
 		writes = readMarks(raw.writes),

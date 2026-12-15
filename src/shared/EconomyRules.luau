@@ -112,11 +112,14 @@ function EconomyRules.horizontalLength(dx: number, dz: number): number
 end
 
 -- Cette méthode permet de calculer la prime de victoire lorsqu'un joueur gagne la manche : pleine avec WIN_FULL_HUMANS
--- humains adverses, au prorata en dessous, WIN_VS_BOTS_SHARE seul contre des bots.
+-- humains adverses, au prorata en dessous mais jamais sous WIN_VS_BOTS_SHARE (la part de seul contre des bots).
 function EconomyRules.winGain(humans: number): number
 	local share = if humans <= 0
 		then EconomyRules.WIN_VS_BOTS_SHARE
-		else math.min(humans, EconomyRules.WIN_FULL_HUMANS) / EconomyRules.WIN_FULL_HUMANS
+		else math.max(
+			EconomyRules.WIN_VS_BOTS_SHARE,
+			math.min(humans, EconomyRules.WIN_FULL_HUMANS) / EconomyRules.WIN_FULL_HUMANS
+		)
 	return round(EconomyRules.ROUND_WON * share)
 end
 

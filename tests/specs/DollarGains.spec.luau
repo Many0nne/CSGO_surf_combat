@@ -5,8 +5,10 @@
 -- peut pas changer, attribut RoundDollars du bandeau.
 return function(T, Loader)
 	-- Cette méthode permet de simuler un Player (nom, attributs) lorsqu'un test en a besoin.
+	local nextUserId = 1000
 	local function makePlayer(name: string)
-		local player = { Name = name, attributes = {} }
+		nextUserId += 1
+		local player = { Name = name, UserId = nextUserId, attributes = {} }
 		-- Cette méthode permet de simuler Player:SetAttribute lorsque DollarGains publie les gains de la manche.
 		function player.SetAttribute(self, key: string, value: any)
 			self.attributes[key] = value
@@ -136,6 +138,24 @@ return function(T, Loader)
 			end
 		)
 
+		T.it("quitter puis revenir dans la même manche : rang des kills et plafond gardés", function()
+			local env = setup()
+			-- Même UserId, autre instance de Player après le retour
+			local before = makePlayer("alice")
+			before.UserId = 7
+			local a = participant(before)
+			env.Gains.onKill(a, participant(makePlayer("bob")))
+			env.Gains.forget(before)
+			local after = makePlayer("alice")
+			after.UserId = 7
+			env.Gains.onKill(participant(after), participant(makePlayer("bob")))
+			-- 2 500 puis 2 250 (2e kill de joueur de la manche), pas 2 500 de nouveau
+			T.expectEqual(env.credited.alice, 4750)
+			env.Gains.onRoundEnd({ participant(after) }, nil)
+			env.Gains.onKill(participant(after), participant(makePlayer("bob")))
+			T.expectEqual(env.credited.alice - 4750 - 5000, 2500, "la manche suivante repart du premier rang")
+		end)
+
 		T.it("une nouvelle manche repart du premier rang", function()
 			local env = setup()
 			local alice = makePlayer("alice")
@@ -173,6 +193,8 @@ return function(T, Loader)
 				local other = participant(makePlayer("p" .. i))
 				table.insert(others, other)
 				table.insert(scores, { id = other.id, isBot = false, kills = 1, deaths = 9 })
+				-- Un humain qui joue la manche (un kill de bot) compte pour la victoire et la place
+				env.Gains.onKill(other, participant(nil))
 			end
 			for _ = 1, 30 do
 				env.Gains.onKill(a, participant(makePlayer("x")))
@@ -206,9 +228,9 @@ return function(T, Loader)
 				score(players[3], 2, 4),
 				score(players[4], 0, 0),
 			}
+			-- Les trois autres humains jouent la manche (un kill de bot chacun)
 			for i = 2, 4 do
-				env.Gains.onHit(players[i].player)
-				env.Gains.onSpawn(players[i].player)
+				env.Gains.onKill(players[i], participant(nil))
 			end
 			env.Gains.onRoundEnd({ a, bot, players[2], players[3], players[4] }, a, scores)
 			-- 2 500 (kill) + 5 000 (manche) + 10 000 (victoire, 3 humains) + 4 500 (3 humains battus)
@@ -220,26 +242,50 @@ return function(T, Loader)
 			local a, b, c =
 				participant(makePlayer("alice")), participant(makePlayer("bob")), participant(makePlayer("carl"))
 			env.Gains.onKill(a, participant(nil))
+			env.Gains.onKill(b, participant(nil))
+			env.Gains.onKill(c, participant(nil))
 			env.Gains.onRoundEnd({ a, b, c }, nil, { score(a, 3, 2), score(b, 3, 2), score(c, 1, 5) })
 			-- 500 (bot) + 5 000 + 1 500 (carl battu ; bob à égalité)
 			T.expectEqual(env.credited.alice, 7000)
 		end)
 
-		T.it("victoire avec un seul autre humain : au prorata (1/3)", function()
+		T.it("victoire avec un seul autre humain : jamais moins que contre des bots (moitié)", function()
 			local env = setup()
 			local a, b = participant(makePlayer("alice")), participant(makePlayer("bob"))
 			env.Gains.onKill(a, participant(nil))
+			env.Gains.onKill(b, participant(nil))
 			env.Gains.onRoundEnd({ a, b }, a, { score(a, 1, 0), score(b, 0, 1) })
-			-- 500 + 5 000 + 3 330 + 1 500
-			T.expectEqual(env.credited.alice, 10330)
+			-- 500 + 5 000 + 5 000 (moitié) + 1 500
+			T.expectEqual(env.credited.alice, 12000)
 		end)
 
 		T.it("sans scores : victoire et humains présents comptés, aucune place", function()
 			local env = setup()
-			local a, b = participant(makePlayer("alice")), participant(makePlayer("bob"))
+			local a, b, c =
+				participant(makePlayer("alice")), participant(makePlayer("bob")), participant(makePlayer("c"))
 			env.Gains.onKill(a, participant(nil))
-			env.Gains.onRoundEnd({ a, b }, a)
-			T.expectEqual(env.credited.alice, 500 + 5000 + 3330)
+			env.Gains.onKill(b, participant(nil))
+			env.Gains.onKill(c, participant(nil))
+			env.Gains.onRoundEnd({ a, b, c }, a)
+			T.expectEqual(env.credited.alice, 500 + 5000 + 6670)
+		end)
+
+		T.it("humains inactifs (3 alts AFK) : n'ajoutent ni victoire pleine ni place", function()
+			local env = setup()
+			local a = participant(makePlayer("alice"))
+			local afk = {}
+			local scores = { score(a, 1, 0) }
+			for i = 1, 3 do
+				local alt = participant(makePlayer("alt" .. i))
+				env.Gains.onSpawn(alt.player)
+				table.insert(afk, alt)
+				table.insert(scores, score(alt, 0, 9))
+			end
+			env.Gains.onKill(a, participant(nil))
+			env.clock = 300
+			env.Gains.onRoundEnd({ a, afk[1], afk[2], afk[3] }, a, scores)
+			-- 500 + 5 000 + 5 000 (seul contre des bots) : aucune place
+			T.expectEqual(env.credited.alice, 10500)
 		end)
 
 		T.it("AFK dans une partie de joueurs : 0, même classé devant d'autres humains", function()

@@ -1755,37 +1755,35 @@ return function(T, Loader)
 			T.expectEqual(ds.writes, 0)
 		end)
 
-		T.it(
-			"enregistrement de crédits (schéma 3) : relu à 0 sans conversion, réécrit en 4, reçus gardés",
-			function()
-				local sched = makeScheduler()
-				local ds = makeDataStore(sched)
-				ds.data["1"] = {
-					schemaVersion = 3,
-					items = { "skin.awp.balise" },
-					wallet = {
-						earned = 400,
-						purchased = 500,
-						day = 20407,
-						dayEarned = 60,
-						rewardDay = 0,
-						receipts = { "achat-ancien" },
-					},
-				}
-				local server = makeServer(sched, ds)
-				local alice = server.join(1)
-				T.expectEqual(alice.attributes.Dollars, 0)
-				T.expectEqual(alice.attributes.Gems, 0)
-				server.Wallet.addDollars(alice, 5000)
-				sched.advance(10)
-				local record = ds.data["1"]
-				T.expectEqual(record.schemaVersion, 4)
-				T.expectEqual(record.wallet.dollars, 5000)
-				T.expectEqual(record.wallet.earned, nil, "anciens champs retirés")
-				T.expectEqual(record.wallet.receipts[1], "achat-ancien")
-				T.expectEqual(record.items[1], "skin.awp.balise")
-			end
-		)
+		T.it("enregistrement de crédits (schéma 3) : achetés en gemmes, réécrit en 4, reçus gardés", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			ds.data["1"] = {
+				schemaVersion = 3,
+				items = { "skin.awp.balise" },
+				wallet = {
+					earned = 400,
+					purchased = 500,
+					day = 20407,
+					dayEarned = 60,
+					rewardDay = 0,
+					receipts = { "achat-ancien" },
+				},
+			}
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			T.expectEqual(alice.attributes.Dollars, 0)
+			T.expectEqual(alice.attributes.Gems, 100, "500 crédits achetés = 100 gemmes")
+			server.Wallet.addDollars(alice, 5000)
+			sched.advance(10)
+			local record = ds.data["1"]
+			T.expectEqual(record.schemaVersion, 4)
+			T.expectEqual(record.wallet.gems, 100, "les gemmes converties sont écrites, pas perdues")
+			T.expectEqual(record.wallet.dollars, 5000)
+			T.expectEqual(record.wallet.earned, nil, "anciens champs retirés")
+			T.expectEqual(record.wallet.receipts[1], "achat-ancien")
+			T.expectEqual(record.items[1], "skin.awp.balise")
+		end)
 
 		T.it("deux serveurs en même temps : leurs gains s'additionnent", function()
 			local sched = makeScheduler()
