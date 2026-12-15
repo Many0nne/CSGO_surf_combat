@@ -744,6 +744,49 @@ Republier : `inspect_raccords.py build`, `make_rbxm.luau … Inspect`, `publish.
 - **Stab, tenue en haut** (7 à 13, couteau hors champ) : bras incliné à 48–56° contre 77° pour la réf., pour garder la
   coupe hors du cadre en prise E centrée.
 
+## MIASMA (#694) : Idle et Equip
+
+Chaîne : `assets/concepts/couteau-miasma/anim/specs_ie1.py` (Idle A, boucle de 8 s) et `specs_ie1b.py <d> A4` (sortie
+« Soulevée », 1,20 s) écrivent des `poses.json` ; `assets/miasma_viewmodel/export_anims.py <export> Idle=… Equip=…`
+ne réécrit que les pistes données (inutile de relancer le coup lourd H3, 15 min) ; `build.sh` écrit les
+KeyframeSequence et le viewmodel ; `tools/anim/publish.sh … Miasma_ Idle Equip`, ids dans `export/ids.json`, puis de
+nouveau `build.sh`. Preuve dans Studio : `preuve/preuve.luau` (mode Edit, `TRACK = "Idle"`) ; en jeu :
+`preuve/sonde_jeu.luau` (contexte Client) et `preuve/sonde_analyse.py` (`preuve/repos_rig.luau` relève les repères au
+repos du viewmodel construit).
+
+Ce qui a marché :
+- **Idle = piste bouclée en priorité Idle** (`Loop` et `Priority` de la KeyframeSequence, `loop`/`priority` de
+  `anim_Idle.json`) : l'image 240 (= image 0) est rajoutée pour que la boucle dure 8 s pile. `ViewmodelSystem` la lance
+  à l'équipement, sous les actions : les pistes d'action couvrent tous les joints à poids 1, l'Idle n'y transparaît pas,
+  et le fondu de fin naturel (0,3 s) ramène sur l'Idle au temps où elle en est. Écart de l'Idle à R2 : 0,037 stud et
+  0,29° au plus, donc un départ d'attaque (`AttackFadeTime = 0`) saute de 3,3 px au pire instant de la boucle.
+- **Respiration dans la piste, pas dans le code** : le balancement du viewmodel (`ViewmodelSystem`) ne lit que la visée
+  de la souris, nul à l'arrêt ; les deux s'additionnent sans se contredire.
+- **`EquipTime` = instant où l'arme arrive en tenue** (0,93 s), pas la durée de la piste (1,20 s) : le reste est le
+  tassement, qu'une attaque peut couper sans saut visible.
+- **Sortie sans vue** : la caméra ne bouge pas (pas de table dans `WeaponViewTables`).
+
+Pièges :
+- **Les mains sont déjà au bord bas de l'écran en R2.** Une sortie qui fait pendre la lame longtemps sous les mains se
+  passe hors cadre : l'image paraît figée (premiers essais, A2 et A3). Faire entrer l'arme en diagonale depuis le coin bas
+  droit, en mouvement continu (pointe ≥ 14 px par image de la première image visible au dépassement).
+- **Test de visibilité sur le contour de la lame et les avant-bras**, pas seulement sur la pointe, l'œil et les mains :
+  la base du fil, large, dépassait dans le coin dès l'image 0 (premier rendu d'A4, refait).
+- **Vérification en jeu** (E2, 15/12) :
+  - `PrimaryPart` du viewmodel absent dans Studio, et une reconnexion Rojo (nouvelle `rev` dans
+    `worktrees/.run/studio.target`) ne le rétablit pas : le remettre sur `HumanoidRootPart` en mode Edit, comme dans
+    le fichier, avant le playtest.
+  - MIASMA n'est pas dans `DEFAULT_ITEMS` : `DebugPlaytest` échoue (« aucun outil ») tant qu'il n'est pas équipé. Au
+    menu (personnage absent), `EquipItem:FireServer("knife", "weapon.miasma", "")` depuis le client ; un Tool cloné
+    dans le sac est retiré par `InventoryStore`. Remettre ensuite le couteau d'avant : l'équipement est sauvegardé.
+  - Appuyer sur la touche de l'arme en main ne la range pas : pour rejouer une sortie, passer par l'autre arme (1 puis
+    2).
+  - `record_window.py` lit l'écran : Studio doit être au premier plan, sinon rien n'est gardé.
+  - Une réponse d'`execute_luau` est coupée à 100 000 caractères : relire la sonde par tranches de 180 relevés.
+  - Mesures (sonde en jeu) : Idle à 0,0008 stud et 0,03° de l'export, Equip à 0,0016 stud (avant-bras 0,008 stud) ;
+    retour sur l'Idle en fin d'Equip, d'attaque 1, de coup lourd et d'Inspect par pas de 0,2 à 0,44 px, comme l'Idle
+    seule (0,3 px).
+
 ## Rig et code du viewmodel
 
 Repris du retour d'expérience de la M9 (`docs/notes/retex-viewmodel-m9.md`).
@@ -977,6 +1020,18 @@ tenu par le pommeau.
 - **Studio et Rojo :** le code d'un worktree n'arrive dans Studio qu'après la connexion du plugin à son port (un clic
   de l'utilisateur, en mode Edit). Vérifier que le code attendu est bien là avant de conclure sur un test.
 
+- **Sortie d'arme : une image de pose de repos avant l'Equip (#694, E2b) :** le viewmodel était rendu visible dans
+  `equipTool` en même temps que `Play` de l'Equip. Or Roblox rend l'image avant le pas d'animation qui applique la
+  piste. Le joueur voyait donc une image de la pose restée dans les joints : MIASMA entier en R2 avant d'entrer par le
+  coin, Karambit à sa pose de repos. À la première sortie d'une session, une piste pas encore chargée reste à t = 0 :
+  l'AWP restait 14 images (0,3 s) à sa pose de repos.
+  - Correctif : `ViewmodelReveal` (testé), branché en `PostSimulation`. Le viewmodel n'apparaît qu'une fois sa piste de
+    sortie chargée et avancée d'un pas, avec un secours à 1 s.
+  - `setVisible(true)` (lunette) attend aussi ce moment, `setVisible(false)` l'annule.
+  - Mesure par la sonde `preuve/sonde_sortie.luau` (image rendue : visibilité, position, temps et poids des pistes).
+    Images fautives avant / après : Karambit 1 → 0, AWP 14 → 0, MIASMA 1 à 2 → 0.
+  - Les rejeux (`ViewmodelClone`) suivent encore l'ancien schéma : #738.
+  - Une sonde qui compare la pose au temps de la piste ne voit pas ce défaut : il faut relever ce qui est rendu.
 - **Fondu des pistes d'action (#42) :** `ViewmodelSystem.playAnimation(name, markerOverrides, fadeTime)` passe `fadeTime` à
   `track:Play()` et à l'arrêt des pistes précédentes. Sans valeur, Roblox applique son fondu par défaut de 0,1 s, qui
   absorbe l'armé d'un coup court (celui des slashs de la M9 dure 0,09 à 0,1 s) et rend le coup mou. Le réglage est **par
@@ -1000,6 +1055,14 @@ tenu par le pommeau.
   l'œil en jeu (non vérifié par capture, #221). Le son `Bolt` de la piste part avant la coupure (`DebugPlaytest` AWP :
   `Bolt Sound` atteint). Vérifié en Studio : 4 clics à ~1,5 s, 4 touches serveur, aucun clic ignoré. Invariant testé
   par `tests/specs/WeaponConfig.spec.luau`.
+- **Tourner la face d'une lame sans roulis (#694, H1) :** avec un transport parallèle (aucune rotation autour de l'axe
+  de la lame), l'orientation finale dépend du chemin suivi par la pointe, pas seulement de la direction d'arrivée. De
+  la tenue R2 de MIASMA, pivoter la lame jusqu'à la verticale dans le plan de l'écran laisse la face à 45° du plan de
+  visée (le tranchant regarde de biais) ; passer la pointe en arrière au-dessus de la tête (≈ 67°) l'amène sur l'arête.
+  Régler ce détour par le calcul (`specs_h1.regler_arriere`), pas à l'œil.
+- **Coude dans le cadre et `motion.build_frames_track` :** un bras dont le coude entre dans le cadre est remplacé par
+  `search_shoulder`, qui l'envoie hors champ (bras levés au-dessus de la tête : un seul bras visible, en aplat). Pour
+  garder les épaules données, mettre `coudes_visibles = True` sur la piste.
 - **Viewmodel dans Studio :** vérifier `PrimaryPart` avant un playtest. Il a disparu de l'instance Studio de l'AWP pendant la
   refonte, Rojo connecté à un autre worktree, alors que le `.rbxm` exporté l'avait encore (cause non établie). Le viewmodel
   retombe alors sur `HumanoidRootPart` et se décale de (-0,19 ; 0 ; 0,14) par rapport au rendu. Réparation : `CLAUDE.md`.

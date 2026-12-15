@@ -150,7 +150,7 @@ return function(T, Loader)
 			local owned = Rules.resolve(nil, true)
 			T.expectEqual(#ids(owned), #Rules.ITEMS)
 			T.expect(Rules.ownsTool(owned, "M9Bayonet"), "M9 Bayonet")
-			T.expectEqual(table.concat(Rules.ownedTools(owned), ","), "AWP,Balisong,Karambit,M9Bayonet")
+			T.expectEqual(table.concat(Rules.ownedTools(owned), ","), "AWP,Balisong,Karambit,M9Bayonet,Miasma")
 		end)
 
 		T.it("ajoute les items sauvegardés connus, ignore les inconnus", function()
@@ -355,7 +355,10 @@ return function(T, Loader)
 				return table.concat(names, ",")
 			end
 			T.expectEqual(tools(Rules.weaponsForSlot(Rules.resolve(nil, false), "knife")), "M9Bayonet")
-			T.expectEqual(tools(Rules.weaponsForSlot(Rules.resolve(nil, true), "knife")), "Balisong,Karambit,M9Bayonet")
+			T.expectEqual(
+				tools(Rules.weaponsForSlot(Rules.resolve(nil, true), "knife")),
+				"Balisong,Karambit,M9Bayonet,Miasma"
+			)
 			T.expectEqual(tools(Rules.weaponsForSlot(Rules.resolve(nil, true), "sniper")), "AWP")
 			-- Skins (#268, #337, #417, #433, #436, communs ÉPURE, TARTAN, BANCHE, puis PARQUET, CANNAGE,
 			-- TÔLE LARMÉE #482, rares CAPITON, VITRAIL, LAQUE #487, exceptionnel MARQUETERIE #492, #508, REQUIEM #623, ARDOISE et IREZUMI

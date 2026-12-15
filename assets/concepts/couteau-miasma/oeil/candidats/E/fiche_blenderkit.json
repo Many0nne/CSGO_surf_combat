@@ -1,0 +1,426 @@
+{
+ "pk": 36405,
+ "url": "https://www.blenderkit.com/api/v1/assets/33f3377b-b2f9-4007-a984-699f360815eb/",
+ "id": "33f3377b-b2f9-4007-a984-699f360815eb",
+ "assetBaseId": "ca6e5bde-ac2e-4a81-8c61-0031b037fa02",
+ "versionNumber": 1,
+ "author": {
+  "id": 84616,
+  "firstName": "Joshua",
+  "lastName": "Jennings",
+  "gravatarHash": "ece4f4a29bc72bad36f103aa1380814e",
+  "avatar128": "/avatar-redirect/8f20fded-2cb8-4e33-8cf8-f683a420f29d/128/",
+  "avatar256": "/avatar-redirect/8f20fded-2cb8-4e33-8cf8-f683a420f29d/256/",
+  "avatar512": "/avatar-redirect/8f20fded-2cb8-4e33-8cf8-f683a420f29d/512/",
+  "aboutMe": "I'm a 3D generalist, private instructor, and managing partner in a small game design and development startup, Desert Beagle. I've been using Blender for over three years now and working in 3D for nearly six. I currently live in Melbourne, Australia.",
+  "aboutMeUrl": "https://www.youtube.com/watch?v=fihiCHZAhgM",
+  "fullName": "Joshua Jennings",
+  "socialNetworks": []
+ },
+ "name": "Realistic Rigged Procedural Eye",
+ "displayName": "Realistic Rigged Procedural Eye",
+ "description": "Fully procedural eye, rigged with shape keys for a variety of pupil shapes and dilation range. All texture attributes are easily editable in the material properties, including iris, sclera, limbus, blood vessel and pupil colour.\r\n\r\nAlso casts refractive caustics through the cornea (a light source object must be assigned in the material properties; location and rotation dependent and other lighting still has influence, including HDRI) and uses parallax occlusion mapping for the iris.",
+ "descriptionHtml": "<p>Fully procedural eye, rigged with shape keys for a variety of pupil shapes and dilation range. All texture attributes are easily editable in the material properties, including iris, sclera, limbus, blood vessel and pupil colour.</p>\n<p>Also casts refractive caustics through the cornea (a light source object must be assigned in the material properties; location and rotation dependent and other lighting still has influence, including HDRI) and uses parallax occlusion mapping for the iris.</p>",
+ "assetType": "model",
+ "category": "head",
+ "structure": "standalone",
+ "isFree": true,
+ "isForSale": false,
+ "basePrice": null,
+ "tags": [
+  "eye",
+  "eyeball",
+  "iris",
+  "procedural",
+  "pupil",
+  "sclera",
+  "cornea",
+  "caustics",
+  "limbus",
+  "dilation"
+ ],
+ "license": "royalty_free",
+ "sourceAppName": "blender",
+ "sourceAppVersion": "3.2.2",
+ "addonVersion": "3.1.5",
+ "created": "2022-08-06T09:40:46.858716+02:00",
+ "lastUserInteraction": "2022-08-07T15:36:43.827363+02:00",
+ "verificationStatus": "validated",
+ "isPrivate": false,
+ "files": [
+  {
+   "fileType": "blend",
+   "id": 1524424,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/dc296868-e90e-4e74-bbf5-738410f8173c/",
+   "uuid": "dc296868-e90e-4e74-bbf5-738410f8173c",
+   "created": "2026-10-22T22:57:36.915727+02:00",
+   "isThumbnail": false,
+   "modified": "2026-10-22T22:57:36.915738+02:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 190778,
+   "isFeatured": false,
+   "filename": "assets/33f3377bb2f94007a984699f360815eb/files/blend_384ff7b8-32b9-4625-a84b-56f683cb4d08.blend",
+   "flexFactor": null
+  },
+  {
+   "fileType": "gltf",
+   "id": 1524516,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/18eec4be-ada7-4bc8-9575-164ac9e4f6da/",
+   "uuid": "18eec4be-ada7-4bc8-9575-164ac9e4f6da",
+   "created": "2026-10-22T23:08:11.233892+02:00",
+   "isThumbnail": false,
+   "modified": "2026-10-22T23:08:11.233905+02:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 348224,
+   "isFeatured": false,
+   "filename": "assets/33f3377bb2f94007a984699f360815eb/files/gltf_6e571eb2-c9c5-4bd3-af95-fddb6a6992d0.glb",
+   "flexFactor": null
+  },
+  {
+   "fileType": "gltf_godot",
+   "id": 1524518,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/6d35e749-116a-4135-8b01-858842581aad/",
+   "uuid": "6d35e749-116a-4135-8b01-858842581aad",
+   "created": "2026-10-22T23:08:13.176651+02:00",
+   "isThumbnail": false,
+   "modified": "2026-10-22T23:08:13.176668+02:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 411468,
+   "isFeatured": false,
+   "filename": "assets/33f3377bb2f94007a984699f360815eb/files/gltf_godot_fff44768-a834-4909-a36d-723191edfb29.glb",
+   "flexFactor": null
+  },
+  {
+   "fileType": "thumbnail",
+   "id": 135013,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/6ff67fbe-5837-4cfb-925c-2ae1ec37419f/",
+   "uuid": "6ff67fbe-5837-4cfb-925c-2ae1ec37419f",
+   "fileThumbnail": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.96x96_q85_crop-%2C.png",
+   "fileThumbnailLarge": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.1024x1024_q85_crop-%2C.png",
+   "created": "2022-08-07T15:36:28.931988+02:00",
+   "isThumbnail": true,
+   "modified": "2025-12-22T18:39:42.672124+01:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 17241808,
+   "width": 2048,
+   "height": 2048,
+   "isFeatured": false,
+   "filename": "assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png",
+   "thumbnailSmallUrl": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.256x256_q85_crop-%2C.png",
+   "thumbnailMiddleUrl": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.512x512_q85_crop-%2C.png",
+   "thumbnailLargeUrl": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.1024x1024_q85_crop-%2C.png",
+   "thumbnailXlargeUrl": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.2048x2048_q85_crop-%2C.png",
+   "thumbnailSmallUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.256x256_q85.png",
+   "thumbnailMiddleUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.512x512_q85.png",
+   "thumbnailLargeUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.1024x1024_q85.png",
+   "thumbnailXlargeUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.2048x2048_q85.png",
+   "thumbnailSmallUrlWebp": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.256x256_q85_crop-%2C.png.webp?webp_generated=1766459231",
+   "thumbnailMiddleUrlWebp": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.512x512_q85_crop-%2C.png.webp?webp_generated=1766459231",
+   "thumbnailLargeUrlWebp": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.1024x1024_q85_crop-%2C.png.webp?webp_generated=1766459231",
+   "thumbnailXlargeUrlWebp": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.2048x2048_q85_crop-%2C.png.webp?webp_generated=1766459231",
+   "thumbnailSmallUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.256x256_q85.png.webp?webp_generated=1766459231",
+   "thumbnailMiddleUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.512x512_q85.png.webp?webp_generated=1766459231",
+   "thumbnailLargeUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.1024x1024_q85.png.webp?webp_generated=1766459231",
+   "thumbnailXlargeUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.2048x2048_q85.png.webp?webp_generated=1766459231",
+   "thumbnailSocialUrl": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.1200x630_q85_background-black.jpg",
+   "animationUrl": null,
+   "flexFactor": null
+  }
+ ],
+ "addonArchive": null,
+ "filesSize": 18192278,
+ "showMarketingLabels": true,
+ "webpGeneratedTimestamp": 1766459231,
+ "score": 1800.0,
+ "ratingsMedian": {
+  "bookmarks": 1.0,
+  "workingHours": 20.0,
+  "quality": 9.0,
+  "virtualPrice": null
+ },
+ "ratingsAverage": {
+  "bookmarks": 0.9760479041916168,
+  "workingHours": 20.0,
+  "quality": 9.0,
+  "virtualPrice": null
+ },
+ "ratingsCount": {
+  "bookmarks": 167,
+  "workingHours": 1,
+  "quality": 1,
+  "virtualPrice": 0
+ },
+ "ratingsSum": {
+  "bookmarks": 163.0,
+  "workingHours": 20.0,
+  "quality": 9.0,
+  "virtualPrice": null,
+  "score": 1800.0
+ },
+ "pageBlocks": null,
+ "access": "free",
+ "accessLabel": "Free",
+ "videoLink": "",
+ "variants": null,
+ "dictParameters": {
+  "sexualizedContent": false,
+  "joinBlenderkitDiscounts": true,
+  "addons": true,
+  "platforms": [
+   "windows-x64",
+   "macos-arm64",
+   "linux-x64",
+   "macos-x64",
+   "windows-arm64"
+  ],
+  "faceCount": 1055,
+  "productionLevel": "finished",
+  "procedural": true,
+  "modelStyle": "realistic",
+  "condition": "new",
+  "shaders": [
+   "principled",
+   "transparent",
+   "mix shader"
+  ],
+  "uv": true,
+  "engines": [
+   "cycles"
+  ],
+  "modifiers": [
+   "subsurf"
+  ],
+  "materials": [
+   "Eyeball",
+   "Cornea"
+  ],
+  "rig": false,
+  "simulation": false,
+  "dimensionX": 0.0229,
+  "dimensionY": 0.0229,
+  "dimensionZ": 0.0251,
+  "boundBoxMinX": -0.0114,
+  "boundBoxMinY": -0.0114,
+  "boundBoxMinZ": -0.0111,
+  "boundBoxMaxX": 0.0114,
+  "boundBoxMaxY": 0.0115,
+  "boundBoxMaxZ": 0.014,
+  "faceCountRender": 4220,
+  "meshPolyType": "quad",
+  "manifold": false,
+  "objectCount": 3,
+  "nodeCount": 144,
+  "textureCount": 0,
+  "megapixels": 0,
+  "imageCaptionInterrogator": "there is a close up of a yellow eyeball with a black background, displacement map, white marble sculpture, bottom view ， bladerunner, fish-eye lense, medical photography, white: 0.5, anthropomorphic _ humanoid, resin, mottling coloring, ixions wheel",
+  "imageAltTextGen3": "\"Realistic Rigged Procedural Eye for Blender 3D - Fully customizable with shape keys for pupil and dilation, and editable textures for iris, sclera, limbus, blood vessel, and pupil color. Casts refractive caustics and uses parallax occlusion mapping for a more lifelike appearance.\"",
+  "gltfGeneratedDate": "2026-10-22",
+  "gltfGodotGeneratedDate": "2026-10-22",
+  "processingDate": "2026-10-22T21:08:14.035726+00:00",
+  "resolutionsNotApplicable": "procedural"
+ },
+ "lastResolutionUpload": null,
+ "lastWireThumbnailUpload": null,
+ "lastGltfGodotUpload": "2026-10-22T21:08:13.176651+00:00",
+ "lastThumbnailUpload": "2022-08-07T13:36:28.931988+00:00",
+ "lastZipFileUpload": null,
+ "lastPhotoThumbnailUpload": null,
+ "lastAnimatedThumbnailUpload": null,
+ "lastPrxcUpload": null,
+ "lastBlendUpload": "2026-10-22T20:57:36.915727+00:00",
+ "lastGltfUpload": "2026-10-22T21:08:11.233892+00:00",
+ "lastVideoUpload": null,
+ "canDownload": true,
+ "canDownloadError": true,
+ "parameters": [
+  {
+   "parameterType": "sexualizedContent",
+   "value": false
+  },
+  {
+   "parameterType": "joinBlenderkitDiscounts",
+   "value": true
+  },
+  {
+   "parameterType": "addons",
+   "value": true
+  },
+  {
+   "parameterType": "platforms",
+   "value": [
+    "windows-x64",
+    "macos-arm64",
+    "linux-x64",
+    "macos-x64",
+    "windows-arm64"
+   ]
+  },
+  {
+   "parameterType": "faceCount",
+   "value": 1055
+  },
+  {
+   "parameterType": "productionLevel",
+   "value": "finished"
+  },
+  {
+   "parameterType": "procedural",
+   "value": true
+  },
+  {
+   "parameterType": "modelStyle",
+   "value": "realistic"
+  },
+  {
+   "parameterType": "condition",
+   "value": "new"
+  },
+  {
+   "parameterType": "shaders",
+   "value": [
+    "principled",
+    "transparent",
+    "mix shader"
+   ]
+  },
+  {
+   "parameterType": "uv",
+   "value": true
+  },
+  {
+   "parameterType": "engines",
+   "value": [
+    "cycles"
+   ]
+  },
+  {
+   "parameterType": "modifiers",
+   "value": [
+    "subsurf"
+   ]
+  },
+  {
+   "parameterType": "materials",
+   "value": [
+    "Eyeball",
+    "Cornea"
+   ]
+  },
+  {
+   "parameterType": "rig",
+   "value": false
+  },
+  {
+   "parameterType": "simulation",
+   "value": false
+  },
+  {
+   "parameterType": "dimensionX",
+   "value": 0.0229
+  },
+  {
+   "parameterType": "dimensionY",
+   "value": 0.0229
+  },
+  {
+   "parameterType": "dimensionZ",
+   "value": 0.0251
+  },
+  {
+   "parameterType": "boundBoxMinX",
+   "value": -0.0114
+  },
+  {
+   "parameterType": "boundBoxMinY",
+   "value": -0.0114
+  },
+  {
+   "parameterType": "boundBoxMinZ",
+   "value": -0.0111
+  },
+  {
+   "parameterType": "boundBoxMaxX",
+   "value": 0.0114
+  },
+  {
+   "parameterType": "boundBoxMaxY",
+   "value": 0.0115
+  },
+  {
+   "parameterType": "boundBoxMaxZ",
+   "value": 0.014
+  },
+  {
+   "parameterType": "faceCountRender",
+   "value": 4220
+  },
+  {
+   "parameterType": "meshPolyType",
+   "value": "quad"
+  },
+  {
+   "parameterType": "manifold",
+   "value": false
+  },
+  {
+   "parameterType": "objectCount",
+   "value": 3
+  },
+  {
+   "parameterType": "nodeCount",
+   "value": 144
+  },
+  {
+   "parameterType": "textureCount",
+   "value": 0
+  },
+  {
+   "parameterType": "megapixels",
+   "value": 0
+  },
+  {
+   "parameterType": "imageCaptionInterrogator",
+   "value": "there is a close up of a yellow eyeball with a black background, displacement map, white marble sculpture, bottom view ， bladerunner, fish-eye lense, medical photography, white: 0.5, anthropomorphic _ humanoid, resin, mottling coloring, ixions wheel"
+  },
+  {
+   "parameterType": "imageAltTextGen3",
+   "value": "\"Realistic Rigged Procedural Eye for Blender 3D - Fully customizable with shape keys for pupil and dilation, and editable textures for iris, sclera, limbus, blood vessel, and pupil color. Casts refractive caustics and uses parallax occlusion mapping for a more lifelike appearance.\""
+  },
+  {
+   "parameterType": "gltfGeneratedDate",
+   "value": "2026-10-22"
+  },
+  {
+   "parameterType": "gltfGodotGeneratedDate",
+   "value": "2026-10-22"
+  },
+  {
+   "parameterType": "processingDate",
+   "value": "2026-10-22T21:08:14.035726+00:00"
+  },
+  {
+   "parameterType": "resolutionsNotApplicable",
+   "value": "procedural"
+  }
+ ],
+ "thumbnailSmallUrl": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.256x256_q85_crop-%2C.png",
+ "thumbnailMiddleUrl": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.512x512_q85_crop-%2C.png",
+ "thumbnailLargeUrl": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.1024x1024_q85_crop-%2C.png",
+ "thumbnailXlargeUrl": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.2048x2048_q85_crop-%2C.png",
+ "thumbnailSmallUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.256x256_q85.png",
+ "thumbnailMiddleUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.512x512_q85.png",
+ "thumbnailLargeUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.1024x1024_q85.png",
+ "thumbnailXlargeUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.2048x2048_q85.png",
+ "thumbnailSmallUrlWebp": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.256x256_q85_crop-%2C.png.webp?webp_generated=1766459231",
+ "thumbnailMiddleUrlWebp": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.512x512_q85_crop-%2C.png.webp?webp_generated=1766459231",
+ "thumbnailLargeUrlWebp": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.1024x1024_q85_crop-%2C.png.webp?webp_generated=1766459231",
+ "thumbnailXlargeUrlWebp": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.2048x2048_q85_crop-%2C.png.webp?webp_generated=1766459231",
+ "thumbnailSmallUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.256x256_q85.png.webp?webp_generated=1766459231",
+ "thumbnailMiddleUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.512x512_q85.png.webp?webp_generated=1766459231",
+ "thumbnailLargeUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.1024x1024_q85.png.webp?webp_generated=1766459231",
+ "thumbnailXlargeUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/33f3377bb2f94007a984699f360815eb/files/thumbnail_4e4d99d0-5914-4599-962e-3d101be7967a.png.2048x2048_q85.png.webp?webp_generated=1766459231"
+}

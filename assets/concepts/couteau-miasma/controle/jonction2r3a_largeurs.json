@@ -1,0 +1,133 @@
+{
+ "pointe_paupiere_Z": -0.638,
+ "longueur_couloir_pointe_jonction": 0.638,
+ "liseré_image_cotes": [
+  0.11,
+  0.175
+ ],
+ "tige": [
+  {
+   "distance": 0.0,
+   "Z": -0.638,
+   "largeur": 0.095
+  },
+  {
+   "distance": 0.05,
+   "Z": -0.588,
+   "largeur": 0.07
+  },
+  {
+   "distance": 0.1,
+   "Z": -0.538,
+   "largeur": 0.07
+  },
+  {
+   "distance": 0.15,
+   "Z": -0.488,
+   "largeur": 0.075
+  },
+  {
+   "distance": 0.2,
+   "Z": -0.438,
+   "largeur": 0.08
+  },
+  {
+   "distance": 0.25,
+   "Z": -0.388,
+   "largeur": 0.084
+  },
+  {
+   "distance": 0.3,
+   "Z": -0.338,
+   "largeur": 0.089
+  },
+  {
+   "distance": 0.35,
+   "Z": -0.288,
+   "largeur": 0.096
+  }
+ ],
+ "bords_F1": {
+  "F1 bord gauche": {
+   "largeurs": [
+    0.042,
+    0.04,
+    0.04,
+    0.035
+   ],
+   "distance_depart_fin": [
+    0.43,
+    0.63
+   ]
+  },
+  "F1 bord droit": {
+   "largeurs": [
+    0.031,
+    0.028,
+    0.028,
+    0.028
+   ],
+   "distance_depart_fin": [
+    0.43,
+    0.63
+   ]
+  }
+ },
+ "noeud_au_dessus_de_F1": 0.11,
+ "noeud_Z": 0.018,
+ "F1_interieur_largeur_hauteur": [
+  0.14,
+  0.182
+ ],
+ "branches_et_brins": {
+  "griffe haute": {
+   "type": "branche",
+   "naissance": 0.052,
+   "mi_longueur": 0.044,
+   "longueur": 0.542,
+   "pointe_Z": 0.081
+  },
+  "griffe basse": {
+   "type": "branche",
+   "naissance": 0.056,
+   "mi_longueur": 0.047,
+   "longueur": 0.378,
+   "pointe_Z": -0.152
+  },
+  "empattement": {
+   "type": "branche",
+   "naissance": 0.063,
+   "mi_longueur": 0.049,
+   "longueur": 0.352,
+   "pointe_Z": -0.229
+  },
+  "brin central (L1)": {
+   "type": "brin",
+   "naissance": 0.042,
+   "mi_longueur": 0.031,
+   "longueur": 0.4,
+   "pointe_Z": 0.409
+  },
+  "brin droit (L2)": {
+   "type": "brin",
+   "naissance": 0.035,
+   "mi_longueur": 0.027,
+   "longueur": 0.418,
+   "pointe_Z": 0.43
+  },
+  "brin gauche (L3)": {
+   "type": "brin",
+   "naissance": 0.035,
+   "mi_longueur": 0.024,
+   "longueur": 0.305,
+   "pointe_Z": 0.322
+  },
+  "brin bord gauche (L4)": {
+   "type": "brin",
+   "naissance": 0.035,
+   "mi_longueur": 0.027,
+   "longueur": 0.26,
+   "pointe_Z": 0.256
+  }
+ }
+}

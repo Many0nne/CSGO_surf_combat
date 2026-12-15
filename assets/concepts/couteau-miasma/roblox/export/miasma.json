@@ -1,0 +1,457 @@
+{
+ "echelle": {
+  "longueur_studs": 7.738,
+  "unite": "1 unité Blender = 1 stud",
+  "axes": "Roblox (x, y, z) = Blender (x, z, -y) une fois le FBX importé (rotation de 180° de tools/export_mesh_fbx.py)"
+ },
+ "pieces": {
+  "LameFace": {
+   "triangles": 1641,
+   "taille_studs_roblox": [
+    2.5322,
+    6.2944,
+    0.0931
+   ],
+   "origine_blender": [
+    -0.146,
+    -0.0535,
+    -2.6086
+   ],
+   "origine_roblox": [
+    -0.146,
+    -2.6086,
+    0.0535
+   ],
+   "centre_boite_roblox": [
+    -0.146,
+    -2.6086,
+    0.0535
+   ],
+   "pivot_offset_roblox": [
+    0.0,
+    0.0,
+    -0.0
+   ],
+   "cartes": {
+    "Couleur": "LameFace_Couleur.png",
+    "Normales": "LameFace_Normales.png",
+    "Rugosite": "LameFace_Rugosite.png"
+   },
+   "proprietes": {
+    "SurfaceAppearance": "ColorMap, NormalMap, RoughnessMap ; pas de MetalnessMap (aucun métal)"
+   }
+  },
+  "LameDos": {
+   "triangles": 1608,
+   "taille_studs_roblox": [
+    2.5322,
+    6.2929,
+    0.093
+   ],
+   "origine_blender": [
+    -0.146,
+    0.0535,
+    -2.6094
+   ],
+   "origine_roblox": [
+    -0.146,
+    -2.6094,
+    -0.0535
+   ],
+   "centre_boite_roblox": [
+    -0.146,
+    -2.6094,
+    -0.0535
+   ],
+   "pivot_offset_roblox": [
+    0.0,
+    0.0,
+    -0.0
+   ],
+   "cartes": {
+    "Couleur": "LameDos_Couleur.png",
+    "Normales": "LameDos_Normales.png",
+    "Rugosite": "LameDos_Rugosite.png"
+   },
+   "proprietes": {
+    "SurfaceAppearance": "ColorMap, NormalMap, RoughnessMap ; pas de MetalnessMap (aucun métal)"
+   }
+  },
+  "LameBords": {
+   "triangles": 1671,
+   "taille_studs_roblox": [
+    2.644,
+    6.2945,
+    0.2
+   ],
+   "origine_blender": [
+    -0.093,
+    -0.0,
+    -2.6087
+   ],
+   "origine_roblox": [
+    -0.093,
+    -2.6087,
+    0.0
+   ],
+   "centre_boite_roblox": [
+    -0.093,
+    -2.6087,
+    0.0
+   ],
+   "pivot_offset_roblox": [
+    0.0,
+    0.0,
+    -0.0
+   ],
+   "cartes": {
+    "Couleur": "LameBords_Couleur.png",
+    "Normales": "LameBords_Normales.png",
+    "Rugosite": "LameBords_Rugosite.png"
+   },
+   "proprietes": {
+    "SurfaceAppearance": "ColorMap, NormalMap, RoughnessMap ; pas de MetalnessMap (aucun métal)"
+   }
+  },
+  "Chair": {
+   "triangles": 8000,
+   "taille_studs_roblox": [
+    2.212,
+    4.492,
+    0.2204
+   ],
+   "origine_blender": [
+    0.0,
+    -0.1123,
+    -2.143
+   ],
+   "origine_roblox": [
+    0.0,
+    -2.143,
+    0.1123
+   ],
+   "centre_boite_roblox": [
+    0.0,
+    -2.143,
+    0.1123
+   ],
+   "pivot_offset_roblox": [
+    0.0,
+    0.0,
+    -0.0
+   ],
+   "cartes": {
+    "Couleur": "Chair_Couleur.png",
+    "Normales": "Chair_Normales.png",
+    "Rugosite": "Chair_Rugosite.png"
+   },
+   "proprietes": {
+    "SurfaceAppearance": "ColorMap, NormalMap, RoughnessMap ; pas de MetalnessMap (aucun métal)"
+   }
+  },
+  "VeinesManche": {
+   "triangles": 6950,
+   "taille_studs_roblox": [
+    0.7361,
+    0.6505,
+    0.4093
+   ],
+   "origine_blender": [
+    0.0173,
+    0.0012,
+    0.0058
+   ],
+   "origine_roblox": [
+    0.0173,
+    0.0058,
+    -0.0012
+   ],
+   "centre_boite_roblox": [
+    0.0173,
+    0.0058,
+    -0.0012
+   ],
+   "pivot_offset_roblox": [
+    0.0,
+    0.0,
+    -0.0
+   ],
+   "cartes": {
+    "Couleur": "VeinesManche_Couleur.png",
+    "Normales": "VeinesManche_Normales.png",
+    "Rugosite": "VeinesManche_Rugosite.png"
+   },
+   "proprietes": {
+    "SurfaceAppearance": "ColorMap, NormalMap, RoughnessMap ; pas de MetalnessMap (aucun métal)"
+   }
+  },
+  "Bande": {
+   "triangles": 3048,
+   "taille_studs_roblox": [
+    0.3606,
+    1.4657,
+    0.3703
+   ],
+   "origine_blender": [
+    -0.0016,
+    -0.0065,
+    0.7155
+   ],
+   "origine_roblox": [
+    -0.0016,
+    0.7155,
+    0.0065
+   ],
+   "centre_boite_roblox": [
+    -0.0016,
+    0.7155,
+    0.0065
+   ],
+   "pivot_offset_roblox": [
+    0.0,
+    0.0,
+    -0.0
+   ],
+   "cartes": {
+    "Couleur": "Bande_Couleur.png",
+    "Normales": "Bande_Normales.png",
+    "Rugosite": "Bande_Rugosite.png"
+   },
+   "proprietes": {
+    "DoubleSided": true,
+    "raison": "feuille de cuir : dessous de rabats et croisements visibles par l'envers (≈ 400 échantillons entre Z 0,75 et 1,0)",
+    "SurfaceAppearance": "ColorMap, NormalMap, RoughnessMap ; pas de MetalnessMap (aucun métal)"
+   }
+  },
+  "Pommeau": {
+   "triangles": 728,
+   "taille_studs_roblox": [
+    0.499,
+    0.5541,
+    0.4883
+   ],
+   "origine_blender": [
+    0.0037,
+    0.0219,
+    1.7054
+   ],
+   "origine_roblox": [
+    0.0037,
+    1.7054,
+    -0.0219
+   ],
+   "centre_boite_roblox": [
+    0.0037,
+    1.7054,
+    -0.0219
+   ],
+   "pivot_offset_roblox": [
+    0.0,
+    0.0,
+    -0.0
+   ],
+   "cartes": {
+    "Couleur": "Pommeau_Couleur.png",
+    "Normales": "Pommeau_Normales.png",
+    "Rugosite": "Pommeau_Rugosite.png"
+   },
+   "proprietes": {
+    "SurfaceAppearance": "ColorMap, NormalMap, RoughnessMap ; pas de MetalnessMap (aucun métal)"
+   }
+  },
+  "OeilGlobe": {
+   "triangles": 798,
+   "taille_studs_roblox": [
+    0.74,
+    0.74,
+    0.37
+   ],
+   "origine_blender": [
+    -0.066,
+    -0.205,
+    -1.365
+   ],
+   "origine_roblox": [
+    -0.066,
+    -1.365,
+    0.205
+   ],
+   "centre_boite_roblox": [
+    -0.066,
+    -1.365,
+    0.205
+   ],
+   "pivot_offset_roblox": [
+    0.0,
+    0.0,
+    -0.0
+   ],
+   "cartes": {
+    "Couleur": "OeilGlobe_Couleur.png"
+   },
+   "proprietes": {
+    "Roughness": 0.18,
+    "raison": "sclère : rugosité constante de la matière haute, pas de carte"
+   }
+  },
+  "OeilIris": {
+   "triangles": 720,
+   "taille_studs_roblox": [
+    0.3987,
+    0.4769,
+    0.2658
+   ],
+   "origine_blender": [
+    -0.066,
+    -0.02,
+    -1.365
+   ],
+   "origine_roblox": [
+    -0.066,
+    -1.365,
+    0.02
+   ],
+   "centre_boite_roblox": [
+    -0.2227,
+    -1.3526,
+    0.2584
+   ],
+   "pivot_offset_roblox": [
+    0.1567,
+    -0.0124,
+    -0.2384
+   ],
+   "cartes": {
+    "Couleur": "OeilIris_Couleur.png"
+   },
+   "proprietes": {
+    "Roughness": 0.45,
+    "AlphaMode": "Transparency",
+    "raison": "le bord de l'iris est découpé par l'alpha de sa carte",
+    "pivot": "rotation autour de l'origine (centre de la sphère) ; OeilCornee tourne avec lui"
+   }
+  },
+  "OeilCornee": {
+   "triangles": 832,
+   "taille_studs_roblox": [
+    0.3931,
+    0.4703,
+    0.2717
+   ],
+   "origine_blender": [
+    -0.066,
+    -0.02,
+    -1.365
+   ],
+   "origine_roblox": [
+    -0.066,
+    -1.365,
+    0.02
+   ],
+   "centre_boite_roblox": [
+    -0.2252,
+    -1.3524,
+    0.2669
+   ],
+   "pivot_offset_roblox": [
+    0.1592,
+    -0.0126,
+    -0.2469
+   ],
+   "cartes": {},
+   "proprietes": {
+    "a_comparer_en_jeu": {
+     "A": {
+      "Material": "Glass",
+      "Transparency": 0.6,
+      "Reflectance": 0.4
+     },
+     "B": "pièce supprimée (aucun reflet)"
+    },
+    "raison": "transparente et brillante dans Blender ; pas de carte. Elle tourne avec l'iris (même pivot)"
+   }
+  }
+ },
+ "reperes": {
+  "PriseBasse": {
+   "blender": [
+    0.0,
+    0.0,
+    0.6529
+   ],
+   "roblox": [
+    0.0,
+    0.6529,
+    -0.0
+   ]
+  },
+  "PriseHaute": {
+   "blender": [
+    0.0,
+    0.0,
+    1.1784
+   ],
+   "roblox": [
+    0.0,
+    1.1784,
+    -0.0
+   ]
+  },
+  "Pointe": {
+   "blender": [
+    0.2106,
+    0.0,
+    -5.7588
+   ],
+   "roblox": [
+    0.2106,
+    -5.7588,
+    -0.0
+   ]
+  },
+  "OeilCentre": {
+   "blender": [
+    -0.066,
+    -0.1,
+    -1.365
+   ],
+   "roblox": [
+    -0.066,
+    -1.365,
+    0.1
+   ]
+  },
+  "PivotOeil": {
+   "blender": [
+    -0.066,
+    -0.02,
+    -1.365
+   ],
+   "roblox": [
+    -0.066,
+    -1.365,
+    0.02
+   ]
+  }
+ },
+ "notes": [
+  "Repère de l'arme : origine Blender (0, 0, 0) = haut de la lame au milieu du manche ; la pointe vers -Z Blender (-Y Roblox), la face de l'œil vers -Y Blender (+Z Roblox).",
+  "Positions des pièces (origine_roblox) relatives à ce repère : les poser telles quelles dans un Model.",
+  "Specular IOR Level du cuir (0,3) et de la pierre : pas d'équivalent Roblox."
+ ],
+ "debattement_pupille_deg": {
+  "par_direction": {
+   "haut": 24.5,
+   "bas": 24.5,
+   "gauche": 17.0,
+   "droite": 17.0,
+   "haut_gauche": 17.5,
+   "bas_droite": 18.0,
+   "haut_droite": 18.0,
+   "bas_gauche": 18.0
+  },
+  "retenu": 17.0,
+  "note": "angle de l'iris (et de la cornée) autour du centre de la sphère avant contact avec la chair, depuis la pose exportée"
+ },
+ "triangles_total": 25996
+}

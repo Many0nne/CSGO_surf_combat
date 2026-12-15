@@ -1,0 +1,36 @@
+{
+ "triangles": 51056,
+ "z_max": 0.471,
+ "depassement_max_hors_bandage": 0.0287,
+ "relief_max": 0.0234,
+ "recalage_couleur": [
+  0.84,
+  0.898,
+  0.824
+ ],
+ "passages": {
+  "M10": {
+   "t": 0.747,
+   "couleur_chair": null
+  },
+  "M20": {
+   "t": 0.9,
+   "couleur_chair": null
+  },
+  "M30": {
+   "t": 0.735,
+   "couleur_chair": [
+    0.11710000038146973,
+    0.059700001031160355,
+    0.09629999846220016
+   ]
+  }
+ },
+ "fourches": 10,
+ "pointes": 11,
+ "tour_s_min_max": [
+  -0.882,
+  0.705
+ ],
+ "perimetre": 1.056
+}

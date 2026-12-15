@@ -1,0 +1,45 @@
+{
+ "variante": "B",
+ "tours_lanière_principale": "1 d'ancrage + 4 en hélice",
+ "angle_moyen_par_tour_deg": [
+  9.0,
+  19.7,
+  12.4,
+  5.4,
+  1.9
+ ],
+ "angle_local_min_max_deg": [
+  0.1,
+  23.3
+ ],
+ "ecart_type_bord_haut_bas_avant_arretB": [
+  0.012,
+  0.0122
+ ],
+ "ecart_type_bord_haut_bas_reprise1": [
+  0.0034,
+  0.0034
+ ],
+ "accidents_a_la_main": 8,
+ "passages_biais_15deg_par_vue": {
+  "face": 4,
+  "dos": 3,
+  "profil_droit": 5,
+  "profil_gauche": 5
+ },
+ "ecart_max_entre_tours": 0.358,
+ "largeur_principale_min": 0.214,
+ "croisements_en_X": 2,
+ "largeur_min_max": [
+  0.057,
+  0.236
+ ],
+ "epaisseur": 0.0145,
+ "depassement_croisements_hors_silhouette": 0.0149,
+ "relief_max_zone_prise_sur_ame": 0.034,
+ "z_min_nouvelles_pieces": 0.372,
+ "z_max": 1.419,
+ "triangles_bande": 2992,
+ "triangles_bas_garde": 864,
+ "lame_coin_aretes_non_manifold": 0
+}

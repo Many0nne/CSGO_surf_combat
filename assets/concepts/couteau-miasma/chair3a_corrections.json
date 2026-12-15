@@ -1,0 +1,28 @@
+{
+  "_": "Corrections tracées à la main sur l'image redressée (px). traits : [x, y, largeur totale] ; ellipses : centre, rayons. Ajouts d'abord, retraits ensuite.",
+  "traits": [
+    {"nom": "haut-gauche, veine longue (V2), perdue dans l'ombre", "p": [[344,322,2],[345,334,3],[352,341,3.5],[357,351,4],[360,359,4.5],[366,365,5],[377,370,5],[387,375,5.5],[395,382,6],[399,392,6.5],[401,400,7],[403,406,8]]},
+    {"nom": "haut-gauche, fil vertical sous V2", "p": [[371,383,2.5],[373,392,3],[375,401,3.5],[377,408,4.5],[380,414,6]]},
+    {"nom": "haut-gauche, bout de V1", "p": [[296,326,2],[305,332,2.5],[310,340,3],[315,349,3.5],[319,355,4.5],[322,361,5]]},
+    {"nom": "gauche, bout de la veine basse (V4)", "p": [[324,431,3.5],[313,432,3],[306,433,2.5],[300,432,2]]},
+    {"nom": "gauche, bout de la veine du bas (a6)", "p": [[330,503,4],[322,498,3.5],[318,493,3],[315,489,2]]},
+    {"nom": "droite, prolongement vers le biseau", "p": [[536,430,5],[540,426,5],[548,418,4.5],[556,411,4],[564,405,3.5],[570,400,3],[576,396,2]]},
+    {"nom": "droite, branche basse du prolongement", "p": [[549,420,4],[558,425,3.5],[567,427,3],[574,425,2.5],[579,420,2]]},
+    {"nom": "droite, veine basse jusqu'au bord", "p": [[536,463,4.5],[542,460,4],[550,457,3.5],[558,456,3],[565,455,2]]},
+    {"nom": "bas-gauche, veine pourpre dans l'ombre", "p": [[394,650,5],[390,658,5],[387,665,4.5],[382,676,4],[377,687,3.5],[372,697,3],[366,706,2.5],[360,713,2]]},
+    {"nom": "bas, bout de e1", "p": [[372,731,5],[362,735,4],[355,741,3.5],[351,750,3],[351,760,2.5],[353,772,2],[357,785,1.5]]},
+    {"nom": "bas, bout de e2", "p": [[378,760,3.5],[374,772,3],[372,784,2.5],[371,796,2],[370,804,1.5]]},
+    {"nom": "bas, bout de e3", "p": [[421,800,5],[423,808,4],[426,816,3.5],[429,825,3],[432,835,2.5],[433,845,2]]},
+    {"nom": "bas, branche de e3", "p": [[428,734,4.5],[433,740,4],[437,750,3.5],[439,760,3],[440,770,2.5],[440,780,2]]},
+    {"nom": "bas-droite, branche de f1", "p": [[487,738,4.5],[490,745,4],[492,755,3.5],[495,766,3],[497,776,2.5],[498,786,2]]}
+  ],
+  "ajouts_ellipses": [
+    {"nom": "reflet sur le cordon au-dessus de l'œil", "c": [443, 399], "r": [10, 7]}
+  ],
+  "retraits_ellipses": [
+    {"nom": "trou dans la boucle haut-gauche du cœur", "c": [399, 431], "r": [7, 8]},
+    {"nom": "trou au-dessus, entre deux cordons", "c": [413, 410], "r": [5, 5]},
+    {"nom": "grand trou haut-droite (boucle)", "c": [487, 452], "r": [9, 13]},
+    {"nom": "trou de la boucle sous la grande", "c": [468, 417], "r": [6, 8]}
+  ]
+}

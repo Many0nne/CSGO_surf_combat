@@ -1,0 +1,6 @@
+# Intermédiaires régénérés par releve_masque.py et releve.py (binaires hors LFS) ; sauvegardes automatiques de Blender
+*.npy
+*.blend1
+# chair (#694) : maillage dense et scène de rendu, régénérés par chair_bourrelet.py et matiere_blender.py
+chair/*/bourrelet_dense.npz
+chair/*/miasma_matiere_chair.blend

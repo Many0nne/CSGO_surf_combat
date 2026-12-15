@@ -1,0 +1,347 @@
+{
+ "traces": 23,
+ "bouts": 44,
+ "longueur_min_med_max": [
+  0.032,
+  0.183,
+  0.474
+ ],
+ "fourches": 6,
+ "largeur": [
+  0.005,
+  0.012
+ ],
+ "details": [
+  {
+   "bout": [
+    -0.602,
+    1.377
+   ],
+   "longueur": 0.351,
+   "fourche": null
+  },
+  {
+   "bout": [
+    -0.938,
+    1.349
+   ],
+   "longueur": 0.21,
+   "fourche": null
+  },
+  {
+   "bout": [
+    0.212,
+    1.272
+   ],
+   "longueur": 0.254,
+   "fourche": 0.132
+  },
+  {
+   "bout": [
+    0.329,
+    1.199
+   ],
+   "longueur": 0.195,
+   "fourche": null
+  },
+  {
+   "bout": [
+    0.032,
+    -2.448
+   ],
+   "longueur": 0.162,
+   "fourche": null
+  },
+  {
+   "bout": [
+    0.033,
+    -2.46
+   ],
+   "longueur": 0.19,
+   "fourche": null
+  },
+  {
+   "bout": [
+    -0.137,
+    -2.5
+   ],
+   "longueur": 0.174,
+   "fourche": null
+  },
+  {
+   "bout": [
+    0.452,
+    -2.511
+   ],
+   "longueur": 0.183,
+   "fourche": 0.144
+  },
+  {
+   "bout": [
+    0.011,
+    -2.504
+   ],
+   "longueur": 0.195,
+   "fourche": null
+  },
+  {
+   "bout": [
+    -0.064,
+    -2.682
+   ],
+   "longueur": 0.338,
+   "fourche": null
+  },
+  {
+   "bout": [
+    0.076,
+    -3.065
+   ],
+   "longueur": 0.474,
+   "fourche": 0.144
+  },
+  {
+   "bout": [
+    -0.06212,
+    -0.66
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.06129,
+    -0.669
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.05673,
+    -0.717
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.05218,
+    -0.765
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.04792,
+    -0.813
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.04422,
+    -0.861
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.04128,
+    -0.909
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.04068,
+    -0.921
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.03883,
+    -0.969
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.038,
+    -1.017
+   ],
+   "longueur": 0.032,
+   "fourche": null
+  },
+  {
+   "bout": [
+    -0.038,
+    -1.065
+   ],
+   "longueur": 0.032,
+   "fourche": null
+  },
+  {
+   "bout": [
+    -0.04,
+    -1.113
+   ],
+   "longueur": 0.246,
+   "fourche": null
+  },
+  {
+   "bout": [
+    -0.045,
+    -1.161
+   ],
+   "longueur": 0.203,
+   "fourche": 0.104
+  },
+  {
+   "bout": [
+    -0.049,
+    -1.209
+   ],
+   "longueur": 0.039,
+   "fourche": null
+  },
+  {
+   "bout": [
+    -0.054,
+    -1.257
+   ],
+   "longueur": 0.134,
+   "fourche": null
+  },
+  {
+   "bout": [
+    -0.057,
+    -1.305
+   ],
+   "longueur": 0.13,
+   "fourche": 0.064
+  },
+  {
+   "bout": [
+    -0.02718,
+    -0.651
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.02714,
+    -0.699
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.02622,
+    -0.747
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.02444,
+    -0.795
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.02192,
+    -0.843
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.01888,
+    -0.891
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.01558,
+    -0.939
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.01233,
+    -0.987
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.00941,
+    -1.035
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.00708,
+    -1.083
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.00673,
+    -1.131
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.007,
+    -1.179
+   ],
+   "longueur": 0.047,
+   "fourche": null
+  },
+  {
+   "bout": [
+    -0.00883,
+    -1.227
+   ],
+   "longueur": 0.0
+  },
+  {
+   "bout": [
+    -0.011,
+    -1.275
+   ],
+   "longueur": 0.123,
+   "fourche": null
+  },
+  {
+   "bout": [
+    -0.014,
+    -1.323
+   ],
+   "longueur": 0.047,
+   "fourche": null
+  },
+  {
+   "bout": [
+    -0.017,
+    -1.371
+   ],
+   "longueur": 0.051,
+   "fourche": null
+  },
+  {
+   "bout": [
+    -0.021,
+    -1.419
+   ],
+   "longueur": 0.239,
+   "fourche": 0.104
+  }
+ ]
+}

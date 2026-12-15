@@ -1,0 +1,64 @@
+{
+ "triangles": 14000,
+ "triangles_dense": 285422,
+ "debattement_deg": {
+  "haut": 24.5,
+  "bas": 24.5,
+  "gauche": 17.0,
+  "droite": 17.0,
+  "haut_gauche": 17.5,
+  "bas_droite": 17.5,
+  "haut_droite": 17.5,
+  "bas_gauche": 17.5
+ },
+ "debattement_retenu": 14.0,
+ "contact_chair_seule_deg": {
+  "haut": 24.5,
+  "bas": 24.5,
+  "gauche": 17.0,
+  "droite": 17.0,
+  "haut_gauche": 17.5,
+  "bas_droite": 17.5,
+  "haut_droite": 17.5,
+  "bas_gauche": 17.5
+ },
+ "marge_studs_a_la_pose_extreme": {
+  "haut": {
+   "studs": 0.0526,
+   "degres": 10.5
+  },
+  "bas": {
+   "studs": 0.0555,
+   "degres": 10.5
+  },
+  "gauche": {
+   "studs": 0.0189,
+   "degres": 3.0
+  },
+  "droite": {
+   "studs": 0.0192,
+   "degres": 3.0
+  },
+  "haut_gauche": {
+   "studs": 0.0247,
+   "degres": 3.5
+  },
+  "bas_droite": {
+   "studs": 0.0248,
+   "degres": 3.5
+  },
+  "haut_droite": {
+   "studs": 0.0246,
+   "degres": 3.5
+  },
+  "bas_gauche": {
+   "studs": 0.0247,
+   "degres": 3.5
+  }
+ },
+ "angle_mini_chair_sur_globe_deg": 79.5,
+ "gain": 2.4,
+ "texture": "",
+ "tuile": 1.0,
+ "force": 0.5
+}

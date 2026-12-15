@@ -1,0 +1,155 @@
+{
+ "pieces": {
+  "LameFace": {
+   "triangles": 1641,
+   "triangles_reference": 1641,
+   "ecart_sommets_max": 0.0,
+   "faces_retournees": 0,
+   "normales_coin_ecart_med_deg": 0.0,
+   "normales_coin_ecart_max_deg": 0.354,
+   "normales_coin_ecart_p999_deg": 0.354,
+   "coins_plus_de_5_deg": 0,
+   "par_face_ecart_max_deg": 0.802,
+   "par_face_coins_plus_de_5_deg": 0,
+   "uv": [
+    "UVRoblox"
+   ]
+  },
+  "LameDos": {
+   "triangles": 1608,
+   "triangles_reference": 1608,
+   "ecart_sommets_max": 0.0,
+   "faces_retournees": 0,
+   "normales_coin_ecart_med_deg": 0.0,
+   "normales_coin_ecart_max_deg": 0.355,
+   "normales_coin_ecart_p999_deg": 0.355,
+   "coins_plus_de_5_deg": 0,
+   "par_face_ecart_max_deg": 0.833,
+   "par_face_coins_plus_de_5_deg": 0,
+   "uv": [
+    "UVRoblox"
+   ]
+  },
+  "LameBords": {
+   "triangles": 1671,
+   "triangles_reference": 1671,
+   "ecart_sommets_max": 0.0,
+   "faces_retournees": 0,
+   "normales_coin_ecart_med_deg": 0.0,
+   "normales_coin_ecart_max_deg": 0.321,
+   "normales_coin_ecart_p999_deg": 0.32,
+   "coins_plus_de_5_deg": 0,
+   "par_face_ecart_max_deg": 0.658,
+   "par_face_coins_plus_de_5_deg": 0,
+   "uv": [
+    "UVRoblox"
+   ]
+  },
+  "Chair": {
+   "triangles": 8000,
+   "triangles_reference": 8000,
+   "ecart_sommets_max": 0.0,
+   "faces_retournees": 0,
+   "normales_coin_ecart_med_deg": 0.0,
+   "normales_coin_ecart_max_deg": 0.029,
+   "normales_coin_ecart_p999_deg": 0.025,
+   "coins_plus_de_5_deg": 0,
+   "par_face_ecart_max_deg": 0.034,
+   "par_face_coins_plus_de_5_deg": 0,
+   "uv": [
+    "UVRoblox"
+   ]
+  },
+  "VeinesManche": {
+   "triangles": 6950,
+   "triangles_reference": 6950,
+   "ecart_sommets_max": 0.0,
+   "faces_retournees": 0,
+   "normales_coin_ecart_med_deg": 0.0,
+   "normales_coin_ecart_max_deg": 0.032,
+   "normales_coin_ecart_p999_deg": 0.027,
+   "coins_plus_de_5_deg": 0,
+   "par_face_ecart_max_deg": 0.028,
+   "par_face_coins_plus_de_5_deg": 0,
+   "uv": [
+    "UVRoblox"
+   ]
+  },
+  "Bande": {
+   "triangles": 3048,
+   "triangles_reference": 3048,
+   "ecart_sommets_max": 0.0,
+   "faces_retournees": 0,
+   "normales_coin_ecart_med_deg": 0.0,
+   "normales_coin_ecart_max_deg": 98.712,
+   "normales_coin_ecart_p999_deg": 97.59,
+   "coins_plus_de_5_deg": 78,
+   "par_face_ecart_max_deg": 8.618,
+   "par_face_coins_plus_de_5_deg": 3,
+   "uv": [
+    "UVRoblox"
+   ]
+  },
+  "Pommeau": {
+   "triangles": 728,
+   "triangles_reference": 728,
+   "ecart_sommets_max": 0.0,
+   "faces_retournees": 0,
+   "normales_coin_ecart_med_deg": 0.0,
+   "normales_coin_ecart_max_deg": 0.027,
+   "normales_coin_ecart_p999_deg": 0.027,
+   "coins_plus_de_5_deg": 0,
+   "par_face_ecart_max_deg": 0.028,
+   "par_face_coins_plus_de_5_deg": 0,
+   "uv": [
+    "UVRoblox"
+   ]
+  },
+  "OeilGlobe": {
+   "triangles": 401,
+   "triangles_reference": 401,
+   "ecart_sommets_max": 0.0,
+   "faces_retournees": 0,
+   "normales_coin_ecart_med_deg": 0.0,
+   "normales_coin_ecart_max_deg": 0.022,
+   "normales_coin_ecart_p999_deg": 0.022,
+   "coins_plus_de_5_deg": 0,
+   "par_face_ecart_max_deg": 0.02,
+   "par_face_coins_plus_de_5_deg": 0,
+   "uv": [
+    "UVMap"
+   ]
+  },
+  "OeilIris": {
+   "triangles": 384,
+   "triangles_reference": 384,
+   "ecart_sommets_max": 0.0,
+   "faces_retournees": 0,
+   "normales_coin_ecart_med_deg": 0.0,
+   "normales_coin_ecart_max_deg": 0.024,
+   "normales_coin_ecart_p999_deg": 0.024,
+   "coins_plus_de_5_deg": 0,
+   "par_face_ecart_max_deg": 0.028,
+   "par_face_coins_plus_de_5_deg": 0,
+   "uv": [
+    "UVMap"
+   ]
+  },
+  "OeilCornee": {
+   "triangles": 416,
+   "triangles_reference": 416,
+   "ecart_sommets_max": 0.0,
+   "faces_retournees": 0,
+   "normales_coin_ecart_med_deg": 0.0,
+   "normales_coin_ecart_max_deg": 0.026,
+   "normales_coin_ecart_p999_deg": 0.024,
+   "coins_plus_de_5_deg": 0,
+   "par_face_ecart_max_deg": 0.028,
+   "par_face_coins_plus_de_5_deg": 0,
+   "uv": [
+    "UVMap"
+   ]
+  }
+ },
+ "pieces_importees": 10
+}

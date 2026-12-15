@@ -19,6 +19,8 @@ WeaponProfile.REFERENCES = {
 	-- Karambit (#695) : repère d'export de l'ancien Ka-Bar (pointe à -Z local, dos à +Y), Handle = plaquettes
 	Karambit = { part = "Handle", tip = Vector3.new(0, 0, -1), up = Vector3.new(0, 1, 0) },
 	M9Bayonet = { part = "Handle", tip = Vector3.new(0, 0, 1), up = Vector3.new(1, 0, 0) },
+	-- MIASMA (#694) : repère de l'arme (miasma.json), Handle = Bande du manche ; pointe à -Y, dos à +X : face de l'œil vue
+	Miasma = { part = "Handle", tip = Vector3.new(0, -1, 0), up = Vector3.new(1, 0, 0) },
 } :: { [string]: Reference }
 
 local warned: { [string]: boolean } = {} -- viewmodels déjà signalés sans pièce de référence (un avertissement chacun)

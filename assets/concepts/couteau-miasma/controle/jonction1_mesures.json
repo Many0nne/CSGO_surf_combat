@@ -1,0 +1,74 @@
+{
+ "largeur_au_pied_Z0_studs": 0.496,
+ "emprise_totale_X_studs": [
+  -0.585,
+  0.324
+ ],
+ "diametre_manche_studs": 0.328,
+ "largeur_au_pied_sur_diametre": 1.51,
+ "emprise_totale_sur_diametre": 2.77,
+ "gaine_haut_gauche_Z": 0.204,
+ "gaine_haut_droit_Z": 0.349,
+ "bas_souche_dans_la_chair_Z": -0.687,
+ "L1 centre_pointe_Z": 0.447,
+ "L1 centre_largeur_pied": 0.045,
+ "L2 droite_pointe_Z": 0.471,
+ "L2 droite_largeur_pied": 0.052,
+ "L3 gauche_pointe_Z": 0.323,
+ "L3 gauche_largeur_pied": 0.038,
+ "L4 bord gauche_pointe_Z": 0.256,
+ "L4 bord gauche_largeur_pied": 0.028,
+ "plus_haut_brin_Z": 0.471,
+ "PriseBasse_Z": 0.653,
+ "plus_haut_brin_sous_PriseBasse": 0.182,
+ "haut_lame_axe_Z": -0.04,
+ "bague_Z": [
+  -0.05,
+  0.06
+ ],
+ "F1 centre": {
+  "centre_XZ": [
+   0.044,
+   -0.115
+  ],
+  "hauteur": 0.168,
+  "largeur": 0.094
+ },
+ "F2 haut gauche": {
+  "centre_XZ": [
+   -0.073,
+   0.103
+  ],
+  "hauteur": 0.119,
+  "largeur": 0.059
+ },
+ "F3 fente droite": {
+  "centre_XZ": [
+   0.089,
+   0.203
+  ],
+  "hauteur": 0.112,
+  "largeur": 0.035
+ },
+ "griffe haute": {
+  "longueur": 0.302,
+  "pointe_XZ": [
+   -0.585,
+   0.102
+  ]
+ },
+ "griffe basse": {
+  "longueur": 0.265,
+  "pointe_XZ": [
+   -0.503,
+   -0.152
+  ]
+ },
+ "empattement droit": {
+  "longueur": 0.305,
+  "pointe_XZ": [
+   0.324,
+   -0.229
+  ]
+ }
+}

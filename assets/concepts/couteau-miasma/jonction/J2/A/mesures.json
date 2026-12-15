@@ -1,0 +1,282 @@
+{
+ "variante": "A",
+ "cordons": 19,
+ "cordons_par_role": {
+  "souche": 9,
+  "griffe": 5,
+  "raccord": 3,
+  "laniere": 2
+ },
+ "triangles_denses": 302232,
+ "relief_max_au_dessus_de_la_lame_au_pied": 0.198,
+ "relief_p50_au_dessus_de_la_lame_au_pied": 0.086,
+ "relief_max_au_dessus_de_la_bande_Z_sup_0_2": 0.044,
+ "relief_max_au_dessus_de_la_bande_Z_sup_0_38": 0.017,
+ "Z_max_par_secteur_brins_compris": {
+  "face": 0.468,
+  "droite": 0.476,
+  "dos": 0.376,
+  "gauche": 0.3
+ },
+ "plus_haut_brin_Z": 0.476,
+ "PriseBasse_Z": 0.653,
+ "plus_haut_brin_sous_PriseBasse": 0.177,
+ "gaine_haut_Z_couverture_50pc": {
+  "face": 0.32,
+  "gauche": 0.232,
+  "droite": 0.316,
+  "dos": 0.332
+ },
+ "fenetres_face": [
+  {
+   "centre_XZ": [
+    -0.01,
+    -0.087
+   ],
+   "hauteur": 0.244,
+   "largeur": 0.348,
+   "aire": 0.0429
+  },
+  {
+   "centre_XZ": [
+    0.153,
+    0.047
+   ],
+   "hauteur": 0.264,
+   "largeur": 0.12,
+   "aire": 0.0133
+  }
+ ],
+ "fenetres_dos": [
+  {
+   "centre_XZ": [
+    0.189,
+    -0.028
+   ],
+   "hauteur": 0.06,
+   "largeur": 0.016,
+   "aire": 0.0004
+  }
+ ],
+ "largeur_au_pied_Z0_face": 0.556,
+ "emprise_X_face": [
+  -0.6,
+  0.34
+ ],
+ "largeur_au_pied_sur_diametre_0_33": 1.68,
+ "sillons": {
+  "points": 33,
+  "rapport_min": 0.0,
+  "rapport_p25": 0.042,
+  "rapport_median": 0.154,
+  "part_sous_30pc": 0.727
+ },
+ "sillons_par_paire_median": {
+  "A griffe haute / B griffe basse": 0.097,
+  "C bord gauche F1 / D bord droit F1": 0.038,
+  "C bord gauche F1 / H arcade gauche": 0.174,
+  "C bord gauche F1 / E empattement droit": 0.382,
+  "D bord droit F1 / E empattement droit": 0.051,
+  "K1 dos gauche / K4 dos pont": 0.301,
+  "K6 dos col droit / K3 dos droit": 0.306
+ },
+ "relief_crete_max_par_cordon": {
+  "A griffe haute": 0.062,
+  "B griffe basse": 0.064,
+  "C bord gauche F1": 0.064,
+  "D bord droit F1": 0.066,
+  "H arcade gauche": 0.064,
+  "E empattement droit": 0.094,
+  "G pont sous F2": 0.046,
+  "T tronc": 0.09,
+  "V1 arcade gauche": 0.072,
+  "V2 centre": 0.072,
+  "V3 arcade droite": 0.072,
+  "K1 dos gauche": 0.072,
+  "K5 dos col gauche": 0.076,
+  "K2 dos centre": 0.072,
+  "K6 dos col droit": 0.062,
+  "K3 dos droit": 0.082,
+  "K4 dos pont": 0.06,
+  "L2": 0.038,
+  "L5 dos": 0.016
+ },
+ "griffes_ecart_pierre": {
+  "A griffe haute": {
+   "ecart_max": 0.0035,
+   "points_en_l_air": 0
+  },
+  "B griffe basse": {
+   "ecart_max": 0.0027,
+   "points_en_l_air": 0
+  },
+  "E empattement droit": {
+   "ecart_max": 0.0027,
+   "points_en_l_air": 0
+  },
+  "K1 dos gauche": {
+   "ecart_max": 0.0014,
+   "points_en_l_air": 0
+  },
+  "K3 dos droit": {
+   "ecart_max": 0.002,
+   "points_en_l_air": 0
+  }
+ },
+ "griffes_longueur_hors_manche": {
+  "A griffe haute": 0.192,
+  "B griffe basse": 0.262,
+  "E empattement droit": 0.161,
+  "K1 dos gauche": 0.159,
+  "K3 dos droit": 0.112
+ },
+ "plus_long_troncon_droit": 0.305,
+ "plus_long_troncon_droit_par_cordon": {
+  "A griffe haute": 0.157,
+  "B griffe basse": 0.138,
+  "C bord gauche F1": 0.124,
+  "D bord droit F1": 0.129,
+  "H arcade gauche": 0.166,
+  "E empattement droit": 0.194,
+  "G pont sous F2": 0.037,
+  "T tronc": 0.07,
+  "V1 arcade gauche": 0.214,
+  "V2 centre": 0.305,
+  "V3 arcade droite": 0.087,
+  "K1 dos gauche": 0.128,
+  "K5 dos col gauche": 0.144,
+  "K2 dos centre": 0.146,
+  "K6 dos col droit": 0.132,
+  "K3 dos droit": 0.145,
+  "K4 dos pont": 0.031,
+  "L2": 0.067,
+  "L5 dos": 0.056
+ },
+ "raccords_chair": [
+  {
+   "cordon": "V1 arcade gauche",
+   "point": [
+    -0.29,
+    -0.604
+   ],
+   "bras_largeur": 0.0935,
+   "bras_relief": 0.0425,
+   "cordon_largeur": 0.0889,
+   "cordon_relief": 0.0404
+  },
+  {
+   "cordon": "V2 centre",
+   "point": [
+    -0.043,
+    -0.62
+   ],
+   "bras_largeur": 0.1227,
+   "bras_relief": 0.0425,
+   "cordon_largeur": 0.1165,
+   "cordon_relief": 0.0404
+  },
+  {
+   "cordon": "V3 arcade droite",
+   "point": [
+    0.111,
+    -0.587
+   ],
+   "bras_largeur": 0.0512,
+   "bras_relief": 0.0307,
+   "cordon_largeur": 0.0486,
+   "cordon_relief": 0.0292
+  }
+ ],
+ "lanieres": {
+  "A griffe haute": {
+   "angle_sur_axe_deg_median": 46.2,
+   "angle_min_max": [
+    38.4,
+    55.7
+   ],
+   "pointe_Z": 0.34,
+   "relief_au_depart": 0.018
+  },
+  "B griffe basse": {
+   "angle_sur_axe_deg_median": 38.8,
+   "angle_min_max": [
+    30.7,
+    45.3
+   ],
+   "pointe_Z": 0.32,
+   "relief_au_depart": 0.018
+  },
+  "C bord gauche F1": {
+   "angle_sur_axe_deg_median": 28.3,
+   "angle_min_max": [
+    23.8,
+    30.3
+   ],
+   "pointe_Z": 0.275,
+   "relief_au_depart": 0.04
+  },
+  "D bord droit F1": {
+   "angle_sur_axe_deg_median": 21.6,
+   "angle_min_max": [
+    3.0,
+    25.9
+   ],
+   "pointe_Z": 0.465,
+   "relief_au_depart": 0.038
+  },
+  "E empattement droit": {
+   "angle_sur_axe_deg_median": 11.4,
+   "angle_min_max": [
+    10.0,
+    12.0
+   ],
+   "pointe_Z": 0.29,
+   "relief_au_depart": 0.042
+  },
+  "K1 dos gauche": {
+   "angle_sur_axe_deg_median": 51.0,
+   "angle_min_max": [
+    38.6,
+    53.3
+   ],
+   "pointe_Z": 0.27,
+   "relief_au_depart": 0.004
+  },
+  "K2 dos centre": {
+   "angle_sur_axe_deg_median": 20.8,
+   "angle_min_max": [
+    2.1,
+    35.6
+   ],
+   "pointe_Z": 0.33,
+   "relief_au_depart": 0.004
+  },
+  "K3 dos droit": {
+   "angle_sur_axe_deg_median": 26.7,
+   "angle_min_max": [
+    19.3,
+    40.9
+   ],
+   "pointe_Z": 0.37,
+   "relief_au_depart": 0.004
+  },
+  "L2": {
+   "angle_sur_axe_deg_median": 32.0,
+   "angle_min_max": [
+    32.0,
+    32.0
+   ],
+   "pointe_Z": 0.474,
+   "relief_au_depart": 0.038
+  },
+  "L5 dos": {
+   "angle_sur_axe_deg_median": 34.0,
+   "angle_min_max": [
+    34.0,
+    34.0
+   ],
+   "pointe_Z": 0.373,
+   "relief_au_depart": 0.016
+  }
+ }
+}
