@@ -168,11 +168,13 @@ ShopCatalog.EFFECT_LABEL = "FX"
 -- formé la caisse AWP · SÉRIE 2 (#493), ceux de la M9 la caisse M9 · SÉRIE 2 (#515). En réserve depuis : REQUIEM
 -- (#623), exceptionnel illustré de l'AWP, et ZONE (#629), légendaire illustré de la M9. Caisses à thème (#631) : les
 -- skins de film (LOGOGRAMME, REMORQUEUR, REQUIEM pour l'AWP ; SPHINX, HÔTE, ZONE pour la M9) quittent les séries 2 et
--- attendent ici d'être assez nombreux pour une caisse FILM par arme (4 communs, 3 rares, 2 exceptionnels, 1 légendaire)
+-- attendent ici d'être assez nombreux pour une caisse FILM par arme (4 communs, 3 rares, 2 exceptionnels, 1 légendaire).
+-- MOSAÏQUE (#771), légendaire illustré de l'AWP, attend ici sa caisse (l'admin l'a via le catalogue complet)
 ShopCatalog.RESERVE = {
 	["weapon.awp"] = {
 		common = { "logogramme" },
 		exceptional = { "remorqueur", "requiem" },
+		legendary = { "mosaique" },
 	},
 	["weapon.m9bayonet"] = {
 		rare = { "sphinx", "hote" },
