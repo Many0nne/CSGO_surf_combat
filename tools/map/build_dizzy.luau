@@ -197,7 +197,7 @@ local function spawns(parent, data)
 	local f = folder(parent, "GroundSpawns")
 	for i, s in data.spawns do
 		local feet = Vector3.new(s[2], s[3] - 0.406 * data.scale.v + 0.5, s[4]) + OFFSET
-		local cf = CFrame.lookAt(feet, feet + Vector3.new(s[5], 0, s[6]))
+		local cf = MapBuild.aim(feet, Vector3.new(s[5], 0, s[6]))
 		spawnPoint(f, string.format("%s%02d", s[1], i), cf, s[1], nil)
 	end
 	local n = 0

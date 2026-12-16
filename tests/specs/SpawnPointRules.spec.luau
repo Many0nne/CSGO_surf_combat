@@ -18,6 +18,26 @@ return function(T, Loader)
 	local WEST = Vector3.new(1780, 10, -110)
 	local EAST = Vector3.new(2210, 10, -400)
 
+	T.describe("SpawnPointRules.rootFrame", function()
+		T.it("regarde dans la direction horizontale du point, debout", function()
+			for _, look in
+				{ Vector3.new(0, 0, 1), Vector3.new(0, 0, -1), Vector3.new(1, 0, 0), Vector3.new(-1, 0, 1).Unit }
+			do
+				local cf = Rules.rootFrame(Vector3.new(1, 2, 3), look)
+				T.expectNear((cf.LookVector - look).Magnitude, 0, 1e-5)
+				T.expectNear(cf.UpVector.Y, 1, 1e-5)
+				T.expectNear((cf.Position - Vector3.new(1, 2, 3)).Magnitude, 0, 1e-5)
+			end
+		end)
+
+		T.it("ignore l'inclinaison du point et garde le regard par défaut sans direction", function()
+			local tilted = Rules.rootFrame(Vector3.zero, Vector3.new(0, 0.6, 0.8))
+			T.expectNear(tilted.LookVector.Z, 1, 1e-5)
+			T.expectNear(tilted.UpVector.Y, 1, 1e-5)
+			T.expectNear(Rules.rootFrame(Vector3.zero, Vector3.zero).LookVector.Z, -1, 1e-5)
+		end)
+	end)
+
 	T.describe("SpawnPointRules.choose", function()
 		T.it("sans ennemi : tirage uniforme sur tous les points, tous sûrs", function()
 			local seen = {}

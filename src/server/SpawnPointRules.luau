@@ -104,4 +104,13 @@ function SpawnPointRules.choose(
 	return safe[pick(#safe)], true
 end
 
+-- Cette méthode permet de poser la racine d'un personnage en `position` en regardant dans la direction horizontale de
+-- `look` (LookVector du point d'apparition) lorsqu'il apparaît (#661) : rotation autour de Y seulement, il reste debout.
+function SpawnPointRules.rootFrame(position: Vector3, look: Vector3): CFrame
+	if look.X * look.X + look.Z * look.Z < 1e-6 then
+		return CFrame.new(position)
+	end
+	return CFrame.new(position) * CFrame.Angles(0, math.atan2(-look.X, -look.Z), 0)
+end
+
 return SpawnPointRules
