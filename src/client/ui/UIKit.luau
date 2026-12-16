@@ -293,14 +293,16 @@ end
 -- `textured` (#308) : l'arme garde ses textures et ses couleurs, éclairée, pour un grand rendu plutôt qu'une icône ;
 -- habillée du skin `skinId` (#268, nil : d'origine). `small` (#772, petits rendus de l'Inventaire : cartes, emplacements) :
 -- arme cadrée à la hauteur du cadre, crosse calée à gauche et canon coupé par le bord droit s'il dépasse (maquette), et
--- éclairée de face, plus fort : à cette taille, l'éclairage du grand rendu la laissait sombre et grise.
+-- éclairée de face, plus fort : à cette taille, l'éclairage du grand rendu la laissait sombre et grise. `whole` (avec
+-- `small`, emplacements de la colonne, reprise de #772) : arme entière, jamais coupée, même éclairage de face.
 function UIKit.weaponSilhouette(
 	parent: GuiObject,
 	viewmodelName: string,
 	aspect: number,
 	textured: boolean?,
 	skinId: string?,
-	small: boolean?
+	small: boolean?,
+	whole: boolean?
 ): ViewportFrame
 	local fov = 15
 	local viewport = UIKit.create("ViewportFrame", {
@@ -352,7 +354,7 @@ function UIKit.weaponSilhouette(
 		-- crosse touche presque le bord gauche, le canon sortant à droite ; une autre (M9) tient entière dans le cadre
 		local fitHalf = math.max(extents.X / 2 / aspect, extents.Y / 2)
 		halfHeight = fitHalf * UIKitRules.SMALL_ART_MARGIN
-		if UIKitRules.smallArtCrops(extents.X, extents.Y, aspect) then
+		if not whole and UIKitRules.smallArtCrops(extents.X, extents.Y, aspect) then
 			halfHeight = extents.Y / 2 * UIKitRules.SMALL_ART_MARGIN
 			-- Caméra déplacée vers la crosse (-X du profil, à gauche de l'image : la pointe est à droite)
 			shift = -(extents.X / 2 - halfHeight * aspect * (1 - UIKitRules.SMALL_ART_EDGE))

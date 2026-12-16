@@ -44,7 +44,7 @@ règles de #308 (section suivante) jusqu'à leur étape.
 | Ombre portée de 3 px dans les menus | Aucune ombre de texte dans les menus ; gardée en partie (HUD) |
 | Rouge d'impact au survol et pour « moi » dans les menus | Rouge **en partie seulement** (kills, chrono, vitesse max) ; « moi » = ligne en os plein |
 | Filets et contours os | Aplats. Seul contour : l'anneau de la carte regardée (et l'anneau de focus manette) |
-| Map et personnage derrière les menus | Décor de rampes gris teinté par le skin ; le personnage ne reste que dans Jouer |
+| Map et personnage derrière les menus | Décor de rampes gris teinté par la **rareté** du skin (Inventaire : skin regardé ; autres pages : sniper équipé) ; le personnage ne reste que dans Jouer |
 
 Toujours valables : pas d'élément incliné (les losanges de rareté sont la seule rotation), pas de sang, pas de traînée de
 vitesse, texte de 16 px au minimum, JOUER plus gros mais sans boîte, pas de clavier 2D, pas de panneau de score permanent,
@@ -141,14 +141,18 @@ référence : `docs/ui/refonte/ecrans/Inventaire.png`, `Inv-Skin.png`, `Inv-Cout
 `sources/Inventaire.dc.html` (les trois autres ne font que l'appeler avec un autre état).
 
 - **Décor** (`MenuDecor`) : image grise publiée `rbxassetid://78255567370244` (`assets/scene.png` de la refonte,
-  1600 x 900), `ImageLabel` plein écran en `Crop`, fond `Night` tant qu'elle charge. `ImageColor3` = teinte du skin
-  regardé (`SkinTints`, copie de `assets/Teintes.luau`), `NeutralTint` sans skin ou sans teinte, transition
-  `Motion.Tint` (0,4 s, Quad Out). Voile vitrine `Veil` vertical calé sur le bloc (0,45 en haut, 0 de 90 à 270 px, 0,62
-  à 440, 0,82 en bas), prolongé à sa valeur de bord au-dessus et au-dessous. L'image est préchargée avec le menu :
-  l'écran de chargement attend `MenuDecor.isReady()` en plus de la scène. **Un nouveau skin doit avoir sa teinte dans
-  `src/shared/SkinTints.luau`** (test `InventoryScreenRules.spec` : il échoue sinon ; la teinte se calcule sur la
-  couleur dominante du rendu, clarté 0,67 et saturation au plus 0,46 comme les autres). MOSAÏQUE (#773, arrivée après
-  la maquette) a la sienne, calculée ainsi.
+  1600 x 900), `ImageLabel` plein écran en `Crop`, fond `Night` tant qu'elle charge. **`ImageColor3` = teinte de la
+  rareté du skin regardé** (`src/shared/RarityTints.luau`, `InventoryScreenRules.tint`) : légendaire rouge,
+  exceptionnel violet, rare bleu, commun gris, d'origine `NeutralTint` ; transition `Motion.Tint` (0,4 s, Quad Out).
+  **Décision de l'utilisateur (reprise de l'étape 2), elle remplace la SPEC section 4 et `assets/Teintes.luau`** : la
+  teinte par skin (couleur dominante du rendu) donnait du bleu à Trempe, du jaune à Mosaïque (légendaires) et du gris à
+  Remorqueur (exceptionnel), sans lien avec la rareté affichée. Chaque teinte garde la teinte (h) de la couleur des
+  losanges, clarté 0,67 et saturation au plus 0,46 comme les anciennes (texte os lisible ; testé dans
+  `InventoryScreenRules.spec`, ainsi qu'une teinte par rareté de `ShopCatalog.RARITIES`). Un nouveau skin n'a rien à
+  ajouter : sa rareté suffit. **Les pages suivantes (Jouer, Réglages…) prendront la teinte de la rareté du sniper
+  équipé** (`InventoryScreenRules.tint(skin équipé)`). Voile vitrine `Veil` vertical calé sur le bloc (0,45 en haut, 0
+  de 90 à 270 px, 0,62 à 440, 0,82 en bas), prolongé à sa valeur de bord au-dessus et au-dessous. L'image est préchargée
+  avec le menu : l'écran de chargement attend `MenuDecor.isReady()` en plus de la scène.
 - **Bloc** (`UIKit.menuBlock`, `UIKitRules.menuLayout`) : 1280 x 720 à l'échelle `min(h / 720, w / 1280)` bornée
   0,6 - 1,6, centré ; descendu si son contenu (y = 84) passerait sous les boutons Roblox ; plus haut que la fenêtre
   (téléphone), la page défile. Le décor, lui, couvre tout l'écran (et le personnage du menu, qui tient le sniper
@@ -169,7 +173,10 @@ référence : `docs/ui/refonte/ecrans/Inventaire.png`, `Inv-Skin.png`, `Inv-Cout
   actif). Cartes `UIKit.skinCard` de 172,8 x 100 (5 par ligne, 12 px d'écart). **Petits rendus** (cartes, emplacements :
   `weaponSilhouette` avec `small`) : une arme bien plus longue que le cadre (AWP, `UIKitRules.smallArtCrops`) est
   cadrée à la hauteur du cadre (166 x 49 à y = 22), crosse à 3 % du bord gauche et canon coupé à droite, comme la
-  maquette ; une autre (M9, Karambit) tient entière. Éclairage de face, ambiant blanc : avec l'éclairage du grand rendu
+  maquette ; une autre (M9, Karambit) tient entière. **Emplacements de la colonne : arme toujours entière**
+  (`whole`, retour de l'utilisateur : le canon coupé de l'AWP gênait sur le skin équipé ; il l'accepte sur les cartes).
+  **Karambit couché** comme les autres couteaux, anneau à gauche, lame à droite, croc vers le haut
+  (`WeaponProfile.REFERENCES`, même face qu'avant) : debout, il ne remplissait pas les cadres larges. Éclairage de face, ambiant blanc : avec l'éclairage du grand rendu
   (ambiant 170), les petits rendus sortaient sombres et gris, les skins indiscernables (reprise 1 de l'étape 2). Aucun
   objet de plus par carte (25 rendus : 9,2 ms contre 9,7 à 11 ms avant, mesuré dans Studio). **Un clic regarde** la carte (anneau,
   teinte, fondu) ; **ÉQUIPER ou un double-clic** (deux activations à moins de 0,4 s) l'équipe : remote `EquipItem`,
@@ -182,6 +189,16 @@ référence : `docs/ui/refonte/ecrans/Inventaire.png`, `Inv-Skin.png`, `Inv-Cout
 - **Ancienne barre** gardée jusqu'à l'étape 3 (seul l'onglet ARMES devient INVENTAIRE) ; sur l'Inventaire, le titre
   « SURF FFA / COMBAT DE SURF » est masqué : il chevauchait le premier emplacement (y = 84 à 102 contre 96) et la SPEC
   le supprime avec la nouvelle barre.
+- **Rendus « flous » (reprise de l'étape 2, diagnostic mesuré dans Studio, solution pas encore choisie)** : la
+  résolution n'est pas en cause (arêtes aussi nettes, crénelées, qu'en 3D dans le monde), ni la distance à la caméra du
+  menu (arme à 4 956 studs ou à 12 : netteté identique, +3 %). Cause : un `ViewportFrame` sans enfant `Sky` n'a pas
+  d'éclairage d'environnement (doc Roblox : `EnvironmentSpecular/DiffuseScale` à 0), le relief (normal map) et la
+  rugosité des `SurfaceAppearance` disparaissent et le skin paraît plat et mou. Un `Sky` cloné dans le viewport rend le
+  grand rendu aussi net que l'arme posée en 3D dans le monde (laplacien 496 → 717, monde 941 sur fond de map, gradient
+  5,2 → 6,3 comme le monde) ; sur les cartes le gain est faible (+4 %), leur limite est la taille (AWP de ~160 px).
+  Coût mesuré : `Sky` sur le grand rendu seul ≈ 0 ms ; sur les 33 viewports de la page, +1,7 à 2,7 ms par image.
+  Piège pour un rendu en 3D dans le monde : la profondeur de champ du menu (`MenuBlur`, foyer à 17 studs) floute une arme
+  posée plus loin. Planches : `worktrees/.briefs/772-etape2/r1-netete-*`.
 - Écarts connus avec la maquette : pas d'ombre portée floue sous le grand rendu (pas de flou dans l'interface Roblox ;
   une copie nette décalée ferait un double contour) ; Karambit, Balisong et Miasma montrent leur vrai rendu là où la
   maquette, faute de rendu, dessinait une silhouette os.

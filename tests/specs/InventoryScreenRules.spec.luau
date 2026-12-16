@@ -1,4 +1,4 @@
--- Inventaire de la refonte (#772, étape 2) : une teinte de décor par skin (SkinTints), noms en casse de phrase, ordre
+-- Inventaire de la refonte (#772, étape 2) : une teinte de décor par rareté (RarityTints), noms en casse de phrase, ordre
 -- des cartes (décision de l'utilisateur), filtres par rareté à partir de 5 cartes, modèles de couteau, double-clic.
 return function(T, Loader)
 	local roblox = require("@lune/roblox")
@@ -12,7 +12,8 @@ return function(T, Loader)
 	local loader = Loader.new({}, globals)
 	local Rules = loader:require("src/client/ui/InventoryScreenRules")
 	local InventoryRules = loader:require("src/shared/InventoryRules")
-	local SkinTints = loader:require("src/shared/SkinTints")
+	local RarityTints = loader:require("src/shared/RarityTints")
+	local ShopCatalog = loader:require("src/shared/ShopCatalog")
 	local UITheme = loader:require("src/shared/UITheme")
 
 	-- Cette méthode permet de lister les skins d'une liste de cartes, « origin » pour la carte d'origine, lorsqu'un test
@@ -25,32 +26,77 @@ return function(T, Loader)
 		return table.concat(out, ",")
 	end
 
+	-- Cette méthode permet de donner teinte (degrés), saturation et clarté HSL d'une couleur lorsqu'un test compare une
+	-- teinte de décor à la couleur des losanges de sa rareté.
+	local function hsl(color): (number, number, number)
+		local r, g, b = color.R, color.G, color.B
+		local high, low = math.max(r, g, b), math.min(r, g, b)
+		local light, delta = (high + low) / 2, high - low
+		if delta == 0 then
+			return 0, 0, light
+		end
+		local hue
+		if high == r then
+			hue = ((g - b) / delta) % 6
+		elseif high == g then
+			hue = (b - r) / delta + 2
+		else
+			hue = (r - g) / delta + 4
+		end
+		return hue * 60, delta / (1 - math.abs(2 * light - 1)), light
+	end
+
 	T.describe("InventoryScreenRules : teinte du décor", function()
-		T.it("chaque skin du catalogue a sa teinte (sinon l'ajouter dans src/shared/SkinTints.luau)", function()
+		T.it("chaque rareté de ShopCatalog.RARITIES a sa teinte, et aucune autre", function()
+			local missing, known = {}, {}
+			for _, rarity in ShopCatalog.RARITIES do
+				known[rarity.id] = true
+				if RarityTints[rarity.id] == nil then
+					table.insert(missing, rarity.id)
+				end
+			end
+			for id in RarityTints do
+				if not known[id] then
+					table.insert(missing, "orpheline " .. id)
+				end
+			end
+			T.expectEqual(table.concat(missing, ", "), "", "raretés sans teinte")
+		end)
+
+		T.it("teinte = couleur des losanges, clarté 0,67 et saturation au plus 0,46 (texte os lisible)", function()
+			for _, rarity in ShopCatalog.RARITIES do
+				local tint = RarityTints[rarity.id]
+				local source = roblox.Color3.fromRGB(rarity.color[1], rarity.color[2], rarity.color[3])
+				local hue, saturation, light = hsl(tint)
+				local sourceHue, sourceSaturation = hsl(source)
+				local hueGap = math.abs(hue - sourceHue)
+				T.expect(math.min(hueGap, 360 - hueGap) < 3, rarity.id .. " : teinte des losanges")
+				T.expect(math.abs(light - 0.67) < 0.01, rarity.id .. " : clarté 0,67")
+				T.expect(
+					math.abs(saturation - math.min(sourceSaturation, 0.46)) < 0.02,
+					rarity.id .. " : saturation bridée à 0,46"
+				)
+			end
+		end)
+
+		T.it("teinte de la rareté du skin, NeutralTint d'origine ou pour un id inconnu", function()
+			T.expectEqual(Rules.tint("skin.awp.trempe"), RarityTints.legendary)
+			T.expectEqual(Rules.tint("skin.awp.mosaique"), RarityTints.legendary)
+			T.expectEqual(Rules.tint("skin.awp.irezumi"), RarityTints.exceptional)
+			T.expectEqual(Rules.tint("skin.awp.remorqueur"), RarityTints.exceptional)
+			T.expectEqual(Rules.tint(nil), UITheme.Colors.NeutralTint)
+			T.expectEqual(Rules.tint("skin.awp.inconnu"), UITheme.Colors.NeutralTint)
+			T.expectEqual(Rules.tint("weapon.awp"), UITheme.Colors.NeutralTint)
+		end)
+
+		T.it("chaque skin du catalogue a une rareté, donc une teinte de rareté", function()
 			local missing = {}
 			for _, item in InventoryRules.ITEMS do
-				if item.type == "skin" and SkinTints[item.id] == nil then
+				if item.type == "skin" and Rules.tint(item.id) == UITheme.Colors.NeutralTint then
 					table.insert(missing, item.id)
 				end
 			end
-			T.expectEqual(table.concat(missing, ", "), "", "skins sans teinte")
-		end)
-
-		T.it("aucune teinte orpheline : chaque teinte désigne un skin du catalogue", function()
-			local orphans = {}
-			for id in SkinTints do
-				local item = InventoryRules.item(id)
-				if not (item and item.type == "skin") then
-					table.insert(orphans, id)
-				end
-			end
-			T.expectEqual(table.concat(orphans, ", "), "", "teintes sans skin")
-		end)
-
-		T.it("teinte du skin, NeutralTint sans skin ou pour un id inconnu", function()
-			T.expectEqual(Rules.tint("skin.awp.irezumi"), SkinTints["skin.awp.irezumi"])
-			T.expectEqual(Rules.tint(nil), UITheme.Colors.NeutralTint)
-			T.expectEqual(Rules.tint("skin.awp.inconnu"), UITheme.Colors.NeutralTint)
+			T.expectEqual(table.concat(missing, ", "), "", "skins sans rareté")
 		end)
 	end)
 

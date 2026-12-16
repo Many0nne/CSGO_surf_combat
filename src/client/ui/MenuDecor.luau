@@ -1,6 +1,6 @@
 -- Décor des menus refaits (#772, docs/ui/refonte/SPEC.md section 4) : une image de rampes grise plein écran
--- (assets/scene.png de la refonte), teintée par ImageColor3 à la couleur du skin regardé (SkinTints, transition
--- Motion.Tint), avec le voile vertical des pages vitrine (Inventaire, Shop). Préchargée avec le menu : l'écran de
+-- (assets/scene.png de la refonte), teintée par ImageColor3 à la couleur de la rareté du skin regardé (RarityTints,
+-- InventoryScreenRules.tint ; transition Motion.Tint), avec le voile vertical des pages vitrine (Inventaire, Shop). Préchargée avec le menu : l'écran de
 -- chargement attend MenuDecor.isReady. À l'étape 2, seul l'Inventaire s'en sert.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 

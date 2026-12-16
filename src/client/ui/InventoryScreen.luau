@@ -543,7 +543,9 @@ local function paintSlot(view: SlotView, index: number)
 			view.viewport = nil
 		end
 		if viewmodel then
-			view.viewport = UIKit.weaponSilhouette(view.art, viewmodel, L.SlotArt.X / L.SlotArt.Y, true, skin, true)
+			-- Arme entière dans l'emplacement (retour de l'utilisateur : canon de l'AWP coupé ; gardé sur les cartes)
+			local aspect = L.SlotArt.X / L.SlotArt.Y
+			view.viewport = UIKit.weaponSilhouette(view.art, viewmodel, aspect, true, skin, true, true)
 		end
 	end
 	if view.viewport then
