@@ -262,5 +262,17 @@ return function(T, Loader)
 			_, fire = Rules.combatGaze(5, Config.COMBAT_COOLDOWN + Config.COMBAT_AIM_TIME)
 			T.expectEqual(fire, true, "retire")
 		end)
+
+		T.it("au couteau, frappe dès sa réaction passée et garde la cible en face (#706)", function()
+			local looking, fire = Rules.combatGaze(Config.REACTION_TIME - 0.01, nil, true)
+			T.expectEqual(looking, true, "se tourne dès qu'il voit")
+			T.expectEqual(fire, false, "pas de coup avant le temps de réaction")
+			_, fire = Rules.combatGaze(Config.REACTION_TIME, nil, true)
+			T.expectEqual(fire, true, "coup sans le temps de visée de l'AWP")
+			-- Contact de moins d'une seconde en bhop : la pause de l'AWP (COMBAT_COOLDOWN) empêchait tout coup
+			looking, fire = Rules.combatGaze(5, 0.1, true)
+			T.expectEqual(looking, true, "après un tir ou un coup : regard gardé sur la cible")
+			T.expectEqual(fire, true, "la cadence de l'arme espace les coups, pas COMBAT_COOLDOWN")
+		end)
 	end)
 end
