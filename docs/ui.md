@@ -1109,7 +1109,8 @@ Règles serveur : `docs/architecture.md`, « Achat d'une caisse ». Dans la vue 
   ACHETER reste ouvert, le serveur répond `region` s'il le faut.
 - **Ouverture de test** (admin et Studio) : « OUVERTURE DE TEST · GRATUITE », texte os atténué 16 px sous ACHETER ;
   OUVRIR ne remplace plus ACHETER. Pour tester l'achat avec le compte propriétaire (admin, donc TOUT OBTENU), poser
-  `DebugInventory = "default"` (contexte serveur) ; `DebugDollars` et `DebugGems` donnent des dollars et des gemmes.
+  `DebugInventory = "default"` (contexte serveur) ; `DebugDollars` et `DebugGems` donnent des dollars et des gemmes ; `DebugDailyReward = true` (contexte serveur) remet la
+  récompense du jour à récupérer (#758).
 
 ## Portant des tenues (#543)
 

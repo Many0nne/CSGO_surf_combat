@@ -1184,6 +1184,28 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("WalletStore : DebugDailyReward (Studio, #758)", function()
+		T.it("remet rewardDay à 0 dans la sauvegarde et republie l'attribut, sans toucher au solde", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			local claimed = Loader.new({}):require("src/shared/DailyRewardRules")
+			server.transact(alice, function(record)
+				local w = claimed.claim(record.wallet, 20421)
+				record.wallet = w
+				return record, nil
+			end)
+			T.expectEqual(storedWallet(ds, 1).rewardDay, 20421, "récupérée")
+			alice.attributes.DebugDailyReward = true
+			server.Wallet.applyDebug(alice)
+			T.expectEqual(alice.attributes.DebugDailyReward, nil, "attribut remis à nil")
+			T.expectEqual(storedWallet(ds, 1).rewardDay, 0, "jour remis à 0")
+			T.expectEqual(alice.attributes.DailyReward, 0, "attribut informatif republié")
+			T.expectEqual(storedBalance(ds, 1), claimed.AMOUNT, "solde intact")
+		end)
+	end)
+
 	-- Tirages de la caisse AWP série 1 (chances 72 / 20 / 6 / 2, #554) : le roll 72 tire MUE (RARE), un roll de 10 MAQUIS (COMMUN)
 	local AWP1 = "crate.awp.serie1"
 	local ROLL_IMPACT = 72

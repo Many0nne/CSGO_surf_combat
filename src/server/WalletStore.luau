@@ -18,7 +18,12 @@ local InventoryStore = require(ServerScriptService.Server.InventoryStore)
 local TransactOutcome = require(ServerScriptService.Server.TransactOutcome)
 
 -- Attribut de debug de Studio par monnaie
-local DEBUG_ATTRIBUTES = { dollars = "DebugDollars", gems = "DebugGems" } :: { [WalletRules.Currency]: string }
+local DEBUG_REWARD_ATTRIBUTE = "DebugDailyReward"
+local DEBUG_ATTRIBUTES = {
+	dollars = "DebugDollars",
+	gems = "DebugGems",
+	rewardDay = DEBUG_REWARD_ATTRIBUTE,
+} :: { [string]: string }
 
 -- Issue d'une dépense : débitée (`ok`), solde stocké insuffisant (`insufficient`), solde pas chargé ou pas
 -- sauvegardable (`loading`), écriture en échec (`failed`, rien de débité), montant invalide (`invalid`)
@@ -101,11 +106,27 @@ local function applyDebugOf(player: Player, currency: WalletRules.Currency)
 	print("[" .. attribute .. "]", player.Name, value, result, before, "→", WalletStore.balance(player, currency))
 end
 
--- Cette méthode permet, dans Studio, d'appliquer les attributs `DebugDollars` et `DebugGems` posés en contexte serveur
--- lorsque l'un d'eux change ; sans accès aux API, le portefeuille devient un portefeuille de session.
+-- Cette méthode permet, dans Studio, de remettre `rewardDay` à 0 dans la sauvegarde du joueur lorsque l'attribut
+-- `DebugDailyReward` est posé (en contexte serveur), pour revoir le bloc et l'animation de la récompense du jour.
+local function resetDailyReward(player: Player)
+	if player:GetAttribute(DEBUG_REWARD_ATTRIBUTE) == nil then
+		return
+	end
+	player:SetAttribute(DEBUG_REWARD_ATTRIBUTE, nil)
+	InventoryStore.startSessionWallet(player)
+	local status, reason = InventoryStore.transact(player, function(record)
+		record.wallet.rewardDay = 0
+		return record, nil
+	end)
+	print("[" .. DEBUG_REWARD_ATTRIBUTE .. "]", player.Name, TransactOutcome.translate(status, reason))
+end
+
+-- Cette méthode permet, dans Studio, d'appliquer les attributs `DebugDollars`, `DebugGems` et `DebugDailyReward` posés en
+-- contexte serveur lorsque l'un d'eux change ; sans accès aux API, le portefeuille devient un portefeuille de session.
 function WalletStore.applyDebug(player: Player)
 	applyDebugOf(player, WalletRules.DOLLARS)
 	applyDebugOf(player, WalletRules.GEMS)
+	resetDailyReward(player)
 end
 
 -- Attributs de debug écoutés par init.server (Studio)
