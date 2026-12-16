@@ -15,7 +15,6 @@ return {
 	["FEEDBACK"] = "FEEDBACK",
 	["CHARGEMENT…"] = "LOADING…",
 	["CRÉDITS"] = "CREDITS",
-	["GEMMES"] = "GEMS",
 	["KILLS"] = "KILLS",
 	["MORTS"] = "DEATHS",
 	["ROUNDS"] = "ROUNDS",

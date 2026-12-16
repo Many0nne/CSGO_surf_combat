@@ -1,6 +1,6 @@
 -- Fenêtre des packs de gemmes (#395, gemmes depuis #736 ; docs/ui.md « Packs de gemmes ») : ouverte par « + GEMMES »
 -- sous le solde, sur la page SHOP. Écran secondaire du menu (`MenuPage` : bloc centré sur un voile, sans panneau) :
--- titre, packs côte à côte (jeton, montant, GEMMES, prix en Robux dans un contour os comme ACHETER), une ligne
+-- titre, packs côte à côte (gemme, montant, prix en Robux dans un contour os comme ACHETER), une ligne
 -- d'explication, RETOUR. Un clic sur un prix demande le prompt d'achat au serveur (remote `BuyCreditPack`), qui l'ouvre
 -- ou le refuse (joueur restreint) ; les gemmes arrivent ensuite par ProcessReceipt. Masquée pour
 -- un joueur restreint ou dont la restriction n'est pas encore connue (attribut `PaidRandomRestricted`).
@@ -165,7 +165,7 @@ local function onPromptFinished(userId: number, productId: number, isPurchased: 
 	endPurchase(true)
 end
 
--- Cette méthode permet de construire un pack (jeton, montant, CRÉDITS, prix en Robux dans un contour os) lorsque la
+-- Cette méthode permet de construire un pack (gemme, montant, prix en Robux dans un contour os) lorsque la
 -- fenêtre est construite.
 local function buildPack(parent: Frame, pack: GemPacks.Pack, order: number)
 	local column = UIKit.frame({
@@ -182,7 +182,7 @@ local function buildPack(parent: Frame, pack: GemPacks.Pack, order: number)
 		Padding = UDim.new(0, 8),
 		Parent = column,
 	})
-	UIKit.creditIcon(column, PACK_ICON, 3, { LayoutOrder = 1 })
+	UIKit.gemIcon(column, PACK_ICON, { LayoutOrder = 1 })
 	local amount = UIKit.frame({
 		Name = "Amount",
 		BackgroundTransparency = 1,
@@ -200,17 +200,6 @@ local function buildPack(parent: Frame, pack: GemPacks.Pack, order: number)
 		Size = UDim2.fromScale(1, 1),
 		ZIndex = 2,
 	}, 3)
-	UIKit.text({
-		Name = "Currency",
-		Text = WalletRules.UNITS.gems,
-		FontFace = F.DisplayMedium,
-		TextSize = UITheme.TextSize.Min,
-		TextColor3 = C.TextSoft,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.fromOffset(PACK_WIDTH, 22),
-		LayoutOrder = 3,
-		Parent = column,
-	})
 	-- Écart avant le prix : le contour se détache du montant
 	UIKit.frame({
 		Name = "Gap",

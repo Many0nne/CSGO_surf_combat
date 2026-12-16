@@ -884,11 +884,11 @@ l'étiquette BIENTÔT jusqu'à #393 (voir « Achat d'une caisse »).
   2,25 / 2,85 / 3,6 s, avant la tension) et tenue de la silhouette de 1,1 s, la plus longue. Le pochoir du couvercle est posé par le jeu, propre à chaque caisse (« S1-AWP », « FM-M9 », #434, `docs/assets.md`). Doublons possibles : le
   tirage suit les chances affichées même si le skin est déjà possédé ; un achat rembourse alors une part du prix
   (#393), l'ouverture de test ne donne rien de plus. Tout est dans `ShopCatalog`. L'étiquette de la vitrine (3,4 studs) tenait « AWP · SÉRIE 1 » + « 500 CRÉDITS »
-  (vérifié en Studio avant #736) ; sous-titre de la vue d'ensemble « SKINS ET EFFETS DE TIR » (« UNE PAR ARME ET PAR SÉRIE » avant la caisse d'effets, #566). Depuis #391, le prix est le jeton
-  suivi du montant : sur l'étiquette, le jeton (32 px) remplace le nom de la monnaie, qui ne tiendrait plus ; dans la
-  vue détail, jeton (34 px), montant puis l'unité de la gamme (« $ » ou « GEMMES », `ShopCatalog.unitOf`, #736). Le jeton
-  en laiton reste celui des crédits : une icône par monnaie est à faire avec #730. Le solde est en haut à droite de la
-  barre du menu (voir « Dollars »).
+  (vérifié en Studio avant #736) ; sous-titre de la vue d'ensemble « SKINS ET EFFETS DE TIR » (« UNE PAR ARME ET PAR SÉRIE » avant la caisse d'effets, #566). Depuis #391, le prix est le montant
+  suivi de l'icône de sa monnaie, comme au solde du menu (#755 : liasse pour une caisse basique, gemme pour une
+  premium, selon `ShopCatalog.currencyOf`) : sur l'étiquette, l'icône (32 px) remplace le nom de la monnaie, qui ne
+  tiendrait plus ; dans la vue détail, montant puis icône (34 px, repeinte à chaque caisse), sans unité écrite. Le solde est en haut à
+  droite de la barre du menu (voir « Dollars » et « Gemmes »).
 - **Modèle de la caisse (validé le 14/11/2026, #332)** : caisse d'armes en bois (piste B de
   `docs/ui/shop/planche_caisses.png`) : planches, cadre et écharpe en Z, coins et moraillons en acier, poignées en
   corde, bande peinte de la collection sur l'avant et le dessus du couvercle, numéro au pochoir. Elle reprend le bois des
@@ -1076,7 +1076,7 @@ Règles serveur : `docs/architecture.md`, « Achat d'une caisse ». Dans la vue 
 
 - **Contenu** : en-têtes os atténués « CHANCE » (au-dessus de la colonne des raretés) et « SI DOUBLON » (calé à
   droite), 16 px. Chaque ligne : skin, rareté et chance en pour cent (`ShopCatalog.chances`, total exactement 100 %,
-  « 1,07 % » s'il le faut), puis jeton 18 px et dollars rendus pour un doublon de cette rareté (part d'une caisse basique, #736). Visible avant l'achat
+  « 1,07 % » s'il le faut), puis dollars rendus pour un doublon de cette rareté, suivis de la liasse (24 px, #755) (part d'une caisse basique, #736). Visible avant l'achat
   (règle Roblox des objets aléatoires payants).
 - **ACHETER** : contour os, survol en rouge d'impact, comme l'ancien OUVRIR. Pendant la demande : « ACHAT… », contour
   atténué, pas de second clic, « ‹ SHOP » et les flèches de la caisse voisine figés (l'ouverture se joue sur le socle de
@@ -1132,8 +1132,8 @@ l'utilisateur : portant métallique blanc, montants perforés, deux barres). Ach
   d'un skin. Écartée : la variante gros plan.
 - **Rang** (`OutfitRackRules.slots`) : 6 cintres par barre au moins, tenues au milieu dans l'ordre du catalogue (prix
   puis nom), cintres vides de part et d'autre (comme le stock sans marque de la vitrine : un portant à moitié vide fait
-  magasin en rupture) ; au-delà de 6 tenues, les cintres se serrent. Étiquette os sur la traverse du haut : nom, jeton
-  et prix, ou POSSÉDÉE.
+  magasin en rupture) ; au-delà de 6 tenues, les cintres se serrent. Étiquette os sur la traverse du haut : nom, prix
+  et gemme, ou POSSÉDÉE.
 - **Réglé dans Studio** : cadre blanc en plastique lisse (en métal, il sortait gris foncé sous les lampes) ; deux
   lampes au plafond devant le portant, 2,4 et 75° (celles de la vitrine, 1,3 et 60°, laissaient montants et cadre dans
   l'ombre), allumées face au portant seulement.
@@ -1163,7 +1163,7 @@ python -I tools/shop/outfit_sheet.py <rendus> <planches> [préfixe]
 ## Dollars (#736, icône #752 ; jeton des crédits de #391)
 
 Monnaie gagnée en jouant (règles : `docs/economie.md`, « Deux monnaies » ; sauvegarde : `docs/architecture.md`,
-« Monnaies »). Les gemmes ne s'affichent pas tant que le shop est masqué. Achat des caisses : « Achat d'une caisse
+« Monnaies »). Les gemmes ont leur solde au menu depuis #755 (ci-dessous). Achat des caisses : « Achat d'une caisse
 (#393) ».
 
 - **Icône des dollars** (#752, choisie par l'utilisateur le 15/12/2026) : liasse de billets verte vue de 3/4, ceinturée
@@ -1172,7 +1172,7 @@ Monnaie gagnée en jouant (règles : `docs/economie.md`, « Deux monnaies » ; s
   92551349837161 « dinheiro » (emanuel14480), image 99926930625580 (`WalletRules.DOLLAR_ICON`, id de l'image retrouvé
   par l'Asset Delivery API, cf. `docs/assets.md`), posée par `UIKit.dollarIcon` (ombre noire décalée de 2 px, même
   code que le jeton). Si l'image disparaît du Creator Store (retirée, modérée), la republier en Decal du créateur de
-  l'expérience. Le jeton en laiton ci-dessous reste sur les prix du shop masqué et la récompense du jour.
+  l'expérience. Plus de jeton en laiton dans l'interface depuis #755 (voir « Gemmes »).
 - Pistes écartées (#752) :
   - « $ » ambré typographique (#736, `UIKit.dollarSign`) : l'utilisateur voulait « un dessin de stack de billets ou
     quelque chose du genre plutôt que juste un dollar ».
@@ -1184,24 +1184,39 @@ Monnaie gagnée en jouant (règles : `docs/economie.md`, « Deux monnaies » ; s
   - Le Creator Store a des dizaines de liasses de ce style (recherche « cash icon », « money stack », Decals) : le
     chercher avant de dessiner une icône d'objet courant.
 
-- **Jeton** (choisi par l'utilisateur le 15/11/2026, sans référence précise) : pièce en laiton, le métal des douilles,
-  frappée d'un réticule en creux (cercle, quatre branches, point central), tranche plus claire en haut à gauche, liseré
-  sombre pour rester lisible sur l'os des étiquettes du shop comme sur le fond sombre du menu. En couleur, pas teinté :
-  le laiton fait la monnaie. Branches et cercle de 9 px sur 128 : à 7, le réticule s'empâtait à 18 px.
-  `uv run tools/ui/make_credit_icon.py assets/ui/credits/jeton_credit.png --preview <planche.png>` (planche : l'icône
-  de 18 à 128 px sur fond sombre et sur os), Decal 103980310535300, image `WalletRules.ICON`, posé par
-  `UIKit.creditIcon` (ombre noire décalée comme le tir à la tête).
-- Pistes écartées (même question) : douille seule (se lit « munitions »), plaque d'identité (mal lue en petit), « C »
-  barré (générique).
+- **Jeton retiré (#755)** : le jeton en laiton frappé d'un réticule (choisi le 15/11/2026 pour les crédits de #391) a
+  disparu de l'interface, remplacé par la liasse (dollars) et la gemme. `WalletRules.ICON` et `UIKit.creditIcon` sont
+  supprimés ; `tools/ui/make_credit_icon.py` et `assets/ui/credits/jeton_credit.png` restent, sans usage. Pistes écartées
+  à l'époque : douille seule (se lit « munitions »), plaque d'identité, « C » barré.
 - **Solde** : en haut à droite de la barre du menu, à hauteur des onglets, sur toutes les pages (dans `MenuTabs`, donc
   au-dessus du shop) : montant en os à ombre (Oswald gras 24 px) puis l'icône des dollars (36 px), chiffres groupés par trois
   (`WalletRules.format`), « — » tant que le solde n'est pas chargé. Rien dans le HUD en partie (#394 : les gains se
-  lisent à la fin de la manche, pas pendant).
+  lisent à la fin de la manche, pas pendant). Les gemmes suivent sur la même ligne (voir « Gemmes »).
 - **Fin de manche (#394, #736)** : sous la dernière ligne du classement de l'écran de fin, centrés : « +N » en os à ombre
   (Oswald gras 26 px) puis l'icône des dollars (36 px ; rangée de 36 px de haut, attribut `RoundDollars`). Rien si la
   manche n'a rien rapporté, ou si le solde
   ne peut pas changer. Plus de « GAINS DU JOUR » ni de « PLAFOND DU JOUR ATTEINT » (plus de plafond par jour, #736).
 - **Prix du shop** : voir « Shop : salle de présentation ».
+
+## Gemmes (#755)
+
+Monnaie payante (Robux, `docs/economie.md`) : le socle (`WalletRules`, `WalletStore`, `LocalWallet`) vient de #736, #755
+l'a rendue visible.
+
+- **Icône** (choisie par l'utilisateur le 16/12/2026) : diamant bleu facetté à contour sombre, vue de 3/4, même style que
+  la liasse. Creator Store, Decal 120462456764736 « Diamond Icon » (hrabren89, domaine public), image
+  `WalletRules.GEM_ICON` (70960725607923), utilisée telle quelle, rien de publié. Posée par `UIKit.gemIcon` (ombre noire
+  décalée de 2 px). Secours si elle disparaît du Creator Store : Decals 136381410613643 (gemme violette à contour),
+  82727604000705 (diamant cyan), 101741244912614 (diamant violet), aimées aussi par l'utilisateur.
+- **Solde** : sur la ligne des dollars, après eux : « 25 000 [liasse]   120 [gemme] », icône de 36 px, 20 px d'écart
+  en plus des 8 px de la ligne ; visible même à 0, « — » tant que l'attribut `Gems` n'est pas posé ; suit le
+  changement sans animation. Affichage seul : pas cliquable (les packs Robux reviendront avec le shop, #730).
+- **Prix** : toujours le montant puis l'icône de sa monnaie, comme au solde (« 100 [gemme] », « 4 000 [liasse] »).
+  `WalletRules.ICONS[monnaie]` donne l'image de chaque monnaie, `UIKit.currencyIcon` / `setCurrencyIcon` la
+  posent (la vue détail d'une caisse repeint la sienne selon `ShopCatalog.currencyOf`). Plus de mot « $ » ni
+  « GEMMES » : caisse basique = liasse, premium = gemme (étiquettes 3D de la vitrine, vue détail), tenues = gemme
+  (portant, vue détail), pack de gemmes = gemme au-dessus du montant, remboursement d'un doublon = liasse.
+- Debug Studio : `DebugGems` (contexte serveur, comme `DebugDollars`) pose un solde de gemmes de session.
 
 ## Récompense du jour (#616)
 
@@ -1210,14 +1225,15 @@ Règles : `docs/economie.md`. `src/client/ui/DailyRewardBlock.luau`, construit p
 - **Place (choix de l'utilisateur, 29/11/2026)** : bloc compact sous le solde, aligné à droite, sur toutes les pages du
   menu (y = 68) ; au shop, sous « + GEMMES » (y = 148). Piste écartée : fenêtre centrée
   à la première arrivée du jour (plus visible, mais interrompt le joueur à chaque connexion).
-- **Contenu** : « RÉCOMPENSE DU JOUR » en libellé ambré ; dessous, jeton 22 px, « +N » (`DailyRewardRules.AMOUNT`, en dollars depuis #736) en os à ombre (Oswald gras
-  22 px) et RÉCUPÉRER dans un contour os de 2 px (124 x 34, Oswald gras 18 px, texte en rouge d'impact au survol : le
+- **Contenu** : « RÉCOMPENSE DU JOUR » en libellé ambré ; dessous, « +N » (`DailyRewardRules.AMOUNT`, en dollars depuis
+  #736) en os à ombre (Oswald gras 22 px), la liasse des dollars (28 px, #753 : à 22 px le détail des billets se
+  perdait) et RÉCUPÉRER dans un contour os de 2 px (124 x 34, Oswald gras 18 px, texte en rouge d'impact au survol : le
   bouton « + GEMMES » du shop). Récupérée : « PROCHAINE DANS 9 H 12 » (« 12 MIN » sous l'heure) en os à ombre,
   repeint toutes les 20 s. Refus : une ligne en rouge d'impact 3 s (« DÉJÀ RÉCUPÉRÉE », « SOLDE EN CHARGEMENT »,
   « RÉESSAIE PLUS TARD »). Masqué tant que l'attribut `DailyReward` n'est pas posé (solde pas chargé).
 - **Au clic** : bouton atténué pendant l'écriture ; le solde affiché est figé (l'attribut `Dollars` arrive avant la
-  réponse du serveur), puis 8 jetons partent du jeton du bloc en arc (0,55 s chacun, 0,06 s d'écart) jusqu'au jeton du
-  solde, qui bat à chaque arrivée (`Motion.Pop`) ; dès le premier, le montant compte jusqu'au nouveau solde (0,6 s).
+  réponse du serveur), puis 8 liasses (28 px) partent de celle du bloc en arc (0,55 s chacune, 0,06 s d'écart) jusqu'à la
+  liasse du solde, qui bat à chaque arrivée (`Motion.Pop`) ; dès le premier, le montant compte jusqu'au nouveau solde (0,6 s).
 
 ## Packs de gemmes (#395, #736)
 
@@ -1229,7 +1245,7 @@ Achat de gemmes en Robux (règles : `docs/economie.md`). Sur la page SHOP seulem
   seulement une fois les vrais ids des produits collés (`GemPacks.isReady`).
 - **Fenêtre** (`CreditPackWindow`, gabarit des écrans secondaires `MenuPage` : bloc centré sur un voile, sans panneau,
   sous la barre du menu dont le solde reste visible) : titre « PACKS DE GEMMES », quatre packs côte à côte (#555,
-  colonnes de 180 px espacées de 20 dans les 780 px du bloc ; jeton 56 px, montant Oswald gras 52 px, « GEMMES », prix « 99 R$ » dans un contour os comme ACHETER), une ligne atténuée
+  colonnes de 180 px espacées de 20 dans les 780 px du bloc ; gemme 56 px, montant Oswald gras 52 px (plus de mot « GEMMES », #755), prix « 99 R$ » dans un contour os comme ACHETER), une ligne atténuée
   « PAIEMENT EN ROBUX · LES GEMMES ARRIVENT DÈS QUE ROBLOX CONFIRME L'ACHAT », RETOUR en bas au centre. Pendant
   qu'elle est ouverte, la colonne du shop et l'aide de la vitrine sont masquées (elles chevaucheraient le bloc ou
   parleraient de caisses inertes) et la salle ne réagit plus à la souris (`ShopScene.setInteractive`). Un voile plein
@@ -1237,8 +1253,6 @@ Achat de gemmes en Robux (règles : `docs/economie.md`). Sur la page SHOP seulem
   les côtés et concurrençaient les packs (vu dans Studio). Un clic sur un prix : le serveur ouvre le prompt de Roblox ; un refus s'affiche
   sous les packs (étiquette rouge d'impact, 3 s), les gemmes reçues en ambre (« +100 GEMMES »).
 - Le prix en Robux s'écrit « R$ » : pas d'icône Robux dans les polices de l'interface.
-
-![Planche du jeton](ui/credits/planche_jeton.png)
 
 ## Écran de chargement (#480)
 

@@ -29,15 +29,15 @@ export type Wallet = {
 
 WalletRules.DOLLARS = "dollars" :: Currency
 WalletRules.GEMS = "gems" :: Currency
--- Unité affichée après un montant (« 20 000 $ », « 100 GEMMES »)
-WalletRules.UNITS = { dollars = "$", gems = "GEMMES" } :: { [Currency]: string }
--- Jeton des prix du shop (masqué, #744) : jeton en laiton frappé d'un réticule, en couleur (pas teinté).
--- assets/ui/credits/jeton_credit.png (tools/ui/make_credit_icon.py, Decal 103980310535300 ; ci-dessous l'id de l'image
--- contenue dans le Decal). À remplacer par une icône par monnaie quand le shop revient (#730)
-WalletRules.ICON = "rbxassetid://133766247138455"
 -- Icône des dollars (#752, choisie par l'utilisateur au Creator Store) : liasse de billets verte ceinturée d'orange,
 -- liseré sombre, image carrée. Decal 92551349837161 « dinheiro » ; ci-dessous l'id de l'image contenue dans le Decal
 WalletRules.DOLLAR_ICON = "rbxassetid://99926930625580"
+-- Icône des gemmes (#755, choisie par l'utilisateur au Creator Store) : diamant bleu facetté à contour sombre, vue de 3/4,
+-- image carrée. Decal 120462456764736 « Diamond Icon » (hrabren89, domaine public) ; ci-dessous l'id de l'image contenue
+-- dans le Decal
+WalletRules.GEM_ICON = "rbxassetid://70960725607923"
+-- Icône de chaque monnaie, partout où un montant ou un prix est affiché (plus de jeton depuis #755)
+WalletRules.ICONS = { dollars = WalletRules.DOLLAR_ICON, gems = WalletRules.GEM_ICON } :: { [Currency]: string }
 -- Solde d'un nouveau joueur, dans chaque monnaie
 WalletRules.STARTING_BALANCE = 0
 -- Crédits d'avant #736 par gemme (taux des packs : 500 crédits → 100 gemmes), pour convertir les crédits achetés
@@ -271,12 +271,6 @@ function WalletRules.format(amount: number?): string
 	local digits = string.format("%.0f", amount)
 	local out = string.reverse((string.gsub(string.reverse(digits), "(%d%d%d)", "%1 ")))
 	return (string.gsub(out, "^ ", ""))
-end
-
--- Cette méthode permet d'écrire un montant suivi de son unité (« 20 000 $ », « 100 GEMMES ») lorsqu'un prix ou un gain
--- est affiché ; nil (non chargé) → « — $ ».
-function WalletRules.label(amount: number?, currency: Currency): string
-	return WalletRules.format(amount) .. " " .. WalletRules.UNITS[currency]
 end
 
 return WalletRules
