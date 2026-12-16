@@ -56,6 +56,7 @@ local InputModule = require(script.input.InputModule)
 local HighlightRecorder = require(script.systems.highlight.HighlightRecorder)
 local AnalyticsClient = require(script.systems.analytics.AnalyticsClient)
 local MainMenu = require(script.ui.MainMenu)
+local MenuDecor = require(script.ui.MenuDecor)
 local ShopScreen = require(script.ui.ShopScreen)
 local InGameMenu = require(script.ui.InGameMenu)
 local ChatFeed = require(script.ui.ChatFeed)
@@ -168,12 +169,12 @@ PrisonClient.init()
 -- GameStateController orchestre les transitions d'état, le spawn et tous les UIs.
 -- Il appelle setupCharacter au bon moment (après LoadCharacter côté serveur).
 GameStateController.init(player, setupCharacter, stopCharacter)
--- Écran de chargement du lancement (#480, ReplicatedFirst) : levé quand la scène du menu est construite et chargée, ou
--- dès que le joueur a quitté le menu (arrivée sur l'entraînement : la scène du menu n'est jamais finie). Volets de
+-- Écran de chargement du lancement (#480, ReplicatedFirst) : levé quand la scène du menu est construite et chargée (et
+-- l'image du décor de l'Inventaire, #772), ou dès que le joueur a quitté le menu (arrivée sur l'entraînement : la scène du menu n'est jamais finie). Volets de
 -- Transition encore fermés (apparition en cours) : ils prennent le relais d'un coup ; sinon l'écran s'ouvre sur le jeu
 LoadingScreen.setReadiness(function()
 	local state = GameStateController.getState()
-	return MenuScene.isReady() or (state ~= "MENU" and state ~= "INFOS")
+	return (MenuScene.isReady() and MenuDecor.isReady()) or (state ~= "MENU" and state ~= "INFOS")
 end, Transition.isClosed)
 -- Analytics (#527) : écran courant signalé au serveur à chaque changement (chargement, partie, onglet, vue du shop)
 AnalyticsClient.init(function(): string?

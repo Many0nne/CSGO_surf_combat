@@ -173,6 +173,33 @@ function UIKitRules.menuScrolls(width: number, height: number): boolean
 	return UIKitRules.rawMenuScale(width, height) < UIKitRules.MENU_SCALE_MIN
 end
 
+-- Placement du bloc d'un menu refait dans la fenêtre (px écran) : échelle, coin haut gauche, hauteur à faire défiler
+export type MenuLayout = { scale: number, x: number, y: number, canvasHeight: number, scrolls: boolean }
+
+-- Haut du contenu des pages (px de maquette : grand rendu, colonne de gauche) et écart minimal sous les boutons Roblox
+UIKitRules.MENU_CONTENT_TOP = 84
+UIKitRules.MENU_TOPBAR_GAP = 8
+
+-- Cette méthode permet de placer le bloc de 1280 x 720 d'un menu refait lorsque la fenêtre ou la barre de Roblox
+-- change : centré à l'échelle menuScale, descendu si son contenu (y = 84) passerait sous les boutons Roblox
+-- (`topInset`, px écran), jamais au-dessus du bord ; s'il dépasse alors la fenêtre, la page défile verticalement.
+function UIKitRules.menuLayout(width: number, height: number, topInset: number): MenuLayout
+	local layout = UITheme.Layout
+	local scale = UIKitRules.menuScale(width, height)
+	local blockWidth, blockHeight = layout.ReferenceWidth * scale, layout.ReferenceHeight * scale
+	local centered = (height - blockHeight) / 2
+	local belowTopbar = topInset + UIKitRules.MENU_TOPBAR_GAP - UIKitRules.MENU_CONTENT_TOP * scale
+	local y = math.floor(math.max(0, centered, belowTopbar) + 0.5)
+	local canvasHeight = math.max(height, math.ceil(y + blockHeight))
+	return {
+		scale = scale,
+		x = math.floor((width - blockWidth) / 2 + 0.5),
+		y = y,
+		canvasHeight = canvasHeight,
+		scrolls = canvasHeight > height,
+	}
+end
+
 -- Cette méthode permet de donner le texte d'une pastille lorsque son nombre change ; nil à zéro ou moins (elle
 -- disparaît).
 function UIKitRules.badgeText(count: number): string?

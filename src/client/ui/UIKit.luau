@@ -936,8 +936,10 @@ local KIT = {
 	TabHeight        = 44,
 	TabPadding       = 13, -- marge de chaque côté d'un onglet de la barre du haut
 	TabBadgeGap      = 6,
-	FilterHeight     = 36,
-	FilterGap        = 20,
+	FilterHeight     = 32, -- filtres d'une grille (sources/Inventaire.dc.html, la page validée)
+	FilterGap        = 6,
+	FilterPadding    = 10, -- marge de chaque côté d'un filtre ; son trait couvre toute sa largeur
+	FilterItemGap    = 8,  -- entre losanges, nom et nombre d'un filtre
 	CardSize         = Vector2.new(170, 106),
 	CardArtAspect    = 330 / 97, -- largeur / hauteur du rendu de l'arme dans la carte
 }
@@ -1416,7 +1418,8 @@ function UIKit.skinCard(parent: Instance, options: SkinCardOptions, props: { [st
 	}
 end
 
-export type TabItem = { id: string, label: string }
+-- Onglet ou filtre : `rarity` (losanges devant le nom) et `count` (nombre en TextSoft après le nom) servent aux filtres
+export type TabItem = { id: string, label: string, rarity: string?, count: number? }
 
 export type TabOptions = {
 	height: number?,
@@ -1424,6 +1427,8 @@ export type TabOptions = {
 	gap: number?, -- écart entre deux onglets
 	textSize: number?,
 	underlineY: number?, -- haut du trait de 3 px, depuis le haut de la rangée
+	itemGap: number?, -- écart entre les morceaux d'un onglet (losanges, nom, nombre, pastille)
+	underlineFull: boolean?, -- trait sous tout l'onglet, marges comprises (filtres), sinon sous le texte seul
 }
 
 export type TabBar = {
@@ -1441,7 +1446,8 @@ function UIKit.tabs(parent: Instance, items: { TabItem }, options: TabOptions?, 
 	local padding = opts.padding or KIT.TabPadding
 	local textSize = opts.textSize or TS.Label
 	-- Trait sous la ligne de texte (box-shadow de 3 px de la maquette) : moitié de la rangée plus moitié de l'interligne
-	local underlineY = opts.underlineY or math.floor(height / 2 + textSize * 0.75)
+	-- CSS (1,5 fois la taille CSS, soit le TextSize divisé par UITheme.CssText)
+	local underlineY = opts.underlineY or math.floor(height / 2 + textSize / UITheme.CssText * 0.75)
 	local bar = UIKit.frame(merged({
 		Name = "Tabs",
 		BackgroundTransparency = 1,
@@ -1488,8 +1494,9 @@ function UIKit.tabs(parent: Instance, items: { TabItem }, options: TabOptions?, 
 		if factor <= 0 then
 			return
 		end
-		local x = (entry.label.AbsolutePosition.X - bar.AbsolutePosition.X) / factor
-		local width = entry.label.AbsoluteSize.X / factor
+		local under: GuiObject = if opts.underlineFull then entry.button else entry.label
+		local x = (under.AbsolutePosition.X - bar.AbsolutePosition.X) / factor
+		local width = under.AbsoluteSize.X / factor
 		local goals = { Position = UDim2.fromOffset(x, underlineY), Size = UDim2.fromOffset(width, KIT.Ring) }
 		if animate and underline.Visible and not UIKit.reducedMotion() then
 			UIKit.tween(underline, Motion.Nav, goals)
@@ -1514,9 +1521,12 @@ function UIKit.tabs(parent: Instance, items: { TabItem }, options: TabOptions?, 
 			FillDirection = Enum.FillDirection.Horizontal,
 			VerticalAlignment = Enum.VerticalAlignment.Center,
 			SortOrder = Enum.SortOrder.LayoutOrder,
-			Padding = UDim.new(0, KIT.TabBadgeGap),
+			Padding = UDim.new(0, opts.itemGap or KIT.TabBadgeGap),
 			Parent = button,
 		})
+		if item.rarity then
+			UIKit.rarityDiamonds(button, item.rarity, { LayoutOrder = 0 })
+		end
 		local label = UIKit.text({
 			Name = "Label",
 			Text = item.label,
@@ -1528,6 +1538,20 @@ function UIKit.tabs(parent: Instance, items: { TabItem }, options: TabOptions?, 
 			LayoutOrder = 1,
 			Parent = button,
 		})
+		if item.count then
+			-- Nombre de cartes du filtre : TextSoft, graisse normale, actif ou non (maquette)
+			UIKit.text({
+				Name = "Count",
+				Text = tostring(item.count),
+				FontFace = F.Body,
+				TextSize = textSize,
+				TextColor3 = C.TextSoft,
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromOffset(0, height),
+				LayoutOrder = 3,
+				Parent = button,
+			})
+		end
 		UIKit.setFocusRing(button)
 		local binding = UIKit.bindStates(button, function(state, instant)
 			paint(label, { TextColor3 = UIKitRules.tabColor(state, activeId == item.id) }, instant)
@@ -1582,15 +1606,18 @@ function UIKit.tabs(parent: Instance, items: { TabItem }, options: TabOptions?, 
 	}
 end
 
--- Cette méthode permet de créer une rangée de filtres (16 px, 20 px d'écart, trait os de 3 px sous le filtre actif)
--- lorsqu'une grille de cartes en propose (Inventaire : à partir de 5 cartes).
+-- Cette méthode permet de créer une rangée de filtres (32 px, 16 px, 10 px de marge, 6 px d'écart, losanges de la
+-- rareté et nombre de cartes, trait os de 3 px sous tout le filtre actif) lorsqu'une grille de cartes en propose
+-- (Inventaire : à partir de 5 cartes).
 function UIKit.filters(parent: Instance, items: { TabItem }, props: { [string]: any }?): TabBar
 	return UIKit.tabs(parent, items, {
 		height = KIT.FilterHeight,
-		padding = 0,
+		padding = KIT.FilterPadding,
 		gap = KIT.FilterGap,
 		textSize = TS.Detail,
 		underlineY = KIT.FilterHeight - KIT.Ring,
+		itemGap = KIT.FilterItemGap,
+		underlineFull = true,
 	}, props)
 end
 
@@ -1929,6 +1956,77 @@ function UIKit.progressBar(parent: Instance, fraction: number, inGame: boolean?,
 	end
 	setFraction(fraction)
 	return { Instance = track, setFraction = setFraction }
+end
+
+export type MenuBlock = {
+	Instance: ScrollingFrame,
+	block: Frame,
+	onLayout: (callback: (layout: UIKitRules.MenuLayout) -> ()) -> (),
+}
+
+-- Cette méthode permet de poser le bloc de 1280 x 720 d'une page de menu refaite (cotes de maquette dedans) lorsqu'elle
+-- s'initialise : échelle min(h / 720, w / 1280) bornée, bloc centré, sous les boutons Roblox ; la page défile
+-- verticalement quand le bloc dépasse la fenêtre (UIKitRules.menuLayout). `onLayout` suit chaque nouveau placement.
+function UIKit.menuBlock(parent: Instance): MenuBlock
+	local layoutRef = UITheme.Layout
+	local holder = UIKit.create("ScrollingFrame", {
+		Name = "MenuBlock",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = 4,
+		ScrollBarImageColor3 = C.Bone,
+		CanvasSize = UDim2.fromOffset(0, 0),
+		ScrollingEnabled = false,
+		Parent = parent,
+	})
+	local block = UIKit.frame({
+		Name = "Block",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(layoutRef.ReferenceWidth, layoutRef.ReferenceHeight),
+		Parent = holder,
+	})
+	local scale = UIKit.create("UIScale", { Parent = block })
+	local listeners: { (UIKitRules.MenuLayout) -> () } = {}
+	local last: UIKitRules.MenuLayout? = nil
+	-- Cette méthode permet de replacer le bloc lorsque la fenêtre ou la barre de Roblox change.
+	local function update()
+		local camera = workspace.CurrentCamera
+		if not camera then
+			return
+		end
+		local viewport = camera.ViewportSize
+		local layout = UIKitRules.menuLayout(viewport.X, viewport.Y, GuiService.TopbarInset.Max.Y)
+		scale.Scale = layout.scale
+		block.Position = UDim2.fromOffset(layout.x, layout.y)
+		block:SetAttribute("Scale", layout.scale)
+		holder.CanvasSize = UDim2.fromOffset(0, layout.canvasHeight)
+		holder.ScrollingEnabled = layout.scrolls
+		if not layout.scrolls then
+			holder.CanvasPosition = Vector2.zero
+		end
+		last = layout
+		for _, listener in listeners do
+			listener(layout)
+		end
+	end
+	update()
+	local camera = workspace.CurrentCamera
+	if camera then
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(update)
+	end
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(update)
+	return {
+		Instance = holder,
+		block = block,
+		onLayout = function(callback: (UIKitRules.MenuLayout) -> ())
+			table.insert(listeners, callback)
+			if last then
+				callback(last)
+			end
+		end,
+	}
 end
 
 return UIKit
