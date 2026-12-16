@@ -916,8 +916,8 @@ local KIT = {
 	Ring             = 3,  -- anneau d'une carte, anneau de focus, trait d'onglet
 	FocusGap         = 3,  -- écart entre le composant et l'anneau de focus, rempli de Night
 	TagHeight        = 22, -- étiquette « Équipé », coche « possédé », pastille
-	TagPadding       = 8,
-	OwnedPadding     = 7,
+	OwnedPadding     = 7,  -- marge des étiquettes à coche (« Équipé », « possédé »)
+	TagGap           = 5,  -- écart entre la coche et « Équipé »
 	ChoiceHeight     = 48,
 	ChoicePadding    = 16,
 	OptionHeight     = 40,
@@ -1279,15 +1279,10 @@ end
 -- os, texte Ground) ou déjà possédé dans le shop (coche seule sur TextSoft) ; renvoie l'étiquette.
 local function cardTag(parent: GuiObject, kind: "equipped" | "owned"): GuiObject
 	if kind == "equipped" then
-		local tag = UIKit.text({
+		-- Coche puis « Équipé » (sources/Inventaire.dc.html : 7 px de marge, 5 px entre la coche et le mot)
+		local tag = UIKit.frame({
 			Name = "Tag",
-			Text = "Équipé",
-			FontFace = F.BodyBold,
-			TextSize = TS.Detail,
-			TextColor3 = C.Ground,
-			TextXAlignment = Enum.TextXAlignment.Center,
 			BackgroundColor3 = C.Bone,
-			BackgroundTransparency = 0,
 			AnchorPoint = Vector2.new(1, 0),
 			Position = UDim2.fromScale(1, 0),
 			AutomaticSize = Enum.AutomaticSize.X,
@@ -1295,7 +1290,29 @@ local function cardTag(parent: GuiObject, kind: "equipped" | "owned"): GuiObject
 			ZIndex = 4,
 			Parent = parent,
 		})
-		UIKit.padding(tag, 0, KIT.TagPadding, 0, KIT.TagPadding)
+		UIKit.padding(tag, 0, KIT.OwnedPadding, 0, KIT.OwnedPadding)
+		UIKit.create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, KIT.TagGap),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Parent = tag,
+		})
+		local check = UIKit.checkIcon(tag, C.Ground)
+		check.LayoutOrder = 1
+		check.ZIndex = 5
+		UIKit.text({
+			Name = "Label",
+			Text = "Équipé",
+			FontFace = F.BodyBold,
+			TextSize = TS.Detail,
+			TextColor3 = C.Ground,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, KIT.TagHeight),
+			LayoutOrder = 2,
+			ZIndex = 5,
+			Parent = tag,
+		})
 		return tag
 	end
 	local tag = UIKit.frame({

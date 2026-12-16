@@ -94,9 +94,10 @@ les écrans non refaits.
 - **Actif** : carte regardée (`setWatched`) = anneau intérieur Bone plein. Choix actif (`setActive`) = aplat Bone, texte
   Ground. Onglet et filtre actifs (`setActive`) = trait Bone de 3 px sous le texte, qui glisse jusqu'au nouvel onglet
   (`Motion.Nav`).
-- **Équipé** (`skinCard.setTag("equipped")`) : étiquette Bone en haut à droite, 22 px, « Équipé » en BodyBold 16, texte
-  Ground. Possédé dans le shop (`"owned"`) : même étiquette en TextSoft, coche seule (`UIKit.checkIcon`). La spec écrit
-  « coche et Équipé » mais l'image et la source montrent le mot seul : l'image fait foi.
+- **Équipé** (`skinCard.setTag("equipped")`) : étiquette Bone en haut à droite, 22 px, coche 12 × 10 puis « Équipé » en
+  BodyBold 16, texte Ground, 7 px de marge et 5 px entre les deux (`sources/Inventaire.dc.html`, la page validée ;
+  `Composants.dc.html` montre le mot seul, il a tort). Possédé dans le shop (`"owned"`) : même étiquette en TextSoft,
+  coche seule (`UIKit.checkIcon`).
 - **Un seul grand bouton ambre par écran.** Exceptions : les packs de gemmes (quatre achats de même rang) et RÉCUPÉRER sur
   une mission finie.
 - **Pastille** (`badge`, aussi `tabs.setBadge`) : ambre, 22 px de haut, nombre de choses à faire en BodyBold 18 ; masquée à
