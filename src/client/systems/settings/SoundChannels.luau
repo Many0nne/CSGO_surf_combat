@@ -6,7 +6,7 @@
 -- viennent des réglages (LocalSettings) et s'appliquent en direct. Règle : tout nouveau son d'arme passe par
 -- SoundChannels.weapon(sound) avant d'être joué ; les autres sons sont rattachés au général automatiquement, dans les
 -- conteneurs où un son peut apparaître (#606 : plus d'écoute de tout le jeu, qui appelait du Lua pour chaque Instance
--- créée, maps comprises).
+-- créée, maps comprises). Un son posé dans une map passe par SoundChannels.general(sound).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 
@@ -101,6 +101,15 @@ function SoundChannels.weaponVolume(): number
 		return 1
 	end
 	return master.Volume * weapons.Volume
+end
+
+-- Cette méthode permet de rattacher au canal général un son posé dans une map (dossiers des maps non suivis, #606) lorsqu'il
+-- est créé (barreaux de la prison, #746) ; renvoie le son.
+function SoundChannels.general(sound: Sound): Sound
+	if started then
+		sound.SoundGroup = master
+	end
+	return sound
 end
 
 -- Cette méthode permet de rattacher la musique de fond au canal musique lorsqu'elle est créée (#286) ; renvoie le son.

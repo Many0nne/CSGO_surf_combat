@@ -3,6 +3,8 @@
 -- leur traverse (pose ouverte des attributs OpenSize et OpenOffset), à la fermeture ils ressortent. Le serveur ne touche
 -- jamais aux barreaux (décor), seulement aux panneaux qui arrêtent les corps. Décompte du prisonnier local (PrisonHUD) et
 -- refus de tirer en prison (WeaponSystem → isLocalJailed, denyAttack).
+-- Sons (#746) : claquement métallique au début de la vague d'ouverture, cliquetis et choc quand les barreaux reviennent
+-- en butée, joués en 3D au centre de la cellule (pleins dans la cage, entendus jusqu'aux rampes voisines).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,9 +13,31 @@ local TweenService = game:GetService("TweenService")
 
 local MapSelection = require(ReplicatedStorage.Shared.MapSelection)
 local PrisonRules = require(ReplicatedStorage.Shared.PrisonRules)
+local SoundChannels = require(script.Parent.Parent.settings.SoundChannels)
 local PrisonHUD = require(script.Parent.Parent.Parent.ui.PrisonHUD)
 
 local PrisonClient = {}
+
+-- « Jail Cell Door 1 (SFX) », Pro Sound Effects (Creator Store, 2,86 s), découpé en deux. Enveloppe relevée au volume 1
+-- (AudioAnalyzer, 16/12/2026) : claquement à 0,27 s (crête 0,77, RMS 0,32), résonance éteinte vers 0,75 s ; cliquetis à
+-- 1,34 et 1,56 s, choc à 1,60 s (crête 0,42, RMS 0,10), silence après 1,72 s.
+local SOUND_ID = "rbxassetid://9114884923"
+local OPEN_REGION = NumberRange.new(0.25, 1.0) -- claquement : entendu 0,02 s après le début de la vague
+local CLOSE_REGION = NumberRange.new(1.3, 2.2)
+local CLOSE_HIT = 0.3 -- s : choc dans CLOSE_REGION
+local OPEN_VOLUME = 0.6
+local CLOSE_VOLUME = 1.0 -- choc moins fort que le claquement dans le fichier
+-- Pleins dans la cellule (80 × 38,6 studs), puis en 1/distance ; coupés au-delà des rampes qui voient la cage
+-- (130 à 250 studs, cf. docs/maps.md « Prison »)
+local ROLLOFF_MIN = 45
+local ROLLOFF_MAX = 300
+-- Choc calé sur le milieu de l'arrivée en butée des barreaux (premier à ANIM_TIME, dernier ANIM_STAGGER plus tard)
+local CLOSE_DELAY = math.max(PrisonRules.ANIM_TIME + PrisonRules.ANIM_STAGGER / 2 - CLOSE_HIT, 0)
+
+type Sounds = { anchor: Attachment, open: Sound, close: Sound }
+local sounds: Sounds? = nil
+-- Incrémenté à chaque changement de pose : un choc de fermeture en attente ne part pas si la prison s'est rouverte
+local poseSerial = 0
 
 type Piece = { part: BasePart, delay: number, size: Vector3, cf: CFrame, openSize: Vector3, openCf: CFrame }
 
@@ -74,6 +98,66 @@ local function stopTweens()
 	table.clear(tweens)
 end
 
+-- Cette méthode permet de créer les sons de la prison au centre de sa cellule lorsqu'une map avec prison devient la
+-- map jouée.
+local function makeSound(anchor: Attachment, name: string, region: NumberRange, volume: number): Sound
+	local sound = Instance.new("Sound")
+	sound.Name = name
+	sound.SoundId = SOUND_ID
+	sound.PlaybackRegionsEnabled = true
+	sound.PlaybackRegion = region
+	sound.Volume = volume
+	sound.RollOffMode = Enum.RollOffMode.InverseTapered
+	sound.RollOffMinDistance = ROLLOFF_MIN
+	sound.RollOffMaxDistance = ROLLOFF_MAX
+	SoundChannels.general(sound)
+	sound.Parent = anchor
+	return sound
+end
+
+-- Cette méthode permet de poser les sons dans la cellule d'une prison lorsqu'elle est trouvée (nil sans cellule), et
+-- de retirer ceux de la prison précédente.
+local function setSounds(f: Instance?)
+	if sounds then
+		sounds.anchor:Destroy()
+		sounds = nil
+	end
+	local cell = f and f:FindFirstChild(PrisonRules.CELL)
+	if not (cell and cell:IsA("BasePart")) then
+		return
+	end
+	local anchor = Instance.new("Attachment")
+	anchor.Name = "PrisonSounds"
+	anchor.Parent = cell
+	sounds = {
+		anchor = anchor,
+		open = makeSound(anchor, "Open", OPEN_REGION, OPEN_VOLUME),
+		close = makeSound(anchor, "Close", CLOSE_REGION, CLOSE_VOLUME),
+	}
+end
+
+-- Cette méthode permet de jouer le claquement de l'ouverture tout de suite, ou le choc de la fermeture quand les
+-- barreaux arrivent en butée, lorsque les barreaux partent en vague (pas à une pose d'un coup).
+local function playPoseSound(open: boolean)
+	local s = sounds
+	if not s then
+		return
+	end
+	s.close:Stop()
+	if open then
+		s.open.TimePosition = OPEN_REGION.Min
+		s.open:Play()
+		return
+	end
+	local serial = poseSerial
+	task.delay(CLOSE_DELAY, function()
+		if serial == poseSerial and sounds == s then
+			s.close.TimePosition = CLOSE_REGION.Min
+			s.close:Play()
+		end
+	end)
+end
+
 -- Cette méthode permet de poser les barreaux ouverts ou fermés lorsque l'état publié change : en vague animée, ou
 -- d'un coup (`instant` : prison trouvée, map changée).
 local function applyPose(open: boolean, instant: boolean)
@@ -81,7 +165,11 @@ local function applyPose(open: boolean, instant: boolean)
 		return
 	end
 	shownOpen = open
+	poseSerial += 1
 	stopTweens()
+	if not instant then
+		playPoseSound(open)
+	end
 	for _, piece in pieces do
 		local size = if open then piece.openSize else piece.size
 		local cf = if open then piece.openCf else piece.cf
@@ -127,7 +215,9 @@ local function setMap(map: Instance)
 	end
 	table.clear(pieces)
 	shownOpen = nil
+	poseSerial += 1
 	folder = PrisonRules.find(map)
+	setSounds(folder)
 	local f = folder
 	if not f then
 		return
