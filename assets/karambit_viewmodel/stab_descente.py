@@ -1992,6 +1992,274 @@ class LameQ(LameO):
 		return Rotation.from_rotvec(corr).as_matrix() @ Rotation.from_rotvec(v * (h01 + h10 * T * s0)).as_matrix() @ R0
 
 
+# Variante Q3 (stab-zigzag, étape 1, 16/12) : Q2 sans le zigzag de la descente. Q2 gardée à l'identique jusqu'à 12 et à
+# partir de 22 (images de la piste Q2 recopiées telles quelles) ; entre les deux, l'orientation du couteau suit une seule
+# courbe (Hermite cubique de quaternions) de l'orientation et de la vitesse de Q2 à 12 à celles de Q2 à 21, par quelques
+# nœuds intérieurs réglés hors build (worktrees/.briefs/karambit-695-stab-zigzag, outils/courbe_q3.py) : cap, angle à
+# l'écran, pointe, face et élévation sans changement de sens, vitesse qui ne fait que croître de 13 à 20, angle à l'écran à
+# ≤ 6° de Q2 aux images 15-21, cap jamais plus à gauche que Q2. Nœuds : instant → (vecteur de rotation du couteau en
+# repère caméra, vitesse angulaire en rad / image). Anneau de L. Le bras (pli, déviation, décalage dans la section) est
+# réglé de 12 à 22, raccordé à celui de Q2 aux deux bouts : bras de L (grand axe, centre, bord haut), sans aller-retour.
+Q3_NODES = {
+	14.0: ((-0.593474, -0.017241, -2.881542), (-0.121827, 0.043821, -0.040123)),
+	16.0: ((-0.568856, -0.339468, -2.914928), (-0.066786, -0.091764, 0.034581)),
+	18.0: ((-0.296055, -0.535941, -3.049312), (-0.197766, -0.065354, 0.036550)),
+	19.5: ((0.170942, -0.985960, -2.908810), (-0.214326, -0.222940, -0.066470)),
+}
+Q3_A, Q3_B, Q3_END = 12.0, 21.0, 22.0  # début de la courbe, fin de la courbe (Q2 ensuite), fin du bras réglé
+Q3_ARM_KNOTS = [13.0, 14.0, 15.0, 16.0, 16.5, 17.0, 18.0, 19.0, 20.0, 21.0, 21.5]  # nœuds du bras (pli, déviation, ox, oz)
+Q3_AX_RISE, Q3_AX_HOLD = 62.0, 63.0  # grand axe visible visé à 14,5 et à 18 (degrés), entre celui de Q2 à 12 et à 22
+Q3_AX_W = float(os.environ.get("STAB_Q3_AX_W", "1.0"))  # poids d'un degré d'écart au grand axe visé
+
+
+def qmul(a, b):
+	"""Cette méthode permet de multiplier deux quaternions (x, y, z, w)."""
+	ax, ay, az, aw = a
+	bx, by, bz, bw = b
+	return np.array([aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz])
+
+
+def q2_orient():
+	"""Cette méthode permet de donner la courbe d'orientation de Q2 seule (LameQ sans réglage du bras), au repos de 28,25."""
+	q = object.__new__(LameQ)
+	q.rest, q.kR, q._osp_q, q.screen, q._dsp = 28.25, played(LAST)[0], None, True, None
+	q.bloc = Bloc(**BLOC_L)
+	return q
+
+
+class LameQ3:
+	"""Cette classe permet de construire Q3 : Q2 (piste lue) hors de ]12, 22[, courbe d'orientation Q3_NODES de 12 à 21,
+	bras réglé de 12 à 22 sur celui de L, raccordé à celui de Q2."""
+
+	def __init__(self, q2_path, nodes=None):
+		"""Cette méthode permet de lire Q2, de faire la courbe d'orientation, puis de régler le bras."""
+		self.q2 = q2_orient()
+		self.anim2 = json.load(open(q2_path, encoding="utf-8"))
+		self.grip, _ = gc_mod.grip_ec(RIG)
+		self.nodes = Q3_NODES if nodes is None else nodes
+		self.curve = self._curve()
+		self._lo_L, self._m_L = {}, {}
+		self._fit_arm()
+
+	def played2(self, t):
+		"""Cette méthode permet de donner (couteau, avant-bras) de Q2 telle que Roblox la joue à t."""
+		p = at.played_anim(RIG, self.anim2, float(t))
+		return p["Handle"], p["RightLowerArm"]
+
+	def _curve(self):
+		"""Cette méthode permet de faire la courbe de quaternions de 12 à 21 : bouts de Q2 (valeur et pente), nœuds Q3_NODES."""
+		desc = self.q2._desc()
+		dd = desc.derivative()
+		ts, qs, dqs = [Q3_A], [desc(Q3_A)], [dd(Q3_A)]
+		for t in sorted(self.nodes):
+			rv, w = self.nodes[t]
+			q = Rotation.from_rotvec(rv).as_quat()
+			if q @ qs[-1] < 0:
+				q = -q
+			ts.append(float(t))
+			qs.append(q)
+			dqs.append(0.5 * qmul(np.r_[w, 0.0], q))
+		qe, de = desc(Q3_B), dd(Q3_B)
+		if qe @ qs[-1] < 0:
+			qe, de = -qe, -de
+		return CubicHermiteSpline(ts + [Q3_B], np.array(qs + [qe]), np.array(dqs + [de]), axis=0)
+
+	def orient(self, t):
+		"""Cette méthode permet de donner l'orientation du couteau à t : Q2 hors de ]12, 21[, la courbe dedans."""
+		if t <= Q3_A or t >= Q3_B:
+			return self.q2.orient(t)
+		q = self.curve(t)
+		return Rotation.from_quat(q / np.linalg.norm(q)).as_matrix()
+
+	def knife(self, t):
+		"""Cette méthode permet de donner le couteau à t : orientation, anneau de L à sa place."""
+		R = self.orient(t)
+		ring = bp.point(self.q2.bloc(min(t, LAST))[0], KP.ring)
+		return bp.frame(R, ring - R @ KP.ring)
+
+	def arm(self, k, p):
+		"""Cette méthode permet de placer l'avant-bras porté par le couteau k : p = (pli, déviation en degrés, ox, oz en stud)."""
+		return jf.wrist_arm(k, self.grip, math.radians(p[0]), math.radians(p[1]), p[2], p[3])
+
+	def params_of(self, k, lo, p0=None):
+		"""Cette méthode permet de retrouver (pli, déviation, ox, oz) qui placent l'avant-bras lo sur le couteau k (au plus près)."""
+		from scipy.optimize import least_squares
+
+		res = lambda p: np.r_[(self.arm(k, p)[:3, :3] - lo[:3, :3]).ravel() * 10, self.arm(k, p)[:3, 3] - lo[:3, 3]]  # noqa: E731
+		sol = least_squares(res, np.zeros(4) if p0 is None else p0)
+		return sol.x, float(np.abs(res(sol.x)).max())
+
+	def m_L(self, t):
+		"""Cette méthode permet de donner le bras visible de L à t (grand axe, centre x, bord haut), mis en cache."""
+		t = round(t, 4)
+		if t not in self._m_L:
+			lo = self.q2.bloc(min(t, LAST))[1]
+			c = arm_centroid_smooth(lo)
+			self._m_L[t] = (arm_axis_smooth(lo), None if c is None else c[0], edge_top(lo))
+		return self._m_L[t]
+
+	def axis_target(self, t):
+		"""Cette méthode permet de donner le grand axe visible visé à t : celui de Q2 à 12 (sa pente comprise), creux à 12,5,
+		montée à 62° à 14,5, puis 63° à 18 et celui de Q2 à 22 (pente nulle), sans jamais redescendre."""
+		if getattr(self, "_axt", None) is None:
+			a11, a12, a22 = arm_axis_smooth(self.played2(Q3_A - H)[1]), arm_axis_smooth(self.played2(Q3_A)[1]), arm_axis_smooth(self.played2(Q3_END)[1])
+			s12 = (a12 - a11) / H
+			ts = [Q3_A, Q3_A + 0.5, 14.5, 18.0, Q3_END]
+			ys = [a12, a12 + s12 * 0.25, Q3_AX_RISE, Q3_AX_HOLD, a22]
+			self._axt = CubicHermiteSpline(ts, ys, [s12, 0.0, 1.0, 0.25, 0.0])
+		return float(self._axt(t))
+
+	def _knot_params(self, t, p0):
+		"""Cette méthode permet de choisir le poignet d'un nœud seul : grand axe visé, centre de L (≤ 0,015), lame hors du
+		bras, seuils de prise, décalage borné, au plus près du nœud précédent (départ du réglage d'ensemble)."""
+		from scipy.optimize import least_squares
+
+		k = self.knives[t]
+		_, cL, _ = self.m_L(t)
+
+		def res(p):
+			"""Cette méthode permet de mesurer les écarts d'un poignet p au nœud."""
+			lo = self.arm(k, p)
+			fm = at.frame_measures(G, k, lo)
+			ax, c = arm_axis_smooth(lo), arm_centroid_smooth(lo)
+			return np.r_[
+				0.0 if ax is None else ax - self.axis_target(t),
+				0.0 if c is None or cL is None else max(0.0, abs(c[0] - cL) - 0.015) * 400.0,
+				fm["lame_dans_bras"] * 2000.0,
+				far_penalty(lo) * 2000.0,
+				max(0.0, 0.55 - fm["axe_dans_bras"]) * 100.0,
+				np.maximum(0.0, np.abs(p[2:]) - N_OFF_MAX) * 200.0,
+				(p[:2] - p0[:2]) / 20.0,
+				(p[2:] - p0[2:]) / 0.2,
+			]
+
+		return least_squares(res, p0, diff_step=1e-3, max_nfev=40).x
+
+	def _fit_arm(self):
+		"""Cette méthode permet de régler le bras de 12 à 22 : splines de (pli, déviation, ox, oz) par Q3_ARM_KNOTS, raccordées
+		à Q2 (trois quarts d'image de chaque côté), départ choisi nœud par nœud ; écarts : seuils de prise, lame hors du bras,
+		grand axe visé (axis_target) sans aller-retour et à ≤ 7° de L, centre de L (≤ 0,015), bout du bras qui ne fait qu'aller
+		à droite, bord haut qui ne fait qu'aller à gauche sans saut (≤ 0,02 par quart), bras sans à-coup."""
+		from scipy.interpolate import CubicSpline
+		from scipy.optimize import least_squares
+
+		fixed_a, fixed_b = [Q3_A - 0.5, Q3_A - 0.25, Q3_A], [Q3_END, Q3_END + 0.25, Q3_END + 0.5]
+		pa, pb, worst = [], [], 0.0
+		prev = None
+		for t in fixed_a + fixed_b:
+			p, e = self.params_of(*self.played2(t), prev)
+			(pa if t <= Q3_A else pb).append(p)
+			prev, worst = p, max(worst, e)
+		print("bras de Q2 aux raccords : écart de reconstruction", f"{worst:.1e}")
+		self.ts = [round(Q3_A + H * i, 2) for i in range(1, int((Q3_END - Q3_A) / H))]
+		self.knives = {t: self.knife(t) for t in self.ts}
+		x0, prev = [], pa[-1]
+		for kn in Q3_ARM_KNOTS:
+			p0, _ = self.params_of(self.knives[kn], self.played2(kn)[1], prev)
+			p = self._knot_params(kn, p0)
+			x0.append(p)
+			prev = p
+		x0 = np.concatenate(x0)
+		xs = fixed_a + Q3_ARM_KNOTS + fixed_b
+
+		def make(x):
+			"""Cette méthode permet de faire la spline du bras depuis ses valeurs aux nœuds."""
+			return CubicSpline(xs, np.vstack(pa + list(x.reshape(-1, 4)) + pb))
+
+		k12, lo12 = self.played2(Q3_A)
+		lo22 = self.played2(Q3_END)[1]
+		ax12, ax22 = arm_axis_smooth(lo12), arm_axis_smooth(lo22)
+		fx12, fx22 = ae.screen(pf.fist_end(lo12))[0], ae.screen(pf.fist_end(lo22))[0]
+		lo_pre = self.played2(Q3_A - H)[1]
+		w12 = Rotation.from_matrix(lo12[:3, :3] @ lo_pre[:3, :3].T).as_rotvec()
+		e12 = edge_top(lo12)
+		lo_post = self.played2(Q3_END + H)[1]
+
+		def terms(x):
+			"""Cette méthode permet de donner les écarts étiquetés du bras de 12 à 22 pour des valeurs aux nœuds x."""
+			sp = make(x)
+			out, axmax, fxmax = [], ax12, fx12
+			Rp, wp, ep = lo12[:3, :3], w12, e12
+			for t in self.ts + [Q3_END]:
+				if t < Q3_END:
+					k = self.knives[t]
+					p = sp(t)
+					lo = self.arm(k, p)
+					fm = at.frame_measures(G, k, lo)
+					rx, ry = ae.screen(bp.point(k, KP.ring))
+					ring_in = 0.0 <= rx <= 1.0 and 0.0 <= ry <= 1.0
+					out += [("coupe", far_penalty(lo) * 2000.0), ("axe_prise", max(0.0, 0.55 - fm["axe_dans_bras"]) * 100.0)]
+					out += [("anneau", max(0.0, fm["anneau_hors"] - RING_FIT) * 400.0 if ring_in else 0.0), ("lame", fm["lame_dans_bras"] * 2000.0)]
+					ax, c, e = arm_axis_smooth(lo), arm_centroid_smooth(lo), edge_top(lo)
+					aL, cL, eL = self.m_L(t)
+					out.append(("axe_visé", 0.0 if ax is None else (ax - self.axis_target(t)) * Q3_AX_W))
+					out.append(("axe_L", 0.0 if ax is None or aL is None else max(0.0, abs(ax - aL) - 7.0) * 5.0))
+					out.append(("centre_L", 0.0 if c is None or cL is None else max(0.0, abs(c[0] - cL) - 0.015) * 400.0))
+					out.append(("haut_L", 0.0 if e is None or eL is None else max(0.0, abs(e - eL) - 0.045) * 100.0))
+					out.append(("haut_saut", 0.0 if e is None or ep is None else max(0.0, abs(e - ep) - 0.02) * 800.0))
+					out.append(("haut_droite", 0.0 if e is None or ep is None else max(0.0, e - ep - 0.002) * 800.0))
+					out += [("décalage", max(0.0, abs(p[2]) - N_OFF_MAX) * 200.0), ("décalage", max(0.0, abs(p[3]) - N_OFF_MAX) * 200.0)]
+					fx = ae.screen(pf.fist_end(lo))[0]
+					ep = e
+				else:
+					lo, ax, fx = lo22, ax22, fx22
+				if ax is not None:
+					out += [("axe_retour", max(0.0, axmax - ax - 0.5) * 8.0), ("axe_retour", max(0.0, ax - ax22 - 0.5) * 8.0)]
+					axmax = max(axmax, ax)
+				out += [("bout_retour", max(0.0, fxmax - fx - 0.0008) * 4000.0), ("bout_retour", max(0.0, fx - fx22 - 0.0008) * 4000.0)]
+				fxmax = max(fxmax, fx)
+				wr = Rotation.from_matrix(lo[:3, :3] @ Rp.T).as_rotvec()
+				out += [("à-coup", v) for v in np.degrees(wr - wp) * SMOOTH * 2.0]
+				Rp, wp = lo[:3, :3], wr
+			wr = Rotation.from_matrix(lo_post[:3, :3] @ lo22[:3, :3].T).as_rotvec()
+			out += [("à-coup", v) for v in np.degrees(wr - wp) * SMOOTH * 2.0]
+			return out
+
+		def res(x):
+			"""Cette méthode permet de mesurer les écarts du bras pour des valeurs aux nœuds x."""
+			return np.array([v for _, v in terms(x)])
+
+		def breakdown(x):
+			"""Cette méthode permet d'écrire le coût par famille d'écarts."""
+			acc = {}
+			for lab, v in terms(x):
+				acc[lab] = acc.get(lab, 0.0) + v * v / 2
+			return ", ".join(f"{k} {v:.1f}" for k, v in sorted(acc.items(), key=lambda kv: -kv[1]) if v > 0.05)
+
+		print("départ nœud par nœud :", breakdown(x0))
+		sol = least_squares(res, x0, diff_step=1e-3, max_nfev=int(os.environ.get("STAB_Q3_NFEV", "80")))
+		self.spline = make(sol.x)
+		print("bras de Q3 : coût", round(float(np.sum(res(x0) ** 2) / 2), 2), "->", round(float(sol.cost), 2), ";", breakdown(sol.x))
+		for kn, v in zip(Q3_ARM_KNOTS, sol.x.reshape(-1, 4)):
+			print(f"  nœud {kn:5.2f} pli {v[0]:6.1f} dév {v[1]:6.1f} ox {v[2]:+.3f} oz {v[3]:+.3f}")
+
+
+	def __call__(self, t):
+		"""Cette méthode permet de donner (couteau, avant-bras) à t : Q2 hors de ]12, 22[, Q3 dedans."""
+		if t <= Q3_A or t >= Q3_END:
+			return self.played2(t)
+		k = self.knife(t)
+		return k, self.arm(k, self.spline(t))
+
+	def write(self, path):
+		"""Cette méthode permet d'écrire la piste : images de Q2 recopiées telles quelles hors de ]12, 22[, quarts d'image de Q3
+		dedans (aux mêmes instants que Q2)."""
+		frames = []
+		for f in self.anim2["frames"]:
+			t = round(f["t"] * FPS, 4)
+			if t <= Q3_A or t >= Q3_END:
+				frames.append(f)
+			else:
+				k, lo = self(t)
+				tf = RIG.transforms(RIG.placed(k, lo))
+				frames.append({"t": f["t"], "poses": {p: bp.cf_list(m) for p, m in tf.items()}})
+		anim = dict(self.anim2)
+		anim["frames"] = frames
+		with open(path, "w", encoding="utf-8") as fh:
+			json.dump(anim, fh)
+		print(path, len(frames), "clés", f"{frames[-1]['t']:.3f} s")
+
+
 def write(pose, path, rest, start=T0, keys=None):
 	"""Cette méthode permet d'écrire la piste (format make_rbxm) : clés de la S3 jusqu'à `start`, quarts d'image ensuite
 	jusqu'au repos, images entières après (ou les instants `keys`), marqueurs de la S3."""
@@ -2066,6 +2334,13 @@ if __name__ == "__main__":
 			cls = LameQ if name == "Q" else LameO
 			d = cls(b, screen=name in ("O2", "Q"), **LAME_M, top_x=1.05, end_w=float(os.environ.get("STAB_M_END_W", "0")))
 			write(d, target, d.rest, start=AL_END)
+			check(target)
+			raise SystemExit(0)
+		if name == "Q3":
+			af.FAR_END += ARM_EXT  # coupe du bras rallongé
+			jf.frame_penalty = far_penalty
+			d = LameQ3(os.environ["STAB_Q2"])
+			d.write(target)
 			check(target)
 			raise SystemExit(0)
 		if name == "L":
