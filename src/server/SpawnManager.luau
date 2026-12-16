@@ -134,7 +134,8 @@ function SpawnManager.place(char: Model)
 	SpawnProtection.protect(char)
 	if root then
 		local above = Vector3.new(0, SpawnPointRules.ROOT_ABOVE_POINT, 0)
-		root.CFrame = CFrame.new((if ground then ground.Position else Vector3.new(0, 5, 0)) + above)
+		local position = (if ground then ground.Position else Vector3.new(0, 5, 0)) + above
+		root.CFrame = SpawnPointRules.rootFrame(position, if ground then ground.CFrame.LookVector else Vector3.zero)
 	end
 end
 
