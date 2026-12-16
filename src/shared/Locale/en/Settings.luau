@@ -62,6 +62,7 @@ return {
 
 	-- Saisie d'une touche
 	["APPUIE…"] = "PRESS…",
+	["Appuie…"] = "Press…", -- touche en attente (UIKit.keyBox, charte #772)
 	["RÉSERVÉE AU JEU"] = "RESERVED BY GAME",
 	["TOUCHE NON PROPOSÉE"] = "KEY NOT ALLOWED",
 	["PRISE PAR LE HUD"] = "USED BY HUD",

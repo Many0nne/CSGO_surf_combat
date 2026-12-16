@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Éliminé par un joueur</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Titillium+Web:wght@400;600;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="position: relative; width: 1280px; height: 720px; overflow: hidden; background: #000000; color: #F3E9DC; font-family: 'Titillium Web', 'Segoe UI', sans-serif; isolation: isolate">
+<img src="img/jeu_mort.webp" alt="" style="position: absolute; left: 0; top: 0; width: 1280px; height: 720px">
+<div style="position: absolute; left: 20px; top: 14px; display: flex; gap: 10px" aria-hidden="true"><div style="width: 52px; height: 52px; border-radius: 26px; background: rgba(17,20,24,.85); display: flex; align-items: center; justify-content: center"><div style="width: 20px; height: 20px; border-radius: 3px; background: #F3E9DC; transform: rotate(14deg)"></div></div><div style="width: 168px; height: 52px; border-radius: 26px; background: rgba(17,20,24,.85); display: flex; align-items: center; justify-content: space-evenly"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#F3E9DC" stroke-width="2"><path d="M2 5h22M2 13h22M2 21h22"/></svg><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#F3E9DC" stroke-width="2"><path d="M2 4h22v15h-7l-4 4-4-4H2zM8 10h10M10 14h6"/></svg><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#F3E9DC" stroke-width="2"><path d="M9 3h8v12H9zM5 12c0 10 16 10 16 0M13 20v4M8 24h10"/></svg></div></div>
+<div style="position: absolute; left: 420px; top: 0; width: 440px; height: 110px; background: radial-gradient(ellipse 220px 110px at 50% 0, rgba(12,14,18,.7), rgba(12,14,18,0))"></div><div style="position: absolute; left: 490px; top: 10px; width: 300px; height: 60px; display: flex; align-items: center; justify-content: center; gap: 16px; font-family: Oswald, 'Arial Narrow', sans-serif; font-weight: 700; text-shadow: 2px 2px 0 rgba(0,0,0,.65)"><span style="width: 120px; text-align: right; font-size: 50px; line-height: 60px; color: #F3E9DC">2:31</span><span style="width: 2px; height: 38px; background: rgba(243,233,220,.45)"></span><span style="width: 120px; font-size: 34px; line-height: 60px">4<span style="font-size: 20px">e</span><span style="font-family: 'Titillium Web', sans-serif; font-size: 18px; font-weight: 600; color: #CFCBC4"> / 8</span></span></div>
+<div style="position: absolute; right: 20px; top: 64px; display: flex; flex-direction: column; align-items: flex-end; font-size: 18px; font-weight: 700; text-shadow: 2px 2px 0 rgba(0,0,0,.65)"><div style="height: 28px; display: flex; align-items: center; gap: 10px; background: linear-gradient(90deg, rgba(226,58,40,0), rgba(226,58,40,.85) 45%); padding: 0 10px 0 60px"><span><span style="color: #CFCBC4; font-weight: 600">BOT</span> Simone</span><img src="img/sil_awp.webp" alt="AWP" style="width: 58px; filter: drop-shadow(2px 2px 0 rgba(0,0,0,.65))"><img src="img/tete.webp" alt="Tête" style="width: 20px; height: 20px; filter: drop-shadow(2px 2px 0 rgba(0,0,0,.65))"><span>manyonne</span></div></div>
+<div style="position: absolute; left: 240px; bottom: 0; width: 800px; height: 330px; background: radial-gradient(ellipse 400px 330px at 50% 100%, rgba(12,14,18,.9), rgba(12,14,18,0))"></div><div style="position: absolute; left: 240px; top: 430px; width: 800px; text-align: center; text-shadow: 2px 2px 0 rgba(0,0,0,.65)"><div style="font-size: 20px; line-height: 26px; font-weight: 700; color: #FF6A58">Éliminé par</div><h1 style="font-family: Oswald, 'Arial Narrow', sans-serif; text-transform: uppercase; margin: 0; font-size: 56px; line-height: 64px; font-weight: 700; white-space: nowrap; ">Simone</h1><div style="height: 34px; display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 18px; font-weight: 700"><img src="img/sil_awp.webp" alt="AWP" style="width: 96px; filter: drop-shadow(2px 2px 0 rgba(0,0,0,.65))">AWP<img src="img/tete.webp" alt="Tête" style="width: 22px; height: 22px; filter: drop-shadow(2px 2px 0 rgba(0,0,0,.65))"></div><div style="margin-top: 14px; font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 72px; line-height: 76px; font-weight: 700">2</div></div><div style="position: absolute; left: 240px; top: 650px; width: 800px; text-align: center; font-size: 18px; line-height: 26px; text-shadow: 2px 2px 0 rgba(0,0,0,.65)">Réapparition</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 720}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

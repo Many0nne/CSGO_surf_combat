@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Ouverture de caisse</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Titillium+Web:wght@400;600;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="position: relative; width: 1280px; height: 720px; overflow: hidden; background: #16181D; color: #F3E9DC; font-family: 'Titillium Web', 'Segoe UI', sans-serif; isolation: isolate">
+<div style="position: absolute; inset: 0; background: {{ tint }}; transition: background .4s"></div><img src="img/scene.webp" alt="" style="position: absolute; left: 0; top: 0; width: 1280px; height: 720px; mix-blend-mode: multiply">
+<div style="position: absolute; inset: 0; background: {{ veil }}"></div>
+<sc-if value="{{ spin }}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; left: 0; top: 96px; width: 1280px; display: flex; flex-direction: column; align-items: center"><div style="position: relative; width: 150px; height: 102px"><img src="img/caisse_base.webp" alt="" style="position: absolute; left: 0; top: 0; width: 150px; display: {{ k.base }}"><img src="img/caisse_awp1.webp" alt="" style="position: absolute; left: 0; top: 0; width: 150px; display: {{ k.awp1 }}"><img src="img/caisse_m91.webp" alt="" style="position: absolute; left: 0; top: 0; width: 150px; display: {{ k.m91 }}"><img src="img/caisse_awp2.webp" alt="" style="position: absolute; left: 0; top: 0; width: 150px; display: {{ k.awp2 }}"><img src="img/caisse_m92.webp" alt="" style="position: absolute; left: 0; top: 0; width: 150px; display: {{ k.m92 }}"></div>
+<h1 style="font-family: Oswald, 'Arial Narrow', sans-serif; text-transform: uppercase; margin: 0; font-size: 40px; line-height: 52px; font-weight: 700; color: #F3E9DC; white-space: nowrap">{{ crateName }}</h1></div>
+<div style="position: absolute; left: 0; top: 280px; width: 1280px; height: 196px; overflow: hidden; background: rgba(12,14,18,.8); box-shadow: inset 0 1px 0 rgba(243,233,220,.25), inset 0 -1px 0 rgba(243,233,220,.25)">
+<div style="position: absolute; left: 0; top: 14px; display: flex; gap: 12px; transform: {{ shift }}; transition: {{ ease }}">
+<sc-for list="{{ reel }}" as="c" hint-placeholder-count="8"><div style="flex: none; position: relative; width: 220px; height: 168px; overflow: hidden; background: {{ c.bg }}">
+<span style="position: absolute; left: 6px; top: 46px; width: 208px; display: {{ c.awp }}; overflow: hidden; aspect-ratio: 330 / 97"><img src="img/inv_awp_s.webp" alt="" style="display: block; width: 100%; transform: {{ c.y }}"></span><span style="position: absolute; left: 22px; top: 34px; width: 176px; display: {{ c.m9 }}; overflow: hidden; aspect-ratio: 330 / 128"><img src="img/inv_m9_s.webp" alt="" style="display: block; width: 100%; transform: {{ c.y }}"></span>
+<span style="position: absolute; left: 12px; top: 12px"><span style="display: flex; gap: 4px" aria-hidden="true"><sc-for list="{{ c.pips }}" as="p" hint-placeholder-count="2"><span style="width: 8px; height: 8px; transform: rotate(45deg); background: {{ p }}"></span></sc-for></span></span><span style="position: absolute; left: 12px; bottom: 12px; font-size: 18px; line-height: 22px; font-weight: 600; white-space: nowrap">{{ c.name }}</span></div></sc-for>
+</div>
+<div style="position: absolute; left: 0; top: 0; width: 260px; height: 196px; background: linear-gradient(90deg, rgba(12,14,18,.9), rgba(12,14,18,0))"></div><div style="position: absolute; right: 0; top: 0; width: 260px; height: 196px; background: linear-gradient(270deg, rgba(12,14,18,.9), rgba(12,14,18,0))"></div>
+</div>
+<div style="position: absolute; left: 638px; top: 268px; width: 4px; height: 220px; background: #F3E9DC; box-shadow: 0 0 0 2px rgba(12,14,18,.7)"></div>
+<svg width="28" height="18" viewBox="0 0 28 18" aria-hidden="true" style="position: absolute; left: 626px; top: 258px"><path d="M0 0h28L14 18z" fill="#F3E9DC"/></svg><svg width="28" height="18" viewBox="0 0 28 18" aria-hidden="true" style="position: absolute; left: 626px; top: 480px"><path d="M14 0l14 18H0z" fill="#F3E9DC"/></svg>
+<div style="position: absolute; left: 0; top: 548px; width: 1280px; display: flex; justify-content: center"><button type="button" onClick="{{ skip }}" style="margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; width: 220px; height: 56px; display: flex; align-items: center; justify-content: center; gap: 10px; background: rgba(243,233,220,.16); color: #F3E9DC; font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 24px; font-weight: 700; white-space: nowrap; ">{{ skipText }}</button></div></sc-if>
+<sc-if value="{{ done }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(12,14,18,0) 250px, rgba(12,14,18,.8) 560px)"></div>
+<div style="position: absolute; left: 0; top: 84px; width: 1280px; height: 290px; display: flex; align-items: center; justify-content: center">
+<span style="width: 1060px; filter: drop-shadow(0 18px 16px rgba(0,0,0,.7)); display: {{ won.awp }}; overflow: hidden; aspect-ratio: 901 / 180"><img src="img/inv_awp.webp" alt="" style="display: block; width: 100%; transform: {{ won.y }}"></span><span style="width: 690px; filter: drop-shadow(0 18px 16px rgba(0,0,0,.7)); display: {{ won.m9 }}; overflow: hidden; aspect-ratio: 875 / 344"><img src="img/inv_m9.webp" alt="" style="display: block; width: 100%; transform: {{ won.y }}"></span></div>
+<div style="position: absolute; left: 0; top: 396px; width: 1280px; display: flex; flex-direction: column; align-items: center; gap: 8px">
+<div style="height: 36px; display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700">
+<sc-if value="{{ isNew }}" hint-placeholder-val="{{ true }}"><span style="height: 32px; line-height: 32px; padding: 0 12px; background: #F3E9DC; color: #15181C">Nouveau skin</span></sc-if>
+<sc-if value="{{ isDup }}" hint-placeholder-val="{{ false }}"><span style="height: 32px; line-height: 32px; padding: 0 12px; background: #CFCBC4; color: #15181C">Déjà possédé</span><span style="display: flex; align-items: center; gap: 8px">+{{ refund }} <svg width="30" height="22" viewBox="0 0 30 22" role="img" aria-label="dollars" style="flex: none"><path d="M1 4h28v14H1z" fill="#3F8F3C"/><path d="M3 6h24v10H3z" fill="#68BA5C"/><circle cx="15" cy="11" r="4" fill="#3F8F3C"/></svg></span></sc-if></div>
+<h1 style="font-family: Oswald, 'Arial Narrow', sans-serif; text-transform: uppercase; margin: 0; font-size: 88px; line-height: 96px; font-weight: 700; color: #F3E9DC; white-space: nowrap">{{ won.name }}</h1>
+<div style="display: flex; align-items: center; gap: 10px; height: 28px; font-size: 18px; font-weight: 600; color: #F3E9DC; font-size: 20px"><span style="display: flex; gap: 4px" aria-hidden="true"><sc-for list="{{ won.pips }}" as="p" hint-placeholder-count="2"><span style="width: 8px; height: 8px; transform: rotate(45deg); background: {{ p }}"></span></sc-for></span><span>{{ won.rarity }}</span><span style="color: #CFCBC4">{{ won.weapon }}</span></div>
+<div style="margin-top: 20px; display: flex; gap: 16px">
+<sc-if value="{{ canEquip }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ equip }}" style="margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; width: 220px; height: 56px; display: flex; align-items: center; justify-content: center; gap: 10px; background: #F2A900; color: #15181C; font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 24px; font-weight: 700; white-space: nowrap; ">ÉQUIPER</button></sc-if><sc-if value="{{ equipped }}" hint-placeholder-val="{{ false }}"><div style="box-sizing: border-box; height: 56px; display: flex; align-items: center; justify-content: center; gap: 10px; color: #F3E9DC; font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 24px; font-weight: 700; white-space: nowrap; width: 220px"><svg width="20" height="16" viewBox="0 0 12 10" fill="none" stroke="#F3E9DC" stroke-width="2" aria-hidden="true"><path d="M1 5l3.5 3.5L11 1"/></svg>ÉQUIPÉ</div></sc-if>
+<sc-if value="{{ more }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ next }}" style="margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; width: 270px; height: 56px; display: flex; align-items: center; justify-content: center; gap: 10px; background: rgba(243,233,220,.16); color: #F3E9DC; font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 24px; font-weight: 700; white-space: nowrap; ">OUVRIR LA SUIVANTE</button></sc-if>
+<button type="button" onClick="{{ back }}" style="margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; width: 220px; height: 56px; display: flex; align-items: center; justify-content: center; gap: 10px; background: rgba(243,233,220,.16); color: #F3E9DC; font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 24px; font-weight: 700; white-space: nowrap; ">{{ backText }}</button></div></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"crate": {"editor": null}, "pick": {"editor": null}, "dup": {"editor": null}, "stock": {"editor": null}, "result": {"editor": null}, "onBack": {"editor": null}, "onEquip": {"editor": null}, "onNext": {"editor": null}, "$preview": {"width": 1280, "height": 720}}'>
+const SIL = {"balisong": {"w": 978, "h": 149, "d": "M978 61L972 55L966 55L952 49L941 49L924 45L904 45L873 39L777 35L763 31L598 31L579 39L554 39L548 36L531 20L519 16L497 0L487 3L470 19L456 24L429 24L406 14L396 14L381 18L365 14L342 18L323 15L284 17L277 14L267 14L254 18L243 18L233 15L198 18L187 14L72 14L61 17L34 14L13 20L7 28L4 38L4 49L16 65L3 76L0 82L0 113L13 141L18 147L23 149L45 145L72 130L179 129L205 124L221 129L240 126L258 129L299 127L311 131L337 127L352 130L368 130L373 128L408 129L429 120L450 118L463 119L470 122L477 128L485 144L494 146L517 130L527 120L546 110L562 108L589 110L607 120L626 120L635 118L812 116L828 112L864 112L907 106L931 97L963 79L976 68ZM60 71L68 65L446 65L455 73L451 78L444 80L71 80L64 77Z"}, "karambit": {"w": 120, "h": 308, "d": "M5 0L0 7L1 15L5 19L18 25L32 40L45 58L53 75L58 98L58 121L55 138L60 143L68 146L75 153L79 163L70 177L75 198L64 216L65 230L41 259L38 274L38 285L46 296L52 308L58 308L70 302L94 283L108 246L111 226L117 209L120 185L120 168L114 146L117 114L108 91L103 84L98 66L78 38L70 30L56 23L46 12L26 7L14 0ZM54 256L68 258L77 270L76 281L66 288L54 285L50 279L49 263Z"}, "m9": {"w": 961, "h": 234, "d": "M0 124L2 135L9 141L23 145L86 145L114 141L293 141L323 143L329 150L332 163L333 230L339 234L343 233L347 227L348 172L353 165L358 163L418 163L422 161L433 148L440 149L449 157L463 148L477 159L481 158L492 147L496 148L505 159L510 158L523 148L534 160L540 159L550 149L556 148L567 161L572 161L582 148L586 148L594 160L602 162L607 158L613 147L619 148L628 160L635 161L641 157L646 147L651 146L662 161L668 160L678 150L682 149L693 163L700 164L740 162L768 158L782 153L822 149L842 143L894 139L910 133L951 129L959 126L961 123L960 118L956 114L914 92L904 89L874 72L860 67L845 67L830 61L818 61L801 57L772 57L764 54L734 54L721 51L355 51L348 45L345 8L341 0L337 0L332 6L328 55L321 60L242 62L116 61L107 63L88 60L16 61L8 64L1 74ZM718 124L726 113L735 110L753 111L761 118L760 128L755 133L743 138L723 137L718 130Z"}, "miasma": {"w": 806, "h": 282, "d": "M0 131L4 142L16 156L28 155L42 148L60 147L73 149L91 147L183 147L194 151L198 159L192 181L169 227L165 239L157 250L156 260L158 264L174 272L182 272L203 278L247 278L261 282L291 282L336 276L352 269L383 265L413 256L437 242L462 241L487 236L501 228L515 226L530 218L547 215L571 203L578 192L587 185L602 190L627 184L656 168L675 161L678 154L683 150L707 153L738 137L757 133L770 126L787 123L804 114L806 110L804 107L793 102L775 100L759 95L739 94L686 83L664 84L641 75L607 70L567 60L558 60L548 56L526 58L488 44L450 40L434 35L400 30L385 25L334 20L320 14L303 10L292 10L275 4L263 4L251 0L242 0L235 3L230 10L234 36L228 56L228 67L223 83L223 90L219 105L215 110L193 114L125 115L92 114L85 112L62 114L45 111L30 105L15 104L3 113L0 120ZM242 221L248 229L247 234L241 238L231 236L228 231ZM514 159L514 161L509 164L494 168L486 177L477 177L468 171L471 165L497 153L507 154ZM558 154L556 159L538 164L532 164L526 161L548 150L553 150ZM211 145L213 129L218 125L233 128L269 128L276 132L276 134L269 139L263 139L253 134L235 134L225 140L218 148L214 148ZM241 173L248 158L252 155L272 155L281 164L289 167L293 166L298 159L299 150L295 145L287 141L282 136L282 133L300 123L317 105L317 99L313 95L301 90L296 97L297 112L291 115L283 111L278 105L278 84L276 82L266 81L260 75L260 70L264 67L268 68L278 80L288 80L292 77L292 66L294 63L309 66L314 60L318 60L323 64L326 70L328 82L333 91L338 93L361 92L371 95L377 100L378 104L376 106L369 106L352 101L320 119L316 137L317 150L337 171L342 173L363 173L376 167L384 158L391 143L388 122L382 110L384 107L392 107L399 110L410 107L423 116L430 116L434 113L442 112L463 121L476 123L484 136L481 142L462 143L444 148L433 147L429 150L429 153L435 156L441 163L452 163L461 170L461 176L456 182L448 182L443 177L440 165L427 166L417 164L407 167L405 172L419 183L417 188L403 188L391 180L381 177L378 181L379 192L376 195L370 195L360 188L356 190L359 214L357 217L345 221L341 218L339 206L325 197L324 186L321 184L309 190L301 178L294 176L289 181L283 203L277 208L266 208L259 204L259 200L269 191L266 183L266 170L260 168L248 175ZM274 27L280 28L286 36L286 47L284 50L281 50L271 37L270 32Z"}};
+// chances par skin et par rareté ; « base » est un exemple à régler, « premium » reprend ShopCatalog
+const R = {
+  legendary: { n: 4, name: 'LÉGENDAIRE', c: '#EB4B4B', glow: '235,75,75', refund: 20000, base: [0.5, '0,5 %', '0,5 %'], premium: [2, '2 %', '2 %'] },
+  exceptional: { n: 3, name: 'EXCEPTIONNEL', c: '#AA46DC', glow: '170,70,220', refund: 14000, base: [1.25, '1,25 %', '2,5 %'], premium: [3, '3 %', '6 %'] },
+  rare: { n: 2, name: 'RARE', c: '#4678E6', glow: '70,120,230', refund: 8000, base: [4, '4 %', '12 %'], premium: [20 / 3, '6,67 %', '20 %'] },
+  common: { n: 1, name: 'COMMUN', c: '#96A0AC', glow: '150,160,172', refund: 4000, base: [21.25, '21,25 %', '85 %'], premium: [18, '18 %', '72 %'] }
+};
+const ORDER = ['legendary', 'exceptional', 'exceptional', 'rare', 'rare', 'rare', 'common', 'common', 'common', 'common'];
+// 20 skins par arme : série 1 puis série 2, du plus rare au plus courant ; la case 0 de la planche est l'arme d'origine
+const NAMES = {
+  awp: ['TREMPE', 'BALISE', 'PAN !', 'MUE', 'ORAGE', 'CIRCUIT', 'MAQUIS', 'ÉPURE', 'TARTAN', 'BANCHE', 'CISELURE', 'IREZUMI', 'MARQUETERIE', 'CAPITON', 'VITRAIL', 'LAQUE', 'ARDOISE', 'PARQUET', 'CANNAGE', 'TÔLE LARMÉE'],
+  m9: ['COUCHANT', 'ÉMAIL', 'RECUIT', 'PATROUILLE', 'RELEVÉ', 'GUILLOCHÉ', 'ART DÉCO', 'LEURRE', 'CHANTIER', 'CÉRAMIQUE', 'CUIR DE CORDOUE', 'CHINOISERIE', 'TAPISSERIE', 'DAMASSÉ', 'DOMINO', 'NACRE', 'TOPO', 'AZULEJO', 'PIED-DE-POULE', 'TOMETTE']
+};
+const rar = (i) => i < 0 ? null : ORDER[i % 10];
+const OWNED = { awp: [11, 0, 3, 16, 2, 10, 14, 6, 1, 15, 8, 12, 4, 9, 13], m9: [0, 1, 5, 17, 11, 10, 13, 15] };
+const CRATES = [
+  { id: 'b-awp', w: 'awp', name: 'AWP · BASE', img: 'base', range: 'base', price: 20000, cur: 'dollars', at: 0 },
+  { id: 'b-m9', w: 'm9', name: 'M9 · BASE', img: 'base', range: 'base', price: 20000, cur: 'dollars', at: 0 },
+  { id: 's1-awp', w: 'awp', name: 'AWP · SÉRIE 1', img: 'awp1', range: 'premium', price: 100, cur: 'gems', at: 0 },
+  { id: 's1-m9', w: 'm9', name: 'M9 · SÉRIE 1', img: 'm91', range: 'premium', price: 100, cur: 'gems', at: 0 },
+  { id: 's2-awp', w: 'awp', name: 'AWP · SÉRIE 2', img: 'awp2', range: 'premium', price: 100, cur: 'gems', at: 10 },
+  { id: 's2-m9', w: 'm9', name: 'M9 · SÉRIE 2', img: 'm92', range: 'premium', price: 100, cur: 'gems', at: 10 }
+];
+const draw = (c) => { let x = Math.random() * 100, i = 0; while (i < 9 && (x -= R[ORDER[i]][CRATES[c].range][0]) >= 0) i++; return i; };
+const fmt = (n) => String(n).replace(/[0-9](?=([0-9]{3})+$)/g, '$& ');
+const pips = (r) => r ? Array(R[r].n).fill(R[r].c) : [];
+const show = (b) => b ? 'block' : 'none';
+const yOf = (i) => 'translateY(-' + (100 * (i + 1) / 21) + '%)';
+const imgOf = (k) => ({ base: show(k === 'base'), awp1: show(k === 'awp1'), m91: show(k === 'm91'), awp2: show(k === 'awp2'), m92: show(k === 'm92') });
+const AMBER = 'inset 0 0 0 3px #F3E9DC', THIN = 'none';
+const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+// charte : teinte d'ambiance par skin (ImageColor3 du décor), fond de carte par rareté
+const TINTS = {"awp": ["#b2ba9b", "#8598d0", "#bca299", "#d1cb84", "#c59d90", "#84d1be", "#b999bb", "#bdad98", "#84a4d1", "#93c1a6", "#a0a5b5", "#99a2bb", "#c9807a", "#bbad9a", "#c68e93", "#929ec3", "#d19784", "#9ba8ba", "#c5a690", "#bab29a", "#9dadb7"], "m9": ["#9fa8b6", "#ca8bba", "#9aa2ba", "#909dc4", "#c0ae95", "#b7b19e", "#cf8698", "#b5b0a0", "#9dadb7", "#cfc985", "#98a7bc", "#d1be84", "#bec293", "#bcb399", "#be96ae", "#adb89d", "#b9b79b", "#b7b19e", "#99a2bc", "#b5b0a0", "#c3a692"]};
+const FILL = { legendary: '#4C2226', exceptional: '#38244B', rare: '#22325A', common: '#2E3239' };
+const fill = (r) => r ? FILL[r] : '#23262C';
+const NEUTRAL = '#8A8F9C';
+const low = (n) => (n[0] + n.slice(1).toLowerCase()).replace('cordoue', 'Cordoue').replace('série', 'série').replace('Awp', 'AWP');
+Object.keys(NAMES).forEach((w) => { NAMES[w] = NAMES[w].map(low); });
+Object.values(R).forEach((r) => { r.name = low(r.name); });
+CRATES.forEach((c) => { c.name = c.w.toUpperCase() + c.name.slice(c.w.length).toLowerCase(); });
+
+
+const STEP = 232, WIN = 34, SPIN = 5200;
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const live = typeof props.onBack === 'function';
+    const crate = props.crate ?? 0;
+    // les cartes qui défilent suivent les vraies chances de la caisse : pas de faux « presque gagné »
+    const seed = [6, 8, 3, 7, 9, 6, 1, 8, 7, 4, 9, 6, 8, 5, 7, 9, 6, 8, 2, 7, 6, 9, 8, 3, 7, 6, 9, 8, 7, 5, 6, 9, 8, 7, 4, 6, 8, 9, 7, 6];
+    const pick = props.pick ?? 4;
+    const line = seed.map((s, i) => i === WIN ? pick : live ? draw(crate) : s);
+    this.state = { live, pick, line, at: live ? 2 : 18.35, moving: false, done: !!props.result, equipped: false };
+  }
+  componentDidMount() { if (this.state.live && !this.state.done) this.go(); }
+  componentWillUnmount() { clearTimeout(this.a); clearTimeout(this.b); }
+  go() {
+    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) { this.setState({ done: true }); return; }
+    this.a = setTimeout(() => this.setState({ moving: true, at: WIN + (Math.random() - 0.5) * 0.7 }), 80);
+    this.b = setTimeout(() => this.setState({ done: true }), SPIN + 700);
+  }
+  renderVals() {
+    const st = this.state, p = this.props, cr = CRATES[p.crate ?? 0];
+    const item = (k) => { const i = cr.at + k, r = R[rar(i)]; return { name: NAMES[cr.w][i], rarity: r.name, weapon: cr.w === 'awp' ? 'AWP' : 'M9 Bayonet', pips: pips(rar(i)), color: r.c, y: yOf(i),
+      awp: show(cr.w === 'awp'), m9: show(cr.w === 'm9'), bg: fill(rar(i)) }; };
+    const r = R[ORDER[st.pick]];
+    const call = (f) => () => { if (typeof f === 'function') f(); };
+    return {
+      spin: !st.done, done: st.done, k: imgOf(cr.img), crateName: cr.name, reel: st.line.map(item),
+      shift: 'translateX(' + (640 - 110 - st.at * STEP) + 'px)', ease: st.moving ? 'transform ' + SPIN + 'ms cubic-bezier(.1,.72,.12,1)' : 'none',
+      skipText: 'PASSER',
+      skip: () => { if (st.live || st.moving) { clearTimeout(this.b); this.setState({ done: true }); } else { this.setState({ at: 2 }); this.go(); } },
+      tint: st.done ? TINTS[cr.w][cr.at + st.pick + 1] : NEUTRAL, veil: st.done ? 'rgba(12,14,18,0)' : 'rgba(12,14,18,.55)', won: item(st.pick), refund: fmt(r.refund), isNew: !p.dup, isDup: !!p.dup, canEquip: !st.equipped, equipped: st.equipped,
+      equip: () => { this.setState({ equipped: true }); call(p.onEquip)(); }, more: (p.stock ?? 0) > 0, next: call(p.onNext),
+      back: st.live ? call(p.onBack) : () => this.setState({ done: false, moving: false, at: 18.35, equipped: false }), backText: 'CONTINUER',
+      glow: 'radial-gradient(ellipse 760px 380px at 640px 230px, rgba(' + r.glow + ',.5) 0, rgba(' + r.glow + ',.14) 55%, rgba(12,14,18,0) 100%)'
+    };
+  }
+}
+</script>
+</body>
+</html>

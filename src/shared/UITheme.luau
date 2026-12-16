@@ -15,9 +15,9 @@ local Colors = {
 	Border        = rgb(44, 49, 56),
 	BorderStrong  = rgb(58, 64, 72),
 	Text          = rgb(236, 232, 222),
-	TextSoft      = rgb(196, 200, 206),
+	TextSoft      = rgb(207, 203, 196), -- texte secondaire (#772 : était 196, 200, 206)
 	Muted         = rgb(154, 160, 168),
-	Accent        = rgb(242, 169, 0),   -- ambre
+	Accent        = rgb(242, 169, 0),   -- ambre : « ce que tu dois faire » (#772)
 	AccentHover   = rgb(255, 194, 31),
 	AccentPress   = rgb(217, 150, 0),
 	AccentMuted   = rgb(74, 69, 54),    -- bouton ambre désactivé
@@ -26,11 +26,50 @@ local Colors = {
 	Success       = rgb(108, 197, 108),
 	White         = rgb(255, 255, 255),
 	Black         = rgb(0, 0, 0),
-	HitRed        = rgb(226, 58, 40),   -- menu : cible visée, touche
-	SunWhite      = rgb(255, 241, 224), -- transition menu → jeu : soleil plein écran
-	Bone          = rgb(243, 233, 220), -- menu : texte couleur os, comme le titrage
+	HitRed        = rgb(226, 58, 40),   -- rouge d'impact, en partie seulement (#772)
+	HitRedSoft    = rgb(255, 106, 88),  -- petit texte rouge sur fond sombre (« Éliminé par »)
+	SunWhite      = rgb(255, 241, 224), -- transition menu → jeu : soleil plein écran (disparaît à l'étape 8 de #772)
+	Bone          = rgb(243, 233, 220), -- os : « là où tu es », titres, texte (#772)
 	BoneMuted     = rgb(150, 146, 140), -- HUD : élément au repos (arme pas en main)
-	Scrim         = rgb(10, 12, 22),    -- menu : dégradé sombre sous le texte posé sur la scène
+	Scrim         = rgb(10, 12, 22),    -- menu : dégradé sombre sous le texte posé sur la scène (remplacé par Veil)
+	Night         = rgb(22, 24, 29),    -- fond des menus, sans violet
+	Veil          = rgb(12, 14, 18),    -- voiles et panneaux
+	NeutralTint   = rgb(138, 143, 156), -- teinte du décor sans skin ni caisse
+	-- Fond des cartes selon la rareté (#772)
+	CardLegendary   = rgb(76, 34, 38),
+	CardExceptional = rgb(56, 36, 75),
+	CardRare        = rgb(34, 50, 90),
+	CardCommon      = rgb(46, 50, 57),
+	CardOrigin      = rgb(35, 38, 44),  -- skin d'origine, sans rareté
+}
+
+-- Raretés (#772) : fond de carte et losanges (8 x 8 px tournés de 45°, nombre dans UIKitRules.DIAMONDS : il double la
+-- couleur pour les daltoniens). Couleurs des losanges = ShopCatalog.RARITIES (vérifié par tests/specs/UIKitRules).
+-- stylua: ignore
+local Rarity = {
+	legendary   = { Card = Colors.CardLegendary,   Diamond = rgb(235, 75, 75) },
+	exceptional = { Card = Colors.CardExceptional, Diamond = rgb(170, 70, 220) },
+	rare        = { Card = Colors.CardRare,        Diamond = rgb(70, 120, 230) },
+	common      = { Card = Colors.CardCommon,      Diamond = rgb(150, 160, 172) },
+}
+
+-- BackgroundTransparency des surfaces de la charte (#772, sections 3 et 5 de docs/ui/refonte/SPEC.md)
+-- stylua: ignore
+local Surface = {
+	Panel          = 0.40, -- Veil : panneau, choix au repos
+	PanelHover     = 0.20, -- Veil : choix survolé
+	Secondary      = 0.84, -- Bone : bouton secondaire au repos
+	SecondaryHover = 0.74,
+	SecondaryPress = 0.90,
+	Disabled       = 0.92, -- Bone : bouton indisponible (principal ou secondaire)
+	DisabledText   = 0.55, -- TextTransparency du texte Bone d'un bouton indisponible
+	DisabledChoice = 0.6,  -- opacité d'un choix indisponible (appliquée au fond et au texte)
+	Option         = 0.90, -- Bone : option d'un réglage à choix au repos
+	Divider        = 0.88, -- Bone : filet de 1 px entre deux lignes
+	Track          = 0.78, -- Bone : piste d'une barre de progression
+	TrackInGame    = 0.70, -- Bone : piste d'une barre en partie
+	SliderTrack    = 0.72, -- Bone : piste du curseur (sources/Composants et Reglages : rgba .28)
+	HoverRing      = 0.55, -- Bone : anneau d'une carte survolée
 }
 
 -- Couleurs du viseur (#251), dans l'ordre de PlayerSettings.CROSSHAIR_COLORS (ids validés par le serveur) : celles du HUD
@@ -54,7 +93,7 @@ local Fonts = {
 	Display       = Font.new(OSWALD, Enum.FontWeight.Bold),
 	DisplayMedium = Font.new(OSWALD, Enum.FontWeight.Medium),
 	DisplayText   = Font.new(OSWALD, Enum.FontWeight.Regular), -- texte courant des menus (#308 : une seule famille)
-	Body         = Font.new(TITILLIUM, Enum.FontWeight.Regular),
+	Body          = Font.new(TITILLIUM, Enum.FontWeight.Regular), -- #772 : Titillium pour tout ce qui n'est pas nom, chiffre ou bouton
 	BodySemi      = Font.new(TITILLIUM, Enum.FontWeight.SemiBold),
 	BodyBold      = Font.new(TITILLIUM, Enum.FontWeight.Bold),
 	Mono          = Font.new(ROBOTO_MONO, Enum.FontWeight.Medium),
@@ -76,6 +115,19 @@ local TextSize = {
 	Small   = 14,
 	Caption = 12,
 	Micro   = 11,
+	-- Charte #772 (rôle : police)
+	NameHero  = 88, -- skin obtenu, nom de la map : Display, capitales
+	Name      = 72, -- nom du skin, de la caisse ou de l'état (68 à 72) : Display, capitales
+	NameMin   = 68,
+	PageTitle = 56, -- titre d'une page à lire : Display, capitales
+	PlayTab   = 26, -- JOUER dans la barre : Display, capitales
+	Button    = 24, -- bouton : Display, capitales
+	FigureMax = 34, -- chiffre mis en avant (22 à 34) : Display
+	Figure    = 22, -- chiffre mis en avant, valeur d'un curseur : Display
+	Label     = 18, -- onglet, nom de carte, libellé : BodySemi ou BodyBold
+	PhraseMax = 20, -- phrase (18 à 20) : BodySemi
+	Phrase    = 18,
+	Detail    = 16, -- détail : BodySemi, plancher (= Min)
 }
 
 local Style = Enum.EasingStyle
@@ -100,15 +152,20 @@ local Motion = {
 -- stylua: ignore
 local Layout = {
 	ReferenceHeight = 720, -- hauteur d'écran des maquettes (UIScale part de là)
+	ReferenceWidth  = 1280, -- largeur du bloc des menus refaits (#772), centré
 	HeaderHeight    = 64,
 	Margin          = 64,
 	ContentTop      = 112,
 	NavItemWidth    = 140,
 	TopbarSafeLeft  = 224, -- px écran occupés en haut à gauche par les boutons Roblox
+	Diamond         = 8,   -- losange de rareté (#772), tourné de 45°
+	DiamondGap      = 4,
 }
 
 return {
 	Colors = Colors,
+	Rarity = Rarity,
+	Surface = Surface,
 	Fonts = Fonts,
 	TextSize = TextSize,
 	Motion = Motion,
