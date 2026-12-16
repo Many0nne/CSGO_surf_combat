@@ -166,7 +166,12 @@ référence : `docs/ui/refonte/ecrans/Inventaire.png`, `Inv-Skin.png`, `Inv-Cout
   ÉQUIPER (`UIKit.primaryButton`, seul bouton ambre de la page) ou, déjà équipé, la coche et « ÉQUIPÉ » à sa place.
 - **Grille** (y = 480 jusqu'au bas du bloc, défilante) : « Skins » puis les filtres à droite (à partir de 5 cartes :
   Tous, puis chaque rareté présente avec losanges et nombre ; `UIKit.filters`, 32 px, trait os sous tout le filtre
-  actif). Cartes `UIKit.skinCard` de 172,8 x 100 (5 par ligne, 12 px d'écart). **Un clic regarde** la carte (anneau,
+  actif). Cartes `UIKit.skinCard` de 172,8 x 100 (5 par ligne, 12 px d'écart). **Petits rendus** (cartes, emplacements :
+  `weaponSilhouette` avec `small`) : une arme bien plus longue que le cadre (AWP, `UIKitRules.smallArtCrops`) est
+  cadrée à la hauteur du cadre (166 x 49 à y = 22), crosse à 3 % du bord gauche et canon coupé à droite, comme la
+  maquette ; une autre (M9, Karambit) tient entière. Éclairage de face, ambiant blanc : avec l'éclairage du grand rendu
+  (ambiant 170), les petits rendus sortaient sombres et gris, les skins indiscernables (reprise 1 de l'étape 2). Aucun
+  objet de plus par carte (25 rendus : 9,2 ms contre 9,7 à 11 ms avant, mesuré dans Studio). **Un clic regarde** la carte (anneau,
   teinte, fondu) ; **ÉQUIPER ou un double-clic** (deux activations à moins de 0,4 s) l'équipe : remote `EquipItem`,
   l'écran ne change qu'à la réponse du serveur. **Ordre (décision de l'utilisateur)** : d'origine, l'équipée, puis du
   plus rare au plus courant, ordre du catalogue à rareté égale (la sauvegarde n'a pas de date d'obtention). Un couteau

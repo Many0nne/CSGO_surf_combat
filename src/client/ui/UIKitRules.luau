@@ -28,6 +28,12 @@ UIKitRules.HIT_MIN = 44
 -- Échelle des menus refaits : min(hauteur / 720, largeur / 1280), bornée ; sous le minimum, la zone principale défile
 UIKitRules.MENU_SCALE_MIN = 0.6
 UIKitRules.MENU_SCALE_MAX = 1.6
+-- Petits rendus d'arme (cartes, emplacements de l'Inventaire) : marge au-dessus et au-dessous de l'arme cadrée à la
+-- hauteur, et part de la demi-largeur laissée entre la crosse et le bord gauche quand l'arme dépasse du cadre
+UIKitRules.SMALL_ART_MARGIN = 1.04
+UIKitRules.SMALL_ART_EDGE = 0.03
+-- Une arme plus longue que ce multiple du rapport du cadre est coupée plutôt que réduite (AWP oui, M9 non)
+UIKitRules.SMALL_ART_CROP = 1.3
 -- Durée d'affichage du motif d'un refus sur une touche (s)
 UIKitRules.KEY_REFUSAL_TIME = 1.5
 -- Nombre de losanges par rareté : il double la couleur pour les daltoniens ; d'origine ou rareté inconnue : aucun
@@ -198,6 +204,12 @@ function UIKitRules.menuLayout(width: number, height: number, topInset: number):
 		canvasHeight = canvasHeight,
 		scrolls = canvasHeight > height,
 	}
+end
+
+-- Cette méthode permet de savoir si un petit rendu d'arme (`length` x `height` de profil) doit être cadré à la hauteur et
+-- coupé lorsqu'il est posé dans un cadre de rapport `aspect` : arme bien plus allongée que le cadre (AWP).
+function UIKitRules.smallArtCrops(length: number, height: number, aspect: number): boolean
+	return height > 0 and length / height > aspect * UIKitRules.SMALL_ART_CROP
 end
 
 -- Cette méthode permet de donner le texte d'une pastille lorsque son nombre change ; nil à zéro ou moins (elle

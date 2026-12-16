@@ -247,6 +247,14 @@ return function(T, Loader)
 			end
 		)
 
+		T.it("petit rendu : une arme bien plus longue que le cadre est coupée, une autre tient entière", function()
+			local aspect = 330 / 97
+			T.expectEqual(UIKitRules.smallArtCrops(5.2, 1, aspect), true, "AWP")
+			T.expectEqual(UIKitRules.smallArtCrops(4.1, 1, aspect), false, "M9")
+			T.expectEqual(UIKitRules.smallArtCrops(0.4, 1, aspect), false, "Karambit")
+			T.expectEqual(UIKitRules.smallArtCrops(1, 0, aspect), false, "hauteur nulle")
+		end)
+
 		T.it("pastille : nombre affiché, masquée à zéro", function()
 			T.expectEqual(UIKitRules.badgeText(3), "3")
 			T.expectEqual(UIKitRules.badgeText(0), nil)

@@ -291,13 +291,16 @@ end
 -- Cette méthode permet de dessiner la silhouette plate d'une arme, de profil, à partir des MeshParts de son viewmodel
 -- (bras exclus) lorsqu'une icône d'arme est créée (barre d'armes, équipement) ; la teinte vient de ImageColor3.
 -- `textured` (#308) : l'arme garde ses textures et ses couleurs, éclairée, pour un grand rendu plutôt qu'une icône ;
--- habillée du skin `skinId` (#268, nil : d'origine).
+-- habillée du skin `skinId` (#268, nil : d'origine). `small` (#772, petits rendus de l'Inventaire : cartes, emplacements) :
+-- arme cadrée à la hauteur du cadre, crosse calée à gauche et canon coupé par le bord droit s'il dépasse (maquette), et
+-- éclairée de face, plus fort : à cette taille, l'éclairage du grand rendu la laissait sombre et grise.
 function UIKit.weaponSilhouette(
 	parent: GuiObject,
 	viewmodelName: string,
 	aspect: number,
 	textured: boolean?,
-	skinId: string?
+	skinId: string?,
+	small: boolean?
 ): ViewportFrame
 	local fov = 15
 	local viewport = UIKit.create("ViewportFrame", {
@@ -343,10 +346,26 @@ function UIKit.weaponSilhouette(
 	-- Vue de profil, pointe à droite, même face que l'aperçu du shop (WeaponProfile, #429) : caméra sur le +Z du profil
 	local profile, _, extents = WeaponProfile.of(model, viewmodelName)
 	local halfHeight = math.max(extents.X / 2 / aspect, extents.Y / 2) * 1.08
+	local shift = 0
+	if small then
+		-- Marge de 4 % ; une arme bien plus longue que le cadre (AWP) est cadrée à la hauteur et décalée pour que sa
+		-- crosse touche presque le bord gauche, le canon sortant à droite ; une autre (M9) tient entière dans le cadre
+		local fitHalf = math.max(extents.X / 2 / aspect, extents.Y / 2)
+		halfHeight = fitHalf * UIKitRules.SMALL_ART_MARGIN
+		if UIKitRules.smallArtCrops(extents.X, extents.Y, aspect) then
+			halfHeight = extents.Y / 2 * UIKitRules.SMALL_ART_MARGIN
+			-- Caméra déplacée vers la crosse (-X du profil, à gauche de l'image : la pointe est à droite)
+			shift = -(extents.X / 2 - halfHeight * aspect * (1 - UIKitRules.SMALL_ART_EDGE))
+		end
+	end
 	local distance = halfHeight / math.tan(math.rad(fov / 2)) + extents.Z
 	local camera = UIKit.create("Camera", { FieldOfView = fov, Parent = viewport })
-	camera.CFrame = profile * CFrame.new(0, 0, distance)
+	camera.CFrame = profile * CFrame.new(shift, 0, distance)
 	viewport.CurrentCamera = camera
+	if small and textured then
+		viewport.Ambient = C.White
+		viewport.LightDirection = (camera.CFrame.LookVector - camera.CFrame.UpVector * 0.3).Unit
+	end
 	return viewport
 end
 
@@ -1366,7 +1385,7 @@ function UIKit.skinCard(parent: Instance, options: SkinCardOptions, props: { [st
 		Size = UDim2.fromOffset(artWidth, math.round(artWidth / KIT.CardArtAspect)),
 		Parent = btn,
 	})
-	UIKit.weaponSilhouette(art, options.viewmodel, KIT.CardArtAspect, true, options.skinId)
+	UIKit.weaponSilhouette(art, options.viewmodel, KIT.CardArtAspect, true, options.skinId, true)
 	UIKit.rarityDiamonds(btn, options.rarity, { Position = UDim2.fromOffset(12, 8), ZIndex = 2 })
 	UIKit.text({
 		Name = "SkinName",

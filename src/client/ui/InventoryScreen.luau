@@ -45,9 +45,9 @@ local L = {
 	SlotInset     = 10,   -- marge du numéro, du nom et de la ligne de l'arme
 	SlotKey       = 24,   -- boîte du numéro de l'emplacement
 	SlotKeyGap    = 8,
-	SlotArt       = Vector2.new(166, 50), -- rendu de l'arme équipée, calé à droite
+	SlotArt       = Vector2.new(166, 49), -- rendu de l'arme équipée, calé à droite (330 / 97, comme les cartes)
 	SlotArtRight  = 8,
-	SlotArtTop    = 34,
+	SlotArtTop    = 36,
 	SlotLine      = 24,   -- ligne « AWP Irezumi », 8 px au-dessus du bas
 	SlotLineBottom = 8,
 	ModelHeight   = 46,   -- modèle de couteau, sous l'emplacement Couteau
@@ -543,7 +543,7 @@ local function paintSlot(view: SlotView, index: number)
 			view.viewport = nil
 		end
 		if viewmodel then
-			view.viewport = UIKit.weaponSilhouette(view.art, viewmodel, L.SlotArt.X / L.SlotArt.Y, true, skin)
+			view.viewport = UIKit.weaponSilhouette(view.art, viewmodel, L.SlotArt.X / L.SlotArt.Y, true, skin, true)
 		end
 	end
 	if view.viewport then
