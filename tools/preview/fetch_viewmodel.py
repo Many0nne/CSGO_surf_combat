@@ -64,6 +64,19 @@ def cframe(node):
 	return pos, rot
 
 
+# Cette méthode permet de lire la couleur d'une pièce en entier 0xRRGGBB lorsque la place l'écrit en `Color3uint8`
+# (Studio) ou en `Color3 name="Color"` à flottants 0-1 (Rojo), avec le gris par défaut de Roblox à défaut des deux.
+def part_color(item):
+	packed = prop(item, "Color3uint8")
+	if packed is not None:
+		return int(packed.text)
+	node = prop(item, "Color")
+	if node is not None and node.tag == "Color3":
+		rgb = [float(node.find(k).text) for k in "RGB"]
+		return sum(round(max(0, min(1, v)) * 255) << s for v, s in zip(rgb, (16, 8, 0)))
+	return 0xA3A2A5
+
+
 # Cette méthode permet de lister les MeshParts visibles d'un viewmodel (hors bras) avec leur placement et leurs ids de
 # mesh et de cartes, lorsqu'on lit la place XML produite par Rojo.
 def read_viewmodel(place_path, name):
@@ -98,8 +111,7 @@ def read_viewmodel(place_path, name):
 						tex = asset_id(prop(child, "TextureContent"))
 						if tex:
 							maps["Color"] = tex
-					color = prop(child, "Color3uint8")
-					rgb = int(color.text) if color is not None else 0xA3A2A5
+					rgb = part_color(child)
 					parts.append(
 						{
 							"name": item_name(child),
