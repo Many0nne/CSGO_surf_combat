@@ -1,0 +1,73 @@
+{
+ "materiaux": [
+  {
+   "nom": "Skin Flesh 01",
+   "images": [
+    {
+     "image": "skin_08_basecolor.jpg",
+     "prise": "Base Color",
+     "fichier": "couleur.jpg",
+     "taille": [
+      1024,
+      1024
+     ],
+     "espace": "sRGB"
+    },
+    {
+     "image": "skin_08_roughness.jpg",
+     "prise": "Roughness",
+     "fichier": "rugosite.jpg",
+     "taille": [
+      1024,
+      1024
+     ],
+     "espace": "Non-Color"
+    },
+    {
+     "image": "skin_08_normal.jpg",
+     "prise": "Normal",
+     "fichier": "normales.jpg",
+     "taille": [
+      1024,
+      1024
+     ],
+     "espace": "Non-Color"
+    },
+    {
+     "image": "skin_08_metallic.jpg",
+     "prise": "Metallic",
+     "fichier": "metal.jpg",
+     "taille": [
+      1024,
+      1024
+     ],
+     "espace": "Non-Color"
+    },
+    {
+     "image": "skin_08_scattering.jpg",
+     "prise": "autre",
+     "fichier": "autre_autre.jpg",
+     "taille": [
+      1024,
+      1024
+     ],
+     "espace": "Non-Color"
+    }
+   ],
+   "noeuds": [
+    "BSDF_PRINCIPLED",
+    "CURVE_RGB",
+    "DISPLACEMENT",
+    "FRAME",
+    "GROUP",
+    "MAPPING",
+    "MIX",
+    "NORMAL_MAP",
+    "OUTPUT_MATERIAL",
+    "REROUTE",
+    "TEX_COORD",
+    "TEX_IMAGE"
+   ]
+  }
+ ]
+}

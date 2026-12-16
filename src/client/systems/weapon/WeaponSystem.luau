@@ -5,10 +5,12 @@ local RunService = game:GetService("RunService")
 local WeaponSystem = {}
 
 local ViewmodelSystem = require(script.Parent.ViewmodelSystem)
+local InspectWhispers = require(script.Parent.InspectWhispers)
 local ScopeSystem = require(script.Parent.ScopeSystem)
 local EquipRules = require(script.Parent.EquipRules)
 local MeleeHitDetection = require(script.Parent.MeleeHitDetection)
 local HitscanSystem = require(script.Parent.HitscanSystem)
+local PrisonClient = require(script.Parent.Parent.game.PrisonClient)
 local FPSCamera = require(script.Parent.Parent.Parent.camera.FPSCamera)
 local InputModule = require(script.Parent.Parent.Parent.input.InputModule)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
@@ -33,6 +35,7 @@ end
 
 local currentTool = nil :: Tool?
 local currentCfg = nil
+local currentWeaponName = nil :: string?
 local scopeConn = nil :: { Disconnect: (any) -> () }?
 local secondaryConn = nil :: { Disconnect: (any) -> () }?
 
@@ -123,7 +126,11 @@ local function inspectCurrent()
 	if not animation or weaponState ~= "IDLE" or ViewmodelSystem.isAnimationPlaying(animation) then
 		return
 	end
-	ViewmodelSystem.playAnimation(animation)
+	local track = ViewmodelSystem.playAnimation(animation)
+	-- murmures de l'Inspect (#694) : sur les marqueurs de la piste, coupés si elle est interrompue
+	if track and currentWeaponName then
+		InspectWhispers.start(currentWeaponName, track)
+	end
 end
 
 -- Cette méthode permet d'allonger les prochains clics gauche et droit possibles lorsqu'un coup lancé à `startedAt`
@@ -175,6 +182,11 @@ local function onSecondaryAttack(tool, cfg)
 	if tick() < s.nextSecondaryTime then
 		return
 	end
+	-- En prison (#743) : pas de coup, sens interdit sur le viseur
+	if PrisonClient.isLocalJailed() then
+		PrisonClient.denyAttack()
+		return
+	end
 	startMeleeAttack(tool, cfg, s, attack.Animation, WeaponConfig.AttackKind.SECONDARY, attack.AnimTime)
 end
 
@@ -188,6 +200,11 @@ local function onToolActivated(tool)
 		return
 	end
 	if now < s.nextFireTime then
+		return
+	end
+	-- En prison (#743) : ni tir ni coup (le serveur les refuse aussi), sens interdit sur le viseur
+	if PrisonClient.isLocalJailed() then
+		PrisonClient.denyAttack()
 		return
 	end
 
@@ -277,10 +294,13 @@ local function onToolEquipped(tool, char)
 	if not tool or not char then
 		return
 	end
-	local cfg = getWeaponConfig(tool:GetAttribute("WeaponName") or tool.Name)
+	local weaponName = tool:GetAttribute("WeaponName") or tool.Name
+	local cfg = getWeaponConfig(weaponName)
 	ensureToolState(tool).slashIndex = 0
 	currentTool = tool
 	currentCfg = cfg
+	currentWeaponName = weaponName
+	InspectWhispers.prepare(weaponName)
 	weaponState = "EQUIPPING"
 
 	if cfg and cfg.RunSpeedMultiplier then
@@ -327,6 +347,7 @@ local function onToolUnequipped(tool, char)
 	weaponState = "IDLE"
 	currentTool = nil
 	currentCfg = nil
+	currentWeaponName = nil
 	removeSpeedValue(char)
 end
 
@@ -405,6 +426,7 @@ function WeaponSystem.init(player)
 		weaponState = "IDLE"
 		currentTool = nil
 		currentCfg = nil
+		currentWeaponName = nil
 		for _, child in char:GetChildren() do
 			hookTool(child, pl)
 		end

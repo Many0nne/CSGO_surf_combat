@@ -1,0 +1,11 @@
+{
+ "iou_face": 0.8463,
+ "px_image_seule": 7645,
+ "px_rendu_seul": 21031,
+ "part_image_seule_dans_la_tranche_du_dos": 0.793,
+ "tranche_34_largeur_studs_p25_p50_p75": [
+  0.147,
+  0.195,
+  0.216
+ ]
+}

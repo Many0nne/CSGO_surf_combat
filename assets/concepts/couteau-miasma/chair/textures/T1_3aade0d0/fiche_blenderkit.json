@@ -1,0 +1,331 @@
+{
+ "pk": 172028,
+ "url": "https://www.blenderkit.com/api/v1/assets/3aade0d0-08a1-4f4c-91eb-e5cefe970572/",
+ "id": "3aade0d0-08a1-4f4c-91eb-e5cefe970572",
+ "assetBaseId": "404c19e2-51be-4717-b21b-9bd0dd9ed44d",
+ "versionNumber": 1,
+ "author": {
+  "id": 1447053,
+  "firstName": "Anand",
+  "lastName": "Vk",
+  "gravatarHash": "18942f772c6141c4913e552fd16c6261",
+  "avatar128": "/avatar-redirect/18942f77-2c61-41c4-913e-552fd16c6261/128/",
+  "avatar256": "/avatar-redirect/18942f77-2c61-41c4-913e-552fd16c6261/256/",
+  "avatar512": "/avatar-redirect/18942f77-2c61-41c4-913e-552fd16c6261/512/",
+  "aboutMe": "3D modeling artis for AR and VR",
+  "aboutMeUrl": "https://www.behance.net/anandvk",
+  "fullName": "Anand Vk",
+  "socialNetworks": []
+ },
+ "name": "Flesh",
+ "displayName": "Flesh",
+ "description": "This PBR Base Color texture, designed for organic flesh, exhibits a dominant deep, desaturated crimson hue, suggesting a richly vascularized and somewhat internal organic material.",
+ "descriptionHtml": "<p>This PBR Base Color texture, designed for organic flesh, exhibits a dominant deep, desaturated crimson hue, suggesting a richly vascularized and somewhat internal organic material.</p>",
+ "assetType": "material",
+ "category": "organic",
+ "structure": "standalone",
+ "isFree": true,
+ "isForSale": false,
+ "basePrice": null,
+ "tags": [
+  "FLESH",
+  "ORGANIC",
+  "MEAT"
+ ],
+ "license": "royalty_free",
+ "sourceAppName": "blender",
+ "sourceAppVersion": "4.3.2",
+ "addonVersion": "3.16.1",
+ "created": "2025-08-27T13:17:30.906948+02:00",
+ "lastUserInteraction": "2025-08-27T13:18:39.583099+02:00",
+ "verificationStatus": "validated",
+ "isPrivate": false,
+ "files": [
+  {
+   "fileType": "blend",
+   "id": 797532,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/7209a2d0-7b92-476b-a7ed-fa1b59da2ff9/",
+   "uuid": "7209a2d0-7b92-476b-a7ed-fa1b59da2ff9",
+   "created": "2025-08-27T13:18:39.034189+02:00",
+   "isThumbnail": false,
+   "modified": "2025-08-27T13:18:39.034204+02:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 91396906,
+   "isFeatured": false,
+   "filename": "assets/3aade0d008a14f4c91ebe5cefe970572/files/blend_a7121d26-cbcf-41ff-852f-d52ad29382ab.blend",
+   "flexFactor": null
+  },
+  {
+   "fileType": "resolution_0_5K",
+   "id": 799299,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/d13a57e5-0f0d-4066-ba4e-7716f32973c2/",
+   "uuid": "d13a57e5-0f0d-4066-ba4e-7716f32973c2",
+   "created": "2025-08-28T11:37:45.286581+02:00",
+   "isThumbnail": false,
+   "modified": "2025-08-28T11:37:45.286597+02:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 287784,
+   "isFeatured": false,
+   "filename": "assets/3aade0d008a14f4c91ebe5cefe970572/files/resolution_0_5K_af7311db-90f4-41a8-a886-1ab62bdf0337.blend",
+   "flexFactor": null
+  },
+  {
+   "fileType": "resolution_1K",
+   "id": 799298,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/4d7a86e6-34d9-4362-bcf5-011c688cc9db/",
+   "uuid": "4d7a86e6-34d9-4362-bcf5-011c688cc9db",
+   "created": "2025-08-28T11:37:43.678760+02:00",
+   "isThumbnail": false,
+   "modified": "2025-08-28T11:37:43.678773+02:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 938401,
+   "isFeatured": false,
+   "filename": "assets/3aade0d008a14f4c91ebe5cefe970572/files/resolution_1K_8f744ce8-cdd9-40f9-9d1a-faf2c23bb544.blend",
+   "flexFactor": null
+  },
+  {
+   "fileType": "resolution_2K",
+   "id": 799297,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/f0069134-5de8-4ccf-9170-7fa750f17781/",
+   "uuid": "f0069134-5de8-4ccf-9170-7fa750f17781",
+   "created": "2025-08-28T11:37:42.808283+02:00",
+   "isThumbnail": false,
+   "modified": "2025-08-28T11:37:42.808299+02:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 3873169,
+   "isFeatured": false,
+   "filename": "assets/3aade0d008a14f4c91ebe5cefe970572/files/resolution_2K_124f9099-a76e-4dd1-afb4-8d9828d478c5.blend",
+   "flexFactor": null
+  },
+  {
+   "fileType": "resolution_4K",
+   "id": 799296,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/c6c3c597-c325-4e8a-a830-17b011eb6d6e/",
+   "uuid": "c6c3c597-c325-4e8a-a830-17b011eb6d6e",
+   "created": "2025-08-28T11:37:38.006417+02:00",
+   "isThumbnail": false,
+   "modified": "2025-08-28T11:37:38.006429+02:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 17580044,
+   "isFeatured": false,
+   "filename": "assets/3aade0d008a14f4c91ebe5cefe970572/files/resolution_4K_a364b6ee-a9d4-4f16-9613-55d669fe7d05.blend",
+   "flexFactor": null
+  },
+  {
+   "fileType": "thumbnail",
+   "id": 797530,
+   "downloadUrl": "https://www.blenderkit.com/api/v1/downloads/b1679f95-337d-4269-bc99-e1002c2a2575/",
+   "uuid": "b1679f95-337d-4269-bc99-e1002c2a2575",
+   "fileThumbnail": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.96x96_q85_crop-%2C.png",
+   "fileThumbnailLarge": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.1024x1024_q85_crop-%2C.png",
+   "created": "2025-08-27T13:17:38.839860+02:00",
+   "isThumbnail": true,
+   "modified": "2025-12-23T04:42:02.556279+01:00",
+   "mimeType": null,
+   "resolution": null,
+   "fileUploadSize": 5251390,
+   "width": 2048,
+   "height": 2048,
+   "isFeatured": false,
+   "filename": "assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png",
+   "thumbnailSmallUrl": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.256x256_q85_crop-%2C.png",
+   "thumbnailMiddleUrl": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.512x512_q85_crop-%2C.png",
+   "thumbnailLargeUrl": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.1024x1024_q85_crop-%2C.png",
+   "thumbnailXlargeUrl": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.2048x2048_q85_crop-%2C.png",
+   "thumbnailSmallUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.256x256_q85.png",
+   "thumbnailMiddleUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.512x512_q85.png",
+   "thumbnailLargeUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.1024x1024_q85.png",
+   "thumbnailXlargeUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.2048x2048_q85.png",
+   "thumbnailSmallUrlWebp": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.256x256_q85_crop-%2C.png.webp?webp_generated=1766682039",
+   "thumbnailMiddleUrlWebp": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.512x512_q85_crop-%2C.png.webp?webp_generated=1766682039",
+   "thumbnailLargeUrlWebp": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.1024x1024_q85_crop-%2C.png.webp?webp_generated=1766682039",
+   "thumbnailXlargeUrlWebp": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.2048x2048_q85_crop-%2C.png.webp?webp_generated=1766682039",
+   "thumbnailSmallUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.256x256_q85.png.webp?webp_generated=1766682039",
+   "thumbnailMiddleUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.512x512_q85.png.webp?webp_generated=1766682039",
+   "thumbnailLargeUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.1024x1024_q85.png.webp?webp_generated=1766682039",
+   "thumbnailXlargeUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.2048x2048_q85.png.webp?webp_generated=1766682039",
+   "thumbnailSocialUrl": null,
+   "animationUrl": null,
+   "flexFactor": null
+  }
+ ],
+ "addonArchive": null,
+ "filesSize": 119327694,
+ "showMarketingLabels": true,
+ "webpGeneratedTimestamp": 1766682039,
+ "score": 160.0,
+ "ratingsMedian": {
+  "bookmarks": 1.0,
+  "workingHours": 2.0,
+  "quality": 8.0,
+  "virtualPrice": null
+ },
+ "ratingsAverage": {
+  "bookmarks": 0.9861111111111112,
+  "workingHours": 2.0,
+  "quality": 8.0,
+  "virtualPrice": null
+ },
+ "ratingsCount": {
+  "bookmarks": 72,
+  "workingHours": 1,
+  "quality": 1,
+  "virtualPrice": 0
+ },
+ "ratingsSum": {
+  "bookmarks": 71.0,
+  "workingHours": 2.0,
+  "quality": 8.0,
+  "virtualPrice": null,
+  "score": 160.0
+ },
+ "pageBlocks": null,
+ "access": "free",
+ "accessLabel": "Free",
+ "videoLink": "",
+ "variants": null,
+ "dictParameters": {
+  "sexualizedContent": false,
+  "joinBlenderkitDiscounts": true,
+  "addons": true,
+  "platforms": [
+   "windows-x64",
+   "macos-arm64",
+   "linux-x64",
+   "macos-x64",
+   "windows-arm64"
+  ],
+  "textureResolutionMax": 4096,
+  "textureSizeMeters": 1.0,
+  "procedural": false,
+  "materialStyle": "realistic",
+  "purePbr": true,
+  "engine": "cycles",
+  "shaders": [
+   "[principled]"
+  ],
+  "animated": false,
+  "pbrType": "metallic",
+  "uv": false,
+  "textureResolutionMin": 4096,
+  "nodeCount": 14,
+  "textureCount": 5,
+  "megapixels": 80
+ },
+ "lastBlendUpload": "2025-08-27T11:18:39.034189+00:00",
+ "lastVideoUpload": null,
+ "lastAnimatedThumbnailUpload": null,
+ "lastZipFileUpload": null,
+ "lastPrxcUpload": null,
+ "lastGltfUpload": null,
+ "lastGltfGodotUpload": null,
+ "lastPhotoThumbnailUpload": null,
+ "lastResolutionUpload": "2025-08-28T09:37:45.286581+00:00",
+ "lastWireThumbnailUpload": null,
+ "lastThumbnailUpload": "2025-08-27T11:17:38.839860+00:00",
+ "canDownload": true,
+ "canDownloadError": true,
+ "parameters": [
+  {
+   "parameterType": "sexualizedContent",
+   "value": false
+  },
+  {
+   "parameterType": "joinBlenderkitDiscounts",
+   "value": true
+  },
+  {
+   "parameterType": "addons",
+   "value": true
+  },
+  {
+   "parameterType": "platforms",
+   "value": [
+    "windows-x64",
+    "macos-arm64",
+    "linux-x64",
+    "macos-x64",
+    "windows-arm64"
+   ]
+  },
+  {
+   "parameterType": "textureResolutionMax",
+   "value": 4096
+  },
+  {
+   "parameterType": "textureSizeMeters",
+   "value": 1.0
+  },
+  {
+   "parameterType": "procedural",
+   "value": false
+  },
+  {
+   "parameterType": "materialStyle",
+   "value": "realistic"
+  },
+  {
+   "parameterType": "purePbr",
+   "value": true
+  },
+  {
+   "parameterType": "engine",
+   "value": "cycles"
+  },
+  {
+   "parameterType": "shaders",
+   "value": [
+    "[principled]"
+   ]
+  },
+  {
+   "parameterType": "animated",
+   "value": false
+  },
+  {
+   "parameterType": "pbrType",
+   "value": "metallic"
+  },
+  {
+   "parameterType": "uv",
+   "value": false
+  },
+  {
+   "parameterType": "textureResolutionMin",
+   "value": 4096
+  },
+  {
+   "parameterType": "nodeCount",
+   "value": 14
+  },
+  {
+   "parameterType": "textureCount",
+   "value": 5
+  },
+  {
+   "parameterType": "megapixels",
+   "value": 80
+  }
+ ],
+ "thumbnailSmallUrl": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.256x256_q85_crop-%2C.png",
+ "thumbnailMiddleUrl": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.512x512_q85_crop-%2C.png",
+ "thumbnailLargeUrl": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.1024x1024_q85_crop-%2C.png",
+ "thumbnailXlargeUrl": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.2048x2048_q85_crop-%2C.png",
+ "thumbnailSmallUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.256x256_q85.png",
+ "thumbnailMiddleUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.512x512_q85.png",
+ "thumbnailLargeUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.1024x1024_q85.png",
+ "thumbnailXlargeUrlNonsquared": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.2048x2048_q85.png",
+ "thumbnailSmallUrlWebp": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.256x256_q85_crop-%2C.png.webp?webp_generated=1766682039",
+ "thumbnailMiddleUrlWebp": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.512x512_q85_crop-%2C.png.webp?webp_generated=1766682039",
+ "thumbnailLargeUrlWebp": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.1024x1024_q85_crop-%2C.png.webp?webp_generated=1766682039",
+ "thumbnailXlargeUrlWebp": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.2048x2048_q85_crop-%2C.png.webp?webp_generated=1766682039",
+ "thumbnailSmallUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.256x256_q85.png.webp?webp_generated=1766682039",
+ "thumbnailMiddleUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.512x512_q85.png.webp?webp_generated=1766682039",
+ "thumbnailLargeUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.1024x1024_q85.png.webp?webp_generated=1766682039",
+ "thumbnailXlargeUrlNonsquaredWebp": "https://public.blenderkit.com/thumbnails/assets/3aade0d008a14f4c91ebe5cefe970572/files/thumbnail_a846d5b7-ec84-429b-b03a-a178073f8dca.png.2048x2048_q85.png.webp?webp_generated=1766682039"
+}

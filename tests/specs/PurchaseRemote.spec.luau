@@ -19,6 +19,9 @@ return function(T, Loader)
 				table.insert(env.warns, table.concat({ ... }, " "))
 			end,
 		})
+		-- Shop masqué (#744) : la garde reste testée interrupteur rallumé, sauf `env.Economy.SHOP_ENABLED = false`
+		env.Economy = loader:require("src/shared/EconomyRules")
+		env.Economy.SHOP_ENABLED = true
 		env.PurchaseRemote = loader:require("src/server/PurchaseRemote")
 		env.cheat = loader:require("tests/lib/CheatLogStub")
 		return env
@@ -131,6 +134,22 @@ return function(T, Loader)
 			local result = r.OnServerInvoke(player, "x")
 			T.expectEqual(result.ok, true)
 			T.expectEqual(table.concat(order, ","), "buy,onBought")
+		end)
+
+		T.it("shop coupé (#744) : `disabled`, ni achat ni `onBought`", function()
+			local env = setup()
+			env.Economy.SHOP_ENABLED = false
+			local bought, notified = 0, 0
+			local r = remote()
+			env.PurchaseRemote.connect(r, refuse, function()
+				bought += 1
+				return { ok = true }
+			end, function()
+				notified += 1
+			end)
+			T.expectEqual(r.OnServerInvoke(player, "x").reason, "disabled")
+			T.expectEqual(bought, 0)
+			T.expectEqual(notified, 0, "aucune analytics d'achat")
 		end)
 
 		T.it("sans `onBought` : la réponse part quand même", function()

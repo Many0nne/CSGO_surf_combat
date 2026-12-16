@@ -1,0 +1,83 @@
+{
+ "materiaux": [
+  {
+   "nom": "Skin Zombie 01",
+   "images": [
+    {
+     "image": "Skin_04_basecolor.jpg",
+     "prise": "Base Color",
+     "fichier": "couleur.jpg",
+     "taille": [
+      2048,
+      2048
+     ],
+     "espace": "sRGB"
+    },
+    {
+     "image": "Skin_04_roughness.jpg",
+     "prise": "Roughness",
+     "fichier": "rugosite.jpg",
+     "taille": [
+      2048,
+      2048
+     ],
+     "espace": "Non-Color"
+    },
+    {
+     "image": "Skin_04_normal.jpg",
+     "prise": "Normal",
+     "fichier": "normales.jpg",
+     "taille": [
+      2048,
+      2048
+     ],
+     "espace": "Non-Color"
+    },
+    {
+     "image": "Skin_04_metallic.jpg",
+     "prise": "Metallic",
+     "fichier": "metal.jpg",
+     "taille": [
+      2048,
+      2048
+     ],
+     "espace": "Non-Color"
+    },
+    {
+     "image": "Skin_04_height.jpg",
+     "prise": "Displacement",
+     "fichier": "relief.jpg",
+     "taille": [
+      2048,
+      2048
+     ],
+     "espace": "Non-Color"
+    },
+    {
+     "image": "Skin_04_scattering.jpg",
+     "prise": "autre",
+     "fichier": "autre_autre.jpg",
+     "taille": [
+      2048,
+      2048
+     ],
+     "espace": "Non-Color"
+    }
+   ],
+   "noeuds": [
+    "BSDF_PRINCIPLED",
+    "CURVE_RGB",
+    "DISPLACEMENT",
+    "FRAME",
+    "GROUP",
+    "MAPPING",
+    "MIX",
+    "NORMAL_MAP",
+    "OUTPUT_MATERIAL",
+    "REROUTE",
+    "TEX_COORD",
+    "TEX_IMAGE"
+   ]
+  }
+ ]
+}

@@ -3,10 +3,11 @@
 --
 -- Achat (#393, remote `BuyCrate`, RemoteFunction, tous les joueurs) : un seul achat en vol par joueur (un double clic
 -- est refusé `busy` sans rien faire) ; refus avant tout tirage si la caisse est inconnue, si le joueur est restreint
--- (objets aléatoires payants, #395, `PaidRandomPolicy`), si le solde ne peut pas changer (inventaire pas chargé ou pas
+-- pour une caisse premium (objets aléatoires payants, #395, `PaidRandomPolicy` ; une caisse basique, payée en dollars
+-- gagnés, n'en est pas un, #736), si le solde ne peut pas changer (inventaire pas chargé ou pas
 -- sauvegardable, `WalletStore.canChange`) ou si tout son contenu est déjà possédé. Puis tirage, remboursement d'un
 -- doublon lu dans `ShopCatalog`, et une seule `InventoryStore.transact` qui vérifie le solde stocké, débite et donne le
--- skin (ou rembourse le doublon dans le compteur débité) : `CratePurchaseRules`. La réponse ne part qu'après
+-- skin (ou rembourse le doublon en dollars) : `CratePurchaseRules`. La réponse ne part qu'après
 -- l'écriture ; une écriture en échec ne débite rien et ne donne rien.
 --
 -- Ouverture de test (#332, remote `OpenCrate`, admin et Studio seulement) : gratuite, ni débit ni remboursement, un
@@ -14,7 +15,7 @@
 --
 -- Réponses : { ok = true, skinId, rarity (id de rareté), added, refund? } ou { ok = false, reason } avec reason = "rate"
 -- (garde commune), "busy" (achat déjà en vol), "forbidden" (ouverture de test), "unknown" (caisse inconnue), "region"
--- (joueur restreint : objets aléatoires payants, #395), "loading"
+-- (joueur restreint, caisse premium : objets aléatoires payants, #395), "loading"
 -- (inventaire pas chargé ou non sauvegardable : rien de tiré), "owned" (tout le contenu déjà possédé), "empty" (caisse
 -- sans skin connu), "insufficient" (solde stocké insuffisant), "failed" (écriture en échec : rien débité ni donné, sauf
 -- la limite documentée de `InventoryStore.transact`, écriture passée dont la vérification échoue ; ne jamais rembourser
@@ -91,8 +92,9 @@ local function purchase(player: Player, crateId: string): Result
 		return refuse("owned")
 	end
 	-- Objets aléatoires payants (#395) : un joueur restreint (ou dont PolicyService n'a pas répondu) n'achète pas de
-	-- caisse. Après les refus sans réseau : cet appel peut attendre PolicyService
-	if PaidRandomPolicy.isRestricted(player) then
+	-- caisse premium (payée en gemmes, donc en Robux) ; une caisse basique (dollars gagnés, #736) reste ouverte à tous.
+	-- Après les refus sans réseau : cet appel peut attendre PolicyService
+	if ShopCatalog.isPaidRandom(crate) and PaidRandomPolicy.isRestricted(player) then
 		return refuse("region")
 	end
 	local owned = InventoryStore.owned(player)
@@ -102,8 +104,9 @@ local function purchase(player: Player, crateId: string): Result
 	end
 	local order: CratePurchaseRules.Purchase = {
 		price = crate.price,
+		currency = ShopCatalog.currencyOf(crate),
 		skinId = skinId,
-		refund = ShopCatalog.refund(crate, row.rarity.id),
+		refund = ShopCatalog.refund(row.rarity.id),
 	}
 	local ownedBefore = owned[skinId] == true
 	local status, result = InventoryStore.transact(player, CratePurchaseRules.operation(order))
@@ -117,11 +120,18 @@ CrateService.buy = PurchaseRemote.guard("CrateService", refuse, purchase)
 
 -- Cette méthode permet de brancher les remotes d'ouverture de test et d'achat lorsque le serveur démarre : garde commune
 -- (débit, type de l'id de caisse) puis `CrateService.open` ; l'achat passe par `PurchaseRemote`. `onBought` (analytics,
--- #527) reçoit chaque achat traité (réponse et prix de la caisse, nil si elle est inconnue), avant la réponse au client.
+-- #527) reçoit chaque achat traité (réponse, prix et monnaie de la caisse, nil si elle est inconnue), avant la réponse
+-- au client.
 function CrateService.init(
 	openRemote: RemoteFunction,
 	buyRemote: RemoteFunction,
-	onBought: ((player: Player, crateId: string, result: Result, price: number?) -> ())?
+	onBought: ((
+		player: Player,
+		crateId: string,
+		result: Result,
+		price: number?,
+		currency: string?
+	) -> ())?
 )
 	openRemote.OnServerInvoke = function(player: Player, crateId: any): Result
 		if not CheatLog.admit(player, openRemote.Name, crateId) then
@@ -138,7 +148,13 @@ function CrateService.init(
 		if onBought
 			then function(player: Player, crateId: string, result: Result)
 				local crate = ShopCatalog.crate(crateId)
-				onBought(player, crateId, result, if crate then crate.price else nil)
+				onBought(
+					player,
+					crateId,
+					result,
+					if crate then crate.price else nil,
+					if crate then ShopCatalog.currencyOf(crate) else nil
+				)
 			end
 			else nil
 	)

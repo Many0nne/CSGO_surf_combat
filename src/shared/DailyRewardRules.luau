@@ -1,5 +1,6 @@
--- Règles pures de la récompense du jour (#616) : AMOUNT crédits à récupérer une fois par jour UTC (le jour du plafond
--- des gains, EconomyRules.day), en plus des gains en jouant et hors de leur plafond. Le dernier jour récupéré vit dans
+-- Règles pures de la récompense du jour (#616) : AMOUNT dollars (#736) à récupérer une fois par jour UTC
+-- (EconomyRules.day), en plus des gains en jouant. Coupée avec le shop (EconomyRules.SHOP_ENABLED) : pas de récompense
+-- en dollars pour l'instant (#736), montant à revoir quand elle revient. Le dernier jour récupéré vit dans
 -- le portefeuille (`rewardDay`, WalletRules) : la récupération est une transaction de l'inventaire (InventoryStore
 -- .transact), décidée sur le portefeuille stocké, donc une seule par jour même avec deux serveurs. Le client lit
 -- l'attribut informatif `DailyReward` (dernier jour récupéré, posé avec le solde) pour afficher RÉCUPÉRER ou le temps
@@ -12,8 +13,9 @@ local EconomyRules = require(ReplicatedStorage.Shared.EconomyRules)
 
 local DailyRewardRules = {}
 
--- Crédits de la récompense : la moitié d'une caisse (500), le reste se gagne en jouant (EconomyRules.DAILY_CAP)
-DailyRewardRules.AMOUNT = 250
+-- Dollars de la récompense : la moitié d'une caisse basique (ShopCatalog.BASIC_PRICE), comme les 250 crédits d'avant
+-- pour une caisse à 500 ; à revoir quand elle revient (#736)
+DailyRewardRules.AMOUNT = 10_000
 -- Attribut informatif du Player (nombre : dernier jour UTC récupéré, 0 si jamais), jamais relu par le serveur
 DailyRewardRules.ATTRIBUTE = "DailyReward"
 
@@ -24,7 +26,7 @@ function DailyRewardRules.available(lastDay: number, today: number): boolean
 end
 
 -- Cette méthode permet d'appliquer la récupération au portefeuille stocké lorsque la transaction de l'inventaire le
--- relit : crédits ajoutés à `earned` (écrêtés au plafond du solde), jour marqué ; nil et "claimed" si le jour est déjà
+-- relit : dollars ajoutés (écrêtés au plafond du solde), jour marqué ; nil et "claimed" si le jour est déjà
 -- récupéré, "invalid" si le jour n'est pas valide. Pure : renvoie une copie et le montant crédité.
 function DailyRewardRules.claim(wallet: WalletRules.Wallet, today: number): (WalletRules.Wallet?, any)
 	if not EconomyRules.isDay(today) then
@@ -33,10 +35,7 @@ function DailyRewardRules.claim(wallet: WalletRules.Wallet, today: number): (Wal
 	if not DailyRewardRules.available(wallet.rewardDay, today) then
 		return nil, "claimed"
 	end
-	local result = WalletRules.read(wallet)
-	local room = math.max(WalletRules.MAX_BALANCE - WalletRules.balance(result), 0)
-	local credited = math.min(DailyRewardRules.AMOUNT, room)
-	result.earned += credited
+	local result, credited = WalletRules.credit(wallet, DailyRewardRules.AMOUNT, WalletRules.DOLLARS)
 	result.rewardDay = today
 	return result, credited
 end

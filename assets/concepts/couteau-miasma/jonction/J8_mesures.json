@@ -1,0 +1,123 @@
+{
+ "bourrelet_pointe_haute_G_E1": {
+  "largeur_radiale": 0.156,
+  "relief_max": 0.0599,
+  "relief_flanc_exterieur_v_0_48": 0.0379
+ },
+ "bras_lateral_G_E1_naissance": {
+  "largeur_mediane": 0.054,
+  "relief_median": 0.0321
+ },
+ "J8A": {
+  "tube": {
+   "depart (v 0,62, hors du bourrelet)": {
+    "largeur": 0.108,
+    "relief": 0.0417
+   },
+   "mi_chemin": {
+    "largeur": 0.102,
+    "relief": 0.0402
+   },
+   "intersection (0,03 avant)": {
+    "largeur": 0.094,
+    "relief": 0.038
+   }
+  },
+  "branches_avant_intersection": 0,
+  "apres_intersection": {
+   "lame_fourches": 14,
+   "lame_pointes": 16,
+   "bandage_fourches": 11,
+   "bandage_pointes": 10,
+   "total_fourches": 27,
+   "total_pointes": 26
+  },
+  "bandage": {
+   "z_max": 0.478,
+   "marge_sous_PriseBasse": 0.175,
+   "depassement_max_hors_bandage": 0.0362,
+   "relief_max": 0.0312,
+   "tour_s": [
+    -0.831,
+    0.93
+   ],
+   "perimetre": 1.056,
+   "recalage_couleur": [
+    1.019,
+    0.979,
+    0.965
+   ],
+   "triangles": 58276
+  }
+ },
+ "J8B": {
+  "veine gauche": {
+   "depart (v 0,62, hors du bourrelet)": {
+    "largeur": 0.046,
+    "relief": 0.0269
+   },
+   "mi_chemin": {
+    "largeur": 0.046,
+    "relief": 0.0256
+   },
+   "intersection (0,03 avant)": {
+    "largeur": 0.042,
+    "relief": 0.0245
+   }
+  },
+  "veine centre": {
+   "depart (v 0,62, hors du bourrelet)": {
+    "largeur": 0.044,
+    "relief": 0.0237
+   },
+   "mi_chemin": {
+    "largeur": 0.038,
+    "relief": 0.0222
+   },
+   "intersection (0,03 avant)": {
+    "largeur": 0.038,
+    "relief": 0.0211
+   }
+  },
+  "veine droite": {
+   "depart (v 0,62, hors du bourrelet)": {
+    "largeur": 0.046,
+    "relief": 0.0268
+   },
+   "mi_chemin": {
+    "largeur": 0.042,
+    "relief": 0.0255
+   },
+   "intersection (0,03 avant)": {
+    "largeur": 0.044,
+    "relief": 0.0247
+   }
+  },
+  "branches_avant_intersection": 0,
+  "apres_intersection": {
+   "lame_fourches": 8,
+   "lame_pointes": 10,
+   "bandage_fourches": 10,
+   "bandage_pointes": 11,
+   "total_fourches": 18,
+   "total_pointes": 21
+  },
+  "bandage": {
+   "z_max": 0.471,
+   "marge_sous_PriseBasse": 0.182,
+   "depassement_max_hors_bandage": 0.0287,
+   "relief_max": 0.0234,
+   "tour_s": [
+    -0.882,
+    0.705
+   ],
+   "perimetre": 1.056,
+   "recalage_couleur": [
+    0.84,
+    0.898,
+    0.824
+   ],
+   "triangles": 51056
+  }
+ }
+}

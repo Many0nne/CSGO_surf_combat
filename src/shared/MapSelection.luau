@@ -29,19 +29,9 @@ function MapSelection.resolve(available: { string }, wanted: string?): string?
 	return sorted[1]
 end
 
--- Cette méthode permet de choisir la map du round suivant lorsqu'un round se termine ou commence : la map forcée si elle
--- existe, sinon celle qui suit `current` dans l'ordre de `rotation` (maps absentes sautées, retour au début en fin de
--- liste) ; une map présente hors rotation passe après les autres. nil s'il n'y a aucune map.
-function MapSelection.nextInRotation(
-	rotation: { string },
-	available: { string },
-	current: string?,
-	forced: string?
-): string?
-	if forced and table.find(available, forced) then
-		return forced
-	end
-	-- Ordre effectif : la rotation (maps présentes), puis les maps présentes absentes de la rotation, par ordre alphabétique
+-- Cette méthode permet de ranger les maps présentes lorsque la rotation ou le vote (#721) les liste : celles de
+-- `rotation` dans son ordre, puis les maps présentes absentes de la rotation, par ordre alphabétique.
+function MapSelection.order(rotation: { string }, available: { string }): { string }
 	local order = {}
 	for _, name in rotation do
 		if table.find(available, name) and not table.find(order, name) then
@@ -58,6 +48,22 @@ function MapSelection.nextInRotation(
 	for _, name in extra do
 		table.insert(order, name)
 	end
+	return order
+end
+
+-- Cette méthode permet de choisir la map du round suivant lorsqu'un round se termine ou commence : la map forcée si elle
+-- existe, sinon celle qui suit `current` dans l'ordre de `rotation` (maps absentes sautées, retour au début en fin de
+-- liste) ; une map présente hors rotation passe après les autres. nil s'il n'y a aucune map.
+function MapSelection.nextInRotation(
+	rotation: { string },
+	available: { string },
+	current: string?,
+	forced: string?
+): string?
+	if forced and table.find(available, forced) then
+		return forced
+	end
+	local order = MapSelection.order(rotation, available)
 	if #order == 0 then
 		return nil
 	end

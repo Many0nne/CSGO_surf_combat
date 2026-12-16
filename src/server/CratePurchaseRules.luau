@@ -3,12 +3,11 @@
 -- Testées (tests/specs/CratePurchaseRules.spec.luau ; écriture : tests/specs/WalletStore.spec.luau).
 --
 -- Le skin est tiré et le remboursement calculé **avant** la transaction : l'opération est pure (Roblox peut l'appeler
--- plusieurs fois), elle ne fait que lire l'enregistrement stocké. Elle débite le prix (achetés puis gagnés,
--- `WalletRules.debit`), puis ajoute le skin s'il n'est pas dans les items stockés, sinon rembourse le doublon dans le
--- compteur d'où le prix est venu (#395) : `purchased` à hauteur de ce qui en a été débité pour cet achat, le reste dans
--- `earned`, hors plafond du jour (`dayEarned` n'est pas touché). Un remboursement ne convertit donc jamais des crédits
--- achetés en crédits gagnés. Solde stocké insuffisant : refus, rien d'écrit. Un joueur restreint (objets aléatoires
--- payants, #395) n'arrive pas jusqu'ici : CrateService le refuse avant (`region`).
+-- plusieurs fois), elle ne fait que lire l'enregistrement stocké. Elle débite le prix dans la monnaie de la caisse
+-- (#736 : dollars pour une basique, gemmes pour une premium, `WalletRules.debit`), puis ajoute le skin s'il n'est pas
+-- dans les items stockés, sinon rembourse le doublon en dollars (part du prix d'une caisse basique, ShopCatalog.refund).
+-- Solde stocké insuffisant : refus, rien d'écrit. Un joueur restreint (objets aléatoires payants, #395) n'arrive pas
+-- jusqu'ici pour une caisse premium : CrateService le refuse avant (`region`).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
@@ -17,8 +16,9 @@ local TransactOutcome = require(ServerScriptService.Server.TransactOutcome)
 
 local CratePurchaseRules = {}
 
--- Achat décidé avant la transaction : prix lu dans ShopCatalog, skin tiré, crédits rendus s'il est déjà possédé
-export type Purchase = { price: number, skinId: string, refund: number }
+-- Achat décidé avant la transaction : prix et monnaie lus dans ShopCatalog, skin tiré, dollars rendus s'il est déjà
+-- possédé
+export type Purchase = { price: number, currency: WalletRules.Currency, skinId: string, refund: number }
 -- Résultat de l'opération : le skin était-il déjà dans les items stockés (doublon remboursé)
 export type Applied = { duplicate: boolean }
 -- Réponse au client : { ok = true, skinId, rarity, added, refund }, { ok = true, skinId, rarity, replayed = true }
@@ -33,28 +33,24 @@ export type Reply = {
 	refund: number?,
 }
 
--- Cette méthode permet de lire les crédits rendus pour un doublon lorsque l'opération ou la réponse en a besoin : bornés
--- au prix, le solde reste ainsi sous celui d'avant l'achat, donc sous le plafond.
+-- Cette méthode permet de lire les dollars rendus pour un doublon lorsque l'opération ou la réponse en a besoin :
+-- positifs ou nuls (écrêtés au plafond du solde par WalletRules.credit).
 local function refundOf(purchase: Purchase): number
-	return math.clamp(purchase.refund, 0, purchase.price)
+	return math.max(purchase.refund, 0)
 end
 
--- Cette méthode permet de construire l'opération pure de `InventoryStore.transact` lorsqu'un achat est réglé : débit, puis
--- skin ajouté ou doublon remboursé dans le compteur débité ; refus selon le solde stocké. Résultat : `Applied`.
+-- Cette méthode permet de construire l'opération pure de `InventoryStore.transact` lorsqu'un achat est réglé : débit dans
+-- la monnaie de la caisse, puis skin ajouté ou doublon remboursé en dollars ; refus selon le solde stocké. Résultat :
+-- `Applied`.
 function CratePurchaseRules.operation(purchase: Purchase): (record: any) -> (any, any)
 	return function(record)
-		local before = WalletRules.read(record.wallet)
-		local wallet, why = WalletRules.debit(before, purchase.price)
+		local wallet, why = WalletRules.debit(WalletRules.read(record.wallet), purchase.price, purchase.currency)
 		if not wallet then
 			return nil, why
 		end
 		local duplicate = table.find(record.items, purchase.skinId) ~= nil
 		if duplicate then
-			local refund = refundOf(purchase)
-			-- Achetés d'abord, à hauteur de ce que cet achat en a pris : un joueur ne change pas de l'achat en gain
-			local backToPurchased = math.min(refund, before.purchased - wallet.purchased)
-			wallet.purchased += backToPurchased
-			wallet.earned += refund - backToPurchased
+			wallet = WalletRules.credit(wallet, refundOf(purchase), WalletRules.DOLLARS)
 		else
 			table.insert(record.items, purchase.skinId)
 		end

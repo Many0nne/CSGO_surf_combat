@@ -1,8 +1,8 @@
 -- Vue détail d'une tenue au shop (#543, docs/ui.md « Portant des tenues », planche validée le 18/11/2026) : colonne de
 -- gauche comme la vue détail des caisses (ShopScreen), la tenue portée par le personnage debout sur le socle
 -- (ShopScene.showOutfit). « ‹ SHOP » (retour au portant), nom, « TENUE DE PERSONNAGE » et rareté, deux lignes de
--- description, où l'équiper, prix (jeton, montant, CRÉDITS), ACHETER, tenue voisine (‹ TENUE n / N ›), aide « GLISSER ·
--- LA TOURNER ». ACHETER (remote `BuyOutfit`, OutfitService) : achat direct en crédits, sans tirage ; une tenue possédée
+-- description, où l'équiper, prix (montant, gemme), ACHETER, tenue voisine (‹ TENUE n / N ›), aide « GLISSER ·
+-- LA TOURNER ». ACHETER (remote `BuyOutfit`, OutfitService) : achat direct en gemmes, sans tirage ; une tenue possédée
 -- montre POSSÉDÉE en rouge d'impact (rouge = à moi), sans clic, et s'équipe dans l'onglet TENUE de l'équipement.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -331,7 +331,7 @@ function OutfitShopPanel.build(column: Frame, back: () -> (), changed: () -> ())
 		Parent = priceRow,
 	})
 	-- Jeton remonté comme celui des caisses : aligné sur le bas de la boîte du texte, il tombait sous les chiffres
-	local coin = UIKit.creditIcon(priceRow, PRICE_ICON, 2, { LayoutOrder = 0 })
+	local coin = UIKit.gemIcon(priceRow, PRICE_ICON, { LayoutOrder = 2 }) -- tenues payées en gemmes (#736, #755)
 	coin.Size = UDim2.fromOffset(PRICE_ICON, PRICE_ICON + PRICE_ICON_LIFT)
 	UIKit.create("UIPadding", { PaddingBottom = UDim.new(0, PRICE_ICON_LIFT), Parent = coin })
 	local amount = UIKit.frame({
@@ -350,17 +350,6 @@ function OutfitShopPanel.build(column: Frame, back: () -> (), changed: () -> ())
 		AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.fromScale(0, 1),
 	}, 3)
-	UIKit.text({
-		Name = "Currency",
-		Text = ShopCatalog.CURRENCY,
-		FontFace = F.DisplayMedium,
-		TextSize = UITheme.TextSize.Min,
-		TextColor3 = C.TextSoft,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, 30),
-		LayoutOrder = 2,
-		Parent = priceRow,
-	})
 	local actions = UIKit.frame({
 		Name = "Actions",
 		BackgroundTransparency = 1,

@@ -474,6 +474,50 @@ function BotManager.hearFootstep(walker: Participant, position: Vector3)
 	end
 end
 
+-- Cette méthode permet de retrouver le bot vivant d'un personnage lorsque le serveur agit sur lui (prison, #743).
+local function botOfCharacter(char: Model): Bot?
+	for _, bot in bots do
+		if bot.character == char and bot.motion then
+			return bot
+		end
+	end
+	return nil
+end
+
+-- Cette méthode permet de téléporter un bot lorsque le serveur le déplace (chute → prison, #743) : racine et mouvement
+-- replacés, chemin recalculé ; false si le personnage n'est pas un bot vivant.
+function BotManager.teleport(char: Model, cf: CFrame): boolean
+	local bot = botOfCharacter(char)
+	if not bot then
+		return false
+	end
+	(bot.motion :: BotMotion.BotMotion):teleport(cf)
+	return true
+end
+
+-- Cette méthode permet d'imposer à un bot une direction de marche (sortie de la prison ouverte, #743), ou de le rendre
+-- à son chemin (nil) ; sans effet sur un personnage qui n'est pas un bot vivant.
+function BotManager.setExitWish(char: Model, direction: Vector3?)
+	local bot = botOfCharacter(char)
+	if bot then
+		(bot.motion :: BotMotion.BotMotion):setExitWish(direction)
+	end
+end
+
+-- Cette méthode permet de replacer un bot au sol comme à une apparition (point loin des ennemis, protection) lorsqu'il
+-- est resté en prison à la fermeture (#743) : il n'y reste jamais bloqué.
+function BotManager.releaseToGround(char: Model)
+	local bot = botOfCharacter(char)
+	if not bot then
+		return
+	end
+	deps.place(char)
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		(bot.motion :: BotMotion.BotMotion):teleport(root.CFrame)
+	end
+end
+
 -- Cette méthode permet de prévenir un bot qu'il vient de tuer lorsqu'une mort est attribuée (il se replace).
 function BotManager.notifyKill(killer: Participant)
 	for _, bot in bots do

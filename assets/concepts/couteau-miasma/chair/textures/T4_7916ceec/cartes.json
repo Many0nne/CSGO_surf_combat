@@ -1,0 +1,60 @@
+{
+ "materiaux": [
+  {
+   "nom": "Bloody Organ",
+   "images": [
+    {
+     "image": "others_0001_height_2k.jpg",
+     "prise": "Displacement",
+     "fichier": "relief.jpg",
+     "taille": [
+      1024,
+      1024
+     ],
+     "espace": "Non-Color"
+    },
+    {
+     "image": "others_0001_color_2k.jpg",
+     "prise": "Base Color",
+     "fichier": "couleur.jpg",
+     "taille": [
+      1024,
+      1024
+     ],
+     "espace": "sRGB"
+    },
+    {
+     "image": "others_0001_roughness_2k.jpg",
+     "prise": "Roughness",
+     "fichier": "rugosite.jpg",
+     "taille": [
+      1024,
+      1024
+     ],
+     "espace": "Non-Color"
+    },
+    {
+     "image": "others_0001_normal_opengl_2k.jpg",
+     "prise": "Normal",
+     "fichier": "normales.jpg",
+     "taille": [
+      1024,
+      1024
+     ],
+     "espace": "Non-Color"
+    }
+   ],
+   "noeuds": [
+    "BSDF_PRINCIPLED",
+    "DISPLACEMENT",
+    "FRAME",
+    "MAPPING",
+    "NORMAL_MAP",
+    "OUTPUT_MATERIAL",
+    "REROUTE",
+    "TEX_COORD",
+    "TEX_IMAGE"
+   ]
+  }
+ ]
+}

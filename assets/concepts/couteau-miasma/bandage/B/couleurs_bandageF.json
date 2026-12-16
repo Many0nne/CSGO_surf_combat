@@ -1,0 +1,175 @@
+{
+ "R1": {
+  "34": {
+   "cuir_plat": [
+    58,
+    51,
+    46
+   ],
+   "cuir_plat_pixels": 2886,
+   "lisere": [
+    76,
+    65,
+    58
+   ],
+   "lisere_pixels": 327,
+   "lisere_interrompu": 0.19,
+   "tranches": null,
+   "tranches_pixels": 4,
+   "pierre": [
+    57,
+    55,
+    55
+   ],
+   "pierre_pixels": 85777,
+   "chair": [
+    75,
+    46,
+    53
+   ],
+   "chair_pixels": 17680
+  },
+  "face": {
+   "cuir_plat": [
+    58,
+    50,
+    46
+   ],
+   "cuir_plat_pixels": 72349,
+   "lisere": [
+    82,
+    70,
+    63
+   ],
+   "lisere_pixels": 12158,
+   "lisere_interrompu": 0.1,
+   "tranches": [
+    22,
+    15,
+    13
+   ],
+   "tranches_pixels": 2370,
+   "pierre": [
+    67,
+    65,
+    63
+   ],
+   "pierre_pixels": 23421,
+   "chair": [
+    60,
+    37,
+    51
+   ],
+   "chair_pixels": 39057
+  },
+  "34m": {
+   "cuir_plat": [
+    59,
+    51,
+    46
+   ],
+   "cuir_plat_pixels": 115713,
+   "lisere": [
+    80,
+    68,
+    60
+   ],
+   "lisere_pixels": 21631,
+   "lisere_interrompu": 0.16,
+   "tranches": [
+    27,
+    19,
+    17
+   ],
+   "tranches_pixels": 2926,
+   "pierre": null,
+   "pierre_pixels": 0,
+   "chair": null,
+   "chair_pixels": 0
+  }
+ },
+ "B": {
+  "34": {
+   "cuir_plat": [
+    58,
+    50,
+    46
+   ],
+   "cuir_plat_pixels": 2671,
+   "lisere": null,
+   "lisere_pixels": 28,
+   "tranches": null,
+   "tranches_pixels": 5,
+   "pierre": [
+    57,
+    55,
+    55
+   ],
+   "pierre_pixels": 85777,
+   "chair": [
+    75,
+    46,
+    53
+   ],
+   "chair_pixels": 17680
+  },
+  "face": {
+   "cuir_plat": [
+    58,
+    50,
+    46
+   ],
+   "cuir_plat_pixels": 70396,
+   "lisere": [
+    75,
+    64,
+    58
+   ],
+   "lisere_pixels": 6330,
+   "lisere_interrompu": 0.21,
+   "tranches": [
+    13,
+    8,
+    7
+   ],
+   "tranches_pixels": 1122,
+   "pierre": [
+    67,
+    65,
+    63
+   ],
+   "pierre_pixels": 23421,
+   "chair": [
+    60,
+    37,
+    51
+   ],
+   "chair_pixels": 39057
+  },
+  "34m": {
+   "cuir_plat": [
+    58,
+    51,
+    46
+   ],
+   "cuir_plat_pixels": 108307,
+   "lisere": [
+    75,
+    63,
+    56
+   ],
+   "lisere_pixels": 12594,
+   "lisere_interrompu": 0.27,
+   "tranches": [
+    20,
+    15,
+    14
+   ],
+   "tranches_pixels": 1869,
+   "pierre": null,
+   "pierre_pixels": 0,
+   "chair": null,
+   "chair_pixels": 0
+  }
+ }
+}

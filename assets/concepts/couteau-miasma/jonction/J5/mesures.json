@@ -1,0 +1,52 @@
+{
+ "tronc_depart (epaules, v 0,42)": {
+  "largeur": 0.744,
+  "en_diametres": 2.25,
+  "relief": 0.06
+ },
+ "tronc_mi_chemin (v 0,75)": {
+  "largeur": 0.692,
+  "en_diametres": 2.1,
+  "relief": 0.0568
+ },
+ "tronc_pied du tronc (v 1,08)": {
+  "largeur": 0.004,
+  "en_diametres": 0.01,
+  "relief": 0.0
+ },
+ "souche_bord_de_lame": {
+  "largeur_sans_griffes": 0.599,
+  "en_diametres": 1.82,
+  "emprise_avec_griffes": 0.856
+ },
+ "souche_relief_max_au_dessus_de_la_face_pied": 0.102,
+ "souche_relief_bas_de_souche": 0.102,
+ "hauteur_gainee_Z_max_epaisseur_sup_0_025": 0.253,
+ "depassement_hors_bande_Z_sup_0.2": 0.11,
+ "depassement_hors_bande_Z_sup_0.3": 0.015,
+ "depassement_hors_bande_Z_sup_0.4": 0.011,
+ "plus_haut_Z": 0.543,
+ "fenetres": {
+  "F1": "amande centrale sous le manche, intérieur ≈ 0,10 × 0,20 (construction)",
+  "F2": "gauche, sur le manche vers Z 0,10, petite (≈ 0,04 × 0,07)",
+  "F3": "droite, plus haute (Z 0,15-0,21), fente (≈ 0,02 × 0,08)"
+ },
+ "griffes": {
+  "haute": {
+   "longueur": 0.33,
+   "epaisseur_naissance": 0.12,
+   "pointe": 0.018
+  },
+  "basse": {
+   "longueur": 0.29,
+   "epaisseur_naissance": 0.12,
+   "pointe": 0.018
+  },
+  "empattement": {
+   "longueur": 0.27,
+   "epaisseur_naissance": 0.12,
+   "pointe": 0.018
+  }
+ },
+ "triangles_souche": 52896
+}

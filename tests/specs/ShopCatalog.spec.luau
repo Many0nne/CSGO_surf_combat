@@ -389,9 +389,32 @@ return function(T, Loader)
 			T.expectEqual(Shop.cycle(1, 1, 0), 1)
 		end)
 
-		T.it("écrit le prix avec la monnaie", function()
-			T.expectEqual(Shop.priceLabel(Shop.crate("crate.awp.serie1")), "500")
+		T.it("écrit le prix et donne sa monnaie (donc son icône) selon la gamme (#736, #755)", function()
+			local premium = Shop.crate("crate.awp.serie1")
+			T.expectEqual(premium.range, "premium")
+			T.expectEqual(Shop.priceLabel(premium), "100")
+			T.expectEqual(Shop.currencyOf(premium), "gems")
+			local basic = table.clone(premium)
+			basic.range = "basic"
+			basic.price = Shop.BASIC_PRICE
+			T.expectEqual(Shop.priceLabel(basic), "20 000")
+			T.expectEqual(Shop.currencyOf(basic), "dollars")
 		end)
+
+		T.it(
+			"caisse basique payée en dollars, premium en gemmes : seule la premium est un objet aléatoire payant",
+			function()
+				T.expectEqual(Shop.currencyOf({ range = "basic" }), "dollars")
+				T.expectEqual(Shop.currencyOf({ range = "premium" }), "gems")
+				T.expectEqual(Shop.currencyOf({}), "gems", "gamme inconnue : la plus prudente")
+				T.expectEqual(Shop.isPaidRandom({ range = "basic" }), false)
+				T.expectEqual(Shop.isPaidRandom({ range = "premium" }), true)
+				for _, crate in Shop.CRATES do
+					T.expect(crate.range == "basic" or crate.range == "premium", "gamme : " .. crate.id)
+					T.expect(crate.price > 0 and crate.price == math.floor(crate.price), "prix : " .. crate.id)
+				end
+			end
+		)
 	end)
 
 	-- Cette méthode permet de fabriquer des lignes de contenu de raretés distinctes aux chances données lorsqu'un test
@@ -420,25 +443,20 @@ return function(T, Loader)
 	end
 
 	T.describe("ShopCatalog : achat (#393)", function()
-		T.it("remboursement d'un doublon pour une caisse à 500 : 100, 200, 350, 500", function()
-			local crate = Shop.crate("crate.awp.serie1")
-			T.expectEqual(crate.price, 500)
-			T.expectEqual(Shop.refund(crate, "common"), 100)
-			T.expectEqual(Shop.refund(crate, "rare"), 200)
-			T.expectEqual(Shop.refund(crate, "exceptional"), 350)
-			T.expectEqual(Shop.refund(crate, "legendary"), 500, "100 % : le prix entier")
-			T.expectEqual(Shop.refund(crate, "inconnue"), 0)
-		end)
-
-		T.it("remboursement proportionnel au prix, entier, jamais plus que le prix", function()
-			local crate = table.clone(Shop.crate("crate.awp.serie1"))
-			crate.price = 333
-			T.expectEqual(Shop.refund(crate, "common"), 66, "333 x 20 % arrondi en dessous")
-			T.expectEqual(Shop.refund(crate, "exceptional"), 233)
-			for _, rarity in Shop.RARITIES do
-				T.expect(rarity.refund >= 0 and rarity.refund <= 100, "part en pour cent : " .. rarity.id)
+		T.it(
+			"doublon remboursé en dollars, part du prix d'une caisse basique quelle que soit la gamme (#736)",
+			function()
+				T.expectEqual(Shop.BASIC_PRICE, 20000)
+				T.expectEqual(Shop.refund("common"), 4000)
+				T.expectEqual(Shop.refund("rare"), 8000)
+				T.expectEqual(Shop.refund("exceptional"), 14000)
+				T.expectEqual(Shop.refund("legendary"), 20000, "100 % : une caisse basique entière")
+				T.expectEqual(Shop.refund("inconnue"), 0)
+				for _, rarity in Shop.RARITIES do
+					T.expect(rarity.refund >= 0 and rarity.refund <= 100, "part en pour cent : " .. rarity.id)
+				end
 			end
-		end)
+		)
 
 		T.it("chances par skin, total exactement 100 % (18 / 6,67 / 3 / 2)", function()
 			local awp = Shop.chances(Shop.contents(Shop.crate("crate.awp.serie1"), Inventory.ITEMS))

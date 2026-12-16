@@ -1,0 +1,34 @@
+{
+ "veines": 68,
+ "par_type": {
+  "biais": 4,
+  "bord_dos": 2,
+  "dos_face": 12,
+  "fille": 38,
+  "grosse": 4,
+  "tresse": 4,
+  "tresse_face": 4
+ },
+ "triangles": 154208,
+ "z_max_axes": 0.33,
+ "z_max_maillage": 0.331,
+ "marge_sous_PriseBasse": 0.322,
+ "relief_max": 0.055,
+ "largeur_a_la_ligne": {
+  "grosse": 0.092,
+  "tresse_face": 0.088,
+  "tresse": 0.09,
+  "dos_face": 0.11,
+  "bord_dos": 0.1,
+  "biais": 0.09
+ },
+ "pointes": {
+  "bouts_de_plus_de_0_12": 60,
+  "pointes_droites": 0,
+  "filles_par_niveau": {
+   "0": 8,
+   "1": 16,
+   "2": 14
+  }
+ }
+}

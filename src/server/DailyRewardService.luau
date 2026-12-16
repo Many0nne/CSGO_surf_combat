@@ -13,7 +13,7 @@ local CheatLog = require(ServerScriptService.Server.CheatLog)
 
 -- Réponse au client : récupérée (`amount` crédité), ou refusée avec son motif : déjà récupérée aujourd'hui
 -- (`claimed`), solde pas chargé (`loading`), écriture en échec (`failed`), récupération déjà en vol ou trop de
--- demandes (`busy`, `rate`)
+-- demandes (`busy`, `rate`), shop coupé (`disabled`, #744)
 export type Reply = { ok: boolean, reason: string?, amount: number? }
 
 local DailyRewardService = {}
@@ -23,6 +23,10 @@ local inFlight: { [Player]: boolean } = {}
 -- Cette méthode permet de récupérer la récompense du jour d'un joueur lorsqu'il clique sur RÉCUPÉRER : bloquante,
 -- renvoie la réponse une fois l'écriture terminée ; `onClaimed` est appelé avec le montant crédité.
 function DailyRewardService.claim(player: Player, onClaimed: ((Player, number) -> ())?): Reply
+	-- Shop et monnaie coupés (#744) : rien d'écrit, aucune analytics
+	if not EconomyRules.SHOP_ENABLED then
+		return { ok = false, reason = EconomyRules.DISABLED_REASON }
+	end
 	if inFlight[player] then
 		return { ok = false, reason = "busy" }
 	end

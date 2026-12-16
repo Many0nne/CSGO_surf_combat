@@ -1,0 +1,42 @@
+{
+ "face": {
+  "gauche": {
+   "rayon_angle_comble": 0.1,
+   "rayon_sans_veines": 0.02,
+   "flanc_px": 263,
+   "bord_lame": [
+    0.3325,
+    331.3
+   ]
+  },
+  "droite": {
+   "rayon_angle_comble": 0.092,
+   "rayon_sans_veines": 0.04,
+   "flanc_px": 636,
+   "bord_lame": [
+    0.3743,
+    297.9
+   ]
+  }
+ },
+ "dos": {
+  "gauche": {
+   "rayon_angle_comble": 0.088,
+   "rayon_sans_veines": 0.04,
+   "flanc_px": 261,
+   "bord_lame": [
+    -0.3742,
+    634.4
+   ]
+  },
+  "droite": {
+   "rayon_angle_comble": 0.1,
+   "rayon_sans_veines": 0.02,
+   "flanc_px": 635,
+   "bord_lame": [
+    -0.3323,
+    630.1
+   ]
+  }
+ }
+}

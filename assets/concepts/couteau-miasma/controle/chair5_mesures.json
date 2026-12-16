@@ -1,0 +1,400 @@
+{
+ "image": {
+  "muqueuse": {
+   "p10_p50_p90": [
+    0.008,
+    0.034,
+    0.069
+   ],
+   "haut_bas_p50": 0.007,
+   "cotes_p50": 0.06
+  },
+  "crete": {
+   "crete": 0.364,
+   "flancs": 0.203,
+   "ecart": 0.161
+  },
+  "satures": 0.0015,
+  "lisere": {
+   "rvb_quadrants": {
+    "haut_droite": [
+     127,
+     84,
+     81
+    ],
+    "haut_gauche": [
+     82,
+     47,
+     51
+    ],
+    "bas_gauche": [
+     59,
+     29,
+     27
+    ],
+    "bas_droite": [
+     84,
+     43,
+     45
+    ]
+   },
+   "gris_lisere": 0.389,
+   "gris_bras_voisins": 0.291,
+   "contraste": 0.098
+  },
+  "rvb_bras": {
+   "0,3": [
+    63,
+    43,
+    48
+   ],
+   "1,0": null,
+   "2,0": null
+  },
+  "faisceau": {
+   "haut_0.2": 1,
+   "haut_0.5": 0,
+   "haut_1.0": 0,
+   "bas_0.2": 3,
+   "bas_0.5": 2,
+   "bas_1.0": 2
+  },
+  "mailles": {
+   "haut_droite": {
+    "mailles": 4,
+    "radicelles_studs": 0.175
+   },
+   "haut_gauche": {
+    "mailles": 3,
+    "radicelles_studs": 0.244
+   },
+   "bas_gauche": {
+    "mailles": 3,
+    "radicelles_studs": 0.621
+   },
+   "bas_droite": {
+    "mailles": 4,
+    "radicelles_studs": 0.223
+   },
+   "total": {
+    "mailles": 14,
+    "radicelles_studs": 1.263
+   }
+  }
+ },
+ "F_B": {
+  "muqueuse": {
+   "p10_p50_p90": [
+    0.006,
+    0.025,
+    0.062
+   ],
+   "haut_bas_p50": 0.075,
+   "cotes_p50": 0.034
+  },
+  "crete": {
+   "crete": 0.182,
+   "flancs": 0.166,
+   "ecart": 0.017
+  },
+  "satures": 0.0,
+  "lisere": {
+   "rvb_quadrants": {
+    "haut_droite": [
+     180,
+     136,
+     118
+    ],
+    "haut_gauche": [
+     154,
+     113,
+     97
+    ],
+    "bas_gauche": [
+     110,
+     78,
+     66
+    ],
+    "bas_droite": [
+     151,
+     110,
+     94
+    ]
+   },
+   "gris_lisere": 0.71,
+   "gris_bras_voisins": 0.233,
+   "contraste": 0.477
+  },
+  "rvb_bras": {
+   "0,3": [
+    58,
+    37,
+    40
+   ],
+   "1,0": [
+    54,
+    48,
+    52
+   ]
+  },
+  "faisceau": {
+   "haut_0.2": 1,
+   "haut_0.5": 2,
+   "haut_1.0": null,
+   "bas_0.2": 2,
+   "bas_0.5": 2,
+   "bas_1.0": 1
+  },
+  "mailles": {
+   "haut_droite": {
+    "mailles": 4,
+    "radicelles_studs": 0.088
+   },
+   "haut_gauche": {
+    "mailles": 4,
+    "radicelles_studs": 0.3
+   },
+   "bas_gauche": {
+    "mailles": 4,
+    "radicelles_studs": 0.212
+   },
+   "bas_droite": {
+    "mailles": 2,
+    "radicelles_studs": 0.232
+   },
+   "total": {
+    "mailles": 14,
+    "radicelles_studs": 0.832
+   }
+  },
+  "triangles": 11999,
+  "debattement_max": {
+   "haut": 25.5,
+   "bas": 25.5,
+   "gauche": 17.0,
+   "droite": 17.0,
+   "haut_gauche": 17.5,
+   "bas_droite": 17.5,
+   "haut_droite": 18.0,
+   "bas_gauche": 17.0
+  },
+  "enfonce": 0.0,
+  "sommet_globe": 0.37,
+  "paupiere_h_max": 0.0772,
+  "paupiere_largeur": [
+   0.05,
+   0.063,
+   0.075
+  ]
+ },
+ "G_E1": {
+  "muqueuse": {
+   "p10_p50_p90": [
+    0.006,
+    0.022,
+    0.048
+   ],
+   "haut_bas_p50": 0.024,
+   "cotes_p50": 0.018
+  },
+  "crete": {
+   "crete": 0.329,
+   "flancs": 0.209,
+   "ecart": 0.12
+  },
+  "satures": 0.0,
+  "lisere": {
+   "rvb_quadrants": {
+    "haut_droite": [
+     109,
+     65,
+     64
+    ],
+    "haut_gauche": [
+     111,
+     70,
+     65
+    ],
+    "bas_gauche": [
+     69,
+     36,
+     35
+    ],
+    "bas_droite": [
+     92,
+     52,
+     51
+    ]
+   },
+   "gris_lisere": 0.424,
+   "gris_bras_voisins": 0.331,
+   "contraste": 0.093
+  },
+  "rvb_bras": {
+   "0,3": [
+    80,
+    47,
+    52
+   ],
+   "1,0": [
+    72,
+    55,
+    69
+   ]
+  },
+  "faisceau": {
+   "haut_0.2": 1,
+   "haut_0.5": 4,
+   "haut_1.0": null,
+   "bas_0.2": 2,
+   "bas_0.5": 3,
+   "bas_1.0": 3
+  },
+  "mailles": {
+   "haut_droite": {
+    "mailles": 7,
+    "radicelles_studs": 0.348
+   },
+   "haut_gauche": {
+    "mailles": 6,
+    "radicelles_studs": 0.66
+   },
+   "bas_gauche": {
+    "mailles": 9,
+    "radicelles_studs": 0.892
+   },
+   "bas_droite": {
+    "mailles": 9,
+    "radicelles_studs": 0.668
+   },
+   "total": {
+    "mailles": 31,
+    "radicelles_studs": 2.568
+   }
+  },
+  "triangles": 14000,
+  "debattement_max": {
+   "haut": 24.5,
+   "bas": 24.5,
+   "gauche": 16.5,
+   "droite": 17.0,
+   "haut_gauche": 17.5,
+   "bas_droite": 18.0,
+   "haut_droite": 18.0,
+   "bas_gauche": 18.0
+  },
+  "enfonce": 0.08,
+  "sommet_globe": 0.29,
+  "paupiere_h_max": 0.0702,
+  "paupiere_largeur": [
+   0.07,
+   0.142,
+   0.167
+  ]
+ },
+ "G_E2": {
+  "muqueuse": {
+   "p10_p50_p90": [
+    0.002,
+    0.014,
+    0.038
+   ],
+   "haut_bas_p50": 0.01,
+   "cotes_p50": 0.027
+  },
+  "crete": {
+   "crete": 0.329,
+   "flancs": 0.218,
+   "ecart": 0.111
+  },
+  "satures": 0.0,
+  "lisere": {
+   "rvb_quadrants": {
+    "haut_droite": [
+     110,
+     66,
+     64
+    ],
+    "haut_gauche": [
+     112,
+     72,
+     67
+    ],
+    "bas_gauche": [
+     73,
+     39,
+     38
+    ],
+    "bas_droite": [
+     92,
+     51,
+     50
+    ]
+   },
+   "gris_lisere": 0.439,
+   "gris_bras_voisins": 0.336,
+   "contraste": 0.103
+  },
+  "rvb_bras": {
+   "0,3": [
+    81,
+    47,
+    52
+   ],
+   "1,0": [
+    73,
+    54,
+    69
+   ]
+  },
+  "faisceau": {
+   "haut_0.2": 1,
+   "haut_0.5": 4,
+   "haut_1.0": null,
+   "bas_0.2": 2,
+   "bas_0.5": 3,
+   "bas_1.0": 3
+  },
+  "mailles": {
+   "haut_droite": {
+    "mailles": 7,
+    "radicelles_studs": 0.348
+   },
+   "haut_gauche": {
+    "mailles": 6,
+    "radicelles_studs": 0.66
+   },
+   "bas_gauche": {
+    "mailles": 9,
+    "radicelles_studs": 0.892
+   },
+   "bas_droite": {
+    "mailles": 9,
+    "radicelles_studs": 0.668
+   },
+   "total": {
+    "mailles": 31,
+    "radicelles_studs": 2.568
+   }
+  },
+  "triangles": 14000,
+  "debattement_max": {
+   "haut": 24.5,
+   "bas": 24.5,
+   "gauche": 17.0,
+   "droite": 17.0,
+   "haut_gauche": 17.5,
+   "bas_droite": 17.5,
+   "haut_droite": 17.5,
+   "bas_gauche": 17.5
+  },
+  "enfonce": 0.14,
+  "sommet_globe": 0.23,
+  "paupiere_h_max": 0.067,
+  "paupiere_largeur": [
+   0.07,
+   0.142,
+   0.167
+  ]
+ }
+}

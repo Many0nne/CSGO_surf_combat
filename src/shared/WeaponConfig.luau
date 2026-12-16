@@ -11,10 +11,17 @@ WeaponConfig.HITSCAN_RANGE = 2048
 -- (WeaponSystem) comme côté serveur (Validator, ShotRules, ShotRelayRules), et verrou d'action du tir (#221, #404).
 local AWP_FIRE_DELAY = 1.455
 
+-- MIASMA (#694) : verrou et cadence = durée des pistes validées (attaque 1 : 56 images à 30 i/s ; coup lourd : 66
+-- images), la lame ne revenant à la tenue qu'à la dernière image (exception à la règle des verrous CS:GO ci-dessous).
+local MIASMA_SHOOT_TIME = 56 / 30
+local MIASMA_STAB_TIME = 66 / 30
+
 -- Verrous d'action (#404) : ils reprennent les valeurs de CS:GO et ne dépendent pas de la longueur des pistes. Une piste
 -- plus longue que son verrou est coupée par l'action suivante (tir, lunette), comme dans CS:GO.
 --   EquipTime : arme inutilisable après la sortie (AWP : séquence draw, 1,267 s, `m_flDeployDuration` de CS2 ;
---               couteaux : 1 s codé en dur pour tous les couteaux, `hardcoded_knife_deploy_time` de weapon_knife.cpp).
+--               couteaux : 1 s codé en dur pour tous les couteaux, `hardcoded_knife_deploy_time` de weapon_knife.cpp ;
+--               exception assumée : la M9 sort en 0,8 s, piste Equip accélérée à ×1,25 (EquipAnimSpeed), comme MIASMA).
+--   EquipAnimSpeed : vitesse de lecture de la piste Equip (1 sans ce champ), pour que le verrou suive la piste.
 -- Pas de chargeur ni de rechargement : seule la cadence (FireDelay) limite les tirs.
 
 WeaponConfig.Weapons = {
@@ -99,7 +106,9 @@ WeaponConfig.Weapons = {
 		SecondaryDelay = 0.5,
 		Penetration = 0,
 		RunSpeedMultiplier = 1.0,
-		EquipTime = 1, -- piste Equip de 1 s, jouée à sa vitesse
+		-- Piste Equip de 1 s jouée à ×1,25 = 0,8 s ; le verrou suit la piste (on frappe dès la fin de la sortie)
+		EquipTime = 0.8,
+		EquipAnimSpeed = 1.25,
 		ShootAnimTime = 0.4, -- verrou d'action : le coup suivant coupe la fin de la piste (0,7 s)
 		ShootAnimations = { "Shoot", "Shoot2" }, -- slashs du clic gauche, joués en alternance
 		AttackFadeTime = 0, -- les coups partent sans fondu : la piste commence sur la pose de repos
@@ -140,7 +149,7 @@ WeaponConfig.Weapons = {
 		SecondaryDelay = 0.5,
 		Penetration = 0,
 		RunSpeedMultiplier = 1.0,
-		EquipTime = 1, -- comme la M9
+		EquipTime = 1, -- 1 s, valeur CS:GO des couteaux
 		ShootAnimTime = 0.4, -- verrou d'action, comme la M9
 		ShootAnimations = { "Shoot", "Shoot2" }, -- coups du clic gauche, joués en alternance
 		AttackFadeTime = 0, -- les coups partent sans fondu : la piste commence sur la pose de repos
@@ -170,6 +179,89 @@ WeaponConfig.Weapons = {
 				-0.2931,
 				-0.9551
 			),
+			Pose = "Melee",
+		},
+		AnimationSounds = {
+			Equip = { "Equip" },
+			Shoot = {},
+			Shoot2 = {},
+			Stab = {},
+			Inspect = {},
+		},
+	},
+	-- MIASMA (#694) : épée à l'œil, dégâts de la M9. Coups lents et pesés (assets/miasma_viewmodel) : chaque verrou est
+	-- la durée de sa piste validée, la lame ne revient à la tenue qu'à la dernière image (attaque 1 : dégâts à 0,63 s,
+	-- piste de 1,87 s ; coup lourd : 0,90 s, 2,20 s). Valeurs provisoires, à juger en jeu. Rotation de vue des coups et de
+	-- l'Inspect : WeaponViewTables (ViewKick) ; murmures de l'Inspect : InspectWhisperRules. Réservé à l'admin.
+	Miasma = {
+		Name = "MIASMA",
+		Category = "COUTEAU",
+		Accuracy = 0.7,
+		Damage = 50, -- comme la M9
+		RPM = 32, -- 60 / 1,867 s
+		FireDelay = MIASMA_SHOOT_TIME,
+		HitFireDelay = MIASMA_SHOOT_TIME,
+		SecondaryDelay = MIASMA_SHOOT_TIME, -- le clic droit attend aussi la fin du clic gauche
+		Penetration = 0,
+		RunSpeedMultiplier = 1.0,
+		EquipTime = 0.93, -- sortie A4 (1,20 s) : l'arme arrive en tenue R2 à 0,93 s, le reste est le tassement
+		ShootAnimTime = MIASMA_SHOOT_TIME,
+		ShootAnimations = { "Shoot", "Shoot2" }, -- même attaque pour l'instant : le second coup reste à décider
+		AttackFadeTime = 0, -- les pistes partent de la tenue R2, pose de repos du rig
+		SecondaryAttack = {
+			Animation = "Stab",
+			Damage = 65, -- comme la M9
+			FireDelay = MIASMA_STAB_TIME,
+			HitFireDelay = MIASMA_STAB_TIME,
+			AnimTime = MIASMA_STAB_TIME,
+		},
+		InspectAnimation = "Inspect",
+		IsMelee = true,
+		MeleeRange = 7.5,
+		BackstabMultiplier = 2,
+		-- Handle = Bande du manche (repère de l'arme : pointe à -Y, dos à +X, face de l'œil à +Z). Prise de la M9 recalée :
+		-- centre du manche dans la main, pointe dans la même direction que celle de la M9 (Grip_M9 · (0, 0, -1,21) · Q).
+		ThirdPerson = {
+			Scale = 0.6,
+			Grip = CFrame.new(0, 0, 0, 0, 0, 1, 0.25882, 0.96593, 0, -0.96593, 0.25882, 0),
+			Pose = "Melee",
+		},
+		AnimationSounds = {
+			Equip = {},
+			Shoot = {},
+			Shoot2 = {},
+			Stab = {},
+			Inspect = {},
+		},
+	},
+	-- Balisong (#725) : mêmes dégâts, cadences et portée que la M9, et ses animations (provisoires, couteau ouvert et
+	-- rigide) ; modèle NOX (assets/balisong_knife). Réservé à l'admin pour l'instant (InventoryRules).
+	Balisong = {
+		Name = "Balisong",
+		Category = "COUTEAU",
+		Accuracy = 0.7,
+		Damage = 50,
+		RPM = 150,
+		FireDelay = 0.4, -- cadences du clic gauche, comme la M9
+		HitFireDelay = 0.5,
+		SecondaryDelay = 0.5,
+		Penetration = 0,
+		RunSpeedMultiplier = 1.0,
+		EquipTime = 1, -- 1 s, valeur CS:GO des couteaux
+		ShootAnimTime = 0.4, -- verrou d'action, comme la M9
+		ShootAnimations = { "Shoot", "Shoot2" }, -- pistes de la M9, jouées en alternance
+		AttackFadeTime = 0, -- les coups partent sans fondu : la piste commence sur la pose de repos
+		-- Clic droit : estoc, mêmes dégâts et cadence que l'estoc de la M9.
+		SecondaryAttack = { Animation = "Stab", Damage = 65, FireDelay = 1, HitFireDelay = 1.1, AnimTime = 1 },
+		InspectAnimation = "Inspect", -- touche F : purement visuel, interrompu par une attaque
+		IsMelee = true,
+		MeleeRange = 7.5,
+		BackstabMultiplier = 2,
+		-- Handle invisible au milieu des pivots, repère du Model publié (pointe -Z, dos +Y). Grip = celui de la M9 suivi
+		-- de la prise du viewmodel (origine 0,72 devant la main sur l'axe de la M9, lame tournée tranchant vers le bas).
+		ThirdPerson = {
+			Scale = 1,
+			Grip = CFrame.new(0, -0.4733, -0.12682, 1, 0, 0, 0, 0.25882, 0.96593, 0, -0.96593, 0.25882),
 			Pose = "Melee",
 		},
 		AnimationSounds = {

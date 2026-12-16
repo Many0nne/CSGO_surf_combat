@@ -1,0 +1,18 @@
+{
+ "_model": "rbxassetid://101946360410342",
+ "_model_parts": ["Blade", "BiteHandle", "Latch", "SafeHandle"],
+ "Balisong": {
+  "Balisong_Blade": {
+   "Color": "rbxassetid://114811833172034",
+   "Metal": "rbxassetid://90688491908402",
+   "Normal": "rbxassetid://83874559843964",
+   "Rough": "rbxassetid://107996425097223"
+  },
+  "Balisong_Handle": {
+   "Color": "rbxassetid://137318890995783",
+   "Metal": "rbxassetid://135972841078943",
+   "Normal": "rbxassetid://129385890166007",
+   "Rough": "rbxassetid://74709665882183"
+  }
+ }
+}

@@ -4,7 +4,7 @@
 -- souligné d'ambre, #308), statistiques du joueur en bas à droite (#301, StatsCard). L'onglet ARMES est l'écran
 -- d'équipement (#280, disposition de #308, EquipmentScreen) : tout
 -- à gauche (titre, arme montrée, onglets des emplacements, grille de cartes), le personnage à droite tient l'arme
--- survolée ou celle de l'emplacement actif. Solde de crédits (#391) en haut à droite, sur toutes les pages du menu,
+-- survolée ou celle de l'emplacement actif. Solde en dollars (#391, #736) en haut à droite, sur toutes les pages du menu,
 -- avec dessous la récompense du jour (#616, DailyRewardBlock).
 -- JOUER ouvre le lobby (#523, LobbyScreen) : page du menu comme les autres, d'où LANCER fait entrer dans la manche.
 local Players = game:GetService("Players")
@@ -39,12 +39,10 @@ local TITLE_Y = MenuPage.GameTitleY
 local TABS_Y = 18
 local NOTICE_Y = 72 -- message sous les onglets (apparition impossible, #219)
 local NOTICE_TIME = 5 -- s d'affichage de ce message
--- Solde de crédits (#391), à droite à hauteur des onglets : jeton puis montant
-local BALANCE_ICON = 26
+-- Solde en dollars (#391, #736), à droite à hauteur des onglets : montant en os puis icône des dollars (#752)
 local BALANCE_SIZE = 24
--- Gains du jour (#394), sous le solde, sur la page SHOP seulement : « GAINS DU JOUR » en ambre, « N / 250 » en os
-local DAILY_Y = TABS_Y + 50
-local DAILY_SIZE = 18
+local BALANCE_ICON_SIZE = 36 -- côté de l'icône : à 26 px, l'utilisateur la trouvait trop petite (#752)
+local GEM_GAP = 20 -- écart entre l'icône des dollars et le montant des gemmes (#755), en plus des 8 px de la ligne
 -- Récompense du jour (#616), sous le solde sur toutes les pages ; au shop, sous « + CRÉDITS » (ShopScreen, 100 à 134)
 local REWARD_Y = TABS_Y + 50
 local REWARD_SHOP_Y = 148
@@ -61,6 +59,15 @@ local TABS = {
 	{ key = "settings", text = "RÉGLAGES" },
 	{ key = "feedback", text = "FEEDBACK" },
 }
+-- Shop masqué (#744, EconomyRules.SHOP_ENABLED) : ni onglet SHOP, ni récompense du jour ; le solde en dollars reste
+-- (#736, EconomyRules.EARNING_ENABLED)
+if not EconomyRules.SHOP_ENABLED then
+	for i = #TABS, 1, -1 do
+		if TABS[i].key == "shop" then
+			table.remove(TABS, i)
+		end
+	end
+end
 local gui: ScreenGui
 local tabsGui: ScreenGui
 local content: Frame
@@ -72,8 +79,6 @@ local currentPage: Page = "home"
 local notice: TextLabel
 local noticeShadow: TextLabel
 local noticeGeneration = 0
-local dailyRow: Frame
-local paintDaily: () -> () = function() end
 local rewardBlock: DailyRewardBlock.Block?
 -- Solde affiché (#616) : figé pendant le vol des jetons de la récompense, puis compté jusqu'à la valeur reçue
 local balanceIcon: Frame?
@@ -199,8 +204,45 @@ local function buildTabs(root: Frame)
 	}, 2)
 end
 
--- Cette méthode permet de construire le solde de crédits en haut à droite (jeton, montant en os à ombre, « — » tant
--- qu'il n'est pas chargé) lorsque le menu est initialisé ; il suit l'attribut `Credits` (LocalWallet).
+-- Cette méthode permet de poser le solde en gemmes (#755 : montant en os à ombre, puis l'icône des gemmes, après un écart)
+-- à la suite des dollars lorsque la ligne du solde est construite ; il suit l'attribut `Gems` (LocalWallet), affiché
+-- même à 0, « — » tant qu'il n'est pas chargé, sans animation.
+local function buildGemBalance(row: Frame)
+	UIKit.frame({
+		Name = "GemGap",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(GEM_GAP, 1),
+		LayoutOrder = 3,
+		Parent = row,
+	})
+	local amount = UIKit.frame({
+		Name = "GemAmount",
+		BackgroundTransparency = 1,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, BALANCE_SIZE + 4),
+		LayoutOrder = 4,
+		Parent = row,
+	})
+	local text, shadow = UIKit.shadowedText(amount, {
+		Name = "Value",
+		FontFace = F.Display,
+		TextSize = BALANCE_SIZE,
+		TextColor3 = C.Bone,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromScale(0, 1),
+		ZIndex = 2,
+	}, 2)
+	UIKit.gemIcon(row, BALANCE_ICON_SIZE, { LayoutOrder = 5 })
+	LocalWallet.observe(function(balance: number?)
+		local value = WalletRules.format(balance)
+		text.Text = value
+		shadow.Text = value
+	end, WalletRules.GEMS)
+end
+
+-- Cette méthode permet de construire le solde en dollars en haut à droite (montant en os à ombre, « — » tant qu'il
+-- n'est pas chargé, puis l'icône des dollars, #752) lorsque le menu est initialisé ; il suit l'attribut `Dollars`
+-- (LocalWallet), suivi du solde en gemmes (#755).
 local function buildBalance(root: Frame)
 	local row = UIKit.frame({
 		Name = "Balance",
@@ -219,14 +261,14 @@ local function buildBalance(root: Frame)
 		Padding = UDim.new(0, 8),
 		Parent = row,
 	})
-	balanceIcon = UIKit.creditIcon(row, BALANCE_ICON, 2, { LayoutOrder = 1 })
+	balanceIcon = UIKit.dollarIcon(row, BALANCE_ICON_SIZE, { LayoutOrder = 2 })
 	balanceScale = UIKit.create("UIScale", { Parent = balanceIcon })
 	local amount = UIKit.frame({
 		Name = "Amount",
 		BackgroundTransparency = 1,
 		AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.fromOffset(0, BALANCE_SIZE + 4),
-		LayoutOrder = 2,
+		LayoutOrder = 1,
 		Parent = row,
 	})
 	local text, shadow = UIKit.shadowedText(amount, {
@@ -252,6 +294,7 @@ local function buildBalance(root: Frame)
 			paintBalance(balance)
 		end
 	end)
+	buildGemBalance(row)
 end
 
 -- Cette méthode permet de figer le solde affiché lorsque la récompense du jour est demandée (l'attribut arrive avant
@@ -285,7 +328,7 @@ local function releaseBalance(animate: boolean)
 	end)
 end
 
--- Cette méthode permet de faire battre le jeton du solde lorsqu'un jeton de la récompense l'atteint.
+-- Cette méthode permet de faire battre le « $ » du solde lorsqu'un jeton de la récompense l'atteint.
 local function pulseBalance()
 	local scale = balanceScale
 	if not scale then
@@ -306,69 +349,6 @@ local function buildReward(root: Frame)
 		releaseBalance = releaseBalance,
 		pulseBalance = pulseBalance,
 	})
-end
-
--- Cette méthode permet de construire la ligne des gains du jour sous le solde (#394, page SHOP seulement) lorsque le
--- menu est initialisé ; elle suit l'attribut `DailyCredits` (« — » tant qu'il n'est pas chargé, 0 après minuit UTC).
-local function buildDaily(root: Frame)
-	dailyRow = UIKit.frame({
-		Name = "DailyCredits",
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -EDGE, 0, DAILY_Y),
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, DAILY_SIZE + 4),
-		Visible = false,
-		Parent = root,
-	})
-	UIKit.create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Right,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, 10),
-		Parent = dailyRow,
-	})
-	-- Chaque texte et son ombre dans un cadre : posés directement dans la liste, ils seraient rangés côte à côte
-	local labelBox = UIKit.frame({
-		Name = "Label",
-		BackgroundTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromScale(0, 1),
-		LayoutOrder = 1,
-		Parent = dailyRow,
-	})
-	UIKit.accentLabel(labelBox, {
-		Name = "Text",
-		Text = "GAINS DU JOUR",
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromScale(0, 1),
-	})
-	local valueBox = UIKit.frame({
-		Name = "Value",
-		BackgroundTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromScale(0, 1),
-		LayoutOrder = 2,
-		Parent = dailyRow,
-	})
-	local text, shadow = UIKit.shadowedText(valueBox, {
-		Name = "Text",
-		FontFace = F.Display,
-		TextSize = DAILY_SIZE,
-		TextColor3 = C.Bone,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromScale(0, 1),
-		ZIndex = 2,
-	}, 2)
-	-- Cette méthode permet de réécrire « N / 250 » lorsque l'attribut change, que le jour UTC change (LocalWallet) ou
-	-- que le shop s'ouvre.
-	paintDaily = function()
-		local value = EconomyRules.dailyLabel(LocalWallet.dailyEarned())
-		text.Text = value
-		shadow.Text = value
-	end
-	LocalWallet.observeDaily(paintDaily)
 end
 
 -- Cette méthode permet de poser le titre du jeu avec les onglets, au-dessus des écrans secondaires (#308 : il reste
@@ -442,9 +422,12 @@ function MainMenu.init(
 	local tabsRoot = UIKit.scaledRoot(tabsGui)
 	buildTitleColumn(tabsRoot)
 	buildTabs(tabsRoot)
-	buildBalance(tabsRoot)
-	buildDaily(tabsRoot)
-	buildReward(tabsRoot)
+	if EconomyRules.EARNING_ENABLED then
+		buildBalance(tabsRoot)
+	end
+	if EconomyRules.SHOP_ENABLED then
+		buildReward(tabsRoot)
+	end
 	MainMenu.setPage("home")
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if gui.Enabled then
@@ -471,10 +454,6 @@ function MainMenu.setPage(page: Page)
 	end
 	for key, underline in underlines do
 		underline.Visible = key == page
-	end
-	if dailyRow then
-		dailyRow.Visible = page == "shop"
-		paintDaily()
 	end
 	if rewardBlock then
 		rewardBlock.setTop(if page == "shop" then REWARD_SHOP_Y else REWARD_Y)

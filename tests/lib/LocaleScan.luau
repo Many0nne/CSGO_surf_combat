@@ -16,7 +16,7 @@ LocaleScan.FILES = {
 	"src/shared/CrateOpeningRules.luau",
 	"src/shared/InventoryRules.luau",
 	"src/shared/WeaponSkins.luau",
-	"src/shared/CreditPacks.luau",
+	"src/shared/GemPacks.luau",
 	"src/shared/WalletRules.luau",
 	"src/shared/PartyRules.luau",
 	"src/shared/FriendRules.luau",

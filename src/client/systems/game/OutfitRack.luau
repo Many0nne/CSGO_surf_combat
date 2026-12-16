@@ -267,7 +267,7 @@ local function hanger(model: Model, pivot: CFrame, top: number, lift: number)
 	)
 end
 
--- Cette méthode permet de construire l'étiquette d'une tenue sur la traverse du haut (nom, jeton et prix, ou POSSÉDÉE)
+-- Cette méthode permet de construire l'étiquette d'une tenue sur la traverse du haut (nom, prix et gemme, ou POSSÉDÉE)
 -- lorsque le portant se construit ; renvoie la plaque et ses textes.
 local function buildTag(
 	parent: Instance,
@@ -316,13 +316,13 @@ local function buildTag(
 	end
 	local name = label(item.name or item.id, UITheme.Fonts.Display, 24, 1)
 	local coin = Instance.new("ImageLabel")
-	coin.Name = "Credit"
+	coin.Name = "Gem"
 	coin.BackgroundTransparency = 1
 	coin.Size = UDim2.fromOffset(20, 20)
-	coin.Image = WalletRules.ICON
-	coin.LayoutOrder = 2
+	coin.Image = WalletRules.GEM_ICON -- tenues payées en gemmes (#736, #755)
+	coin.LayoutOrder = 3
 	coin.Parent = row
-	local price = label(WalletRules.format(item.price or 0), UITheme.Fonts.DisplayText, 22, 3)
+	local price = label(WalletRules.format(item.price or 0), UITheme.Fonts.DisplayText, 22, 2)
 	return plate, name, price, coin
 end
 

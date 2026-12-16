@@ -1,29 +1,156 @@
-# Économie : crédits, packs Robux, objets aléatoires payants
+# Économie : dollars et gemmes, packs Robux, objets aléatoires payants
 
-Règles d'argent réel du jeu (#395). Stockage des crédits, contrat de `InventoryStore.transact` et achat d'une caisse :
-`docs/architecture.md` (« Crédits », « Achat d'une caisse »). Interface : `docs/ui.md` (« Packs de crédits »).
+Règles d'argent réel du jeu (#395). Stockage des soldes, contrat de `InventoryStore.transact` et achat d'une caisse :
+`docs/architecture.md` (« Monnaies », « Achat d'une caisse »). Interface : `docs/ui.md` (« Dollars », « Packs de gemmes »).
+
+## Deux monnaies : dollars gagnés, gemmes payantes (#736, 15/12/2026)
+
+Remplacent les crédits (#391 à #744). Décisions de l'utilisateur :
+
+- **Dollars ($)** : gagnés en jouant (manche jouée, kills, victoire, place ; plus tard missions #731 et paliers #728).
+  **Jamais vendus en Robux** : une caisse payée en dollars n'est donc pas un objet aléatoire payant.
+- **Gemmes** : achetées en packs Robux (les anciens Developer Products de crédits), gagnées rarement plus tard (#728,
+  #731). Elles paient les caisses premium et les objets choisis sans tirage (tenues ; plus tard vitrine, effets).
+- **Deux gammes de caisses**, plus de double prix : **basiques en dollars** (`ShopCatalog.BASIC_PRICE` = 20 000 $,
+  environ une par manche, peu de très bons skins) et **premium en gemmes** (`PREMIUM_PRICE` = 100 gemmes = 99 R$, les
+  meilleurs skins, objet aléatoire payant). Gamme d'une caisse : champ `range` (`ShopCatalog.currencyOf`,
+  `isPaidRandom`). Contenu et chances des deux gammes : #730. En attendant, les caisses existantes sont premium.
+- **Doublon remboursé en dollars**, en part du prix d'une caisse **basique** (20 / 40 / 70 / 100 % de 20 000 $ =
+  4 000 / 8 000 / 14 000 / 20 000 $), même pour une caisse premium : un doublon premium ne rend jamais plus qu'une caisse
+  basique, sinon payer des gemmes deviendrait le moyen le plus rapide d'avoir des dollars.
+- **Crédits achetés convertis en gemmes, gagnés non convertis** : un enregistrement de crédits (schéma 3) se relit avec
+  `purchased` ÷ 5 gemmes (`WalletRules.legacyGems`, arrondi au supérieur, taux des packs), 0 $, reçus et marques gardés ;
+  les crédits `earned` sont perdus (décision : pas de conversion de ce qui a été gagné). La conversion non nulle est
+  journalisée au chargement (`InventoryStore`). Il se réécrit en schéma 4 sans les anciens champs
+  (`WalletRules.isWritable` ne l'accepte que si ses compteurs `earned` et `purchased` sont valides ; toute autre forme
+  coupe la sauvegarde). À la
+  publication, arrêter les serveurs en cours (« Shut Down All Servers ») : un serveur d'avant refuse un enregistrement
+  réécrit en 4 (sauvegarde coupée chez lui, sans l'écraser).
+- **Plus de plafond par jour** (piste rejetée : `DAILY_CAP` de #394, « Gains du jour », « PLAFOND DU JOUR ATTEINT »).
+  Les rendements décroissants dans la manche et le plafond de manche suffisent à ce que farmer ne paie pas ; 3 h de jeu
+  rapportent trois fois 1 h, voulu.
+- Interrupteurs séparés : `EconomyRules.EARNING_ENABLED` (gains, solde au menu, « +N $ » : **actifs**) et
+  `SHOP_ENABLED` (shop, tenues, récompense du jour, packs : **coupés** jusqu'à #730). Gemmes invisibles tant que rien
+  ne s'achète.
+- Developer Products inchangés sur le dashboard (noms « N crédits » gardés dans `GemPacks.PACKS.name`) : à renommer avec
+  l'utilisateur quand le shop revient.
+
+### Barème en dollars (`EconomyRules`, variante A de la simulation)
+
+| Gain | Montant |
+|---|---|
+| Manche jouée (règle anti-AFK #401 inchangée) | 5 000 $ |
+| n-ième kill de joueur de la manche | 2 500 $ × 0,9^(n−1) (2 500, 2 250, 2 030…) |
+| n-ième kill de bot de la manche | 500 $ × 0,85^(n−1) (500, 430, 360… ~3 300 $ au plus, 0 dès le 30e) |
+| Victoire | 10 000 $ × min(humains adverses, 3) / 3, **jamais moins de 5 000 $** (part seul contre des bots) |
+| Place | 1 500 $ par humain fini derrière soi (3 au plus) ; les bots ne comptent pas |
+| Plafond | 40 000 $ par manche ; chaque gain arrondi à 10 $ |
+
+Kills de joueurs et de bots ont chacun leur rang, remis à 1 à chaque manche (`DollarGains`). Place : classement de fin
+de manche (`ScoreRules.compare`, scores passés par `RoundManager` à `onRoundEnd`) ; égalité parfaite non comptée.
+- **Manche tenue par `UserId`** : un joueur qui quitte puis revient dans la même manche reprend son rang de kill et ses
+  gains (ni décroissance ni plafond remis à zéro) ; la manche est oubliée à `onRoundEnd`.
+- **Humains inactifs non comptés** : pour la victoire et la place, seuls comptent les humains dont la manche est jouée
+  (`EconomyRules.played`) ; des alts AFK n'ajoutent ni victoire pleine ni place.
+- **Victoire contre un seul humain** : jamais sous la part contre des bots (`WIN_VS_BOTS_SHARE`), sinon gagner contre un
+  humain paierait moins que contre des bots.
+
+### Simulation (`tools/economy/simulate_dollars.luau`)
+
+`lune run tools/economy/simulate_dollars.luau` : 20 000 manches tirées par scénario (kills en loi de Poisson), calculées
+avec les vraies règles (`EconomyRules`). **Kills par manche supposés, non mesurés** (les docs ne mesurent que les bots,
+#298 : 5 bots font ~120 kills en 300 s) : seul contre des bots 12 kills (moyen) ou 30 (expert), partie faible 2 joueurs +
+3 bots, partie moyenne (4 humains + 4 bots) 6 joueurs + 5 bots, très bonne partie 15 + 8 et 60 % de victoires. Manche
+de ~325 s (300 s + bandeau, vote, clip) : 11 manches/h ; joueur régulier 1 h/jour.
+
+| Scénario | $/manche | Manches par caisse basique | $/h | Caisses basiques/sem. (1 h/j) | Manches au plafond |
+|---|---|---|---|---|---|
+| AFK | 0 | — | 0 | 0 | 0 % |
+| Seul contre des bots, moyen | 8 792 | 2,3 | 96 709 | 34 | 0 % |
+| Seul contre des bots, expert | 12 285 | 1,6 | 135 131 | 47 | 0 % |
+| Partie faible | 11 456 | 1,7 | 126 021 | 44 | 0 % |
+| Partie moyenne | 21 819 | 0,9 | 240 007 | 84 | 0 % |
+| Très bonne partie | 35 937 | 0,6 | 395 312 | 138 | 40 % |
+
+Cibles de l'utilisateur tenues : partie moyenne ≈ 1 caisse basique par manche, très bonne ≈ 2, seul contre des bots ≈ 1
+toutes les 2 manches, AFK 0. Pistes rejetées à l'étape du barème : B (paliers : marches visibles, 6e kill de bot qui
+tombe de moitié), C (saturation exponentielle sur le score : calculée en fin de manche seulement, casse le crédit
+immédiat des kills, et laissait un farmeur de bots expert au-dessus d'une partie faible contre des joueurs). Refaire la
+simulation avant de changer le barème ou le prix de la caisse basique.
+
+### Gemmes
+
+Packs : 100 / 220 / 480 / 1 000 gemmes à 99 / 199 / 399 / 799 R$ (crédits d'avant ÷ 5, mêmes bonus), pack retiré à
+499 R$ : 600 gemmes. Une gemme vaut ~1 R$. Caisse premium 100 gemmes ; tenues 500 (exceptionnelles) et 1 000
+(légendaire). Gemmes gratuites (hors #736) : ~35 à 50 par semaine visées, pour une caisse premium toutes les 2 à 3
+semaines.
+
+### Piège : un playtest Studio écrit dans les vraies DataStores
+
+En Play, Studio a accès aux DataStores de l'expérience publiée (même si un `GetAsync` en mode Edit répond « Access
+forbidden ») : un gain, un achat ou une fin de manche réécrit l'enregistrement `PlayerInventory_v1` **du compte qui
+teste**, et `StatsStore` compte ses manches. Après un relèvement de schéma (4 pour #736), les serveurs en ligne d'avant
+refusent alors cet enregistrement (sauvegarde coupée pour ce compte) jusqu'à la publication.
+
+Méthode suivie pour #736 (contexte Server, avant tout gain) :
+
+1. Lire l'enregistrement : `DataStoreService:GetDataStore("PlayerInventory_v1"):GetAsync(tostring(userId))`, le garder
+   en JSON (`HttpService:JSONEncode`) dans un attribut de `workspace` et dans un fichier local.
+2. Faire le test, puis relire l'enregistrement écrit (c'est aussi une vérification de la relève de schéma sur un vrai
+   enregistrement).
+3. Avant d'arrêter le Play, sans nouveau gain en attente : `SetAsync` de la sauvegarde décodée, puis comparer champ par
+   champ avec la sauvegarde (une comparaison du JSON réencodé échoue sur l'ordre des clés).
+4. Arrêter, relancer le Play et relire : l'enregistrement doit être celui d'origine (un profil sans changement n'est
+   pas réécrit au départ).
+
+Les statistiques (`StatsStore`) ne sont pas restaurées par cette méthode.
+
+## Shop masqué (#744, 15/12/2026 ; dollars rendus visibles par #736)
+
+En attendant la caisse de saison (#730), le shop est coupé par **`EconomyRules.SHOP_ENABLED = false`**
+(`src/shared/EconomyRules.luau`). Les gains en dollars, le solde au menu et le « +N $ » de fin de manche ont leur propre
+interrupteur, actif (`EARNING_ENABLED`, voir « Deux monnaies »). Coupé :
+
+- **Remotes refusés `disabled`**, sans écriture ni analytics : `BuyCrate` et `BuyOutfit` (`PurchaseRemote.connect`, avant
+  l'achat et `onBought`), `ClaimDailyReward` (`DailyRewardService.claim`), `BuyCreditPack` (`ReceiptService.promptFor`,
+  aucun prompt Robux ouvert). L'ouverture de test `OpenCrate` (admin et Studio, gratuite, sans débit) n'est pas
+  coupée ; elle n'a plus de bouton.
+- **`ProcessReceipt` inchangé** : un reçu déjà payé (prompt d'avant, achat par l'onglet Store de la page du jeu) est
+  traité normalement, jamais laissé en attente avec les Robux du joueur. Désactiver aussi les Developer Products sur le
+  dashboard pour ne plus les vendre sur la page du jeu (à faire à la main, pas fait par #744).
+- **Effets de tir ignorés** (ils viennent des caisses) : `InventoryRules.resolveEquipped` n'en résout aucun (effet
+  équipé gardé dans les données, rayon ordinaire pour tous, bots compris, y compris chez les autres clients via
+  `ShotEffectRules.styleOfPlayer`) et `equipEffect` refuse `disabled` (hors `SUSPECT_REFUSALS`, rien dans le journal
+  anti-triche). Pas d'onglet EFFET à l'équipement.
+- Soldes : attributs `Dollars` (affiché au menu) et `Gems` (pas affiché) publiés par le serveur.
+- Côté client : voir `docs/ui.md`, « Shop masqué ». Tenues : interrupteur à part (`InventoryRules.OUTFITS_ENABLED`, #704).
+- Funnels `Shop`, `Tenues` et `PacksRobux` (`docs/analytics.md`) : plus aucune étape émise tant que c'est coupé ; les
+  funnels Onboarding, Session et Tutoriel ne passent pas par le shop.
+- Tests : `tests/specs/EconomyRules.spec.luau` (interrupteurs), `DollarGains.spec.luau` (gains coupés),
+  `PurchaseRemote.spec.luau`, `WalletStore.spec.luau` (« Shop coupé ») vérifient les cas coupés ; les autres specs rallument l'interrupteur sur leur
+  exemplaire des règles pour garder le mécanisme testé.
+
+Réactiver : `SHOP_ENABLED = true` avec #730, puis revoir les sections ci-dessous (récompense, packs, tenues).
 
 ## Solde de départ
 
-Un nouveau joueur commence à 0 crédit depuis #616 (`WalletRules.STARTING_BALANCE`) : les 250 offerts à l'arrivée
-(#396 à #616) passent par la récompense du jour, récupérée dès la première connexion. La première caisse s'ouvre
-toujours dès le jour 1 (250 de récompense + 250 en jouant au plafond du jour).
-Piste rejetée : 500 (caisse ouverte dès l'arrivée), car le joueur n'aurait pas d'abord joué avec le couteau de base.
-Seuls les portefeuilles absents (nouveau joueur, enregistrement d'avant #396) ou illisibles reçoivent ce solde : un
-solde déjà enregistré n'est pas modifié (les joueurs arrivés avant #616 gardent leurs 250).
+Un nouveau joueur commence à 0 $ et 0 gemme (`WalletRules.STARTING_BALANCE`). Avant #736 : 0 crédit depuis #616 (les
+250 offerts à l'arrivée, #396, passaient par la récompense du jour) ; piste rejetée alors : une caisse ouverte dès
+l'arrivée, le joueur devant d'abord jouer avec le couteau de base.
 
 ## Récompense du jour (#616)
 
-**250 crédits à récupérer une fois par jour UTC** (`DailyRewardRules.AMOUNT`), par un clic sur RÉCUPÉRER sous le
-solde du menu (`docs/ui.md`, « Récompense du jour »). Choix de l'utilisateur (29/11/2026), pour la rétention :
+**Coupée avec le shop.** Depuis #736 : **10 000 $** (`DailyRewardRules.AMOUNT`, moitié d'une caisse basique comme
+les 250 crédits d'avant pour une caisse à 500 ; à revoir quand elle revient), à récupérer une fois par jour UTC, par
+un clic sur RÉCUPÉRER sous le solde du menu (`docs/ui.md`, « Récompense du jour »). Choix de l'utilisateur (29/11/2026), pour la rétention :
 
-- **En plus des gains en jouant, plafond du jour inchangé** (250) : un joueur actif gagne 500 par jour, une caisse
-  par jour (une tous les deux jours avant). Pistes écartées : baisser le plafond en jouant (jouer rapporterait moins),
+- **En plus des gains en jouant** (avant #736 : un joueur actif gagnait 500 crédits par jour, plafond du jour compris,
+  une caisse par jour). Pistes écartées : baisser le plafond en jouant (jouer rapporterait moins),
   supprimer les gains en jouant (plus rien en fin de manche).
 - **Montant fixe**, pas de série de jours consécutifs : rien à perdre en ratant un jour. Écartés : bonus au 7e jour,
   série croissante (150 → 500).
-- Jour : celui du plafond des gains (`EconomyRules.day`, minuit UTC), pas de délai glissant de 24 h.
-- Crédits dans `earned`, hors plafond du jour (`dayEarned` inchangé), écrêtés au plafond du solde.
+- Jour : `EconomyRules.day` (minuit UTC), pas de délai glissant de 24 h.
+- Dollars ajoutés (`WalletRules.credit`), écrêtés au plafond du solde, jamais en gemmes.
 
 Récupération : remote `ClaimDailyReward` (RemoteFunction, sans argument) → `DailyRewardService.claim` → une
 `InventoryStore.transact` dont l'opération pure (`DailyRewardRules.claim`) relit `wallet.rewardDay` (dernier jour
@@ -31,11 +158,15 @@ récupéré, 0 si jamais) sur le portefeuille **stocké** : refus `claimed` si l
 un double clic ne la donnent donc qu'une fois (testé, `tests/specs/WalletStore.spec.luau` « Récompense du jour »). Le
 champ `rewardDay` a fait passer `InventoryRules.SCHEMA_VERSION` à 3 : à la publication, arrêter les serveurs en cours
 (« Shut Down All Servers ») ; sinon un serveur d'avant refuse les enregistrements réécrits en 3 (sauvegarde coupée chez
-lui, au lieu d'effacer le jour récupéré). Le client lit l'attribut `DailyReward` (jour récupéré, posé avec `Credits`).
-Studio : ligne `[DailyReward]` en sortie ; sans accès aux API, `DebugCredits` passe en solde de session et la
+lui, au lieu d'effacer le jour récupéré). Le client lit l'attribut `DailyReward` (jour récupéré, posé avec `Dollars`).
+Studio : ligne `[DailyReward]` en sortie ; sans accès aux API, `DebugDollars` passe en portefeuille de session et la
 récompense s'y récupère aussi, en mémoire. Analytics : source `TimedReward`, SKU `recompense_jour`.
 
-## Barème : ce que vaut un crédit (#554)
+## Barème des crédits (#554, historique)
+
+Avant #736, prix et chances en crédits. Correspondance : **1 gemme = 5 crédits** (pack de base : 500 crédits, puis
+100 gemmes, à 99 R$). Les repères en euros ci-dessous restent valables pour les gemmes (caisse premium 100 gemmes ≈
+1 €) ; le barème en dollars est dans « Deux monnaies ».
 
 Point d'ancrage de tous les prix : **1 crédit ≈ 0,2 R$ ≈ 0,2 centime d'euro** (pack de base 500 crédits à 99 R$, gros
 packs jusqu'à ~6 crédits par R$). Un prix en crédits se décide d'après ce qu'il coûte en euros et en jours de jeu.
@@ -76,18 +207,19 @@ doublons remboursés 20 / 40 / 70 / 100 %), coût net = débits moins remboursem
   18 / 6,67 / 3 / 2). Pour un légendaire plus rare sans renchérir la caisse, il faudrait une garantie (légendaire assuré
   après N ouvertures), non retenue pour l'instant.
 - Refaire la simulation avant de changer chances, remboursements ou composition (script Python d'une trentaine de lignes :
-  tirage pondéré, remboursement d'un skin déjà possédé, arrêt quand l'objectif est atteint).
+  tirage pondéré, remboursement d'un skin déjà possédé, arrêt quand l'objectif est atteint). Depuis #736 le
+  remboursement est en dollars, sur le prix d'une caisse basique : les coûts nets en gemmes ne déduisent plus rien.
 
 ## Manche jouée : activité réelle (#401)
 
-Barème et plafonds des gains en jouant (#394) : `docs/architecture.md` (« Gains en jouant »). Une manche jouée
-rapporte +15. Avant #401, 120 s en vie suffisaient sans kill : un joueur immobile que les bots ne tuaient pas
+Barème des gains en jouant : « Deux monnaies » (#736 : une manche jouée rapporte 5 000 $ ; +15 crédits du temps
+de #401). Avant #401, 120 s en vie suffisaient sans kill : un joueur immobile que les bots ne tuaient pas
 atteignait le plafond du jour (250) en ~17 manches sans jouer.
 
 - Règle (`EconomyRules.played`) : au moins un kill, **ou** `PLAYED_ALIVE_SECONDS` (120 s) cumulées en vie dans la
   manche **et** une activité réelle (`EconomyRules.isActive`) : une portée d'au moins `PLAYED_MIN_REACH` studs, ou
   `PLAYED_MIN_HITS` (1) touche. Avec un kill, rien ne change.
-- Tout est mesuré par le serveur, jamais déclaré par le client (`CreditGains.onMove`, `onHit`) :
+- Tout est mesuré par le serveur, jamais déclaré par le client (`DollarGains.onMove`, `onHit`) :
   - **portée** : plus grand écart horizontal au point d'apparition de chaque vie, additionné sur les vies de la
     manche (un joueur actif souvent tué la cumule).
     L'écart est la **somme des seuls pas propres** (vecteurs `to - from` reçus de `CharacterSync.setMoveListener`,
@@ -101,15 +233,16 @@ atteignait le plafond du jour (250) en ~17 manches sans jouer.
     manche suffirait à un AFK ;
   - seulement pendant une vie dans une manche active, avec le personnage de cette vie : rien au menu, mort, pendant la
     bannière de fin, ni pour un paquet tardif d'un ancien personnage.
-- Limite connue : un script qui déplace le personnage loin de son point d'apparition passe. Le plafond du jour borne
-  ce cas.
-- Studio : la ligne `[CreditGains] fin de manche …` donne kills, temps en vie, portée (studs) et touches.
-- Tests : `tests/specs/EconomyRules.spec.luau` (règle, seuil, écart horizontal), `tests/specs/CreditGains.spec.luau`
+- Limite connue : un script qui déplace le personnage loin de son point d'apparition passe (5 000 $ par manche, plus
+  de plafond du jour depuis #736 : à surveiller dans les analytics, source `Gameplay`).
+- Studio : la ligne `[DollarGains] fin de manche …` donne kills (joueurs, bots), temps en vie, portée (studs), touches,
+  victoire, humains et humains battus, gain et total de la manche.
+- Tests : `tests/specs/EconomyRules.spec.luau` (règle, seuil, écart horizontal), `tests/specs/DollarGains.spec.luau`
   (« activité réelle » : AFK immobile ou qui tourne sur place non crédité, aller-retour non crédité, actif par portée
   ou touche crédité, kill comme avant, origine reprise à chaque vie et portée additionnée, pas signalé non compté, hors vie et hors manche
   ignorés).
 
-Mesures (Studio, map jouée, `[CreditGains]`) :
+Mesures (Studio, map jouée, `[CreditGains]` avant #736, montants en crédits) :
 
 | Scénario (150 s en vie, aucun kill ni touche) | Portée | Avant #401 | Après #401 |
 |---|---|---|---|
@@ -126,33 +259,34 @@ Mesures (Studio, map jouée, `[CreditGains]`) :
 - Un joueur qui campe à moins de 150 studs de son apparition sans toucher personne pendant toute la manche ne gagne
   plus la manche jouée : cas assumé, il n'est pas distinguable d'un AFK par ces mesures.
 
-## Packs de crédits (Developer Products)
+## Packs de gemmes (Developer Products)
 
-- Config : `src/shared/CreditPacks.luau` (`PACKS` : id du pack, `productId`, crédits, prix affiché, nom du produit).
-  En vente (#555) : 500 crédits à 99 R$, 1 100 à 199 R$ (+9 % de crédits par R$), 2 400 à 399 R$ (+19 %), 5 000 à 799 R$
-  (+24 %). Prix calés sur les packs de Robux : le plus acheté fait 400 R$, il paie un pack à 399 mais pas un à 499.
-- **Developer Products créés** (dashboard Creator, expérience > Monetization > Developer Products) : 500 crédits
+- Config : `src/shared/GemPacks.luau` (`PACKS` : id du pack, `productId`, gemmes, prix affiché, nom du produit).
+  En vente (#555, gemmes depuis #736) : 100 gemmes à 99 R$, 220 à 199 R$ (+10 % par R$), 480 à 399 R$ (+20 %), 1 000 à
+  799 R$ (+25 %) ; les mêmes Developer Products vendaient 500 / 1 100 / 2 400 / 5 000 crédits. Prix calés sur les packs
+  de Robux : le plus acheté fait 400 R$, il paie un pack à 399 mais pas un à 499.
+- **Developer Products créés** (dashboard Creator, expérience > Monetization > Developer Products, noms pas encore
+  renommés en gemmes) : 500 crédits
   `3732001755`, 1 100 crédits `3732001894`, 2 400 crédits `3733000372`, 5 000 crédits `3733000397` ; retiré : 3 000
   crédits à 499 R$ `3732001987`. Le prix réel est celui du dashboard ; `robux` n'est que l'affichage, à garder égal (un
   changement de prix se fait aux deux endroits).
-- **Retirer un pack de la vente** : `retired = true` dans `CreditPacks.PACKS`, jamais le supprimer. Il disparaît de la
-  fenêtre (`CreditPacks.onSale`) et son prompt est refusé (`unknown`), mais ses reçus (en attente, ou achat hors du jeu
+- **Retirer un pack de la vente** : `retired = true` dans `GemPacks.PACKS`, jamais le supprimer. Il disparaît de la
+  fenêtre (`GemPacks.onSale`) et son prompt est refusé (`unknown`), mais ses reçus (en attente, ou achat hors du jeu
   par l'onglet Store) restent accordés. Le désactiver aussi sur le dashboard une fois la version publiée.
 - Fenêtre des packs : quatre colonnes de 180 px espacées de 20 remplissent `MenuPage.BlockWidth` (780). Un cinquième
   pack demande de revoir la mise en page.
-- Nouveau pack : créer d'abord le produit sur le dashboard, puis l'ajouter à `CreditPacks.PACKS`. Un pack qui garde un
-  id provisoire (3 950 001 à 3 950 003, `CreditPacks.isReady`) masque « + CRÉDITS » et fait refuser le prompt
+- Nouveau pack : créer d'abord le produit sur le dashboard, puis l'ajouter à `GemPacks.PACKS`. Un pack qui garde un
+  id provisoire (3 950 001 à 3 950 003, `GemPacks.isReady`) masque « + GEMMES » et fait refuser le prompt
   (`unavailable`) hors de Studio ; un test vérifie que la config livrée n'en a plus.
 - **Affichage (#409)** : le client lit `PriceInRobux` par `GetProductInfo` (pcall, en différé, un appel réussi par
-  produit gardé en cache) ; en attendant ou en cas d'échec, `robux` de la config (`CreditPacks.displayRobux`). Les crédits
-  accordés restent ceux de la config. Le prompt Robux ouvert plus de `PROMPT_TIMEOUT` (120 s) garde les prix inactifs
+  produit gardé en cache) ; en attendant ou en cas d'échec, `robux` de la config (`GemPacks.displayRobux`). Les gemmes
+  accordées restent celles de la config. Le prompt Robux ouvert plus de `PROMPT_TIMEOUT` (120 s) garde les prix inactifs
   jusqu'à `PromptProductPurchaseFinished` : le délai de secours ne rend les prix que si le serveur n'a jamais confirmé
   l'ouverture du prompt (`PurchaseGuard`), ou après `PROMPT_FINAL_TIMEOUT` (30 min) si Roblox n'a jamais signalé sa fin. Limite : un prompt jamais confirmé puis terminé très tard, pour le même
   produit qu'un achat relancé depuis, termine ce dernier avant l'heure (la fin n'a pas d'id d'achat).
-  « GAINS DU JOUR » (MainMenu) est aussi repeint par une minuterie calée sur le prochain minuit UTC.
-- Prompt refusé (`full`) si le pack ferait dépasser `WalletRules.MAX_BALANCE` : ses crédits seraient écrêtés.
+- Prompt refusé (`full`) si le pack ferait dépasser `WalletRules.MAX_BALANCE` en gemmes : elles seraient écrêtées.
 - Ne jamais retirer de la config un produit déjà vendu : ses reçus en attente ne seraient plus jamais accordés.
-- Crédits achetés : compteur `purchased` du portefeuille, hors plafond du jour (#394).
+- Gemmes achetées : solde `gems` du portefeuille ; jamais converties en dollars, ni l'inverse.
 
 ## Reçus : `ProcessReceipt` (`src/server/ReceiptService.luau`, règles pures `ReceiptRules.luau`)
 
@@ -168,13 +302,13 @@ Ce que dit Roblox (doc de `MarketplaceService.ProcessReceipt`, relue le 15/11/20
 
 Règles du jeu :
 
-- `PurchaseGranted` seulement après la `InventoryStore.transact` réussie qui ajoute les crédits dans `purchased` **et**
+- `PurchaseGranted` seulement après la `InventoryStore.transact` réussie qui ajoute les gemmes du pack **et**
   inscrit le PurchaseId dans `wallet.receipts`, dans la même `UpdateAsync`. PurchaseId déjà inscrit : `PurchaseGranted`
   sans rien ajouter (rejeu de Roblox, deux serveurs, écriture passée mais signalée en échec).
 - `NotProcessedYet` : produit inconnu, PurchaseId invalide (vide, plus de `WalletRules.MAX_RECEIPT_LENGTH`), joueur
   absent, inventaire pas chargé (attendu 30 s : le reçu arrive souvent pendant la connexion, et Roblox ne le
   rejouerait qu'à la suivante) ou pas sauvegardable, écriture en échec.
-- Solde au plafond (`WalletRules.MAX_BALANCE`) : crédits écrêtés et reçu accordé, jamais laissé en attente (Robux pris
+- Solde de gemmes au plafond (`WalletRules.MAX_BALANCE`) : gemmes écrêtées et reçu accordé, jamais laissé en attente (Robux pris
   sans rien donner). Le prompt est déjà refusé près du plafond ; ce cas demande un solde monté entre le prompt et le reçu.
 - Le journal note un joueur restreint d'après le cache de `PaidRandomPolicy` seulement : un reçu n'attend jamais
   PolicyService.
@@ -191,7 +325,7 @@ Règles du jeu :
 - Studio : le prompt de Roblox ne se clique pas depuis le MCP, et un `require` depuis le MCP charge une autre instance
   du module. Pour un reçu simulé passé par le vrai traitement : attribut Player `DebugReceipt` = `"pack.500|test-1"`
   (contexte serveur), puis la console (`[Receipts]` et `[DebugReceipt] … → PurchaseGranted`). Rejouer la même valeur
-  montre le reçu déjà traité. Sans « Enable Studio Access to API Services », poser d'abord `DebugCredits` (solde de
+  montre le reçu déjà traité. Sans accès aux API, poser d'abord `DebugGems` ou `DebugDollars` (portefeuille de
   session), sinon le reçu reste `NotProcessedYet` (profil pas sauvegardable).
 - Tests : `tests/specs/ReceiptRules.spec.luau` (opération, décision), `tests/specs/WalletStore.spec.luau` « Reçus Robux »
   (même reçu rejoué, écriture en échec puis rejouée, écriture passée signalée en échec, joueur absent ou parti, produit
@@ -199,7 +333,9 @@ Règles du jeu :
 
 ## Objets aléatoires payants (`src/server/PaidRandomPolicy.luau`)
 
-Les caisses du shop en sont : elles se paient en crédits, et les crédits s'achètent en Robux. Ce que dit Roblox
+Les caisses **premium** en sont : elles se paient en gemmes, et les gemmes s'achètent en Robux. Les caisses **basiques**
+(#736) se paient en dollars, jamais vendus : ce ne sont pas des objets aléatoires payants, ouvrables par tous
+(`ShopCatalog.isPaidRandom`, testé dans `WalletStore.spec.luau` « Achat de caisse »). Ce que dit Roblox
 ([Paid random items](https://create.roblox.com/docs/production/monetization/paid-random-items), relu le 15/11/2026) :
 
 - « This includes random items purchased with paid in-game currency. »
@@ -210,34 +346,33 @@ Les caisses du shop en sont : elles se paient en crédits, et les crédits s'ach
 - Chances : « Odds must be displayed as a probability percentage », « the probability percentages of all final outcomes
   must sum to exactly 100% », montrées avant de dépenser la monnaie (« before they spend the in-game currency »).
 
-**Choix : caisses bloquées pour un joueur restreint** (« INDISPONIBLE DANS TA RÉGION »). La doc ne traite pas d'une
+**Choix : caisses premium bloquées pour un joueur restreint** (« INDISPONIBLE DANS TA RÉGION »). La doc ne traite pas d'une
 monnaie à la fois gagnable et achetable : son exemple de chemin gratuit est un objet donné en jouant (« Mystery eggs
 are granted for free at milestones of gameplay »), pas une monnaie dont une partie a été payée, et la seule réponse
 sur ce cas dans le fil du DevForum (« Clarifying requirements for paid random items », pas d'un employé de Roblox) le
-range dans les objets payants. Dans le doute, le brief de #395 demandait le blocage. Payer les caisses avec les seuls
-crédits `earned` reste possible plus tard si Roblox le confirme : `CratePurchaseRules.operation` est le seul endroit
-du débit, et le remboursement d'un doublon rend déjà les crédits au compteur d'où ils viennent (ci-dessous).
+range dans les objets payants. Dans le doute, le brief de #395 demandait le blocage. Depuis #736 la question ne se pose
+plus : la monnaie gagnable (dollars) et la monnaie achetable (gemmes) sont séparées, et seule la caisse payée en
+gemmes est bloquée.
 
 - Restriction lue par `PolicyService:GetPolicyInfoForPlayerAsync` (champ `ArePaidRandomItemsRestricted`), dans un
   `pcall`, demandée à l'arrivée du joueur et mise en cache pour la session. **Appel en échec ou réponse sans le champ
   = restreint** ; un échec est redemandé d'office 30 s plus tard (le client, qui masque alors les achats, ne rappelle
   plus le serveur : sans cela, une panne passagère à l'arrivée bloquait le joueur toute la session).
-- Côté serveur : `BuyCrate` refusé `region` avant tout tirage (`CrateService`) ; prompt d'un pack refusé `region`
+- Côté serveur : `BuyCrate` d'une caisse premium refusé `region` avant tout tirage (`CrateService`) ; prompt d'un pack refusé `region`
   (`ReceiptService.promptFor`, le prompt est ouvert par le serveur).
-- Côté client (attribut informatif `PaidRandomRestricted`, absent tant que la réponse n'est pas arrivée) : « + CRÉDITS »
+- Côté client (attribut informatif `PaidRandomRestricted`, absent tant que la réponse n'est pas arrivée) : « + GEMMES »
   masqué (absent compris), ACHETER inactif avec l'étiquette « INDISPONIBLE DANS TA RÉGION » (true seulement).
 - **Reçu d'un joueur restreint : accordé** (choix de l'utilisateur, #395) et signalé dans le journal. Il ne peut venir
-  que d'un achat hors du jeu ou d'un client modifié ; le refuser garderait ses Robux sans remboursement, et ses crédits
-  achetés ne mènent à aucun objet aléatoire puisque les caisses lui sont bloquées.
+  que d'un achat hors du jeu ou d'un client modifié ; le refuser garderait ses Robux sans remboursement, et ses gemmes
+  ne mènent à aucun objet aléatoire puisque les caisses premium lui sont bloquées.
 - L'ouverture de test (admin et Studio, gratuite) n'est pas un objet payant : non bloquée.
 - Studio : attribut Player `DebugPaidRandomRestricted` (true/false, contexte serveur) remplace la réponse de
   PolicyService ; nil la redemande.
 - `IsPaidItemTradingAllowed` : sans objet, il n'y a pas d'échange entre joueurs. À brancher avec un futur échange.
 
-**Remboursement d'un doublon dans le même compteur** (`CratePurchaseRules`) : d'abord `purchased`, à hauteur de ce que
-cet achat en a débité, le reste dans `earned`, toujours hors plafond du jour. Avant #395, tout allait dans `earned` :
-un achat payé en crédits achetés puis remboursé convertissait des crédits achetés en crédits gagnés (et aurait ouvert
-un chemin « gratuit » payé en Robux si les caisses étaient un jour payées en `earned` seuls).
+**Remboursement d'un doublon** (`CratePurchaseRules`, #736) : toujours en dollars, quelle que soit la monnaie payée.
+Avant #736 (#395), il revenait au compteur d'où venait le prix pour ne jamais convertir des crédits achetés en crédits
+gagnés ; avec deux monnaies séparées, des gemmes ne rendent que des dollars, bornés au prix d'une caisse basique.
 
 **Chances affichées** (vue détail du shop, #393, `ShopCatalog.chances`) : en pour cent, deux décimales au plus (centièmes,
 #430), somme exactement 100 % (plus fort reste), visibles avant ACHETER. Caisses actuelles : 72 / 20 / 6 / 2 % par
@@ -247,21 +382,16 @@ tombent pas juste au centième, le plus fort reste décale un affichage d'au plu
 s'afficherait « 0 % » ; Roblox demande alors plus de
 décimales (quatre de plus que le premier chiffre non nul) ou la mention « Probabilities are rounded… ».
 
-**Gain du jour affiché** (#446) : tout écran qui montre `LocalWallet.dailyEarned()` (« GAINS DU JOUR » du shop, bandeau
-« PLAFOND DU JOUR ATTEINT » du `RoundHUD`) passe par `LocalWallet.observeDaily` : repeint à l'attribut `DailyCredits` et au
-changement de jour UTC (une minuterie partagée sur l'heure serveur). Piège : lire `dailyEarned()` seulement à ses propres
-événements laissait un affichage périmé à cheval sur minuit. Ne pas ajouter de minuterie par écran.
-
 ## Tenues de personnage : achat direct (#543)
 
 Les tenues (#521) se vendent au portant du shop, **sans tirage** : le joueur choisit la tenue qu'il paie, au prix
 affiché (`price` dans `InventoryRules.ITEMS`). Ce n'est donc pas un objet aléatoire payant : pas de chances à
-afficher, pas de blocage pour un joueur restreint (`PaidRandomPolicy` n'est pas consulté), payable en crédits gagnés
-comme achetés (achetés débités d'abord, comme partout).
+afficher, pas de blocage pour un joueur restreint (`PaidRandomPolicy` n'est pas consulté). Payée dans la monnaie du
+catalogue (`currency` de l'item, gemmes par défaut depuis #736 : crédits d'avant ÷ 5).
 
 - Toute tenue du catalogue qui a un prix est en vente (`OutfitPurchaseRules.order`) ; une tenue sans prix est
   refusée `unavailable` (réservée, par exemple à l'admin). Aucune tenue n'est écrite en dur dans l'achat.
-- Le prix se règle par tenue, dans le catalogue seulement (MERCURE, exceptionnelle : 2 500) : ni le serveur ni le
+- Le prix se règle par tenue, dans le catalogue seulement (MERCURE, exceptionnelle : 500 gemmes) : ni le serveur ni le
   client n'en gardent de copie.
 - Pas de doublon possible, donc pas de remboursement : une tenue déjà possédée est refusée avant l'écriture (session),
   ou trouvée par l'opération dans l'enregistrement stocké (achetée sur un autre serveur) : rien de débité, mais

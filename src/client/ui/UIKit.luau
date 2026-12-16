@@ -124,11 +124,18 @@ function UIKit.headshotIcon(parent: GuiObject, size: number, shadowOffset: numbe
 	return holder
 end
 
--- Cette méthode permet de poser le jeton du crédit (doublé d'une ombre noire décalée si `shadowOffset` > 0) lorsqu'un
--- solde ou un prix est affiché ; renvoie son cadre, à la taille du jeton.
-function UIKit.creditIcon(parent: Instance, size: number, shadowOffset: number, props: { [string]: any }?): Frame
+-- Cette méthode permet de poser une icône de monnaie en couleur (doublée d'une ombre noire décalée si `shadowOffset` > 0)
+-- lorsqu'un solde, un gain ou un prix est affiché ; renvoie son cadre carré, de côté `size`.
+local function walletIcon(
+	name: string,
+	image: string,
+	parent: Instance,
+	size: number,
+	shadowOffset: number,
+	props: { [string]: any }?
+): Frame
 	local holder = UIKit.frame({
-		Name = "Credit",
+		Name = name,
 		BackgroundTransparency = 1,
 		Size = UDim2.fromOffset(size, size),
 	})
@@ -143,18 +150,55 @@ function UIKit.creditIcon(parent: Instance, size: number, shadowOffset: number, 
 		end
 		UIKit.create("ImageLabel", {
 			Name = if shadow then "IconShadow" else "Icon",
-			Image = WalletRules.ICON,
+			Image = image,
 			ImageColor3 = if shadow then C.Black else C.White,
 			ImageTransparency = if shadow then 0.35 else 0,
 			BackgroundTransparency = 1,
 			Position = if shadow then UDim2.fromOffset(shadowOffset, shadowOffset) else UDim2.new(),
 			Size = UDim2.fromScale(1, 1),
+			ScaleType = Enum.ScaleType.Fit,
 			ZIndex = if shadow then 1 else 2,
 			Parent = holder,
 		})
 	end
 	holder.Parent = parent
 	return holder
+end
+
+-- Cette méthode permet de poser l'icône des dollars (#752 : liasse de billets verte, ombre noire décalée de 2 px) après
+-- un solde ou un gain en dollars lorsqu'il est affiché ; `size` = côté de l'icône, renvoie son cadre.
+function UIKit.dollarIcon(parent: Instance, size: number, props: { [string]: any }?): Frame
+	return walletIcon("Dollar", WalletRules.DOLLAR_ICON, parent, size, 2, props)
+end
+
+-- Cette méthode permet de poser l'icône des gemmes (#755 : diamant bleu, ombre noire décalée de 2 px) après un solde ou
+-- un prix en gemmes lorsqu'il est affiché ; `size` = côté de l'icône, renvoie son cadre.
+function UIKit.gemIcon(parent: Instance, size: number, props: { [string]: any }?): Frame
+	return walletIcon("Gem", WalletRules.GEM_ICON, parent, size, 2, props)
+end
+
+-- Cette méthode permet de poser l'icône de la monnaie d'un prix (ombre noire décalée de `shadowOffset` px) lorsqu'un
+-- prix ou un montant est affiché ; renvoie son cadre, que `setCurrencyIcon` peut repeindre.
+function UIKit.currencyIcon(
+	currency: WalletRules.Currency,
+	parent: Instance,
+	size: number,
+	shadowOffset: number,
+	props: { [string]: any }?
+): Frame
+	local name = if currency == WalletRules.GEMS then "Gem" else "Dollar"
+	return walletIcon(name, WalletRules.ICONS[currency], parent, size, shadowOffset, props)
+end
+
+-- Cette méthode permet de repeindre une icône de monnaie posée par `currencyIcon` lorsque la monnaie du prix change
+-- (la vue détail passe d'une caisse en dollars à une caisse en gemmes).
+function UIKit.setCurrencyIcon(holder: Instance, currency: WalletRules.Currency)
+	holder.Name = if currency == WalletRules.GEMS then "Gem" else "Dollar"
+	for _, child in holder:GetChildren() do
+		if child:IsA("ImageLabel") then
+			child.Image = WalletRules.ICONS[currency]
+		end
+	end
 end
 
 -- Taille des libellés ambrés du menu (#280) : à 13 px avec contour noir, l'utilisateur les trouvait illisibles

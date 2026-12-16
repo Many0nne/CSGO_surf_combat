@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 local AnimationSoundSystem = require(script.Parent.AnimationSoundSystem)
 local CasingEjection = require(script.Parent.CasingEjection)
 local TrackStop = require(script.Parent.TrackStop)
+local ViewmodelReveal = require(script.Parent.ViewmodelReveal)
 local SoundChannels = require(script.Parent.Parent.settings.SoundChannels)
 local LocalInventory = require(script.Parent.Parent.inventory.LocalInventory)
 local CharacterAppearance = require(ReplicatedStorage.Shared.CharacterAppearance)
@@ -13,6 +14,7 @@ local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local WeaponSkins = require(ReplicatedStorage.Shared.WeaponSkins)
 local PerfMarkers = require(ReplicatedStorage.Shared.PerfMarkers)
 local SpringRules = require(ReplicatedStorage.Shared.SpringRules)
+local ViewKick = require(script.Parent.Parent.Parent.camera.ViewKick)
 
 -- Tenue dont les bras d'un viewmodel gardé en cache portent les cartes (#521) ; "" : bras d'origine
 local ARMS_OUTFIT_ATTRIBUTE = "ArmsOutfit"
@@ -32,6 +34,9 @@ local lastCamCFrame = nil :: CFrame?
 local swayPos = Vector3.zero
 local swayVel = Vector3.zero
 local currentOffset = CFrame.new()
+-- Apparition en attente du viewmodel équipé (#694, E2b) : il reste caché jusqu'à ce que l'Animator ait appliqué la
+-- première pose de sa piste de sortie (ViewmodelReveal), sinon une image de la pose de repos passe avant l'Equip
+local pendingReveal = nil :: { name: string, track: AnimationTrack?, since: number }?
 
 -- Pre-built caches: cloned models (always in camera, invisible until equip) + loaded tracks
 local viewmodelCache = {} :: { [string]: Model }
@@ -71,6 +76,8 @@ local function clearViewmodel()
 	shootTrack = nil
 	stopTrack(actionTrack)
 	actionTrack = nil
+	ViewKick.release()
+	pendingReveal = nil
 	if activeViewmodel then
 		setModelVisibility(activeViewmodelName, false)
 		activeViewmodel = nil
@@ -206,15 +213,20 @@ local function playIdleAnimation()
 	track:Play(0)
 end
 
-local function playEquipAnimation(model: Model)
+-- Cette méthode permet de jouer la piste Equip lorsqu'on sort une arme : sans fondu (la piste démarre hors champ), à la
+-- vitesse `EquipAnimSpeed` de la config (1 par défaut). Le verrou d'equip (EquipTime) ne dépend pas d'elle (#404) : la
+-- config le règle à part. ViewKick et les marqueurs de son lisent le temps de la piste, ils suivent donc sa vitesse.
+local function playEquipAnimation(model: Model, speed: number?)
 	local track = preloadedTracks["Equip"]
 	if not track then
 		return
 	end
 
 	equipTrack = track
-	-- Sans fondu (la piste démarre hors champ), à sa vitesse : le verrou d'equip (EquipTime) ne dépend pas d'elle (#404)
 	equipTrack:Play(0)
+	-- Une piste réutilisée garde la vitesse du dernier equip : toujours la réécrire, même à 1
+	equipTrack:AdjustSpeed(speed or 1)
+	ViewKick.start(activeViewmodelName, "Equip", equipTrack)
 
 	local sounds = currentAnimSounds and currentAnimSounds["Equip"] or {}
 	local newConns = AnimationSoundSystem.connectSoundMarkers(equipTrack, model, sounds)
@@ -268,10 +280,34 @@ local function equipTool(tool: Tool)
 	if cam then
 		activeViewmodel:PivotTo(cam.CFrame * currentOffset)
 	end
-	setModelVisibility(viewmodelName, true)
 
 	playIdleAnimation()
-	playEquipAnimation(activeViewmodel)
+	playEquipAnimation(activeViewmodel, cfg and cfg.EquipAnimSpeed)
+	-- Visible seulement après le pas d'animation qui applique la sortie (PostSimulation, init) : l'image rendue d'ici là
+	-- montrerait la pose restée dans les joints (#694, E2b)
+	local revealTrack = equipTrack or idleTrack
+	if ViewmodelReveal.ready(revealTrack, 0) then
+		setModelVisibility(viewmodelName, true)
+	else
+		pendingReveal = { name = viewmodelName, track = revealTrack, since = os.clock() }
+	end
+end
+
+-- Cette méthode permet de montrer le viewmodel équipé lorsque l'Animator a appliqué la première pose de sa piste de
+-- sortie (appelée après chaque pas d'animation), ou passé le délai de secours.
+local function revealWhenPosed()
+	local pending = pendingReveal
+	if not pending then
+		return
+	end
+	if pending.name ~= activeViewmodelName then
+		pendingReveal = nil
+		return
+	end
+	if ViewmodelReveal.ready(pending.track, os.clock() - pending.since) then
+		pendingReveal = nil
+		setModelVisibility(pending.name, true)
+	end
 end
 
 local function hookTool(tool: Instance)
@@ -306,26 +342,27 @@ local function onCharacter(char: Model)
 end
 
 -- Cette méthode permet de jouer une animation d'action de l'arme active ; fadeTime règle le fondu avec la piste
--- précédente (défaut Roblox si absent), pour qu'un coup de couteau parte sans transition.
+-- précédente (défaut Roblox si absent), pour qu'un coup de couteau parte sans transition. Renvoie la piste lancée
+-- (murmures de l'Inspect, #694), nil si l'arme n'a pas cette animation.
 function ViewmodelSystem.playAnimation(
 	name: string,
 	markerOverrides: { [string]: string | () -> string }?,
 	fadeTime: number?
-)
+): AnimationTrack?
 	if not activeViewmodel then
-		return
+		return nil
 	end
 	local animations = activeViewmodel:FindFirstChild("Animations") or activeViewmodel:FindFirstChild("AnimSaves")
 	if not animations then
-		return
+		return nil
 	end
 	local anim = animations:FindFirstChild(name)
 	if not anim or not anim:IsA("Animation") then
-		return
+		return nil
 	end
 	local animator = AnimationSoundSystem.getAnimator(activeViewmodel)
 	if not animator then
-		return
+		return nil
 	end
 
 	stopTrack(equipTrack, fadeTime)
@@ -337,6 +374,8 @@ function ViewmodelSystem.playAnimation(
 	track.Looped = false
 	track:Play(fadeTime)
 	actionTrack = track
+	-- rotation de vue de la piste (#694) : la caméra la lit au temps de la piste
+	ViewKick.start(activeViewmodelName, name, track)
 	for _, c in markerConns do
 		c:Disconnect()
 	end
@@ -365,11 +404,20 @@ function ViewmodelSystem.playAnimation(
 	if ejectConn then
 		table.insert(markerConns, ejectConn)
 	end
+	return track
 end
 
+-- Cette méthode permet de montrer ou cacher le viewmodel actif (lunette) ; pendant une apparition en attente (#694, E2b),
+-- montrer attend la première pose de la sortie, cacher l'annule.
 function ViewmodelSystem.setVisible(visible: boolean)
 	if not activeViewmodel then
 		return
+	end
+	if pendingReveal then
+		if visible then
+			return
+		end
+		pendingReveal = nil
 	end
 	setModelVisibility(activeViewmodelName, visible)
 end
@@ -433,12 +481,15 @@ function ViewmodelSystem.init(player: Player?)
 				return
 			end
 			dt = dt or (1 / 60)
+			-- balancement d'après la visée du joueur seulement : la rotation de vue d'une piste (#694) est déjà dans
+			-- la pose voulue, le viewmodel ne doit pas traîner derrière elle
+			local aim = ViewKick.aim(cam.CFrame)
 			if not lastCamCFrame then
-				lastCamCFrame = cam.CFrame
+				lastCamCFrame = aim
 			end
-			local delta = lastCamCFrame:ToObjectSpace(cam.CFrame)
+			local delta = lastCamCFrame:ToObjectSpace(aim)
 			local dx, dy = delta:ToOrientation()
-			lastCamCFrame = cam.CFrame
+			lastCamCFrame = aim
 
 			local targetVec = Vector3.new(-dx, -dy, 0) * SWAY_STRENGTH
 			local clamped = Vector3.new(
@@ -451,6 +502,9 @@ function ViewmodelSystem.init(player: Player?)
 			activeViewmodel:PivotTo(cam.CFrame * currentOffset * sway)
 		end)
 	)
+
+	-- après le pas d'animation de l'image : la pose de la sortie est appliquée, l'image suivante peut la montrer
+	RunService.PostSimulation:Connect(revealWhenPosed)
 
 	local backpack = localPlayer:WaitForChild("Backpack", 5)
 	if backpack then

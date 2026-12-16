@@ -4,7 +4,6 @@ return {
 	-- Menu principal
 	["SURF FFA"] = "SURF FFA",
 	["COMBAT DE SURF"] = "SURF COMBAT",
-	["GAINS DU JOUR"] = "DAILY EARNINGS",
 
 	-- Récompense du jour (#616)
 	["RÉCOMPENSE DU JOUR"] = "DAILY REWARD",

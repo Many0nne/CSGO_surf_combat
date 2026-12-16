@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AnalyticsRules = require(ReplicatedStorage.Shared.AnalyticsRules)
 local HighlightClipRules = require(ReplicatedStorage.Shared.HighlightClipRules)
 local InventoryRules = require(ReplicatedStorage.Shared.InventoryRules)
+local MapVoteRules = require(ReplicatedStorage.Shared.MapVoteRules)
 local MathRules = require(ReplicatedStorage.Shared.MathRules)
 local NetworkProtocol = require(ReplicatedStorage.Shared.NetworkProtocol)
 local PartyRules = require(ReplicatedStorage.Shared.PartyRules)
@@ -176,7 +177,8 @@ table.insert(EQUIP_SLOTS, InventoryRules.EFFECT_SLOT)
 -- Débits calibrés pour qu'un client honnête ne les atteigne jamais (rafale réseau comprise), cf. docs/anticheat.md :
 -- - MeleeDamage : couteau 0,4 s mini (2,5/s) ; HitscanDamage et ShotFired : AWP 1,455 s (0,7/s) ; WeaponAction : un Shoot par coup
 --   de couteau (#215 : plus par tir) ; CharacterSync : 20 Hz, paquets regroupés après une coupure réseau ;
---   RequestSpawn : clic du menu ; LeaveRound : clic MENU PRINCIPAL du menu en partie ;
+--   RequestSpawn : clic du menu ; LeaveRound : clic MENU PRINCIPAL du menu en partie ; MapVote : clic sur une vignette du
+--   bandeau de fin (#721) ;
 --   SendFeedback : clic ENVOYER ; SaveSettings : 1 envoi par seconde au plus (LocalSettings) ; GetSettings : une
 --   demande au démarrage du client ; EquipItem : un clic sur une arme, un skin ou une tenue de l'accueil (#280, #521) ; OpenCrate : un
 --   clic sur OUVRIR, l'animation d'ouverture dure plusieurs secondes (#332) ; BuyCrate : un clic sur ACHETER, suivi de la
@@ -230,6 +232,9 @@ RemoteGuard.RULES = {
 	-- Enregistreur de partie (#582) : lancer ou arrêter ; droit vérifié ensuite (PerfRules.canUse)
 	[N.MATCH_RECORD] = { rate = 1, burst = 4, args = { RemoteGuard.enum({ "start", "stop" }) } },
 	[N.LEAVE_ROUND] = { rate = 1, burst = 3, args = {} },
+	-- Vote de la map suivante (#721) : un clic sur une vignette, changeable ; vote ouvert, joueur attendu et map proposée
+	-- vérifiés ensuite par MapVoteRules.cast (MapVote)
+	[N.MAP_VOTE] = { rate = 3, burst = 8, args = { RemoteGuard.string(MapVoteRules.MAX_NAME_LENGTH) } },
 	-- Rejoindre ou quitter l'entraînement (#345) : un clic ; demande en double répondue « busy » (TrainingService)
 	[N.TRAINING] = {
 		rate = 0.5,

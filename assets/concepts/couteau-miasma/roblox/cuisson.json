@@ -1,0 +1,21 @@
+{
+ "pieces": [
+  "LameFace",
+  "LameDos",
+  "LameBords",
+  "Chair",
+  "VeinesManche",
+  "Bande",
+  "Pommeau"
+ ],
+ "taille": 1024,
+ "cage": {
+  "LameFace": 0.003,
+  "LameDos": 0.003,
+  "LameBords": 0.003,
+  "Chair": 0.03,
+  "VeinesManche": 0.025,
+  "Bande": 0.001,
+  "Pommeau": 0.001
+ }
+}

@@ -33,6 +33,8 @@ local KeyDisplay = require(script.ui.KeyDisplay)
 local HudToggle = require(script.ui.HudToggle)
 local TouchControls = require(script.ui.TouchControls)
 local Hitmarker = require(script.ui.Hitmarker)
+local KillEffect = require(script.systems.game.KillEffect)
+local PrisonClient = require(script.systems.game.PrisonClient)
 local GameStateController = require(script.systems.game.GameStateController)
 local MenuScene = require(script.systems.game.MenuScene)
 local Transition = require(script.ui.Transition)
@@ -158,6 +160,10 @@ TouchControls.init()
 -- Réglages créés dès le démarrage : accessibles depuis le menu, avant tout spawn
 SettingsMenu.init(FPSCamera)
 Hitmarker.init()
+-- Effet de kill sur la victime, vu du seul tueur (#727) : réserves remplies en tâche de fond
+KillEffect.init()
+-- Prison de la map (#743, Ski2) : barreaux animés à l'ouverture, décompte du prisonnier
+PrisonClient.init()
 
 -- GameStateController orchestre les transitions d'état, le spawn et tous les UIs.
 -- Il appelle setupCharacter au bon moment (après LoadCharacter côté serveur).

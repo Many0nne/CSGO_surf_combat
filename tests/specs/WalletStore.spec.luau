@@ -125,7 +125,28 @@ return function(T, Loader)
 	-- Cette méthode permet de monter un serveur (InventoryStore et WalletStore isolés) sur un DataStore et une horloge
 	-- partagés lorsqu'un test démarre ; renvoie la façade, l'inventaire, les avertissements et de quoi faire arriver ou
 	-- partir un joueur et arrêter le serveur. `options.studio` : serveur de Studio (ouverture de test des caisses).
-	local function makeServer(sched, ds, options: { studio: boolean? }?)
+	-- Cette méthode permet d'envelopper WalletStore pour les tests (#736) lorsqu'un serveur de test est monté : monnaie
+	-- par défaut les dollars, `add` comme l'ancien gain (true si le solde peut changer et le montant est valide).
+	local function walletFacade(store)
+		return setmetatable({
+			add = function(player, amount: number): boolean
+				local credited = store.addDollars(player, amount)
+				local valid = type(amount) == "number"
+					and amount > 0
+					and amount == math.floor(amount)
+					and amount < math.huge
+				return credited ~= nil and valid
+			end,
+			balance = function(player, currency: string?)
+				return store.balance(player, currency or "dollars")
+			end,
+			spend = function(player, amount: number, currency: string?)
+				return store.spend(player, amount, currency or "dollars")
+			end,
+		}, { __index = store })
+	end
+
+	local function makeServer(sched, ds, options: { studio: boolean?, shopOff: boolean? }?)
 		local studio = options ~= nil and options.studio == true
 		local closing = nil
 		local warnings = {}
@@ -220,6 +241,8 @@ return function(T, Loader)
 		}
 		-- Tenues retirées du jeu (#704) : les tests d'achat de tenue allument l'interrupteur sur leur exemplaire des règles
 		loader:require("src/shared/InventoryRules").OUTFITS_ENABLED = true
+		-- Shop masqué (#744) : idem, interrupteur du shop rallumé, sauf `options.shopOff` (cas coupé)
+		loader:require("src/shared/EconomyRules").SHOP_ENABLED = not (options ~= nil and options.shopOff == true)
 		local server = {
 			warnings = warnings,
 			logs = logs,
@@ -227,13 +250,16 @@ return function(T, Loader)
 			rolls = rolls,
 			policy = policy,
 			Inventory = loader:require("src/server/InventoryStore"),
-			Wallet = loader:require("src/server/WalletStore"),
+			-- Façade de test (#736) : dollars par défaut ; `add` rend true si le solde peut changer et le montant est valide
+			Wallet = walletFacade(loader:require("src/server/WalletStore")),
 			-- Chargé ici, hors coroutine : la lecture d'un module par Lune cède la main à son propre ordonnanceur, qu'une
 			-- coroutine reprise par l'horloge simulée n'attend pas
 			Crates = loader:require("src/server/CrateService"),
 			Outfits = loader:require("src/server/OutfitService"),
 			Receipts = loader:require("src/server/ReceiptService"),
+			Daily = loader:require("src/server/DailyRewardService"),
 			Policy = loader:require("src/server/PaidRandomPolicy"),
+			Catalog = loader:require("src/shared/ShopCatalog"),
 		}
 		server.Inventory.init({ Name = "EquipItem", OnServerEvent = makeSignal() }, function()
 			return false
@@ -253,7 +279,7 @@ return function(T, Loader)
 			function player.SetAttribute(self, name: string, value: any)
 				self.attributes[name] = value
 			end
-			-- Cette méthode permet de simuler Player:GetAttribute lorsque WalletStore lit DebugCredits.
+			-- Cette méthode permet de simuler Player:GetAttribute lorsque WalletStore lit DebugDollars.
 			function player.GetAttribute(self, name: string)
 				return self.attributes[name]
 			end
@@ -282,10 +308,10 @@ return function(T, Loader)
 		end
 		-- Cette méthode permet de lancer une dépense dans sa propre coroutine (elle attend l'écriture) lorsqu'un test la
 		-- demande ; renvoie un état rempli à la fin (`done`, `status`).
-		function server.spend(player, amount: number)
+		function server.spend(player, amount: number, currency: string?)
 			local state = { done = false, status = nil }
 			sched.task.spawn(function()
-				state.status = server.Wallet.spend(player, amount)
+				state.status = server.Wallet.spend(player, amount, currency)
 				state.done = true
 			end)
 			return state
@@ -352,12 +378,12 @@ return function(T, Loader)
 	-- Solde d'un nouveau joueur : les soldes attendus d'un joueur sans enregistrement partent de là
 	local START = Wallet.STARTING_BALANCE
 
-	-- Cette méthode permet de poser un enregistrement de schéma 2 dans le faux DataStore lorsqu'un test part d'un solde.
-	local function seed(ds, userId: number, earned: number, purchased: number?, items: { string }?)
+	-- Cette méthode permet de poser un enregistrement de schéma 4 dans le faux DataStore lorsqu'un test part de soldes.
+	local function seed(ds, userId: number, dollars: number, gems: number?, items: { string }?)
 		local w = Wallet.empty()
-		w.earned = earned
-		w.purchased = purchased or 0
-		ds.data[tostring(userId)] = { schemaVersion = 2, items = items or {}, wallet = w }
+		w.dollars = dollars
+		w.gems = gems or 0
+		ds.data[tostring(userId)] = { schemaVersion = 4, items = items or {}, wallet = w }
 	end
 
 	-- Cette méthode permet de lire le portefeuille stocké d'un joueur dans le faux DataStore lorsqu'un test le vérifie.
@@ -366,10 +392,10 @@ return function(T, Loader)
 		return record and record.wallet
 	end
 
-	-- Cette méthode permet de lire le solde stocké (gagnés + achetés) d'un joueur lorsqu'un test le vérifie.
-	local function storedBalance(ds, userId: number): number?
+	-- Cette méthode permet de lire le solde stocké d'une monnaie (dollars par défaut) d'un joueur lorsqu'un test le vérifie.
+	local function storedBalance(ds, userId: number, currency: string?): number?
 		local w = storedWallet(ds, userId)
-		return w and (w.earned + w.purchased)
+		return w and (if currency == "gems" then w.gems else w.dollars)
 	end
 
 	-- Cette méthode permet de trouver un avertissement contenant un texte lorsqu'un test vérifie un signalement.
@@ -389,7 +415,7 @@ return function(T, Loader)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			T.expectEqual(server.Wallet.balance(alice), START)
-			T.expectEqual(alice.attributes.Credits, START)
+			T.expectEqual(alice.attributes.Dollars, START)
 			sched.advance(600)
 			T.expectEqual(ds.writes, 0)
 		end)
@@ -402,7 +428,7 @@ return function(T, Loader)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			T.expectEqual(server.Wallet.balance(alice), nil, "pas encore chargé")
-			T.expectEqual(alice.attributes.Credits, nil, "pas d'attribut avant le chargement")
+			T.expectEqual(alice.attributes.Dollars, nil, "pas d'attribut avant le chargement")
 			T.expect(not server.Wallet.canChange(alice))
 			T.expect(not server.Wallet.add(alice, 10))
 			local early = server.spend(alice, 10)
@@ -410,18 +436,19 @@ return function(T, Loader)
 			T.expectEqual(early.status, "loading")
 			sched.advance(5)
 			T.expectEqual(server.Wallet.balance(alice), 300)
-			T.expectEqual(alice.attributes.Credits, 300)
+			T.expectEqual(alice.attributes.Dollars, 300)
 			T.expect(server.Wallet.add(alice, 10))
 			T.expectEqual(server.Wallet.balance(alice), 310)
 		end)
 
-		T.it("attribut = gagnés + achetés", function()
+		T.it("attributs Dollars et Gems publiés chacun avec son solde (#736)", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
 			seed(ds, 1, 120, 80)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
-			T.expectEqual(alice.attributes.Credits, 200)
+			T.expectEqual(alice.attributes.Dollars, 120)
+			T.expectEqual(alice.attributes.Gems, 80)
 		end)
 
 		T.it("refuse un montant invalide", function()
@@ -457,7 +484,7 @@ return function(T, Loader)
 			local alice = server.join(1)
 			sched.advance(10)
 			T.expectEqual(server.Wallet.balance(alice), nil)
-			T.expectEqual(alice.attributes.Credits, nil)
+			T.expectEqual(alice.attributes.Dollars, nil)
 			T.expect(not server.Wallet.add(alice, 50))
 			T.expectEqual(server.spend(alice, 5).status, "loading")
 			sched.advance(600)
@@ -497,10 +524,10 @@ return function(T, Loader)
 				T.expect(server.Wallet.add(alice, 25))
 				sched.advance(10)
 				local record = ds.data["1"]
-				T.expectEqual(record.schemaVersion, 3)
+				T.expectEqual(record.schemaVersion, 4)
 				T.expectEqual(table.concat(record.items, ","), "skin.awp.balise,weapon.m9bayonet")
 				T.expectEqual(record.equipped.knife.weapon, "weapon.m9bayonet")
-				T.expectEqual(record.wallet.earned, START + 25)
+				T.expectEqual(record.wallet.dollars, START + 25)
 			end
 		)
 
@@ -531,7 +558,7 @@ return function(T, Loader)
 			T.expectEqual(server.Wallet.balance(alice), START + 250)
 			sched.advance(10)
 			T.expectEqual(ds.writes, 1, "une seule écriture pour les deux gains")
-			T.expectEqual(storedWallet(ds, 1).earned, START + 250)
+			T.expectEqual(storedWallet(ds, 1).dollars, START + 250)
 			sched.advance(600)
 			T.expectEqual(ds.writes, 1, "plus rien ensuite")
 		end)
@@ -668,11 +695,11 @@ return function(T, Loader)
 				-- Écrit à 6 s mais signalé en échec ; nouvel essai à 8 s
 				sched.advance(7)
 				local stored = storedWallet(ds, 1)
-				T.expectEqual(stored.earned, START + 100)
+				T.expectEqual(stored.dollars, START + 100)
 				-- Entre-temps, d'autres sessions (autres serveurs) écrivent la même clé
 				for i = 1, Wallet.MAX_WRITE_MARKS - 1 do
 					table.insert(stored.writes, { session = "autre" .. i, seq = 1 })
-					stored.earned += 1
+					stored.dollars += 1
 				end
 				sched.advance(20)
 				T.expectEqual(
@@ -753,7 +780,7 @@ return function(T, Loader)
 	end)
 
 	T.describe("WalletStore : dépenses", function()
-		T.it("débit écrit tout de suite, achetés d'abord puis gagnés, rendu après l'écriture", function()
+		T.it("débit écrit tout de suite dans la monnaie demandée, rendu après l'écriture", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
 			seed(ds, 1, 400, 100)
@@ -767,10 +794,18 @@ return function(T, Loader)
 			T.expect(spend.done)
 			T.expectEqual(spend.status, "ok")
 			T.expectEqual(ds.writes, 1)
-			T.expectEqual(storedWallet(ds, 1).purchased, 0)
-			T.expectEqual(storedWallet(ds, 1).earned, 350)
-			T.expectEqual(server.Wallet.balance(alice), 350)
-			T.expectEqual(alice.attributes.Credits, 350)
+			T.expectEqual(storedWallet(ds, 1).gems, 100, "gemmes intactes")
+			T.expectEqual(storedWallet(ds, 1).dollars, 250)
+			T.expectEqual(server.Wallet.balance(alice), 250)
+			T.expectEqual(alice.attributes.Dollars, 250)
+			local gems = server.spend(alice, 60, "gems")
+			sched.advance(1)
+			T.expectEqual(gems.status, "ok")
+			T.expectEqual(storedWallet(ds, 1).gems, 40)
+			T.expectEqual(alice.attributes.Gems, 40)
+			local poor = server.spend(alice, 41, "gems")
+			sched.advance(1)
+			T.expectEqual(poor.status, "insufficient", "les dollars ne paient pas des gemmes")
 		end)
 
 		T.it("refus si le solde stocké ne suffit pas, même si la copie locale suffisait", function()
@@ -787,7 +822,7 @@ return function(T, Loader)
 			T.expectEqual(ds.writes, writes, "rien d'écrit")
 			T.expectEqual(storedBalance(ds, 1), 100)
 			T.expectEqual(server.Wallet.balance(alice), 100, "copie locale recalée sur le stocké")
-			T.expectEqual(alice.attributes.Credits, 100)
+			T.expectEqual(alice.attributes.Dollars, 100)
 		end)
 
 		T.it("compte les gains de la session pas encore écrits", function()
@@ -875,7 +910,7 @@ return function(T, Loader)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			local state = server.transact(alice, function(record)
-				local w = Wallet.debit(record.wallet, 300)
+				local w = Wallet.debit(record.wallet, 300, "dollars")
 				if not w then
 					return nil, "insufficient"
 				end
@@ -900,7 +935,7 @@ return function(T, Loader)
 			local alice = server.join(1)
 			local before = deepCopy(ds.data["1"])
 			local state = server.transact(alice, function(record)
-				local w, reason = Wallet.debit(record.wallet, 300)
+				local w, reason = Wallet.debit(record.wallet, 300, "dollars")
 				if not w then
 					return nil, reason
 				end
@@ -911,7 +946,7 @@ return function(T, Loader)
 			T.expectEqual(state.status, "rejected")
 			T.expectEqual(state.result, "insufficient")
 			T.expectEqual(ds.writes, 0)
-			T.expectEqual(storedBalance(ds, 1), before.wallet.earned)
+			T.expectEqual(storedBalance(ds, 1), before.wallet.dollars)
 			T.expectEqual(#ds.data["1"].items, 1)
 			T.expectEqual(server.Wallet.balance(alice), 50)
 			T.expect(not server.Inventory.owned(alice)["skin.awp.balise"])
@@ -941,7 +976,7 @@ return function(T, Loader)
 	T.describe("InventoryStore.transact : changements pendant l'écriture (#396)", function()
 		-- Cette méthode permet de construire l'opération d'un achat refusé faute de solde lorsqu'un test simule un refus.
 		local function tooExpensive(record)
-			local w, reason = Wallet.debit(record.wallet, 10_000)
+			local w, reason = Wallet.debit(record.wallet, 10_000, "dollars")
 			if not w then
 				return nil, reason
 			end
@@ -976,7 +1011,7 @@ return function(T, Loader)
 			local alice = server.join(1)
 			sched.advance(1)
 			local state = server.transact(alice, function(record)
-				local w = Wallet.debit(record.wallet, 100)
+				local w = Wallet.debit(record.wallet, 100, "dollars")
 				if not w then
 					return nil, "insufficient"
 				end
@@ -1019,7 +1054,7 @@ return function(T, Loader)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			local state = server.transact(alice, function(record)
-				record.wallet.earned = -1
+				record.wallet.dollars = -1
 				return record, nil
 			end)
 			T.expectEqual(state.status, "rejected")
@@ -1034,10 +1069,10 @@ return function(T, Loader)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			sched.advance(10)
-			alice.attributes.DebugCredits = 300
+			alice.attributes.DebugDollars = 300
 			server.Wallet.applyDebug(alice)
 			local state = server.transact(alice, function(record)
-				local w = Wallet.debit(record.wallet, 120)
+				local w = Wallet.debit(record.wallet, 120, "dollars")
 				if not w then
 					return nil, "insufficient"
 				end
@@ -1082,16 +1117,16 @@ return function(T, Loader)
 			T.expectEqual(storedBalance(ds, 1), 400)
 		end)
 
-		T.it("DebugCredits sur un enregistrement d'un format refusé : pas de solde de session", function()
+		T.it("DebugDollars sur un enregistrement d'un format refusé : pas de solde de session", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
 			ds.data["1"] = { schemaVersion = 99, items = {} }
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
-			alice.attributes.DebugCredits = 500
+			alice.attributes.DebugDollars = 500
 			server.Wallet.applyDebug(alice)
 			T.expectEqual(server.Wallet.balance(alice), nil)
-			T.expectEqual(alice.attributes.Credits, nil)
+			T.expectEqual(alice.attributes.Dollars, nil)
 		end)
 		T.it("format refusé en cours de session : solde retiré de l'affichage, gains perdus signalés", function()
 			local sched = makeScheduler()
@@ -1099,31 +1134,31 @@ return function(T, Loader)
 			seed(ds, 1, 100)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
-			T.expectEqual(alice.attributes.Credits, 100)
+			T.expectEqual(alice.attributes.Dollars, 100)
 			-- Un serveur plus récent réécrit l'enregistrement dans un schéma inconnu
 			ds.data["1"] = { schemaVersion = 99, items = {} }
 			server.Wallet.add(alice, 25)
 			sched.advance(10)
-			T.expectEqual(alice.attributes.Credits, nil)
+			T.expectEqual(alice.attributes.Dollars, nil)
 			T.expectEqual(server.Wallet.balance(alice), nil)
-			T.expect(hasWarning(server, "gains perdus : 25"))
+			T.expect(hasWarning(server, "dollars perdus : 25"))
 			T.expectEqual(ds.data["1"].schemaVersion, 99, "enregistrement intact")
 		end)
 	end)
 
-	T.describe("WalletStore : DebugCredits (Studio)", function()
+	T.describe("WalletStore : DebugDollars (Studio)", function()
 		T.it("ajoute puis retire, sans descendre sous 0", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
-			alice.attributes.DebugCredits = 1500
+			alice.attributes.DebugDollars = 1500
 			server.Wallet.applyDebug(alice)
 			T.expectEqual(server.Wallet.balance(alice), START + 1500)
-			T.expectEqual(alice.attributes.DebugCredits, nil, "attribut remis à nil")
+			T.expectEqual(alice.attributes.DebugDollars, nil, "attribut remis à nil")
 			sched.advance(10)
 			T.expectEqual(storedBalance(ds, 1), START + 1500)
-			alice.attributes.DebugCredits = -(START + 2000)
+			alice.attributes.DebugDollars = -(START + 2000)
 			sched.task.spawn(server.Wallet.applyDebug, alice)
 			T.expectEqual(server.Wallet.balance(alice), 0)
 			T.expectEqual(storedBalance(ds, 1), 0)
@@ -1136,11 +1171,11 @@ return function(T, Loader)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			sched.advance(10)
-			alice.attributes.DebugCredits = 500
+			alice.attributes.DebugDollars = 500
 			server.Wallet.applyDebug(alice)
 			T.expectEqual(server.Wallet.balance(alice), START + 500)
-			T.expectEqual(alice.attributes.Credits, START + 500)
-			alice.attributes.DebugCredits = -200
+			T.expectEqual(alice.attributes.Dollars, START + 500)
+			alice.attributes.DebugDollars = -200
 			server.Wallet.applyDebug(alice)
 			T.expectEqual(server.Wallet.balance(alice), START + 300)
 			server.leave(alice)
@@ -1160,78 +1195,83 @@ return function(T, Loader)
 	end
 
 	T.describe("Achat de caisse (#393, CrateService.buy)", function()
-		T.it("achat : débité et skin donné en une écriture, réponse après l'écriture", function()
-			local sched = makeScheduler()
-			local ds = makeDataStore(sched)
-			seed(ds, 1, 400, 200)
-			local server = makeServer(sched, ds)
-			local alice = server.join(1)
-			ds.latency = 1
-			local buy = server.buy(alice, AWP1, ROLL_IMPACT)
-			T.expect(not buy.done, "attend l'écriture")
-			sched.advance(1)
-			T.expect(buy.done)
-			T.expectEqual(buy.reply.ok, true)
-			T.expectEqual(buy.reply.skinId, "skin.awp.mue")
-			T.expectEqual(buy.reply.rarity, "rare")
-			T.expectEqual(buy.reply.added, true)
-			T.expectEqual(buy.reply.refund, 0)
-			T.expectEqual(ds.writes, 1, "une seule écriture")
-			T.expectEqual(storedWallet(ds, 1).purchased, 0, "achetés d'abord")
-			T.expectEqual(storedWallet(ds, 1).earned, 100)
-			T.expect(storedHas(ds, 1, "skin.awp.mue"), "skin écrit avec le débit")
-			T.expectEqual(server.Inventory.owned(alice)["skin.awp.mue"], true, "possédé tout de suite")
-			T.expectEqual(alice.attributes.Credits, 100)
-		end)
+		-- Caisses en vente : premium, 100 gemmes (#736) ; doublon RARE (MUE) remboursé 40 % d'une caisse basique en dollars
+		local REFUND_RARE = 8000
 
-		T.it("doublon : remboursé dans `earned` hors plafond du jour, aucun item ajouté", function()
+		T.it(
+			"achat premium : gemmes débitées et skin donné en une écriture, réponse après l'écriture",
+			function()
+				local sched = makeScheduler()
+				local ds = makeDataStore(sched)
+				seed(ds, 1, 400, 200)
+				local server = makeServer(sched, ds)
+				local alice = server.join(1)
+				ds.latency = 1
+				local buy = server.buy(alice, AWP1, ROLL_IMPACT)
+				T.expect(not buy.done, "attend l'écriture")
+				sched.advance(1)
+				T.expect(buy.done)
+				T.expectEqual(buy.reply.ok, true)
+				T.expectEqual(buy.reply.skinId, "skin.awp.mue")
+				T.expectEqual(buy.reply.rarity, "rare")
+				T.expectEqual(buy.reply.added, true)
+				T.expectEqual(buy.reply.refund, 0)
+				T.expectEqual(ds.writes, 1, "une seule écriture")
+				T.expectEqual(storedWallet(ds, 1).gems, 100, "100 gemmes débitées")
+				T.expectEqual(storedWallet(ds, 1).dollars, 400, "dollars intacts")
+				T.expect(storedHas(ds, 1, "skin.awp.mue"), "skin écrit avec le débit")
+				T.expectEqual(server.Inventory.owned(alice)["skin.awp.mue"], true, "possédé tout de suite")
+				T.expectEqual(alice.attributes.Gems, 100)
+			end
+		)
+
+		T.it("doublon d'une caisse premium : remboursé en dollars, aucune gemme rendue, aucun item ajouté", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 600, 0, { "skin.awp.mue" })
-			ds.data["1"].wallet.day = 20000
-			ds.data["1"].wallet.dayEarned = 120
+			seed(ds, 1, 0, 600, { "skin.awp.mue" })
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			local buy = server.buy(alice, AWP1, ROLL_IMPACT)
 			T.expectEqual(buy.reply.ok, true)
 			T.expectEqual(buy.reply.added, false)
-			T.expectEqual(buy.reply.refund, 200)
-			T.expectEqual(storedWallet(ds, 1).earned, 600 - 500 + 200)
-			T.expectEqual(storedWallet(ds, 1).dayEarned, 120, "plafond du jour pas touché")
+			T.expectEqual(buy.reply.refund, REFUND_RARE)
+			T.expectEqual(storedWallet(ds, 1).gems, 500)
+			T.expectEqual(storedWallet(ds, 1).dollars, REFUND_RARE)
 			T.expectEqual(#ds.data["1"].items, 1)
-			T.expectEqual(alice.attributes.Credits, 300)
+			T.expectEqual(alice.attributes.Dollars, REFUND_RARE)
+			T.expectEqual(alice.attributes.Gems, 500)
 		end)
 
-		T.it("solde stocké insuffisant : refus, rien d'écrit, rien donné", function()
+		T.it("gemmes insuffisantes : refus, même riche en dollars, rien d'écrit, rien donné", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 499)
+			seed(ds, 1, 1000000, 99)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			local buy = server.buy(alice, AWP1, ROLL_IMPACT)
 			T.expectEqual(buy.reply.ok, false)
 			T.expectEqual(buy.reply.reason, "insufficient")
 			T.expectEqual(ds.writes, 0)
-			T.expectEqual(storedBalance(ds, 1), 499)
+			T.expectEqual(storedBalance(ds, 1, "gems"), 99)
 			T.expectEqual(server.Inventory.owned(alice)["skin.awp.mue"], nil)
 		end)
 
 		T.it("solde local suffisant mais dépensé sur un autre serveur : refus sur le stocké", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 600)
+			seed(ds, 1, 0, 600)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
-			seed(ds, 1, 100)
+			seed(ds, 1, 0, 50)
 			local buy = server.buy(alice, AWP1, ROLL_IMPACT)
 			T.expectEqual(buy.reply.reason, "insufficient")
-			T.expectEqual(alice.attributes.Credits, 100, "copie locale recalée")
+			T.expectEqual(alice.attributes.Gems, 50, "copie locale recalée")
 		end)
 
-		T.it("deux serveurs achètent en même temps avec 600 : un seul passe, solde jamais négatif", function()
+		T.it("deux serveurs achètent en même temps avec 150 gemmes : un seul passe, solde jamais négatif", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 600)
+			seed(ds, 1, 0, 150)
 			local serverA = makeServer(sched, ds)
 			local serverB = makeServer(sched, ds)
 			local onA = serverA.join(1)
@@ -1245,14 +1285,14 @@ return function(T, Loader)
 			T.expectEqual(passed, 1)
 			local refused = if buyA.reply.ok then buyB.reply else buyA.reply
 			T.expectEqual(refused.reason, "insufficient")
-			T.expectEqual(storedBalance(ds, 1), 100)
+			T.expectEqual(storedBalance(ds, 1, "gems"), 50)
 			T.expectEqual(#ds.data["1"].items, 1, "un seul skin")
 		end)
 
 		T.it("écriture en échec : `failed`, rien débité, rien donné", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 600)
+			seed(ds, 1, 0, 600)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			ds.failures = 4 -- trois essais d'écriture, puis la lecture de vérification
@@ -1262,16 +1302,16 @@ return function(T, Loader)
 			T.expectEqual(buy.reply.ok, false)
 			T.expectEqual(buy.reply.reason, "failed")
 			T.expectEqual(buy.reply.skinId, nil, "rien de révélé")
-			T.expectEqual(storedBalance(ds, 1), 600)
+			T.expectEqual(storedBalance(ds, 1, "gems"), 600)
 			T.expect(not storedHas(ds, 1, "skin.awp.mue"))
 			T.expectEqual(server.Inventory.owned(alice)["skin.awp.mue"], nil)
-			T.expectEqual(alice.attributes.Credits, 600)
+			T.expectEqual(alice.attributes.Gems, 600)
 		end)
 
 		T.it("écrit mais réponse perdue (rejeu) : débité une fois, réponse juste, skin neuf", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 600)
+			seed(ds, 1, 0, 600)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			ds.commitThenFail = 1
@@ -1283,7 +1323,7 @@ return function(T, Loader)
 			T.expectEqual(buy.reply.replayed, true)
 			T.expectEqual(buy.reply.added, nil)
 			-- Le nouvel essai trouve la marque de l'achat : il réécrit la fusion sans réappliquer l'opération
-			T.expectEqual(storedBalance(ds, 1), 100, "débité une seule fois")
+			T.expectEqual(storedBalance(ds, 1, "gems"), 500, "débité une seule fois")
 			T.expectEqual(#ds.data["1"].items, 1)
 			T.expectEqual(server.Inventory.owned(alice)["skin.awp.mue"], true)
 		end)
@@ -1291,7 +1331,7 @@ return function(T, Loader)
 		T.it("rejeu d'un doublon : remboursé une fois, réponse « doublon »", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 600, 0, { "skin.awp.mue" })
+			seed(ds, 1, 0, 600, { "skin.awp.mue" })
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			ds.commitThenFail = 1
@@ -1299,14 +1339,15 @@ return function(T, Loader)
 			sched.advance(10)
 			T.expectEqual(buy.reply.ok, true)
 			T.expectEqual(buy.reply.added, false)
-			T.expectEqual(buy.reply.refund, 200)
-			T.expectEqual(storedBalance(ds, 1), 300)
+			T.expectEqual(buy.reply.refund, REFUND_RARE)
+			T.expectEqual(storedBalance(ds, 1, "gems"), 500)
+			T.expectEqual(storedBalance(ds, 1), REFUND_RARE)
 		end)
 
 		T.it("double clic : le second achat est refusé `busy` sans rien faire", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 2000)
+			seed(ds, 1, 0, 2000)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			ds.latency = 1
@@ -1316,18 +1357,18 @@ return function(T, Loader)
 			T.expectEqual(second.reply.reason, "busy")
 			sched.advance(2)
 			T.expectEqual(first.reply.ok, true)
-			T.expectEqual(storedBalance(ds, 1), 1500, "un seul débit")
+			T.expectEqual(storedBalance(ds, 1, "gems"), 1900, "un seul débit")
 			-- Le tour est rendu : un achat suivant passe
 			local third = server.buy(alice, AWP1, 10)
 			sched.advance(2)
 			T.expectEqual(third.reply.ok, true)
-			T.expectEqual(storedBalance(ds, 1), 1000)
+			T.expectEqual(storedBalance(ds, 1, "gems"), 1800)
 		end)
 
 		T.it("tout le contenu déjà possédé : refus `owned` avant tout tirage, rien d'écrit", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 600, 0, {
+			seed(ds, 1, 0, 600, {
 				"skin.awp.balise",
 				"skin.awp.maquis",
 				"skin.awp.trempe",
@@ -1344,14 +1385,14 @@ return function(T, Loader)
 			local buy = server.buy(alice, AWP1, ROLL_IMPACT)
 			T.expectEqual(buy.reply.reason, "owned")
 			T.expectEqual(ds.writes, 0)
-			T.expectEqual(storedBalance(ds, 1), 600)
+			T.expectEqual(storedBalance(ds, 1, "gems"), 600)
 			T.expectEqual(server.buy(alice, "crate.m9.serie1", 10).reply.ok, true, "l'autre arme reste en vente")
 		end)
 
 		T.it("inventaire pas chargé, caisse inconnue : refus sans écriture", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 600)
+			seed(ds, 1, 0, 600)
 			ds.latency = 5
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
@@ -1366,7 +1407,7 @@ return function(T, Loader)
 		T.it("format stocké refusé (schéma plus récent) : refus `loading`", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			ds.data["1"] = { schemaVersion = 99, items = {}, wallet = { earned = 600, purchased = 0 } }
+			ds.data["1"] = { schemaVersion = 99, items = {}, wallet = { dollars = 0, gems = 600 } }
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			local buy = server.buy(alice, AWP1, ROLL_IMPACT)
@@ -1374,10 +1415,37 @@ return function(T, Loader)
 			T.expectEqual(ds.data["1"].schemaVersion, 99, "rien de réécrit")
 		end)
 
+		T.it(
+			"caisse basique payée en dollars : ouverte même à un joueur restreint, premium refusée (#736)",
+			function()
+				local sched = makeScheduler()
+				local ds = makeDataStore(sched)
+				seed(ds, 1, 25000, 500)
+				local server = makeServer(sched, ds)
+				-- Caisse basique de test : même contenu que la série 1 de l'AWP, payée 20 000 $
+				local basic = table.clone(server.Catalog.crate(AWP1))
+				basic.id = "crate.awp.basique"
+				basic.range = "basic"
+				basic.price = server.Catalog.BASIC_PRICE
+				table.insert(server.Catalog.CRATES, basic)
+				server.policy.restricted[1] = true
+				local alice = server.join(1)
+				local premium = server.buy(alice, AWP1, ROLL_IMPACT)
+				sched.advance(1)
+				T.expectEqual(premium.reply.reason, "region", "premium : objet aléatoire payant")
+				local buy = server.buy(alice, basic.id, ROLL_IMPACT)
+				sched.advance(1)
+				T.expectEqual(buy.reply.ok, true, "basique : pas un objet aléatoire payant")
+				T.expectEqual(storedWallet(ds, 1).dollars, 5000)
+				T.expectEqual(storedWallet(ds, 1).gems, 500, "gemmes intactes")
+				table.remove(server.Catalog.CRATES)
+			end
+		)
+
 		T.it("ouverture de test (Studio) : gratuite, ni débit ni remboursement, distincte de l'achat", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 600, 0, { "skin.awp.mue" })
+			seed(ds, 1, 0, 600, { "skin.awp.mue" })
 			local server = makeServer(sched, ds, { studio = true })
 			local alice = server.join(1)
 			local opened = server.open(alice, AWP1, ROLL_IMPACT)
@@ -1385,7 +1453,8 @@ return function(T, Loader)
 			T.expectEqual(opened.added, false, "doublon : rien de plus")
 			T.expectEqual(opened.refund, nil, "pas de remboursement")
 			sched.advance(600)
-			T.expectEqual(storedBalance(ds, 1), 600, "pas de débit")
+			T.expectEqual(storedBalance(ds, 1, "gems"), 600, "pas de débit")
+			T.expectEqual(storedBalance(ds, 1), 0, "pas de remboursement")
 		end)
 
 		T.it("ouverture de test refusée hors Studio pour un joueur ordinaire", function()
@@ -1396,28 +1465,28 @@ return function(T, Loader)
 			T.expectEqual(server.open(alice, AWP1, ROLL_IMPACT).reason, "forbidden")
 		end)
 
-		T.it("Studio sans accès aux API : achat appliqué au solde de session, jamais écrit", function()
+		T.it("Studio sans accès aux API : achat appliqué au portefeuille de session, jamais écrit", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
 			ds.failures = 3 -- lecture du chargement en échec (trois essais)
 			local server = makeServer(sched, ds, { studio = true })
 			local alice = server.join(1)
 			sched.advance(10)
-			alice.attributes.DebugCredits = 700
+			alice.attributes.DebugGems = 700
 			server.Wallet.applyDebug(alice)
-			T.expectEqual(alice.attributes.Credits, START + 700)
+			T.expectEqual(alice.attributes.Gems, 700)
 			local buy = server.buy(alice, AWP1, ROLL_IMPACT)
 			T.expectEqual(buy.reply.ok, true)
-			T.expectEqual(alice.attributes.Credits, START + 200)
+			T.expectEqual(alice.attributes.Gems, 600)
 			T.expectEqual(server.Inventory.owned(alice)["skin.awp.mue"], true)
 			T.expectEqual(ds.writes, 0, "jamais écrit")
 		end)
 	end)
 
 	T.describe("Achat de tenue (#543, OutfitService.buy)", function()
-		-- Tenue en vente sur main (prix lu au catalogue, comme le fait le serveur)
+		-- Tenue en vente sur main (prix lu au catalogue, comme le fait le serveur) : en gemmes depuis #736
 		local OUTFIT = "outfit.mercure"
-		local PRICE = 2500
+		local PRICE = 500
 
 		T.it("achat : solde exact débité et tenue donnée en une écriture, réponse après l'écriture", function()
 			local sched = makeScheduler()
@@ -1435,18 +1504,17 @@ return function(T, Loader)
 			T.expectEqual(buy.reply.rarity, "exceptional")
 			T.expectEqual(buy.reply.price, PRICE)
 			T.expectEqual(ds.writes, 1, "une seule écriture")
-			T.expectEqual(storedWallet(ds, 1).purchased, 0, "achetés d'abord")
-			T.expectEqual(storedWallet(ds, 1).earned, 500)
-			T.expectEqual(storedBalance(ds, 1), 3000 - PRICE, "solde exact")
+			T.expectEqual(storedWallet(ds, 1).gems, 1000 - PRICE, "gemmes débitées")
+			T.expectEqual(storedWallet(ds, 1).dollars, 2000, "dollars intacts")
 			T.expect(storedHas(ds, 1, OUTFIT), "tenue écrite avec le débit")
 			T.expectEqual(server.Inventory.owned(alice)[OUTFIT], true, "possédée tout de suite (onglet TENUE)")
-			T.expectEqual(alice.attributes.Credits, 3000 - PRICE)
+			T.expectEqual(alice.attributes.Gems, 1000 - PRICE)
 		end)
 
 		T.it("double clic : le second achat est refusé `busy`, un seul débit", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 9000)
+			seed(ds, 1, 0, 9000)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			ds.latency = 1
@@ -1456,20 +1524,20 @@ return function(T, Loader)
 			T.expectEqual(second.reply.reason, "busy")
 			sched.advance(2)
 			T.expectEqual(first.reply.ok, true)
-			T.expectEqual(storedBalance(ds, 1), 9000 - PRICE, "un seul débit")
+			T.expectEqual(storedBalance(ds, 1, "gems"), 9000 - PRICE, "un seul débit")
 			-- Le tour est rendu : un nouvel achat de la même tenue est refusé `owned`, sans écriture
 			local writes = ds.writes
 			local third = server.buyOutfit(alice, OUTFIT)
 			sched.advance(2)
 			T.expectEqual(third.reply.reason, "owned")
 			T.expectEqual(ds.writes, writes, "rien d'écrit")
-			T.expectEqual(storedBalance(ds, 1), 9000 - PRICE)
+			T.expectEqual(storedBalance(ds, 1, "gems"), 9000 - PRICE)
 		end)
 
 		T.it("écrit mais réponse perdue (rejeu) : débité une fois, possédée, verdict neutre", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 3000)
+			seed(ds, 1, 0, 3000)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			ds.commitThenFail = 1
@@ -1480,7 +1548,7 @@ return function(T, Loader)
 			T.expectEqual(buy.reply.outfitId, OUTFIT)
 			T.expectEqual(buy.reply.replayed, true)
 			T.expectEqual(buy.reply.price, nil, "aucune dépense incertaine comptée")
-			T.expectEqual(storedBalance(ds, 1), 3000 - PRICE, "débité une seule fois")
+			T.expectEqual(storedBalance(ds, 1, "gems"), 3000 - PRICE, "débité une seule fois")
 			T.expectEqual(#ds.data["1"].items, 1)
 			T.expectEqual(server.Inventory.owned(alice)[OUTFIT], true)
 		end)
@@ -1488,14 +1556,14 @@ return function(T, Loader)
 		T.it("déjà possédée (session) : refus `owned` avant toute écriture", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 9000, 0, { OUTFIT })
+			seed(ds, 1, 0, 9000, { OUTFIT })
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			local buy = server.buyOutfit(alice, OUTFIT)
 			T.expectEqual(buy.reply.ok, false)
 			T.expectEqual(buy.reply.reason, "owned")
 			T.expectEqual(ds.writes, 0)
-			T.expectEqual(storedBalance(ds, 1), 9000)
+			T.expectEqual(storedBalance(ds, 1, "gems"), 9000)
 		end)
 
 		T.it(
@@ -1503,26 +1571,26 @@ return function(T, Loader)
 			function()
 				local sched = makeScheduler()
 				local ds = makeDataStore(sched)
-				seed(ds, 1, 9000)
+				seed(ds, 1, 0, 9000)
 				local server = makeServer(sched, ds)
 				local alice = server.join(1)
-				seed(ds, 1, 6500, 0, { OUTFIT })
+				seed(ds, 1, 0, 6500, { OUTFIT })
 				T.expectEqual(server.Inventory.owned(alice)[OUTFIT], nil, "la session ne le sait pas encore")
 				local buy = server.buyOutfit(alice, OUTFIT)
 				T.expectEqual(buy.reply.ok, false)
 				T.expectEqual(buy.reply.reason, "owned")
-				T.expectEqual(storedBalance(ds, 1), 6500, "pas de second débit")
+				T.expectEqual(storedBalance(ds, 1, "gems"), 6500, "pas de second débit")
 				T.expectEqual(#ds.data["1"].items, 1)
 				-- Sans quoi l'onglet TENUE refuserait de l'équiper (`not_owned`, journalisé) jusqu'à la session suivante
 				T.expectEqual(server.Inventory.owned(alice)[OUTFIT], true, "items stockés relus par l'écriture")
-				T.expectEqual(alice.attributes.Credits, 6500, "solde publié recalé")
+				T.expectEqual(alice.attributes.Gems, 6500, "solde publié recalé")
 			end
 		)
 
 		T.it("deux serveurs achètent la même tenue en même temps : un seul débit", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 9000)
+			seed(ds, 1, 0, 9000)
 			local serverA = makeServer(sched, ds)
 			local serverB = makeServer(sched, ds)
 			local onA = serverA.join(1)
@@ -1536,27 +1604,27 @@ return function(T, Loader)
 			T.expectEqual(passed, 1)
 			local refused = if buyA.reply.ok then buyB.reply else buyA.reply
 			T.expectEqual(refused.reason, "owned")
-			T.expectEqual(storedBalance(ds, 1), 9000 - PRICE)
+			T.expectEqual(storedBalance(ds, 1, "gems"), 9000 - PRICE)
 			T.expectEqual(#ds.data["1"].items, 1, "une seule tenue")
 		end)
 
 		T.it("solde stocké insuffisant : refus, rien d'écrit, rien donné", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, PRICE - 1)
+			seed(ds, 1, 0, PRICE - 1)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			local buy = server.buyOutfit(alice, OUTFIT)
 			T.expectEqual(buy.reply.reason, "insufficient")
 			T.expectEqual(ds.writes, 0)
-			T.expectEqual(storedBalance(ds, 1), PRICE - 1)
+			T.expectEqual(storedBalance(ds, 1, "gems"), PRICE - 1)
 			T.expectEqual(server.Inventory.owned(alice)[OUTFIT], nil)
 		end)
 
 		T.it("écriture en échec : `failed`, rien débité, rien donné", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 3000)
+			seed(ds, 1, 0, 3000)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			ds.failures = 4 -- trois essais d'écriture, puis la lecture de vérification
@@ -1565,7 +1633,7 @@ return function(T, Loader)
 			T.expect(buy.done)
 			T.expectEqual(buy.reply.reason, "failed")
 			T.expectEqual(buy.reply.outfitId, nil, "rien de révélé")
-			T.expectEqual(storedBalance(ds, 1), 3000)
+			T.expectEqual(storedBalance(ds, 1, "gems"), 3000)
 			T.expect(not storedHas(ds, 1, OUTFIT))
 			T.expectEqual(server.Inventory.owned(alice)[OUTFIT], nil)
 		end)
@@ -1573,7 +1641,7 @@ return function(T, Loader)
 		T.it("inventaire pas chargé, tenue inconnue ou pas une tenue : refus sans écriture", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 9000)
+			seed(ds, 1, 0, 9000)
 			ds.latency = 5
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
@@ -1602,24 +1670,28 @@ return function(T, Loader)
 			end
 		end
 
-		T.it("récupérée : 250 écrits tout de suite, attribut du jour posé, refusée une seconde fois", function()
-			local sched = makeScheduler()
-			local ds = makeDataStore(sched)
-			local server = makeServer(sched, ds)
-			local alice = server.join(1)
-			T.expectEqual(alice.attributes.DailyReward, 0, "jamais récupérée")
-			local first = server.transact(alice, claimOp(DAY))
-			T.expectEqual(first.status, "ok")
-			T.expectEqual(first.result, 250)
-			T.expectEqual(storedBalance(ds, 1), 250)
-			T.expectEqual(storedWallet(ds, 1).rewardDay, DAY)
-			T.expectEqual(alice.attributes.Credits, 250)
-			T.expectEqual(alice.attributes.DailyReward, DAY)
-			local second = server.transact(alice, claimOp(DAY))
-			T.expectEqual(second.status, "rejected")
-			T.expectEqual(second.result, "claimed")
-			T.expectEqual(storedBalance(ds, 1), 250)
-		end)
+		T.it(
+			"récupérée : AMOUNT dollars écrits tout de suite, attribut du jour posé, refusée une seconde fois",
+			function()
+				local sched = makeScheduler()
+				local ds = makeDataStore(sched)
+				local server = makeServer(sched, ds)
+				local alice = server.join(1)
+				T.expectEqual(alice.attributes.DailyReward, 0, "jamais récupérée")
+				local first = server.transact(alice, claimOp(DAY))
+				T.expectEqual(first.status, "ok")
+				T.expectEqual(first.result, Reward.AMOUNT)
+				T.expectEqual(storedBalance(ds, 1), Reward.AMOUNT)
+				T.expectEqual(storedBalance(ds, 1, "gems"), 0, "jamais en gemmes")
+				T.expectEqual(storedWallet(ds, 1).rewardDay, DAY)
+				T.expectEqual(alice.attributes.Dollars, Reward.AMOUNT)
+				T.expectEqual(alice.attributes.DailyReward, DAY)
+				local second = server.transact(alice, claimOp(DAY))
+				T.expectEqual(second.status, "rejected")
+				T.expectEqual(second.result, "claimed")
+				T.expectEqual(storedBalance(ds, 1), Reward.AMOUNT)
+			end
+		)
 
 		T.it("deux serveurs le même jour : une seule récupération", function()
 			local sched = makeScheduler()
@@ -1633,7 +1705,7 @@ return function(T, Loader)
 			local late = b.transact(onB, claimOp(DAY))
 			T.expectEqual(late.status, "rejected")
 			T.expectEqual(late.result, "claimed")
-			T.expectEqual(storedBalance(ds, 1), 290)
+			T.expectEqual(storedBalance(ds, 1), 40 + Reward.AMOUNT)
 			T.expectEqual(onB.attributes.DailyReward, DAY, "l'autre serveur relit le jour stocké")
 		end)
 
@@ -1646,103 +1718,90 @@ return function(T, Loader)
 			server.Wallet.add(alice, 30)
 			T.expectEqual(server.transact(alice, claimOp(DAY)).status, "ok")
 			sched.advance(600)
-			T.expectEqual(storedBalance(ds, 1), 280)
+			T.expectEqual(storedBalance(ds, 1), 30 + Reward.AMOUNT)
 		end)
 	end)
 
-	T.describe("WalletStore : gains en jouant et plafond du jour (#394)", function()
-		local DAY = 20407
-
-		-- Cette méthode permet de fixer l'heure UTC (os.time) vue par le serveur lorsqu'un test simule un jour donné.
-		local function at(sched, day: number, seconds: number?)
-			sched.os.time = function()
-				return day * 86400 + (seconds or 3600)
-			end
-		end
-
-		T.it("plafonne au jour vu par la session, publie les gains du jour et les écrit", function()
+	T.describe("WalletStore : gains en dollars sans plafond par jour (#736)", function()
+		T.it("addDollars : montant crédité rendu, écrit en lot, aucun plafond par jour", function()
 			local sched = makeScheduler()
-			at(sched, DAY)
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 100)
-			ds.data["1"].wallet.day = DAY
-			ds.data["1"].wallet.dayEarned = 230
+			seed(ds, 1, 100, 7)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
-			T.expectEqual(alice.attributes.DailyCredits, DAY .. ":230")
-			T.expectEqual(server.Wallet.addPlayGain(alice, 15, DAY), 15)
-			T.expectEqual(server.Wallet.addPlayGain(alice, 15, DAY), 5, "plafond du jour")
-			T.expectEqual(server.Wallet.addPlayGain(alice, 15, DAY), 0)
-			T.expectEqual(alice.attributes.DailyCredits, DAY .. ":250")
-			T.expectEqual(alice.attributes.Credits, 120)
+			for _ = 1, 20 do
+				T.expectEqual(server.Wallet.addDollars(alice, 40000), 40000, "chaque manche au plafond créditée")
+			end
+			T.expectEqual(alice.attributes.Dollars, 100 + 20 * 40000)
+			T.expectEqual(server.Wallet.addDollars(alice, 0), 0, "montant nul : rien")
 			sched.advance(10)
 			local stored = storedWallet(ds, 1)
-			T.expectEqual(stored.earned, 120)
-			T.expectEqual(stored.dayEarned, 250)
-			T.expectEqual(stored.day, DAY)
+			T.expectEqual(stored.dollars, 100 + 20 * 40000)
+			T.expectEqual(stored.gems, 7, "gemmes intactes")
+			T.expectEqual(stored.dayEarned, nil, "plus de compteur du jour")
 		end)
 
 		T.it("pas chargé ou sauvegarde coupée : nil, rien de crédité", function()
 			local sched = makeScheduler()
-			at(sched, DAY)
 			local ds = makeDataStore(sched)
 			ds.failures = 3
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			sched.advance(10)
-			T.expectEqual(server.Wallet.addPlayGain(alice, 15, DAY), nil)
-			T.expectEqual(alice.attributes.DailyCredits, nil)
+			T.expectEqual(server.Wallet.addDollars(alice, 5000), nil)
+			T.expectEqual(alice.attributes.Dollars, nil)
 			server.leave(alice)
 			sched.advance(600)
 			T.expectEqual(ds.writes, 0)
 		end)
 
-		T.it("minuit UTC entre deux gains : deux lots, chacun compté dans son jour", function()
+		T.it("enregistrement de crédits (schéma 3) : achetés en gemmes, réécrit en 4, reçus gardés", function()
 			local sched = makeScheduler()
-			at(sched, DAY, 86398)
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 0)
-			ds.data["1"].wallet.day = DAY
-			ds.data["1"].wallet.dayEarned = 240
+			ds.data["1"] = {
+				schemaVersion = 3,
+				items = { "skin.awp.balise" },
+				wallet = {
+					earned = 400,
+					purchased = 500,
+					day = 20407,
+					dayEarned = 60,
+					rewardDay = 0,
+					receipts = { "achat-ancien" },
+				},
+			}
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
-			T.expectEqual(server.Wallet.addPlayGain(alice, 15, DAY), 10)
-			at(sched, DAY + 1, 2)
-			T.expectEqual(server.Wallet.addPlayGain(alice, 15, DAY + 1), 15, "nouveau jour : compteur à zéro")
-			T.expectEqual(alice.attributes.DailyCredits, (DAY + 1) .. ":15")
+			T.expectEqual(alice.attributes.Dollars, 0)
+			T.expectEqual(alice.attributes.Gems, 100, "500 crédits achetés = 100 gemmes")
+			server.Wallet.addDollars(alice, 5000)
 			sched.advance(10)
-			local stored = storedWallet(ds, 1)
-			T.expectEqual(stored.earned, 25)
-			T.expectEqual(stored.day, DAY + 1)
-			T.expectEqual(stored.dayEarned, 15)
+			local record = ds.data["1"]
+			T.expectEqual(record.schemaVersion, 4)
+			T.expectEqual(record.wallet.gems, 100, "les gemmes converties sont écrites, pas perdues")
+			T.expectEqual(record.wallet.dollars, 5000)
+			T.expectEqual(record.wallet.earned, nil, "anciens champs retirés")
+			T.expectEqual(record.wallet.receipts[1], "achat-ancien")
+			T.expectEqual(record.items[1], "skin.awp.balise")
 		end)
 
-		T.it("deux serveurs en même temps : le plafond du jour stocké n'est pas dépassé", function()
+		T.it("deux serveurs en même temps : leurs gains s'additionnent", function()
 			local sched = makeScheduler()
-			at(sched, DAY)
 			local ds = makeDataStore(sched)
 			seed(ds, 1, 0)
-			ds.data["1"].wallet.day = DAY
-			ds.data["1"].wallet.dayEarned = 200
 			local one = makeServer(sched, ds)
 			local two = makeServer(sched, ds)
 			local onOne = one.join(1)
 			local onTwo = two.join(1)
-			T.expectEqual(one.Wallet.addPlayGain(onOne, 40, DAY), 40)
-			T.expectEqual(two.Wallet.addPlayGain(onTwo, 40, DAY), 40, "chacun ne voit que ses gains")
+			T.expectEqual(one.Wallet.addDollars(onOne, 21000), 21000)
+			T.expectEqual(two.Wallet.addDollars(onTwo, 9000), 9000)
 			sched.advance(10)
-			local stored = storedWallet(ds, 1)
-			T.expectEqual(stored.dayEarned, 250)
-			T.expectEqual(stored.earned, 50, "40 + 10 seulement")
-			-- Chaque serveur recale sa copie sur le stocké après son écriture
-			one.Wallet.add(onOne, 1)
-			sched.advance(10)
-			T.expectEqual(onOne.attributes.DailyCredits, DAY .. ":250")
+			T.expectEqual(storedWallet(ds, 1).dollars, 30000)
 		end)
 	end)
 
-	local Packs = Loader.new({}):require("src/shared/CreditPacks")
-	local PACK = Packs.PACKS[1] -- 500 crédits
+	local Packs = Loader.new({}):require("src/shared/GemPacks")
+	local PACK = Packs.PACKS[1] -- 100 gemmes (ancien pack de 500 crédits, #736)
 
 	-- Cette méthode permet de savoir si un PurchaseId est inscrit dans le portefeuille stocké lorsqu'un test le vérifie.
 	local function storedReceipt(ds, userId: number, purchaseId: string): boolean
@@ -1751,7 +1810,7 @@ return function(T, Loader)
 	end
 
 	T.describe("Reçus Robux (#395, ReceiptService.handle)", function()
-		T.it("accordé : crédits dans `purchased` et PurchaseId inscrits dans la même écriture", function()
+		T.it("accordé : gemmes et PurchaseId inscrits dans la même écriture, dollars intacts (#736)", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
 			seed(ds, 1, 40)
@@ -1763,10 +1822,11 @@ return function(T, Loader)
 			sched.advance(1)
 			T.expectEqual(receipt.verdict, "granted")
 			T.expectEqual(ds.writes, 1, "une seule écriture")
-			T.expectEqual(storedWallet(ds, 1).purchased, 500)
-			T.expectEqual(storedWallet(ds, 1).earned, 40)
-			T.expect(storedReceipt(ds, 1, "achat-1"), "PurchaseId écrit avec les crédits")
-			T.expectEqual(alice.attributes.Credits, 540)
+			T.expectEqual(storedWallet(ds, 1).gems, 100)
+			T.expectEqual(storedWallet(ds, 1).dollars, 40)
+			T.expect(storedReceipt(ds, 1, "achat-1"), "PurchaseId écrit avec les gemmes")
+			T.expectEqual(alice.attributes.Gems, 100)
+			T.expectEqual(alice.attributes.Dollars, 40)
 		end)
 
 		T.it("pack retiré de la vente (499 R$, #555) : son reçu reste accordé", function()
@@ -1777,7 +1837,7 @@ return function(T, Loader)
 			server.join(1)
 			local receipt = server.receipt(1, 3_732_001_987, "ancien-achat")
 			T.expectEqual(receipt.verdict, "granted")
-			T.expectEqual(storedWallet(ds, 1).purchased, 3000)
+			T.expectEqual(storedWallet(ds, 1).gems, 600)
 		end)
 
 		T.it("même reçu rejoué : accordé sans rien ajouter ni écrire", function()
@@ -1789,7 +1849,7 @@ return function(T, Loader)
 			local again = server.receipt(1, PACK.productId, "achat-1")
 			T.expectEqual(again.verdict, "granted")
 			T.expect(string.find(again.why, "déjà traité", 1, true) ~= nil)
-			T.expectEqual(storedWallet(ds, 1).purchased, 500, "crédité une seule fois")
+			T.expectEqual(storedWallet(ds, 1).gems, 100, "crédité une seule fois")
 			T.expectEqual(ds.writes, 1)
 		end)
 
@@ -1802,7 +1862,7 @@ return function(T, Loader)
 			local receipt = server.receipt(1, PACK.productId, "achat-1")
 			sched.advance(10)
 			T.expectEqual(receipt.verdict, "granted")
-			T.expectEqual(storedWallet(ds, 1).purchased, 500)
+			T.expectEqual(storedWallet(ds, 1).gems, 100)
 			T.expectEqual(#storedWallet(ds, 1).receipts, 1)
 		end)
 
@@ -1818,14 +1878,14 @@ return function(T, Loader)
 			sched.advance(40)
 			T.expect(receipt.done)
 			T.expectEqual(receipt.verdict, "retry")
-			T.expectEqual(storedWallet(ds, 1).purchased, 0)
+			T.expectEqual(storedWallet(ds, 1).gems, 0)
 			T.expect(not storedReceipt(ds, 1, "achat-1"))
-			T.expectEqual(alice.attributes.Credits, 0)
+			T.expectEqual(alice.attributes.Dollars, 0)
 			-- Roblox rejoue le reçu (nouvel achat, reconnexion)
 			local replay = server.receipt(1, PACK.productId, "achat-1")
 			sched.advance(10)
 			T.expectEqual(replay.verdict, "granted")
-			T.expectEqual(storedWallet(ds, 1).purchased, 500)
+			T.expectEqual(storedWallet(ds, 1).gems, 100)
 		end)
 
 		T.it("une écriture en échec puis réussie au tour suivant : accordé, crédité une fois", function()
@@ -1837,7 +1897,7 @@ return function(T, Loader)
 			local receipt = server.receipt(1, PACK.productId, "achat-1")
 			sched.advance(30)
 			T.expectEqual(receipt.verdict, "granted")
-			T.expectEqual(storedWallet(ds, 1).purchased, 500)
+			T.expectEqual(storedWallet(ds, 1).gems, 100)
 		end)
 
 		T.it("joueur absent du serveur : NotProcessedYet, rien écrit", function()
@@ -1887,7 +1947,7 @@ return function(T, Loader)
 			T.expect(not receipt.done, "chargement pas fini")
 			sched.advance(10)
 			T.expectEqual(receipt.verdict, "granted")
-			T.expectEqual(storedWallet(ds, 1).purchased, 500)
+			T.expectEqual(storedWallet(ds, 1).gems, 100)
 		end)
 
 		T.it("chargement en échec (sauvegarde coupée) : NotProcessedYet, rien écrit", function()
@@ -1917,7 +1977,7 @@ return function(T, Loader)
 				sched.advance(5)
 				T.expectEqual(onA.verdict, "granted")
 				T.expectEqual(onB.verdict, "granted")
-				T.expectEqual(storedWallet(ds, 1).purchased, 500)
+				T.expectEqual(storedWallet(ds, 1).gems, 100)
 				T.expectEqual(#storedWallet(ds, 1).receipts, 1)
 			end
 		)
@@ -1933,7 +1993,7 @@ return function(T, Loader)
 			serverA.receipt(1, PACK.productId, "achat-1")
 			serverB.receipt(1, Packs.byId("pack.5000").productId, "achat-2")
 			sched.advance(5)
-			T.expectEqual(storedWallet(ds, 1).purchased, 5500)
+			T.expectEqual(storedWallet(ds, 1).gems, 1100)
 		end)
 
 		T.it(
@@ -1957,7 +2017,7 @@ return function(T, Loader)
 				T.expectEqual(buy.reply.ok, false)
 				T.expectEqual(buy.reply.reason, "region")
 				T.expectEqual(ds.writes, writes, "rien d'écrit")
-				T.expectEqual(storedBalance(ds, 1), 1100, "ni débit ni skin")
+				T.expectEqual(storedBalance(ds, 1, "gems"), 100, "ni débit ni skin")
 			end
 		)
 
@@ -2004,7 +2064,7 @@ return function(T, Loader)
 		T.it("solde près du plafond : prompt refusé `full` (le reçu resterait en attente)", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, Wallet.MAX_BALANCE - 100)
+			seed(ds, 1, 0, Wallet.MAX_BALANCE - 50)
 			local server = makeServer(sched, ds, { studio = true })
 			local alice = server.join(1)
 			T.expectEqual(server.Receipts.promptFor(alice, PACK.id).reason, "full")
@@ -2028,7 +2088,7 @@ return function(T, Loader)
 		T.it("PolicyService en échec : restreint, réponse gardée 30 s puis redemandée", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 1000)
+			seed(ds, 1, 0, 1000)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			server.policy.fail = true
@@ -2101,16 +2161,55 @@ return function(T, Loader)
 			T.expectEqual(server.policy.calls, 0)
 		end)
 
-		T.it("doublon d'une caisse payée en crédits achetés : remboursé dans `purchased`", function()
+		T.it(
+			"doublon d'une caisse payée en gemmes achetées : remboursé en dollars, jamais en gemmes (#736)",
+			function()
+				local sched = makeScheduler()
+				local ds = makeDataStore(sched)
+				seed(ds, 1, 0, 600, { "skin.awp.mue" })
+				local server = makeServer(sched, ds)
+				local alice = server.join(1)
+				local buy = server.buy(alice, AWP1, ROLL_IMPACT)
+				T.expectEqual(buy.reply.refund, 8000)
+				T.expectEqual(storedWallet(ds, 1).gems, 500)
+				T.expectEqual(storedWallet(ds, 1).dollars, 8000)
+			end
+		)
+	end)
+
+	T.describe("Shop coupé (#744, EconomyRules.SHOP_ENABLED)", function()
+		T.it("récompense du jour refusée `disabled`, rien d'écrit ni d'analytics, solde stocké intact", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 0, 600, { "skin.awp.mue" })
-			local server = makeServer(sched, ds)
+			seed(ds, 1, 40, 100)
+			local server = makeServer(sched, ds, { studio = true, shopOff = true })
 			local alice = server.join(1)
-			local buy = server.buy(alice, AWP1, ROLL_IMPACT)
-			T.expectEqual(buy.reply.refund, 200)
-			T.expectEqual(storedWallet(ds, 1).purchased, 300)
-			T.expectEqual(storedWallet(ds, 1).earned, 0)
+			local claimed = 0
+			local reply = server.Daily.claim(alice, function()
+				claimed += 1
+			end)
+			T.expectEqual(reply.ok, false)
+			T.expectEqual(reply.reason, "disabled")
+			T.expectEqual(claimed, 0)
+			sched.advance(600)
+			T.expectEqual(ds.writes, 0, "rien d'écrit")
+			T.expectEqual(storedBalance(ds, 1), 40, "solde stocké gardé")
+			T.expectEqual(storedBalance(ds, 1, "gems"), 100)
+			T.expectEqual(alice.attributes.Dollars, 40)
+		end)
+
+		T.it("prompt d'un pack refusé `disabled` (même dans Studio), reçu déjà payé toujours accordé", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			seed(ds, 1, 40)
+			local server = makeServer(sched, ds, { studio = true, shopOff = true })
+			local alice = server.join(1)
+			local reply, pack = server.Receipts.promptFor(alice, PACK.id)
+			T.expectEqual(reply.reason, "disabled")
+			T.expectEqual(pack, nil, "pas de prompt")
+			local receipt = server.receipt(1, PACK.productId, "achat-avant-744")
+			T.expectEqual(receipt.verdict, "granted", "Robux jamais gardés sans rien donner")
+			T.expectEqual(storedWallet(ds, 1).gems, 100)
 		end)
 	end)
 end

@@ -1,0 +1,119 @@
+{
+ "triangles": 195702,
+ "souche_bord_de_lame": 0.527,
+ "souche_bord_de_lame_diametres": 1.6,
+ "relief_pied (Z -0,30 à -0,02)": 0.107,
+ "relief_mi_chemin (Z -0,70 à -0,55)": 0.085,
+ "relief_depart (Z -0,95 à -0,85)": 0.073,
+ "depassement_hors_bande_Z_sup_0.15": 0.066,
+ "depassement_hors_bande_Z_sup_0.25": 0.008,
+ "depassement_hors_bande_Z_sup_0.35": -0.001,
+ "gaine_Z_max_epaisseur_sup_0_02": 0.234,
+ "fenetres_face": [
+  {
+   "centre_XZ": [
+    0.03,
+    -0.139
+   ],
+   "largeur": 0.066,
+   "hauteur": 0.135
+  },
+  {
+   "centre_XZ": [
+    0.071,
+    -0.553
+   ],
+   "largeur": 0.039,
+   "hauteur": 0.099
+  },
+  {
+   "centre_XZ": [
+    -0.072,
+    -0.448
+   ],
+   "largeur": 0.042,
+   "hauteur": 0.099
+  },
+  {
+   "centre_XZ": [
+    0.15,
+    -0.07
+   ],
+   "largeur": 0.036,
+   "hauteur": 0.093
+  },
+  {
+   "centre_XZ": [
+    -0.119,
+    0.309
+   ],
+   "largeur": 0.015,
+   "hauteur": 0.081
+  }
+ ],
+ "fenetres_visibles_face": {
+  "F1": {
+   "fermee": false,
+   "largeur": 0.801,
+   "hauteur": 1.452
+  },
+  "F2": {
+   "fermee": true,
+   "largeur": 0.051,
+   "hauteur": 0.084
+  },
+  "F3": {
+   "fermee": true,
+   "largeur": 0.039,
+   "hauteur": 0.093
+  },
+  "jour_tronc_gauche": {
+   "fermee": true,
+   "largeur": 0.042,
+   "hauteur": 0.099
+  },
+  "jour_tronc_droit": {
+   "fermee": true,
+   "largeur": 0.039,
+   "hauteur": 0.099
+  }
+ },
+ "sillons": {
+  "souche": {
+   "nombre": 7,
+   "profondeur_mediane": 0.025,
+   "par_sillon": [
+    0.0155,
+    0.0212,
+    0.0334,
+    0.0341,
+    0.0269,
+    0.018,
+    0.0365
+   ]
+  },
+  "tronc": {
+   "nombre": 4,
+   "profondeur_mediane": 0.0294,
+   "par_sillon": [
+    0.0388,
+    0.0326,
+    0.0247,
+    0.0297
+   ]
+  },
+  "dos": {
+   "nombre": 3,
+   "profondeur_mediane": 0.028,
+   "par_sillon": [
+    0.0276,
+    0.0304,
+    0.0263
+   ]
+  }
+ },
+ "tronc_largeur_Z_-0.33": 0.237,
+ "tronc_largeur_Z_-0.36": 0.251,
+ "tronc_largeur_Z_-0.45": 0.297,
+ "sommets_de_lambeaux": 2140
+}

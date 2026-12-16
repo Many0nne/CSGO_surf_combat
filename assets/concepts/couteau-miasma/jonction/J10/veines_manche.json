@@ -1,0 +1,25 @@
+{
+ "veines": 163,
+ "par_type": {
+  "anneau": 2,
+  "biais": 4,
+  "descente": 2,
+  "dos": 8,
+  "fille": 141,
+  "grosse": 4,
+  "tranche": 2
+ },
+ "triangles": 242112,
+ "z_max_axes": 0.33,
+ "z_max_maillage": 0.336,
+ "marge_sous_PriseBasse": 0.317,
+ "relief_max": 0.055,
+ "largeur_a_la_ligne": {
+  "grosse": 0.092,
+  "anneau": 0.11,
+  "dos": 0.095,
+  "tranche": 0.085,
+  "biais": 0.1,
+  "descente": 0.074
+ }
+}

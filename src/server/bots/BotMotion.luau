@@ -53,6 +53,8 @@ export type BotMotion = typeof(setmetatable(
 		ride: Ride?, -- trajet de rampe en cours (#142)
 		lastRide: string?, -- dernier trajet joué (nom du circuit, sinon "rampe") et instant de sa fin (os.clock, bilan #696)
 		lastRideEnd: number,
+		-- Direction de marche imposée (sortie de la prison ouverte, #743) : remplace celle du chemin, sans saut
+		exitWish: Vector3?,
 	},
 	BotMotion
 ))
@@ -98,6 +100,23 @@ end
 -- ni sauter, mais la gravité et les collisions continuent.
 function BotMotion.setFrozen(self: BotMotion, frozen: boolean)
 	self.frozen = frozen
+end
+
+-- Cette méthode permet de replacer le bot lorsque le serveur le téléporte (prison, #743) : trajet de rampe abandonné,
+-- vitesse nulle, chemin recalculé depuis l'arrivée, sortie imposée oubliée.
+function BotMotion.teleport(self: BotMotion, cf: CFrame)
+	self.ride = nil
+	self.root:SetAttribute(RIDE_ATTRIBUTE, nil)
+	self.exitWish = nil
+	self.motor.velocity = Vector3.zero
+	self.motor:teleport(cf)
+	self.navigator:_dropPath()
+end
+
+-- Cette méthode permet d'imposer une direction de marche (horizontale) au bot, ou de le rendre à son chemin (nil),
+-- lorsque la prison s'ouvre ou qu'il en est sorti (#743).
+function BotMotion.setExitWish(self: BotMotion, direction: Vector3?)
+	self.exitWish = if direction then Vector3.new(direction.X, 0, direction.Z).Unit else nil
 end
 
 -- Cette méthode permet de tourner le regard du bot lorsqu'un tick est joué : vers le point imposé par le comportement
@@ -169,21 +188,23 @@ function BotMotion._tick(self: BotMotion, dt: number)
 
 	local intent = self.navigator:update(NavPlan.get(), foot, isGroundedState, speedBefore, motor.velocity.Y, dt)
 	local frozen = self.frozen
-	if intent.ride and not frozen then
+	local exitWish = self.exitWish
+	if intent.ride and not frozen and not exitWish then
 		-- Rampe (#142) : le trajet commence à la case d'entrée, l'écart avec le bot se résorbe au départ
 		self.ride = { traj = intent.ride, tick = 0, offset = foot - intent.ride.points[1] }
 		self.root:SetAttribute(RIDE_ATTRIBUTE, intent.ride.circuit or "rampe")
 		self:_rideTick(dt)
 		return
 	end
-	local wishdir = if frozen then Vector3.zero else intent.wishdir
+	-- Sortie de prison (#743) : tout droit vers la face ouverte, sans saut ni échelle ni bhop
+	local wishdir = if frozen then Vector3.zero elseif exitWish then exitWish else intent.wishdir
 	local wishspeed = if frozen or wishdir.Magnitude < 1e-3 then 0 else self.wishSpeed
-	local jump = not frozen and intent.jump
+	local jump = not frozen and not exitWish and intent.jump
 
 	-- Échelle (comme MovementController) : pousser vers le mur fait monter ; ni friction, ni gravité, ni saut normal
 	local onLadder = false
 	local plan = NavPlan.get()
-	if not frozen and intent.climb and plan then
+	if not frozen and not exitWish and intent.climb and plan then
 		local normal = NavPlan.ladderAt(plan, pos)
 		if normal then
 			motor.velocity = LadderRules.climbVelocity(-normal, normal, Config.LADDER_CLIMB_SPEED, gnd.onGround)
@@ -193,7 +214,7 @@ function BotMotion._tick(self: BotMotion, dt: number)
 		end
 	end
 
-	local bhop = not frozen and intent.bhop
+	local bhop = not frozen and not exitWish and intent.bhop
 	local gaze = self.gaze
 	local aiming = gaze.aiming and gaze.lookAt ~= nil
 	local willJump = false

@@ -6,7 +6,8 @@ Protocol.Names = {
 	-- Combat (créés par init.server)
 	MELEE_DAMAGE = "MeleeDamage",
 	HITSCAN_DAMAGE = "HitscanDamage",
-	-- Hitmarker (#44) : serveur → tireur, touche confirmée (arguments : cible morte, tir à la tête)
+	-- Hitmarker (#44) : serveur → tireur, touche confirmée (arguments : cible morte, tir à la tête) ; pour un kill, aussi
+	-- le personnage de la victime et la position de sa mort (effet de kill du seul tireur, #727, KillEffect)
 	HIT_CONFIRM = "HitConfirm",
 	-- Tir entendu par les autres (#156) : client → serveur à chaque tir à distance, touché ou manqué (origine,
 	-- direction, instant du tir : la touche s'y rattache, #216), compté dans le chargeur serveur (#215), puis serveur →
@@ -19,8 +20,12 @@ Protocol.Names = {
 	SCORE_UPDATE = "ScoreUpdate",
 	-- Fin de manche (#295) : serveur → tous, { outcome = "winner" | "tie" | "none", winnerId, scores } ; `scores` liste les
 	-- participants en jeu (pas ceux restés au menu), chacun avec son id ; le client y résout le nom du vainqueur ; `clip` :
-	-- meilleure action de la partie (#499, HighlightClipRules.Clip), absente sans kill valide
+	-- meilleure action de la partie (#499, HighlightClipRules.Clip), absente sans kill valide ; `vote` : ouverture du vote de
+	-- la map suivante (#721, MapVoteRules.readOpening), absente sans vote
 	ROUND_RESULT = "RoundResult",
+	-- Vote de la map suivante (#721), cf. server/MapVote : client → serveur (nom de la map choisie, changeable tant que le
+	-- vote est ouvert), puis serveur → tous (MapVoteRules.readMessage : compteurs à jour, map gagnante à la fermeture)
+	MAP_VOTE = "MapVote",
 	-- Clip de la partie (#499), cf. server/HighlightService : serveur → tireur d'un kill record (numéro de la demande,
 	-- début et fin de la fenêtre, horloge serveur), puis client → serveur (même numéro, tampon caméra de la fenêtre en
 	-- série HighlightClipRules.CAMERA_SCALES) ; le clip retenu part ensuite à tous dans RoundResult (`clip`)

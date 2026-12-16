@@ -18,10 +18,11 @@ local PerfMarkers = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChil
 local UIKit = require(script.Parent.UIKit)
 local EffectClock = require(script.Parent.Parent.systems.game.EffectClock)
 local HitShards = require(script.Parent.HitShards)
+local MapVotePanel = require(script.Parent.MapVotePanel)
+local MapVoteRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MapVoteRules"))
 local HUDRules = require(script.Parent.HUDRules)
 local HUDState = require(script.Parent.HUDState)
 local KillStreakRules = require(script.Parent.Parent.systems.game.KillStreakRules)
-local LocalWallet = require(script.Parent.Parent.systems.inventory.LocalWallet)
 
 local C = UITheme.Colors
 local F = UITheme.Fonts
@@ -87,13 +88,13 @@ local RESULT_RULE_WIDTH = 420
 local RESULT_VEIL_TRANSPARENCY = 0.2
 local RESULT_BOARD_TOP = 184
 local RESULT_ME_GAP = 14
--- Crédits gagnés dans la manche (#394), sous la dernière ligne du classement : jeton, « +N CRÉDITS » en os, puis
--- « PLAFOND DU JOUR ATTEINT » en ambre le cas échéant (attributs RoundCredits et DailyCredits, EconomyRules.roundBanner)
+-- Dollars gagnés dans la manche (#394, #736), sous la dernière ligne du classement : « +N » en os puis l'icône des
+-- dollars (#752, 36 px : à 26, l'utilisateur la trouvait trop petite ; attribut RoundDollars, EconomyRules.roundBanner)
 local RESULT_CREDITS_GAP = 18
-local RESULT_CREDITS_HEIGHT = 32
-local RESULT_CREDITS_ICON = 26
 local RESULT_CREDITS_SIZE = 26
--- Map du round suivant (#594), sous les crédits : « PROCHAINE MAP » en ambre, puis son nom en os
+local RESULT_DOLLAR_ICON_SIZE = 36
+local RESULT_CREDITS_HEIGHT = RESULT_DOLLAR_ICON_SIZE
+-- Map du round suivant (#594), sous les gains : « PROCHAINE MAP » en ambre, puis son nom en os
 local RESULT_NEXT_GAP = 16
 local RESULT_NEXT_HEIGHT = 30
 local RESULT_NEXT_SIZE = 28
@@ -171,12 +172,11 @@ local resultNameShadow: TextLabel
 local resultLabel: TextLabel
 local resultRows: Frame
 local resultCredits: Frame
-local resultCreditsIcon: Frame
-local resultCreditsAmountBox: Frame
 local resultCreditsAmount: { TextLabel }
-local resultCreditsCap: Frame
 local resultNext: Frame
 local resultNextName: { TextLabel }
+-- Vote de la map suivante (#721), à la place de « PROCHAINE MAP » quand la manche se termine avec un vote
+local resultVote: MapVotePanel.Panel? = nil
 local mapTitle: Frame
 local mapTitleName: { TextLabel }
 -- Transparences de repos des éléments du nom de map, rendues à chaque apparition (le fondu de sortie les met à 1)
@@ -191,8 +191,7 @@ local tabConn: RBXScriptConnection?
 -- Bouton du classement à la manette (#276), tenu comme Tab
 local PAD_SCOREBOARD = (Enum.KeyCode :: any)[KeyBindings.GAMEPAD_BUTTONS.scoreboard]
 local tabEndConn: RBXScriptConnection?
-local creditConns: { RBXScriptConnection } = {} -- attributs des crédits de la manche (#394)
-local dailyUnobserve: (() -> ())? = nil -- désabonnement des gains du jour (LocalWallet.observeDaily, #446)
+local creditConns: { RBXScriptConnection } = {} -- attribut des gains de la manche (#394)
 local respawnTask: thread?
 
 -- ── Timer et rang ──────────────────────────────────────────────────────────────
@@ -843,9 +842,9 @@ local function buildResultBanner(root: Frame)
 		Size = UDim2.new(1, 0, 1, -LB_ROW),
 		Parent = board,
 	})
-	-- Crédits de la manche (#394) : placés par showResult sous la dernière ligne
+	-- Dollars de la manche (#394, #736) : placés par showResult sous la dernière ligne
 	resultCredits = UIKit.frame({
-		Name = "Credits",
+		Name = "Dollars",
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, RESULT_CREDITS_HEIGHT),
 		Visible = false,
@@ -859,16 +858,15 @@ local function buildResultBanner(root: Frame)
 		Padding = UDim.new(0, 10),
 		Parent = resultCredits,
 	})
-	resultCreditsIcon = UIKit.creditIcon(resultCredits, RESULT_CREDITS_ICON, 2, { LayoutOrder = 1 })
-	resultCreditsAmountBox = UIKit.frame({
+	local amountBox = UIKit.frame({
 		Name = "Amount",
 		BackgroundTransparency = 1,
 		AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.fromOffset(0, RESULT_CREDITS_SIZE + 4),
-		LayoutOrder = 2,
+		LayoutOrder = 1,
 		Parent = resultCredits,
 	})
-	local amountText, amountShadow = shadowedText(resultCreditsAmountBox, {
+	local amountText, amountShadow = shadowedText(amountBox, {
 		Name = "Value",
 		FontFace = F.Display,
 		TextSize = RESULT_CREDITS_SIZE,
@@ -878,22 +876,8 @@ local function buildResultBanner(root: Frame)
 		ZIndex = 2,
 	}, 2)
 	resultCreditsAmount = { amountText, amountShadow }
-	-- Texte et ombre dans un cadre : posés directement dans la liste, ils seraient rangés côte à côte
-	resultCreditsCap = UIKit.frame({
-		Name = "Cap",
-		BackgroundTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, 20),
-		LayoutOrder = 3,
-		Parent = resultCredits,
-	})
-	UIKit.accentLabel(resultCreditsCap, {
-		Name = "Value",
-		Text = "PLAFOND DU JOUR ATTEINT",
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromScale(0, 1),
-	})
-	-- Map du round suivant (#594) : placée par showResult sous les crédits
+	UIKit.dollarIcon(resultCredits, RESULT_DOLLAR_ICON_SIZE, { LayoutOrder = 2 })
+	-- Map du round suivant (#594) : placée par showResult sous les gains
 	resultNext = UIKit.frame({
 		Name = "NextMap",
 		BackgroundTransparency = 1,
@@ -941,6 +925,8 @@ local function buildResultBanner(root: Frame)
 		ZIndex = 2,
 	}, 2)
 	resultNextName = { nextText, nextShadow }
+	-- Vote de la map suivante (#721) : placé par showResult sous les crédits, à la place de « PROCHAINE MAP »
+	resultVote = MapVotePanel.build(resultContent, RESULT_WIDTH)
 end
 
 -- Cette méthode permet de construire le nom de la map affiché à l'arrivée sur une nouvelle map (#594) lorsque le HUD est
@@ -990,27 +976,20 @@ local function buildMapTitle(root: Frame)
 	end
 end
 
--- Cette méthode permet d'afficher les crédits gagnés dans la manche (« +N CRÉDITS », « PLAFOND DU JOUR ATTEINT ») lorsque
--- l'écran de fin s'affiche ou que le serveur publie ces gains (attributs arrivés après RoundResult) ; rien sinon.
+-- Cette méthode permet d'afficher les dollars gagnés dans la manche (« +N $ ») lorsque l'écran de fin s'affiche ou que
+-- le serveur publie ces gains (attribut arrivé après RoundResult) ; rien sinon.
 local function paintCredits()
 	if not resultCredits then
 		return
 	end
-	local player = Players.LocalPlayer
-	local view = EconomyRules.roundBanner(player:GetAttribute(EconomyRules.ROUND_ATTRIBUTE), LocalWallet.dailyEarned())
-	resultCredits.Visible = view ~= nil
-	if not view then
+	local amount = EconomyRules.roundBanner(Players.LocalPlayer:GetAttribute(EconomyRules.ROUND_ATTRIBUTE))
+	resultCredits.Visible = amount ~= nil
+	if not amount then
 		return
 	end
-	local amount = view.amount
 	for _, label in resultCreditsAmount do
-		Locale.bind(label, function()
-			return if amount then "+" .. WalletRules.format(amount) .. " " .. Locale.t(WalletRules.CURRENCY) else ""
-		end)
+		label.Text = "+" .. WalletRules.format(amount)
 	end
-	resultCreditsAmountBox.Visible = view.amount ~= nil
-	resultCreditsIcon.Visible = view.amount ~= nil
-	resultCreditsCap.Visible = view.capReached
 end
 
 -- Cette méthode permet de poser le timer au-dessus du menu en partie, ou de le rendre au HUD, lorsque l'état du HUD
@@ -1080,12 +1059,6 @@ function RoundHUD.init()
 			end
 		end)
 	)
-	-- Gains du jour (attribut ou minuit UTC passé pendant l'écran de fin) : le bandeau « PLAFOND DU JOUR ATTEINT » suit
-	dailyUnobserve = LocalWallet.observeDaily(function()
-		if resultShown then
-			paintCredits()
-		end
-	end)
 	hudStateConn = HUDState.onChanged(applyTimerLayer)
 	applyTimerLayer()
 
@@ -1448,7 +1421,8 @@ end
 
 -- Cette méthode permet d'afficher l'écran de fin de manche lorsque RoundResult arrive (#295) : vainqueur (ou « ÉGALITÉ »,
 -- « AUCUN VAINQUEUR »), podium et ligne du joueur hors podium ; Tab encore maintenu garde le classement jusqu'au relâchement.
-function RoundHUD.showResult(data: any)
+-- Avec un vote de map (#721, `vote`), ses vignettes remplacent « PROCHAINE MAP » ; `onPick` envoie le vote du joueur.
+function RoundHUD.showResult(data: any, vote: MapVoteRules.Opening?, onPick: ((string) -> ())?)
 	if not resultRoot then
 		return
 	end
@@ -1478,14 +1452,26 @@ function RoundHUD.showResult(data: any)
 	end
 	resultCredits.Position = UDim2.fromOffset(0, boardBottom + RESULT_CREDITS_GAP)
 	paintCredits()
-	-- Map du round suivant (#594), sous les crédits ; absente si la map ne change pas
-	local nextName = HUDRules.nextMapName(MapSelection.nextName(), MapSelection.currentName())
+	-- Map du round suivant, sous les crédits : vote (#721), sinon son nom (#594), absent si la map ne change pas.
+	-- Hauteur du contenu ajustée à ce qui est montré (le bandeau reste centré)
+	local nextTop = boardBottom + RESULT_CREDITS_GAP + RESULT_CREDITS_HEIGHT + RESULT_NEXT_GAP
+	local nextName = if vote then nil else HUDRules.nextMapName(MapSelection.nextName(), MapSelection.currentName())
 	resultNext.Visible = nextName ~= nil
-	resultNext.Position =
-		UDim2.fromOffset(0, boardBottom + RESULT_CREDITS_GAP + RESULT_CREDITS_HEIGHT + RESULT_NEXT_GAP)
+	resultNext.Position = UDim2.fromOffset(0, nextTop)
 	for _, label in resultNextName do
 		label.Text = nextName or ""
 	end
+	local contentHeight = nextTop + RESULT_NEXT_HEIGHT
+	if resultVote then
+		if vote and onPick then
+			resultVote.root.Position = UDim2.fromOffset(0, nextTop)
+			MapVotePanel.open(resultVote, vote, onPick)
+			contentHeight = nextTop + MapVotePanel.HEIGHT
+		else
+			MapVotePanel.hide(resultVote)
+		end
+	end
+	resultContent.Size = UDim2.fromOffset(RESULT_WIDTH, math.max(contentHeight, RESULT_HEIGHT))
 
 	resultShown = true
 	resultRoot.Visible = not tabHeld
@@ -1529,10 +1515,26 @@ function RoundHUD.showMapTitle(name: string)
 	end)
 end
 
+-- Cette méthode permet de mettre à jour le vote de map affiché (#721) lorsque le serveur envoie les compteurs, puis la
+-- map gagnante à la fermeture.
+function RoundHUD.updateVote(message: MapVoteRules.Message)
+	if not resultVote then
+		return
+	end
+	if message.winner then
+		MapVotePanel.close(resultVote, message.winner, message.counts)
+	else
+		MapVotePanel.setCounts(resultVote, message.counts)
+	end
+end
+
 function RoundHUD.hideResult()
 	resultShown = false
 	if resultRoot then
 		resultRoot.Visible = false
+	end
+	if resultVote then
+		MapVotePanel.hide(resultVote)
 	end
 end
 
@@ -1567,10 +1569,6 @@ function RoundHUD.destroy()
 		conn:Disconnect()
 	end
 	table.clear(creditConns)
-	if dailyUnobserve then
-		dailyUnobserve()
-		dailyUnobserve = nil
-	end
 	if deathGrade then
 		deathGrade:Destroy()
 	end

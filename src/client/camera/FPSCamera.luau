@@ -6,6 +6,7 @@ local CameraConfig = require(ReplicatedStorage.Shared.CameraConfig)
 local GamepadRules = require(ReplicatedStorage.Shared.GamepadRules)
 local PerfMarkers = require(ReplicatedStorage.Shared.PerfMarkers)
 local ScopeSensitivity = require(ReplicatedStorage.Shared.ScopeSensitivity)
+local ViewKick = require(script.Parent.ViewKick)
 
 local cam = workspace.CurrentCamera
 local FPSCamera = {}
@@ -84,9 +85,11 @@ function FPSCamera.init(hrp: BasePart, char: Model)
 			-- Position : celle que le MovementController vient de poser dans cette même frame (il tourne juste avant,
 			-- sur le dt du rendu), donc sans interpolation ni retard.
 			local headPos = hrpRef.Position + Vector3.new(0, currentCamHeight, 0)
+			-- rotation de vue de la piste d'arme en cours (#694), composée à droite de la visée, qui reste inchangée
 			cam.CFrame = CFrame.new(headPos)
 				* CFrame.Angles(0, math.rad(-yaw), 0)
 				* CFrame.Angles(math.rad(pitch), 0, 0)
+				* ViewKick.update()
 		end)
 	)
 end
