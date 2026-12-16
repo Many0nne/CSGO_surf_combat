@@ -910,6 +910,17 @@ class Horizon:
 		sol = least_squares(res, np.zeros(2))
 		return sol.x, float(np.abs(res(sol.x)).max())
 
+	RING_IN_FRAME = False  # Q : le seuil de l'anneau hors du bras ne vaut que quand l'anneau est dans le cadre
+
+	def ring_pen(self, fm, k):
+		"""Cette méthode permet de donner la pénalité de l'anneau hors du bras au-delà de RING_FIT ; nulle quand l'anneau est
+		hors du cadre 16:9 si la variante le demande (RING_IN_FRAME)."""
+		if self.RING_IN_FRAME:
+			x, y = ae.screen(bp.point(k, KP.ring))
+			if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
+				return 0.0
+		return max(0.0, fm["anneau_hors"] - RING_FIT) * 400.0
+
 	def arm_target(self, t):
 		"""Cette méthode permet de donner le grand axe visible du bras visé à partir de 18 : la manche de la réf. ramenée de
 		HZ_A18 (18) au grand axe du repos (28), au rythme de la réf."""
@@ -928,7 +939,7 @@ class Horizon:
 		out = [
 			jf.frame_penalty(lo) * 2000.0,
 			max(0.0, 0.55 - fm["axe_dans_bras"]) * 100.0,
-			max(0.0, fm["anneau_hors"] - RING_FIT) * 400.0,
+			self.ring_pen(fm, k),
 			fm["lame_dans_bras"] * 200.0,
 		]
 		if t >= 18.0:
@@ -1041,7 +1052,7 @@ class Horizon:
 				e[i] = ae.screen(pf.fist_end(lo))
 				fm = at.frame_measures(G, k, lo)
 				pen = jf.frame_penalty(lo) * 400.0
-				pen += max(0.0, 0.55 - fm["axe_dans_bras"]) * 100.0 + max(0.0, fm["anneau_hors"] - RING_FIT) * 400.0
+				pen += max(0.0, 0.55 - fm["axe_dans_bras"]) * 100.0 + self.ring_pen(fm, k)
 				pen += fm["lame_dans_bras"] * 200.0
 				cost = pen * pen
 				if self.vis_w and abs(float(ae.screen(self.ring(kn))[0]) - self._line[1][0]) < 1e-6:
@@ -1627,7 +1638,7 @@ class Lame(Horizon):
 		out = [
 			far_penalty(lo) * 2000.0,
 			max(0.0, 0.55 - fm["axe_dans_bras"]) * 100.0,
-			max(0.0, fm["anneau_hors"] - RING_FIT) * 400.0,
+			self.ring_pen(fm, k),
 			fm["lame_dans_bras"] * 200.0,
 			(ax - self.arm_target(t)) / M_ARM_W,
 		]
@@ -1770,7 +1781,7 @@ class LameN(Lame):
 				w = self.wrist(t)
 				lo = jf.wrist_arm(k, self.grip, math.radians(w[0]), math.radians(w[1]), o[0], o[1])
 				fm = at.frame_measures(G, k, lo)
-				out += [far_penalty(lo) * 2000.0, max(0.0, 0.55 - fm["axe_dans_bras"]) * 100.0, max(0.0, fm["anneau_hors"] - RING_FIT) * 400.0, fm["lame_dans_bras"] * 2000.0]
+				out += [far_penalty(lo) * 2000.0, max(0.0, 0.55 - fm["axe_dans_bras"]) * 100.0, self.ring_pen(fm, k), fm["lame_dans_bras"] * 2000.0]
 				out += self._track(t, lo)
 				c, e = arm_centroid_smooth(lo), edge_top(lo)
 				cL, cLp = self.centre_L(t), self.centre_L(t - H)
@@ -1875,18 +1886,27 @@ class LameO(LameN):
 		clés serrées de la descente (≥ O_CENTRED) où la pente est centrée (PCHIP l'y annulait : creux de vitesse à 22),
 		pente nulle au repos (arrêt sans à-coup) ; renormalisé."""
 		if self._osp_q is None:
-			ts, Rs = self._keys()
-			qs = Rotation.from_matrix(np.array(Rs)).as_quat()
-			for i in range(1, len(qs)):
-				if qs[i] @ qs[i - 1] < 0:
-					qs[i] = -qs[i]
-			tt = np.array(ts)
-			dq = PchipInterpolator(tt, qs, axis=0).derivative()(tt)
-			sel = (tt >= O_CENTRED) & (tt < tt[-1])
-			dq[sel] = np.gradient(qs, tt, axis=0)[sel]
-			dq[-1] = 0.0
-			self._osp_q = CubicHermiteSpline(tt, qs, dq, axis=0)
+			self._osp_q = self._spline(*self._keys())
 		return self._osp_q
+
+	@staticmethod
+	def _spline(ts, Rs, q0=None, d0=None):
+		"""Cette méthode permet de faire la courbe de quaternions par des clés (signe aligné sur q0 ou d'une clé à la
+		suivante, pentes de PCHIP, centrées dès O_CENTRED, nulle au repos) ; d0 : pente imposée à la première clé."""
+		qs = Rotation.from_matrix(np.array(Rs)).as_quat()
+		if q0 is not None and qs[0] @ q0 < 0:
+			qs[0] = -qs[0]
+		for i in range(1, len(qs)):
+			if qs[i] @ qs[i - 1] < 0:
+				qs[i] = -qs[i]
+		tt = np.array(ts)
+		dq = PchipInterpolator(tt, qs, axis=0).derivative()(tt)
+		sel = (tt >= O_CENTRED) & (tt < tt[-1])
+		dq[sel] = np.gradient(qs, tt, axis=0)[sel]
+		dq[-1] = 0.0
+		if d0 is not None:
+			dq[0] = d0
+		return CubicHermiteSpline(tt, qs, dq, axis=0)
 
 	def orient(self, t, bv=None):
 		"""Cette méthode permet de donner l'orientation du couteau à t : publiée jusqu'à O_FROM, courbe par les clés
@@ -1897,6 +1917,75 @@ class LameO(LameN):
 			return self.kR[:3, :3]
 		q = self._curve()(t)
 		return Rotation.from_quat(q / np.linalg.norm(q)).as_matrix()
+
+
+# Variante Q (stab-aspect, étape 1, correctif du 16/12) : montée de O2 telle quelle (0 → Q_SPLIT, validée par
+# l'utilisateur), puis une ligne lente pendant la tenue (anneau hors champ) vers les clés d'aspect de la descente :
+# orientations conçues image par image sur l'anneau de L (worktrees/.briefs/karambit-695-stab-aspect, outils/cles_q.py),
+# bras réellement porté devant la lame (poignet réglé sur le bras de L : grand axe, centre, bord haut) : angle anneau →
+# pointe de la réf., lame visible rapportée au poing, à gauche du poing, même face, sans contresens d'une clé à la
+# suivante. Vecteurs de rotation du couteau en repère caméra. 22 → repos : une seule rotation. Le bras est celui de L
+# partout où il se voit ; le seuil de l'anneau hors du bras ne vaut que quand l'anneau est dans le cadre.
+Q_KEYS = {
+	15: (-1.67253, -1.05814, -1.74195),
+	16: (-1.62759, -1.25522, -1.77533),
+	17: (-1.60790, -1.51195, -1.86682),
+	18: (-1.45099, -1.65074, -2.10882),
+	19: (1.13412, 1.85474, 2.14917),
+	20: (0.45237, 1.99444, 1.84626),
+	22: (-0.56699, 1.87884, 1.52862),
+}  # 21 retirée : la clé d'aspect y faisait une pause et deux retours de roulis, le bras de L passe avant
+Q_SPLIT = float(os.environ.get("STAB_Q_SPLIT", "8.0"))  # fin de la montée d'O2 gardée telle quelle (images)
+
+
+class LameQ(LameO):
+	"""Cette classe permet de construire Q : orientation de O2 jusqu'à Q_SPLIT, puis courbe raccordée (même orientation et
+	même vitesse à Q_SPLIT) par les clés d'aspect Q_KEYS, puis une rotation unique vers le repos ; bras tenu sur celui de
+	L, anneau hors du bras toléré hors du cadre."""
+
+	RING_IN_FRAME = True
+
+	def _desc(self):
+		"""Cette méthode permet de faire la courbe de la descente : orientation et vitesse de O2 à Q_SPLIT, clés d'aspect,
+		repos de l'Idle au repos de la piste."""
+		if getattr(self, "_dsp", None) is None:
+			o2 = self._curve()
+			q0 = o2(Q_SPLIT)
+			ts = [Q_SPLIT] + [float(f) for f in sorted(Q_KEYS)] + [self.rest]
+			Rs = [Rotation.from_quat(q0 / np.linalg.norm(q0)).as_matrix()] + [Rotation.from_rotvec(Q_KEYS[f]).as_matrix() for f in sorted(Q_KEYS)] + [self.kR[:3, :3]]
+			self._dsp = self._spline(ts, Rs, q0=q0, d0=o2.derivative()(Q_SPLIT))
+		return self._dsp
+
+	def orient_curve(self, t):
+		"""Cette méthode permet de donner l'orientation de la courbe à t : O2 jusqu'à Q_SPLIT, courbe de la descente ensuite."""
+		if t <= Q_SPLIT:
+			return LameO.orient(self, t)
+		if t >= self.rest:
+			return self.kR[:3, :3]
+		q = self._desc()(t)
+		return Rotation.from_quat(q / np.linalg.norm(q)).as_matrix()
+
+	def orient(self, t, bv=None):
+		"""Cette méthode permet de donner l'orientation du couteau à t : courbe jusqu'à la dernière clé d'aspect, puis
+		(STAB_Q_FIN=slerp) une seule rotation autour d'un axe fixe vers le repos, partie à la vitesse de la courbe le long
+		de cet axe et arrivée à vitesse nulle (STAB_Q_PERP=1 : la part de la vitesse hors de l'axe s'éteint d'elle-même)."""
+		t_end = float(max(Q_KEYS))
+		if os.environ.get("STAB_Q_FIN", "slerp") != "slerp" or t <= t_end or t >= self.rest:
+			return self.orient_curve(t)
+		if getattr(self, "_fin", None) is None:
+			R0 = self.orient_curve(t_end)
+			v = Rotation.from_matrix(self.kR[:3, :3] @ R0.T).as_rotvec()
+			th = float(np.linalg.norm(v))
+			om = Rotation.from_matrix(R0 @ self.orient_curve(t_end - 0.01).T).as_rotvec() / 0.01  # rad / image
+			s0 = float(om @ v) / (th * th)  # avance initiale (part de la rotation par image)
+			perp = om - v * float(om @ v) / (th * th)  # vitesse hors de l'axe (rad / image)
+			self._fin = (R0, v, s0, perp if os.environ.get("STAB_Q_PERP", "0") == "1" else np.zeros(3))
+		R0, v, s0, perp = self._fin
+		T = self.rest - t_end
+		s = (t - t_end) / T
+		h01, h10 = -2 * s**3 + 3 * s * s, s**3 - 2 * s * s + s
+		corr = perp * T * s * (1 - s) ** 2  # vitesse perp au départ, nulle et immobile au repos
+		return Rotation.from_rotvec(corr).as_matrix() @ Rotation.from_rotvec(v * (h01 + h10 * T * s0)).as_matrix() @ R0
 
 
 def write(pose, path, rest, start=T0, keys=None):
@@ -1963,14 +2052,15 @@ if __name__ == "__main__":
 			write(d, target, d.rest, start=AL_END)
 			check(target)
 			raise SystemExit(0)
-		if name in ("O1", "O2"):
+		if name in ("O1", "O2", "Q"):
 			af.FAR_END += ARM_EXT  # coupe du bras rallongé
 			jf.frame_penalty = far_penalty
 			AL_END = O_FROM  # la publiée n'est gardée que jusqu'à O_FROM (poignet réglé dès là)
 			HZ_KNOTS = [3.5, 4.0, 4.5, 5.0] + HZ_KNOTS  # nœuds du poignet sur le nouveau début du coup
 			N_OFF_KNOTS = [4.0, 5.0] + N_OFF_KNOTS
 			b = Bloc(**BLOC_L)
-			d = LameO(b, screen=name == "O2", **LAME_M, top_x=1.05, end_w=float(os.environ.get("STAB_M_END_W", "0")))
+			cls = LameQ if name == "Q" else LameO
+			d = cls(b, screen=name in ("O2", "Q"), **LAME_M, top_x=1.05, end_w=float(os.environ.get("STAB_M_END_W", "0")))
 			write(d, target, d.rest, start=AL_END)
 			check(target)
 			raise SystemExit(0)
