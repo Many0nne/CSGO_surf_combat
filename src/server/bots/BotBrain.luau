@@ -470,8 +470,12 @@ function BotBrain.update(self: BotBrain, dt: number)
 	if state == "combattre" and self.targetPos then
 		-- Réaction et visée comptées depuis la fin du délai de grâce de la cible (#298), pas depuis qu'il la voit
 		local reactFrom = BotCombatRules.reactionStart(self.seenSince, self.targetSpawnedAt)
-		local looking, fire =
-			BotBehaviorRules.combatGaze(now - reactFrom, if self.lastShot then now - self.lastShot else nil)
+		local cfg = arsenal and arsenal:config()
+		local looking, fire = BotBehaviorRules.combatGaze(
+			now - reactFrom,
+			if self.lastShot then now - self.lastShot else nil,
+			cfg ~= nil and cfg.IsMelee == true
+		)
 		if looking then
 			gaze.lookAt, gaze.aiming = self.targetPos, true
 			if self.targetVisible and BotCombatRules.inSpawnGrace(self.targetSpawnedAt, now) then
