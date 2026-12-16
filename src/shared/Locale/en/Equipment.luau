@@ -14,6 +14,7 @@ return {
 	["D'ORIGINE"] = "DEFAULT",
 	["EMPLACEMENT {n}"] = "SLOT {n}",
 	["ÉQUIPÉ"] = "EQUIPPED",
+	["Équipé"] = "Equipped", -- étiquette d'une carte de skin (charte #772)
 	["CLIC POUR ÉQUIPER"] = "CLICK TO EQUIP",
 	["SKINS  ·  {weapon}"] = "SKINS  ·  {weapon}",
 	["DÉFILER"] = "SCROLL",

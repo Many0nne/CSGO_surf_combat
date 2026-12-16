@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Réglages</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Titillium+Web:wght@400;600;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="position: relative; width: 1280px; height: 720px; overflow: hidden; background: #16181D; color: #F3E9DC; font-family: 'Titillium Web', 'Segoe UI', sans-serif; isolation: isolate">
+<sc-if value="{{ inMenu }}" hint-placeholder-val="{{ true }}"><div style="position: absolute; inset: 0; background: #c9807a"></div><img src="img/scene.webp" alt="" style="position: absolute; left: 0; top: 0; width: 1280px; height: 720px; mix-blend-mode: multiply">
+<div style="position: absolute; inset: 0; background: rgba(12,14,18,.62)"></div>
+<nav style="position: absolute; left: 268px; top: 10px; height: 60px; display: flex; align-items: center; font-size: 18px; font-weight: 600">
+<a href="Inventaire.dc.html" style="height: 44px; padding: 0 13px; display: flex; align-items: center; color: #CFCBC4; text-decoration: none"><span style="color: #CFCBC4; ">Inventaire</span><span style="margin-left: 6px; display: inline-block; min-width: 22px; height: 22px; line-height: 22px; text-align: center; background: #F2A900; color: #15181C; font-weight: 700">3</span></a>
+<a href="Shop.dc.html" style="height: 44px; padding: 0 13px; display: flex; align-items: center; color: #CFCBC4; text-decoration: none"><span style="color: #CFCBC4; ">Shop</span></a>
+<a href="Infos.dc.html" style="height: 44px; padding: 0 13px; display: flex; align-items: center; color: #CFCBC4; text-decoration: none"><span style="color: #CFCBC4; ">Infos</span></a>
+<a href="Apprendre.dc.html" style="height: 44px; padding: 0 13px; display: flex; align-items: center; color: #CFCBC4; text-decoration: none"><span style="color: #CFCBC4; ">Apprendre</span></a>
+<a href="Lobby.dc.html" style="height: 44px; padding: 0 13px; display: flex; align-items: center; color: #CFCBC4; text-decoration: none"><span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 26px; font-weight: 700; text-transform: uppercase; color: #F3E9DC; ">Jouer</span></a>
+<a href="Reglages.dc.html" style="height: 44px; padding: 0 13px; display: flex; align-items: center; color: #CFCBC4; text-decoration: none"><span style="color: #F3E9DC; box-shadow: 0 3px 0 #F3E9DC; ">Réglages</span></a>
+<a href="Feedback.dc.html" style="height: 44px; padding: 0 13px; display: flex; align-items: center; color: #CFCBC4; text-decoration: none"><span style="color: #CFCBC4; ">Feedback</span></a>
+</nav>
+<div style="position: absolute; right: 40px; top: 20px; height: 40px; display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 600"><span>25 000</span><svg width="30" height="22" viewBox="0 0 30 22" role="img" aria-label="dollars" style="flex: none"><path d="M1 4h28v14H1z" fill="#3F8F3C"/><path d="M3 6h24v10H3z" fill="#68BA5C"/><circle cx="15" cy="11" r="4" fill="#3F8F3C"/></svg><span style="margin-left: 10px">320</span><svg width="26" height="24" viewBox="0 0 26 24" role="img" aria-label="gemmes" style="flex: none"><path d="M6 1h14l5 7-12 15L1 8z" fill="#2E86E0"/><path d="M6 1h14l5 7H1z" fill="#8FD0FF"/></svg></div>
+</sc-if><sc-if value="{{ inGame }}" hint-placeholder-val="{{ false }}"><img src="img/jeu_ciel.webp" alt="" style="position: absolute; left: 0; top: 0; width: 1280px; height: 720px"><div style="position: absolute; inset: 0; background: rgba(12,14,18,.82)"></div><div style="position: absolute; left: 440px; top: 10px; width: 400px; text-align: center; font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 44px; line-height: 56px; font-weight: 700; text-shadow: 2px 2px 0 rgba(0,0,0,.65)">2:37</div></sc-if><div style="position: absolute; left: 20px; top: 14px; display: flex; gap: 10px" aria-hidden="true"><div style="width: 52px; height: 52px; border-radius: 26px; background: rgba(17,20,24,.85); display: flex; align-items: center; justify-content: center"><div style="width: 20px; height: 20px; border-radius: 3px; background: #F3E9DC; transform: rotate(14deg)"></div></div><div style="width: 168px; height: 52px; border-radius: 26px; background: rgba(17,20,24,.85); display: flex; align-items: center; justify-content: space-evenly"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#F3E9DC" stroke-width="2"><path d="M2 5h22M2 13h22M2 21h22"/></svg><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#F3E9DC" stroke-width="2"><path d="M2 4h22v15h-7l-4 4-4-4H2zM8 10h10M10 14h6"/></svg><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#F3E9DC" stroke-width="2"><path d="M9 3h8v12H9zM5 12c0 10 16 10 16 0M13 20v4M8 24h10"/></svg></div></div>
+
+<div role="tablist" style="position: absolute; left: 40px; top: 84px; width: 248px; display: flex; flex-direction: column; gap: 6px"><sc-for list="{{ cats }}" as="c" hint-placeholder-count="8"><button type="button" role="tab" onClick="{{ c.pick }}" aria-selected="{{ c.on }}" style="margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; height: 48px; box-sizing: border-box; padding: 0 16px; background: {{ c.bg }}; color: {{ c.ink }}; font-size: 18px; font-weight: 700">{{ c.name }}</button></sc-for></div>
+<div style="position: absolute; left: 328px; top: 84px; width: 912px"><h1 style="font-family: Oswald, 'Arial Narrow', sans-serif; text-transform: uppercase; margin: 0; font-size: 56px; line-height: 64px; font-weight: 700; white-space: nowrap; ">{{ title }}</h1></div>
+<div style="position: absolute; left: 328px; top: 164px; width: {{ rowW }}"><sc-for list="{{ rows }}" as="r" hint-placeholder-count="5"><div style="height: 54px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(243,233,220,.12)"><span style="font-size: 18px; font-weight: 600">{{ r.name }}</span>
+<sc-if value="{{ r.isSeg }}" hint-placeholder-val="{{ true }}"><span style="display: flex; gap: 2px"><sc-for list="{{ r.opts }}" as="o" hint-placeholder-count="2"><button type="button" onClick="{{ o.go }}" aria-pressed="{{ o.on }}" style="margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; min-width: 112px; height: 40px; padding: 0 14px; text-align: center; background: {{ o.bg }}; color: {{ o.ink }}; font-size: 18px; font-weight: 700">{{ o.n }}</button></sc-for></span></sc-if>
+<sc-if value="{{ r.isSlide }}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; gap: 24px"><span style="position: relative; width: {{ trackW }}; height: 44px"><span style="position: absolute; left: 0; right: 0; top: 20px; height: 4px; background: rgba(243,233,220,.28)"></span><span style="position: absolute; left: 0; top: 20px; height: 4px; width: {{ r.pct }}; background: #F3E9DC"></span><span style="position: absolute; left: {{ r.pct }}; top: 11px; width: 22px; height: 22px; margin-left: -11px; border-radius: 11px; background: #F3E9DC"></span><input type="range" aria-label="{{ r.name }}" min="{{ r.min }}" max="{{ r.max }}" step="{{ r.step }}" value="{{ r.raw }}" onInput="{{ r.slide }}" onChange="{{ r.slide }}" style="position: absolute; inset: 0; width: 100%; height: 44px; margin: 0; opacity: 0; cursor: pointer"></span><span style="width: 56px; text-align: right; font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 22px; font-weight: 700">{{ r.val }}</span></span></sc-if>
+<sc-if value="{{ r.isKey }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ r.grab }}" style="margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; min-width: 48px; height: 40px; padding: 0 14px; text-align: center; background: {{ r.keyBg }}; color: #15181C; font-size: 20px; font-weight: 700">{{ r.key }}</button></sc-if>
+<sc-if value="{{ r.isColor }}" hint-placeholder-val="{{ false }}"><span style="display: flex; gap: 14px; padding-right: 6px"><sc-for list="{{ r.colors }}" as="o" hint-placeholder-count="6"><button type="button" onClick="{{ o.go }}" aria-label="{{ o.n }}" aria-pressed="{{ o.on }}" style="margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; width: 44px; height: 32px; background: {{ o.col }}; box-shadow: {{ o.ring }}"></button></sc-for></span></sc-if></div></sc-for></div>
+<sc-if value="{{ aim }}" hint-placeholder-val="{{ false }}"><div style="position: absolute; left: 1098px; top: 164px; width: 142px"><div style="font-size: 16px; line-height: 24px; font-weight: 700; color: #CFCBC4; margin-bottom: 6px">Aperçu</div><div style="position: relative; height: 142px; overflow: hidden; background: #DDD6CA"><sc-for list="{{ cross }}" as="b" hint-placeholder-count="4"><span style="position: absolute; left: {{ b.x }}; top: {{ b.y }}; width: {{ b.w }}; height: {{ b.h }}; background: {{ b.c }}; opacity: {{ b.op }}; box-shadow: {{ b.sh }}"></span></sc-for></div><div style="position: relative; height: 142px; margin-top: 8px; overflow: hidden; background: #1D2024"><sc-for list="{{ cross }}" as="b" hint-placeholder-count="4"><span style="position: absolute; left: {{ b.x }}; top: {{ b.y }}; width: {{ b.w }}; height: {{ b.h }}; background: {{ b.c }}; opacity: {{ b.op }}; box-shadow: {{ b.sh }}"></span></sc-for></div></div></sc-if>
+<div style="position: absolute; left: 328px; top: 632px; display: flex; gap: 12px"><sc-if value="{{ inGame }}" hint-placeholder-val="{{ false }}"><a href="Jeu-Menu.dc.html" style="box-sizing: border-box; width: 220px; height: 56px; display: flex; align-items: center; justify-content: center; gap: 10px; background: rgba(243,233,220,.16); color: #F3E9DC; font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 24px; font-weight: 700; white-space: nowrap; text-decoration: none; ">RETOUR</a></sc-if><button type="button"  onClick="{{ reset }}" style="margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; box-sizing: border-box; width: 220px; height: 56px; display: flex; align-items: center; justify-content: center; gap: 10px; background: rgba(243,233,220,.16); color: #F3E9DC; font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 24px; font-weight: 700; white-space: nowrap; text-decoration: none; ">RÉTABLIR</button></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"cat": {"editor": null}, "wait": {"editor": null}, "ingame": {"editor": null}, "$preview": {"width": 1280, "height": 720}}'>
+
+const yes = (a, b, v = 0) => ({ opts: [a, b], v });
+const CATS = [
+  ['Général', [['Langue', yes('Français', 'English')], ['Conseils après une élimination', yes('Activés', 'Coupés')], ["Démo d'entraînement", yes('Affichée', 'Masquée')]]],
+  ['Souris', [['Sensibilité', { min: 0.01, max: 1, v: 0.1, d: 2 }], ['Multiplicateur lunette', { min: 0.5, max: 2, v: 1, d: 2 }]]],
+  ['Manette', [['Sensibilité', { min: 0.2, max: 3, v: 1, d: 2 }]]],
+  ['Mouvement', [['Auto-bhop', yes('Activé', 'Coupé')]]],
+  ['Son', [['Volume général', { min: 0, max: 100, v: 100, d: 0 }], ['Volume des armes', { min: 0, max: 100, v: 100, d: 0 }], ['Volume des annonces', { min: 0, max: 100, v: 100, d: 0 }], ['Volume des pas', { min: 0, max: 100, v: 100, d: 0 }], ['Musique', yes('Activée', 'Coupée', 1)], ['Musique au menu', { min: 0, max: 100, v: 100, d: 0 }], ['Musique en partie', { min: 0, max: 100, v: 35, d: 0 }]]],
+  ['Touches', [['Arme suivante à la molette', { opts: ['Vers le bas', 'Vers le haut', 'Aucune'], v: 0 }], ['Arme 1 · AWP', { key: '1' }], ['Arme 2 · Couteau', { key: '2' }], ['Masquer le HUD', { key: 'H' }]]],
+  ['Graphismes', [['Ombres', yes('Activées', 'Coupées')], ['Affichage des touches', { opts: ['Désactivé', 'Simple', 'Complet'], v: 0 }], ['Échelle du HUD', { min: 50, max: 100, v: 100, d: 0 }]]],
+  ['Viseur', [['Visée simplifiée', yes('Activée', 'Coupée', 1)], ['Couleur', { colors: true, v: 0 }], ['Longueur', { min: 2, max: 20, v: 9, d: 0 }], ['Épaisseur', { min: 1, max: 6, v: 2, d: 0 }], ['Écart central', { min: 0, max: 15, v: 5, d: 0 }], ['Point central', yes('Affiché', 'Masqué', 1)], ['Contour', yes('Affiché', 'Masqué')], ['Opacité', { min: 0.2, max: 1, v: 1, d: 2 }]]]
+];
+const COLORS = [['Os', '#F3E9DC'], ['Blanc', '#FFFFFF'], ['Ambre', '#F2A900'], ['Rouge', '#E23A28'], ['Vert', '#60DE70'], ['Cyan', '#4AD6F0']];
+const start = () => CATS.map(([, rows]) => rows.map(([, r]) => r.key ?? r.v));
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { cat: p.cat ?? 0, vals: start(), wait: p.wait ?? -1 };
+    this.onKey = (e) => { const s = this.state; if (s.wait < 0) return; e.preventDefault(); if (e.key === 'Escape') this.setState({ wait: -1 }); else this.put(s.wait, e.key.length === 1 ? e.key.toUpperCase() : e.key, { wait: -1 }); }; }
+  componentDidMount() { window.addEventListener('keydown', this.onKey); }
+  componentWillUnmount() { window.removeEventListener('keydown', this.onKey); }
+  put(i, v, more = {}) { const s = this.state; this.setState({ ...more, vals: s.vals.map((c, k) => k === s.cat ? c.map((x, j) => j === i ? v : x) : c) }); }
+  renderVals() {
+    const st = this.state, [title, rows] = CATS[st.cat], aim = st.cat === 7, v = st.vals[st.cat];
+    const seg = (on) => ({ bg: on ? '#F3E9DC' : 'rgba(243,233,220,.1)', ink: on ? '#15181C' : '#F3E9DC' });
+    const [, color, len, thick, gap, dot, line, op] = st.vals[7], c = COLORS[color][1], o = len + gap + 1;
+    const bar = (x, y, w, h) => ({ x: (71 + x) + 'px', y: (71 + y) + 'px', w: w + 'px', h: h + 'px' }), t = thick / 2;
+    return { title, inMenu: !this.props.ingame, inGame: !!this.props.ingame, aim, rowW: aim ? '732px' : '912px', trackW: aim ? '300px' : '420px',
+      cats: CATS.map(([name], i) => ({ name, on: i === st.cat, ...seg(i === st.cat), bg: i === st.cat ? '#F3E9DC' : 'rgba(12,14,18,.6)', pick: () => this.setState({ cat: i, wait: -1 }) })),
+      rows: rows.map(([name, r], i) => ({ name, isSeg: !!r.opts, isSlide: r.max !== undefined, isKey: !!r.key, isColor: !!r.colors,
+        opts: (r.opts ?? []).map((n, k) => ({ n, on: v[i] === k, ...seg(v[i] === k), go: () => this.put(i, k) })),
+        colors: (r.colors ? COLORS : []).map(([n, col], k) => ({ n, col, on: v[i] === k, ring: v[i] === k ? '0 0 0 3px rgba(12,14,18,1), 0 0 0 6px #F3E9DC' : 'none', go: () => this.put(i, k) })),
+        min: r.min, max: r.max, step: r.d ? 0.01 : 1, raw: r.max ? v[i] : 0, val: r.max ? Number(v[i]).toFixed(r.d) : '', pct: r.max ? (100 * (v[i] - r.min) / (r.max - r.min)) + '%' : '0%', slide: (e) => this.put(i, Number(e.target.value)),
+        key: st.wait === i ? 'Appuie…' : v[i], keyBg: st.wait === i ? '#F2A900' : '#F3E9DC', grab: () => this.setState({ wait: st.wait === i ? -1 : i }) })),
+      reset: () => this.setState({ wait: -1, vals: st.vals.map((x, k) => k === st.cat ? start()[k] : x) }),
+      cross: [bar(-t, -o, thick, len), bar(-t, gap + 1, thick, len), bar(-o, -t, len, thick), bar(gap + 1, -t, len, thick)].concat(dot === 0 ? [bar(-t, -t, thick, thick)] : []).map((b) => ({ ...b, c, op, sh: line === 0 ? '0 0 0 1px #15181C' : 'none' })) };
+  }
+}
+</script>
+</body>
+</html>
