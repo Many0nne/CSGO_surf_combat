@@ -100,6 +100,17 @@ local Fonts = {
 	MonoBold      = Font.new(ROBOTO_MONO, Enum.FontWeight.Bold),
 }
 
+-- Taille Roblox d'un texte de la maquette (#772, étape 2) : à TextSize égal, Roblox dessine Oswald et Titillium à 0,70
+-- de la taille CSS (mesuré dans Studio : IREZUMI en Oswald 700 fait 165 px de large à TextSize 72, 233 px sur la
+-- maquette à font-size 72 ; « Skins », « Exceptionnel », « ÉQUIPÉ » : même rapport). Un px CSS vaut donc 1,42 TextSize.
+local CSS_TEXT = 1.42
+
+-- Cette méthode permet de convertir une taille de texte CSS des maquettes de la refonte en TextSize Roblox (plafonné à
+-- 100 par Roblox) lorsqu'un jeton de la charte est défini.
+local function css(px: number): number
+	return math.min(100, math.round(px * CSS_TEXT))
+end
+
 -- Tailles de texte (px à la résolution de référence, 100 max côté Roblox)
 -- stylua: ignore
 local TextSize = {
@@ -115,19 +126,19 @@ local TextSize = {
 	Small   = 14,
 	Caption = 12,
 	Micro   = 11,
-	-- Charte #772 (rôle : police)
-	NameHero  = 88, -- skin obtenu, nom de la map : Display, capitales
-	Name      = 72, -- nom du skin, de la caisse ou de l'état (68 à 72) : Display, capitales
-	NameMin   = 68,
-	PageTitle = 56, -- titre d'une page à lire : Display, capitales
-	PlayTab   = 26, -- JOUER dans la barre : Display, capitales
-	Button    = 24, -- bouton : Display, capitales
-	FigureMax = 34, -- chiffre mis en avant (22 à 34) : Display
-	Figure    = 22, -- chiffre mis en avant, valeur d'un curseur : Display
-	Label     = 18, -- onglet, nom de carte, libellé : BodySemi ou BodyBold
-	PhraseMax = 20, -- phrase (18 à 20) : BodySemi
-	Phrase    = 18,
-	Detail    = 16, -- détail : BodySemi, plancher (= Min)
+	-- Charte #772 (rôle : police) : px CSS des maquettes convertis (css, CSS_TEXT ci-dessus), plafonnés à 100
+	NameHero  = css(88), -- skin obtenu, nom de la map : Display, capitales (125 voulu, plafonné : UIScale à prévoir)
+	Name      = css(72), -- nom du skin, de la caisse ou de l'état (68 à 72) : Display, capitales (102 voulu)
+	NameMin   = css(68),
+	PageTitle = css(56), -- titre d'une page à lire : Display, capitales
+	PlayTab   = css(26), -- JOUER dans la barre : Display, capitales
+	Button    = css(24), -- bouton : Display, capitales
+	FigureMax = css(34), -- chiffre mis en avant (22 à 34) : Display
+	Figure    = css(22), -- chiffre mis en avant, valeur d'un curseur : Display
+	Label     = css(18), -- onglet, nom de carte, libellé : BodySemi ou BodyBold
+	PhraseMax = css(20), -- phrase (18 à 20) : BodySemi
+	Phrase    = css(18),
+	Detail    = css(16), -- détail : BodySemi, plancher de la charte (16 px CSS)
 }
 
 local Style = Enum.EasingStyle
@@ -144,6 +155,7 @@ local Motion = {
 	Band    = TweenInfo.new(0.45, Style.Quint, Dir.InOut),  -- bandeau de fin de round
 	Pop     = TweenInfo.new(0.3, Style.Back, Dir.Out),      -- compteur
 	Color   = TweenInfo.new(0.2, Style.Quad, Dir.Out),      -- changement de couleur
+	Tint    = TweenInfo.new(0.4, Style.Quad, Dir.Out),      -- teinte du décor des menus (#772)
 	Hit     = TweenInfo.new(0.25, Style.Quad, Dir.In),      -- disparition du hitmarker
 	Blink   = TweenInfo.new(0.5, Style.Linear, Dir.InOut, -1, true), -- timer < 30 s
 	Stagger = 0.035,                                        -- décalage entre lignes
@@ -170,5 +182,6 @@ return {
 	TextSize = TextSize,
 	Motion = Motion,
 	Layout = Layout,
+	CssText = CSS_TEXT,
 	CrosshairPalette = CrosshairPalette,
 }

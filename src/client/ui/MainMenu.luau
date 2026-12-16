@@ -1,11 +1,11 @@
 -- Menu principal (docs/ui.md) : derrière, le personnage du jeu en pose sur une copie de la map (#253, MenuScene) ; on
--- choisit à la souris système, rien ne se tire. Titre en haut à gauche, onglets ARMES · SHOP · INFOS · APPRENDRE · JOUER ·
--- RÉGLAGES · FEEDBACK en haut au centre (au-dessus des écrans secondaires, qui s'ouvrent dessous ; l'onglet ouvert est
--- souligné d'ambre, #308), statistiques du joueur en bas à droite (#301, StatsCard). L'onglet ARMES est l'écran
--- d'équipement (#280, disposition de #308, EquipmentScreen) : tout
--- à gauche (titre, arme montrée, onglets des emplacements, grille de cartes), le personnage à droite tient l'arme
--- survolée ou celle de l'emplacement actif. Solde en dollars (#391, #736) en haut à droite, sur toutes les pages du menu,
--- avec dessous la récompense du jour (#616, DailyRewardBlock).
+-- choisit à la souris système, rien ne se tire. Titre en haut à gauche, onglets INVENTAIRE · SHOP · INFOS · APPRENDRE ·
+-- JOUER · RÉGLAGES · FEEDBACK en haut au centre (au-dessus des écrans secondaires, qui s'ouvrent dessous ; l'onglet
+-- ouvert est souligné d'ambre, #308). L'onglet INVENTAIRE, page d'arrivée, est l'Inventaire de la refonte (#772, étape 2,
+-- InventoryScreen) : décor teinté plein écran qui couvre le personnage, sans le titre du jeu (il chevauchait la colonne
+-- et disparaît à l'étape 3 avec la nouvelle barre du haut). La fiche de statistiques de l'ancien accueil (#301,
+-- StatsCard) n'y a plus de place : elle rejoint Jouer à l'étape 3. Solde en dollars (#391, #736) en haut à droite, sur
+-- toutes les pages du menu, avec dessous la récompense du jour (#616, DailyRewardBlock).
 -- JOUER ouvre le lobby (#523, LobbyScreen) : page du menu comme les autres, d'où LANCER fait entrer dans la manche.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,11 +18,10 @@ local WalletRules = require(Shared:WaitForChild("WalletRules"))
 local EconomyRules = require(Shared:WaitForChild("EconomyRules"))
 local LocalWallet = require(script.Parent.Parent.systems.inventory.LocalWallet)
 local MenuScene = require(script.Parent.Parent.systems.game.MenuScene)
-local EquipmentScreen = require(script.Parent.EquipmentScreen)
+local InventoryScreen = require(script.Parent.InventoryScreen)
 local MenuCursor = require(script.Parent.MenuCursor)
 local MenuPage = require(script.Parent.MenuPage)
 local MenuShot = require(script.Parent.MenuShot)
-local StatsCard = require(script.Parent.StatsCard)
 local DailyRewardBlock = require(script.Parent.DailyRewardBlock)
 local UIKit = require(script.Parent.UIKit)
 
@@ -47,11 +46,11 @@ local GEM_GAP = 20 -- écart entre l'icône des dollars et le montant des gemmes
 local REWARD_Y = TABS_Y + 50
 local REWARD_SHOP_Y = 148
 local BALANCE_COUNT_TIME = 0.6 -- s pour compter jusqu'au nouveau solde à l'arrivée des jetons
--- Onglets, de gauche à droite ; ARMES est l'accueil (le personnage et son arme), JOUER l'appel à l'action, APPRENDRE
--- juste avant (#285 : on apprend le geste, puis on joue), SHOP à côté d'ARMES (#347 : les caisses donnent les skins).
--- JOUER ouvre le lobby (#523) : page soulignée comme les autres une fois ouverte
+-- Onglets, de gauche à droite ; INVENTAIRE est la page d'arrivée (ARMES jusqu'à #772), JOUER l'appel à l'action,
+-- APPRENDRE juste avant (#285 : on apprend le geste, puis on joue), SHOP à côté d'INVENTAIRE (#347 : les caisses donnent
+-- les skins). JOUER ouvre le lobby (#523) : page soulignée comme les autres une fois ouverte
 local TABS = {
-	{ key = "home", text = "ARMES" },
+	{ key = "home", text = "INVENTAIRE" },
 	{ key = "shop", text = "SHOP" },
 	{ key = "infos", text = "INFOS" },
 	{ key = "learn", text = "APPRENDRE" },
@@ -71,6 +70,7 @@ end
 local gui: ScreenGui
 local tabsGui: ScreenGui
 local content: Frame
+local titleColumn: Frame
 local tabs: { [string]: MenuShot.Choice } = {}
 local underlines: { [string]: Frame } = {}
 local choices: { MenuShot.Choice } = {}
@@ -354,30 +354,27 @@ end
 -- Cette méthode permet de poser le titre du jeu avec les onglets, au-dessus des écrans secondaires (#308 : il reste
 -- affiché sur toutes les pages, hors du fond de coin de ces écrans), lorsque le menu est initialisé.
 local function buildTitleColumn(root: Frame)
-	local titleColumn =
+	titleColumn =
 		UIKit.frame({ Name = "TitleColumn", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = root })
 	buildTitle(titleColumn)
 	MenuPage.followTopbar(root, titleColumn)
 end
 
--- Cette méthode permet de construire l'accueil (statistiques, écran d'équipement) lorsque le menu est initialisé.
-local function buildContent(root: Frame)
-	content = UIKit.frame({ Name = "Content", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = root })
-	-- Colonne de gauche, décalée d'un bloc sous la barre de Roblox dans les petites fenêtres (#306)
-	local column =
-		UIKit.frame({ Name = "LeftColumn", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = content })
-	local statsCard = StatsCard.build(content)
-	EquipmentScreen.build(content, column, statsCard, StatsCard.Reserved)
-	MenuPage.followTopbar(root, column)
+-- Cette méthode permet de construire l'Inventaire (#772 : décor plein écran, bloc centré à sa propre échelle, hors de
+-- l'échelle des anciens écrans) lorsque le menu est initialisé.
+local function buildContent(container: ScreenGui)
+	content =
+		UIKit.frame({ Name = "Content", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = container })
+	InventoryScreen.build(content)
 end
 
--- Cette méthode permet de passer les touches et la molette à l'écran d'équipement lorsque le joueur est sur l'accueil.
+-- Cette méthode permet de passer les touches des emplacements à l'Inventaire lorsque le joueur y est.
 local function onWeaponInput(input: InputObject, processed: boolean)
-	-- Saisie du chat (#541) : la molette y fait défiler le fil, pas les emplacements
+	-- Saisie du chat (#541) : les touches y écrivent, elles ne changent pas d'emplacement
 	if processed or currentPage ~= "home" or UserInputService:GetFocusedTextBox() then
 		return
 	end
-	EquipmentScreen.onInput(input)
+	InventoryScreen.onInput(input)
 end
 
 -- Cette méthode permet de créer un ScreenGui du menu lorsque celui-ci est initialisé.
@@ -418,7 +415,7 @@ function MainMenu.init(
 	gui = makeGui("MainMenu", 1)
 	-- Les onglets passent au-dessus des écrans secondaires (DisplayOrder 2 et 3), qui s'ouvrent dessous
 	tabsGui = makeGui("MenuTabs", 4)
-	buildContent(UIKit.scaledRoot(gui))
+	buildContent(gui)
 	local tabsRoot = UIKit.scaledRoot(tabsGui)
 	buildTitleColumn(tabsRoot)
 	buildTabs(tabsRoot)
@@ -441,14 +438,15 @@ function MainMenu.init(
 	end)
 end
 
--- Cette méthode permet de changer la page active (onglet en os, fiche et équipement sur l'accueil seulement) lorsque
--- l'orchestrateur ouvre un écran secondaire ou revient à l'accueil ; l'équipement repart sur SNIPER en partant.
+-- Cette méthode permet de changer la page active (onglet en os, Inventaire sur sa page seulement, titre du jeu ailleurs)
+-- lorsque l'orchestrateur ouvre un écran secondaire ou revient à l'Inventaire ; il repart sur le Sniper en partant.
 function MainMenu.setPage(page: Page)
 	if not gui then
 		return
 	end
 	currentPage = page
 	content.Visible = page == "home"
+	titleColumn.Visible = page ~= "home"
 	for key, tab in tabs do
 		tab.setSelected(key == page)
 	end
@@ -458,10 +456,10 @@ function MainMenu.setPage(page: Page)
 	if rewardBlock then
 		rewardBlock.setTop(if page == "shop" then REWARD_SHOP_Y else REWARD_Y)
 	end
-	-- Hors de l'onglet ARMES, le personnage repasse au centre, derrière le bloc de l'écran ouvert
+	-- Hors de l'Inventaire, le personnage repasse au centre, derrière le bloc de l'écran ouvert
 	MenuScene.setCentered(page ~= "home")
 	if page ~= "home" then
-		EquipmentScreen.reset()
+		InventoryScreen.reset()
 	end
 end
 
@@ -522,7 +520,7 @@ function MainMenu.hide()
 		for _, choice in choices do
 			choice.reset()
 		end
-		EquipmentScreen.reset()
+		InventoryScreen.reset()
 	end
 	-- Verrou d'une action exclusive levé ici : sans cela, les choix du menu en partie et de ses Réglages restaient sans
 	-- effet (#157). Aucun choix ne le pose plus depuis #523 (JOUER ouvre le lobby)

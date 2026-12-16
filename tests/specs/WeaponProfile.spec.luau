@@ -107,20 +107,16 @@ return function(T, Loader)
 			T.expectEqual(same(extents, Vector3.new(9.15, 1.83, 0.61)), true)
 		end)
 
-		-- #444, #695 : pièces du Karambit (repère d'export de l'ancien Ka-Bar, retiré en #703) aux mêmes axes, lame le
-		-- long de -Z de Handle, dos de lame en +Y (Roblox = (x, z, -y) Blender, tools/export_mesh_fbx.py) ; boîte
-		-- 0,32 × 0,75 × 3,73 (celle du Ka-Bar, valeur de test)
-		T.it(
-			"Karambit : pointe (-Z de Handle) à droite, dos (+Y) en haut, même pose que ses vignettes d'avant",
-			function()
-				local size = Vector3.new(0.32, 0.75, 3.73)
-				local old, oldExtents = WeaponProfile.frame(tilted, size, nil)
-				local profile, extents = WeaponProfile.frame(tilted, size, WeaponProfile.REFERENCES.Karambit)
-				T.expectEqual(same(profile.XVector, -tilted.ZVector), true)
-				T.expectEqual(same(profile.YVector, tilted.YVector), true)
-				T.expectEqual(same(profile.XVector, old.XVector) and same(profile.ZVector, old.ZVector), true)
-				T.expectEqual(same(extents, oldExtents), true)
-			end
-		)
+		-- #695 puis #772 (reprise de l'étape 2) : le Karambit se montrait debout (anneau en bas, lame en haut le long de
+		-- +Y de sa boîte) ; couché comme les autres couteaux, l'anneau à gauche et la lame à droite (+Y), le croc en haut
+		-- (+Z), même face qu'avant (+X vers celui qui regarde). Boîte 0,20 x 2,82 x 1,17 (mesurée dans Studio)
+		T.it("Karambit : lame (+Y de la boîte) à droite, croc (+Z) en haut, même face qu'avant (+X)", function()
+			local size = Vector3.new(0.2, 2.82, 1.17)
+			local profile, extents = WeaponProfile.frame(tilted, size, WeaponProfile.REFERENCES.Karambit)
+			T.expectEqual(same(profile.XVector, tilted.YVector), true)
+			T.expectEqual(same(profile.YVector, tilted.ZVector), true)
+			T.expectEqual(same(profile.ZVector, tilted.XVector), true)
+			T.expectEqual(same(extents, Vector3.new(2.82, 1.17, 0.2)), true)
+		end)
 	end)
 end
