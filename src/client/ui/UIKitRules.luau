@@ -206,6 +206,21 @@ function UIKitRules.menuLayout(width: number, height: number, topInset: number):
 	}
 end
 
+-- Barre du haut des menus refaits (SPEC section 6) : onglets à partir de x = 268 du bloc, à y = 10, 60 px de haut
+UIKitRules.TOP_BAR_X = 268
+UIKitRules.TOP_BAR_Y = 10
+UIKitRules.TOP_BAR_HEIGHT = 60
+UIKitRules.TOP_BAR_GAP = 8 -- écart minimal (px écran) entre les boutons Roblox et le premier onglet
+
+-- Cette méthode permet de placer la barre du haut d'un menu refait (px écran) lorsque la fenêtre ou la barre de Roblox
+-- change : à x = 268 du bloc, mais jamais sur les boutons Roblox (`insetLeft` : bord gauche de la zone libre de
+-- `GuiService.TopbarInset`), à y = 10 du bloc ; fixe quand le bloc défile (le haut du bloc défilant n'y entre pas).
+function UIKitRules.topBarPosition(layout: MenuLayout, insetLeft: number): (number, number)
+	local x = math.max(layout.x + UIKitRules.TOP_BAR_X * layout.scale, insetLeft + UIKitRules.TOP_BAR_GAP)
+	local y = layout.y + UIKitRules.TOP_BAR_Y * layout.scale
+	return math.floor(x + 0.5), math.floor(y + 0.5)
+end
+
 -- Cette méthode permet de savoir si un petit rendu d'arme (`length` x `height` de profil) doit être cadré à la hauteur et
 -- coupé lorsqu'il est posé dans un cadre de rapport `aspect` : arme bien plus allongée que le cadre (AWP).
 function UIKitRules.smallArtCrops(length: number, height: number, aspect: number): boolean

@@ -1,12 +1,13 @@
--- Menu principal (docs/ui.md) : derrière, le personnage du jeu en pose sur une copie de la map (#253, MenuScene) ; on
--- choisit à la souris système, rien ne se tire. Titre en haut à gauche, onglets INVENTAIRE · SHOP · INFOS · APPRENDRE ·
--- JOUER · RÉGLAGES · FEEDBACK en haut au centre (au-dessus des écrans secondaires, qui s'ouvrent dessous ; l'onglet
--- ouvert est souligné d'ambre, #308). L'onglet INVENTAIRE, page d'arrivée, est l'Inventaire de la refonte (#772, étape 2,
--- InventoryScreen) : décor teinté plein écran qui couvre le personnage, sans le titre du jeu (il chevauchait la colonne
--- et disparaît à l'étape 3 avec la nouvelle barre du haut). La fiche de statistiques de l'ancien accueil (#301,
--- StatsCard) n'y a plus de place : elle rejoint Jouer à l'étape 3. Solde en dollars (#391, #736) en haut à droite, sur
--- toutes les pages du menu, avec dessous la récompense du jour (#616, DailyRewardBlock).
--- JOUER ouvre le lobby (#523, LobbyScreen) : page du menu comme les autres, d'où LANCER fait entrer dans la manche.
+-- Menu principal (docs/ui.md « Charte de la refonte », #772 étape 3). Barre du haut de la refonte (SPEC section 6) :
+-- onglets Inventaire · Shop · Infos · Apprendre · JOUER · Réglages · Feedback à partir de x = 268 du bloc (après les
+-- boutons Roblox), JOUER en Display 26 sans boîte, trait os de 3 px sous l'onglet ouvert qui glisse d'un onglet à
+-- l'autre (Motion.Nav) ; solde dollars puis gemmes à droite (marge 40). Dessous, un seul décor teinté pour tout le menu
+-- (MenuDecor) : il ne bouge pas quand la page change, seul le contenu entre en fondu avec 12 px de montée
+-- (Motion.Enter) pendant que l'ancien sort (Motion.Exit). Pages refaites : Inventaire (InventoryScreen) et Jouer
+-- (LobbyScreen, page d'arrivée du menu) ; les autres écrans (Réglages, Infos, Apprendre, Feedback, Shop) gardent leur
+-- gabarit jusqu'à leur étape, sur la scène 3D du menu (MenuScene, copie de la map). On choisit à la souris système,
+-- rien ne se tire. Récompense du jour (#616, DailyRewardBlock) inchangée : masquée tant que le shop l'est.
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -16,68 +17,86 @@ local Locale = require(Shared:WaitForChild("Locale"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local WalletRules = require(Shared:WaitForChild("WalletRules"))
 local EconomyRules = require(Shared:WaitForChild("EconomyRules"))
+local InventoryRules = require(Shared:WaitForChild("InventoryRules"))
+local LocalInventory = require(script.Parent.Parent.systems.inventory.LocalInventory)
 local LocalWallet = require(script.Parent.Parent.systems.inventory.LocalWallet)
 local MenuScene = require(script.Parent.Parent.systems.game.MenuScene)
 local InventoryScreen = require(script.Parent.InventoryScreen)
+local InventoryScreenRules = require(script.Parent.InventoryScreenRules)
 local MenuCursor = require(script.Parent.MenuCursor)
-local MenuPage = require(script.Parent.MenuPage)
+local MenuDecor = require(script.Parent.MenuDecor)
 local MenuShot = require(script.Parent.MenuShot)
 local DailyRewardBlock = require(script.Parent.DailyRewardBlock)
 local UIKit = require(script.Parent.UIKit)
+local UIKitRules = require(script.Parent.UIKitRules)
 
 local C = UITheme.Colors
 local F = UITheme.Fonts
+local TS = UITheme.TextSize
+local Motion = UITheme.Motion
 
 export type Page = "home" | "shop" | "infos" | "learn" | "settings" | "feedback" | "lobby"
 
 local MainMenu = {}
 
-local EDGE = MenuPage.Edge -- marge de la maquette (px à 720 de haut)
--- Sous les boutons Roblox du coin haut gauche (plus bas si la fenêtre est petite, MenuPage.followTopbar)
-local TITLE_Y = MenuPage.GameTitleY
-local TABS_Y = 18
-local NOTICE_Y = 72 -- message sous les onglets (apparition impossible, #219)
-local NOTICE_TIME = 5 -- s d'affichage de ce message
--- Solde en dollars (#391, #736), à droite à hauteur des onglets : montant en os puis icône des dollars (#752)
-local BALANCE_SIZE = 24
-local BALANCE_ICON_SIZE = 36 -- côté de l'icône : à 26 px, l'utilisateur la trouvait trop petite (#752)
-local GEM_GAP = 20 -- écart entre l'icône des dollars et le montant des gemmes (#755), en plus des 8 px de la ligne
+-- Pages refaites (#772) : décor teinté du menu et barre du haut immobiles, contenu en fondu ; les autres pages
+-- montrent encore la scène 3D (copie de la map) derrière leur bloc centré
+local REFONTE_PAGES: { [string]: boolean } = { home = true, lobby = true }
+-- Montée du contenu qui entre (px de maquette, SPEC section 5)
+local ENTER_RISE = 12
+-- Barre du haut (px de maquette) : onglets de 44 px centrés dans la barre de 60, solde à droite (marge 40, y = 20)
+local TAB_HEIGHT = 44
+local BALANCE_RIGHT = 40
+local BALANCE_TOP = 20
+local BALANCE_HEIGHT = 40
+local BALANCE_GAP = 8
+local GEM_MARGIN = 10 -- marge avant le montant des gemmes, en plus de l'écart de la ligne
+-- Icônes du solde (WalletRules) : côté du carré, l'image y tient en entier (substituts de la maquette : 30 x 22, 26 x 24)
+local BALANCE_ICON_SIZE = 32
+-- Message ponctuel des pages non refaites (apparition impossible, #219 ; entraînement), sous la barre du haut
+local NOTICE_Y = 72
+local NOTICE_TIME = 4
 -- Récompense du jour (#616), sous le solde sur toutes les pages ; au shop, sous « + CRÉDITS » (ShopScreen, 100 à 134)
-local REWARD_Y = TABS_Y + 50
+local REWARD_Y = 68
 local REWARD_SHOP_Y = 148
+local EDGE = 28 -- marge de la récompense du jour (gabarit des anciens écrans)
 local BALANCE_COUNT_TIME = 0.6 -- s pour compter jusqu'au nouveau solde à l'arrivée des jetons
--- Onglets, de gauche à droite ; INVENTAIRE est la page d'arrivée (ARMES jusqu'à #772), JOUER l'appel à l'action,
--- APPRENDRE juste avant (#285 : on apprend le geste, puis on joue), SHOP à côté d'INVENTAIRE (#347 : les caisses donnent
--- les skins). JOUER ouvre le lobby (#523) : page soulignée comme les autres une fois ouverte
-local TABS = {
-	{ key = "home", text = "INVENTAIRE" },
-	{ key = "shop", text = "SHOP" },
-	{ key = "infos", text = "INFOS" },
-	{ key = "learn", text = "APPRENDRE" },
-	{ key = "lobby", text = "JOUER" },
-	{ key = "settings", text = "RÉGLAGES" },
-	{ key = "feedback", text = "FEEDBACK" },
+-- Onglets, de gauche à droite (SPEC section 6) ; JOUER ouvre le lobby (#523), page d'arrivée du menu
+local TABS: { UIKit.TabItem } = {
+	{ id = "home", label = "Inventaire" },
+	{ id = "shop", label = "Shop" },
+	{ id = "infos", label = "Infos" },
+	{ id = "learn", label = "Apprendre" },
+	{ id = "lobby", label = "JOUER", font = F.Display, textSize = TS.PlayTab },
+	{ id = "settings", label = "Réglages" },
+	{ id = "feedback", label = "Feedback" },
 }
--- Shop masqué (#744, EconomyRules.SHOP_ENABLED) : ni onglet SHOP, ni récompense du jour ; le solde en dollars reste
+-- Shop masqué (#744, EconomyRules.SHOP_ENABLED) : ni onglet Shop, ni récompense du jour ; le solde en dollars reste
 -- (#736, EconomyRules.EARNING_ENABLED)
 if not EconomyRules.SHOP_ENABLED then
 	for i = #TABS, 1, -1 do
-		if TABS[i].key == "shop" then
+		if TABS[i].id == "shop" then
 			table.remove(TABS, i)
 		end
 	end
 end
+
 local gui: ScreenGui
 local tabsGui: ScreenGui
-local content: Frame
-local titleColumn: Frame
-local tabs: { [string]: MenuShot.Choice } = {}
-local underlines: { [string]: Frame } = {}
-local choices: { MenuShot.Choice } = {}
+local decor: MenuDecor.Decor
+local decorRoot: Frame
+local inventoryContent: Frame
+local inventoryBlock: UIKit.MenuBlock
+local tabBar: UIKit.TabBar
+local topBar: Frame
+local topBarScale: UIScale
+local balanceRow: Frame?
+local balanceRowScale: UIScale?
+local overlay: Frame
 local callbacks: { [string]: (() -> ())? } = {}
+local pageNotices: { [string]: (text: string, args: { [string]: any }?) -> () } = {}
 local currentPage: Page = "home"
 local notice: TextLabel
-local noticeShadow: TextLabel
 local noticeGeneration = 0
 local rewardBlock: DailyRewardBlock.Block?
 -- Solde affiché (#616) : figé pendant le vol des jetons de la récompense, puis compté jusqu'à la valeur reçue
@@ -97,195 +116,122 @@ local function fire(name: string)
 	end
 end
 
--- Cette méthode permet d'aller sur un onglet lorsque le joueur le touche : l'écran ouvert se ferme d'abord.
+-- Cette méthode permet d'aller sur un onglet lorsque le joueur le touche : l'écran ouvert se ferme d'abord (sans repasser
+-- par l'Inventaire), puis la page demandée s'ouvre.
 local function goTo(page: string)
 	if page == currentPage then
 		return
 	end
-	if currentPage ~= "home" then
+	if page == "home" then
 		fire("home")
+		return
 	end
-	if page ~= "home" then
-		fire(page)
-	end
+	fire("leave")
+	fire(page)
 end
 
--- Cette méthode permet de construire le titre du jeu en haut à gauche, visible sur toutes les pages du menu, lorsque
--- celui-ci est initialisé.
-local function buildTitle(root: Frame)
-	UIKit.shadowedText(root, {
-		Name = "Title",
-		Text = "SURF FFA",
-		FontFace = F.Display,
-		TextSize = 34,
-		TextColor3 = C.Bone,
-		Position = UDim2.fromOffset(EDGE, TITLE_Y),
-		Size = UDim2.fromOffset(240, 38),
-		ZIndex = 2,
-	}, 3)
-	UIKit.accentLabel(root, {
-		Name = "Subtitle",
-		Text = "COMBAT DE SURF",
-		Position = UDim2.fromOffset(EDGE + 1, TITLE_Y + 38),
-		Size = UDim2.fromOffset(240, 18),
-	})
+-- Cette méthode permet de lire la teinte du décor hors Inventaire (rareté du sniper équipé, SPEC section 4 et
+-- décision de l'étape 2) lorsque Jouer s'affiche ou que l'équipement change.
+local function equippedTint(): Color3
+	local loadout = LocalInventory.equipped()[InventoryRules.SLOTS[1]]
+	return InventoryScreenRules.tint(loadout and loadout.skin)
 end
 
--- Cette méthode permet de construire la barre d'onglets lorsque le menu est initialisé : onglets en texte séparés par
--- des filets, l'onglet ouvert en os vif souligné d'ambre (#308), JOUER plus grand ; il ouvre le lobby (#523), souligné
--- comme les autres pages une fois ouvert (sur un serveur d'entraînement, il lance la partie directement).
-local function buildTabs(root: Frame)
-	local bar = UIKit.frame({
-		Name = "Tabs",
+-- Cette méthode permet de placer la barre du haut et le solde (px écran, à l'échelle du bloc) lorsque la fenêtre ou la
+-- barre de Roblox change : ils restent fixes quand la page défile (téléphone).
+local function placeTopBar()
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local viewport = camera.ViewportSize
+	local inset = GuiService.TopbarInset
+	local layout = UIKitRules.menuLayout(viewport.X, viewport.Y, inset.Max.Y)
+	local x, y = UIKitRules.topBarPosition(layout, inset.Min.X)
+	topBarScale.Scale = layout.scale
+	topBar.Position = UDim2.fromOffset(x, y)
+	local row, rowScale = balanceRow, balanceRowScale
+	if row and rowScale then
+		rowScale.Scale = layout.scale
+		local right = layout.x + (UITheme.Layout.ReferenceWidth - BALANCE_RIGHT) * layout.scale
+		row.Position =
+			UDim2.fromOffset(math.floor(right + 0.5), math.floor(layout.y + BALANCE_TOP * layout.scale + 0.5))
+	end
+	MenuScene.setLayout(layout)
+end
+
+-- Cette méthode permet de construire la barre d'onglets du haut (UIKit.tabs : TextSoft au repos, os au survol et
+-- ouvert, trait os qui glisse) lorsque le menu est initialisé.
+local function buildTabs(root: Instance)
+	topBar = UIKit.frame({
+		Name = "TopBar",
 		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, TABS_Y),
+		Size = UDim2.fromOffset(0, UIKitRules.TOP_BAR_HEIGHT),
 		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, 48),
 		Parent = root,
 	})
-	UIKit.create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, 22),
-		Parent = bar,
+	topBarScale = UIKit.create("UIScale", { Parent = topBar })
+	tabBar = UIKit.tabs(topBar, TABS, { height = TAB_HEIGHT }, {
+		Position = UDim2.fromOffset(0, (UIKitRules.TOP_BAR_HEIGHT - TAB_HEIGHT) / 2),
 	})
-	for i, tab in TABS do
-		if i > 1 then
-			UIKit.frame({
-				Name = "Separator",
-				LayoutOrder = 2 * i - 1,
-				Size = UDim2.fromOffset(1, 16),
-				BackgroundColor3 = C.TextSoft,
-				BackgroundTransparency = 0.7,
-				Parent = bar,
-			})
-		end
-		local isPlay = tab.key == "lobby"
-		local choice = MenuShot.textChoice({
-			text = tab.text,
-			font = if isPlay then F.Display else F.DisplayMedium,
-			size = if isPlay then 28 else 18,
-			color = if isPlay then C.Bone else C.TextSoft,
-			selectedColor = C.Bone,
-			layoutOrder = 2 * i,
-			parent = bar,
-			action = function()
-				goTo(tab.key)
-			end,
-		})
-		-- Soulignement ambré de l'onglet ouvert (« là où je suis »), montré par MainMenu.setPage
-		underlines[tab.key] = UIKit.frame({
-			Name = "Underline",
-			AnchorPoint = Vector2.new(0, 1),
-			Position = UDim2.new(0, 0, 1, 6),
-			Size = UDim2.new(1, 0, 0, 3),
-			BackgroundColor3 = C.Accent,
-			Visible = false,
-			ZIndex = 3,
-			Parent = choice.button,
-		})
-		tabs[tab.key] = choice
-		table.insert(choices, choice)
-	end
-	-- Message ponctuel sous les onglets (MainMenu.showNotice), visible sur toutes les pages du menu
-	notice, noticeShadow = UIKit.shadowedText(root, {
-		Name = "Notice",
-		FontFace = F.DisplayMedium,
-		TextSize = 16,
-		TextColor3 = C.HitRed,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, NOTICE_Y),
-		Size = UDim2.fromOffset(640, 20),
-		Visible = false,
-	}, 2)
+	tabBar.onSelect(goTo)
+	-- Pastille de l'onglet Inventaire (caisses à ouvrir) : masquée tant que le stock de caisses n'existe pas (#730)
 end
 
--- Cette méthode permet de poser le solde en gemmes (#755 : montant en os à ombre, puis l'icône des gemmes, après un écart)
--- à la suite des dollars lorsque la ligne du solde est construite ; il suit l'attribut `Gems` (LocalWallet), affiché
--- même à 0, « — » tant qu'il n'est pas chargé, sans animation.
-local function buildGemBalance(row: Frame)
-	UIKit.frame({
-		Name = "GemGap",
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(GEM_GAP, 1),
-		LayoutOrder = 3,
-		Parent = row,
-	})
-	local amount = UIKit.frame({
-		Name = "GemAmount",
-		BackgroundTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, BALANCE_SIZE + 4),
-		LayoutOrder = 4,
-		Parent = row,
-	})
-	local text, shadow = UIKit.shadowedText(amount, {
-		Name = "Value",
-		FontFace = F.Display,
-		TextSize = BALANCE_SIZE,
+-- Cette méthode permet de poser un montant du solde (BodySemi 20, os, sans ombre : SPEC section 2) dans la ligne du
+-- solde lorsque celle-ci est construite ; renvoie le texte.
+local function amountLabel(row: Frame, name: string, order: number): TextLabel
+	return UIKit.text({
+		Name = name,
+		Text = WalletRules.format(nil),
+		FontFace = F.BodySemi,
+		TextSize = TS.PhraseMax,
 		TextColor3 = C.Bone,
 		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromScale(0, 1),
-		ZIndex = 2,
-	}, 2)
-	UIKit.gemIcon(row, BALANCE_ICON_SIZE, { LayoutOrder = 5 })
-	LocalWallet.observe(function(balance: number?)
-		local value = WalletRules.format(balance)
-		text.Text = value
-		shadow.Text = value
-	end, WalletRules.GEMS)
+		Size = UDim2.fromOffset(0, BALANCE_HEIGHT),
+		LayoutOrder = order,
+		Parent = row,
+	})
 end
 
--- Cette méthode permet de construire le solde en dollars en haut à droite (montant en os à ombre, « — » tant qu'il
--- n'est pas chargé, puis l'icône des dollars, #752) lorsque le menu est initialisé ; il suit l'attribut `Dollars`
--- (LocalWallet), suivi du solde en gemmes (#755).
-local function buildBalance(root: Frame)
+-- Cette méthode permet de construire le solde en haut à droite (dollars puis gemmes, chacun suivi de son icône,
+-- WalletRules.DOLLAR_ICON et GEM_ICON) lorsque le menu est initialisé ; il suit les attributs `Dollars` et `Gems`
+-- (LocalWallet), « — » tant qu'ils ne sont pas chargés.
+local function buildBalance(root: Instance)
 	local row = UIKit.frame({
 		Name = "Balance",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -EDGE, 0, TABS_Y),
 		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, 48),
+		Size = UDim2.fromOffset(0, BALANCE_HEIGHT),
 		Parent = root,
 	})
+	balanceRow = row
+	balanceRowScale = UIKit.create("UIScale", { Parent = row })
 	UIKit.create("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
 		HorizontalAlignment = Enum.HorizontalAlignment.Right,
 		VerticalAlignment = Enum.VerticalAlignment.Center,
 		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, 8),
+		Padding = UDim.new(0, BALANCE_GAP),
 		Parent = row,
 	})
-	balanceIcon = UIKit.dollarIcon(row, BALANCE_ICON_SIZE, { LayoutOrder = 2 })
+	local dollars = amountLabel(row, "Dollars", 1)
+	balanceIcon = UIKit.currencyIcon(WalletRules.DOLLARS, row, BALANCE_ICON_SIZE, 0, { LayoutOrder = 2 })
 	balanceScale = UIKit.create("UIScale", { Parent = balanceIcon })
-	local amount = UIKit.frame({
-		Name = "Amount",
+	UIKit.frame({
+		Name = "GemGap",
 		BackgroundTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, BALANCE_SIZE + 4),
-		LayoutOrder = 1,
+		Size = UDim2.fromOffset(math.max(0, GEM_MARGIN - BALANCE_GAP), 1),
+		LayoutOrder = 3,
 		Parent = row,
 	})
-	local text, shadow = UIKit.shadowedText(amount, {
-		Name = "Value",
-		FontFace = F.Display,
-		TextSize = BALANCE_SIZE,
-		TextColor3 = C.Bone,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromScale(0, 1),
-		ZIndex = 2,
-	}, 2)
+	local gems = amountLabel(row, "Gems", 4)
+	UIKit.currencyIcon(WalletRules.GEMS, row, BALANCE_ICON_SIZE, 0, { LayoutOrder = 5 })
 	-- Cette méthode permet d'écrire un montant du solde lorsque le solde change ou qu'il compte (#616).
 	paintBalance = function(balance: number?)
 		balanceShown = balance
-		local value = WalletRules.format(balance)
-		text.Text = value
-		shadow.Text = value
+		dollars.Text = WalletRules.format(balance)
 	end
 	LocalWallet.observe(function(balance: number?)
 		balanceLatest = balance
@@ -294,7 +240,9 @@ local function buildBalance(root: Frame)
 			paintBalance(balance)
 		end
 	end)
-	buildGemBalance(row)
+	LocalWallet.observe(function(balance: number?)
+		gems.Text = WalletRules.format(balance)
+	end, WalletRules.GEMS)
 end
 
 -- Cette méthode permet de figer le solde affiché lorsque la récompense du jour est demandée (l'attribut arrive avant
@@ -328,14 +276,14 @@ local function releaseBalance(animate: boolean)
 	end)
 end
 
--- Cette méthode permet de faire battre le « $ » du solde lorsqu'un jeton de la récompense l'atteint.
+-- Cette méthode permet de faire battre l'icône des dollars (Pop) lorsqu'un jeton de la récompense l'atteint.
 local function pulseBalance()
 	local scale = balanceScale
-	if not scale then
+	if not scale or UIKit.reducedMotion() then
 		return
 	end
 	scale.Scale = 1.25
-	UIKit.tween(scale, UITheme.Motion.Pop, { Scale = 1 })
+	UIKit.tween(scale, Motion.Pop, { Scale = 1 })
 end
 
 -- Cette méthode permet de construire le bloc de la récompense du jour (#616) sous le solde lorsque le menu est initialisé.
@@ -351,21 +299,33 @@ local function buildReward(root: Frame)
 	})
 end
 
--- Cette méthode permet de poser le titre du jeu avec les onglets, au-dessus des écrans secondaires (#308 : il reste
--- affiché sur toutes les pages, hors du fond de coin de ces écrans), lorsque le menu est initialisé.
-local function buildTitleColumn(root: Frame)
-	titleColumn =
-		UIKit.frame({ Name = "TitleColumn", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = root })
-	buildTitle(titleColumn)
-	MenuPage.followTopbar(root, titleColumn)
+-- Cette méthode permet de construire le message ponctuel des pages non refaites (os, centré sous la barre du haut)
+-- lorsque le menu est initialisé ; Jouer montre les siens à la place de sa phrase (MainMenu.setPageNotice).
+local function buildNotice(root: Frame)
+	notice = UIKit.text({
+		Name = "Notice",
+		FontFace = F.BodySemi,
+		TextSize = TS.Phrase,
+		TextColor3 = C.Bone,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, NOTICE_Y),
+		Size = UDim2.fromOffset(900, 28),
+		Visible = false,
+		Parent = root,
+	})
 end
 
--- Cette méthode permet de construire l'Inventaire (#772 : décor plein écran, bloc centré à sa propre échelle, hors de
--- l'échelle des anciens écrans) lorsque le menu est initialisé.
+-- Cette méthode permet de construire le décor teinté et l'Inventaire (bloc centré à sa propre échelle, hors de l'échelle
+-- des anciens écrans) lorsque le menu est initialisé ; la scène 3D suit la teinte du décor (fond de Jouer).
 local function buildContent(container: ScreenGui)
-	content =
+	decorRoot =
+		UIKit.frame({ Name = "Decor", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = container })
+	decor = MenuDecor.build(decorRoot)
+	decor.onTint(MenuScene.setBackdropTint)
+	inventoryContent =
 		UIKit.frame({ Name = "Content", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = container })
-	InventoryScreen.build(content)
+	inventoryBlock = InventoryScreen.build(inventoryContent, decor)
 end
 
 -- Cette méthode permet de passer les touches des emplacements à l'Inventaire lorsque le joueur y est.
@@ -390,9 +350,36 @@ local function makeGui(name: string, displayOrder: number): ScreenGui
 	})
 end
 
+-- Cette méthode permet de montrer ou masquer l'Inventaire (fondu avec montée à l'entrée, fondu de sortie) lorsque la
+-- page change ; `instant` à l'ouverture et à la fermeture du menu. Une fois sorti, il revient à son arrivée (Sniper,
+-- skin équipé regardé).
+local function showInventory(shown: boolean, instant: boolean)
+	local holder = inventoryBlock.Instance
+	if shown then
+		inventoryContent.Visible = true
+		holder.Interactable = true
+		if not instant then
+			UIKit.reveal(holder, 0, ENTER_RISE)
+		end
+	elseif inventoryContent.Visible then
+		holder.Interactable = false
+		if instant then
+			inventoryContent.Visible = false
+			InventoryScreen.reset()
+		else
+			UIKit.fadeOut(holder, Motion.Exit, function()
+				if currentPage ~= "home" then
+					inventoryContent.Visible = false
+					InventoryScreen.reset()
+				end
+			end)
+		end
+	end
+end
+
 -- Cette méthode permet d'initialiser le menu et d'enregistrer les rappels lorsque le client démarre ; onPlay ouvre le
--- lobby (#523) ; onSettings, onHome, onLearn et onShop sont optionnels (navigation vers Settings, retour à l'accueil,
--- écrans Apprendre et Shop).
+-- lobby (#523) ; onSettings, onHome, onLearn et onShop sont optionnels (Réglages, Inventaire, Apprendre et Shop) ;
+-- onLeave ferme l'écran ouvert avant qu'un onglet en ouvre un autre.
 function MainMenu.init(
 	onPlay: () -> (),
 	onInfos: () -> (),
@@ -400,7 +387,8 @@ function MainMenu.init(
 	onSettings: (() -> ())?,
 	onHome: (() -> ())?,
 	onLearn: (() -> ())?,
-	onShop: (() -> ())?
+	onShop: (() -> ())?,
+	onLeave: (() -> ())?
 )
 	callbacks = {
 		lobby = onPlay,
@@ -410,22 +398,36 @@ function MainMenu.init(
 		feedback = onFeedback,
 		settings = onSettings,
 		home = onHome,
+		leave = onLeave,
 	}
 
 	gui = makeGui("MainMenu", 1)
-	-- Les onglets passent au-dessus des écrans secondaires (DisplayOrder 2 et 3), qui s'ouvrent dessous
+	-- La barre du haut passe au-dessus des écrans secondaires (DisplayOrder 2 et 3), qui s'ouvrent dessous
 	tabsGui = makeGui("MenuTabs", 4)
 	buildContent(gui)
-	local tabsRoot = UIKit.scaledRoot(tabsGui)
-	buildTitleColumn(tabsRoot)
-	buildTabs(tabsRoot)
+	local bars =
+		UIKit.frame({ Name = "Bars", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = tabsGui })
+	overlay = UIKit.scaledRoot(tabsGui)
+	buildTabs(bars)
 	if EconomyRules.EARNING_ENABLED then
-		buildBalance(tabsRoot)
+		buildBalance(bars)
 	end
 	if EconomyRules.SHOP_ENABLED then
-		buildReward(tabsRoot)
+		buildReward(overlay)
 	end
-	MainMenu.setPage("home")
+	buildNotice(overlay)
+	placeTopBar()
+	local camera = workspace.CurrentCamera
+	if camera then
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(placeTopBar)
+	end
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeTopBar)
+	LocalInventory.onChanged(function()
+		if currentPage == "lobby" then
+			decor.setTint(equippedTint())
+		end
+	end)
+	MainMenu.setPage("home", true)
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if gui.Enabled then
 			onWeaponInput(input, processed)
@@ -438,48 +440,60 @@ function MainMenu.init(
 	end)
 end
 
--- Cette méthode permet de changer la page active (onglet en os, Inventaire sur sa page seulement, titre du jeu ailleurs)
--- lorsque l'orchestrateur ouvre un écran secondaire ou revient à l'Inventaire ; il repart sur le Sniper en partant.
-function MainMenu.setPage(page: Page)
+-- Cette méthode permet de changer la page active lorsque l'orchestrateur ouvre une page ou revient à l'Inventaire :
+-- onglet souligné, décor (image et voile vitrine sur l'Inventaire ; sur Jouer, l'image passe dans la scène 3D derrière
+-- le personnage ; absent des pages non refaites, qui montrent la copie de la map), mode de la scène 3D, fondu du
+-- contenu de l'Inventaire. `instant` : sans fondu (ouverture ou fermeture du menu).
+function MainMenu.setPage(page: Page, instant: boolean?)
 	if not gui then
 		return
 	end
+	local now = instant == true
 	currentPage = page
-	content.Visible = page == "home"
-	titleColumn.Visible = page ~= "home"
-	for key, tab in tabs do
-		tab.setSelected(key == page)
+	tabBar.setActive(page)
+	local refonte = REFONTE_PAGES[page] == true
+	decorRoot.Visible = refonte
+	decor.setImageVisible(page ~= "lobby")
+	decor.setVeil(page == "home", now or not refonte)
+	InventoryScreen.setActive(page == "home")
+	showInventory(page == "home", now)
+	if page == "lobby" then
+		decor.setTint(equippedTint(), now)
 	end
-	for key, underline in underlines do
-		underline.Visible = key == page
-	end
+	MenuScene.setMode(if refonte then "backdrop" else "map")
 	if rewardBlock then
 		rewardBlock.setTop(if page == "shop" then REWARD_SHOP_Y else REWARD_Y)
 	end
-	-- Hors de l'Inventaire, le personnage repasse au centre, derrière le bloc de l'écran ouvert
-	MenuScene.setCentered(page ~= "home")
-	if page ~= "home" then
-		InventoryScreen.reset()
+	if page ~= "lobby" then
+		MenuScene.setParty({})
 	end
 end
 
--- Cette méthode permet d'afficher un message sous les onglets pendant NOTICE_TIME lorsque l'orchestrateur doit
--- expliquer un retour au menu (apparition impossible, #219) ; un nouveau message remplace le précédent. `text` est le
--- gabarit français (`{nom}` + `args`), traduit dans la langue du joueur (#518).
+-- Cette méthode permet de confier les messages ponctuels d'une page refaite à cette page (Jouer : ils remplacent la
+-- phrase sous le titre pendant 4 s, SPEC section 5) lorsque l'orchestrateur la construit.
+function MainMenu.setPageNotice(page: Page, show: (text: string, args: { [string]: any }?) -> ())
+	pageNotices[page] = show
+end
+
+-- Cette méthode permet d'afficher un message ponctuel lorsque l'orchestrateur doit expliquer un retour au menu
+-- (apparition impossible, #219) ou un refus : sur Jouer, à la place de sa phrase ; ailleurs, sous la barre du haut
+-- pendant NOTICE_TIME. `text` est le gabarit français (`{nom}` + `args`), traduit dans la langue du joueur (#518).
 function MainMenu.showNotice(text: string, args: { [string]: any }?)
+	local handler = pageNotices[currentPage]
+	if handler then
+		handler(text, args)
+		return
+	end
 	if not notice then
 		return
 	end
 	noticeGeneration += 1
 	local generation = noticeGeneration
 	Locale.apply(notice, text, args)
-	Locale.apply(noticeShadow, text, args)
 	notice.Visible = true
-	noticeShadow.Visible = true
 	task.delay(NOTICE_TIME, function()
 		if generation == noticeGeneration then
 			notice.Visible = false
-			noticeShadow.Visible = false
 		end
 	end)
 end
@@ -489,18 +503,23 @@ function MainMenu.getPage(): Page
 	return currentPage
 end
 
--- Cette méthode permet d'afficher le menu et de lancer sa scène lorsque le joueur arrive au menu.
-function MainMenu.show()
+-- Cette méthode permet d'afficher le menu et de lancer sa scène lorsque le joueur arrive au menu, ouvert d'un coup sur
+-- `page` (défaut : Inventaire) ; déjà affiché, seule la page change (si elle est donnée).
+function MainMenu.show(page: Page?)
 	if not gui then
 		return
 	end
-	if not gui.Enabled then
-		MenuShot.reset()
+	if gui.Enabled then
+		if page and page ~= currentPage then
+			MainMenu.setPage(page)
+		end
+		return
 	end
+	MenuShot.reset()
 	gui.Enabled = true
 	tabsGui.Enabled = true
 	MenuCursor.show()
-	MainMenu.setPage("home")
+	MainMenu.setPage(page or "home", true)
 	task.spawn(MenuScene.start)
 end
 
@@ -510,16 +529,13 @@ function MainMenu.hide()
 		return
 	end
 	-- Menu déjà masqué (réapparition après une mort, entrée en partie après les volets) : rien n'a pu y changer depuis, les
-	-- entrées n'y vont que s'il est affiché. Remettre l'équipement à zéro reconstruisait sa grille à chaque réapparition,
+	-- entrées n'y vont que s'il est affiché. Remettre l'Inventaire à zéro reconstruisait sa grille à chaque réapparition,
 	-- 44 ms dans la frame de l'apparition (#618)
 	local wasOpen = gui.Enabled or tabsGui.Enabled
 	gui.Enabled = false
 	tabsGui.Enabled = false
 	MenuCursor.hide()
 	if wasOpen then
-		for _, choice in choices do
-			choice.reset()
-		end
 		InventoryScreen.reset()
 	end
 	-- Verrou d'une action exclusive levé ici : sans cela, les choix du menu en partie et de ses Réglages restaient sans

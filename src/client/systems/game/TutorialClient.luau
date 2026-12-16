@@ -40,7 +40,7 @@ local YAW_SMOOTHING = 0.12 -- s : constante de temps du lissage de la rotation d
 -- s sans indice après le départ d'une étape ou une nouvelle consigne : le temps de la lire (sinon « AVANCE AVEC Z » la
 -- doublait dès l'arrivée, constaté en Studio)
 local HINT_GRACE = 2.5
-local FAILED_NOTICE = "TUTORIEL IMPOSSIBLE À CHARGER, RÉESSAIE"
+local FAILED_NOTICE = "Tutoriel impossible à charger, réessaie"
 
 type Deps = {
 	gameState: any, -- GameStateController (enterTutorial, finishTutorial, failTutorial)

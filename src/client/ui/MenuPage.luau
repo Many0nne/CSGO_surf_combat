@@ -55,7 +55,7 @@ export type Page = {
 	action: (text: string, action: () -> ()) -> MenuShot.Choice,
 	tabs: (labels: { string }, onSelect: (number) -> ()) -> (number) -> (),
 	show: () -> (),
-	hide: () -> (),
+	hide: (instant: boolean?) -> (),
 }
 
 -- Cette méthode permet de descendre une colonne de gauche de l'accueil (titre du jeu, écran d'équipement) sous la barre
@@ -228,18 +228,34 @@ function MenuPage.new(name: string, displayOrder: number, title: string): Page
 		end
 	end
 
-	-- Cette méthode permet d'afficher l'écran en fondu lorsqu'il s'ouvre.
+	local shown = false
+
+	-- Cette méthode permet d'afficher l'écran en fondu avec 12 px de montée (#772, SPEC section 5 : changement de page)
+	-- lorsqu'il s'ouvre.
 	function page.show()
+		shown = true
 		gui.Enabled = true
-		UIKit.reveal(group, 0, 14)
+		group.Interactable = true
+		UIKit.reveal(group, 0, 12)
 	end
 
-	-- Cette méthode permet de masquer l'écran et de relâcher ses survols lorsqu'il se ferme.
-	function page.hide()
-		gui.Enabled = false
+	-- Cette méthode permet de masquer l'écran (fondu de sortie, Motion.Exit ; d'un coup si `instant`) et de relâcher ses
+	-- survols lorsqu'il se ferme.
+	function page.hide(instant: boolean?)
+		shown = false
 		for _, created in choices do
 			created.reset()
 		end
+		if instant or not gui.Enabled then
+			gui.Enabled = false
+			return
+		end
+		group.Interactable = false
+		UIKit.fadeOut(group, UITheme.Motion.Exit, function()
+			if not shown then
+				gui.Enabled = false
+			end
+		end)
 	end
 
 	return page :: any

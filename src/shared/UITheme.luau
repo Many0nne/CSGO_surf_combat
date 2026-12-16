@@ -28,7 +28,6 @@ local Colors = {
 	Black         = rgb(0, 0, 0),
 	HitRed        = rgb(226, 58, 40),   -- rouge d'impact, en partie seulement (#772)
 	HitRedSoft    = rgb(255, 106, 88),  -- petit texte rouge sur fond sombre (« Éliminé par »)
-	SunWhite      = rgb(255, 241, 224), -- transition menu → jeu : soleil plein écran (disparaît à l'étape 8 de #772)
 	Bone          = rgb(243, 233, 220), -- os : « là où tu es », titres, texte (#772)
 	BoneMuted     = rgb(150, 146, 140), -- HUD : élément au repos (arme pas en main)
 	Scrim         = rgb(10, 12, 22),    -- menu : dégradé sombre sous le texte posé sur la scène (remplacé par Veil)
@@ -183,5 +182,6 @@ return {
 	Motion = Motion,
 	Layout = Layout,
 	CssText = CSS_TEXT,
+	css = css,
 	CrosshairPalette = CrosshairPalette,
 }

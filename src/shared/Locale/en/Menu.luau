@@ -1,9 +1,13 @@
 -- Traductions anglaises (#518, cf. Locale) : texte français affiché -> texte anglais.
 -- Menu principal, menu en partie, démo de l'écran Apprendre, transition, feedback et écran de chargement.
 return {
-	-- Menu principal
-	["SURF FFA"] = "SURF FFA",
-	["COMBAT DE SURF"] = "SURF COMBAT",
+	-- Barre du haut (#772, étape 3) : onglets en casse de phrase, JOUER en capitales (Common)
+	["Inventaire"] = "Inventory",
+	["Shop"] = "Shop",
+	["Infos"] = "Info",
+	["Apprendre"] = "Learn",
+	["Réglages"] = "Settings",
+	["Feedback"] = "Feedback",
 
 	-- Récompense du jour (#616)
 	["RÉCOMPENSE DU JOUR"] = "DAILY REWARD",

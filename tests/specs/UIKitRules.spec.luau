@@ -214,6 +214,21 @@ return function(T, Loader)
 			T.expectNear(UIKitRules.menuScale(640, 360), 0.6, nil, "plancher")
 		end)
 
+		T.it("barre du haut : x = 268 du bloc, jamais sur les boutons Roblox (#772, étape 3)", function()
+			-- 16:9 : boutons Roblox jusqu'à 250 px, la barre reste à 268
+			local x, y = UIKitRules.topBarPosition(UIKitRules.menuLayout(1280, 720, 58), 250)
+			T.expectEqual(x, 268)
+			T.expectEqual(y, 10)
+			-- 21:9 : bloc centré, la barre suit le bloc
+			x, y = UIKitRules.topBarPosition(UIKitRules.menuLayout(2560, 1080, 58), 250)
+			T.expectEqual(x, 320 + 402)
+			T.expectEqual(y, 15)
+			-- 4:3 : bloc à 0,8, 268 x 0,8 = 214 tomberait sous les boutons Roblox
+			x, y = UIKitRules.topBarPosition(UIKitRules.menuLayout(1024, 768, 58), 250)
+			T.expectEqual(x, 258)
+			T.expectEqual(y, 104)
+		end)
+
 		T.it("la zone principale défile seulement sous l'échelle minimale", function()
 			T.expectEqual(UIKitRules.menuScrolls(1280, 720), false)
 			T.expectEqual(UIKitRules.menuScrolls(768, 432), false)
