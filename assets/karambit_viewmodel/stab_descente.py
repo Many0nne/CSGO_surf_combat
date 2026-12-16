@@ -338,6 +338,7 @@ MONO = float(os.environ.get("STAB_MONO", "4"))  # poids du grand axe du bras qui
 ACC0 = float(os.environ.get("STAB_ACC0", "0.5"))  # poids de l'accélération du poignet avant 19,5
 POLE_Q = float(os.environ.get("STAB_POLE_Q", "10"))  # vitesse du manche à l'écran au-delà de laquelle on pénalise (°/quart)
 RING_FIT = float(os.environ.get("STAB_RING_FIT", "0.39"))  # anneau hors du bras visé au plus (seuil du brief : 0,40)
+LAME_W = float(os.environ.get("STAB_LAME_W", "200"))  # poids de la lame dans le bras (par stud) ; Q2 : 2000
 SMOOTH = float(os.environ.get("STAB_SMOOTH", "1.0"))  # poids de l'accélération angulaire du bras (°/quart²)
 START_MIX = float(os.environ.get("STAB_START_MIX", "1.0"))  # part de vitesse initiale du poignet à 18
 A_MIN = float(os.environ.get("STAB_A_MIN", "19.5"))  # fin au plus tôt de la première étape du poignet (images)
@@ -940,7 +941,7 @@ class Horizon:
 			jf.frame_penalty(lo) * 2000.0,
 			max(0.0, 0.55 - fm["axe_dans_bras"]) * 100.0,
 			self.ring_pen(fm, k),
-			fm["lame_dans_bras"] * 200.0,
+			fm["lame_dans_bras"] * LAME_W,
 		]
 		if t >= 18.0:
 			out += [(ax - self.arm_target(t)) / HZ_ARM_W, max(0.0, ax - axp + 0.05) * MONO]
@@ -1053,7 +1054,7 @@ class Horizon:
 				fm = at.frame_measures(G, k, lo)
 				pen = jf.frame_penalty(lo) * 400.0
 				pen += max(0.0, 0.55 - fm["axe_dans_bras"]) * 100.0 + self.ring_pen(fm, k)
-				pen += fm["lame_dans_bras"] * 200.0
+				pen += fm["lame_dans_bras"] * LAME_W
 				cost = pen * pen
 				if self.vis_w and abs(float(ae.screen(self.ring(kn))[0]) - self._line[1][0]) < 1e-6:
 					cc = arm_centroid_smooth(lo)
@@ -1639,7 +1640,7 @@ class Lame(Horizon):
 			far_penalty(lo) * 2000.0,
 			max(0.0, 0.55 - fm["axe_dans_bras"]) * 100.0,
 			self.ring_pen(fm, k),
-			fm["lame_dans_bras"] * 200.0,
+			fm["lame_dans_bras"] * LAME_W,
 			(ax - self.arm_target(t)) / M_ARM_W,
 		]
 		c = arm_centroid_smooth(lo)
@@ -1924,17 +1925,20 @@ class LameO(LameN):
 # orientations conçues image par image sur l'anneau de L (worktrees/.briefs/karambit-695-stab-aspect, outils/cles_q.py),
 # bras réellement porté devant la lame (poignet réglé sur le bras de L : grand axe, centre, bord haut) : angle anneau →
 # pointe de la réf., lame visible rapportée au poing, à gauche du poing, même face, sans contresens d'une clé à la
-# suivante. Vecteurs de rotation du couteau en repère caméra. 22 → repos : une seule rotation. Le bras est celui de L
-# partout où il se voit ; le seuil de l'anneau hors du bras ne vaut que quand l'anneau est dans le cadre.
+# suivante. Étape 2 (Q2) : même courbure que la réf. (pointe au niveau du pied de lame de 15 à 18), longueur rapportée
+# au poing de 85 à 120 % de la réf., lame hors du bras. Vecteurs de rotation du couteau en repère caméra. Dernière clé
+# → repos : une seule rotation. Pas de clé à 22 : avec le bras de L, aucune orientation n'y montre le crochet sous le
+# poing (meilleur essai : 5 % de l'aire de la réf.). Le bras est celui de L partout où il se voit ; le seuil de l'anneau
+# hors du bras ne vaut que quand l'anneau est dans le cadre.
 Q_KEYS = {
-	15: (-1.67253, -1.05814, -1.74195),
-	16: (-1.62759, -1.25522, -1.77533),
-	17: (-1.60790, -1.51195, -1.86682),
-	18: (-1.45099, -1.65074, -2.10882),
-	19: (1.13412, 1.85474, 2.14917),
-	20: (0.45237, 1.99444, 1.84626),
-	22: (-0.56699, 1.87884, 1.52862),
-}  # 21 retirée : la clé d'aspect y faisait une pause et deux retours de roulis, le bras de L passe avant
+	15: (-0.95126, -0.18111, -2.78091),
+	16: (-0.57451, -0.20349, -2.86312),
+	17: (-0.37307, -0.28334, -2.95612),
+	18: (-0.45890, -0.40663, -2.90829),
+	19: (-0.17092, -0.76204, -2.99422),
+	20: (-0.21224, 1.12644, 2.80444),
+	21: (-0.40528, 1.30184, 2.62325),
+}
 Q_SPLIT = float(os.environ.get("STAB_Q_SPLIT", "8.0"))  # fin de la montée d'O2 gardée telle quelle (images)
 
 
