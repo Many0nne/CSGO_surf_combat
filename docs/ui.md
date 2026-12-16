@@ -732,7 +732,14 @@ uv run tools/ui/capture.py place restore; curl.exe -s "http://127.0.0.1:34991/qu
 ```
 
 - **Viewport en 16:9 :** il dépend de la disposition de Studio. Sur ce poste (1920x1080, échelle 125 %), une fenêtre
-  de 1655x1080 donne 1349x759 px ; ailleurs, ajuster la largeur jusqu'à un ratio de 1,778 (affiché par `rect`).
+  de 1655x1080 donnait 1349x759 px, et 1633x1080 donne 1324x745 px avec la disposition du 2026-12-16 ; toujours
+  vérifier, ajuster la largeur jusqu'à un ratio de 1,778 (affiché par `rect`).
+- **Clics simulés :** les coordonnées de `user_mouse_input` sont celles d'`AbsolutePosition` (centre =
+  `AbsolutePosition + AbsoluteSize / 2`), sans ajouter l'inset de la barre Roblox ; les onglets du haut ont donc un Y
+  négatif (-24), et le clic passe quand même.
+- **Rafales :** une boucle de `/shot` lancée en tâche de fond Bash (`run_in_background`), pas en `Start-Job`
+  PowerShell (le job meurt avec l'appel). Juger les images en grand avant de les nommer : la planche de `sheet` est
+  trop petite pour voir si la barre d'armes est affichée.
 - **Repérer le viewport :** en contexte `Client`, poser un `ScreenGui` plein écran (`IgnoreGuiInset`, `ScreenInsets.None`,
   `DisplayOrder` 10000) avec un `Frame` magenta (255, 0, 255), capturer, lancer `rect`, puis le détruire.
 - **Curseur :** le curseur simulé par `user_mouse_input` (une main jaune) apparaît dans l'image. Au menu, le garer en
