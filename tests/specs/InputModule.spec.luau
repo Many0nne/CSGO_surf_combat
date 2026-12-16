@@ -31,8 +31,14 @@ return function(T, Loader)
 			},
 			tick = os.clock,
 		}
-		local InputModule = Loader.new({ UserInputService = uis }, globals):require("src/client/input/InputModule")
-		return InputModule, uis
+		local loader = Loader.new({ UserInputService = uis }, globals)
+		local InputModule = loader:require("src/client/input/InputModule")
+		return InputModule, uis, loader.Enum
+	end
+
+	-- Cette méthode permet de simuler un appui clavier lorsque la touche vient du même Enum que le module chargé.
+	local function key(Enum_: any, name: string)
+		return { UserInputType = Enum_.UserInputType.Keyboard, KeyCode = Enum_.KeyCode[name] }
 	end
 
 	local function mouse(n: number)
@@ -147,9 +153,28 @@ return function(T, Loader)
 		end)
 	end)
 
+	-- Clavier (#572) : le Loader fournit des Enum en cache, les touches simulées retrouvent leur liaison.
+	T.describe("InputModule clavier", function()
+		T.it("tient le déplacement même quand l'interface a capté l'entrée, jusqu'au relâchement", function()
+			local InputModule, uis, E = load()
+			uis.InputBegan.fire(key(E, "W"), true)
+			T.expectEqual(InputModule.isHeld("forward"), true, "avance tenue (gameProcessed)")
+			uis.InputEnded.fire(key(E, "W"))
+			T.expectEqual(InputModule.isHeld("forward"), false, "avance relâchée")
+		end)
+
+		T.it("ignore le saut quand l'interface a capté l'entrée", function()
+			local InputModule, uis, E = load()
+			uis.InputBegan.fire(key(E, "Space"), true)
+			T.expectEqual(InputModule.isHeld("jump"), false, "saut non tenu")
+			T.expectEqual(InputModule.isJumpPressed(), false, "pas de front de saut")
+			uis.InputBegan.fire(key(E, "Space"), false)
+			T.expectEqual(InputModule.isHeld("jump"), true, "saut tenu hors interface")
+			T.expectEqual(InputModule.isJumpPressed(), true, "front de saut")
+		end)
+	end)
+
 	-- Saisie du chat (#541) : la suspension « chat » coupe toutes les actions, et se cumule avec celle du menu en partie.
-	-- Les appuis passent par la source tactile : sous Lune, les Enum.KeyCode sont recréés à chaque accès et ne
-	-- retrouvent pas leur clé dans la table des liaisons ; clavier et tactile partagent le même `press`.
 	T.describe("InputModule.setSuspended (raisons)", function()
 		T.it("relâche une action tenue à l'ouverture du chat et ignore les appuis pendant la saisie", function()
 			local InputModule, uis = load()

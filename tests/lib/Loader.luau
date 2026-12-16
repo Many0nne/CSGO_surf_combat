@@ -45,6 +45,35 @@ local function rootNode(spec)
 	return node
 end
 
+-- Cette méthode permet d'obtenir des Enum dont chaque item est toujours le même objet lorsqu'un module range des
+-- Enum.X.Y comme clés de table : sous Lune, `@lune/roblox` recrée l'item à chaque accès (égaux par `==`, mais clés distinctes).
+local function cachedEnum(real: any)
+	local enums = {}
+	return setmetatable({}, {
+		__index = function(_, enumName)
+			if enums[enumName] == nil then
+				local realEnum = real[enumName]
+				local items = {}
+				enums[enumName] = setmetatable({}, {
+					__index = function(_, item)
+						if items[item] == nil then
+							local value = realEnum[item]
+							-- méthodes de l'Enum (GetEnumItems…) : appelées sur le vrai Enum, pas sur le proxy
+							items[item] = if type(value) == "function"
+								then function(_, ...)
+									return value(realEnum, ...)
+								end
+								else value
+						end
+						return items[item]
+					end,
+				})
+			end
+			return enums[enumName]
+		end,
+	})
+end
+
 -- Cette méthode permet de créer un contexte de chargement isolé lorsqu'un test démarre ;
 -- `services` remplace des services Roblox par des mocks (ex. Players), `globals` ajoute des globales Roblox simulées
 -- (ex. un faux `task` dont le test déclenche lui-même les délais).
@@ -55,6 +84,8 @@ function Loader.new(services: { [string]: any }?, globals: { [string]: any }?)
 		services = services or {},
 		globals = globals or {},
 		mainThread = coroutine.running(),
+		-- `Enum` partagé par les modules chargés et la spec (`loader.Enum`) : mêmes items d'un accès à l'autre
+		Enum = cachedEnum(roblox.Enum),
 	}, Loader)
 	self.game = {
 		GetService = function(_, name: string)
@@ -115,7 +146,7 @@ function Loader:require(target: any)
 			CFrame = roblox.CFrame,
 			Instance = roblox.Instance,
 			Color3 = roblox.Color3,
-			Enum = roblox.Enum,
+			Enum = self.Enum,
 		}
 		for name, value in self.globals do
 			env[name] = value
