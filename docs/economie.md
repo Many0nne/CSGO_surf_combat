@@ -160,7 +160,9 @@ champ `rewardDay` a fait passer `InventoryRules.SCHEMA_VERSION` à 3 : à la pub
 (« Shut Down All Servers ») ; sinon un serveur d'avant refuse les enregistrements réécrits en 3 (sauvegarde coupée chez
 lui, au lieu d'effacer le jour récupéré). Le client lit l'attribut `DailyReward` (jour récupéré, posé avec `Dollars`).
 Studio : ligne `[DailyReward]` en sortie ; sans accès aux API, `DebugDollars` passe en portefeuille de session et la
-récompense s'y récupère aussi, en mémoire. Analytics : source `TimedReward`, SKU `recompense_jour`.
+récompense s'y récupère aussi, en mémoire. Pour la revoir (bloc du menu et vol des billets) : `DebugDailyReward = true`
+(Player, contexte serveur, Studio seulement, #758) remet `rewardDay` à 0 dans la sauvegarde et s'efface ; le montant du
+bloc s'affiche comme le solde (`WalletRules.format`, « +10 000 », #757). Analytics : source `TimedReward`, SKU `recompense_jour`.
 
 ## Barème des crédits (#554, historique)
 

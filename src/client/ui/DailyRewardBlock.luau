@@ -12,6 +12,7 @@ local DailyRewardRules = require(Shared:WaitForChild("DailyRewardRules"))
 local NetworkProtocol = require(Shared:WaitForChild("NetworkProtocol"))
 local Locale = require(Shared:WaitForChild("Locale"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
+local WalletRules = require(Shared:WaitForChild("WalletRules"))
 local MenuShot = require(script.Parent.MenuShot)
 local UIKit = require(script.Parent.UIKit)
 
@@ -189,7 +190,7 @@ function DailyRewardBlock.build(parent: Frame, right: number, top: number, hooks
 	shadowedBox(readyRow, 1, {
 		Name = "Amount",
 		Text = "+{amount}",
-		TextArgs = { amount = DailyRewardRules.AMOUNT },
+		TextArgs = { amount = WalletRules.format(DailyRewardRules.AMOUNT) },
 		FontFace = F.Display,
 		TextSize = AMOUNT_SIZE,
 		TextColor3 = C.Bone,
