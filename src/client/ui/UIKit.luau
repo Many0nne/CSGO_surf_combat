@@ -165,16 +165,40 @@ local function walletIcon(
 	return holder
 end
 
--- Cette méthode permet de poser le jeton du crédit (doublé d'une ombre noire décalée si `shadowOffset` > 0) lorsqu'un
--- prix du shop est affiché ; renvoie son cadre, à la taille du jeton.
-function UIKit.creditIcon(parent: Instance, size: number, shadowOffset: number, props: { [string]: any }?): Frame
-	return walletIcon("Credit", WalletRules.ICON, parent, size, shadowOffset, props)
-end
-
 -- Cette méthode permet de poser l'icône des dollars (#752 : liasse de billets verte, ombre noire décalée de 2 px) après
 -- un solde ou un gain en dollars lorsqu'il est affiché ; `size` = côté de l'icône, renvoie son cadre.
 function UIKit.dollarIcon(parent: Instance, size: number, props: { [string]: any }?): Frame
 	return walletIcon("Dollar", WalletRules.DOLLAR_ICON, parent, size, 2, props)
+end
+
+-- Cette méthode permet de poser l'icône des gemmes (#755 : diamant bleu, ombre noire décalée de 2 px) après un solde ou
+-- un prix en gemmes lorsqu'il est affiché ; `size` = côté de l'icône, renvoie son cadre.
+function UIKit.gemIcon(parent: Instance, size: number, props: { [string]: any }?): Frame
+	return walletIcon("Gem", WalletRules.GEM_ICON, parent, size, 2, props)
+end
+
+-- Cette méthode permet de poser l'icône de la monnaie d'un prix (ombre noire décalée de `shadowOffset` px) lorsqu'un
+-- prix ou un montant est affiché ; renvoie son cadre, que `setCurrencyIcon` peut repeindre.
+function UIKit.currencyIcon(
+	currency: WalletRules.Currency,
+	parent: Instance,
+	size: number,
+	shadowOffset: number,
+	props: { [string]: any }?
+): Frame
+	local name = if currency == WalletRules.GEMS then "Gem" else "Dollar"
+	return walletIcon(name, WalletRules.ICONS[currency], parent, size, shadowOffset, props)
+end
+
+-- Cette méthode permet de repeindre une icône de monnaie posée par `currencyIcon` lorsque la monnaie du prix change
+-- (la vue détail passe d'une caisse en dollars à une caisse en gemmes).
+function UIKit.setCurrencyIcon(holder: Instance, currency: WalletRules.Currency)
+	holder.Name = if currency == WalletRules.GEMS then "Gem" else "Dollar"
+	for _, child in holder:GetChildren() do
+		if child:IsA("ImageLabel") then
+			child.Image = WalletRules.ICONS[currency]
+		end
+	end
 end
 
 -- Taille des libellés ambrés du menu (#280) : à 13 px avec contour noir, l'utilisateur les trouvait illisibles

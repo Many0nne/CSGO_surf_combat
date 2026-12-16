@@ -672,8 +672,8 @@ local function buildLights(parent: Instance)
 end
 
 -- Cette méthode permet d'écrire le nom et le prix d'une caisse sur son étiquette (SurfaceGui sur la face tournée vers la
--- pièce) lorsque la vitrine se construit ; le prix est le jeton du crédit suivi du montant (#391 : le mot CRÉDITS ne
--- tiendrait plus à côté du jeton sur 3,4 studs).
+-- pièce) lorsque la vitrine se construit ; le prix est le montant suivi de l'icône de sa monnaie (liasse ou
+-- gemme, #755) (#391 : un mot ne tiendrait plus à côté de l'icône sur 3,4 studs).
 local function tagText(tag: BasePart, crateDef: ShopCatalog.Crate): (TextLabel, TextLabel)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Back -- +Z du repère de la vitrine : vers la pièce
@@ -709,7 +709,7 @@ local function tagText(tag: BasePart, crateDef: ShopCatalog.Crate): (TextLabel, 
 	local name = label(crateDef.name, UITheme.Fonts.Display, 36, 1, row)
 	-- Nom de la caisse (« AWP · SÉRIE 1 ») : traduit, et suit un changement de langue shop ouvert
 	Locale.apply(name, crateDef.name)
-	-- Prix : jeton collé au montant, dans son propre cadre (l'écart de 22 px sépare le nom du prix)
+	-- Prix : icône collée après le montant, dans son propre cadre (l'écart de 22 px sépare le nom du prix)
 	local priceGroup = Instance.new("Frame")
 	priceGroup.Name = "Price"
 	priceGroup.BackgroundTransparency = 1
@@ -724,13 +724,13 @@ local function tagText(tag: BasePart, crateDef: ShopCatalog.Crate): (TextLabel, 
 	priceLayout.Padding = UDim.new(0, 6)
 	priceLayout.Parent = priceGroup
 	local coin = Instance.new("ImageLabel")
-	coin.Name = "Credit"
+	coin.Name = "Currency"
 	coin.BackgroundTransparency = 1
 	coin.Size = UDim2.fromOffset(32, 32)
-	coin.Image = WalletRules.ICON
-	coin.LayoutOrder = 1
+	coin.Image = WalletRules.ICONS[ShopCatalog.currencyOf(crateDef)]
+	coin.LayoutOrder = 2
 	coin.Parent = priceGroup
-	local price = label(ShopCatalog.priceLabel(crateDef), UITheme.Fonts.DisplayText, 30, 2, priceGroup)
+	local price = label(ShopCatalog.priceLabel(crateDef), UITheme.Fonts.DisplayText, 30, 1, priceGroup)
 	return name, price
 end
 

@@ -389,16 +389,16 @@ return function(T, Loader)
 			T.expectEqual(Shop.cycle(1, 1, 0), 1)
 		end)
 
-		T.it("écrit le prix et son unité selon la gamme (#736)", function()
+		T.it("écrit le prix et donne sa monnaie (donc son icône) selon la gamme (#736, #755)", function()
 			local premium = Shop.crate("crate.awp.serie1")
 			T.expectEqual(premium.range, "premium")
 			T.expectEqual(Shop.priceLabel(premium), "100")
-			T.expectEqual(Shop.unitOf(premium), "GEMMES")
+			T.expectEqual(Shop.currencyOf(premium), "gems")
 			local basic = table.clone(premium)
 			basic.range = "basic"
 			basic.price = Shop.BASIC_PRICE
 			T.expectEqual(Shop.priceLabel(basic), "20 000")
-			T.expectEqual(Shop.unitOf(basic), "$")
+			T.expectEqual(Shop.currencyOf(basic), "dollars")
 		end)
 
 		T.it(

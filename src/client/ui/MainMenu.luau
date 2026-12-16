@@ -42,6 +42,7 @@ local NOTICE_TIME = 5 -- s d'affichage de ce message
 -- Solde en dollars (#391, #736), à droite à hauteur des onglets : montant en os puis icône des dollars (#752)
 local BALANCE_SIZE = 24
 local BALANCE_ICON_SIZE = 36 -- côté de l'icône : à 26 px, l'utilisateur la trouvait trop petite (#752)
+local GEM_GAP = 20 -- écart entre l'icône des dollars et le montant des gemmes (#755), en plus des 8 px de la ligne
 -- Récompense du jour (#616), sous le solde sur toutes les pages ; au shop, sous « + CRÉDITS » (ShopScreen, 100 à 134)
 local REWARD_Y = TABS_Y + 50
 local REWARD_SHOP_Y = 148
@@ -203,8 +204,45 @@ local function buildTabs(root: Frame)
 	}, 2)
 end
 
+-- Cette méthode permet de poser le solde en gemmes (#755 : montant en os à ombre, puis l'icône des gemmes, après un écart)
+-- à la suite des dollars lorsque la ligne du solde est construite ; il suit l'attribut `Gems` (LocalWallet), affiché
+-- même à 0, « — » tant qu'il n'est pas chargé, sans animation.
+local function buildGemBalance(row: Frame)
+	UIKit.frame({
+		Name = "GemGap",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(GEM_GAP, 1),
+		LayoutOrder = 3,
+		Parent = row,
+	})
+	local amount = UIKit.frame({
+		Name = "GemAmount",
+		BackgroundTransparency = 1,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, BALANCE_SIZE + 4),
+		LayoutOrder = 4,
+		Parent = row,
+	})
+	local text, shadow = UIKit.shadowedText(amount, {
+		Name = "Value",
+		FontFace = F.Display,
+		TextSize = BALANCE_SIZE,
+		TextColor3 = C.Bone,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromScale(0, 1),
+		ZIndex = 2,
+	}, 2)
+	UIKit.gemIcon(row, BALANCE_ICON_SIZE, { LayoutOrder = 5 })
+	LocalWallet.observe(function(balance: number?)
+		local value = WalletRules.format(balance)
+		text.Text = value
+		shadow.Text = value
+	end, WalletRules.GEMS)
+end
+
 -- Cette méthode permet de construire le solde en dollars en haut à droite (montant en os à ombre, « — » tant qu'il
--- n'est pas chargé, puis l'icône des dollars, #752) lorsque le menu est initialisé ; il suit l'attribut `Dollars` (LocalWallet).
+-- n'est pas chargé, puis l'icône des dollars, #752) lorsque le menu est initialisé ; il suit l'attribut `Dollars`
+-- (LocalWallet), suivi du solde en gemmes (#755).
 local function buildBalance(root: Frame)
 	local row = UIKit.frame({
 		Name = "Balance",
@@ -256,6 +294,7 @@ local function buildBalance(root: Frame)
 			paintBalance(balance)
 		end
 	end)
+	buildGemBalance(row)
 end
 
 -- Cette méthode permet de figer le solde affiché lorsque la récompense du jour est demandée (l'attribut arrive avant

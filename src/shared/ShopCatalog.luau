@@ -467,15 +467,9 @@ function ShopCatalog.allOwned(crate: Crate, items: { any }, owned: { [string]: b
 end
 
 -- Cette méthode permet d'écrire le montant d'un prix (« 100 », « 20 000 ») lorsque la vitrine ou la vue détail
--- l'affiche après le jeton.
+-- l'affiche après l'icône de sa monnaie (`currencyOf`, #755).
 function ShopCatalog.priceLabel(crate: Crate): string
 	return WalletRules.format(crate.price)
-end
-
--- Cette méthode permet de donner l'unité du prix d'une caisse (« $ », « GEMMES ») lorsque la vue détail l'écrit après
--- le montant (#736).
-function ShopCatalog.unitOf(crate: { range: string? }): string
-	return WalletRules.UNITS[ShopCatalog.currencyOf(crate)]
 end
 
 -- Cette méthode permet de composer le pochoir du couvercle d'une caisse (« S1-AWP », « FM-M9 », #434) lorsque le shop la

@@ -61,13 +61,13 @@ local COLUMN_WIDTH = 470
 local MAX_ROWS = 8 -- lignes visibles du contenu, les suivantes au défilement
 local SCROLL_BAR = 3 -- barre de défilement du contenu, à droite de la colonne (hors des montants remboursés)
 local SCROLL_GAP = 8
-local REFUND_ICON = 18 -- jeton devant le remboursement d'un doublon, à droite de la ligne
+local REFUND_ICON = 24 -- liasse devant le remboursement (en dollars) d'un doublon, à droite de la ligne
 local REFUND_WIDTH = 70
 local BUY_SIZE = Vector2.new(160, 42)
 local STATUS_GAP = 10 -- entre ACHETER et le message de refus
 local TEST_GAP = 46 -- entre ACHETER et l'ouverture de test (admin, Studio), sous la place du message
 local PRICE_SIZE = 44
-local PRICE_ICON = 34 -- jeton du crédit devant le prix (#391)
+local PRICE_ICON = 34 -- icône de la monnaie devant le prix (#391, #755)
 local PRICE_ICON_LIFT = 6
 -- Fond sombre de la colonne, sur toute la hauteur et effacé vers la droite (planche) : le fond de coin de l'écran
 -- d'équipement ne fonçait que le bas, le titre restait sur les caisses éclairées du rack de gauche
@@ -97,7 +97,7 @@ local title: { TextLabel }
 local subtitle: { TextLabel }
 local countLabel: { TextLabel }
 local price: { TextLabel }
-local priceUnit: TextLabel -- unité du prix (« $ », « GEMMES », #736), écrite avec le prix
+local priceIcon: Frame -- icône de la monnaie du prix (liasse ou gemme, #736, #755), repeinte à chaque caisse
 local position: TextLabel
 local back: MenuShot.Choice
 local current = 1
@@ -346,7 +346,7 @@ local function paintDetail()
 		bindText(rarityLabel, function()
 			return Locale.t(row.rarity.label) .. "  " .. ShopCatalog.chanceLabel(chances[i] or 0)
 		end)
-		-- Remboursement d'un doublon (#393) : jeton puis montant, calé à droite de la ligne
+		-- Remboursement d'un doublon (#393) : montant puis liasse, calé à droite de la ligne
 		local refund = UIKit.frame({
 			Name = "Refund",
 			BackgroundTransparency = 1,
@@ -363,7 +363,7 @@ local function paintDetail()
 			Padding = UDim.new(0, 5),
 			Parent = refund,
 		})
-		UIKit.creditIcon(refund, REFUND_ICON, 1, { LayoutOrder = 0 })
+		UIKit.dollarIcon(refund, REFUND_ICON, { LayoutOrder = 2 })
 		UIKit.text({
 			Name = "Amount",
 			Text = WalletRules.format(ShopCatalog.refund(row.rarity.id)),
@@ -389,7 +389,7 @@ local function paintDetail()
 	status.Position = UDim2.fromOffset(EDGE, actionsY + BUY_SIZE.Y + STATUS_GAP)
 	testRow.Position = UDim2.fromOffset(EDGE, actionsY + BUY_SIZE.Y + TEST_GAP)
 	setText(price, ShopCatalog.priceLabel(crate))
-	Locale.apply(priceUnit, ShopCatalog.unitOf(crate))
+	UIKit.setCurrencyIcon(priceIcon, ShopCatalog.currencyOf(crate))
 	Locale.apply(position, "CAISSE  {n} / {total}", { n = current, total = #ShopCatalog.CRATES })
 	paintActions()
 end
@@ -962,11 +962,11 @@ local function buildDetail(column: Frame)
 		Padding = UDim.new(0, 14),
 		Parent = priceRow,
 	})
-	-- Jeton du crédit (#391) devant le montant, remonté de PRICE_ICON_LIFT : aligné sur le bas de la boîte du texte, il
-	-- tombait sous les chiffres (la boîte compte la place des jambages)
-	local coin = UIKit.creditIcon(priceRow, PRICE_ICON, 2, { LayoutOrder = 0 })
-	coin.Size = UDim2.fromOffset(PRICE_ICON, PRICE_ICON + PRICE_ICON_LIFT)
-	UIKit.create("UIPadding", { PaddingBottom = UDim.new(0, PRICE_ICON_LIFT), Parent = coin })
+	-- Icône de la monnaie (#391, #755) après le montant, comme au menu, remontée de PRICE_ICON_LIFT : alignée sur le bas de
+	-- la boîte du texte, elle tombait sous les chiffres (la boîte compte la place des jambages)
+	priceIcon = UIKit.currencyIcon(WalletRules.DOLLARS, priceRow, PRICE_ICON, 2, { LayoutOrder = 2 })
+	priceIcon.Size = UDim2.fromOffset(PRICE_ICON, PRICE_ICON + PRICE_ICON_LIFT)
+	UIKit.create("UIPadding", { PaddingBottom = UDim.new(0, PRICE_ICON_LIFT), Parent = priceIcon })
 	local amount = UIKit.frame({
 		Name = "Amount",
 		BackgroundTransparency = 1,
@@ -983,17 +983,6 @@ local function buildDetail(column: Frame)
 		AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.fromScale(0, 1),
 	}, 3)
-	priceUnit = UIKit.text({
-		Name = "Currency",
-		Text = "",
-		FontFace = F.DisplayMedium,
-		TextSize = UITheme.TextSize.Min,
-		TextColor3 = C.TextSoft,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, 30),
-		LayoutOrder = 2,
-		Parent = priceRow,
-	})
 	actions = UIKit.frame({
 		Name = "Actions",
 		BackgroundTransparency = 1,
