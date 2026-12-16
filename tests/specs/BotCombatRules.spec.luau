@@ -114,6 +114,37 @@ return function(T, Loader)
 			)
 		end)
 
+		T.it("frappe au couteau dès que la cible est dans la largeur de son corps (#706)", function()
+			-- Au contact, un cap à 2° près est presque inatteignable (cible et bot en mouvement) : aucun coup porté
+			local contact = fireInput({ melee = true, distance = 3, range = Config.KNIFE_HIT_RANGE, yawError = 20 })
+			T.expectEqual(Rules.canFire(contact), true, "couteau à 3 studs, 20° d'écart : dans le corps")
+			T.expectEqual(
+				Rules.canFire(fireInput({ distance = 3, yawError = 20 })),
+				false,
+				"au fusil, le même écart reste refusé"
+			)
+			T.expectEqual(
+				Rules.canFire(fireInput({ melee = true, distance = 3, range = Config.KNIFE_HIT_RANGE, yawError = 60 })),
+				false,
+				"couteau à côté du corps : refusé"
+			)
+			T.expectEqual(
+				Rules.canFire(fireInput({ melee = true, distance = 7, range = Config.KNIFE_HIT_RANGE })),
+				false,
+				"couteau hors de portée"
+			)
+		end)
+
+		T.it("tolère au couteau la largeur du corps vue à sa distance, jamais moins qu'au fusil", function()
+			T.expectEqual(Rules.yawTolerance(false, 3), Config.FIRE_YAW_TOLERANCE, "fusil : tolérance fixe")
+			local atRange = math.deg(math.asin(Config.KNIFE_BODY_RADIUS / Config.KNIFE_HIT_RANGE))
+			T.expectNear(Rules.yawTolerance(true, Config.KNIFE_HIT_RANGE), atRange, 1e-6, "au bout de la portée")
+			T.expectEqual(Rules.yawTolerance(true, Config.KNIFE_BODY_RADIUS / 2), 90, "collé à la cible")
+			T.expectEqual(Rules.yawTolerance(true, 0), 90, "distance nulle")
+			T.expectEqual(Rules.yawTolerance(true, 1000), Config.FIRE_YAW_TOLERANCE, "très loin : plancher du fusil")
+			T.expect(Rules.yawTolerance(true, 3) > Rules.yawTolerance(true, 6), "plus large de près")
+		end)
+
 		T.it("ne tire pas quand le tir est interdit (bots passifs, DebugBotsPassive)", function()
 			T.expectEqual(Rules.canFire(fireInput({ holdFire = true })), false, "tir interdit")
 			T.expectEqual(Rules.canFire(fireInput({ holdFire = false })), true, "tir rétabli")

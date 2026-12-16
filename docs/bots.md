@@ -306,6 +306,20 @@ Règles pures dans `BotCombatRules`, armes dans `BotArsenal` (une par bot vivant
   répliqué une fois, sortir une arme n'est qu'un changement de parent). Couteau sorti sous `KNIFE_RANGE`, fusil
   repris au-delà de `KNIFE_DROP_RANGE`. Temps de sortie et cadence de `WeaponConfig` (ni chargeur ni rechargement : un bot tire sans
   limite de balles) ; vitesse de course selon l'arme (`BotMotion:setWeapon`).
+- **Coup de couteau** (#706) : pas les conditions du tir à l'AWP. Cap toléré = largeur du corps de la cible vue à sa
+  distance (`BotCombatRules.yawTolerance`, `KNIFE_BODY_RADIUS`, comme `ShotRules.MELEE_BODY_RADIUS` des joueurs) au lieu
+  des 2° de `FIRE_YAW_TOLERANCE` ; coup dès `REACTION_TIME` passé, regard gardé sur la cible, sans `COMBAT_AIM_TIME` ni
+  la pause `COMBAT_COOLDOWN` (pensée pour la cadence de l'AWP) : la cadence de l'arme espace les coups
+  (`combatGaze(…, melee)`). Piège : en bhop, un contact sous `KNIFE_RANGE` dure en général moins d'une seconde, souvent
+  moins que la sortie du couteau (`EquipTime` 0,8 s, celle du joueur, non modifiée) ; avant #706, 60 % des frames
+  couteau en main étaient retenues par la visée ou la pause de l'AWP, et la moitié des essais par le cap à 2°.
+  Restent au contact : cible passée hors du champ de vision (`VIEW_FOV`) et couteau pas encore sorti.
+
+Mesure #706 (16/12/2026, Studio, Dizzy, 4 bots passifs envers le joueur, tous renvoyés toutes les 1,5 s vers le même
+point par `DebugBotsGoto`, compteurs temporaires) : avant, 10 sorties de couteau, 2 coups (dont une fenêtre de 25 s à
+3 sorties et 0 coup) ; après, 8 sorties, 4 coups sur 175 s. Le nombre de contacts varie beaucoup d'une fenêtre à
+l'autre (2 à 7 sorties par 100 s) : écart à confirmer sur plus de rounds. Le « 0 coup » de l'issue valait pour un round :
+le code d'avant frappait parfois (bilan `[Bots]` : 1 et 2 coups hors fenêtres de mesure).
 - **Délai de grâce** : `SpawnManager.place` pose l'attribut serveur `SpawnedAt` (os.clock) sur tout personnage ; un
   bot ne tire pas sur un participant apparu depuis moins de `SPAWN_GRACE` (4 s). Depuis #288, tout
   personnage est aussi protégé `GameConfig.SPAWN_PROTECTION` (2 s, `ForceField`) jusqu'à son premier tir : la grâce

@@ -89,6 +89,16 @@ function BotCombatRules.chooseWeapon(current: string, distance: number?): string
 	return current
 end
 
+-- Cette méthode permet de lire l'écart de cap toléré lorsque le bot décide de tirer (°) : étroit au fusil
+-- (FIRE_YAW_TOLERANCE), au couteau la largeur du corps de la cible vue à cette distance (#706 : 2° bloquait tout coup).
+function BotCombatRules.yawTolerance(melee: boolean, distance: number): number
+	if not melee then
+		return BotConfig.FIRE_YAW_TOLERANCE
+	end
+	local ratio = if distance > 0 then math.min(1, BotConfig.KNIFE_BODY_RADIUS / distance) else 1
+	return math.max(BotConfig.FIRE_YAW_TOLERANCE, math.deg(math.asin(ratio)))
+end
+
 export type FireInput = {
 	visible: boolean, -- cible vue à ce regard (champ de vision et ligne de vue dégagée)
 	inGrace: boolean, -- cible dans son délai de grâce
@@ -96,18 +106,19 @@ export type FireInput = {
 	yawError: number, -- écart entre son cap et la cible (°)
 	distance: number, -- distance à la cible (studs)
 	range: number, -- portée de l'arme tenue (studs)
+	melee: boolean?, -- couteau en main : cap toléré selon la largeur de la cible (yawTolerance)
 	holdFire: boolean?, -- tir interdit (debug DebugBotsPassive : cible humaine alors que les bots sont passifs)
 }
 
 -- Cette méthode permet de décider si un bot peut tirer lorsque son temps de réaction et de visée est passé : tir non
--- interdit, cible vue, hors délai de grâce, arme prête, à portée et regard tourné vers elle (FIRE_YAW_TOLERANCE).
+-- interdit, cible vue, hors délai de grâce, arme prête, à portée et regard tourné vers elle (yawTolerance).
 function BotCombatRules.canFire(input: FireInput): boolean
 	return not input.holdFire
 		and input.visible
 		and not input.inGrace
 		and input.ready
 		and input.distance <= input.range
-		and input.yawError <= BotConfig.FIRE_YAW_TOLERANCE
+		and input.yawError <= BotCombatRules.yawTolerance(input.melee == true, input.distance)
 end
 
 return BotCombatRules

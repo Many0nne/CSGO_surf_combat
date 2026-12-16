@@ -470,8 +470,12 @@ function BotBrain.update(self: BotBrain, dt: number)
 	if state == "combattre" and self.targetPos then
 		-- Réaction et visée comptées depuis la fin du délai de grâce de la cible (#298), pas depuis qu'il la voit
 		local reactFrom = BotCombatRules.reactionStart(self.seenSince, self.targetSpawnedAt)
-		local looking, fire =
-			BotBehaviorRules.combatGaze(now - reactFrom, if self.lastShot then now - self.lastShot else nil)
+		local cfg = arsenal and arsenal:config()
+		local looking, fire = BotBehaviorRules.combatGaze(
+			now - reactFrom,
+			if self.lastShot then now - self.lastShot else nil,
+			cfg ~= nil and cfg.IsMelee == true
+		)
 		if looking then
 			gaze.lookAt, gaze.aiming = self.targetPos, true
 			if self.targetVisible and BotCombatRules.inSpawnGrace(self.targetSpawnedAt, now) then
@@ -501,6 +505,8 @@ function BotBrain._tryFire(self: BotBrain, now: number)
 	local eye = self:_eye()
 	local point = aimPart.Position
 	local inGrace = BotCombatRules.inSpawnGrace(self.targetSpawnedAt, now)
+	local cfg = arsenal:config()
+	local melee = cfg ~= nil and cfg.IsMelee == true
 	local ok = BotCombatRules.canFire({
 		visible = self.targetVisible,
 		inGrace = inGrace,
@@ -508,13 +514,12 @@ function BotBrain._tryFire(self: BotBrain, now: number)
 		yawError = BotCombatRules.yawError(eye, self.motion.yaw, point),
 		distance = (point - eye).Magnitude,
 		range = arsenal:range(),
+		melee = melee,
 		holdFire = self.targetIsHuman and self.env.passive ~= nil and self.env.passive(),
 	})
 	if not ok then
 		return
 	end
-	local cfg = arsenal:config()
-	local melee = cfg ~= nil and cfg.IsMelee == true
 	local direction = BotCombatRules.scatter(
 		BotCombatRules.aimDirection(eye, self.motion.yaw, point),
 		BotCombatRules.spread(self.targetSpeed),
