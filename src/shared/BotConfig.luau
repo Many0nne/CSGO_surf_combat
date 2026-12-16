@@ -174,6 +174,8 @@ return {
 	KNIFE_RANGE         = 6,      -- cible à moins de tant : il sort le couteau (studs, entre les racines)
 	KNIFE_DROP_RANGE    = 14,     -- cible au-delà de tant : il reprend le fusil
 	KNIFE_HIT_RANGE     = 6.5,    -- coup de couteau porté à moins de tant (portée de l'arme : 7,5)
+	KNIFE_BODY_RADIUS   = 2,      -- au couteau, cap toléré = largeur du corps vue à sa distance (#706, studs ;
+	                              -- comme ShotRules.MELEE_BODY_RADIUS des joueurs) au lieu de FIRE_YAW_TOLERANCE
 	TARGET_KEEP_TIME    = 2,      -- cible sortie du champ gardée en tête tant (s) : il se retourne vers elle
 	LOST_CHASE_CHANCE   = 0.35,   -- cible perdue de vue : probabilité d'enquêter (sinon il reprend sa course)
 

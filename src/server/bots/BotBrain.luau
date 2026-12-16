@@ -501,6 +501,8 @@ function BotBrain._tryFire(self: BotBrain, now: number)
 	local eye = self:_eye()
 	local point = aimPart.Position
 	local inGrace = BotCombatRules.inSpawnGrace(self.targetSpawnedAt, now)
+	local cfg = arsenal:config()
+	local melee = cfg ~= nil and cfg.IsMelee == true
 	local ok = BotCombatRules.canFire({
 		visible = self.targetVisible,
 		inGrace = inGrace,
@@ -508,13 +510,12 @@ function BotBrain._tryFire(self: BotBrain, now: number)
 		yawError = BotCombatRules.yawError(eye, self.motion.yaw, point),
 		distance = (point - eye).Magnitude,
 		range = arsenal:range(),
+		melee = melee,
 		holdFire = self.targetIsHuman and self.env.passive ~= nil and self.env.passive(),
 	})
 	if not ok then
 		return
 	end
-	local cfg = arsenal:config()
-	local melee = cfg ~= nil and cfg.IsMelee == true
 	local direction = BotCombatRules.scatter(
 		BotCombatRules.aimDirection(eye, self.motion.yaw, point),
 		BotCombatRules.spread(self.targetSpeed),
