@@ -77,6 +77,11 @@ modification hors du dépôt) se confirme toujours avec lui.
 - **Comparer avant de montrer :** un rendu (modèle, skin, animation, écran) se compare soi-même à la référence, au même
   cadrage et au même FOV, avant d'être montré à l'utilisateur. Lister les écarts constatés ; ne pas lui déléguer cette
   première comparaison.
+- **Relevé de référence complet, trous remontés :** avant de construire d'après une référence, la relever sur toute la
+  plage visible, pas sur quelques images. Toute image restée « indéterminée » ou « peu sûre » devient une question
+  fermée posée à l'utilisateur (gros plan, lectures A / B) avant de construire : sinon la variante extrapole, et on
+  lui annonce « conforme à la référence » ce qui n'a pas été mesuré. Un compte rendu dit ce qui est mesuré et ce qui
+  ne l'est pas.
 
 ## Délégation
 
