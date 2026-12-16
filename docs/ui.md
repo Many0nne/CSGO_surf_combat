@@ -31,8 +31,9 @@ faits : ne pas les rediscuter, ne rien inventer ; un trou ou une contradiction s
 dossier est supprimé et cette section devient la seule référence.
 
 **Avancement :** étape 1 faite (jetons dans `UITheme`, composants dans `UIKit`, règles pures dans `UIKitRules`) ;
-étape 2 faite (décor teinté et Inventaire, section « Inventaire (#772) » ci-dessous). Les autres écrans suivent les
-règles de #308 (section suivante) jusqu'à leur étape.
+étape 2 faite (décor teinté et Inventaire, section « Inventaire (#772) » ci-dessous) ; étape 3 faite (barre du haut,
+Jouer, changements de page, déploiement et chargement : section « Jouer (#772, étape 3) »). Les autres écrans suivent
+les règles de #308 (section suivante) jusqu'à leur étape.
 
 ### Règles qui remplacent celles de #308
 
@@ -57,8 +58,8 @@ es, titres, texte), `TextSoft` `#CFCBC4` (texte secondaire, était 196, 200, 206
 ambre), `Night` `#16181D` (fond, sans violet), `Veil` `#0C0E12` (voiles et panneaux, remplace `Scrim`), `HitRed` `#E23A28`
 (en partie seulement), `HitRedSoft` `#FF6A58` (petit texte rouge sur fond sombre), `NeutralTint` `#8A8F9C` (décor sans
 skin). Fonds de carte : `CardLegendary` `#4C2226`, `CardExceptional` `#38244B`, `CardRare` `#22325A`, `CardCommon`
-`#2E3239`, `CardOrigin` `#23262C` (skin d'origine). `Scrim` et `SunWhite` restent tant que des écrans non refaits s'en
-servent (ménage à l'étape 8).
+`#2E3239`, `CardOrigin` `#23262C` (skin d'origine). `Scrim` reste tant que des écrans non refaits s'en servent (ménage
+à l'étape 8) ; `SunWhite` est retiré à l'étape 3 (volets en os).
 
 Raretés (`Rarity`) : fond de carte et couleur des losanges, 8 x 8 px tournés de 45°, 4 px d'écart (`Layout.Diamond`,
 `DiamondGap`) : légendaire 4 `#EB4B4B`, exceptionnel 3 `#AA46DC`, rare 2 `#4678E6`, commun 1 `#96A0AC`. Le nombre double
@@ -186,9 +187,10 @@ référence : `docs/ui/refonte/ecrans/Inventaire.png`, `Inv-Skin.png`, `Inv-Cout
 - **Masqué à l'étape 2** (logique absente, SPEC section 1 : ne rien simuler) : tuile Caisses, pastille du nombre de
   caisses, états `Inv-Caisses` et `Inv-Vide` (#730, #731). Tenue et Effet restent masqués (`OUTFITS_ENABLED`,
   `SHOP_ENABLED`) ; s'ils reviennent, ils s'ajoutent en emplacements 3 et 4 de la colonne.
-- **Ancienne barre** gardée jusqu'à l'étape 3 (seul l'onglet ARMES devient INVENTAIRE) ; sur l'Inventaire, le titre
-  « SURF FFA / COMBAT DE SURF » est masqué : il chevauchait le premier emplacement (y = 84 à 102 contre 96) et la SPEC
-  le supprime avec la nouvelle barre.
+- **Barre du haut** de la refonte depuis l'étape 3 (section « Jouer »), titre « SURF FFA / COMBAT DE SURF » supprimé.
+  L'Inventaire n'est plus la page d'arrivée : le menu s'ouvre sur Jouer. Le décor appartient au menu (`MainMenu`),
+  l'Inventaire ne le teinte que quand il est la page ouverte (`InventoryScreen.setActive`), et il revient à son arrivée
+  (Sniper, skin équipé) une fois sorti en fondu.
 - **Netteté des rendus (retour « les skins sont flous », reprise de l'étape 2)** : grand rendu, emplacements et liste
   des modèles reçoivent un ciel neutre (`UIKit.addEnvironmentSky`, clone d'un seul `Sky` source) ; **les cartes de la
   grille n'en ont pas** (gain +4 % pour 1,7 à 2,7 ms par image avec les 33 viewports : pas rentable, décision du
@@ -215,9 +217,8 @@ plus que pour les écrans pas encore refaits.
   personnage ne reste que dans Jouer ; gabarit commun (barre du haut, colonne de gauche à x = 40, zone principale à
   x = 328), cf. `docs/ui/refonte/SPEC.md` section 6.* L'écran d'équipement tient à gauche, le personnage net à droite : il
   tient l'arme qu'on choisit. Les écrans secondaires (Réglages, Infos, Feedback, menu en partie, `MenuPage`) sont un
-  bloc centré de 780 px sur un voile, sans panneau : titre, onglets en boîte, contenu, actions en bas au centre. Hors
-  de l'onglet ARMES, la caméra de l'accueil se recentre (`MenuScene.setCentered`) et le personnage repasse derrière le
-  bloc. **Piste rejetée (#308) : le cadre de l'équipement appliqué à tous les écrans.** Essayé dans le moteur, refusé
+  bloc centré de 780 px sur un voile, sans panneau : titre, onglets en boîte, contenu, actions en bas au centre, sur la
+  copie de la map (`MenuScene`, mode `map`, personnage centré derrière le bloc). **Piste rejetée (#308) : le cadre de l'équipement appliqué à tous les écrans.** Essayé dans le moteur, refusé
   par l'utilisateur : « comme il n'y a rien à droite c'est trop bizarre, dans tous les jeux ces éléments sont
   centrés » ; l'équipement est l'exception, pas la règle.
 - **Ambre = « là où je suis »**. *Remplacée (#772) : l'ambre dit « ce que tu dois faire », l'os dit « là où tu es »
