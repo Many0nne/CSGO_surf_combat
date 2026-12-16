@@ -189,16 +189,17 @@ référence : `docs/ui/refonte/ecrans/Inventaire.png`, `Inv-Skin.png`, `Inv-Cout
 - **Ancienne barre** gardée jusqu'à l'étape 3 (seul l'onglet ARMES devient INVENTAIRE) ; sur l'Inventaire, le titre
   « SURF FFA / COMBAT DE SURF » est masqué : il chevauchait le premier emplacement (y = 84 à 102 contre 96) et la SPEC
   le supprime avec la nouvelle barre.
-- **Rendus « flous » (reprise de l'étape 2, diagnostic mesuré dans Studio, solution pas encore choisie)** : la
-  résolution n'est pas en cause (arêtes aussi nettes, crénelées, qu'en 3D dans le monde), ni la distance à la caméra du
-  menu (arme à 4 956 studs ou à 12 : netteté identique, +3 %). Cause : un `ViewportFrame` sans enfant `Sky` n'a pas
-  d'éclairage d'environnement (doc Roblox : `EnvironmentSpecular/DiffuseScale` à 0), le relief (normal map) et la
-  rugosité des `SurfaceAppearance` disparaissent et le skin paraît plat et mou. Un `Sky` cloné dans le viewport rend le
-  grand rendu aussi net que l'arme posée en 3D dans le monde (laplacien 496 → 717, monde 941 sur fond de map, gradient
-  5,2 → 6,3 comme le monde) ; sur les cartes le gain est faible (+4 %), leur limite est la taille (AWP de ~160 px).
-  Coût mesuré : `Sky` sur le grand rendu seul ≈ 0 ms ; sur les 33 viewports de la page, +1,7 à 2,7 ms par image.
-  Piège pour un rendu en 3D dans le monde : la profondeur de champ du menu (`MenuBlur`, foyer à 17 studs) floute une arme
-  posée plus loin. Planches : `worktrees/.briefs/772-etape2/r1-netete-*`.
+- **Netteté des rendus (retour « les skins sont flous », reprise de l'étape 2)** : grand rendu, emplacements et liste
+  des modèles reçoivent un ciel neutre (`UIKit.addEnvironmentSky`, clone d'un seul `Sky` source) ; **les cartes de la
+  grille n'en ont pas** (gain +4 % pour 1,7 à 2,7 ms par image avec les 33 viewports : pas rentable, décision du
+  relecteur). Cause et mesures : « Pièges connus », `ViewportFrame` sans `Sky`. Ciel : côtés = image grise du décor
+  (`MenuDecor.IMAGE`, sombre, garde les noirs), haut et bas = `rbxasset://textures/SurfacesDefault.png` (texture grise du
+  moteur, claire, fait ressortir le relief) ; aucun asset à publier. Mesuré à 1280 x 720 : grand rendu Mosaïque
+  laplacien 354 → 549 (+55 %), canon noir 14 → 34 neutre (B - R -1 ; le ciel de la map donnait +15 à +20, bleuté) ;
+  emplacements : pas de gain mesurable à leur taille. Temps par image, Inventaire ouvert, 8 `Sky` : 25,2 et 27,1 ms
+  contre 27,4 et 26,3 ms sans (Studio chargé, différence dans le bruit). Piste écartée : l'arme posée en 3D dans le monde
+  devant la caméra du menu (pas plus nette que le `Sky`, décor à trouer, et la profondeur de champ du menu `MenuBlur`,
+  foyer à 17 studs, floute une arme plus loin). Planches : `worktrees/.briefs/772-etape2/r1-netete-*`, `r2-*`.
 - Écarts connus avec la maquette : pas d'ombre portée floue sous le grand rendu (pas de flou dans l'interface Roblox ;
   une copie nette décalée ferait un double contour) ; Karambit, Balisong et Miasma montrent leur vrai rendu là où la
   maquette, faute de rendu, dessinait une silhouette os.
@@ -741,6 +742,15 @@ l'écran d'équipement ne montre que les tenues possédées, comme pour les arme
   Mesurer dans Studio (`CanvasPosition = Vector2.new(0, 1e4)` puis relire : le moteur ramène à la butée) plutôt que
   supposer. Les colonnes de l'accueil descendent sous la barre Roblox (`MenuPage.followTopbar`) et raccourcissent
   d'autant : un élément calé sur leur bas (`UDim2.new(…, 1, -n)`) s'arrête bien au-dessus de l'aide.
+
+- **`ViewportFrame` sans `Sky` = pas d'éclairage d'environnement (#772) :** normal map et rugosité des
+  `SurfaceAppearance` restent sans effet, le skin paraît plat et flou (doc Roblox : `EnvironmentSpecularScale` et
+  `EnvironmentDiffuseScale` à 0 dans un viewport). Prouvé dans Studio : ni la résolution (arêtes aussi nettes qu'en 3D
+  dans le monde) ni la distance à la caméra (arme à 4 956 ou 12 studs : +3 %) n'étaient en cause ; un `Sky` enfant du
+  viewport donne +50 % de netteté, autant que l'arme posée dans le monde. Pièges du `Sky` : ses images se chargent en
+  quelques secondes (une capture immédiate ne montre aucun effet) ; il se reflète dans les métaux (le ciel de la map
+  bleuit les noirs, une image claire partout les grise à ~60/255). Ciel neutre prêt à l'emploi :
+  `UIKit.addEnvironmentSky` (rendu d'arme de l'Inventaire, section « Inventaire »).
 
 - **HUD de jeu visible seulement en partie (#105) :** un `ScreenGui` créé avec `ResetOnSpawn = false` reste affiché après la fin du
   round. Source unique : `HUDRules.gameHudVisible(état)`, appliquée par `applyGameHud` dans

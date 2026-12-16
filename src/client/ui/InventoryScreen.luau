@@ -317,6 +317,7 @@ local function showHero(instant: boolean)
 			Parent = heroBox,
 		})
 		local viewport = UIKit.weaponSilhouette(frame, viewmodel, width / L.HeroHeight, true, viewed)
+		UIKit.addEnvironmentSky(viewport)
 		viewport.Name = "Hero" .. key
 		viewport.ImageTransparency = 1
 		viewport.Visible = false
@@ -546,6 +547,7 @@ local function paintSlot(view: SlotView, index: number)
 			-- Arme entière dans l'emplacement (retour de l'utilisateur : canon de l'AWP coupé ; gardé sur les cartes)
 			local aspect = L.SlotArt.X / L.SlotArt.Y
 			view.viewport = UIKit.weaponSilhouette(view.art, viewmodel, aspect, true, skin, true, true)
+			UIKit.addEnvironmentSky(view.viewport :: ViewportFrame)
 		end
 	end
 	if view.viewport then
@@ -668,6 +670,7 @@ local function rebuildModels()
 			Parent = choice.Instance,
 		})
 		local art = UIKit.weaponSilhouette(holder, viewmodelOf(toolName), L.ModelArt.X / L.ModelArt.Y)
+		UIKit.addEnvironmentSky(art)
 		local id = item.id
 		choice.onActivated(function()
 			selectModel(id)

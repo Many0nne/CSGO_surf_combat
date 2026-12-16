@@ -371,6 +371,37 @@ function UIKit.weaponSilhouette(
 	return viewport
 end
 
+-- Ciel neutre des rendus d'arme (#772, reprise de l'étape 2) : sans Sky enfant, un ViewportFrame n'a pas d'éclairage
+-- d'environnement (doc Roblox), normal map et rugosité des SurfaceAppearance restent sans effet et le skin paraît flou.
+-- Côtés : l'image grise du décor des menus (MenuDecor.IMAGE, déjà publiée et préchargée), sombre, pour garder les noirs
+-- (canon, manche) gris-noir ; haut et bas : une texture grise du moteur, claire, qui fait ressortir le relief. Mesuré
+-- (Irezumi, 1280 x 720) : netteté +50 %, noirs 13 → 34 à 48, neutres ; le ciel de la map les bleuissait (B - R +20),
+-- la texture claire partout les montait à 59. Pas d'asset à publier.
+local ENV_SKY_SIDE = "rbxassetid://78255567370244"
+local ENV_SKY_POLE = "rbxasset://textures/SurfacesDefault.png"
+local envSkySource: Sky? = nil
+
+-- Cette méthode permet de donner l'éclairage d'environnement neutre à un rendu d'arme lorsqu'il doit montrer le relief
+-- de son skin (grand rendu, colonne de l'Inventaire) : clone d'un seul Sky source, créé au premier appel.
+function UIKit.addEnvironmentSky(viewport: ViewportFrame): Sky
+	if not envSkySource then
+		local source = Instance.new("Sky")
+		source.Name = "EnvironmentSky"
+		source.SkyboxBk = ENV_SKY_SIDE
+		source.SkyboxFt = ENV_SKY_SIDE
+		source.SkyboxLf = ENV_SKY_SIDE
+		source.SkyboxRt = ENV_SKY_SIDE
+		source.SkyboxUp = ENV_SKY_POLE
+		source.SkyboxDn = ENV_SKY_POLE
+		source.CelestialBodiesShown = false
+		source.StarCount = 0
+		envSkySource = source
+	end
+	local sky = (envSkySource :: Sky):Clone()
+	sky.Parent = viewport
+	return sky
+end
+
 -- Cette méthode permet de créer le portrait d'un personnage habillé d'une tenue (#521, nil : d'origine), buste de trois
 -- quarts, lorsqu'une carte de l'écran d'équipement ou du shop montre une tenue ; `aspect` : largeur / hauteur du cadre.
 function UIKit.outfitPortrait(parent: GuiObject, outfitId: string?, aspect: number): ViewportFrame
