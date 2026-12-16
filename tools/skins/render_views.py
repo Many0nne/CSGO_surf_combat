@@ -179,6 +179,12 @@ else:
 	views["zoom_avant"] = lambda: place(X, Z, length * 1.15 / 4, 50, photo(2580, 470))
 	views["zoom_joint"] = lambda: place(X, Z, length * 1.15 / 4, 50, photo(2430, 450))
 	views["zoom_joint_droit"] = lambda: place(-X, Z, length * 1.15 / 4, 50, photo(2430, 450))
+	# skins complets (#771) : dessus et dessous de l'arme, lunette vue d'en haut et d'en bas côté joueur, chargeur
+	views["dessus"] = lambda: place(X, Y, length * 1.15, 50)
+	views["dessous"] = lambda: place(X, -Y, length * 1.15, 50)
+	views["lunette"] = lambda: place(X, Z + Y * 0.8, length * 0.55, 50, photo(2407, 179))
+	views["lunette_dessous"] = lambda: place(X, Z - Y * 0.8, length * 0.55, 50, photo(2407, 179))
+	views["chargeur"] = lambda: place(X, Z, length * 0.35, 50, photo(2544, 552))
 
 wanted = VIEWS.split(",") if VIEWS else list(views)
 for name in wanted:

@@ -637,7 +637,7 @@ par skin dans `assets/awp/skins/` (`balise`, `trempe`, `ciselure`, `pan`, `orage
 série 2, `parquet`, `cannage`, `tole`, #482, ses rares `capiton`, `vitrail`, `laque`, #487, et l'exceptionnel
 illustré `marqueterie`, #508, qui remplace VELOURS de #492 sous le même id `skin.awp.velours`, et l'exceptionnel
 illustré `requiem`, #623, en réserve, puis `ardoise` et `irezumi`, #631, qui remplacent LOGOGRAMME et
-REMORQUEUR dans la série 2), avec
+REMORQUEUR dans la série 2, et le légendaire illustré `mosaique`, #771, en réserve), avec
 une fonction `paint(maps, cv)`. Il part des cartes d'origine de `make_textures.py` (granité, moletage, vis, crasse) et
 les repeint. Outils communs (`common.py`) :
 
@@ -797,6 +797,35 @@ marquages sont celles de Windows (`C:/Windows/Fonts`, Bahnschrift, Impact) : gé
       **Consigne pour le prochain brief** (retour utilisateur) : le sujet principal (tête, fleur maîtresse) reste
       entier sur la face noire ; dans la bande grise ne passent que des éléments secondaires (vagues, écailles du
       dos, pétales qui débordent à peine), sinon le sujet est coupé et mal vu sur le dessus et le dessous.
+  - **MOSAÏQUE (#771, légendaire, mosaïque byzantine au paon)**, deuxième skin complet, même chaîne (`mosaique.py`
+    reprend le placement des texels d'`irezumi.py`) :
+    - **Marge chiffrée dans le brief** (`art/mosaique.brief.md`) : boîtes en px du gabarit pour chaque élément (vase,
+      paon, ligne de sol, traîne, rinceau), hauteur maximale du groupe, et une bande d'or uni de 30 px le long de tous
+      les bords de la face noire, la bande grise entière en or uni. Recouvrement 0,996 dès le premier jet (0,80 puis
+      0,95 pour IREZUMI), sujet entier sur la face. Seul débord : la ligne de sol, de quelques px dans la bande du dessous.
+    - **Gemini rend 1493 px de large** (~1,69x moins que le gabarit de 2520), malgré la taille demandée : prévoir des
+      formes grosses (tesselles de 18 à 24 px demandées, lisibles en jeu).
+    - **Le modèle ajoute une rangée de tesselles sombres sur le bord extérieur** (cerne byzantin, 2 à 20 px du bord,
+      aussi autour du trou octogonal et en cadre de la lunette et du chargeur), malgré « no frame, no border » : liseré
+      sombre au milieu du dessus et du dessous. `mirror_edge` la remplace par le reflet de l'or juste à l'intérieur.
+      Compter la profondeur depuis le contour du **gabarit** (les joints clairs de la rangée et les blancs intérieurs,
+      anses du vase, font des trous dans le masque du dessin) et prendre la normale sur le gradient lissé de la distance
+      signée (sur un bord en biais, le voisin extérieur le plus proche est latéral : le reflet relisait la rangée sombre).
+    - **Faces de bout et de dessous du chargeur** : la projection de profil étire sa dernière rangée en rayures ; elles
+      sont repliées vers l'intérieur du dessin, et le dessous lit des colonnes d'or uni (la tige de la plume repliée y
+      faisait un losange vert).
+    - **Or métallique** : seules les tesselles d'or (teinte 33-60°, saturation > 0,35, réunies en plages ≥ 20 000 px)
+      passent en métal 1, rugosité 0,28 ; joints, cernes et motifs colorés restent mats (0,7). Un réglage discret
+      (métal 0,6, rugosité 0,5) faisait peinture ocre sous le crépuscule.
+    - **Vues `dessus`, `dessous`, `lunette`, `lunette_dessous`, `chargeur`** de `render_views.py` pour juger un skin
+      complet ; les gros plans brûlent sous la lumière proche, les rendre avec `--exposure -1.5`.
+  - **Essayer des cartes d'AWP en jeu sans les publier** (mode Edit seulement, l'`EditableImage` est refusée en
+    playtest) : le MCP refuse le HTTP local (liste blanche de l'Assistant) et le plugin Rojo plante sur un
+    `BinaryStringValue` (« Error in WebSocket packet handler »), même de 64 octets. Ce qui marche : chaque carte en
+    base64 dans un `.txt` temporaire sous `assets/rbx/Props/` (Rojo en fait une `StringValue`, 4 Mo passent), décodée
+    en Luau dans des `EditableImage` (`Content.fromObject`) posées sur un clone de `ViewModels.AWP`, puis fichiers
+    supprimés. Normales du châssis plates : `NormalMapContent = Content.none`. Ne pas masquer les pièces par
+    `find("Hand")` : `Handle` et `Handguard` disparaissent avec les mains.
 - **Republier un skin corrigé** (si une seule carte change, retirer seulement son entrée, voir plus haut) : `publish_skin.py` saute les cartes déjà dans `ids.json` (reprise). Supprimer
   `ids.json` avant de republier des cartes modifiées, sinon le jeu garde les anciennes images.
 - **Essayer tous les skins en jeu sans relancer de partie** : en playtest, AWP en main, cloner depuis le contexte Client

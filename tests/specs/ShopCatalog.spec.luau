@@ -116,6 +116,15 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it("MOSAÏQUE (#771) : légendaire en réserve, dans aucune caisse", function()
+			for _, crate in Shop.CRATES do
+				for _, row in Shop.contents(crate, Inventory.ITEMS) do
+					T.expect(row.skin ~= "skin.awp.mosaique", crate.id .. " donne MOSAÏQUE")
+				end
+			end
+			T.expect(table.find(Shop.RESERVE["weapon.awp"].legendary, "mosaique") ~= nil, "absent de la réserve")
+		end)
+
 		T.it("tous les skins du jeu sont dans une caisse ou en réserve", function()
 			for _, item in Inventory.ITEMS do
 				if item.type == "skin" then
@@ -530,6 +539,7 @@ return function(T, Loader)
 			T.expectEqual(rarityId("skin.awp.remorqueur"), "exceptional", "réserve FILM")
 			T.expectEqual(rarityId("skin.awp.logogramme"), "common", "réserve FILM")
 			T.expectEqual(rarityId("skin.awp.irezumi"), "exceptional", "série 2")
+			T.expectEqual(rarityId("skin.awp.mosaique"), "legendary", "réserve (#771)")
 			T.expectEqual(rarityId("skin.m9bayonet.domino"), "rare", "série 2")
 			T.expectEqual(rarityId("skin.awp.velours"), "exceptional", "série 2")
 			T.expectEqual(rarityId("skin.awp.parquet"), "common", "série 2")

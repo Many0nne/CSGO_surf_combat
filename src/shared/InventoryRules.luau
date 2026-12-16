@@ -299,6 +299,15 @@ InventoryRules.ITEMS = {
 		name = "IREZUMI",
 		appearance = "irezumi",
 	},
+	-- Légendaire illustré (#771), en réserve : mosaïque byzantine de Ravenne, paon à la traîne ocellée sur fond de
+	-- tesselles d'or métallique, sur toute l'arme (assets/awp/skins/mosaique.py)
+	{
+		id = "skin.awp.mosaique",
+		type = "skin",
+		weapon = "weapon.awp",
+		name = "MOSAÏQUE",
+		appearance = "mosaique",
+	},
 	-- Skins M9 : COUCHANT, RELEVÉ, RECUIT (#268, #337, motifs calculés) ; ÉMAIL, PATROUILLE, ART DÉCO dessinés pour la
 	-- M9 (#420, assets/m9/skins/) à la place d'IMPACT, STRATE et SILLAGE
 	{
