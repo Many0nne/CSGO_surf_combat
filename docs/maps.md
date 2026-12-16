@@ -929,7 +929,12 @@ elles reviennent 4 s plus tard, nouveau décompte si quelqu'un est resté ; Ski2
   vrai chemin de la chute) ou `above:<nom>` (posé sur le toit de la cage) ; journal `[Prison]` dans la console (décompte,
   ouverture, sorties, tirs refusés). Viser et tirer depuis le MCP : commandes `aim` et `attack` du remote
   `DebugPlaytest` envoyées au client (contexte Server), pas un `require` (autre instance).
-- Hors périmètre : les 4 rampes tournantes de la prison d'origine, un son d'ouverture.
+- **Sons** (#746, `PrisonClient`) : « Jail Cell Door 1 (SFX) » de Pro Sound Effects (`rbxassetid://9114884923`)
+  découpé par `PlaybackRegion` : claquement (0,25 à 1,0 s) au début de la vague d'ouverture, cliquetis et choc (1,3 à
+  2,2 s) recalés pour que le choc tombe quand les barreaux arrivent en butée. Joués en 3D au centre de `Cell` (pleins
+  jusqu'à 45 studs, coupés à 300), canal général (`SoundChannels.general` : les dossiers des maps ne sont pas suivis).
+  Choisi sans référence ni écoute de l'utilisateur, d'après l'enveloppe mesurée (commentaire en tête de `PrisonClient`).
+- Hors périmètre : les 4 rampes tournantes de la prison d'origine.
 
 ### Coutures et crête des rails (#667, mouvement)
 
