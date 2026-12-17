@@ -173,12 +173,15 @@ end
 MapVoteRules.ROW_WIDTH = 912
 MapVoteRules.CARD_GAP = 12
 MapVoteRules.CARD_RATIO = 184 / 296
+MapVoteRules.CARD_MAX_WIDTH = 296
 
 -- Cette méthode permet de donner la taille (px de maquette) d'une carte du vote lorsque l'écran de fin s'ouvre avec
--- `count` maps : la largeur de la rangée partagée entre elles, la hauteur au même rapport que 296 x 184.
+-- `count` maps : la largeur de la rangée partagée entre elles, au plus 296 (moins de trois maps : cartes calées à
+-- gauche, l'écran de fin ne déborde pas), la hauteur au même rapport que 296 x 184.
 function MapVoteRules.cardSize(count: number): (number, number)
 	local n = math.max(count, 1)
-	local width = (MapVoteRules.ROW_WIDTH - MapVoteRules.CARD_GAP * (n - 1)) / n
+	local width =
+		math.min((MapVoteRules.ROW_WIDTH - MapVoteRules.CARD_GAP * (n - 1)) / n, MapVoteRules.CARD_MAX_WIDTH)
 	return width, width * MapVoteRules.CARD_RATIO
 end
 
