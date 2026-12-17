@@ -13,33 +13,43 @@ return {
 	["Réapparition"] = "Respawning",
 	["Réapparition…"] = "Respawning…",
 	["{topic} :"] = "{topic}:",
-	-- Fin de round
-	["ROUND TERMINÉ"] = "ROUND OVER",
+	-- Fin de round (#772 étape 6 : titres en capitales, sous-titres en casse de phrase)
+	["VICTOIRE"] = "VICTORY",
 	["ÉGALITÉ"] = "TIE",
 	["AUCUN VAINQUEUR"] = "NO WINNER",
-	["TU REMPORTES LE ROUND"] = "YOU WIN THE ROUND",
-	["REMPORTE LE ROUND"] = "WINS THE ROUND",
-	-- Rotation des maps (#594) : bandeau de fin et nom de la map à l'arrivée
-	["PROCHAINE MAP"] = "NEXT MAP",
-	-- Vote de la map suivante (#721), sur le bandeau de fin
-	["VOTE · PROCHAINE MAP"] = "VOTE · NEXT MAP",
+	["Tu remportes le round"] = "You win the round",
+	["remporte le round"] = "wins the round",
+	["{names}, {n} kills"] = "{names}, {n} kills",
+	["{names}, {n} kill"] = "{names}, {n} kill",
+	["Ton round"] = "Your round",
+	["sur {n}"] = "out of {n}",
+	["Gagné"] = "Earned",
+	-- Vote de la map suivante (#721) et map du round suivant (#594), sur l'écran de fin
+	["Vote pour la prochaine map"] = "Vote for the next map",
+	["Prochaine map : {name}"] = "Next map: {name}",
+	["Choisie"] = "Chosen",
+	["{n} s"] = "{n} s",
 	["Map"] = "Map",
-	-- Armes et commandes
-	["MEILLEURE ACTION"] = "BEST PLAY",
-	["TIR"] = "FIRE",
-	["SAUT"] = "JUMP",
-	["ACCR."] = "CROUCH",
-	["VISÉE"] = "AIM",
-	["ARME"] = "WEAPON",
-	["SCORES"] = "SCORES",
+	-- Meilleure action (clip de la partie)
+	["Meilleure action"] = "Best play",
+	["Prochaine map"] = "Next map",
+	-- Commandes tactiles (#772 étape 6 : casse de phrase)
+	["Tir"] = "Fire",
+	["Saut"] = "Jump",
+	["Accr."] = "Crouch",
+	["Visée"] = "Aim",
+	["Arme"] = "Weapon",
+	["Menu"] = "Menu",
+	["Scores"] = "Scores",
 	-- Messages de réapparition
 	["Impossible de rejoindre la partie, réessaie"] = "Can't join the match, try again",
 	["Réapparition impossible"] = "Can't respawn",
 	-- Entraînement
 	["S'ENTRAÎNER"] = "TRAIN",
 	["QUITTER L'ENTRAÎNEMENT"] = "LEAVE TRAINING",
-	["MASQUER LA DÉMO"] = "HIDE DEMO",
+	["MASQUER LA DÉMO"] = "HIDE DEMO", -- bouton du menu en partie
 	["AFFICHER LA DÉMO"] = "SHOW DEMO",
+	["Masquer la démo"] = "Hide demo", -- aide sous la démo (#772 étape 6)
 	-- Ratio kills/morts de la fiche de l'accueil (StatsCard) : trop court pour le scan
 	["K/M"] = "K/D",
 }

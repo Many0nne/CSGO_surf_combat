@@ -15,6 +15,7 @@ local PerfMarkers = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChil
 local ParticipantRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ParticipantRules"))
 local UIKit = require(script.Parent.UIKit)
 local HUDRules = require(script.Parent.HUDRules)
+local InputDevice = require(script.Parent.Parent.input.InputDevice)
 
 local C = UITheme.Colors
 local F = UITheme.Fonts
@@ -22,6 +23,8 @@ local F = UITheme.Fonts
 local ROW_HEIGHT = 28
 local MARGIN_TOP = 64 -- sous la barre Roblox
 local MARGIN_RIGHT = 20
+-- Tactile : bord droit du feed 12 px à gauche du bouton Scores (centre à 120 du bord, 56 px de diamètre : 148 px)
+local TOUCH_MARGIN_RIGHT = 160
 local WIDTH = 420
 local NAME_SIZE = 18
 local SHADOW = 2 -- décalage de l'ombre des textes et de l'icône
@@ -340,8 +343,22 @@ function KillFeed.init()
 		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
 	})
 	local scaled = UIKit.scaledRoot(screen, true)
-	hud = KillFeed.mount(scaled, UDim2.new(1, -MARGIN_RIGHT, 0, MARGIN_TOP))
+	local feed = KillFeed.mount(scaled, UDim2.new(1, -MARGIN_RIGHT, 0, MARGIN_TOP))
+	hud = feed
 	gui = screen
+	-- Tactile (#772 étape 6, décision de l'utilisateur du 17/12) : même hauteur, décalé à gauche des boutons Scores et
+	-- Menu. Leur racine ne suit pas l'échelle du HUD : la marge est rendue en px de la racine du feed, qui la suit
+	local hudFactor = 1
+	-- Cette méthode permet de placer le feed du HUD selon l'appareil et l'échelle du HUD lorsqu'ils changent.
+	local function place()
+		local margin = if InputDevice.get() == "touch" then TOUCH_MARGIN_RIGHT / hudFactor else MARGIN_RIGHT
+		feed.list.Position = UDim2.new(1, -margin, 0, MARGIN_TOP)
+	end
+	UIKit.onHudScale(scaled, function(factor)
+		hudFactor = if factor > 0 then factor else 1
+		place()
+	end)
+	InputDevice.onChanged(place)
 	-- Icône de tête chargée d'avance : chargée à sa première apparition, elle manquerait à la première ligne (#364)
 	task.spawn(function()
 		pcall(ContentProvider.PreloadAsync, ContentProvider, { UIKit.HEADSHOT_IMAGE })

@@ -1,8 +1,12 @@
--- Vote de la map suivante sur le bandeau de fin de manche (#721), à la place de « PROCHAINE MAP » : libellé ambré et
--- décompte, puis une vignette par map (vue aérienne), son nom et son compteur de votes en direct. Un clic sur une
--- vignette vote (changeable tant que le vote est ouvert) ; le vote du joueur est cerné de rouge d'impact (« à moi »,
--- comme le survol). À la fermeture, le libellé devient « PROCHAINE MAP », la gagnante est cernée d'ambre et les autres
--- s'effacent à moitié. Construit par RoundHUD dans le contenu du bandeau ; les règles et messages sont dans MapVoteRules.
+-- Vote de la map suivante sur l'écran de fin de manche (#721), refait à l'étape 6 de #772 (sources/Fin.dc.html,
+-- Fin-Choisie.dc.html) : sous le tableau, « Vote pour la prochaine map » à gauche et le décompte (« 8 s ») à droite, une
+-- barre os de 4 px qui se vide avec le temps, puis une rangée de cartes (image de la map en Crop, bandeau de 48 px en bas
+-- avec le nom et le compteur de votes). Au repos l'image est à 0,8 d'opacité ; survolée, ou votée par le joueur, à 1 ;
+-- la carte du joueur a son bandeau en os plein, texte Ground. Aucun contour (focus manette : anneau os de UIKit). Un clic
+-- vote (changeable tant que le vote est ouvert). À la fermeture : « Prochaine map : {nom} », barre vide, la gagnante à 1
+-- avec « Choisie » dans son bandeau os, les autres à 0,3, sans compteur. Sans vote, seule la ligne « Prochaine map :
+-- {nom} » est montrée, au même endroit. Construit par RoundHUD dans le bloc de l'écran de fin ; règles et messages dans
+-- MapVoteRules.
 
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,6 +15,8 @@ local UITheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("U
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local MapVoteRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MapVoteRules"))
 local UIKit = require(script.Parent.UIKit)
+-- Capitales des noms de map, accents compris (comme le text-transform des maquettes)
+local LobbyScreenRules = require(script.Parent.LobbyScreenRules)
 local GamepadCursor = require(script.Parent.Parent.input.GamepadCursor)
 
 local C = UITheme.Colors
@@ -28,29 +34,33 @@ MapVotePanel.THUMBNAILS = {
 	Ski2 = "rbxassetid://101461123030398",
 } :: { [string]: string }
 
--- Cartes : trois de front dans la largeur du bandeau (720 px), vignettes en 16:9
-local CARD_WIDTH = 216
-local CARD_GAP = 18
-local THUMB_HEIGHT = 122
-local NAME_HEIGHT = 30
-local NAME_SIZE = 22
-local HEADER_HEIGHT = 26
-local HEADER_GAP = 10
--- Contour d'une vignette : au repos (filet os), survolée, votée par le joueur (rouge d'impact), gagnante (ambre)
-local STROKE_REST = { Color = C.Bone, Thickness = 1, Transparency = 0.88 }
-local STROKE_HOVER = { Color = C.HitRed, Thickness = 2, Transparency = 0.35 }
-local STROKE_MINE = { Color = C.HitRed, Thickness = 3, Transparency = 0 }
-local STROKE_WINNER = { Color = C.Accent, Thickness = 3, Transparency = 0 }
--- Maps perdantes à la fermeture : vignette et texte effacés à moitié
-local LOSER_IMAGE = 0.65
-local LOSER_TEXT = 0.55
-
-MapVotePanel.HEIGHT = HEADER_HEIGHT + HEADER_GAP + THUMB_HEIGHT + NAME_HEIGHT
+-- Cotes de la maquette (px du bloc de 1280 x 720) : bloc à x = 328, y = 460, 912 de large ; en-tête de 36 px, barre de
+-- 4 px à y = 498, cartes à y = 514
+MapVotePanel.POSITION = Vector2.new(328, 460)
+local WIDTH = MapVoteRules.ROW_WIDTH
+local HEADER_HEIGHT = 36
+local BAR_TOP = 38
+local BAR_HEIGHT = 4
+local BAR_TRACK = 0.82 -- piste os à 0,18
+local CARDS_TOP = 54
+local BAND_HEIGHT = 48
+local BAND_PADDING = 14
+local BAND_TRANSPARENCY = 0.2 -- Veil à 0,8
+-- Opacité de l'image (transparence) : repos 0,8, survolée ou choisie 1, perdante à la fermeture 0,3
+local IMAGE_REST = 0.2
+local IMAGE_LIT = 0
+local IMAGE_LOSER = 0.7
+-- Textes à la règle des menus (UITheme.css) : libellé 20/700, décompte Oswald 24, nom et compteur Oswald 22
+local HEADER_SIZE = UITheme.css(20)
+local TIMER_SIZE = UITheme.css(24)
+local NAME_SIZE = UITheme.css(22)
+local VOTE_TITLE = "Vote pour la prochaine map"
+local NEXT_TITLE = "Prochaine map : {name}"
+local CHOSEN = "Choisie"
 
 type Card = {
-	root: Frame,
-	thumb: ImageButton,
-	stroke: UIStroke,
+	root: ImageButton,
+	band: Frame,
 	name: TextLabel,
 	count: TextLabel,
 	hovered: boolean,
@@ -60,9 +70,12 @@ export type Panel = {
 	root: Frame,
 	cardsFrame: Frame,
 	header: TextLabel,
-	headerShadow: TextLabel,
 	timer: TextLabel,
+	bar: Frame,
+	fill: Frame,
+	fillTween: Tween?,
 	cards: { [string]: Card },
+	counts: { [string]: number },
 	options: { string },
 	mine: string?,
 	winner: string?,
@@ -71,80 +84,83 @@ export type Panel = {
 	onPick: ((string) -> ())?,
 }
 
--- Cette méthode permet de donner le contour d'une vignette lorsque son état change : gagnante, votée, survolée ou au
--- repos, dans cet ordre de priorité.
-local function strokeFor(panel: Panel, name: string, card: Card): { [string]: any }
+-- Cette méthode permet de donner l'aspect d'une carte (transparence de l'image, bandeau os ou sombre, texte du compteur)
+-- lorsque son état change : gagnante ou perdante après la fermeture, sinon votée, survolée ou au repos.
+local function lookOf(panel: Panel, name: string, card: Card): (number, boolean, string)
+	local count = tostring(panel.counts[name] or 0)
 	if panel.winner then
-		return if name == panel.winner then STROKE_WINNER else STROKE_REST
+		if name == panel.winner then
+			return IMAGE_LIT, true, Locale.t(CHOSEN)
+		end
+		return IMAGE_LOSER, false, ""
 	end
 	if name == panel.mine then
-		return STROKE_MINE
+		return IMAGE_LIT, true, count
 	end
-	return if card.hovered then STROKE_HOVER else STROKE_REST
+	return if card.hovered then IMAGE_LIT else IMAGE_REST, false, count
 end
 
--- Cette méthode permet de redessiner le contour et l'effacement de chaque vignette lorsque le vote, le survol ou la
--- fermeture change ; `animate` passe par un fondu court (sinon valeurs posées tout de suite, avant le fondu d'entrée).
+-- Cette méthode permet de redessiner chaque carte lorsque le vote, le survol, les compteurs ou la fermeture changent ;
+-- `animate` passe par un fondu court (sinon valeurs posées tout de suite, avant le fondu d'entrée de l'écran).
 local function paint(panel: Panel, animate: boolean)
 	for name, card in panel.cards do
-		local stroke = strokeFor(panel, name, card)
-		local loser = panel.winner ~= nil and name ~= panel.winner
-		local image = { ImageTransparency = if loser then LOSER_IMAGE else 0 }
-		local text = { TextTransparency = if loser then LOSER_TEXT else 0 }
+		local image, lit, count = lookOf(panel, name, card)
+		card.count.Text = count
+		local band = {
+			BackgroundColor3 = if lit then C.Bone else C.Veil,
+			BackgroundTransparency = if lit then 0 else BAND_TRANSPARENCY,
+		}
+		local ink = { TextColor3 = if lit then C.Ground else C.Bone }
 		if animate then
-			UIKit.tween(card.stroke, Motion.Hover, stroke)
-			UIKit.tween(card.thumb, Motion.Hover, image)
-			UIKit.tween(card.name, Motion.Hover, text)
-			UIKit.tween(card.count, Motion.Hover, text)
+			UIKit.tween(card.root, Motion.Hover, { ImageTransparency = image })
+			UIKit.tween(card.band, Motion.Hover, band)
+			UIKit.tween(card.name, Motion.Hover, ink)
+			UIKit.tween(card.count, Motion.Hover, ink)
 		else
-			for target, values in
-				{ [card.stroke] = stroke, [card.thumb] = image, [card.name] = text, [card.count] = text } :: { [Instance]: { [string]: any } }
-			do
-				for prop, value in values do
-					(target :: any)[prop] = value
-				end
-			end
+			card.root.ImageTransparency = image
+			card.band.BackgroundColor3 = band.BackgroundColor3
+			card.band.BackgroundTransparency = band.BackgroundTransparency
+			card.name.TextColor3 = ink.TextColor3
+			card.count.TextColor3 = ink.TextColor3
 		end
 	end
 end
 
--- Cette méthode permet de construire la carte d'une map (vignette cliquable, nom, compteur) lorsque le vote s'ouvre.
-local function buildCard(panel: Panel, name: string, order: number): Card
-	local root = UIKit.frame({
+-- Cette méthode permet de construire la carte d'une map (image cliquable, bandeau avec nom et compteur) lorsque le vote
+-- s'ouvre ; `x` place la carte dans la rangée, `size` sa taille (MapVoteRules.cardSize).
+local function buildCard(panel: Panel, name: string, x: number, size: Vector2): Card
+	local root = UIKit.create("ImageButton", {
 		Name = name,
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(CARD_WIDTH, THUMB_HEIGHT + NAME_HEIGHT),
-		LayoutOrder = order,
-		Parent = panel.cardsFrame,
-	})
-	local thumb = UIKit.create("ImageButton", {
-		Name = "Thumb",
 		AutoButtonColor = false,
 		BorderSizePixel = 0,
-		BackgroundColor3 = C.Panel,
+		BackgroundColor3 = C.Night,
 		Image = MapVotePanel.THUMBNAILS[name] or "",
+		ImageTransparency = IMAGE_REST,
 		ScaleType = Enum.ScaleType.Crop,
-		Size = UDim2.fromOffset(CARD_WIDTH, THUMB_HEIGHT),
-		Parent = root,
+		Position = UDim2.fromOffset(x, 0),
+		Size = UDim2.fromOffset(size.X, size.Y),
+		Parent = panel.cardsFrame,
 	}) :: ImageButton
-	local stroke = UIKit.create("UIStroke", {
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		LineJoinMode = Enum.LineJoinMode.Miter,
-		Color = STROKE_REST.Color,
-		Thickness = STROKE_REST.Thickness,
-		Transparency = STROKE_REST.Transparency,
-		Parent = thumb,
-	}) :: UIStroke
+	UIKit.setFocusRing(root)
+	local band = UIKit.frame({
+		Name = "Band",
+		BackgroundColor3 = C.Veil,
+		BackgroundTransparency = BAND_TRANSPARENCY,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, BAND_HEIGHT),
+		Parent = root,
+	})
 	local nameLabel = UIKit.text({
 		Name = "MapName",
-		Text = string.upper(name),
+		Text = LobbyScreenRules.upper(name),
 		FontFace = F.Display,
 		TextSize = NAME_SIZE,
 		TextColor3 = C.Bone,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(0, THUMB_HEIGHT + 4),
-		Size = UDim2.new(1, -40, 0, NAME_HEIGHT - 4),
-		Parent = root,
+		Position = UDim2.fromOffset(BAND_PADDING, 0),
+		Size = UDim2.new(0.62, -BAND_PADDING, 1, 0),
+		Parent = band,
 	})
 	local count = UIKit.text({
 		Name = "Count",
@@ -154,20 +170,20 @@ local function buildCard(panel: Panel, name: string, order: number): Card
 		TextColor3 = C.Bone,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, 0, 0, THUMB_HEIGHT + 4),
-		Size = UDim2.fromOffset(40, NAME_HEIGHT - 4),
-		Parent = root,
+		Position = UDim2.new(1, -BAND_PADDING, 0, 0),
+		Size = UDim2.new(0.38, -BAND_PADDING, 1, 0),
+		Parent = band,
 	})
-	local card: Card = { root = root, thumb = thumb, stroke = stroke, name = nameLabel, count = count, hovered = false }
-	thumb.MouseEnter:Connect(function()
+	local card: Card = { root = root, band = band, name = nameLabel, count = count, hovered = false }
+	root.MouseEnter:Connect(function()
 		card.hovered = true
 		paint(panel, true)
 	end)
-	thumb.MouseLeave:Connect(function()
+	root.MouseLeave:Connect(function()
 		card.hovered = false
 		paint(panel, true)
 	end)
-	thumb.Activated:Connect(function()
+	root.Activated:Connect(function()
 		if panel.winner or panel.mine == name or not panel.onPick then
 			return
 		end
@@ -178,68 +194,53 @@ local function buildCard(panel: Panel, name: string, order: number): Card
 	return card
 end
 
--- Cette méthode permet de construire le bloc du vote (masqué) dans le contenu du bandeau de fin lorsque le HUD est
+-- Cette méthode permet de construire le bloc du vote (masqué) dans le bloc de l'écran de fin lorsque le HUD est
 -- initialisé ; les cartes sont créées à chaque ouverture, selon les maps proposées.
-function MapVotePanel.build(parent: GuiObject, width: number): Panel
+function MapVotePanel.build(parent: GuiObject): Panel
 	local root = UIKit.frame({
 		Name = "MapVote",
 		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(width, MapVotePanel.HEIGHT),
+		Position = UDim2.fromOffset(MapVotePanel.POSITION.X, MapVotePanel.POSITION.Y),
+		Size = UDim2.fromOffset(WIDTH, 720 - MapVotePanel.POSITION.Y),
 		Visible = false,
 		Parent = parent,
 	})
-	local header = UIKit.frame({
-		Name = "Header",
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, HEADER_HEIGHT),
+	local header = UIKit.text({
+		Name = "Title",
+		Text = "",
+		FontFace = F.BodyBold,
+		TextSize = HEADER_SIZE,
+		TextColor3 = C.Bone,
+		Size = UDim2.new(1, -120, 0, HEADER_HEIGHT),
 		Parent = root,
-	})
-	UIKit.create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, 12),
-		Parent = header,
-	})
-	local labelBox = UIKit.frame({
-		Name = "Label",
-		BackgroundTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, 20),
-		LayoutOrder = 1,
-		Parent = header,
-	})
-	local headerText, headerShadow = UIKit.accentLabel(labelBox, {
-		Name = "Value",
-		Text = "VOTE · PROCHAINE MAP",
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromScale(0, 1),
 	})
 	local timer = UIKit.text({
 		Name = "Timer",
 		Text = "",
 		FontFace = F.Display,
-		TextSize = NAME_SIZE,
+		TextSize = TIMER_SIZE,
 		TextColor3 = C.Bone,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, HEADER_HEIGHT),
-		LayoutOrder = 2,
-		Parent = header,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.fromOffset(120, HEADER_HEIGHT),
+		Parent = root,
 	})
+	local bar = UIKit.frame({
+		Name = "Bar",
+		BackgroundColor3 = C.Bone,
+		BackgroundTransparency = BAR_TRACK,
+		Position = UDim2.fromOffset(0, BAR_TOP),
+		Size = UDim2.new(1, 0, 0, BAR_HEIGHT),
+		Parent = root,
+	})
+	local fill = UIKit.frame({ Name = "Fill", BackgroundColor3 = C.Bone, Size = UDim2.fromScale(0, 1), Parent = bar })
 	local cards = UIKit.frame({
 		Name = "Cards",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, HEADER_HEIGHT + HEADER_GAP),
-		Size = UDim2.new(1, 0, 0, THUMB_HEIGHT + NAME_HEIGHT),
+		Position = UDim2.fromOffset(0, CARDS_TOP),
+		Size = UDim2.new(1, 0, 1, -CARDS_TOP),
 		Parent = root,
-	})
-	UIKit.create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, CARD_GAP),
-		Parent = cards,
 	})
 	local images = {}
 	for _, image in MapVotePanel.THUMBNAILS do
@@ -253,10 +254,13 @@ function MapVotePanel.build(parent: GuiObject, width: number): Panel
 	return {
 		root = root,
 		cardsFrame = cards,
-		header = headerText,
-		headerShadow = headerShadow,
+		header = header,
 		timer = timer,
+		bar = bar,
+		fill = fill,
+		fillTween = nil,
 		cards = {},
+		counts = {},
 		options = {},
 		mine = nil,
 		winner = nil,
@@ -266,39 +270,53 @@ function MapVotePanel.build(parent: GuiObject, width: number): Panel
 	}
 end
 
--- Cette méthode permet d'écrire le décompte du vote (secondes restantes) lorsque le bandeau est affiché, chaque quart
--- de seconde jusqu'à la fermeture.
+-- Cette méthode permet d'écrire le décompte du vote (« 8 s ») lorsque l'écran de fin est affiché, chaque quart de
+-- seconde jusqu'à la fermeture.
 local function tick(panel: Panel)
 	while panel.root.Visible and not panel.winner do
-		local left = MapVoteRules.secondsLeft(panel.closesAt, os.clock())
-		panel.timer.Text = tostring(left)
+		Locale.apply(panel.timer, "{n} s", { n = MapVoteRules.secondsLeft(panel.closesAt, os.clock()) })
 		task.wait(0.25)
 	end
 end
 
--- Cette méthode permet de remplacer les compteurs affichés lorsque le serveur envoie les votes comptés.
-function MapVotePanel.setCounts(panel: Panel, counts: { [string]: number })
-	for name, card in panel.cards do
-		card.count.Text = tostring(counts[name] or 0)
+-- Cette méthode permet d'arrêter la barre du décompte et de la poser à `fraction` (0 vide, 1 pleine) lorsque le vote
+-- s'ouvre, se ferme ou disparaît.
+local function stopBar(panel: Panel, fraction: number)
+	if panel.fillTween then
+		panel.fillTween:Cancel()
+		panel.fillTween = nil
 	end
+	panel.fill.Size = UDim2.fromScale(fraction, 1)
 end
 
--- Cette méthode permet d'ouvrir le vote sur le bandeau lorsque la manche se termine avec un vote : une carte par map
--- proposée, compteurs à zéro, décompte lancé ; `onPick` envoie le vote du joueur au serveur. Appelée avant le fondu
--- d'entrée du bandeau, qui part de ces valeurs.
+-- Cette méthode permet de remplacer les compteurs affichés lorsque le serveur envoie les votes comptés.
+function MapVotePanel.setCounts(panel: Panel, counts: { [string]: number })
+	panel.counts = counts
+	paint(panel, false)
+end
+
+-- Cette méthode permet d'ouvrir le vote sur l'écran de fin lorsque la manche se termine avec un vote : une carte par
+-- map proposée (une rangée, MapVoteRules.cardSize), compteurs à zéro, décompte et barre lancés ; `onPick` envoie le
+-- vote du joueur au serveur. Appelée avant le fondu d'entrée de l'écran, qui part de ces valeurs.
 function MapVotePanel.open(panel: Panel, opening: MapVoteRules.Opening, onPick: (string) -> ())
 	MapVotePanel.hide(panel)
 	panel.options = opening.options
 	panel.onPick = onPick
 	panel.closesAt = os.clock() + opening.duration
+	local width, height = MapVoteRules.cardSize(#opening.options)
 	for i, name in opening.options do
-		panel.cards[name] = buildCard(panel, name, i)
+		local x = (i - 1) * (width + MapVoteRules.CARD_GAP)
+		panel.cards[name] = buildCard(panel, name, x, Vector2.new(width, height))
 	end
-	MapVotePanel.setCounts(panel, opening.counts)
-	Locale.apply(panel.header, "VOTE · PROCHAINE MAP")
-	Locale.apply(panel.headerShadow, "VOTE · PROCHAINE MAP")
+	panel.counts = opening.counts
+	Locale.apply(panel.header, VOTE_TITLE)
 	panel.timer.Visible = true
-	panel.timer.Text = tostring(MapVoteRules.secondsLeft(panel.closesAt, os.clock()))
+	panel.bar.Visible = true
+	Locale.apply(panel.timer, "{n} s", { n = MapVoteRules.secondsLeft(panel.closesAt, os.clock()) })
+	-- Barre : pleine à l'ouverture, vide à la fin du temps (ou à la fermeture anticipée)
+	stopBar(panel, 1)
+	local info = TweenInfo.new(opening.duration, Enum.EasingStyle.Linear)
+	panel.fillTween = UIKit.tween(panel.fill, info, { Size = UDim2.fromScale(0, 1) })
 	paint(panel, false)
 	panel.root.Visible = true
 	-- Manette : curseur virtuel le temps du vote
@@ -306,33 +324,45 @@ function MapVotePanel.open(panel: Panel, opening: MapVoteRules.Opening, onPick: 
 	panel.ticker = task.spawn(tick, panel)
 end
 
--- Cette méthode permet de montrer la map gagnante lorsque le serveur ferme le vote : « PROCHAINE MAP », gagnante cernée
--- d'ambre, autres effacées, décompte retiré ; plus aucun vote possible.
+-- Cette méthode permet de montrer la map gagnante lorsque le serveur ferme le vote : « Prochaine map : {nom} », barre
+-- vide, décompte retiré, gagnante « Choisie » en os, autres effacées ; plus aucun vote possible.
 function MapVotePanel.close(panel: Panel, winner: string, counts: { [string]: number })
 	if not panel.root.Visible then
 		return
 	end
 	panel.winner = winner
-	MapVotePanel.setCounts(panel, counts)
-	Locale.apply(panel.header, "PROCHAINE MAP")
-	Locale.apply(panel.headerShadow, "PROCHAINE MAP")
+	panel.counts = counts
+	Locale.apply(panel.header, NEXT_TITLE, { name = winner })
 	panel.timer.Visible = false
+	stopBar(panel, 0)
 	GamepadCursor.request("mapVote", false)
 	paint(panel, true)
 end
 
--- Cette méthode permet de retirer le bloc du vote lorsque le bandeau se ferme ou qu'un nouveau résultat arrive : cartes
--- détruites, décompte arrêté, curseur de manette rendu.
+-- Cette méthode permet d'annoncer la map suivante sans vote (une seule map, map forcée) lorsque l'écran de fin s'ouvre :
+-- la ligne « Prochaine map : {nom} » seule, au même endroit, sans cartes ni barre.
+function MapVotePanel.showNext(panel: Panel, name: string)
+	MapVotePanel.hide(panel)
+	Locale.apply(panel.header, NEXT_TITLE, { name = name })
+	panel.timer.Visible = false
+	panel.bar.Visible = false
+	panel.root.Visible = true
+end
+
+-- Cette méthode permet de retirer le bloc du vote lorsque l'écran de fin se ferme ou qu'un nouveau résultat arrive :
+-- cartes détruites, décompte et barre arrêtés, curseur de manette rendu.
 function MapVotePanel.hide(panel: Panel)
 	panel.root.Visible = false
 	if panel.ticker then
 		task.cancel(panel.ticker)
 		panel.ticker = nil
 	end
+	stopBar(panel, 0)
 	for _, card in panel.cards do
 		card.root:Destroy()
 	end
 	table.clear(panel.cards)
+	panel.counts = {}
 	panel.mine = nil
 	panel.winner = nil
 	panel.onPick = nil
