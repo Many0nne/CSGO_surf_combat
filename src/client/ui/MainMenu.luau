@@ -5,9 +5,9 @@
 -- (MenuDecor) : il ne bouge pas quand la page change, seul le contenu entre en fondu avec 12 px de montée
 -- (Motion.Enter) pendant que l'ancien sort (Motion.Exit). Pages refaites : Inventaire (InventoryScreen), Jouer
 -- (LobbyScreen, page d'arrivée du menu) et les pages à lire (Réglages, Infos, Apprendre, Feedback : ReadingPage, voile
--- uniforme) ; le Shop garde son gabarit jusqu'à son étape, sur la scène 3D du menu (MenuScene, copie de la map).
--- On choisit à la souris système,
--- rien ne se tire. Récompense du jour (#616, DailyRewardBlock) inchangée : masquée tant que le shop l'est.
+-- uniforme) et le Shop (ShopScreen, étape 7 : page vitrine, « + » des packs de gemmes dans le solde). On choisit à la
+-- souris système, rien ne se tire. Récompense du jour (#616, DailyRewardBlock) inchangée : masquée tant que le shop
+-- l'est, et absente de la page Shop.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -40,12 +40,19 @@ export type Page = "home" | "shop" | "infos" | "learn" | "settings" | "feedback"
 
 local MainMenu = {}
 
--- Pages refaites (#772) : décor teinté du menu et barre du haut immobiles, contenu en fondu ; le Shop montre encore la
--- scène 3D (copie de la map) derrière son écran
+-- Pages refaites (#772) : décor teinté du menu et barre du haut immobiles, contenu en fondu (toutes depuis l'étape 7)
 local REFONTE_PAGES: { [string]: boolean } =
-	{ home = true, lobby = true, settings = true, infos = true, learn = true, feedback = true }
+	{ home = true, lobby = true, settings = true, infos = true, learn = true, feedback = true, shop = true }
 -- Pages à lire (étape 4) : voile uniforme à 0,62 sur le décor (SPEC section 4)
 local READING_PAGES: { [string]: boolean } = { settings = true, infos = true, learn = true, feedback = true }
+-- Pages vitrine : voile vertical (SPEC section 4) ; elles teintent elles-mêmes le décor (skin ou caisse regardés)
+local SHOWCASE_PAGES: { [string]: boolean } = { home = true, shop = true }
+-- « + » du solde (SPEC section 6, sur le Shop seulement) : 44 x 40, 4 px de marge en plus de l'écart de la ligne, croix
+-- de 16 px en trait de 3 (sources/Shop.dc.html)
+local PLUS_SIZE = Vector2.new(44, 40)
+local PLUS_MARGIN = 4
+local PLUS_CROSS = 16
+local PLUS_STROKE = 3
 -- Montée du contenu qui entre (px de maquette, SPEC section 5)
 local ENTER_RISE = 12
 -- Barre du haut (px de maquette) : onglets de 44 px centrés dans la barre de 60, solde à droite (marge 40, y = 20)
@@ -60,9 +67,8 @@ local BALANCE_ICON_SIZE = 32
 -- Message ponctuel des pages non refaites (apparition impossible, #219 ; entraînement), sous la barre du haut
 local NOTICE_Y = 72
 local NOTICE_TIME = 4
--- Récompense du jour (#616), sous le solde sur toutes les pages ; au shop, sous « + CRÉDITS » (ShopScreen, 100 à 134)
+-- Récompense du jour (#616), sous le solde ; absente de la page Shop (#772 étape 7, maquette), logique inchangée
 local REWARD_Y = 68
-local REWARD_SHOP_Y = 148
 local EDGE = 28 -- marge de la récompense du jour (gabarit des anciens écrans)
 local BALANCE_COUNT_TIME = 0.6 -- s pour compter jusqu'au nouveau solde à l'arrivée des jetons
 -- Onglets, de gauche à droite (SPEC section 6) ; JOUER ouvre le lobby (#523), page d'arrivée du menu
@@ -77,7 +83,7 @@ local TABS: { UIKit.TabItem } = {
 }
 -- Shop masqué (#744, EconomyRules.SHOP_ENABLED) : ni onglet Shop, ni récompense du jour ; le solde en dollars reste
 -- (#736, EconomyRules.EARNING_ENABLED)
-if not EconomyRules.SHOP_ENABLED then
+if not EconomyRules.shopEnabled() then
 	for i = #TABS, 1, -1 do
 		if TABS[i].id == "shop" then
 			table.remove(TABS, i)
@@ -102,7 +108,11 @@ local pageNotices: { [string]: (text: string, args: { [string]: any }?) -> () } 
 local currentPage: Page = "home"
 local notice: TextLabel
 local noticeGeneration = 0
-local rewardBlock: DailyRewardBlock.Block?
+local rewardHolder: Frame?
+-- « + » du solde (packs de gemmes) : visible sur le Shop quand celui-ci le demande, action donnée par le Shop
+local plusButton: TextButton?
+local plusWanted = false
+local plusAction: (() -> ())? = nil
 -- Solde affiché (#616) : figé pendant le vol des jetons de la récompense, puis compté jusqu'à la valeur reçue
 local balanceIcon: Frame?
 local balanceScale: UIScale?
@@ -134,11 +144,38 @@ local function goTo(page: string)
 	fire(page)
 end
 
+-- Cette méthode permet de montrer le « + » du solde (et sa marge) lorsque la page ou la demande du Shop change : sur la
+-- page Shop seulement, quand le Shop le demande.
+local function paintPlus()
+	local plus = plusButton
+	if not plus then
+		return
+	end
+	local shown = plusWanted and currentPage == "shop"
+	plus.Visible = shown
+	local gap = plus.Parent and plus.Parent:FindFirstChild("PlusGap")
+	if gap and gap:IsA("GuiObject") then
+		gap.Visible = shown
+	end
+end
+
 -- Cette méthode permet de lire la teinte du décor hors Inventaire (rareté du sniper équipé, SPEC section 4 et
 -- décision de l'étape 2) lorsque Jouer s'affiche ou que l'équipement change.
 local function equippedTint(): Color3
 	local loadout = LocalInventory.equipped()[InventoryRules.SLOTS[1]]
 	return InventoryScreenRules.tint(loadout and loadout.skin)
+end
+
+-- Cette méthode permet de resserrer les onglets de la barre du haut lorsque la barre déborderait sur le solde (téléphone :
+-- onglets poussés à droite par les boutons Roblox) : marge de UIKitRules.tabPadding, 13 sur PC, jamais sous le plancher.
+local function fitTabs()
+	local scale = topBarScale and topBarScale.Scale or 0
+	if not (tabBar and topBar) or scale <= 0 then
+		return
+	end
+	local row = balanceRow
+	local available = if row then (row.AbsolutePosition.X - topBar.AbsolutePosition.X) / scale else math.huge
+	tabBar.setPadding(UIKitRules.tabPadding(available, tabBar.textWidth(), tabBar.count()))
 end
 
 -- Cette méthode permet de placer la barre du haut et le solde (px écran, à l'échelle du bloc) lorsque la fenêtre ou la
@@ -162,6 +199,7 @@ local function placeTopBar()
 			UDim2.fromOffset(math.floor(right + 0.5), math.floor(layout.y + BALANCE_TOP * layout.scale + 0.5))
 	end
 	MenuScene.setLayout(layout)
+	task.defer(fitTabs)
 end
 
 -- Cette méthode permet de construire la barre d'onglets du haut (UIKit.tabs : TextSoft au repos, os au survol et
@@ -232,6 +270,60 @@ local function buildBalance(root: Instance)
 	})
 	local gems = amountLabel(row, "Gems", 4)
 	UIKit.currencyIcon(WalletRules.GEMS, row, BALANCE_ICON_SIZE, 0, { LayoutOrder = 5 })
+	-- « + » des packs de gemmes (Shop seulement) : aplat du bouton secondaire, croix os
+	UIKit.frame({
+		Name = "PlusGap",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(math.max(0, PLUS_MARGIN), 1),
+		LayoutOrder = 6,
+		Visible = false,
+		Parent = row,
+	})
+	local plus = UIKit.button({
+		Name = "GemPacks",
+		Text = "",
+		Size = UDim2.fromOffset(PLUS_SIZE.X, PLUS_SIZE.Y),
+		BackgroundColor3 = C.Bone,
+		LayoutOrder = 7,
+		Visible = false,
+		Parent = row,
+	})
+	local cross = UIKit.frame({
+		Name = "Cross",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(PLUS_CROSS, PLUS_CROSS),
+		Parent = plus,
+	})
+	for _, horizontal in { true, false } do
+		UIKit.frame({
+			Name = if horizontal then "Horizontal" else "Vertical",
+			BackgroundColor3 = C.Bone,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = if horizontal
+				then UDim2.fromOffset(PLUS_CROSS - 2, PLUS_STROKE)
+				else UDim2.fromOffset(PLUS_STROKE, PLUS_CROSS - 2),
+			Parent = cross,
+		})
+	end
+	UIKit.setFocusRing(plus)
+	local binding = UIKit.bindStates(plus, function(state, instant)
+		local look = UIKitRules.buttonVisual("secondary", state)
+		if instant then
+			plus.BackgroundTransparency = look.backgroundTransparency
+		else
+			UIKit.tween(plus, Motion.Hover, { BackgroundTransparency = look.backgroundTransparency })
+		end
+	end)
+	plus.Activated:Connect(function()
+		local action = plusAction
+		if action and binding.isEnabled() then
+			action()
+		end
+	end)
+	plusButton = plus
 	-- Cette méthode permet d'écrire un montant du solde lorsque le solde change ou qu'il compte (#616).
 	paintBalance = function(balance: number?)
 		balanceShown = balance
@@ -292,7 +384,11 @@ end
 
 -- Cette méthode permet de construire le bloc de la récompense du jour (#616) sous le solde lorsque le menu est initialisé.
 local function buildReward(root: Frame)
-	rewardBlock = DailyRewardBlock.build(root, EDGE, REWARD_Y, {
+	-- Dans un cadre à elle : masquée sur le Shop sans toucher à sa propre visibilité (état de la récompense)
+	local holder =
+		UIKit.frame({ Name = "RewardHolder", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = root })
+	rewardHolder = holder
+	DailyRewardBlock.build(holder, EDGE, REWARD_Y, {
 		root = root,
 		target = function()
 			return balanceIcon
@@ -416,7 +512,7 @@ function MainMenu.init(
 	if EconomyRules.EARNING_ENABLED then
 		buildBalance(bars)
 	end
-	if EconomyRules.SHOP_ENABLED then
+	if EconomyRules.shopEnabled() then
 		buildReward(overlay)
 	end
 	buildNotice(overlay)
@@ -426,8 +522,18 @@ function MainMenu.init(
 		camera:GetPropertyChangedSignal("ViewportSize"):Connect(placeTopBar)
 	end
 	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeTopBar)
+	-- Solde qui s'allonge (montant, « + » du Shop) ou onglets retraduits : la marge des onglets suit
+	local function refit()
+		task.defer(fitTabs)
+	end
+	if balanceRow then
+		balanceRow:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
+	end
+	Locale.onChanged(refit)
+	-- Textes mesurés tard (police chargée) : la barre change de taille ; une marge déjà juste ne change plus rien
+	topBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
 	LocalInventory.onChanged(function()
-		if currentPage ~= "home" and REFONTE_PAGES[currentPage] then
+		if REFONTE_PAGES[currentPage] and not SHOWCASE_PAGES[currentPage] then
 			decor.setTint(equippedTint())
 		end
 	end)
@@ -458,24 +564,42 @@ function MainMenu.setPage(page: Page, instant: boolean?)
 	local refonte = REFONTE_PAGES[page] == true
 	decorRoot.Visible = refonte
 	decor.setImageVisible(page ~= "lobby")
-	local veil: MenuDecor.VeilKind? = if page == "home"
+	local veil: MenuDecor.VeilKind? = if SHOWCASE_PAGES[page]
 		then "showcase"
 		elseif READING_PAGES[page] then "reading"
 		else nil
 	decor.setVeil(veil, now or not refonte)
 	InventoryScreen.setActive(page == "home")
 	showInventory(page == "home", now)
-	-- Hors Inventaire (qui teinte selon le skin regardé) : rareté du sniper équipé (SPEC section 4, décision de l'étape 2)
-	if refonte and page ~= "home" then
+	-- Hors pages vitrine (qui teintent selon le skin ou la caisse regardés) : rareté du sniper équipé (SPEC section 4,
+	-- décision de l'étape 2)
+	if refonte and not SHOWCASE_PAGES[page] then
 		decor.setTint(equippedTint(), now)
 	end
 	MenuScene.setMode(if refonte then "backdrop" else "map")
-	if rewardBlock then
-		rewardBlock.setTop(if page == "shop" then REWARD_SHOP_Y else REWARD_Y)
+	if rewardHolder then
+		rewardHolder.Visible = page ~= "shop"
 	end
+	paintPlus()
 	if page ~= "lobby" then
 		MenuScene.setParty({})
 	end
+end
+
+-- Cette méthode permet au Shop de montrer ou masquer le « + » du solde (packs de gemmes) et de lui donner son action
+-- lorsqu'il s'ouvre ou que le joueur devient restreint ; le « + » n'apparaît que sur la page Shop.
+function MainMenu.setPacksButton(visible: boolean, action: (() -> ())?)
+	plusWanted = visible
+	if action then
+		plusAction = action
+	end
+	paintPlus()
+end
+
+-- Cette méthode permet de donner le décor teinté du menu à une page vitrine construite hors du menu (Shop) lorsqu'elle
+-- s'initialise : elle le teinte elle-même et cale son voile sur son bloc.
+function MainMenu.decor(): MenuDecor.Decor
+	return decor
 end
 
 -- Cette méthode permet de confier les messages ponctuels d'une page refaite à cette page (Jouer : ils remplacent la

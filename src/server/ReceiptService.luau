@@ -136,7 +136,7 @@ end
 -- Cette méthode permet de décider d'une demande de prompt d'achat d'un pack lorsque le client clique sur un pack :
 -- shop ouvert (#744), pack connu, joueur non restreint ; renvoie la réponse au client et le pack à proposer.
 function ReceiptService.promptFor(player: Player, packId: string): (Reply, GemPacks.Pack?)
-	if not EconomyRules.SHOP_ENABLED then
+	if not EconomyRules.shopEnabled() then
 		return { ok = false, reason = EconomyRules.DISABLED_REASON }, nil
 	end
 	local pack = GemPacks.byId(packId)
