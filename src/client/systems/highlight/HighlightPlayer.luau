@@ -60,7 +60,8 @@ local CAPTION_LABEL_LINE = 22
 local CAPTION_NAME_LINE = 42
 local CAPTION_LABEL_SIZE = UITheme.css(16)
 local CAPTION_NAME_SIZE = UITheme.css(34)
--- Kill feed du clip : à droite comme en partie, juste sous la bande noire du haut (px à l'échelle du HUD)
+-- Kill feed du clip : à droite comme en partie, juste sous la bande noire du haut. Sa racine suit en plus l'échelle du
+-- HUD, pas les bandes : la marge du haut est divisée par elle (sinon, HUD réduit, le feed mord sur la bande)
 local FEED_MARGIN_RIGHT = 20
 local FEED_MARGIN_TOP = 12
 
@@ -529,8 +530,12 @@ local function buildGui(clip: HighlightClipRules.Clip): (ScreenGui, Frame, KillF
 	if nextName then
 		caption("NextMap", "Prochaine map", nextName, true, false)
 	end
-	local feed =
-		KillFeed.mount(UIKit.scaledRoot(gui, true), UDim2.new(1, -FEED_MARGIN_RIGHT, 0, BAR_HEIGHT + FEED_MARGIN_TOP))
+	local feedRoot = UIKit.scaledRoot(gui, true)
+	local feed = KillFeed.mount(feedRoot, UDim2.new(1, -FEED_MARGIN_RIGHT, 0, BAR_HEIGHT + FEED_MARGIN_TOP))
+	UIKit.onHudScale(feedRoot, function(factor)
+		local hud = if factor > 0 then factor else 1
+		feed.list.Position = UDim2.new(1, -FEED_MARGIN_RIGHT, 0, BAR_HEIGHT / hud + FEED_MARGIN_TOP)
+	end)
 	local fade = UIKit.frame({
 		Name = "Fade",
 		Size = UDim2.fromScale(1, 1),

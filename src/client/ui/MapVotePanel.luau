@@ -90,7 +90,7 @@ local function lookOf(panel: Panel, name: string, card: Card): (number, boolean,
 	local count = tostring(panel.counts[name] or 0)
 	if panel.winner then
 		if name == panel.winner then
-			return IMAGE_LIT, true, Locale.t(CHOSEN)
+			return IMAGE_LIT, true, LobbyScreenRules.upper(Locale.t(CHOSEN)) -- bandeau en capitales (maquette)
 		end
 		return IMAGE_LOSER, false, ""
 	end

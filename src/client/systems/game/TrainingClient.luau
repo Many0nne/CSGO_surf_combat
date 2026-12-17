@@ -37,11 +37,12 @@ local CORNER_TOP = 64
 -- Sous le menu en partie et son voile (DisplayOrder 2 et 3) : le menu couvre la démo
 local CORNER_ORDER = 1
 -- Aide sous la démo, alignée à droite : touche dans une boîte os de 28 x 28 (texte Ground, gras), puis « Masquer la
--- démo » (Titillium demi-gras 18, os, ombre de 2 px), 10 px d'écart ; tailles du HUD de bord (px CSS = TextSize)
+-- démo » (Titillium demi-gras 18, os, ombre de 2 px), 10 px d'écart ; textes à la règle des menus (UITheme.css :
+-- en TextSize 18, l'aide sortait à 0,67 de la largeur de la maquette)
 local HINT_GAP = 8 -- px entre le bas de la démo et l'aide
 local HINT_KEY = 28
 local HINT_SPACING = 10
-local HINT_TEXT_SIZE = 18
+local HINT_TEXT_SIZE = UITheme.css(18)
 local HINT_SHADOW = 2
 
 local remote: RemoteEvent? = nil

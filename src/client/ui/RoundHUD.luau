@@ -124,11 +124,15 @@ local PLACE_SCALE = 84 * UITheme.CssText / 100
 local PLACE_SUFFIX_SIZE = UITheme.css(36) / PLACE_SCALE
 local PLACE_TOTAL_SIZE = UITheme.css(20) / PLACE_SCALE
 local PLACE_TOTAL_GAP = 10
--- Alignements relevés sur capture (px de maquette) : haut de l'ordinal sous le haut de la ligne, bas de « sur {n} » et
--- du sous-titre remontés sur la ligne de base du chiffre et du titre
-local PLACE_SUFFIX_TOP = 14
-local PLACE_TOTAL_DROP = 12
+-- Alignements relevés sur capture contre Fin.png (px de maquette) : la place descend de 12 px (le jambage d'Oswald
+-- laisse le chiffre au-dessus du bas de sa ligne ; base à y = 242), haut de l'ordinal sous le haut de la ligne, bas de
+-- « sur {n} » et du sous-titre remontés sur la ligne de base du chiffre et du titre ; titre 8 px plus bas que sa cote
+-- (lettres de 56 px CSS posées sur leur ligne de 64, base à y = 135)
+local PLACE_SHIFT = 12
+local PLACE_SUFFIX_TOP = 9
+local PLACE_TOTAL_DROP = 19
 local RESULT_SUBTITLE_DROP = 9
+local RESULT_TITLE_NUDGE = 8
 -- Icône des dollars de l'encart (maquette : 30 x 22 ; l'icône du jeu est carrée)
 local EARNED_ICON_SIZE = 30
 local EARNED_ICON_GAP = 8
@@ -902,7 +906,7 @@ local function buildMine(block: Frame)
 		Name = "Place",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
+		Position = UDim2.new(0, 0, 1, PLACE_SHIFT),
 		Size = UDim2.fromOffset(inner / PLACE_SCALE, MINE_PLACE_HEIGHT / PLACE_SCALE),
 		Parent = placeBox,
 	})
@@ -1065,7 +1069,7 @@ local function buildResult(parent: Instance)
 	local heading = UIKit.frame({
 		Name = "Heading",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(LB_X, RESULT_TITLE_Y),
+		Position = UDim2.fromOffset(LB_X, RESULT_TITLE_Y + RESULT_TITLE_NUDGE),
 		Size = UDim2.fromOffset(LB_WIDTH, RESULT_TITLE_HEIGHT),
 		Parent = block,
 	})

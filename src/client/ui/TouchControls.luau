@@ -32,10 +32,11 @@ local STICK_RADIUS = 60 -- px (repère 720 px de haut) : course du pouce pour un
 local KNOB_SIZE = 50
 local BUTTON_TRANSPARENCY = 0.45
 local RING_TRANSPARENCY = 0.55 -- maquette : rgba(12, 14, 18, .45)
--- Tailles de texte (px de la maquette, HUD de bord : px = TextSize) : Tir 22, Saut 18, les autres 16 (plancher)
-local TEXT_FIRE = 22
-local TEXT_JUMP = 18
-local TEXT_SMALL = 16
+-- Tailles de texte (px CSS de la maquette, convertis par UITheme.css comme les écrans refaits) : Tir 22, Saut 18, les
+-- autres 16 (plancher de la charte)
+local TEXT_FIRE = UITheme.css(22)
+local TEXT_JUMP = UITheme.css(18)
+local TEXT_SMALL = UITheme.css(16)
 
 local gui: ScreenGui?
 local root: Frame?
