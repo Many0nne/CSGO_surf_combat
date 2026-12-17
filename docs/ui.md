@@ -829,7 +829,8 @@ zooms : `worktrees/.briefs/772-etape5/`.
 - **Règle des tailles de texte.** HUD de bord (chrono, rang, vitesse, fil des kills, barre d'armes, chat) : tailles du
   code, `scaledRoot` et échelle du HUD inchangés (SPEC section 6, « mêmes place et taille »). Mesuré dans Studio à
   1280 x 720, HUD à 100 % : ces textes sortent à **0,70 de la maquette** (chiffres du chrono 28 px contre 40, vitesse
-  44 contre 60) ; les places concordent. Question posée à l'utilisateur (garder, ou passer le HUD à `UITheme.css`).
+  44 contre 60) ; les places concordent. **Décision de l'utilisateur (17/12) : garder ces tailles** (le HUD de bord
+  ne passe pas à `UITheme.css`).
   Écrans plein cadre et écrans refaits : **règle des menus** (`UITheme.css`, px CSS x 1,49) : classement de Tab, menu
   en partie, écran de mort (mesuré à 0,65 de la maquette avec les px CSS pris pour des TextSize, corrigé) et nom de la
   map (88 px CSS = 131 voulu : `TextSize` 100 et une `UIScale` sur son cadre).
@@ -878,7 +879,7 @@ zooms : `worktrees/.briefs/772-etape5/`.
   un appareil créé en `Phone` perd 20 px de haut (barre d'état) et active le tactile ; créer les formats de bureau en
   `DeviceForm.Desktop`, avant de lancer le playtest. Réglages du compte de test changés pour une capture
   (`SAVE_SETTINGS`) : `SettingsStore` n'écrit que 10 s après (`SAVE_DELAY`), attendre avant d'arrêter le playtest.
-- **Écarts connus** : textes du HUD de bord à 0,70 de la maquette (voir la règle) ; silhouettes plus fines que celles
+- **Écarts connus** : textes du HUD de bord à 0,70 de la maquette (voulu, voir la règle) ; silhouettes plus fines que celles
   dessinées sur la maquette (vrais modèles) et sans ombre portée ; sur téléphone (échelle 0,6), la dernière ligne du
   classement touche le bas de l'écran ; MACH et défilement au-delà de 9 lignes non vérifiés en jeu.
 
