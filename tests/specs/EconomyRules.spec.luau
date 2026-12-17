@@ -19,6 +19,46 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("EconomyRules.shopEnabled : réouverture dans Studio seulement (#772, étape 7)", function()
+		-- Cette méthode permet de charger EconomyRules avec un faux RunService (Studio ou non) et un faux Workspace portant
+		-- l'attribut de debug lorsqu'un test vérifie la lecture centrale de l'interrupteur.
+		local function load(studio: boolean, attribute: any)
+			local workspace = {
+				GetAttribute = function(_, name: string)
+					return if name == "DebugShopEnabled" then attribute else nil
+				end,
+			}
+			local runService = {
+				IsStudio = function()
+					return studio
+				end,
+			}
+			return Loader.new({ RunService = runService, Workspace = workspace }):require("src/shared/EconomyRules")
+		end
+
+		T.it("hors Studio : SHOP_ENABLED seul, l'attribut de debug est ignoré", function()
+			T.expectEqual(load(false, true).shopEnabled(), false)
+			T.expectEqual(load(false, nil).shopEnabled(), false)
+			local On = load(false, nil)
+			On.SHOP_ENABLED = true
+			T.expectEqual(On.shopEnabled(), true)
+		end)
+
+		T.it("dans Studio : l'attribut à true rouvre le shop, toute autre valeur non", function()
+			T.expectEqual(load(true, true).shopEnabled(), true)
+			T.expectEqual(load(true, nil).shopEnabled(), false)
+			T.expectEqual(load(true, false).shopEnabled(), false)
+			T.expectEqual(load(true, "true").shopEnabled(), false)
+		end)
+
+		T.it("services non simulés (autres specs) : SHOP_ENABLED seul, sans erreur", function()
+			local Bare = Loader.new({}):require("src/shared/EconomyRules")
+			T.expectEqual(Bare.shopEnabled(), false)
+			Bare.SHOP_ENABLED = true
+			T.expectEqual(Bare.shopEnabled(), true)
+		end)
+	end)
+
 	local Economy = Loader.new({}):require("src/shared/EconomyRules")
 	local idle = { reach = 0, hits = 0 }
 	local alone = { humans = 0, beaten = 0 }

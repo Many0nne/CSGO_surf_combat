@@ -24,7 +24,7 @@ local inFlight: { [Player]: boolean } = {}
 -- renvoie la réponse une fois l'écriture terminée ; `onClaimed` est appelé avec le montant crédité.
 function DailyRewardService.claim(player: Player, onClaimed: ((Player, number) -> ())?): Reply
 	-- Shop et monnaie coupés (#744) : rien d'écrit, aucune analytics
-	if not EconomyRules.SHOP_ENABLED then
+	if not EconomyRules.shopEnabled() then
 		return { ok = false, reason = EconomyRules.DISABLED_REASON }
 	end
 	if inFlight[player] then
