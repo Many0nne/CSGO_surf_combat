@@ -76,8 +76,10 @@ bouton `Button` 24 ; chiffre mis en avant `Figure` 22 à `FigureMax` 34 ; JOUER 
 de carte, libellé `Label` 18 (BodySemi ou BodyBold) ; phrase `Phrase` 18 à `PhraseMax` 20 (BodySemi) ; détail `Detail`
 16, plancher. **Piège (mesuré à l'étape 2) : un px CSS n'est pas un `TextSize`.** À valeur égale, Roblox dessine Oswald
 et Titillium à 0,70 de la taille CSS (IREZUMI en Oswald 700 : 165 px de large à `TextSize` 72, 233 px sur la maquette à
-72 px ; « Skins », « Exceptionnel », « ÉQUIPÉ » : même rapport). Les jetons sont donc les px CSS x 1,42
-(`UITheme.CssText`, fonction `css`) : `Detail` 23, `Label` 26, `Button` 34, `PageTitle` 80, `Name` 100 (102 voulu).
+72 px ; « Skins », « Exceptionnel », « ÉQUIPÉ » : même rapport). Les jetons étaient donc les px CSS x 1,42 ; à
+l'étape 3, les titres de Jouer et de Déploiement restaient 4 à 5 % moins larges que la maquette : **facteur 1,49**
+(demande de l'utilisateur, 17/12 ; `UITheme.CssText`, fonction `css`) : `Detail` 24, `Label` 27, `Button` 36,
+`PageTitle` 83, `NameMin` 100 (101 voulu), `Name` 100 (107 voulu).
 Roblox plafonne `TextSize` à 100 : `NameHero` (125 voulu) reste à 100, une `UIScale` sur le texte sera à prévoir à
 l'étape qui s'en sert. Les cotes de position et de taille des cadres, elles, restent 1 px CSS = 1 offset.
 
@@ -743,10 +745,10 @@ cotes et dégradés : `sources/Lobby.dc.html`. Comportement du groupe : `docs/ar
 - **Bas de page vide** : missions du jour absentes (#731, décision du 16/12 : mise en page gardée, rien de simulé).
   Récompense du jour (`DailyRewardBlock`) inchangée, masquée tant que le shop l'est.
 - **Déploiement et chargement** (`Transition`, `LoadingScreen`, cotes partagées `LoadingRules.LAYOUT`) : mêmes volets et
-  durées, fond os, libellé Ground en Display 64 x 1,42, piste de 200 x 3 (Ground à 0,8) et segment de 56 px qui va et
+  durées, fond os, libellé Ground en Display 64 x 1,49, piste de 200 x 3 (Ground à 0,8) et segment de 56 px qui va et
   vient, bloc de 1280 x 720 mis à l'échelle comme les menus. `SunWhite` retiré.
 - **Écarts connus** (captures `worktrees/.briefs/772-etape3/`) : titres en Display (« PRÊT EN SOLO »,
-  « DÉPLOIEMENT ») environ 4 % moins larges que la maquette avec le facteur 1,42 ; avatars en photo au lieu des
+  « DÉPLOIEMENT ») 4 à 5 % moins larges que la maquette avec le facteur 1,42, d'où le passage à 1,49 ; avatars en photo au lieu des
   initiales colorées (voulu) ; onglets décalés vers la gauche faute de Shop et de pastille (voulu).
 - Studio : `DebugFriends` (cf. `docs/architecture.md`) pour voir la liste remplie ; groupe à 2 avec l'onglet Test,
   « Clients and Servers », 2 joueurs (`DebugFriends` sur chacun, Rejoindre l'autre). Le MCP Studio ne lance pas de test
@@ -1481,7 +1483,7 @@ Achat de gemmes en Robux (règles : `docs/economie.md`). Sur la page SHOP seulem
 ## Écran de chargement (#480)
 
 Mêmes volets que « DÉPLOIEMENT » (`Transition`) : fond os (`Bone`, #772 étape 3 : `docs/ui/refonte/ecrans/Chargement.png`),
-libellé Oswald gras en Display 64 x 1,42 (`Ground`), et dessous un curseur de 56 px qui va et vient sur un trait de 200 x 3
+libellé Oswald gras en Display 64 x 1,49 (`Ground`), et dessous un curseur de 56 px qui va et vient sur un trait de 200 x 3
 (cotes partagées : `LoadingRules.LAYOUT`) (pas de barre ni de pourcentage : la progression de Roblox avance mal,
 bloquée puis par sauts). Code : `src/first/` (`ReplicatedFirst`), cf. `docs/architecture.md`.
 

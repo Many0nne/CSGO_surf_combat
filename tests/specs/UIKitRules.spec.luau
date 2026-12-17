@@ -72,12 +72,13 @@ return function(T, Loader)
 			for _, name in { "Detail", "Label", "Phrase", "Button", "Figure", "PageTitle", "Name", "NameHero" } do
 				T.expect(UITheme.TextSize[name] >= UITheme.TextSize.Min, name .. " sous le plancher")
 			end
-			-- Px CSS des maquettes x 1,42 (rendu Roblox mesuré à 0,70 du CSS, étape 2), plafonnés à 100
-			T.expectNear(UITheme.CssText, 1.42)
-			T.expectEqual(UITheme.TextSize.Detail, 23)
-			T.expectEqual(UITheme.TextSize.Label, 26)
-			T.expectEqual(UITheme.TextSize.Button, 34)
-			T.expectEqual(UITheme.TextSize.PageTitle, 80)
+			-- Px CSS des maquettes x 1,49 (rendu Roblox mesuré à 0,70 du CSS à l'étape 2, ajusté sur les titres à l'étape 3),
+			-- plafonnés à 100
+			T.expectNear(UITheme.CssText, 1.49)
+			T.expectEqual(UITheme.TextSize.Detail, 24)
+			T.expectEqual(UITheme.TextSize.Label, 27)
+			T.expectEqual(UITheme.TextSize.Button, 36)
+			T.expectEqual(UITheme.TextSize.PageTitle, 83)
 			T.expectEqual(UITheme.TextSize.Name, 100)
 			T.expectEqual(UITheme.TextSize.NameHero, 100)
 		end)
