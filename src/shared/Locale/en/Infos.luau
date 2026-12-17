@@ -1,31 +1,37 @@
 -- Traductions anglaises (#518, cf. Locale) : texte français affiché -> texte anglais.
--- Écran Infos (COMMANDES, CRÉDITS, À PROPOS), légendes de la démo d'Apprendre et conseils de l'écran de mort : les
--- gabarits `{nom}` reçoivent les touches du joueur.
+-- Écran Infos (Commandes, Crédits, À propos ; refonte #772 étape 4), légendes de la démo d'Apprendre et conseils de
+-- l'écran de mort : les gabarits `{nom}` reçoivent les touches du joueur.
 return {
-	-- Sections
-	["COMMANDES"] = "CONTROLS",
-	["À PROPOS"] = "ABOUT",
+	-- Onglets
+	["Commandes"] = "Controls",
+	["Crédits"] = "Credits",
+	["À propos"] = "About",
 
-	-- COMMANDES : une ligne par action
-	["SOURIS {n}"] = "MOUSE {n}",
+	-- Commandes : touches à nom (casse de la refonte) et actions de la grille
+	["Espace"] = "Space",
+	["Maj"] = "Shift",
+	["Clic gauche"] = "Left click",
+	["Clic droit"] = "Right click",
+	["Souris {n}"] = "Mouse {n}",
+	["Molette"] = "Wheel",
 	["Se déplacer"] = "Move",
-	["Sauter / bhop (auto-bhop réglable dans Réglages)"] = "Jump / bhop (auto-bhop adjustable in Settings)",
+	["Sauter / bhop"] = "Jump / bhop",
 	["S'accroupir"] = "Crouch",
 	["Marche lente"] = "Slow walk",
 	["Tirer"] = "Fire",
-	["Viser avec la lunette / estoc au couteau"] = "Aim down the scope / knife stab",
+	["Lunette, ou estoc au couteau"] = "Scope, or knife stab",
 	["Inspecter l'arme"] = "Inspect weapon",
 	["Changer d'arme"] = "Switch weapon",
-	["Changer d'arme (réglable dans Réglages)"] = "Switch weapon (adjustable in Settings)",
-	["Masquer / afficher le HUD (réglable dans Réglages)"] = "Hide / show the HUD (adjustable in Settings)",
+	["Masquer ou afficher le HUD"] = "Hide or show the HUD",
 	["Classement"] = "Scoreboard",
-	["Menu en partie (réglages, retour au menu)"] = "In-game menu (settings, back to menu)",
+	["Menu en partie"] = "In-game menu",
+	["Les touches des armes, la molette, le HUD et l'auto-bhop se changent dans"] = "Weapon keys, the wheel, the HUD and auto-bhop can be changed in",
 
-	-- CRÉDITS
+	-- Crédits
 	["Physique inspirée du Source SDK (surf de CS:GO)."] = "Physics inspired by the Source SDK (CS:GO surf).",
 
-	-- À PROPOS
-	["Envie de donner ton avis ou de filer un coup de main ? Rejoins le Discord : discord.gg/ZwWrnVG2ar"] = "Want to share your thoughts or lend a hand? Join the Discord: discord.gg/ZwWrnVG2ar",
+	-- À propos (l'adresse du Discord, dans son bloc, ne se traduit pas)
+	["Envie de donner ton avis ou de filer un coup de main ? Rejoins le Discord :"] = "Want to share your thoughts or lend a hand? Join the Discord:",
 
 	-- Démo de l'écran Apprendre
 	["BHOP"] = "BHOP",

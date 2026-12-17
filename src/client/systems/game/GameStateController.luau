@@ -790,9 +790,8 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 	local training = TrainingClient.isTraining()
 
 	-- UI
-	FeedbackScreen.init(function() -- fermer Feedback
-		MainMenu.setPage("home")
-	end)
+	-- Pages à lire (#772, étape 4) : plus de RETOUR ni d'ANNULER, la barre du haut suffit
+	FeedbackScreen.init()
 	MainMenu.init(
 		fromMenu(openLobby),
 		fromMenu(function() -- Infos ; JOUER ouvre le lobby (#523)
@@ -842,9 +841,9 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 			MainMenu.setPage("home")
 		end
 	end)
-	InfosScreen.init(function() -- fermer infos
-		setState("MENU")
-		MainMenu.setPage("home")
+	-- Lien « Réglages » de la phrase de Commandes : comme l'onglet Réglages
+	InfosScreen.init(function()
+		MainMenu.select("settings")
 	end)
 	ShopScreen.init()
 	-- Lobby entre amis (#523) : LANCER entre dans la manche comme JOUER le faisait, mêmes règles d'apparition
@@ -853,10 +852,6 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 	MainMenu.setPageNotice("lobby", LobbyScreen.flash)
 	PartyClient.init(onPartyGo, openLobby, MainMenu.showNotice)
 	LearnScreen.init(
-		function() -- fermer Apprendre
-			LearnScreen.hide()
-			MainMenu.setPage("home")
-		end,
 		{ label = TrainingClient.actionLabel(), action = TrainingClient.request },
 		if training
 			then nil
