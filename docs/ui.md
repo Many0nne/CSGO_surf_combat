@@ -33,8 +33,9 @@ dossier est supprimé et cette section devient la seule référence.
 **Avancement :** étape 1 faite (jetons dans `UITheme`, composants dans `UIKit`, règles pures dans `UIKitRules`) ;
 étape 2 faite (décor teinté et Inventaire, section « Inventaire (#772) » ci-dessous) ; étape 3 faite (barre du haut,
 Jouer, changements de page, déploiement et chargement : section « Jouer (#772, étape 3) ») ; étape 4 faite (Réglages,
-Infos, Apprendre, Feedback : section « Réglages, Infos, Apprendre, Feedback (#772, étape 4) »). Les autres écrans
-suivent les règles de #308 (section suivante) jusqu'à leur étape.
+Infos, Apprendre, Feedback : section « Réglages, Infos, Apprendre, Feedback (#772, étape 4) ») ; étape 5 faite (HUD,
+classement, élimination, menu en partie : section « HUD, classement, élimination, menu en partie (#772, étape 5) »).
+Les autres écrans suivent les règles de #308 (section suivante) jusqu'à leur étape.
 
 ### Règles qui remplacent celles de #308
 
@@ -342,7 +343,9 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   touche du jeu (déplacement, R, F, P, F3/F4…) ou hors liste (Espace, Maj, Tab…) est refusée par un message en rouge
   d'impact sur la ligne. Seules les lettres, les chiffres du haut et les touches F sont proposées : libellés courts dans
   la barre d'armes. RÉTABLIR remet molette et touches ensemble.
-- Menu en partie (`InGameMenu.luau`, #157) : la touche `PlayerSettings.MENU_KEY` (P, seule constante de cette touche :
+- Menu en partie (`InGameMenu.luau`, #157) : *rendu refait à l'étape 5 de #772 (section « HUD, classement,
+  élimination, menu en partie ») : plus de `MenuPage`, de titre « MENU » ni d'aide de touche ; le comportement
+  ci-dessous reste.* La touche `PlayerSettings.MENU_KEY` (P, seule constante de cette touche :
   réservée pour la barre d'armes, rappelée dans Infos) ouvre en partie un écran `MenuPage` titré « MENU » : colonne
   centrée de choix en texte (taille 40) REPRENDRE (os vif), RÉGLAGES, puis MENU PRINCIPAL écarté ; aide en bas au
   centre, touche en boîte : « P REPRENDRE », puis « LA PARTIE CONTINUE ». RÉGLAGES remplace l'accueil par l'écran Réglages (présentation `modal`,
@@ -368,8 +371,9 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
 - CoreGui Roblox désactivés dans `init.client.luau` : `PlayerList`, `Backpack`, `Health` (#307 : la barre de vie native
   apparaissait au premier dégât, au-dessus du kill feed, et restait jusqu'au menu). Pas d'affichage de la vie dans le HUD
   pour l'instant (choix de l'utilisateur) ; s'il en faut un, le brancher sur `HUDRules.gameHudVisible`.
-- `src/client/ui/Speedometer.luau` : compteur de vitesse, en bas à gauche : chiffres os droits de 72 px avec ombre noire décalée, alignés à droite d'une case fixe (le palier et l'unité ne bougent pas), nom du palier et « U/S » ambrés à droite, bande ambrée horizontale crantée aux seuils, tout passe au rouge d'impact au dernier palier (`HUDRules.speedTier`, `speedFill`). Sur un fond sombre sans bord : image de dégradé de coin (`tools/ui/make_corner_scrim.py`, `assets/ui/hud/`) teintée par `ImageColor3`. Jusqu'à #308 : piste « Titrage », chiffres de 92 px penchés de -6° et bande en biais (`UITheme.Layout.HudLean`, retiré).
-- `src/client/ui/WeaponBar.luau` : barre d'armes en bas à droite ; remplace le Backpack Roblox
+- `src/client/ui/Speedometer.luau` (*palier, « u/s » et remplissage passés à l'os à l'étape 5 de #772*) : compteur de vitesse, en bas à gauche : chiffres os droits de 72 px avec ombre noire décalée, alignés à droite d'une case fixe (le palier et l'unité ne bougent pas), nom du palier et « U/S » ambrés à droite, bande ambrée horizontale crantée aux seuils, tout passe au rouge d'impact au dernier palier (`HUDRules.speedTier`, `speedFill`). Sur un fond sombre sans bord : image de dégradé de coin (`tools/ui/make_corner_scrim.py`, `assets/ui/hud/`) teintée par `ImageColor3`. Jusqu'à #308 : piste « Titrage », chiffres de 92 px penchés de -6° et bande en biais (`UITheme.Layout.HudLean`, retiré).
+- `src/client/ui/WeaponBar.luau` (*aspect refait à l'étape 5 de #772 : nom, numéro en boîte, plus de trait rouge ; voir
+  cette section*) : barre d'armes en bas à droite ; remplace le Backpack Roblox
   (`CoreGuiType.Backpack` désactivé dans `init.client.luau`). Par arme : silhouette plate tirée des MeshParts de son viewmodel
   (bras exclus) dans un `ViewportFrame` blanc teinté par `ImageColor3`, nom et touche. L'arme en main est en os, avec son
   numéro et un trait en rouge d'impact, les autres sont grisées ; toute la barre (fond compris) disparaît 2,5 s après le dernier changement d'arme
@@ -458,7 +462,9 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   `HUDRules.keyDisplayMode`), le réglage sauvegardé restant intact.
   Vérifié en Studio avec `user_keyboard_input` (`keyDown` W/D/S/Espace/Ctrl/R passent en partie et enfoncent les touches) ; le clic de
   souris M1/M2 n'a pas été simulé. Coordonnées de clic des onglets du menu : y négatif (`AbsolutePosition` du bouton).
-- `src/client/ui/RoundHUD.luau` : timer et rang en haut au centre (chiffres os droits avec ombre, libellés ambrés, fondu
+- `src/client/ui/RoundHUD.luau` (*timer, rang, classement de Tab, réapparition et nom de la map refaits à l'étape 5 de
+  #772, section « HUD, classement, élimination, menu en partie » ; description d'origine ci-dessous, fin de round
+  encore valable jusqu'à l'étape 6*) : timer et rang en haut au centre (chiffres os droits avec ombre, libellés ambrés, fondu
   sombre de bord (`cornerScrim` « Top »), timer en rouge d'impact sous 30 s) ; classement sous Tab : pas de panneau, voile sombre
   central qui s'efface vers les côtés, titre « CLASSEMENT » sur un filet ambre, colonnes KILLS / MORTS / K/M (les mots de la fiche de statistiques,
   #308), ligne du joueur
@@ -527,7 +533,8 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   de variantes) au commit `12d8b023`, à reprendre si on y revient.
   **Piège de test :** un `Humanoid` mort ne revient pas à la vie en remettant `Health` à 1 (il retombe à 0) : pour
   enchaîner des kills sur la cible `DebugDummy`, relancer `DebugPlaytest` (cible neuve) ou tuer des bots figés.
-- `src/client/ui/KillFeed.luau` (#102) : en haut à droite, sans fond, une ligne par mort (tueur et victime en os, arme
+- `src/client/ui/KillFeed.luau` (#102 ; *arme en silhouette, « BOT » atténué et icône de tête en os depuis l'étape 5 de
+  #772*) : en haut à droite, sans fond, une ligne par mort (tueur et victime en os, arme
   en ambre plus petite), 4 lignes, 5 s chacune ; les lignes du joueur sont sur une bande rouge d'impact droite qui
   s'efface vers la gauche, comme sa ligne au classement. Affiché vivant ou mort (`HUDRules.killFeedVisible`), pas au
   menu ni au résultat. Le clip de la partie a son propre feed (#534), même rendu, sous la bande noire du haut : sans
@@ -812,6 +819,69 @@ Pages à lire du menu. Images : `docs/ui/refonte/ecrans/Reglages.png`, `Reg-*.pn
 - **Mesures F3** (Studio, qualité 10) : Réglages au menu 22 + 16 draw calls, 37 k triangles, GPU 10,6 ms avant
   (1530 x 548) contre 9 + 12, 24 k, GPU 6,2 ms après (1280 x 720) ; en partie, Réglages ouverts : 60 FPS dans les
   deux cas, CPU 5,4 contre 4,9 à 6,0 ms, GPU 10,2 contre 7,1 à 7,4 ms.
+
+## HUD, classement, élimination, menu en partie (#772, étape 5)
+
+Images : `docs/ui/refonte/ecrans/Jeu-Hud.png`, `Jeu-Vitesse`, `Jeu-Lunette`, `Jeu-Titre`, `Jeu-Chat`, `Jeu-Classement`,
+`Jeu-Elimine`, `Jeu-Chute`, `Jeu-Menu` ; cotes : `sources/<même nom>.dc.html`. Captures, superpositions à 50 % et
+zooms : `worktrees/.briefs/772-etape5/`.
+
+- **Règle des tailles de texte.** HUD de bord (chrono, rang, vitesse, fil des kills, barre d'armes, chat) : tailles du
+  code, `scaledRoot` et échelle du HUD inchangés (SPEC section 6, « mêmes place et taille »). Mesuré dans Studio à
+  1280 x 720, HUD à 100 % : ces textes sortent à **0,70 de la maquette** (chiffres du chrono 28 px contre 40, vitesse
+  44 contre 60) ; les places concordent. **Décision de l'utilisateur (17/12) : garder ces tailles** (le HUD de bord
+  ne passe pas à `UITheme.css`).
+  Écrans plein cadre et écrans refaits : **règle des menus** (`UITheme.css`, px CSS x 1,49) : classement de Tab, menu
+  en partie, écran de mort (mesuré à 0,65 de la maquette avec les px CSS pris pour des TextSize, corrigé) et nom de la
+  map (88 px CSS = 131 voulu : `TextSize` 100 et une `UIScale` sur son cadre).
+- **Chrono et rang** (`RoundHUD`) : bloc de 300 x 60 à y = 10, chrono de 120 px aligné à droite, filet os de 2 x 38 à
+  0,55, rang de 120 px ; plus de « FREE FOR ALL » ni de « RANG ». Rang en ordinal (`HUDRules.ordinal`, testé :
+  « 1er », « 2e » ; « 1st », « 2nd », « 3rd », « 11th »…) : chiffre Oswald 34, suffixe 20, « / 8 » Titillium 18
+  `TextSoft`, en texte riche (`UIKit.richFont`, balise écrite en morceaux pour LocaleScan). Série de kills à y = 78.
+- **Fil des kills** (`KillFeed`) : silhouette os de l'arme à la place de son nom, 58 px sniper, 44 px couteau
+  (`HUDRules.feedSilhouetteWidth`, selon `InventoryRules.slotOfTool`), sans ombre ; rendu construit une fois par arme
+  et taille puis cloné par ligne (`KillFeed.silhouette`, aussi pour l'écran de mort). Noms en Titillium gras 18,
+  « BOT » en `TextSoft` demi-gras, icône de tête en os (`UIKit.headshotIcon`, paramètre `color`), « Chute » en os
+  après la victime. Bande rouge des lignes du joueur gardée. Coût mesuré (F3, fil plein, une mort toutes les 1,2 s) :
+  `kill : feed` 0,03 à 0,05 ms/frame contre 0,05 à 0,06 avant.
+- **Barre d'armes** (`WeaponBar`) : ligne de 60 px (4 d'écart), de droite à gauche numéro en boîte de 28 x 28 au moins
+  (élargie pour « F10 » ; en main os à texte Ground, au repos `Veil` à 0,30 à texte os), silhouette (170 px en main,
+  99 au repos), nom de l'arme en main seulement (BodyBold 18, `HUDRules.weaponName` : « AWP », « M9 Bayonet ») ;
+  arme au repos à 0,6 d'opacité ; plus de trait ni de numéro rouges. Masquage après 2,5 s inchangé.
+- **Compteur de vitesse** : palier en os (Titillium gras 18), « u/s » en `TextSoft`, remplissage os ; rouge au palier
+  MACH inchangé. Rien d'autre.
+- **Classement de Tab** : écran à part `Leaderboard` (DisplayOrder 1), voile `Veil` à 0,22 (mesuré sur
+  `Jeu-Menu.png` et `Jeu-Classement.png` : 78 % d'opacité), bloc de menu (`UIKit.menuBlock`) : titre « CLASSEMENT » à
+  x = 328, y = 96, en-têtes « Rang / Joueur / Kills / Morts / K/M » (BodySemi 16, `TextSoft`, 32 px), lignes de 52 + 2
+  px sur 912 (`Veil` à 0,4 ; ta ligne en os plein, texte Ground ; plus de bande rouge ni de rang 1 ambré). Plus de 9
+  lignes : la liste défile et ta ligne est amenée dans la vue (`HUDRules.scoreboardFirstRow`, testé). Colonne de gauche
+  vide (missions #731). **Tab tenu** : `HUDState.scoreboard` ; viseur, affichage des touches (`crosshairVisible`,
+  `keyDisplayVisible`), vitesse, barre d'armes et fil (`HUDRules.edgeHidden`) masqués, chrono et rang passés
+  au-dessus du voile (`roundTimerOverMenu`), chat gardé. Les mêmes lignes (`scoreRow`, hauteur en paramètre : 52 sous
+  Tab, 32 en fin de round) servent à l'écran de fin, refait à l'étape 6.
+- **Réapparition** : fondu de bord de 800 x 330 à 0,9 ; « Éliminé par » (`HitRedSoft`, Titillium gras), nom du tueur
+  en capitales (`LobbyScreenRules.upper`), « BOT » plus petit en `TextSoft` devant un bot (décision de l'utilisateur
+  du 17/12), silhouette de 96 px, nom de l'arme et icône de tête, décompte Display 72 (pulsation gardée). Chute :
+  « Éliminé » et « CHUTE », sans détail. Conseil d'un débutant **à la place** de « Réapparition » : thème en gras os
+  (« Bhop : »), mêmes phrases qu'avant (décision du 17/12), « Démo : Apprendre. », touches en casse de phrase
+  (« Espace ») ; une phrase sur deux lignes fait remonter le bloc. `DeathCamera` inchangé.
+- **Nom de la map** : « Map » en os (BodyBold 18) à y = 160, nom à 88 px CSS dessous, plus de trait ambre, fondu de
+  bord `Top` de 800 x 190 à 0,6 derrière (la maquette dessine une ellipse, sans composant équivalent), 2,5 s.
+- **Menu en partie** (`InGameMenu`) : écran à part en bloc de menu, « La partie continue » (BodySemi 18) puis une
+  colonne à x = 480, y = 236 : REPRENDRE (bouton principal ambre), RÉGLAGES, MASQUER / AFFICHER LA DÉMO en
+  entraînement (décision du 17/12), MENU PRINCIPAL, boutons de 320 x 56 (élargis pour un libellé plus long), 12 px
+  d'écart ; voile `Veil` à 0,22 (0,82 sous les Réglages). Superposition à 50 % : identique à `Jeu-Menu.png`.
+- **Prison** (`PrisonHUD`) : remplissage de la barre en os tant que la prison est fermée, ambre à l'ouverture.
+- **Lunette** : inchangée.
+- **Pièges.** Un texte riche coupé par `TextTruncate` (nom de 20 caractères trop large) effaçait tout le nom après
+  « BOT » : « BOT » et le nom sont deux textes, le nom seul est coupé (`UISizeConstraint`). Une `UIScale` sur un cadre
+  ancré en haut à gauche le décale en grandissant : cadre du décompte ancré au centre. Studio, simulateur d'appareil :
+  un appareil créé en `Phone` perd 20 px de haut (barre d'état) et active le tactile ; créer les formats de bureau en
+  `DeviceForm.Desktop`, avant de lancer le playtest. Réglages du compte de test changés pour une capture
+  (`SAVE_SETTINGS`) : `SettingsStore` n'écrit que 10 s après (`SAVE_DELAY`), attendre avant d'arrêter le playtest.
+- **Écarts connus** : textes du HUD de bord à 0,70 de la maquette (voulu, voir la règle) ; silhouettes plus fines que celles
+  dessinées sur la maquette (vrais modèles) et sans ombre portée ; sur téléphone (échelle 0,6), la dernière ligne du
+  classement touche le bas de l'écran ; MACH et défilement au-delà de 9 lignes non vérifiés en jeu.
 
 ## Onglet TENUE de l'écran d'équipement (#521)
 
@@ -1604,17 +1674,19 @@ français si « fr… », anglais sinon). Changer de langue bascule tous les éc
   58 px d'air au-dessus des chiffres du compteur (mesuré). À 166 px (18 px d'air), l'utilisateur l'a jugé « trop collé
   au speedometer ». Ni le kill feed (haut droite) ni la barre d'armes (bas droite) ne sont dans cette zone (captures
   Studio). Racine de bord (`scaledRoot(gui, true)`) : suit l'échelle du HUD et le plancher de texte.
-- **Lignes :** Oswald regular 18 px, ombre décalée de 2 px (texte posé sur la scène) ; nom en gras os, rouge d'impact
-  pour le joueur local (« à moi »), puis le message en os. Retours locaux (débit, commandes admin) en ambre, sans nom.
-  7 lignes visibles ; chacune reste 8 s puis s'efface en 1,5 s (`ChatRules.FADE_DELAY`, `FADE_TIME`).
-- **Saisie ouverte :** toutes les lignes réapparaissent, fond `cornerScrim` au coin de l'écran, ligne de saisie : « TOUS »
-  ambré (canal) puis le champ (os, texte d'aide atténué), filet os à 0,88 dessous. Molette : remonter le fil
+- **Lignes (refaites à l'étape 5 de #772) :** Titillium 18 px, rangées de 28 px, ombre décalée de 2 px (texte posé sur
+  la scène) ; nom en gras, `TextSoft` pour les autres, os pour le joueur local (plus de rouge d'impact), puis le
+  message en os. Retours locaux (débit, commandes admin) en `TextSoft`, sans nom. 7 lignes visibles ; chacune reste
+  8 s puis s'efface en 1,5 s (`ChatRules.FADE_DELAY`, `FADE_TIME`).
+- **Saisie ouverte (étape 5 de #772) :** toutes les lignes réapparaissent, fond `cornerScrim` de 664 x 440 à 0,8 au
+  coin de l'écran, ligne de saisie de 40 px sur `Veil` à 0,25 : étiquette « Tous » (os, texte Ground, BodyBold 18,
+  12 px de marge) puis le champ (os, curseur os), plus de filet. Molette : remonter le fil
   (60 lignes gardées). Un texte long passe à la ligne et le champ grandit vers le haut, le fil avec lui (piste
   écartée : `TextTruncate.AtEnd`, qui cachait la fin du texte et le curseur au-delà de ~45 caractères).
 - **Bulles natives coupées** (`BubbleChatConfiguration`) : une bulle au-dessus d'une tête trahirait la position.
 - **Où :** en partie (vivant ou mort) et sur l'accueil du menu ; masqué pendant le chargement, menu en partie ou
   Réglages ouverts, et sur les autres écrans du menu (blocs centrés qui occupent la même zone).
-- **Au menu (accueil) :** le fil ne paraît que saisie ouverte, sur un fond plein (`MenuPanel`, `C.Scrim` à 0,03) qui
+- **Au menu (accueil) :** le fil ne paraît que saisie ouverte, sur un fond plein (`MenuPanel`, `C.Veil` à 0,03) qui
   cache le bas de la grille de l'équipement le temps d'écrire ; les messages reçus au menu réapparaissent à
   l'ouverture. Piste rejetée (capture Studio) : le fil au même endroit qu'en partie, sans fond ; il se mêlait aux cases
   et à « SKINS · AWP », illisible. À 0,12 de transparence, les libellés de la grille se lisaient encore au travers.

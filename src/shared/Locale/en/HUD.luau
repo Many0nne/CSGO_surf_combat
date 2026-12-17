@@ -1,18 +1,17 @@
 -- Traductions anglaises (#518, cf. Locale) : texte français affiché -> texte anglais.
 -- HUD de partie : classement, mort et réapparition, fin de round, commandes tactiles, entraînement.
 return {
-	-- Haut de l'écran et classement
-	["FREE FOR ALL"] = "FREE FOR ALL",
-	["RANG"] = "RANK",
-	["JOUEUR"] = "PLAYER",
+	-- Classement (#772 étape 5 : en-têtes en casse de phrase ; Kills et Morts dans Lobby)
+	["Rang"] = "Rank",
+	["Joueur"] = "Player",
 	["CLASSEMENT"] = "LEADERBOARD",
 	["(toi)"] = "(you)",
 	-- Mort et réapparition
-	["ÉLIMINÉ"] = "ELIMINATED",
-	["ÉLIMINÉ PAR"] = "ELIMINATED BY",
-	["CHUTE"] = "FALL",
-	["RÉAPPARITION"] = "RESPAWNING",
-	["RÉAPPARITION…"] = "RESPAWNING…",
+	["Éliminé"] = "Eliminated",
+	["Éliminé par"] = "Eliminated by",
+	["Chute"] = "Fall",
+	["Réapparition"] = "Respawning",
+	["Réapparition…"] = "Respawning…",
 	["{topic} :"] = "{topic}:",
 	-- Fin de round
 	["ROUND TERMINÉ"] = "ROUND OVER",
@@ -24,7 +23,7 @@ return {
 	["PROCHAINE MAP"] = "NEXT MAP",
 	-- Vote de la map suivante (#721), sur le bandeau de fin
 	["VOTE · PROCHAINE MAP"] = "VOTE · NEXT MAP",
-	["MAP"] = "MAP",
+	["Map"] = "Map",
 	-- Armes et commandes
 	["MEILLEURE ACTION"] = "BEST PLAY",
 	["TIR"] = "FIRE",

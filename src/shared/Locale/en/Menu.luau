@@ -20,7 +20,7 @@ return {
 
 	-- Menu en partie
 	["REPRENDRE"] = "RESUME",
-	["LA PARTIE CONTINUE"] = "THE GAME GOES ON",
+	["La partie continue"] = "The game goes on",
 	["MENU PRINCIPAL"] = "MAIN MENU",
 
 	-- Transition vers la partie

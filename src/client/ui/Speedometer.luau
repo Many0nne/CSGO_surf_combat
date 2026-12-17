@@ -1,6 +1,7 @@
--- Speedometer : vitesse horizontale en studs/s, en bas à gauche (#308 : droit, plus de chiffres penchés). Chiffres os à ombre décalée, nom du palier et unité ambrés à droite, bande ambrée horizontale
--- crantée aux seuils de palier ; au dernier palier, chiffres, palier et bande passent au rouge d'impact. Règles pures
--- dans HUDRules.
+-- Speedometer : vitesse horizontale en studs/s, en bas à gauche (#308 : droit, plus de chiffres penchés). Chiffres os à
+-- ombre décalée, nom du palier en os et unité « u/s » atténuée à droite, bande os horizontale crantée aux seuils de
+-- palier (#772 étape 5 : l'ambre passe à l'os) ; au dernier palier, chiffres, palier et bande passent au rouge
+-- d'impact. Règles pures dans HUDRules.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -23,6 +24,8 @@ local HOT_ZONE_TRANSPARENCY = 0.6
 local NOTCH_WIDTH = 3
 local SCRIM_SIZE = Vector2.new(560, 260)
 local SCRIM_TRANSPARENCY = 0.15
+-- Palier et unité (sources/Jeu-Hud.dc.html : Titillium 18, deux lignes de 22 px)
+local LABEL_SIZE = 18
 
 local Speedometer = {}
 
@@ -49,8 +52,8 @@ local function applyTier(tier: number)
 	local hot = tier == #HUDRules.SPEED_TIERS
 	tierLabel.Text = HUDRules.SPEED_TIERS[tier].name
 	UIKit.tween(speedLabel, Motion.Color, { TextColor3 = hot and C.HitRed or C.Bone })
-	UIKit.tween(tierLabel, Motion.Color, { TextColor3 = hot and C.HitRed or C.Accent })
-	UIKit.tween(fill, Motion.Color, { BackgroundColor3 = hot and C.HitRed or C.Accent })
+	UIKit.tween(tierLabel, Motion.Color, { TextColor3 = hot and C.HitRed or C.Bone })
+	UIKit.tween(fill, Motion.Color, { BackgroundColor3 = hot and C.HitRed or C.Bone })
 	UIKit.tween(hotZone, Motion.Color, { BackgroundTransparency = hot and 0 or HOT_ZONE_TRANSPARENCY })
 end
 
@@ -101,20 +104,20 @@ function Speedometer.init()
 	tierLabel = hudText(holder, {
 		Name = "Tier",
 		Text = HUDRules.SPEED_TIERS[1].name,
-		FontFace = F.Display,
-		TextSize = 22,
-		TextColor3 = C.Accent,
-		Position = UDim2.fromOffset(NUMBER_WIDTH + 10, 16),
-		Size = UDim2.fromOffset(130, 26),
+		FontFace = F.BodyBold,
+		TextSize = LABEL_SIZE,
+		TextColor3 = C.Bone,
+		Position = UDim2.fromOffset(NUMBER_WIDTH + 12, 20),
+		Size = UDim2.fromOffset(130, 22),
 	})
 	hudText(holder, {
 		Name = "Unit",
-		Text = "U/S",
-		FontFace = F.DisplayMedium,
-		TextSize = 17,
-		TextColor3 = C.Accent,
-		Position = UDim2.fromOffset(NUMBER_WIDTH + 10, 42),
-		Size = UDim2.fromOffset(60, 18),
+		Text = "u/s",
+		FontFace = F.BodySemi,
+		TextSize = LABEL_SIZE,
+		TextColor3 = C.TextSoft,
+		Position = UDim2.fromOffset(NUMBER_WIDTH + 12, 42),
+		Size = UDim2.fromOffset(60, 22),
 	})
 
 	local band = UIKit.frame({

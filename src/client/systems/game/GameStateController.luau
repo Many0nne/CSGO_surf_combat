@@ -65,8 +65,8 @@ local boundChar: Model? = nil
 local resultTimer: thread?
 -- Fin du bandeau attendue de la fermeture du vote de map (#721) : appelée par le message « closed » du serveur
 local onVoteClosed: (() -> ())? = nil
--- Dernière mort du joueur local annoncée par le serveur (qui, avec quoi), pour l'écran de mort
-local lastDeath: { killer: string?, weapon: string?, headshot: boolean, at: number }? = nil
+-- Dernière mort du joueur local annoncée par le serveur (qui, bot ou non, avec quoi), pour l'écran de mort
+local lastDeath: { killer: string?, killerIsBot: boolean, weapon: string?, headshot: boolean, at: number }? = nil
 -- Conseils de l'écran de mort (#291) : morts du joueur local, et morts qui ont montré un conseil (les conseils tournent,
 -- un par mort, en commençant au premier) ; `tipDeath` : dernière mort comptée, pour ne la compter qu'une fois
 local deathCount = 0
@@ -111,10 +111,10 @@ local function applyGameHud()
 	end
 end
 
--- Cette méthode permet de cacher ou rendre vitesse, barre d'armes et kill feed lorsque l'état du HUD change
--- (HUDRules.hudHidden) ; leur visibilité de base reste celle d'applyGameHud.
+-- Cette méthode permet de cacher ou rendre vitesse, barre d'armes et kill feed lorsque l'état du HUD change (HUD masqué
+-- par le joueur ou classement tenu, HUDRules.edgeHidden) ; leur visibilité de base reste celle d'applyGameHud.
 local function applyHudHidden(hud: HUDState.Snapshot)
-	local hidden = HUDRules.hudHidden(hud)
+	local hidden = HUDRules.edgeHidden(hud)
 	Speedometer.setHidden(hidden)
 	WeaponBar.setHidden(hidden)
 	KillFeed.setHidden(hidden)
@@ -124,7 +124,7 @@ end
 -- arrive, si l'annonce du serveur est assez récente pour concerner cette mort.
 local function applyDeathInfo()
 	if state == "DEAD" and lastDeath and os.clock() - lastDeath.at < DEATH_INFO_TTL then
-		RoundHUD.setDeathInfo(lastDeath.killer, lastDeath.weapon, lastDeath.headshot)
+		RoundHUD.setDeathInfo(lastDeath.killer, lastDeath.killerIsBot, lastDeath.weapon, lastDeath.headshot)
 	end
 end
 
@@ -358,7 +358,8 @@ local function onPlayerDied(data: any)
 
 	if victimIsLocal then
 		lastDeath = {
-			killer = death.killer and ParticipantRules.displayName(death.killer, death.killerIsBot),
+			killer = death.killer,
+			killerIsBot = death.killerIsBot,
 			weapon = death.weapon,
 			headshot = death.headshot,
 			at = os.clock(),
