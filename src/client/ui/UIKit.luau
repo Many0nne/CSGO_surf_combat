@@ -875,13 +875,14 @@ end
 function UIKit.fadeOut(root: Instance, info: TweenInfo, onDone: (() -> ())?)
 	local rest = restValues(root)
 	local generation = nextFade(root)
+	local tweens: { Tween } = {}
 	for inst, values in rest do
 		if inst.Parent then
 			local goals = {}
 			for prop in values do
 				goals[prop] = 1
 			end
-			UIKit.tween(inst, info, goals)
+			table.insert(tweens, UIKit.tween(inst, info, goals))
 		end
 	end
 	task.delay(info.Time, function()
@@ -890,6 +891,11 @@ function UIKit.fadeOut(root: Instance, info: TweenInfo, onDone: (() -> ())?)
 		end
 		if onDone then
 			onDone()
+		end
+		-- Tweens arrêtés avant la remise : leur dernière image, si elle passait après, laissait tout transparent, et le
+		-- fondu d'entrée suivant relevait ces valeurs comme repos (page vide au retour des Réglages, #772 étape 3)
+		for _, tween in tweens do
+			tween:Cancel()
 		end
 		for inst, values in rest do
 			for prop, value in values do

@@ -120,6 +120,35 @@ function LobbyScreenRules.shownMembers(members: { Member }, max: number): { Memb
 	return shown
 end
 
+-- Arrêt d'un dégradé de Jouer : à `at` px du début du cadre, opacité du voile `opacity` (0 à 1)
+export type ShadeStop = { at: number, opacity: number }
+
+-- Cette méthode permet de convertir les arrêts d'un dégradé (px le long d'un cadre de `length` px) en points de
+-- transparence (temps de 0 à 1, transparence) lorsque Jouer cale ses dégradés sur la fenêtre : un seul cadre va du bord
+-- de l'écran au bout du dégradé, sans jointure. Arrêts hors du cadre écartés, temps strictement croissants, premier à 0
+-- et dernier à 1 (exigences de NumberSequence).
+function LobbyScreenRules.shadePoints(stops: { ShadeStop }, length: number): { { number } }
+	local points: { { number } } = {}
+	if length <= 0 then
+		return { { 0, 1 }, { 1, 1 } }
+	end
+	for _, stop in stops do
+		local t = math.clamp(stop.at / length, 0, 1)
+		local last = points[#points]
+		if not last or t > last[1] then
+			table.insert(points, { t, 1 - stop.opacity })
+		end
+	end
+	if #points == 0 then
+		return { { 0, 1 }, { 1, 1 } }
+	end
+	points[1][1] = 0
+	if points[#points][1] < 1 then
+		table.insert(points, { 1, points[#points][2] })
+	end
+	return points
+end
+
 -- Cette méthode permet de découper un texte UTF-8 en caractères lorsqu'un nom est coupé ou mis en capitales.
 local function characters(text: string): { string }
 	local list = {}

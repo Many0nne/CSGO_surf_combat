@@ -89,6 +89,7 @@ local L = {
 	FloorShade    = 0.94,
 }
 local CARD_WIDTH = (L.MainWidth - (L.Columns - 1) * L.CardGap) / L.Columns -- 172,8 : 5 cartes sur 912 px
+local BLEED = 4 -- px écran du dégradé du bas sous le bord de l'écran
 local REFRESH_AFTER = 30 -- s avant de recharger la liste d'amis à la réouverture (GetFriendsOnline a un cache de 30 s)
 local AVATAR_URL = "rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150"
 local INVITE_NOTICES = {
@@ -97,7 +98,7 @@ local INVITE_NOTICES = {
 	failed = "Invitation impossible, réessaie",
 }
 
-type Shade = { frame: Frame, outside: Frame }
+type Shade = { frame: Frame, gradient: UIGradient }
 
 local gui: ScreenGui
 local page: UIKit.MenuBlock
@@ -136,57 +137,64 @@ local heading: LobbyScreenRules.Heading = { title = "Prêt en solo", hint = "Lan
 local noticeGeneration = 0
 local noticeShown = false
 
--- Cette méthode permet de créer un dégradé Veil (et son prolongement hors du bloc, à sa valeur de bord) lorsque Jouer se
--- construit ; `rotation` 90 : de haut en bas, 0 : de gauche à droite. Placé par placeShades.
-local function makeShade(name: string, rotation: number, keypoints: { NumberSequenceKeypoint }, edge: number): Shade
+-- Cette méthode permet de créer un dégradé Veil lorsque Jouer se construit ; `rotation` 90 : de haut en bas, 0 : de
+-- gauche à droite. Placé et réglé par placeShades.
+local function makeShade(name: string, rotation: number): Shade
 	local frame = UIKit.frame({ Name = name, BackgroundColor3 = C.Veil, BackgroundTransparency = 0, Parent = shades })
-	UIKit.create("UIGradient", {
-		Rotation = rotation,
-		Transparency = NumberSequence.new(keypoints),
-		Parent = frame,
-	})
-	local outside = UIKit.frame({
-		Name = name .. "Outside",
-		BackgroundColor3 = C.Veil,
-		BackgroundTransparency = 1 - edge,
-		Parent = shades,
-	})
-	return { frame = frame, outside = outside }
+	local gradient = UIKit.create("UIGradient", { Rotation = rotation, Parent = frame })
+	return { frame = frame, gradient = gradient }
 end
 
 -- Cette méthode permet de construire les dégradés propres à Jouer (haut, gauche, et le bas qui passe devant le
 -- personnage) lorsque l'écran se construit.
 local function buildShades(root: Instance)
 	shades = UIKit.frame({ Name = "Shades", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = root })
-	local kp = NumberSequenceKeypoint.new
-	shadeFrames.top = makeShade("Top", 90, { kp(0, 1 - L.TopShade), kp(1, 1) }, L.TopShade)
-	shadeFrames.left = makeShade("Left", 0, { kp(0, 1 - L.LeftShade), kp(1, 1) }, L.LeftShade)
-	local span = 720 - L.FloorStart
-	shadeFrames.floor = makeShade("Floor", 90, {
-		kp(0, 1),
-		kp((L.FloorMid - L.FloorStart) / span, 1 - L.FloorMidShade),
-		kp((L.FloorEnd - L.FloorStart) / span, 1 - L.FloorShade),
-		kp(1, 1 - L.FloorShade),
-	}, L.FloorShade)
+	shadeFrames.top = makeShade("Top", 90)
+	shadeFrames.left = makeShade("Left", 0)
+	shadeFrames.floor = makeShade("Floor", 90)
 end
 
--- Cette méthode permet de caler les dégradés sur le bloc (px écran) lorsque la fenêtre change : au-delà du bloc, chacun
--- garde sa valeur de bord (au-dessus pour le haut, à gauche pour la gauche, en dessous pour le bas).
+-- Cette méthode permet de régler les arrêts d'un dégradé (px le long de son cadre de `length` px) lorsqu'il se cale.
+local function setStops(shade: Shade, stops: { LobbyScreenRules.ShadeStop }, length: number)
+	local keypoints = {}
+	for _, point in Rules.shadePoints(stops, length) do
+		table.insert(keypoints, NumberSequenceKeypoint.new(point[1], point[2]))
+	end
+	shade.gradient.Transparency = NumberSequence.new(keypoints)
+end
+
+-- Cette méthode permet de caler les dégradés sur le bloc (px écran) lorsque la fenêtre change : chacun est un seul cadre
+-- qui part du bord de l'écran et garde sa valeur de bord hors du bloc (au-dessus pour le haut, à gauche pour la gauche,
+-- en dessous pour le bas). Deux cadres bord à bord laissaient un filet du décor à leur jointure, un recouvrement un
+-- filet sombre.
 local function placeShades(layout: UIKitRules.MenuLayout)
-	local s, x, y = layout.scale, layout.x, layout.y
+	local s, x, y = layout.scale, math.max(0, layout.x), math.max(0, layout.y)
 	local top, left, floor = shadeFrames.top, shadeFrames.left, shadeFrames.floor
-	top.frame.Position = UDim2.fromOffset(0, y)
-	top.frame.Size = UDim2.new(1, 0, 0, L.TopShadeEnd * s)
-	top.outside.Size = UDim2.new(1, 0, 0, math.max(0, y))
-	left.frame.Position = UDim2.fromOffset(x, 0)
-	left.frame.Size = UDim2.new(0, L.LeftShadeEnd * s, 1, 0)
-	left.outside.Size = UDim2.new(0, math.max(0, x), 1, 0)
-	local floorTop = y + L.FloorStart * s
-	local floorHeight = (720 - L.FloorStart) * s
+	local topLength = y + L.TopShadeEnd * s
+	top.frame.Size = UDim2.new(1, 0, 0, topLength)
+	setStops(
+		top,
+		{ { at = 0, opacity = L.TopShade }, { at = y, opacity = L.TopShade }, { at = topLength, opacity = 0 } },
+		topLength
+	)
+	local leftLength = x + L.LeftShadeEnd * s
+	left.frame.Size = UDim2.new(0, leftLength, 1, 0)
+	setStops(
+		left,
+		{ { at = 0, opacity = L.LeftShade }, { at = x, opacity = L.LeftShade }, { at = leftLength, opacity = 0 } },
+		leftLength
+	)
+	local floorTop = layout.y + L.FloorStart * s
+	-- Prolongé de BLEED px sous le bord de l'écran : arrêté pile au bord, sa dernière ligne de pixels laissait voir la rampe
+	local floorLength = math.max(layout.canvasHeight - floorTop, (720 - L.FloorStart) * s) + BLEED
 	floor.frame.Position = UDim2.fromOffset(0, floorTop)
-	floor.frame.Size = UDim2.new(1, 0, 0, floorHeight)
-	floor.outside.Position = UDim2.fromOffset(0, floorTop + floorHeight)
-	floor.outside.Size = UDim2.new(1, 0, 0, math.max(0, layout.canvasHeight - floorTop - floorHeight))
+	floor.frame.Size = UDim2.new(1, 0, 0, floorLength)
+	setStops(floor, {
+		{ at = 0, opacity = 0 },
+		{ at = (L.FloorMid - L.FloorStart) * s, opacity = L.FloorMidShade },
+		{ at = (L.FloorEnd - L.FloorStart) * s, opacity = L.FloorShade },
+		{ at = floorLength, opacity = L.FloorShade },
+	}, floorLength)
 end
 
 -- Cette méthode permet de poser la photo de profil Roblox d'un joueur (tête de l'avatar) lorsqu'une ligne du groupe ou

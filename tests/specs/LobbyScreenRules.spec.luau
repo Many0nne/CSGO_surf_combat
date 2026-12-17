@@ -125,4 +125,44 @@ return function(T, Loader)
 			)
 		end)
 	end)
+
+	T.describe("LobbyScreenRules.shadePoints (dégradés d'un seul cadre, sans jointure)", function()
+		T.it("bloc décalé : valeur de bord jusqu'au bloc, puis le dégradé", function()
+			local points = Rules.shadePoints({
+				{ at = 0, opacity = 0.45 },
+				{ at = 96, opacity = 0.45 },
+				{ at = 168, opacity = 0 },
+			}, 168)
+			T.expectEqual(#points, 3)
+			T.expectEqual(points[1][1], 0)
+			T.expectNear(points[1][2], 0.55, 1e-9)
+			T.expectNear(points[2][1], 96 / 168, 1e-9)
+			T.expectEqual(points[3][1], 1)
+			T.expectEqual(points[3][2], 1)
+		end)
+
+		T.it("bloc au bord : arrêts confondus écartés, temps croissants de 0 à 1", function()
+			local points = Rules.shadePoints({
+				{ at = 0, opacity = 0.5 },
+				{ at = 0, opacity = 0.5 },
+				{ at = 420, opacity = 0 },
+			}, 420)
+			T.expectEqual(#points, 2)
+			T.expectEqual(points[1][1], 0)
+			T.expectEqual(points[2][1], 1)
+		end)
+
+		T.it("dernier arrêt avant la fin : la dernière valeur est prolongée jusqu'à 1", function()
+			local points = Rules.shadePoints({ { at = 0, opacity = 0 }, { at = 50, opacity = 0.94 } }, 100)
+			T.expectEqual(#points, 3)
+			T.expectEqual(points[3][1], 1)
+			T.expectNear(points[3][2], 0.06, 1e-9)
+		end)
+
+		T.it("cadre vide : entièrement transparent", function()
+			local points = Rules.shadePoints({ { at = 0, opacity = 0.5 } }, 0)
+			T.expectEqual(points[1][2], 1)
+			T.expectEqual(points[2][2], 1)
+		end)
+	end)
 end
