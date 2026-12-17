@@ -93,9 +93,49 @@ local COL_RANK = 64
 local COL_STATS = { 100, 100, 100 } -- Kills, Morts, K/M
 local COL_PAD = 16
 local ROW_TRANSPARENCY = 0.4 -- autres lignes : Veil à 0,4 ; ta ligne en os plein
--- Fin de round (étape 6 à venir) : mêmes lignes à 32 px, tableau de 620 px
-local RESULT_BOARD_WIDTH = 620
+-- Fin de round (#772 étape 6, sources/Fin.dc.html) : écran à part, bloc de menu sous un voile Veil plein écran à 0,82 ;
+-- titre à x = 328, y = 78 (ligne de 64), même tableau et mêmes colonnes que Tab, en-têtes à y = 142, lignes de 32 + 2
+-- px à partir de y = 174, 8 visibles puis défilement ; vote dessous (MapVotePanel, y = 460)
 local RESULT_ROW = HUDRules.RESULT_ROW
+local RESULT_STEP = HUDRules.RESULT_ROW + HUDRules.SCOREBOARD_ROW_GAP
+local RESULT_VEIL_TRANSPARENCY = 0.18
+local RESULT_TITLE_Y = 78
+local RESULT_TITLE_HEIGHT = 64
+local RESULT_TITLE_GAP = 14
+local RESULT_TITLE_MAX = 620 -- nom du vainqueur coupé par « … » au-delà (le sous-titre garde sa place)
+local RESULT_SUBTITLE_SIZE = UITheme.css(22)
+local RESULT_HEADER_Y = 142
+local RESULT_ROWS_Y = RESULT_HEADER_Y + LB_HEADER_HEIGHT
+-- Colonne de gauche « Ton round » : x = 40, y = 96, 248 px, marge intérieure 16, Veil à 0,6. De haut en bas : titre
+-- (ligne de 24), 4 px, place (115 px, mesuré sur Fin.png : chiffre Oswald 84 et ordinal en exposant 36, « sur {n} »
+-- 20/600 TextSoft), trois lignes de 34 px (Kills, Morts, K/M), puis 10 px et l'encart « Gagné » de 52 px
+local MINE_X = 40
+local MINE_Y = 96
+local MINE_WIDTH = 248
+local MINE_PADDING = 16
+local MINE_TITLE_LINE = 24
+local MINE_PLACE_HEIGHT = 115
+local MINE_STAT_LINE = 34
+local MINE_EARNED_GAP = 10
+local MINE_EARNED_HEIGHT = 52
+local MINE_EARNED_PADDING = 12
+-- Place : 84 px CSS = 125 voulu, TextSize plafonné à 100 par Roblox, le reste par une UIScale sur la ligne
+local PLACE_SCALE = 84 * UITheme.CssText / 100
+local PLACE_SUFFIX_SIZE = UITheme.css(36) / PLACE_SCALE
+local PLACE_TOTAL_SIZE = UITheme.css(20) / PLACE_SCALE
+local PLACE_TOTAL_GAP = 10
+-- Alignements relevés sur capture contre Fin.png (px de maquette) : la place descend de 12 px (le jambage d'Oswald
+-- laisse le chiffre au-dessus du bas de sa ligne ; base à y = 242), haut de l'ordinal sous le haut de la ligne, bas de
+-- « sur {n} » et du sous-titre remontés sur la ligne de base du chiffre et du titre ; titre 8 px plus bas que sa cote
+-- (lettres de 56 px CSS posées sur leur ligne de 64, base à y = 135)
+local PLACE_SHIFT = 12
+local PLACE_SUFFIX_TOP = 9
+local PLACE_TOTAL_DROP = 19
+local RESULT_SUBTITLE_DROP = 9
+local RESULT_TITLE_NUDGE = 8
+-- Icône des dollars de l'encart (maquette : 30 x 22 ; l'icône du jeu est carrée)
+local EARNED_ICON_SIZE = 30
+local EARNED_ICON_GAP = 8
 -- Réapparition (sources/Jeu-Elimine.dc.html, Jeu-Chute.dc.html) : bloc de 800 px en bas au centre sur un fondu de bord
 -- de 800 x 330 à 0,9 (une seule image, #247), scène désaturée sans voile plein. De haut en bas : « Éliminé par »
 -- (ligne de 26), nom (64), ligne de détail (34), 14 px, décompte (76), puis « Réapparition » ou le conseil (26),
@@ -127,31 +167,6 @@ local RESPAWN_DETAIL_GAP = 12
 -- Icône du tir à la tête (#365) après le nom de l'arme
 local RESPAWN_HEADSHOT_SIZE = 22
 local RESPAWN_TEXT_SHADOW = 2
--- Fin de round : même voile central que le classement, un peu plus dense ; sous le vainqueur, podium et ligne du joueur
--- hors podium (#295) en lignes du classement, à `RESULT_BOARD_TOP` px du haut, ligne du joueur après un écart
-local RESULT_WIDTH = 720
-local RESULT_RULE_WIDTH = 420
-local RESULT_VEIL_TRANSPARENCY = 0.2
-local RESULT_VEIL_EXTRA = 420 -- largeur du voile au-delà du bandeau, où il s'efface
-local RESULT_BOARD_TOP = 184
-local RESULT_ME_GAP = 14
--- Dollars gagnés dans la manche (#394, #736), sous la dernière ligne du classement : « +N » en os puis l'icône des
--- dollars (#752, 36 px : à 26, l'utilisateur la trouvait trop petite ; attribut RoundDollars, EconomyRules.roundBanner)
-local RESULT_CREDITS_GAP = 18
-local RESULT_CREDITS_SIZE = 26
-local RESULT_DOLLAR_ICON_SIZE = 36
-local RESULT_CREDITS_HEIGHT = RESULT_DOLLAR_ICON_SIZE
--- Map du round suivant (#594), sous les gains : « PROCHAINE MAP » en ambre, puis son nom en os
-local RESULT_NEXT_GAP = 16
-local RESULT_NEXT_HEIGHT = 30
-local RESULT_NEXT_SIZE = 28
-local RESULT_HEIGHT = RESULT_BOARD_TOP
-	+ RESULT_ROW * (HUDRules.PODIUM_SIZE + 2)
-	+ RESULT_ME_GAP
-	+ RESULT_CREDITS_GAP
-	+ RESULT_CREDITS_HEIGHT
-	+ RESULT_NEXT_GAP
-	+ RESULT_NEXT_HEIGHT
 -- Nom de la map à l'arrivée dans une manche sur une nouvelle map (#594) : « Map » en os (ligne de 24), nom en os géant
 -- (88, ligne de 96) dessous, sur un fondu de bord de 800 x 190 à 0,6 posé à y = 130 (sources/Jeu-Titre.dc.html : la
 -- maquette dessine une ellipse, le fondu de bord existant la remplace), MAP_TITLE_HOLD secondes puis fondu
@@ -223,19 +238,23 @@ local respawnHeadshot: Frame
 -- Conseil affiché à la place de « Réapparition » (#291 ; nil : libellé)
 local tipShown = false
 local deathGrade: ColorCorrectionEffect
-local resultRoot: Frame
-local resultVeil: Frame
+-- Écran de fin (#772 étape 6) : écran à part, voile plein écran et bloc de menu
+local resultGui: ScreenGui
 local resultContent: Frame
-local resultMeBand: Frame
-local resultName: TextLabel
-local resultNameShadow: TextLabel
-local resultLabel: TextLabel
-local resultRows: Frame
-local resultCredits: Frame
-local resultCreditsAmount: { TextLabel }
-local resultNext: Frame
-local resultNextName: { TextLabel }
--- Vote de la map suivante (#721), à la place de « PROCHAINE MAP » quand la manche se termine avec un vote
+local resultTitle: TextLabel
+local resultSubtitle: TextLabel
+local resultRows: ScrollingFrame
+-- Colonne « Ton round » : masquée si le joueur n'est pas dans les scores
+local resultMine: Frame
+local resultPlace: TextLabel
+local resultPlaceSuffix: TextLabel
+local resultPlaceTotal: TextLabel
+local resultStats: { TextLabel } -- valeurs Kills, Morts, K/M
+local resultEarned: Frame -- encart « Gagné », masqué sans gain
+local resultEarnedAmount: TextLabel
+-- Dernier écran de fin affiché : recomposé quand la langue change (noms, « (toi) », ordinal)
+local lastResult: HUDRules.RoundResultView? = nil
+-- Vote de la map suivante (#721), ou « Prochaine map : {nom} » sans vote, sous le tableau
 local resultVote: MapVotePanel.Panel? = nil
 local mapTitle: Frame
 local mapTitleName: { TextLabel }
@@ -840,208 +859,275 @@ end
 
 -- ── Fin de round ───────────────────────────────────────────────────────────────
 
--- Cette méthode permet de construire l'écran de fin de round (voile central qui s'efface vers les côtés, libellé ambré,
--- nom du vainqueur en os géant sur un filet ambre, bande rouge d'impact si c'est le joueur, puis podium en lignes du
--- classement) lorsque le HUD est initialisé.
-local function buildResultBanner(root: Frame)
-	resultRoot = UIKit.frame({
-		Name = "Result",
-		Size = UDim2.fromScale(1, 1),
+-- Cette méthode permet de poser un texte de l'écran de fin (bloc de menu : taille en px CSS convertie par UITheme.css)
+-- lorsqu'il est construit ; `fr` : texte français suivi par Locale (sinon texte posé plus tard).
+local function resultText(parent: Instance, props: { [string]: any }, fr: string?): TextLabel
+	props.Parent = parent
+	local label = UIKit.text(props)
+	if fr then
+		Locale.apply(label, fr)
+	end
+	return label
+end
+
+-- Cette méthode permet de construire la colonne « Ton round » de l'écran de fin (place et ordinal, « sur {n} », kills,
+-- morts, K/M, encart « Gagné ») lorsque l'écran est construit ; remplie par showResult.
+local function buildMine(block: Frame)
+	resultMine = UIKit.frame({
+		Name = "YourRound",
+		BackgroundColor3 = C.Veil,
+		BackgroundTransparency = 0.4,
+		Position = UDim2.fromOffset(MINE_X, MINE_Y),
+		Size = UDim2.fromOffset(MINE_WIDTH, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Parent = block,
+	})
+	UIKit.padding(resultMine, MINE_PADDING, MINE_PADDING, MINE_PADDING, MINE_PADDING)
+	UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Parent = resultMine })
+	local inner = MINE_WIDTH - 2 * MINE_PADDING
+	resultText(resultMine, {
+		Name = "Title",
+		FontFace = F.BodyBold,
+		TextSize = UITheme.css(18),
+		TextColor3 = C.Bone,
+		Size = UDim2.fromOffset(inner, MINE_TITLE_LINE + 4),
+		TextYAlignment = Enum.TextYAlignment.Top,
+		LayoutOrder = 1,
+	}, "Ton round")
+	-- Place : chiffre, ordinal en exposant, puis « sur {n} », sur une ligne mise à l'échelle (TextSize plafonné à 100)
+	local placeBox = UIKit.frame({
+		Name = "PlaceBox",
 		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(inner, MINE_PLACE_HEIGHT),
+		LayoutOrder = 2,
+		Parent = resultMine,
+	})
+	local place = UIKit.frame({
+		Name = "Place",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 0, 1, PLACE_SHIFT),
+		Size = UDim2.fromOffset(inner / PLACE_SCALE, MINE_PLACE_HEIGHT / PLACE_SCALE),
+		Parent = placeBox,
+	})
+	UIKit.create("UIScale", { Scale = PLACE_SCALE, Parent = place })
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = place,
+	})
+	local lineHeight = MINE_PLACE_HEIGHT / PLACE_SCALE
+	resultPlace = resultText(place, {
+		Name = "Digits",
+		FontFace = F.Display,
+		TextSize = 100,
+		TextColor3 = C.Bone,
+		TextYAlignment = Enum.TextYAlignment.Bottom,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, lineHeight),
+		LayoutOrder = 1,
+	})
+	resultPlaceSuffix = resultText(place, {
+		Name = "Suffix",
+		FontFace = F.Display,
+		TextSize = PLACE_SUFFIX_SIZE,
+		TextColor3 = C.Bone,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, lineHeight),
+		LayoutOrder = 2,
+	})
+	UIKit.padding(resultPlaceSuffix, PLACE_SUFFIX_TOP / PLACE_SCALE, 0, 0, 0)
+	UIKit.frame({
+		Name = "Gap",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(PLACE_TOTAL_GAP / PLACE_SCALE, lineHeight),
+		LayoutOrder = 3,
+		Parent = place,
+	})
+	resultPlaceTotal = resultText(place, {
+		Name = "Total",
+		FontFace = F.BodySemi,
+		TextSize = PLACE_TOTAL_SIZE,
+		TextColor3 = C.TextSoft,
+		TextYAlignment = Enum.TextYAlignment.Bottom,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, lineHeight),
+		LayoutOrder = 4,
+	})
+	UIKit.padding(resultPlaceTotal, 0, 0, PLACE_TOTAL_DROP / PLACE_SCALE, 0)
+	-- Kills, Morts, K/M : libellé Titillium 18 TextSoft, chiffre Oswald 22 os
+	resultStats = {}
+	for index, name in { "Kills", "Morts", "K/M" } do
+		local line = UIKit.frame({
+			Name = "Stat" .. index,
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(inner, MINE_STAT_LINE),
+			LayoutOrder = 2 + index,
+			Parent = resultMine,
+		})
+		resultText(line, {
+			Name = "Label",
+			FontFace = F.Body,
+			TextSize = UITheme.css(18),
+			TextColor3 = C.TextSoft,
+			Size = UDim2.fromScale(0.6, 1),
+		}, name)
+		resultStats[index] = resultText(line, {
+			Name = "Value",
+			FontFace = F.Display,
+			TextSize = UITheme.css(22),
+			TextColor3 = C.Bone,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.fromScale(1, 0),
+			Size = UDim2.fromScale(0.4, 1),
+		})
+	end
+	-- Encart « Gagné » : gain de la manche (attribut RoundDollars, après RoundResult) ; masqué sans gain
+	resultEarned = UIKit.frame({
+		Name = "Earned",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(inner, MINE_EARNED_GAP + MINE_EARNED_HEIGHT),
+		LayoutOrder = 6,
 		Visible = false,
-		Parent = root,
+		Parent = resultMine,
 	})
-	resultVeil = UIKit.frame({
-		Name = "Veil",
-		BackgroundColor3 = C.Scrim,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromScale(0.5, 0),
-		Size = UDim2.new(0, RESULT_WIDTH + RESULT_VEIL_EXTRA, 1, 0),
-		Parent = resultRoot,
+	local earnedBox = UIKit.frame({
+		Name = "Box",
+		BackgroundColor3 = C.Bone,
+		BackgroundTransparency = 0.9,
+		Position = UDim2.fromOffset(0, MINE_EARNED_GAP),
+		Size = UDim2.new(1, 0, 0, MINE_EARNED_HEIGHT),
+		Parent = resultEarned,
 	})
-	UIKit.create("UIGradient", {
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.3, RESULT_VEIL_TRANSPARENCY),
-			NumberSequenceKeypoint.new(0.7, RESULT_VEIL_TRANSPARENCY),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-		Parent = resultVeil,
+	resultText(earnedBox, {
+		Name = "Label",
+		FontFace = F.Body,
+		TextSize = UITheme.css(18),
+		TextColor3 = C.Bone,
+		Position = UDim2.fromOffset(MINE_EARNED_PADDING, 0),
+		Size = UDim2.fromScale(0.4, 1),
+	}, "Gagné")
+	local amountRow = UIKit.frame({
+		Name = "Amount",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -MINE_EARNED_PADDING, 0, 0),
+		Size = UDim2.fromScale(0.6, 1),
+		Parent = earnedBox,
 	})
-	resultContent = UIKit.create("Frame", {
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Right,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, EARNED_ICON_GAP),
+		Parent = amountRow,
+	})
+	resultEarnedAmount = resultText(amountRow, {
+		Name = "Value",
+		FontFace = F.Display,
+		TextSize = UITheme.css(24),
+		TextColor3 = C.Bone,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromScale(0, 1),
+		LayoutOrder = 1,
+	})
+	UIKit.dollarIcon(amountRow, EARNED_ICON_SIZE, { LayoutOrder = 2 })
+end
+
+-- Cette méthode permet de construire l'écran de fin de round (#772 étape 6, sources/Fin.dc.html : voile plein écran,
+-- titre et sous-titre, tableau de tous les joueurs, colonne « Ton round », vote) lorsque le HUD est initialisé ; écran à
+-- part, au-dessus du HUD, masqué au repos.
+local function buildResult(parent: Instance)
+	resultGui = UIKit.create("ScreenGui", {
+		Name = "RoundResult",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = LB_DISPLAY_ORDER,
+		Enabled = false,
+		Parent = parent,
+	})
+	resultContent = UIKit.frame({
 		Name = "Content",
 		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(RESULT_WIDTH, RESULT_HEIGHT),
-		Parent = resultRoot,
+		Size = UDim2.fromScale(1, 1),
+		Parent = resultGui,
 	})
-	local centered = Enum.TextXAlignment.Center
-	UIKit.text({
-		Name = "Over",
-		Text = "ROUND TERMINÉ",
-		FontFace = F.DisplayMedium,
-		TextSize = 16,
-		TextColor3 = C.Accent,
-		TextXAlignment = centered,
-		Size = UDim2.new(1, 0, 0, 20),
-		Parent = resultContent,
-	})
-	-- Bande rouge d'impact derrière le nom quand le joueur gagne, comme sa ligne du classement
-	resultMeBand = UIKit.frame({
-		Name = "MeBand",
-		BackgroundColor3 = C.HitRed,
-		BackgroundTransparency = 0.2,
-		Position = UDim2.fromOffset(0, 34),
-		Size = UDim2.new(1, 0, 0, 82),
-		Visible = false,
-		Parent = resultContent,
-	})
-	UIKit.create("UIGradient", {
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.25, 0.2),
-			NumberSequenceKeypoint.new(0.75, 0.2),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-		Parent = resultMeBand,
-	})
-	resultName, resultNameShadow = shadowedText(resultContent, {
-		Name = "Winner",
-		Text = "",
-		FontFace = F.Display,
-		TextSize = 72,
-		TextColor3 = C.Bone,
-		TextXAlignment = centered,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(0, 32),
-		Size = UDim2.new(1, 0, 0, 84),
-		ZIndex = 2,
-	}, 5)
-	resultNameShadow.ZIndex = 2
 	UIKit.frame({
-		Name = "Rule",
-		BackgroundColor3 = C.Accent,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 128),
-		Size = UDim2.fromOffset(RESULT_RULE_WIDTH, 3),
+		Name = "Veil",
+		BackgroundColor3 = C.Veil,
+		BackgroundTransparency = RESULT_VEIL_TRANSPARENCY,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 0,
 		Parent = resultContent,
 	})
-	resultLabel = UIKit.text({
-		Name = "Wins",
-		Text = "",
-		FontFace = F.DisplayMedium,
-		TextSize = 22,
+	local block = UIKit.menuBlock(resultContent).block
+	-- Titre en Display 56 capitales, puis sur la même ligne de base le sous-titre 22/600 en casse de phrase
+	local heading = UIKit.frame({
+		Name = "Heading",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(LB_X, RESULT_TITLE_Y + RESULT_TITLE_NUDGE),
+		Size = UDim2.fromOffset(LB_WIDTH, RESULT_TITLE_HEIGHT),
+		Parent = block,
+	})
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, RESULT_TITLE_GAP),
+		Parent = heading,
+	})
+	resultTitle = resultText(heading, {
+		Name = "Title",
+		FontFace = F.Display,
+		TextSize = UITheme.TextSize.PageTitle,
 		TextColor3 = C.Bone,
-		TextXAlignment = centered,
-		Position = UDim2.fromOffset(0, 140),
-		Size = UDim2.new(1, 0, 0, 28),
-		Parent = resultContent,
+		TextYAlignment = Enum.TextYAlignment.Bottom,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, RESULT_TITLE_HEIGHT),
+		LayoutOrder = 1,
 	})
-	-- Podium et ligne du joueur (#295) : colonnes et lignes du classement de Tab, en lignes de 32 px (refaites à
-	-- l'étape 6 de #772)
+	UIKit.create("UISizeConstraint", { MaxSize = Vector2.new(RESULT_TITLE_MAX, math.huge), Parent = resultTitle })
+	resultSubtitle = resultText(heading, {
+		Name = "Subtitle",
+		FontFace = F.BodySemi,
+		TextSize = RESULT_SUBTITLE_SIZE,
+		TextColor3 = C.Bone,
+		TextYAlignment = Enum.TextYAlignment.Bottom,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, RESULT_TITLE_HEIGHT),
+		LayoutOrder = 2,
+	})
+	-- Lignes de base alignées : le bas du sous-titre remonte de l'écart entre les jambages des deux tailles
+	UIKit.padding(resultSubtitle, 0, 0, RESULT_SUBTITLE_DROP, 0)
 	local board = UIKit.frame({
 		Name = "Board",
 		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, RESULT_BOARD_TOP),
-		Size = UDim2.new(0, RESULT_BOARD_WIDTH, 1, -RESULT_BOARD_TOP),
-		Parent = resultContent,
+		Position = UDim2.fromOffset(LB_X, RESULT_HEADER_Y),
+		Size = UDim2.fromOffset(LB_WIDTH, LB_HEADER_HEIGHT),
+		Parent = block,
 	})
 	columnHeaders(board, 0)
-	resultRows = UIKit.frame({
+	-- Au-delà de RESULT_VISIBLE lignes, la liste défile ; ta ligne est amenée dans la vue
+	resultRows = UIKit.create("ScrollingFrame", {
 		Name = "Rows",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, LB_HEADER_HEIGHT),
-		Size = UDim2.new(1, 0, 1, -LB_HEADER_HEIGHT),
-		Parent = board,
-	})
-	-- Dollars de la manche (#394, #736) : placés par showResult sous la dernière ligne
-	resultCredits = UIKit.frame({
-		Name = "Dollars",
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, RESULT_CREDITS_HEIGHT),
-		Visible = false,
-		Parent = resultContent,
-	})
-	UIKit.create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, 10),
-		Parent = resultCredits,
-	})
-	local amountBox = UIKit.frame({
-		Name = "Amount",
-		BackgroundTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, RESULT_CREDITS_SIZE + 4),
-		LayoutOrder = 1,
-		Parent = resultCredits,
-	})
-	local amountText, amountShadow = shadowedText(amountBox, {
-		Name = "Value",
-		FontFace = F.Display,
-		TextSize = RESULT_CREDITS_SIZE,
-		TextColor3 = C.Bone,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromScale(0, 1),
-		ZIndex = 2,
-	}, 2)
-	resultCreditsAmount = { amountText, amountShadow }
-	UIKit.dollarIcon(resultCredits, RESULT_DOLLAR_ICON_SIZE, { LayoutOrder = 2 })
-	-- Map du round suivant (#594) : placée par showResult sous les gains
-	resultNext = UIKit.frame({
-		Name = "NextMap",
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, RESULT_NEXT_HEIGHT),
-		Visible = false,
-		Parent = resultContent,
-	})
-	UIKit.create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, 12),
-		Parent = resultNext,
-	})
-	local nextLabelBox = UIKit.frame({
-		Name = "Label",
-		BackgroundTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, 20),
-		LayoutOrder = 1,
-		Parent = resultNext,
-	})
-	UIKit.accentLabel(nextLabelBox, {
-		Name = "Value",
-		Text = "PROCHAINE MAP",
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromScale(0, 1),
-	})
-	local nextNameBox = UIKit.frame({
-		Name = "Name",
-		BackgroundTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, RESULT_NEXT_SIZE + 2),
-		LayoutOrder = 2,
-		Parent = resultNext,
-	})
-	local nextText, nextShadow = shadowedText(nextNameBox, {
-		Name = "Value",
-		FontFace = F.Display,
-		TextSize = RESULT_NEXT_SIZE,
-		TextColor3 = C.Bone,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromScale(0, 1),
-		ZIndex = 2,
-	}, 2)
-	resultNextName = { nextText, nextShadow }
-	-- Vote de la map suivante (#721) : placé par showResult sous les crédits, à la place de « PROCHAINE MAP »
-	resultVote = MapVotePanel.build(resultContent, RESULT_WIDTH)
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(LB_X, RESULT_ROWS_Y),
+		Size = UDim2.fromOffset(LB_WIDTH, HUDRules.RESULT_VISIBLE * RESULT_STEP - HUDRules.SCOREBOARD_ROW_GAP),
+		CanvasSize = UDim2.fromOffset(0, 0),
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = 4,
+		ScrollBarImageColor3 = C.Bone,
+		ScrollingEnabled = false,
+		Parent = block,
+	}) :: ScrollingFrame
+	buildMine(block)
+	-- Vote de la map suivante (#721) ou map suivante sans vote (#594), sous le tableau
+	resultVote = MapVotePanel.build(block)
 end
 
 -- Cette méthode permet de construire le nom de la map affiché à l'arrivée sur une nouvelle map (#594) lorsque le HUD est
@@ -1112,19 +1198,17 @@ local function buildMapTitle(root: Frame)
 	end
 end
 
--- Cette méthode permet d'afficher les dollars gagnés dans la manche (« +N $ ») lorsque l'écran de fin s'affiche ou que
--- le serveur publie ces gains (attribut arrivé après RoundResult) ; rien sinon.
+-- Cette méthode permet d'afficher les dollars gagnés dans la manche dans l'encart « Gagné » de la colonne « Ton round »
+-- lorsque l'écran de fin s'affiche ou que le serveur publie ces gains (attribut arrivé après RoundResult) ; masqué sans
+-- gain (entraînement, gain nul, gains coupés).
 local function paintCredits()
-	if not resultCredits then
+	if not resultEarned then
 		return
 	end
 	local amount = EconomyRules.roundBanner(Players.LocalPlayer:GetAttribute(EconomyRules.ROUND_ATTRIBUTE))
-	resultCredits.Visible = amount ~= nil
-	if not amount then
-		return
-	end
-	for _, label in resultCreditsAmount do
-		label.Text = "+" .. WalletRules.format(amount)
+	resultEarned.Visible = amount ~= nil
+	if amount then
+		Locale.apply(resultEarnedAmount, "+" .. WalletRules.format(amount))
 	end
 end
 
@@ -1141,7 +1225,9 @@ local function applyTimerLayer()
 	if timerLayer.Parent ~= parent then
 		timerLayer.Parent = parent
 	end
-	timerLayer.Visible = not training and (overMenu or not HUDRules.hudHidden(hud))
+	-- Écran de fin affiché (#772 étape 6) : chrono et rang masqués ; Tab tenu, ils reviennent au-dessus du classement
+	local resultCovering = resultShown and resultGui ~= nil and resultGui.Enabled
+	timerLayer.Visible = not training and not resultCovering and (overMenu or not HUDRules.hudHidden(hud))
 	timerOverMenuGui.Enabled = overMenu and gui.Enabled
 	applyStreakVisible()
 end
@@ -1184,7 +1270,7 @@ function RoundHUD.init()
 		pcall(ContentProvider.PreloadAsync, ContentProvider, { STREAK_SKULL, STREAK_SKULL_HATCHED })
 	end)
 	buildLeaderboard(gui.Parent :: Instance)
-	buildResultBanner(root)
+	buildResult(gui.Parent :: Instance)
 	buildMapTitle(root)
 	-- Gains de la manche publiés par le serveur après RoundResult (#394) : l'écran de fin se met à jour à leur arrivée
 	table.insert(
@@ -1221,7 +1307,7 @@ end
 -- (`held` vrai) en partie ou en fin de round, à la place de l'écran de fin s'il est affiché (#295), et de le retirer au
 -- relâchement.
 function RoundHUD.setLeaderboardHeld(held: boolean)
-	if not resultRoot then
+	if not resultGui then
 		return
 	end
 	if held then
@@ -1229,13 +1315,13 @@ function RoundHUD.setLeaderboardHeld(held: boolean)
 			return
 		end
 		if resultShown then
-			resultRoot.Visible = false
+			resultGui.Enabled = false
 		end
 		openLeaderboard()
 	else
 		closeLeaderboard()
 		if resultShown then
-			resultRoot.Visible = true
+			resultGui.Enabled = true
 		end
 	end
 end
@@ -1259,6 +1345,9 @@ end
 
 function RoundHUD.hide()
 	resultShown = false
+	if resultGui then
+		resultGui.Enabled = false
+	end
 	if gui then
 		gui.Enabled = false
 		closeLeaderboard()
@@ -1351,12 +1440,14 @@ local function scoreRow(parent: GuiObject, rank: number, score: Score, isMe: boo
 	})
 	local ink = if isMe then C.Ground else C.Bone
 	local soft = if isMe then C.Ground else C.TextSoft
+	-- Taille du texte selon la hauteur de ligne (#772 étape 6 : 22 / 20 sous Tab, 20 / 18 en fin de round)
+	local sizes = HUDRules.scoreRowText(height)
 	fillColumns(row, {
-		{ text = tostring(rank), font = F.Display, size = 22, color = ink },
-		{ text = scoreName(score, isMe, soft), font = F.BodySemi, size = 20, color = ink, rich = true },
-		{ text = tostring(score.kills), font = F.Display, size = 22, color = ink },
-		{ text = tostring(score.deaths), font = F.BodySemi, size = 20, color = soft },
-		{ text = HUDRules.formatKD(score.kills, score.deaths), font = F.BodySemi, size = 20, color = soft },
+		{ text = tostring(rank), font = F.Display, size = sizes.figure, color = ink },
+		{ text = scoreName(score, isMe, soft), font = F.BodySemi, size = sizes.text, color = ink, rich = true },
+		{ text = tostring(score.kills), font = F.Display, size = sizes.figure, color = ink },
+		{ text = tostring(score.deaths), font = F.BodySemi, size = sizes.text, color = soft },
+		{ text = HUDRules.formatKD(score.kills, score.deaths), font = F.BodySemi, size = sizes.text, color = soft },
 	})
 	return row
 end
@@ -1581,14 +1672,75 @@ function RoundHUD.hideRespawning()
 	end
 end
 
--- Cette méthode permet d'afficher l'écran de fin de manche lorsque RoundResult arrive (#295) : vainqueur (ou « ÉGALITÉ »,
--- « AUCUN VAINQUEUR »), podium et ligne du joueur hors podium ; Tab encore maintenu garde le classement jusqu'au relâchement.
--- Avec un vote de map (#721, `vote`), ses vignettes remplacent « PROCHAINE MAP » ; `onPick` envoie le vote du joueur.
+-- Cette méthode permet d'écrire le titre et le sous-titre de l'écran de fin lorsqu'il s'affiche ou que la langue change :
+-- « {nom} remporte le round », « Victoire / Tu remportes le round », « Égalité / {a} et {b}, {n} kills », « Aucun
+-- vainqueur » sans sous-titre (HUDRules.resultHeading).
+local function renderHeading(view: HUDRules.RoundResultView)
+	local heading = HUDRules.resultHeading(view)
+	local title = if heading.translate then Locale.t(heading.title) else heading.title
+	resultTitle.Text = LobbyScreenRules.upper(title)
+	local subtitle = if heading.subtitle then Locale.t(heading.subtitle) else ""
+	if view.outcome == "tie" and #view.tied > 0 then
+		local names = {}
+		for _, row in view.tied do
+			table.insert(names, HUDRules.resultName(row, Locale.t("(toi)")))
+		end
+		local kills = view.tied[1].score.kills
+		subtitle = Locale.t(
+			if kills == 1 then "{names}, {n} kill" else "{names}, {n} kills",
+			{ names = HUDRules.joinNames(names, Locale.get()), n = kills }
+		)
+	end
+	resultSubtitle.Text = subtitle
+	resultSubtitle.Visible = subtitle ~= ""
+end
+
+-- Cette méthode permet de remplir la colonne « Ton round » (place en ordinal, « sur {n} », kills, morts, K/M) lorsque
+-- l'écran de fin s'affiche ou que la langue change ; masquée si le joueur n'est pas dans les scores (revenu au menu).
+local function renderMine(view: HUDRules.RoundResultView)
+	local me = view.me
+	resultMine.Visible = me ~= nil
+	if not me then
+		return
+	end
+	local digits, suffix = HUDRules.ordinal(me.rank, Locale.get())
+	resultPlace.Text = digits
+	resultPlaceSuffix.Text = suffix
+	Locale.apply(resultPlaceTotal, "sur {n}", { n = #view.rows })
+	resultStats[1].Text = tostring(me.score.kills)
+	resultStats[2].Text = tostring(me.score.deaths)
+	resultStats[3].Text = HUDRules.formatKD(me.score.kills, me.score.deaths)
+end
+
+-- Cette méthode permet de poser les lignes du tableau de l'écran de fin (tous les joueurs, lignes de 32 px, ta ligne en
+-- os plein) lorsqu'il s'affiche ou que la langue change ; au-delà de RESULT_VISIBLE lignes, la liste défile et ta ligne
+-- est amenée dans la vue (écran déjà activé : la liste a sa taille à l'écran).
+local function renderRows(view: HUDRules.RoundResultView)
+	for _, child in resultRows:GetChildren() do
+		child:Destroy()
+	end
+	for i, row in view.rows do
+		scoreRow(resultRows, row.rank, row.score, row.isMe, (i - 1) * RESULT_STEP, RESULT_ROW)
+	end
+	local count = #view.rows
+	resultRows.CanvasSize = UDim2.fromOffset(0, math.max(count * RESULT_STEP - HUDRules.SCOREBOARD_ROW_GAP, 0))
+	resultRows.ScrollingEnabled = count > HUDRules.RESULT_VISIBLE
+	local first = HUDRules.scoreboardFirstRow(if view.me then view.me.rank else nil, count, HUDRules.RESULT_VISIBLE)
+	-- CanvasPosition en px écran : la cote de maquette passe par l'échelle du bloc
+	local scale = resultRows.AbsoluteSize.Y / resultRows.Size.Y.Offset
+	resultRows.CanvasPosition = Vector2.new(0, (first - 1) * RESULT_STEP * (if scale > 0 then scale else 1))
+end
+
+-- Cette méthode permet d'afficher l'écran de fin de manche lorsque RoundResult arrive (#295, refait à l'étape 6 de
+-- #772) : titre, tableau de tous les joueurs, colonne « Ton round », gain, puis vote de la map suivante (#721, `vote`,
+-- `onPick` envoie le vote du joueur) ou « Prochaine map : {nom} » (#594) ; chrono et rang masqués. Tab encore maintenu
+-- garde le classement jusqu'au relâchement.
 function RoundHUD.showResult(data: any, vote: MapVoteRules.Opening?, onPick: ((string) -> ())?)
-	if not resultRoot then
+	if not resultGui then
 		return
 	end
 	local view = HUDRules.readRoundResult(data, Players.LocalPlayer.UserId)
+	lastResult = view
 	local tabHeld = UserInputService:IsKeyDown(Enum.KeyCode.Tab)
 		or UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, PAD_SCOREBOARD)
 		or touchScoreboardHeld
@@ -1597,51 +1749,26 @@ function RoundHUD.showResult(data: any, vote: MapVoteRules.Opening?, onPick: ((s
 	else
 		closeLeaderboard()
 	end
-	Locale.apply(resultName, view.title)
-	Locale.apply(resultNameShadow, view.title)
-	resultMeBand.Visible = view.meWins
-	Locale.apply(resultLabel, view.subtitle)
-
-	for _, child in resultRows:GetChildren() do
-		child:Destroy()
-	end
-	local step = RESULT_ROW + HUDRules.SCOREBOARD_ROW_GAP
-	for i, row in view.podium do
-		scoreRow(resultRows, row.rank, row.score, row.isMe, (i - 1) * step, RESULT_ROW)
-	end
-	local boardBottom = RESULT_BOARD_TOP + LB_HEADER_HEIGHT + #view.podium * step
-	if view.me then
-		scoreRow(resultRows, view.me.rank, view.me.score, true, #view.podium * step + RESULT_ME_GAP, RESULT_ROW)
-		boardBottom += RESULT_ME_GAP + step
-	end
-	resultCredits.Position = UDim2.fromOffset(0, boardBottom + RESULT_CREDITS_GAP)
+	resultShown = true
+	-- Écran activé avant les lignes : la liste a sa taille à l'écran (défilement jusqu'à ta ligne)
+	resultGui.Enabled = not tabHeld
+	renderHeading(view)
+	renderMine(view)
+	renderRows(view)
 	paintCredits()
-	-- Map du round suivant, sous les crédits : vote (#721), sinon son nom (#594), absent si la map ne change pas.
-	-- Hauteur du contenu ajustée à ce qui est montré (le bandeau reste centré)
-	local nextTop = boardBottom + RESULT_CREDITS_GAP + RESULT_CREDITS_HEIGHT + RESULT_NEXT_GAP
-	local nextName = if vote then nil else HUDRules.nextMapName(MapSelection.nextName(), MapSelection.currentName())
-	resultNext.Visible = nextName ~= nil
-	resultNext.Position = UDim2.fromOffset(0, nextTop)
-	for _, label in resultNextName do
-		label.Text = nextName or ""
-	end
-	local contentHeight = nextTop + RESULT_NEXT_HEIGHT
+	-- Map du round suivant, sous le tableau : vote (#721), sinon son nom (#594), absent si la map ne change pas
 	if resultVote then
+		local nextName = if vote then nil else HUDRules.nextMapName(MapSelection.nextName(), MapSelection.currentName())
 		if vote and onPick then
-			resultVote.root.Position = UDim2.fromOffset(0, nextTop)
 			MapVotePanel.open(resultVote, vote, onPick)
-			contentHeight = nextTop + MapVotePanel.HEIGHT
+		elseif nextName then
+			MapVotePanel.showNext(resultVote, nextName)
 		else
 			MapVotePanel.hide(resultVote)
 		end
 	end
-	resultContent.Size = UDim2.fromOffset(RESULT_WIDTH, math.max(contentHeight, RESULT_HEIGHT))
-
-	resultShown = true
-	resultRoot.Visible = not tabHeld
-	resultVeil.BackgroundTransparency = 1
-	UIKit.tween(resultVeil, Motion.Enter, { BackgroundTransparency = 0 })
-	UIKit.reveal(resultContent, 0.15, 16)
+	applyTimerLayer()
+	UIKit.fadeIn(resultContent, Motion.Enter)
 end
 
 -- Cette méthode permet d'afficher le nom de la map pendant MAP_TITLE_HOLD secondes puis de l'effacer en fondu lorsque
@@ -1694,12 +1821,14 @@ end
 
 function RoundHUD.hideResult()
 	resultShown = false
-	if resultRoot then
-		resultRoot.Visible = false
+	lastResult = nil
+	if resultGui then
+		resultGui.Enabled = false
 	end
 	if resultVote then
 		MapVotePanel.hide(resultVote)
 	end
+	applyTimerLayer()
 end
 
 -- Repère des scores, posé après toutes les fonctions du module (une instruction entre elles les cache au typage)
@@ -1713,6 +1842,12 @@ Locale.onChanged(function()
 	end
 	if lastTip and tipShown then
 		RoundHUD.setTip(lastTip)
+	end
+	local result = lastResult
+	if result and resultShown then
+		renderHeading(result)
+		renderMine(result)
+		renderRows(result)
 	end
 end)
 
@@ -1745,6 +1880,9 @@ function RoundHUD.destroy()
 	end
 	if leaderboardGui then
 		leaderboardGui:Destroy()
+	end
+	if resultGui then
+		resultGui:Destroy()
 	end
 end
 

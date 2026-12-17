@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
+local Locale = require(ReplicatedStorage.Shared.Locale)
 local FPSCamera = require(script.Parent.Parent.camera.FPSCamera)
 local InputDevice = require(script.Parent.Parent.input.InputDevice)
 local InputModule = require(script.Parent.Parent.input.InputModule)
@@ -23,12 +24,24 @@ local F = UITheme.Fonts
 
 local TouchControls = {}
 
+-- Refonte #772 étape 6 (sources/Jeu-Tactile.dc.html) : disques en aplat Veil sans contour, texte Titillium gras os en
+-- casse de phrase ; appuyé, le bouton passe en os plein, texte Ground (décision de l'utilisateur du 17/12 : tous
+-- sombres au repos, Tir compris). Places et diamètres inchangés. Stick flottant inchangé (STICK_RADIUS, sous le pouce) :
+-- seul son style change, aplat Veil et manette os (décision du 17/12, pas l'anneau fixe de 160 px de la maquette).
 local STICK_RADIUS = 60 -- px (repère 720 px de haut) : course du pouce pour un stick à fond
 local KNOB_SIZE = 50
 local BUTTON_TRANSPARENCY = 0.45
+local RING_TRANSPARENCY = 0.55 -- maquette : rgba(12, 14, 18, .45)
+-- Tailles de texte (px CSS de la maquette, convertis par UITheme.css comme les écrans refaits) : Tir 22, Saut 18, les
+-- autres 16 (plancher de la charte)
+local TEXT_FIRE = UITheme.css(22)
+local TEXT_JUMP = UITheme.css(18)
+local TEXT_SMALL = UITheme.css(16)
 
 local gui: ScreenGui?
 local root: Frame?
+-- Remises au repos des boutons, appelées quand les commandes se masquent
+local releases: { () -> () } = {}
 
 -- Cette méthode permet de convertir une position d'écran (px réels) dans le repère de la racine mise à l'échelle
 -- lorsque le joystick suit un doigt.
@@ -50,38 +63,53 @@ local function fire()
 end
 
 -- Cette méthode permet de créer un bouton rond qui appelle `onDown` / `onUp` au toucher et au relâchement lorsque les
--- commandes sont construites ; `position` place son centre, `size` son diamètre (px).
-local function button(text: string, position: UDim2, size: number, onDown: () -> (), onUp: (() -> ())?)
+-- commandes sont construites ; `name` nomme l'Instance, `text` est le libellé français (traduit par Locale),
+-- `position` place son centre, `size` son diamètre et `textSize` son texte (px).
+local function button(
+	name: string,
+	text: string,
+	position: UDim2,
+	size: number,
+	textSize: number,
+	onDown: () -> (),
+	onUp: (() -> ())?
+)
 	local frame = UIKit.frame({
-		Name = text,
+		Name = name,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = position,
 		Size = UDim2.fromOffset(size, size),
-		BackgroundColor3 = C.Scrim,
+		BackgroundColor3 = C.Veil,
 		BackgroundTransparency = BUTTON_TRANSPARENCY,
 		Active = true,
 		ZIndex = 3,
 		Parent = root,
 	})
 	UIKit.create("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = frame })
-	local stroke = UIKit.create("UIStroke", { Color = C.Bone, Thickness = 2, Parent = frame })
-	UIKit.create("TextLabel", {
+	local label = UIKit.create("TextLabel", {
+		Name = "Label",
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
-		Text = text,
 		TextColor3 = C.Bone,
-		FontFace = F.Display,
-		TextSize = math.max(12, math.floor(size / 4.5)),
+		FontFace = F.BodyBold,
+		TextSize = textSize,
 		ZIndex = 4,
 		Parent = frame,
-	})
+	}) :: TextLabel
+	Locale.apply(label, text)
+	-- Cette méthode permet de peindre le bouton au repos (Veil, texte os) ou appuyé (os plein, texte Ground).
+	local function paint(pressed: boolean)
+		frame.BackgroundColor3 = if pressed then C.Bone else C.Veil
+		frame.BackgroundTransparency = if pressed then 0 else BUTTON_TRANSPARENCY
+		label.TextColor3 = if pressed then C.Ground else C.Bone
+	end
 	local touches: { [InputObject]: true } = {}
 	frame.InputBegan:Connect(function(input)
 		if input.UserInputType ~= Enum.UserInputType.Touch then
 			return
 		end
 		if next(touches) == nil then
-			stroke.Color = C.HitRed
+			paint(true)
 			onDown()
 		end
 		touches[input] = true
@@ -92,11 +120,16 @@ local function button(text: string, position: UDim2, size: number, onDown: () ->
 		end
 		touches[input] = nil
 		if next(touches) == nil then
-			stroke.Color = C.Bone
+			paint(false)
 			if onUp then
 				onUp()
 			end
 		end
+	end)
+	-- Commandes masquées doigt posé : le relâchement n'arrivera plus, le bouton repart au repos
+	table.insert(releases, function()
+		table.clear(touches)
+		paint(false)
 	end)
 end
 
@@ -115,21 +148,19 @@ local function buildStick()
 		Name = "Ring",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Size = UDim2.fromOffset(STICK_RADIUS * 2, STICK_RADIUS * 2),
-		BackgroundColor3 = C.Scrim,
-		BackgroundTransparency = 0.6,
+		BackgroundColor3 = C.Veil,
+		BackgroundTransparency = RING_TRANSPARENCY,
 		Visible = false,
 		ZIndex = 2,
 		Parent = root,
 	})
 	UIKit.create("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = ring })
-	UIKit.create("UIStroke", { Color = C.Bone, Thickness = 2, Transparency = 0.3, Parent = ring })
 	local knob = UIKit.frame({
 		Name = "Knob",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(KNOB_SIZE, KNOB_SIZE),
 		BackgroundColor3 = C.Bone,
-		BackgroundTransparency = 0.3,
 		ZIndex = 3,
 		Parent = ring,
 	})
@@ -216,6 +247,9 @@ local function update()
 		InputModule.setTouchPointer("fire", false)
 		InputModule.setTouchPointer("aim", false)
 		RoundHUD.setTouchScoreboard(false)
+		for _, release in releases do
+			release()
+		end
 	end
 	gui.Enabled = show
 end
@@ -240,28 +274,28 @@ function TouchControls.init()
 	buildStick()
 	buildLook()
 	-- Grappe d'actions à droite, à mi-hauteur (la barre d'armes occupe le bas à droite)
-	button("TIR", UDim2.new(1, -110, 0.5, 40), 100, fire, function()
+	button("Fire", "Tir", UDim2.new(1, -110, 0.5, 40), 100, TEXT_FIRE, fire, function()
 		InputModule.setTouchPointer("fire", false)
 	end)
-	button("SAUT", UDim2.new(1, -230, 0.5, 110), 76, function()
+	button("Jump", "Saut", UDim2.new(1, -230, 0.5, 110), 76, TEXT_JUMP, function()
 		InputModule.setTouchAction("jump", true)
 	end, function()
 		InputModule.setTouchAction("jump", false)
 	end)
-	button("ACCR.", UDim2.new(1, -240, 0.5, 0), 60, function()
+	button("Crouch", "Accr.", UDim2.new(1, -240, 0.5, 0), 60, TEXT_SMALL, function()
 		InputModule.setTouchAction("crouch", true)
 	end, function()
 		InputModule.setTouchAction("crouch", false)
 	end)
-	button("VISÉE", UDim2.new(1, -120, 0.5, -70), 60, function()
+	button("Aim", "Visée", UDim2.new(1, -120, 0.5, -70), 60, TEXT_SMALL, function()
 		InputModule.setTouchPointer("aim", true)
 	end, function()
 		InputModule.setTouchPointer("aim", false)
 	end)
-	button("ARME", UDim2.new(1, -40, 0.5, -170), 54, WeaponBar.cycleNext)
+	button("Weapon", "Arme", UDim2.new(1, -40, 0.5, -170), 54, TEXT_SMALL, WeaponBar.cycleNext)
 	-- En haut à droite : menu en partie et classement tenu
-	button("MENU", UDim2.new(1, -50, 0, 50), 56, InGameMenu.pressMenuKey)
-	button("SCORES", UDim2.new(1, -120, 0, 50), 56, function()
+	button("Menu", "Menu", UDim2.new(1, -50, 0, 50), 56, TEXT_SMALL, InGameMenu.pressMenuKey)
+	button("Scores", "Scores", UDim2.new(1, -120, 0, 50), 56, TEXT_SMALL, function()
 		RoundHUD.setTouchScoreboard(true)
 	end, function()
 		RoundHUD.setTouchScoreboard(false)

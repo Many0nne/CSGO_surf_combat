@@ -13,6 +13,7 @@ local NetworkProtocol = require(Shared:WaitForChild("NetworkProtocol"))
 local PlayerSettings = require(Shared:WaitForChild("PlayerSettings"))
 local Locale = require(Shared:WaitForChild("Locale"))
 local TrainingRules = require(Shared:WaitForChild("TrainingRules"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local LocalSettings = require(script.Parent.Parent.settings.LocalSettings)
 local LoadingRules = require(ReplicatedFirst:WaitForChild("LoadingRules"))
@@ -29,11 +30,20 @@ local TrainingClient = {}
 
 -- Coin de la démo (px à 720 de haut, à l'échelle du HUD) : en haut à droite, place du fil des kills, masqué à
 -- l'entraînement ; le compteur de vitesse (bas à gauche) et les touches (bas au centre) du joueur restent dégagés
+-- (#772 étape 6, sources/Jeu-Entrainement.dc.html : right 20, top 64, sous les boutons Roblox)
 local CORNER_SCALE = 0.6
-local CORNER_MARGIN = 24
+local CORNER_RIGHT = 20
+local CORNER_TOP = 64
 -- Sous le menu en partie et son voile (DisplayOrder 2 et 3) : le menu couvre la démo
 local CORNER_ORDER = 1
-local HINT_GAP = 6 -- px entre le bas de la démo et le rappel de la touche du menu
+-- Aide sous la démo, alignée à droite : touche dans une boîte os de 28 x 28 (texte Ground, gras), puis « Masquer la
+-- démo » (Titillium demi-gras 18, os, ombre de 2 px), 10 px d'écart ; textes à la règle des menus (UITheme.css :
+-- en TextSize 18, l'aide sortait à 0,67 de la largeur de la maquette)
+local HINT_GAP = 8 -- px entre le bas de la démo et l'aide
+local HINT_KEY = 28
+local HINT_SPACING = 10
+local HINT_TEXT_SIZE = UITheme.css(18)
+local HINT_SHADOW = 2
 
 local remote: RemoteEvent? = nil
 local cornerGui: ScreenGui? = nil
@@ -123,22 +133,60 @@ local function ensureCorner(): Frame
 		Name = "Corner",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -CORNER_MARGIN, 0, CORNER_MARGIN),
+		Position = UDim2.new(1, -CORNER_RIGHT, 0, CORNER_TOP),
 		Size = UDim2.fromOffset(DemoPlayer.Size.X * CORNER_SCALE, DemoPlayer.Size.Y * CORNER_SCALE),
 		Parent = root,
 	})
-	-- Sous la démo, aligné sur son bord droit : comment la masquer (même écriture que les aides du menu en partie) ;
-	-- dans le même ScreenGui, masqué avec elle
-	local hints = UIKit.hintRow(root, {
+	-- Sous la démo, aligné sur son bord droit : comment la masquer ; dans le même ScreenGui, masqué avec elle
+	local hint = UIKit.frame({
+		Name = "Hint",
+		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -CORNER_MARGIN, 0, CORNER_MARGIN + holder.Size.Y.Offset + HINT_GAP),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Position = UDim2.new(1, -CORNER_RIGHT, 0, CORNER_TOP + holder.Size.Y.Offset + HINT_GAP),
+		Size = UDim2.fromOffset(0, HINT_KEY),
+		Parent = root,
 	})
-	UIKit.keyHint(hints, 1, LocalSettings.keyText(PlayerSettings.MENU_KEY), "MASQUER LA DÉMO")
-	-- Sans les espaces de fin de keyHint (faits pour enchaîner plusieurs aides) : le texte finit au bord de la démo
-	local action = hints:FindFirstChild("Action1")
-	if action and action:IsA("TextLabel") then
-		Locale.apply(action, "MASQUER LA DÉMO")
-	end
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, HINT_SPACING),
+		Parent = hint,
+	})
+	local key = UIKit.text({
+		Name = "Key",
+		Text = LocalSettings.keyText(PlayerSettings.MENU_KEY),
+		FontFace = UITheme.Fonts.BodyBold,
+		TextSize = HINT_TEXT_SIZE,
+		TextColor3 = UITheme.Colors.Ground,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		BackgroundColor3 = UITheme.Colors.Bone,
+		BackgroundTransparency = 0,
+		Size = UDim2.fromOffset(HINT_KEY, HINT_KEY),
+		LayoutOrder = 1,
+		Parent = hint,
+	})
+	Locale.apply(key, LocalSettings.keyText(PlayerSettings.MENU_KEY))
+	local textBox = UIKit.frame({
+		Name = "Action",
+		BackgroundTransparency = 1,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, HINT_KEY),
+		LayoutOrder = 2,
+		Parent = hint,
+	})
+	local text, shadow = UIKit.shadowedText(textBox, {
+		Name = "Text",
+		FontFace = UITheme.Fonts.BodySemi,
+		TextSize = HINT_TEXT_SIZE,
+		TextColor3 = UITheme.Colors.Bone,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromScale(0, 1),
+		ZIndex = 2,
+	}, HINT_SHADOW)
+	Locale.apply(text, "Masquer la démo")
+	Locale.apply(shadow, "Masquer la démo")
 	cornerGui, cornerHolder = gui, holder
 	return holder
 end

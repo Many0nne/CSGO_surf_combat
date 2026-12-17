@@ -15,7 +15,9 @@ local Players = game:GetService("Players")
 local CameraConfig = require(ReplicatedStorage.Shared.CameraConfig)
 local CharacterAnimator = require(ReplicatedStorage.Shared.CharacterAnimator)
 local HighlightClipRules = require(ReplicatedStorage.Shared.HighlightClipRules)
+local Locale = require(ReplicatedStorage.Shared.Locale)
 local MapSelection = require(ReplicatedStorage.Shared.MapSelection)
+local ParticipantRules = require(ReplicatedStorage.Shared.ParticipantRules)
 local PerfMarkers = require(ReplicatedStorage.Shared.PerfMarkers)
 local ShotSoundRules = require(ReplicatedStorage.Shared.ShotSoundRules)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
@@ -28,6 +30,9 @@ local ShotEffects = require(script.Parent.Parent.weapon.ShotEffects)
 local SoundChannels = require(script.Parent.Parent.settings.SoundChannels)
 local KillFeed = require(script.Parent.Parent.Parent.ui.KillFeed)
 local UIKit = require(script.Parent.Parent.Parent.ui.UIKit)
+local HUDRules = require(script.Parent.Parent.Parent.ui.HUDRules)
+-- Capitales des noms, accents compris (comme le text-transform des maquettes)
+local LobbyScreenRules = require(script.Parent.Parent.Parent.ui.LobbyScreenRules)
 
 local C = UITheme.Colors
 local F = UITheme.Fonts
@@ -45,8 +50,18 @@ local DOWN_TIME = 1.5
 local LAST_ROW_WINDOW = 1
 -- Vitesse verticale (studs/s) au-delà de laquelle un figurant est en l'air (saut, surf) pour son animation
 local AIR_SPEED = 2
-local BAR_HEIGHT = 0.1 -- part de l'écran de chaque bande noire du cadre cinéma
--- Kill feed du clip : à droite comme en partie, juste sous la bande noire du haut (px à l'échelle du HUD)
+-- Cadre cinéma (#772 étape 6, sources/Jeu-Action.dc.html) : bandes noires de 76 px (repère de 720 px de haut) ; dans
+-- celle du bas, légendes à 40 px des bords et 6 px du bas : libellé Titillium demi-gras 16 TextSoft (ligne de 22), nom
+-- en Oswald 34 os capitales (ligne de 42), sans ombre ; écran plein cadre, textes à la règle des menus (UITheme.css)
+local BAR_HEIGHT = 76
+local CAPTION_SIDE = 40
+local CAPTION_BOTTOM = 6
+local CAPTION_LABEL_LINE = 22
+local CAPTION_NAME_LINE = 42
+local CAPTION_LABEL_SIZE = UITheme.css(16)
+local CAPTION_NAME_SIZE = UITheme.css(34)
+-- Kill feed du clip : à droite comme en partie, juste sous la bande noire du haut. Sa racine suit en plus l'échelle du
+-- HUD, pas les bandes : la marge du haut est divisée par elle (sinon, HUD réduit, le feed mord sur la bande)
 local FEED_MARGIN_RIGHT = 20
 local FEED_MARGIN_TOP = 12
 
@@ -441,7 +456,7 @@ local function render(session: Session, dt: number)
 end
 
 -- Cette méthode permet de construire l'interface du clip lorsqu'il démarre : bandes noires du cadre cinéma, titre
--- « MEILLEURE ACTION » et nom du tireur, map du round suivant à droite (#721), kill feed vide (à l'échelle du HUD), voile
+-- « Meilleure action » et nom du tireur, map du round suivant à droite (#721), kill feed vide (à l'échelle du HUD), voile
 -- de fondu (noir d'abord).
 local function buildGui(clip: HighlightClipRules.Clip): (ScreenGui, Frame, KillFeed.Feed)
 	local gui = UIKit.create("ScreenGui", {
@@ -450,74 +465,77 @@ local function buildGui(clip: HighlightClipRules.Clip): (ScreenGui, Frame, KillF
 		ResetOnSpawn = false,
 		DisplayOrder = 40,
 	}) :: ScreenGui
+	-- Bandes et légendes dans une racine à l'échelle de l'écran (cotes de la maquette, 720 px de haut)
+	local frameRoot = UIKit.scaledRoot(gui)
 	for _, top in { true, false } do
 		UIKit.frame({
 			Name = if top then "TopBar" else "BottomBar",
 			AnchorPoint = Vector2.new(0, if top then 0 else 1),
 			Position = UDim2.fromScale(0, if top then 0 else 1),
-			Size = UDim2.fromScale(1, BAR_HEIGHT),
+			Size = UDim2.new(1, 0, 0, BAR_HEIGHT),
 			BackgroundColor3 = C.Black,
-			Parent = gui,
+			Parent = frameRoot,
 		})
 	end
-	local caption = UIKit.frame({
-		Name = "Caption",
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 32, 1, -16),
-		Size = UDim2.new(1, -64, BAR_HEIGHT, -16),
-		ZIndex = 2,
-		Parent = gui,
-	})
-	UIKit.accentLabel(caption, {
-		Name = "Title",
-		Text = "MEILLEURE ACTION",
-		Size = UDim2.new(1, 0, 0, 20),
-	})
-	local _, shadow = UIKit.shadowedText(caption, {
-		Name = "Killer",
-		Text = string.upper(clip.killerName),
-		FontFace = F.Display,
-		TextSize = 30,
-		TextColor3 = C.Bone,
-		Position = UDim2.fromOffset(0, 20),
-		Size = UDim2.new(1, 0, 0, 34),
-		ZIndex = 3,
-	}, 2)
-	shadow.ZIndex = 2
-	-- Map du round suivant (#721 : gagnante du vote), à droite dans la bande du bas, en miroir du titre
+	-- Cette méthode permet de poser une légende de la bande du bas (libellé, puis nom en capitales) à gauche ou à droite
+	-- lorsque le clip démarre ; `bot` : « BOT » en TextSoft devant le nom (comme partout depuis l'étape 5).
+	local function caption(name: string, label: string, value: string, right: boolean, bot: boolean)
+		local align = if right then Enum.TextXAlignment.Right else Enum.TextXAlignment.Left
+		local holder = UIKit.frame({
+			Name = name,
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(if right then 1 else 0, 1),
+			Position = UDim2.new(
+				if right then 1 else 0,
+				if right then -CAPTION_SIDE else CAPTION_SIDE,
+				1,
+				-CAPTION_BOTTOM
+			),
+			Size = UDim2.new(0.5, -CAPTION_SIDE, 0, CAPTION_LABEL_LINE + CAPTION_NAME_LINE),
+			ZIndex = 2,
+			Parent = frameRoot,
+		})
+		local title = UIKit.text({
+			Name = "Title",
+			FontFace = F.BodySemi,
+			TextSize = CAPTION_LABEL_SIZE,
+			TextColor3 = C.TextSoft,
+			TextXAlignment = align,
+			Size = UDim2.new(1, 0, 0, CAPTION_LABEL_LINE),
+			ZIndex = 2,
+			Parent = holder,
+		})
+		Locale.apply(title, label)
+		local soft = "#" .. C.TextSoft:ToHex()
+		local text = HUDRules.escapeRichText(LobbyScreenRules.upper(value))
+		UIKit.text({
+			Name = "Value",
+			Text = if bot then UIKit.richFont(ParticipantRules.BOT_PREFIX, { color = soft }) .. " " .. text else text,
+			RichText = true,
+			FontFace = F.Display,
+			TextSize = CAPTION_NAME_SIZE,
+			TextColor3 = C.Bone,
+			TextXAlignment = align,
+			Position = UDim2.fromOffset(0, CAPTION_LABEL_LINE),
+			Size = UDim2.new(1, 0, 0, CAPTION_NAME_LINE),
+			ZIndex = 2,
+			Parent = holder,
+		})
+	end
+	local killerIsBot = ParticipantRules.isBotId(clip.killerId)
+	caption("Caption", "Meilleure action", clip.killerName, false, killerIsBot)
+	-- Map du round suivant (#721 : gagnante du vote), à droite dans la bande du bas, en miroir du titre ; absente si
+	-- elle n'est pas connue
 	local nextName = MapSelection.nextName()
 	if nextName then
-		local nextCaption = UIKit.frame({
-			Name = "NextMap",
-			BackgroundTransparency = 1,
-			AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, -32, 1, -16),
-			Size = UDim2.new(0.5, -32, BAR_HEIGHT, -16),
-			ZIndex = 2,
-			Parent = gui,
-		})
-		UIKit.accentLabel(nextCaption, {
-			Name = "Title",
-			Text = "PROCHAINE MAP",
-			TextXAlignment = Enum.TextXAlignment.Right,
-			Size = UDim2.new(1, 0, 0, 20),
-		})
-		local _, nextShadow = UIKit.shadowedText(nextCaption, {
-			Name = "MapName",
-			Text = string.upper(nextName),
-			FontFace = F.Display,
-			TextSize = 30,
-			TextColor3 = C.Bone,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			Position = UDim2.fromOffset(0, 20),
-			Size = UDim2.new(1, 0, 0, 34),
-			ZIndex = 3,
-		}, 2)
-		nextShadow.ZIndex = 2
+		caption("NextMap", "Prochaine map", nextName, true, false)
 	end
-	local feed =
-		KillFeed.mount(UIKit.scaledRoot(gui, true), UDim2.new(1, -FEED_MARGIN_RIGHT, BAR_HEIGHT, FEED_MARGIN_TOP))
+	local feedRoot = UIKit.scaledRoot(gui, true)
+	local feed = KillFeed.mount(feedRoot, UDim2.new(1, -FEED_MARGIN_RIGHT, 0, BAR_HEIGHT + FEED_MARGIN_TOP))
+	UIKit.onHudScale(feedRoot, function(factor)
+		local hud = if factor > 0 then factor else 1
+		feed.list.Position = UDim2.new(1, -FEED_MARGIN_RIGHT, 0, BAR_HEIGHT / hud + FEED_MARGIN_TOP)
+	end)
 	local fade = UIKit.frame({
 		Name = "Fade",
 		Size = UDim2.fromScale(1, 1),
