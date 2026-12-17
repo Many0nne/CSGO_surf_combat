@@ -1,7 +1,7 @@
 -- Traductions anglaises (#518, cf. Locale) : texte français affiché -> texte anglais.
 -- Chat (#541) : champ de saisie, retours des commandes admin, message d'expulsion.
 return {
-	["TOUS"] = "ALL",
+	["Tous"] = "All",
 	["Écrire un message…"] = "Type a message…",
 	["Trop de messages, patiente un instant."] = "Too many messages, wait a moment.",
 	["{name} ne peut plus écrire dans le chat."] = "{name} can no longer chat.",

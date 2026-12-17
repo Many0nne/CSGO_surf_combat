@@ -1,7 +1,8 @@
--- Kill feed (#102) en haut à droite : une ligne par mort (tueur en os, arme en ambre suivie de l'icône du tir à la tête
--- s'il y a lieu, victime en os), la plus récente
+-- Kill feed (#102) en haut à droite : une ligne par mort (tueur en os, silhouette de l'arme suivie de l'icône du tir à
+-- la tête s'il y a lieu, victime en os ; « BOT » atténué devant un bot ; #772 étape 5), la plus récente
 -- en haut, HUDRules.KILL_FEED_MAX lignes pendant HUDRules.KILL_FEED_DURATION s. Les lignes où le joueur local est tueur
--- ou victime sont posées sur une bande rouge d'impact droite, comme sa ligne au classement.
+-- ou victime sont posées sur une bande rouge d'impact droite. Une mort sans tueur : victime puis « Chute », sans
+-- silhouette. Silhouettes : un rendu par arme, construit une fois puis cloné par ligne (`silhouetteTemplate`).
 -- Le feed du HUD est une instance (`init`, `add`, `setVisible`) ; le clip de la partie (#534) en monte une autre dans
 -- son interface (`mount`, `push`, `destroy`), même rendu.
 local ContentProvider = game:GetService("ContentProvider")
@@ -9,6 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local UITheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("UITheme"))
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local PerfMarkers = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PerfMarkers"))
 local ParticipantRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ParticipantRules"))
 local UIKit = require(script.Parent.UIKit)
@@ -22,12 +24,12 @@ local MARGIN_TOP = 64 -- sous la barre Roblox
 local MARGIN_RIGHT = 20
 local WIDTH = 420
 local NAME_SIZE = 18
-local DETAIL_SIZE = 16 -- plancher des textes (UITheme.TextSize.Min, #308)
 local SHADOW = 2 -- décalage de l'ombre des textes et de l'icône
-local PART_GAP = 10 -- entre tueur, arme et victime (les trois espaces de l'ancienne ligne d'un seul texte)
--- Icône du tir à la tête (#365) après le libellé de l'arme : un peu plus haute que ses lettres, la tête reste lisible
+local PART_GAP = 10 -- entre tueur, arme, icône de tête et victime (sources/Jeu-Hud.dc.html)
+-- Icône du tir à la tête (#365) après la silhouette de l'arme
 local ICON_SIZE = 20
-local ICON_GAP = 4
+-- Hauteur du cadre de la silhouette : l'arme y est cadrée par sa longueur (HUDRules.FEED_SILHOUETTE)
+local SILHOUETTE_HEIGHT = 24
 
 local KillFeed = {}
 
@@ -59,19 +61,72 @@ local hidden = false -- HUD masqué par le joueur (HUDRules.hudHidden) : le feed
 
 local escape = HUDRules.escapeRichText
 
--- Cette méthode permet d'écrire un texte en couleur RichText (ou brut, pour l'ombre) lorsqu'un nom est composé.
-local function paint(text: string, color: Color3, colored: boolean): string
+-- Rendus de silhouette par arme et largeur, construits une fois (hors de l'écran) puis clonés par ligne
+local silhouettes: { [string]: ViewportFrame } = {}
+local silhouetteFactory: Frame? = nil
+
+-- Cette méthode permet de colorer et d'alléger « BOT » (TextSoft, demi-gras) en RichText lorsqu'un nom est composé ;
+-- sans couleur pour l'ombre, que les couleurs écraseraient.
+local function botPrefix(colored: boolean): string
 	if not colored then
-		return text
+		return ParticipantRules.BOT_PREFIX
 	end
-	return string.format('<font color="#%s">%s</font>', color:ToHex(), text)
+	return UIKit.richFont(ParticipantRules.BOT_PREFIX, { color = "#" .. C.TextSoft:ToHex(), weight = "semibold" })
 end
 
 -- Cette méthode permet de composer le nom d'un tueur ou d'une victime lorsqu'une ligne est construite : préfixe BOT
 -- atténué devant le nom d'un bot, il se lit sans prendre le pas sur le nom (décision 5 de #133).
 local function nameText(text: string, isBot: boolean?, colored: boolean): string
-	local painted = paint(escape(text), C.Bone, colored)
-	return if isBot then paint(ParticipantRules.BOT_PREFIX, C.Muted, colored) .. " " .. painted else painted
+	return if isBot then botPrefix(colored) .. " " .. escape(text) else escape(text)
+end
+
+-- Cette méthode permet de retrouver le viewmodel d'une arme du fil (attribut ViewmodelName de son Tool, sinon son nom)
+-- lorsqu'une silhouette est demandée.
+local function viewmodelOf(weapon: string): string
+	local tools = ReplicatedStorage:FindFirstChild("Tools")
+	local tool = tools and tools:FindFirstChild(weapon)
+	local name = tool and tool:GetAttribute("ViewmodelName")
+	return if type(name) == "string" then name else weapon
+end
+
+-- Cette méthode permet de donner le rendu de silhouette d'une arme à une taille (os, sans ombre) lorsqu'une ligne en a
+-- besoin : construit une fois par arme et taille (UIKit.weaponSilhouette clone les MeshParts), puis cloné.
+local function silhouetteTemplate(weapon: string, size: Vector2): ViewportFrame
+	local viewmodel = viewmodelOf(weapon)
+	local key = string.format("%s:%dx%d", viewmodel, size.X, size.Y)
+	local cached = silhouettes[key]
+	if cached then
+		return cached
+	end
+	if not silhouetteFactory then
+		silhouetteFactory = UIKit.frame({ Name = "SilhouetteFactory", BackgroundTransparency = 1 })
+	end
+	local viewport = UIKit.weaponSilhouette(silhouetteFactory :: Frame, viewmodel, size.X / size.Y)
+	viewport.ImageColor3 = C.Bone
+	viewport.Parent = nil
+	silhouettes[key] = viewport
+	return viewport
+end
+
+-- Cette méthode permet de poser dans `parent` la silhouette os d'une arme (clone du rendu en cache, plein cadre) lorsque
+-- le fil des kills ou l'écran de mort (#772 étape 5) la montre ; `size` : taille du cadre, px de maquette.
+function KillFeed.silhouette(parent: GuiObject, weapon: string, size: Vector2): ViewportFrame
+	local viewport = silhouetteTemplate(weapon, size):Clone()
+	viewport.CurrentCamera = viewport:FindFirstChildOfClass("Camera")
+	viewport.Parent = parent
+	return viewport
+end
+
+-- Cette méthode permet de poser la silhouette de l'arme d'une ligne (clone du rendu en cache) lorsqu'elle est construite.
+local function weaponPart(parent: GuiObject, weapon: string, width: number)
+	local holder = UIKit.frame({
+		Name = "Weapon",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(width, SILHOUETTE_HEIGHT),
+		LayoutOrder = 2,
+		Parent = parent,
+	})
+	KillFeed.silhouette(holder, weapon, Vector2.new(width, SILHOUETTE_HEIGHT))
 end
 
 -- Cette méthode permet de poser un morceau de ligne (texte à ombre noire, largeur selon le texte) lorsqu'une ligne est
@@ -89,7 +144,7 @@ local function linePart(parent: GuiObject, name: string, order: number, text: st
 		Name = "Text",
 		RichText = true,
 		Text = text,
-		FontFace = F.Display,
+		FontFace = F.BodyBold,
 		TextSize = size,
 		TextColor3 = C.Bone,
 		AutomaticSize = Enum.AutomaticSize.X,
@@ -100,8 +155,9 @@ local function linePart(parent: GuiObject, name: string, order: number, text: st
 	shadow.ZIndex = 1
 end
 
--- Cette méthode permet de poser les morceaux d'une ligne de droite à gauche (tueur, arme et icône du tir à la tête,
--- victime) lorsqu'elle est affichée ; l'icône remplace le mot « TÊTE » (#365), elle ne passe pas dans un texte RichText.
+-- Cette méthode permet de poser les morceaux d'une ligne de gauche à droite (tueur, silhouette de l'arme, icône du tir à
+-- la tête, victime ; sans tueur : victime puis « Chute ») lorsqu'elle est affichée ; l'icône remplace le mot « TÊTE »
+-- (#365), elle ne passe pas dans un texte RichText.
 local function buildLine(line: Frame, entry: HUDRules.KillFeedEntry)
 	UIKit.create("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
@@ -120,33 +176,22 @@ local function buildLine(line: Frame, entry: HUDRules.KillFeedEntry)
 			nameText(entry.killer, entry.killerIsBot, false),
 			NAME_SIZE
 		)
-	end
-	local detail, headshot = HUDRules.killDetail(entry.killer, entry.weapon, entry.headshot)
-	local weapon = UIKit.frame({
-		Name = "Weapon",
-		BackgroundTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, ROW_HEIGHT),
-		LayoutOrder = 2,
-		Parent = line,
-	})
-	UIKit.create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, ICON_GAP),
-		Parent = weapon,
-	})
-	if detail ~= "" then
-		linePart(weapon, "Label", 1, paint(detail, C.Accent, true), detail, DETAIL_SIZE)
-	end
-	if headshot then
-		UIKit.headshotIcon(weapon, ICON_SIZE, SHADOW, { LayoutOrder = 2 })
+		local width = HUDRules.feedSilhouetteWidth(entry.weapon)
+		if width and entry.weapon then
+			weaponPart(line, entry.weapon, width)
+		end
+		if entry.headshot then
+			UIKit.headshotIcon(line, ICON_SIZE, SHADOW, { LayoutOrder = 3 }, C.Bone)
+		end
+	else
+		-- Chute (HUDRules.killDetail sans tueur) : en os après la victime
+		local fall = Locale.t((HUDRules.killDetail(nil, entry.weapon, entry.headshot)))
+		linePart(line, "Fall", 5, escape(fall), escape(fall), NAME_SIZE)
 	end
 	linePart(
 		line,
 		"Victim",
-		3,
+		4,
 		nameText(entry.victim, entry.victimIsBot, true),
 		nameText(entry.victim, entry.victimIsBot, false),
 		NAME_SIZE

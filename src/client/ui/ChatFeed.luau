@@ -1,6 +1,7 @@
 -- Chat in-game (#541, docs/ui.md « Chat » et docs/moderation.md) : interface du jeu par-dessus TextChatService, dont
--- la fenêtre et la barre natives sont masquées. Fil en bas à gauche, au-dessus du compteur de vitesse : nom en os
--- (rouge d'impact pour le joueur local), message en os, ombre décalée ; chaque ligne s'efface en fondu quelques secondes
+-- la fenêtre et la barre natives sont masquées. Fil en bas à gauche, au-dessus du compteur de vitesse : nom en gras,
+-- atténué (os pour le joueur local, #772 étape 5), message en os, ombre décalée ; saisie sur un voile, étiquette « Tous »
+-- en os à texte Ground ; chaque ligne s'efface en fondu quelques secondes
 -- après son arrivée et toutes réapparaissent saisie ouverte. Entrée ouvre la saisie (CaptureFocus) ; Entrée envoie
 -- (TextChannel:SendAsync) et ferme ; Échap ferme sans envoyer. Saisie ouverte : touches de jeu coupées
 -- (InputModule.setSuspended « chat »), souris toujours verrouillée en partie (on regarde encore autour), clics retenus
@@ -35,18 +36,22 @@ local WIDTH = 460
 local TEXT_SIZE = 18
 local SHADOW = 2
 local SHADOW_TRANSPARENCY = 0.35
-local LINE_GAP = 2
-local INPUT_HEIGHT = 30
+local LINE_GAP = 0
+-- Saisie (#772 étape 5, sources/Jeu-Chat.dc.html) : 40 px sur voile à 0,25, étiquette du canal en os, 12 px de marge,
+-- texte 10 px après l'étiquette
+local INPUT_HEIGHT = 40
 local INPUT_GAP = 8
--- Rangée d'une ligne : texte (TEXT_SIZE + 6) et son ombre décalée de SHADOW
-local ROW_HEIGHT = TEXT_SIZE + 6 + SHADOW
+local INPUT_TRANSPARENCY = 0.25
+local CHANNEL_PAD = 12
+local INPUT_TEXT_GAP = 10
+-- Rangée d'une ligne : 28 px (maquette), ombre comprise
+local ROW_HEIGHT = 28
 -- Hauteur réservée aux lignes : FEED_VISIBLE rangées et leurs écarts (un message long passe sur deux, la plus ancienne
--- sort alors par le haut). Mesuré dans Studio : 26 px par rangée, sans l'ombre la rangée du haut était coupée
+-- sort alors par le haut)
 local LINES_HEIGHT = ChatRules.FEED_VISIBLE * (ROW_HEIGHT + LINE_GAP) - LINE_GAP
--- Fond sombre saisie ouverte (même image que les coins du HUD), posé au coin de l'écran jusqu'au-dessus du bloc : calé
--- sous le bloc, son bord opaque traçait une arête horizontale au milieu de l'écran (capture Studio)
-local SCRIM_SIZE = Vector2.new(LEFT + WIDTH + 200, BOTTOM + LINES_HEIGHT + INPUT_GAP + INPUT_HEIGHT + 80)
-local SCRIM_TRANSPARENCY = 0.25
+-- Fond sombre de coin saisie ouverte (même image que les coins du HUD) : 664 x 440 à 0,8 (maquette)
+local SCRIM_SIZE = Vector2.new(664, 440)
+local SCRIM_TRANSPARENCY = 0.2
 -- Au menu : fond sombre plein sous le bloc saisie ouverte (il passe par-dessus la grille de l'équipement), marge autour
 -- Presque plein : à 0,12, les libellés de la grille (« SKINS · AWP ») se lisaient au travers (capture Studio)
 local MENU_PANEL_TRANSPARENCY = 0.03
@@ -97,13 +102,13 @@ local localUserId = Players.LocalPlayer.UserId
 local function lineText(entry: Entry, colored: boolean): string
 	local message = HUDRules.escapeRichText(entry.text)
 	if entry.notice then
-		return if colored then string.format('<font color="#%s">%s</font>', C.Accent:ToHex(), message) else message
+		return if colored then string.format('<font color="#%s">%s</font>', C.TextSoft:ToHex(), message) else message
 	end
 	local name = "<b>" .. HUDRules.escapeRichText(entry.name or "?") .. "</b>"
 	if colored then
-		name = string.format('<font color="#%s">%s</font>', (if entry.mine then C.HitRed else C.Bone):ToHex(), name)
+		name = string.format('<font color="#%s">%s</font>', (if entry.mine then C.Bone else C.TextSoft):ToHex(), name)
 	end
-	return name .. "   " .. message
+	return name .. " " .. message
 end
 
 -- Cette méthode permet de créer une rangée du fil (texte et ombre) lorsque le fil est construit ; les rangées sont
@@ -123,12 +128,12 @@ local function makeRow(parent: Frame, index: number): Row
 		Name = "Text",
 		RichText = true,
 		Text = "",
-		FontFace = F.DisplayText,
+		FontFace = F.Body,
 		TextSize = TEXT_SIZE,
 		TextColor3 = C.Bone,
 		TextWrapped = true,
 		AutomaticSize = Enum.AutomaticSize.Y,
-		Size = UDim2.new(1, -SHADOW, 0, TEXT_SIZE + 6),
+		Size = UDim2.new(1, -SHADOW, 0, ROW_HEIGHT),
 		ZIndex = 2,
 	}
 	local text, shadow = UIKit.shadowedText(holder, props, SHADOW)
@@ -373,12 +378,14 @@ local function step()
 	end
 end
 
--- Cette méthode permet de construire le champ de saisie (libellé du canal, champ, filet) lorsque le fil est construit ;
--- un texte long passe à la ligne (curseur toujours visible) et le champ grandit vers le haut, les lignes avec lui.
+-- Cette méthode permet de construire le champ de saisie (voile, étiquette du canal en os, champ) lorsque le fil est
+-- construit ; un texte long passe à la ligne (curseur toujours visible) et le champ grandit vers le haut, les lignes
+-- avec lui.
 local function buildInput(parent: Frame, lines: Frame)
 	inputBar = UIKit.frame({
 		Name = "Input",
-		BackgroundTransparency = 1,
+		BackgroundColor3 = C.Veil,
+		BackgroundTransparency = INPUT_TRANSPARENCY,
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.fromScale(0, 1),
 		Size = UDim2.new(1, 0, 0, INPUT_HEIGHT),
@@ -386,14 +393,22 @@ local function buildInput(parent: Frame, lines: Frame)
 		Visible = false,
 		Parent = parent,
 	})
-	local label = UIKit.accentLabel(inputBar, {
+	local label = UIKit.text({
 		Name = "Channel",
-		Text = "TOUS",
+		Text = "Tous",
+		FontFace = F.BodyBold,
+		TextSize = TEXT_SIZE,
+		TextColor3 = C.Ground,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		BackgroundColor3 = C.Bone,
+		BackgroundTransparency = 0,
 		AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.fromOffset(0, INPUT_HEIGHT),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
+		ZIndex = 2,
+		Parent = inputBar,
 	})
+	Locale.apply(label, "Tous")
+	UIKit.padding(label, 0, CHANNEL_PAD, 0, CHANNEL_PAD)
 	box = UIKit.create("TextBox", {
 		Name = "Box",
 		BackgroundTransparency = 1,
@@ -402,12 +417,12 @@ local function buildInput(parent: Frame, lines: Frame)
 		MultiLine = false,
 		Text = "",
 		PlaceholderText = "Écrire un message…",
-		PlaceholderColor3 = C.Muted,
-		FontFace = F.DisplayText,
+		PlaceholderColor3 = C.TextSoft,
+		FontFace = F.Body,
 		TextSize = TEXT_SIZE,
 		TextColor3 = C.Bone,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
+		TextYAlignment = Enum.TextYAlignment.Center,
 		TextWrapped = true,
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Position = UDim2.fromOffset(56, 0),
@@ -422,24 +437,15 @@ local function buildInput(parent: Frame, lines: Frame)
 	end
 	-- Libellé de largeur variable selon la langue : le champ commence juste après
 	label:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-		local width = toLayout(label.AbsoluteSize.X) + 12
+		local width = toLayout(label.AbsoluteSize.X) + INPUT_TEXT_GAP
 		box.Position = UDim2.fromOffset(width, 0)
-		box.Size = UDim2.new(1, -width, 0, INPUT_HEIGHT)
+		box.Size = UDim2.new(1, -(width + CHANNEL_PAD), 0, INPUT_HEIGHT)
 	end)
 	-- Champ sur plusieurs lignes : le fil remonte d'autant
 	inputBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		local height = math.max(toLayout(inputBar.AbsoluteSize.Y), INPUT_HEIGHT)
 		lines.Position = UDim2.new(0, 0, 1, -(height + INPUT_GAP))
 	end)
-	UIKit.frame({
-		Name = "Rule",
-		BackgroundColor3 = C.Bone,
-		BackgroundTransparency = 0.88,
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, 0, 0, 1),
-		Parent = inputBar,
-	})
 	box:GetPropertyChangedSignal("Text"):Connect(function()
 		local clipped = ChatRules.clip(box.Text)
 		if clipped ~= box.Text then
@@ -517,7 +523,7 @@ function ChatFeed.init(newDeps: Deps)
 	-- Sous les lignes et la saisie (ZIndex 0, écrans en Sibling), au menu seulement
 	menuPanel = UIKit.frame({
 		Name = "MenuPanel",
-		BackgroundColor3 = C.Scrim,
+		BackgroundColor3 = C.Veil,
 		BackgroundTransparency = MENU_PANEL_TRANSPARENCY,
 		Position = UDim2.fromOffset(-MENU_PANEL_PAD, -MENU_PANEL_PAD),
 		Size = UDim2.new(1, MENU_PANEL_PAD * 2, 1, MENU_PANEL_PAD * 2),
