@@ -32,9 +32,10 @@ return {
 	["CLIP À ENREGISTRER"] = "CLIP TO BE RECORDED",
 
 	-- Feedback (écran) ; les messages du serveur arrivent sous forme de gabarits français (FeedbackService)
-	["SIGNALE UN BUG OU PARTAGE UNE IDÉE"] = "REPORT A BUG OR SHARE AN IDEA",
+	["Signale un bug ou partage une idée"] = "Report a bug or share an idea",
 	["Ton message (10 à 500 caractères)…"] = "Your message (10 to 500 characters)…",
-	["Message trop court (min. {n} car.)."] = "Message too short (min. {n} chars).",
+	["Encore {n} caractères"] = "{n} more characters",
+	["Merci, ton message est envoyé."] = "Thanks, your message was sent.",
 	["Envoi…"] = "Sending…",
 	["Trop d'envois, réessaie dans quelques secondes."] = "Too many submissions, try again in a few seconds.",
 	["Message entre {min} et {max} caractères."] = "Message must be between {min} and {max} characters.",

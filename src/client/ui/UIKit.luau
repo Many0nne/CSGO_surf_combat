@@ -1822,7 +1822,7 @@ function UIKit.optionPicker(
 	for index, option in options do
 		local btn = UIKit.button({
 			Name = "Option" .. index,
-			Text = option.label,
+			Text = "",
 			FontFace = F.BodyBold,
 			TextSize = TS.Label,
 			BackgroundColor3 = C.Bone,
@@ -1831,6 +1831,8 @@ function UIKit.optionPicker(
 			LayoutOrder = index,
 			Parent = row,
 		})
+		-- Libellé français traduit à l'affichage (un nom propre sans traduction reste tel quel)
+		Locale.apply(btn, option.label)
 		UIKit.padding(btn, 0, KIT.OptionPadding, 0, KIT.OptionPadding)
 		UIKit.setFocusRing(btn)
 		local binding = UIKit.bindStates(btn, function(state, instant)
@@ -1876,6 +1878,8 @@ export type SliderOptions = {
 	width: number, -- largeur totale : piste, 24 px, valeur de 56 px
 	step: number?,
 	format: ((value: number) -> string)?, -- texte de la valeur (sinon le nombre)
+	-- Valeur saisissable au clavier (même aspect) : lit le texte tapé, nil s'il n'est pas un nombre (valeur gardée)
+	parse: ((text: string) -> number?)?,
 	onChange: ((value: number) -> ())?,
 }
 
@@ -1923,8 +1927,10 @@ function UIKit.slider(parent: Instance, options: SliderOptions, props: { [string
 	})
 	-- Seul élément rond de la charte (« bouton rond de 22 px »)
 	UIKit.create("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = knob })
-	local valueLabel = UIKit.text({
+	local valueProps = {
 		Name = "Value",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
 		FontFace = F.Display,
 		TextSize = TS.Figure,
 		TextColor3 = C.Bone,
@@ -1933,7 +1939,15 @@ function UIKit.slider(parent: Instance, options: SliderOptions, props: { [string
 		Position = UDim2.fromScale(1, 0),
 		Size = UDim2.fromOffset(KIT.SliderValueWidth, KIT.SliderHeight),
 		Parent = container,
-	})
+	}
+	-- Valeur saisissable : un TextBox du même aspect ; sinon un simple texte
+	local valueLabel: any
+	if options.parse then
+		valueProps.ClearTextOnFocus = false
+		valueLabel = UIKit.create("TextBox", valueProps)
+	else
+		valueLabel = UIKit.text(valueProps)
+	end
 	UIKit.setFocusRing(hit)
 
 	local current = options.value
@@ -1981,6 +1995,18 @@ function UIKit.slider(parent: Instance, options: SliderOptions, props: { [string
 		moved:Disconnect()
 		ended:Disconnect()
 	end)
+	local parse = options.parse
+	if parse then
+		-- Valeur tapée : appliquée à la sortie du champ si elle se lit, sinon la valeur affichée revient
+		(valueLabel :: TextBox).FocusLost:Connect(function()
+			local typed = parse(valueLabel.Text)
+			if typed then
+				apply(typed, true)
+			else
+				apply(current, false)
+			end
+		end)
+	end
 
 	apply(current, false)
 	return {
@@ -2001,8 +2027,9 @@ export type KeyBox = Control & {
 }
 
 -- Cette méthode permet de créer une touche réglable (boîte os de 40 px au moins, texte Ground ; en attente : ambre
--- « Appuie… » ; un refus montre son motif 1,5 s à la place) lorsqu'une ligne de Réglages > Touches est construite.
-function UIKit.keyBox(parent: Instance, keyText: string, props: { [string]: any }?): KeyBox
+-- « Appuie… » ; un refus montre son motif 1,5 s à la place) lorsqu'une ligne de Réglages > Touches est construite ;
+-- `padding` : marge de chaque côté du texte (KeyPadding par défaut, aussi en attente).
+function UIKit.keyBox(parent: Instance, keyText: string, props: { [string]: any }?, padding: number?): KeyBox
 	local btn = UIKit.button(merged({
 		Name = "Key",
 		Text = "",
@@ -2014,7 +2041,7 @@ function UIKit.keyBox(parent: Instance, keyText: string, props: { [string]: any 
 		Size = UDim2.fromOffset(KIT.KeyMinWidth, KIT.KeyHeight),
 		Parent = parent,
 	}, props))
-	local pad = UIKit.padding(btn, 0, KIT.KeyPadding, 0, KIT.KeyPadding)
+	local pad = UIKit.padding(btn, 0, padding or KIT.KeyPadding, 0, padding or KIT.KeyPadding)
 	UIKit.setFocusRing(btn)
 	local binding = UIKit.bindStates(btn, function() end)
 	local key = keyText
@@ -2022,8 +2049,8 @@ function UIKit.keyBox(parent: Instance, keyText: string, props: { [string]: any 
 	local refusal = 0
 	-- Cette méthode permet de réafficher la touche ou l'attente lorsqu'un état change ou qu'un refus expire.
 	local function show()
-		local padding = if waiting then KIT.KeyWaitPadding else KIT.KeyPadding
-		pad.PaddingLeft, pad.PaddingRight = UDim.new(0, padding), UDim.new(0, padding)
+		local side = padding or if waiting then KIT.KeyWaitPadding else KIT.KeyPadding
+		pad.PaddingLeft, pad.PaddingRight = UDim.new(0, side), UDim.new(0, side)
 		btn.BackgroundColor3 = if waiting then C.Accent else C.Bone
 		if waiting then
 			Locale.apply(btn, "Appuie…")
@@ -2050,7 +2077,7 @@ function UIKit.keyBox(parent: Instance, keyText: string, props: { [string]: any 
 		refuse = function(reason: string)
 			refusal += 1
 			local ticket = refusal
-			waiting = false
+			-- La saisie reste ouverte : le motif passe, puis « Appuie… » revient (ou la touche, si l'attente a cessé)
 			btn.BackgroundColor3 = C.Bone
 			Locale.apply(btn, reason)
 			task.delay(UIKitRules.KEY_REFUSAL_TIME, function()

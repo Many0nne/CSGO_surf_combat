@@ -1,6 +1,7 @@
 -- Décor des menus refaits (#772, docs/ui/refonte/SPEC.md section 4) : une image de rampes grise plein écran
 -- (assets/scene.png de la refonte), teintée par ImageColor3 à la couleur de la rareté du skin regardé (RarityTints,
--- InventoryScreenRules.tint ; transition Motion.Tint), avec le voile vertical des pages vitrine (Inventaire, Shop). Préchargée avec le menu : l'écran de
+-- InventoryScreenRules.tint ; transition Motion.Tint), avec le voile vertical des pages vitrine (Inventaire, Shop) ou le
+-- voile uniforme à 0,62 des pages à lire (Réglages, Infos, Apprendre, Feedback). Préchargée avec le menu : l'écran de
 -- chargement attend MenuDecor.isReady. Un seul décor pour tout le menu (MainMenu) : il ne bouge pas quand la page
 -- change (#772, étape 3). Sur Jouer, le personnage passe devant : l'image est alors posée dans la scène 3D
 -- (MenuScene, fond derrière le personnage), qui suit la même teinte (`onTint`), et l'image d'interface s'efface.
@@ -27,13 +28,19 @@ MenuDecor.SHOWCASE_VEIL = {
 	{ y = 720, opacity = 0.82 },
 }
 
+-- Voile uniforme des pages à lire (SPEC section 4) : Veil à 0,62 d'opacité
+MenuDecor.READING_VEIL = 0.62
+
+-- Voile posé sur l'image : vitrine (dégradé vertical) ou lecture (uniforme) ; nil : aucun (Jouer)
+export type VeilKind = "showcase" | "reading"
+
 export type Decor = {
 	Instance: Frame,
 	setTint: (color: Color3, instant: boolean?) -> (),
 	getTint: () -> Color3,
 	onTint: (listener: (color: Color3, instant: boolean) -> ()) -> (),
 	setImageVisible: (visible: boolean) -> (),
-	setVeil: (shown: boolean, instant: boolean?) -> (),
+	setVeil: (kind: VeilKind?, instant: boolean?) -> (),
 	place: (layout: UIKitRules.MenuLayout) -> (),
 }
 
@@ -114,11 +121,22 @@ function MenuDecor.build(parent: Instance): Decor
 		Transparency = NumberSequence.new(keypoints),
 		Parent = veil,
 	})
-	-- Transparences du voile vitrine montré (pages Inventaire, Shop) : le voile s'efface sur les autres pages
-	local veilRest = {
-		[veil] = veil.BackgroundTransparency,
-		[above] = above.BackgroundTransparency,
-		[below] = below.BackgroundTransparency,
+	-- Voile uniforme des pages à lire (Réglages, Infos, Apprendre, Feedback), plein écran
+	local reading = UIKit.frame({
+		Name = "ReadingVeil",
+		BackgroundColor3 = C.Veil,
+		BackgroundTransparency = 1 - MenuDecor.READING_VEIL,
+		Size = UDim2.fromScale(1, 1),
+		Parent = root,
+	})
+	-- Transparences de chaque voile montré : vitrine (Inventaire, Shop) ou lecture ; un voile s'efface ailleurs
+	local veilRest: { [VeilKind]: { [Frame]: number } } = {
+		showcase = {
+			[veil] = veil.BackgroundTransparency,
+			[above] = above.BackgroundTransparency,
+			[below] = below.BackgroundTransparency,
+		},
+		reading = { [reading] = reading.BackgroundTransparency },
 	}
 	local tint = C.NeutralTint
 	local listeners: { (Color3, boolean) -> () } = {}
@@ -146,15 +164,18 @@ function MenuDecor.build(parent: Instance): Decor
 			image.ImageTransparency = if visible then 0 else 1
 			image.BackgroundTransparency = if visible then 0 else 1
 		end,
-		setVeil = function(shown: boolean, instant: boolean?)
-			for frame, rest in veilRest do
-				local goal = if shown then rest else 1
-				if instant then
-					frame.BackgroundTransparency = goal
-				else
-					UIKit.tween(frame, if shown then UITheme.Motion.Enter else UITheme.Motion.Exit, {
-						BackgroundTransparency = goal,
-					})
+		setVeil = function(kind: VeilKind?, instant: boolean?)
+			for veilKind, frames in veilRest do
+				local shown = veilKind == kind
+				for frame, rest in frames do
+					local goal = if shown then rest else 1
+					if instant then
+						frame.BackgroundTransparency = goal
+					elseif frame.BackgroundTransparency ~= goal then
+						UIKit.tween(frame, if shown then UITheme.Motion.Enter else UITheme.Motion.Exit, {
+							BackgroundTransparency = goal,
+						})
+					end
 				end
 			end
 		end,
