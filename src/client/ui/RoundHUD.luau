@@ -7,6 +7,7 @@ local ContentProvider = game:GetService("ContentProvider")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 local UserInputService = game:GetService("UserInputService")
 
 local UITheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("UITheme"))
@@ -109,9 +110,18 @@ local RESPAWN_DETAIL_Y = 90
 local RESPAWN_COUNT_Y = 138
 local RESPAWN_LABEL_Y = 220
 local RESPAWN_HEIGHT = RESPAWN_LABEL_Y + 26
-local RESPAWN_NAME_SIZE = 56
-local RESPAWN_BOT_SIZE = 28 -- « BOT » devant le nom d'un bot : TextSoft, plus petit (décision de l'utilisateur, 17/12)
-local RESPAWN_COUNT_SIZE = 72
+-- Textes de l'écran de mort à la règle des menus (UITheme.css : px CSS de la maquette x 1,49) : écran refait, mesuré
+-- dans Studio à 0,65 de la maquette avec les px CSS pris pour des TextSize (étape 5)
+local RESPAWN_TITLE_SIZE = UITheme.css(20)
+local RESPAWN_NAME_SIZE = UITheme.css(56)
+local RESPAWN_BOT_SIZE = UITheme.css(28) -- « BOT » devant un bot : TextSoft, plus petit (décision de l'utilisateur, 17/12)
+local RESPAWN_TEXT_SIZE = UITheme.css(18) -- nom de l'arme, « Réapparition », conseil
+-- Nom du tueur : largeur au plus (coupé par « … » au-delà), « BOT » abaissé sur sa ligne de base
+local RESPAWN_NAME_MAX = 690
+local RESPAWN_BOT_DROP = 28
+-- Décompte : 72 px CSS = 107 voulu, TextSize plafonné à 100 par Roblox, le reste par l'échelle de son cadre
+local RESPAWN_COUNT_SIZE = UITheme.css(72)
+local RESPAWN_COUNT_SCALE = 72 * UITheme.CssText / RESPAWN_COUNT_SIZE
 local RESPAWN_SILHOUETTE = Vector2.new(96, 30)
 local RESPAWN_DETAIL_GAP = 12
 -- Icône du tir à la tête (#365) après le nom de l'arme
@@ -203,6 +213,8 @@ local respawnTitle: TextLabel
 local respawnTitleShadow: TextLabel
 local respawnKiller: TextLabel
 local respawnKillerShadow: TextLabel
+local respawnBot: TextLabel
+local respawnBotShadow: TextLabel
 local respawnDetailRow: Frame
 local respawnSilhouette: Frame
 local respawnWeapon: TextLabel
@@ -635,25 +647,71 @@ local function buildRespawnOverlay(root: Frame)
 		Name = "Eliminated",
 		Text = "Éliminé",
 		FontFace = F.BodyBold,
-		TextSize = 20,
+		TextSize = RESPAWN_TITLE_SIZE,
 		TextColor3 = C.HitRedSoft,
 		TextXAlignment = centered,
 		Position = UDim2.fromOffset(0, RESPAWN_TITLE_Y),
 		Size = UDim2.new(1, 0, 0, 26),
 	}, RESPAWN_TEXT_SHADOW)
-	-- Qui m'a tué (#102) : nom du tueur en capitales (« BOT » plus petit et atténué devant un bot) ; « CHUTE » sans tueur
-	respawnKiller, respawnKillerShadow = shadowedText(respawnPanel, {
-		Name = "Killer",
-		Text = "",
-		RichText = true,
-		FontFace = F.Display,
-		TextSize = RESPAWN_NAME_SIZE,
-		TextColor3 = C.Bone,
-		TextXAlignment = centered,
-		TextTruncate = Enum.TextTruncate.AtEnd,
+	-- Qui m'a tué (#102) : « BOT » plus petit et atténué devant un bot, puis le nom du tueur en capitales, centrés
+	-- ensemble ; « CHUTE » sans tueur. Deux textes : la coupure d'un texte riche trop long effaçait tout le nom (« BOT… »)
+	local killerRow = UIKit.frame({
+		Name = "KillerRow",
+		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, RESPAWN_NAME_Y),
 		Size = UDim2.new(1, 0, 0, 64),
-	}, RESPAWN_TEXT_SHADOW)
+		Parent = respawnPanel,
+	})
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		VerticalAlignment = Enum.VerticalAlignment.Bottom,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 12),
+		Parent = killerRow,
+	})
+	-- Cette méthode permet de poser un texte de la ligne du tueur (texte et ombre dans un cadre à la largeur du texte,
+	-- `maxWidth` au plus, coupé par « … » au-delà) lorsque l'écran de mort est construit.
+	local function killerPart(
+		name: string,
+		order: number,
+		props: { [string]: any },
+		maxWidth: number
+	): (TextLabel, TextLabel)
+		local holder = UIKit.frame({
+			Name = name,
+			BackgroundTransparency = 1,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, 64),
+			LayoutOrder = order,
+			Parent = killerRow,
+		})
+		props.Name = "Text"
+		props.Text = ""
+		props.TextColor3 = props.TextColor3 or C.Bone
+		props.TextTruncate = Enum.TextTruncate.AtEnd
+		props.AutomaticSize = Enum.AutomaticSize.X
+		props.Size = UDim2.fromOffset(0, 64)
+		props.ZIndex = 2
+		local text, shadow = shadowedText(holder, props, RESPAWN_TEXT_SHADOW)
+		for _, label in { text, shadow } do
+			UIKit.create("UISizeConstraint", { MaxSize = Vector2.new(maxWidth, 64), Parent = label })
+		end
+		return text, shadow
+	end
+	respawnBot, respawnBotShadow = killerPart("Bot", 1, {
+		FontFace = F.BodySemi,
+		TextSize = RESPAWN_BOT_SIZE,
+		TextColor3 = C.TextSoft,
+	}, RESPAWN_WIDTH)
+	-- « BOT » posé sur la ligne de base du nom (plus grand, centré dans la même hauteur)
+	for _, label in { respawnBot, respawnBotShadow } do
+		UIKit.padding(label, RESPAWN_BOT_DROP, 0, 0, 0)
+	end
+	respawnKiller, respawnKillerShadow = killerPart("Name", 2, {
+		FontFace = F.Display,
+		TextSize = RESPAWN_NAME_SIZE,
+	}, RESPAWN_NAME_MAX)
 	-- Silhouette de l'arme, son nom et l'icône du tir à la tête (#365), centrés ensemble ; vide pour une chute
 	respawnDetailRow = UIKit.frame({
 		Name = "Detail",
@@ -690,7 +748,7 @@ local function buildRespawnOverlay(root: Frame)
 		Name = "Text",
 		Text = "",
 		FontFace = F.BodyBold,
-		TextSize = 18,
+		TextSize = RESPAWN_TEXT_SIZE,
 		TextColor3 = C.Bone,
 		AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.fromOffset(0, 24),
@@ -703,15 +761,17 @@ local function buildRespawnOverlay(root: Frame)
 		{ LayoutOrder = 3, Visible = false },
 		C.Bone
 	)
-	-- Chiffre et ombre dans un cadre commun : la pulsation les agrandit ensemble
+	-- Chiffre et ombre dans un cadre commun, ancré en son centre : la pulsation et l'échelle du décompte les agrandissent
+	-- ensemble sans les décaler
 	local count = UIKit.frame({
 		Name = "Count",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, RESPAWN_COUNT_Y),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0, RESPAWN_COUNT_Y + 38),
 		Size = UDim2.new(1, 0, 0, 76),
 		Parent = respawnPanel,
 	})
-	respawnCountScale = UIKit.create("UIScale", { Parent = count })
+	respawnCountScale = UIKit.create("UIScale", { Scale = RESPAWN_COUNT_SCALE, Parent = count })
 	respawnCount, respawnCountShadow = shadowedText(count, {
 		Name = "Count",
 		Text = "3",
@@ -727,7 +787,7 @@ local function buildRespawnOverlay(root: Frame)
 		Text = "Réapparition",
 		RichText = true,
 		FontFace = F.Body,
-		TextSize = 18,
+		TextSize = RESPAWN_TEXT_SIZE,
 		TextColor3 = C.Bone,
 		TextXAlignment = centered,
 		TextWrapped = true,
@@ -735,6 +795,24 @@ local function buildRespawnOverlay(root: Frame)
 		Position = UDim2.fromOffset(0, RESPAWN_LABEL_Y),
 		Size = UDim2.new(1, 0, 0, 26),
 	}, RESPAWN_TEXT_SHADOW)
+	-- Conseil sur deux lignes (phrases plus longues que la maquette, gardées : décision du 17/12) : le bloc remonte
+	-- d'autant pour que le bas reste à RESPAWN_BOTTOM du bord
+	-- Hauteur d'une ligne de ce texte (px de maquette), mesurée une fois
+	local lineHeight = math.max(
+		26,
+		TextService:GetTextSize("Ag", RESPAWN_TEXT_SIZE, Enum.Font.TitilliumWeb, Vector2.new(1000, 1000)).Y
+	)
+	respawnLabel:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		local scale = root:GetAttribute("Scale")
+		local height = respawnLabel.AbsoluteSize.Y / (if type(scale) == "number" and scale > 0 then scale else 1)
+		if height <= 0 then
+			return
+		end
+		local position = UDim2.new(0.5, 0, 1, -(RESPAWN_BOTTOM + math.max(0, math.ceil(height - lineHeight - 4))))
+		respawnPanel.Position = position
+		-- UIKit.reveal repart de cette place
+		respawnPanel:SetAttribute("RestPosition", position)
+	end)
 end
 
 -- Cette méthode permet d'écrire le libellé du bas (« Réapparition », « Réapparition… ») lorsqu'aucun conseil n'est
@@ -754,10 +832,10 @@ local function popCount(value: number)
 	respawnCountShadow.Text = text
 	respawnCount.TextTransparency = 1
 	respawnCountShadow.TextTransparency = 1
-	respawnCountScale.Scale = 1.4
+	respawnCountScale.Scale = 1.4 * RESPAWN_COUNT_SCALE
 	UIKit.tween(respawnCount, Motion.Pop, { TextTransparency = 0 })
 	UIKit.tween(respawnCountShadow, Motion.Pop, { TextTransparency = 0.35 })
-	UIKit.tween(respawnCountScale, Motion.Pop, { Scale = 1 })
+	UIKit.tween(respawnCountScale, Motion.Pop, { Scale = RESPAWN_COUNT_SCALE })
 end
 
 -- ── Fin de round ───────────────────────────────────────────────────────────────
@@ -994,7 +1072,7 @@ local function buildMapTitle(root: Frame)
 		Name = "Over",
 		Text = "Map",
 		FontFace = F.BodyBold,
-		TextSize = 18,
+		TextSize = UITheme.TextSize.Label,
 		TextColor3 = C.Bone,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.new(1, 0, 0, MAP_TITLE_LABEL),
@@ -1002,15 +1080,26 @@ local function buildMapTitle(root: Frame)
 	}, 2)
 	Locale.apply(over, "Map")
 	Locale.apply(overShadow, "Map")
-	local nameText, nameShadow = shadowedText(mapTitle, {
+	-- Nom à la règle des menus (NameHero, 88 px CSS = 131 voulu) : TextSize plafonné à 100, le reste par une UIScale sur
+	-- son cadre, ancré au centre de la ligne
+	local nameBox = UIKit.frame({
+		Name = "MapNameBox",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0, MAP_TITLE_LABEL + MAP_TITLE_LINE / 2),
+		Size = UDim2.new(1, 0, 0, MAP_TITLE_LINE),
+		ZIndex = 2,
+		Parent = mapTitle,
+	})
+	UIKit.create("UIScale", { Scale = MAP_TITLE_SIZE * UITheme.CssText / UITheme.TextSize.NameHero, Parent = nameBox })
+	local nameText, nameShadow = shadowedText(nameBox, {
 		Name = "MapName",
 		Text = "",
 		FontFace = F.Display,
-		TextSize = MAP_TITLE_SIZE,
+		TextSize = UITheme.TextSize.NameHero,
 		TextColor3 = C.Bone,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		Position = UDim2.fromOffset(0, MAP_TITLE_LABEL),
-		Size = UDim2.new(1, 0, 0, MAP_TITLE_LINE),
+		Size = UDim2.fromScale(1, 1),
 		ZIndex = 2,
 	}, 2)
 	mapTitleName = { nameText, nameShadow }
@@ -1355,12 +1444,17 @@ function RoundHUD.updateScores(scores: { [number]: Score })
 end
 
 -- Cette méthode permet d'écrire le titre, le nom et la ligne de détail de l'écran de mort lorsqu'ils changent (titre et
--- nom doublés de leur ombre) : `weapon` nil ou vide = pas de détail (chute).
-local function setRespawnLines(title: string, killer: string, killerRaw: string, weapon: string?, headshot: boolean?)
+-- nom doublés de leur ombre ; « BOT » devant un bot) : `weapon` nil ou vide = pas de détail (chute).
+local function setRespawnLines(title: string, killer: string, isBot: boolean, weapon: string?, headshot: boolean?)
 	Locale.apply(respawnTitle, title)
 	Locale.apply(respawnTitleShadow, title)
 	respawnKiller.Text = killer
-	respawnKillerShadow.Text = killerRaw
+	respawnKillerShadow.Text = killer
+	local bot = if isBot then ParticipantRules.BOT_PREFIX else ""
+	respawnBot.Text = bot
+	respawnBotShadow.Text = bot
+	local botHolder = respawnBot.Parent :: Frame
+	botHolder.Visible = isBot
 	for _, child in respawnSilhouette:GetChildren() do
 		child:Destroy()
 	end
@@ -1390,7 +1484,7 @@ function RoundHUD.showRespawning(delaySeconds: number)
 	respawnScrim.ImageTransparency = 1
 	UIKit.tween(respawnScrim, Motion.Enter, { ImageTransparency = RESPAWN_SCRIM_TRANSPARENCY })
 	setRespawnLabel("Réapparition")
-	setRespawnLines("Éliminé", "", "", nil)
+	setRespawnLines("Éliminé", "", false, nil)
 	UIKit.reveal(respawnPanel, 0, 16)
 	deathGrade.Enabled = true
 	deathGrade.Saturation = 0
@@ -1426,20 +1520,10 @@ function RoundHUD.setDeathInfo(killer: string?, killerIsBot: boolean?, weapon: s
 	end
 	if killer then
 		local _, showHeadshot = HUDRules.killDetail(killer, weapon, headshot)
-		local name = HUDRules.escapeRichText(LobbyScreenRules.upper(killer))
-		local text, raw = name, name
-		if killerIsBot then
-			local bot: { [string]: string | number } =
-				{ family = F.BodySemi.Family, weight = "semibold", size = RESPAWN_BOT_SIZE }
-			-- Ombre sans couleur (elle l'écraserait)
-			raw = UIKit.richFont(ParticipantRules.BOT_PREFIX, bot) .. " " .. name
-			bot.color = "#" .. C.TextSoft:ToHex()
-			text = UIKit.richFont(ParticipantRules.BOT_PREFIX, bot) .. " " .. name
-		end
-		setRespawnLines("Éliminé par", text, raw, weapon, showHeadshot)
+		setRespawnLines("Éliminé par", LobbyScreenRules.upper(killer), killerIsBot == true, weapon, showHeadshot)
 	else
 		local fall = LobbyScreenRules.upper(Locale.t((HUDRules.killDetail(nil, weapon, headshot))))
-		setRespawnLines("Éliminé", fall, fall, nil)
+		setRespawnLines("Éliminé", fall, false, nil)
 	end
 end
 

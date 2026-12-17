@@ -133,7 +133,8 @@ local function makeRow(parent: Frame, index: number): Row
 		TextColor3 = C.Bone,
 		TextWrapped = true,
 		AutomaticSize = Enum.AutomaticSize.Y,
-		Size = UDim2.new(1, -SHADOW, 0, ROW_HEIGHT),
+		-- Ombre décalée de SHADOW comprise dans la rangée de 28 px
+		Size = UDim2.new(1, -SHADOW, 0, ROW_HEIGHT - SHADOW),
 		ZIndex = 2,
 	}
 	local text, shadow = UIKit.shadowedText(holder, props, SHADOW)
