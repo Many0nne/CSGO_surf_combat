@@ -21,9 +21,10 @@ SettingsRules.CATEGORIES = {
 -- Catégorie qui laisse à droite la place de l'aperçu du viseur
 SettingsRules.CROSSHAIR_CATEGORY = 8
 
--- Cotes en px de maquette : une ligne de 54 px ; lignes sur 912 px (732 dans Viseur, aperçu à droite) ; piste du curseur
+-- Cotes en px de maquette : une ligne de 54 px plus son filet de 1 px (bordure CSS hors de la hauteur : pas de 55 px
+-- mesuré sur Reg-Viseur.png et Reg-Son.png) ; lignes sur 912 px (732 dans Viseur, aperçu à droite) ; piste du curseur
 -- de 420 px (300 dans Viseur), puis 24 px et la valeur sur 56 px
-SettingsRules.ROW_HEIGHT = 54
+SettingsRules.ROW_HEIGHT = 55
 SettingsRules.ROW_WIDTH = 912
 SettingsRules.ROW_WIDTH_NARROW = 732
 SettingsRules.TRACK_WIDTH = 420
@@ -101,6 +102,12 @@ function SettingsRules.optionValue(options: { Option }, value: any): any
 		end
 	end
 	return nil
+end
+
+-- Cette méthode permet d'écrire le nom d'une arme équipée dans une ligne de Touches (« Arme 1 · AWP ») lorsque
+-- l'équipement change : nom de l'outil, mots séparés (« M9Bayonet » → « M9 Bayonet »), sans capitales forcées.
+function SettingsRules.weaponName(toolName: string): string
+	return (string.gsub(toolName, "([%l%d])(%u)", "%1 %2"))
 end
 
 -- Cette méthode permet de donner le motif affiché d'un refus de touche lorsque le joueur choisit une touche refusée.

@@ -168,6 +168,33 @@ function ReadingPage.title(
 	return label, setTitle
 end
 
+-- Cette méthode permet de poser un filet os de 1 px au bas de `parent` lorsqu'une ligne est créée ; sous l'échelle 1
+-- (iPad, téléphone), il reste épais d'un px réel (0,8 px se perdait une ligne sur deux).
+function ReadingPage.divider(parent: Instance): Frame
+	local rule = UIKit.frame({
+		Name = "Rule",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, 1),
+		BackgroundColor3 = C.Bone,
+		BackgroundTransparency = UITheme.Surface.Divider,
+		Parent = parent,
+	})
+	local block = parent:FindFirstAncestor("Block")
+	if block then
+		-- Cette méthode permet de compenser l'échelle du bloc sur l'épaisseur du filet lorsque la fenêtre change.
+		local function fit()
+			local scale = block:GetAttribute("Scale")
+			-- Offset entier (UDim) : arrondi au-dessus, pour qu'il fasse au moins 1 px réel
+			local height = if type(scale) == "number" and scale > 0 and scale < 1 then math.ceil(1 / scale) else 1
+			rule.Size = UDim2.new(1, 0, 0, height)
+		end
+		fit()
+		block:GetAttributeChangedSignal("Scale"):Connect(fit)
+	end
+	return rule
+end
+
 -- Cette méthode permet de créer une ligne (nom à gauche en BodySemi 18, filet os de 1 px en bas) lorsqu'une page pose
 -- un réglage ou une commande ; `name` est le texte français, traduit ; `width` nil : toute la largeur du parent.
 function ReadingPage.row(parent: Instance, name: string, y: number, width: number?, height: number): (Frame, TextLabel)
@@ -178,15 +205,7 @@ function ReadingPage.row(parent: Instance, name: string, y: number, width: numbe
 		Size = if width then UDim2.fromOffset(width, height) else UDim2.new(1, 0, 0, height),
 		Parent = parent,
 	})
-	UIKit.frame({
-		Name = "Rule",
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, 0, 0, 1),
-		BackgroundColor3 = C.Bone,
-		BackgroundTransparency = UITheme.Surface.Divider,
-		Parent = row,
-	})
+	ReadingPage.divider(row)
 	local label = UIKit.text({
 		Name = "Name",
 		FontFace = F.BodySemi,

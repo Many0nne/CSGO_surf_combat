@@ -33,14 +33,14 @@ local FOOTER = "Les touches des armes, la molette, le HUD et l'auto-bhop se chan
 -- stylua: ignore
 local G = {
 	ColumnGap   = 40,  -- entre les deux colonnes de la grille
-	CellHeight  = 60,
+	CellHeight  = 61,  -- 60 px plus le filet de 1 px (bordure CSS hors de la hauteur : pas mesuré sur Infos.png)
 	KeyColumn   = 132, -- largeur réservée à la touche
 	KeyHeight   = 36,
 	KeyMin      = 40,
 	KeyPadding  = 10,
 	FooterGap   = 18,  -- phrase de pied, 18 px sous la grille, ligne de 26
 	FooterLine  = 26,
-	FooterSpace = 6,   -- largeur d'une espace avant le lien
+	FooterSpace = 3,   -- espace avant le lien (le texte mesuré garde déjà ~3 px de marge à droite)
 	PhraseLine  = 30,  -- Crédits, À propos : phrase de 20 px, ligne de 30
 	PhraseWidth = 640,
 	LinkGap     = 24,  -- À propos : bloc de l'adresse 24 px sous la phrase
@@ -71,15 +71,7 @@ local function buildCell(parent: Frame, index: number): Cell
 		Size = UDim2.fromOffset(CELL_WIDTH, G.CellHeight),
 		Parent = parent,
 	})
-	UIKit.frame({
-		Name = "Rule",
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, 0, 0, 1),
-		BackgroundColor3 = C.Bone,
-		BackgroundTransparency = UITheme.Surface.Divider,
-		Parent = cell,
-	})
+	ReadingPage.divider(cell)
 	local key = UIKit.text({
 		Name = "Key",
 		FontFace = F.BodyBold,

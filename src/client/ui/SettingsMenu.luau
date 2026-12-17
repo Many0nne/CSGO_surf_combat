@@ -486,7 +486,7 @@ local function buildKeysCategory(block: Frame)
 			if not name and capture and capture.id == "slot" .. slot then
 				endCapture()
 			end
-			local weapon = if name then HUDRules.weaponLabel(name) else ""
+			local weapon = if name then Rules.weaponName(name) else ""
 			Locale.apply(entry.label, KEY_ROW_TEMPLATE, { slot = slot, name = weapon })
 			entry.row.Name = Locale.translate("fr", KEY_ROW_TEMPLATE, { slot = slot, name = weapon })
 		end
