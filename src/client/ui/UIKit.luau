@@ -803,46 +803,108 @@ local FADE_PROPS = {
 	TextButton = { "BackgroundTransparency", "TextTransparency", "TextStrokeTransparency" },
 	ImageLabel = { "BackgroundTransparency", "ImageTransparency" },
 	ImageButton = { "BackgroundTransparency", "ImageTransparency" },
+	ViewportFrame = { "BackgroundTransparency", "ImageTransparency" }, -- rendus d'arme de l'Inventaire (#772)
+	ScrollingFrame = { "BackgroundTransparency", "ScrollBarImageTransparency" },
 	UIStroke = { "Transparency" },
 }
 
 -- Reliquats de transparence d'un fondu en cours, par racine : un second fondu lancé en plein vol repart des vraies valeurs.
 local activeFades: { [Instance]: { [Instance]: { [string]: number } } } = setmetatable({}, { __mode = "k" }) :: any
+-- Numéro du dernier fondu lancé par racine : un fondu d'entrée lancé pendant une sortie l'annule (#772, changement de page)
+local fadeGenerations: { [Instance]: number } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Cette méthode permet de relever les transparences de repos d'une arborescence lorsqu'un fondu commence, ou de reprendre
+-- celles d'un fondu encore en vol.
+local function restValues(root: Instance): { [Instance]: { [string]: number } }
+	local rest = activeFades[root]
+	if rest then
+		return rest
+	end
+	rest = {}
+	for _, inst in root:GetDescendants() do
+		local props = FADE_PROPS[inst.ClassName]
+		if props then
+			local values = {}
+			for _, prop in props do
+				values[prop] = (inst :: any)[prop]
+			end
+			rest[inst] = values
+		end
+	end
+	activeFades[root] = rest
+	return rest
+end
+
+-- Cette méthode permet de donner un nouveau numéro de fondu à une racine lorsqu'un fondu commence.
+local function nextFade(root: Instance): number
+	local generation = (fadeGenerations[root] or 0) + 1
+	fadeGenerations[root] = generation
+	return generation
+end
 
 -- Cette méthode permet de faire apparaître une arborescence d'éléments en jouant la transparence de chacun lorsqu'un
 -- groupe doit apparaître sans CanvasGroup ; `delay` retarde le début.
 function UIKit.fadeIn(root: Instance, info: TweenInfo, delay: number?)
-	local rest = activeFades[root]
-	if not rest then
-		rest = {}
-		for _, inst in root:GetDescendants() do
-			local props = FADE_PROPS[inst.ClassName]
-			if props then
-				local values = {}
-				for _, prop in props do
-					values[prop] = (inst :: any)[prop]
-				end
-				rest[inst] = values
-			end
-		end
-		activeFades[root] = rest
-	end
+	local rest = restValues(root)
+	local generation = nextFade(root)
 	for inst, values in rest do
 		for prop in values do
 			(inst :: any)[prop] = 1
 		end
 	end
 	task.delay(delay or 0, function()
+		if fadeGenerations[root] ~= generation then
+			return
+		end
 		for inst, values in rest do
 			if inst.Parent then
 				UIKit.tween(inst, info, values)
 			end
 		end
 		task.delay(info.Time, function()
-			if activeFades[root] == rest then
+			if activeFades[root] == rest and fadeGenerations[root] == generation then
 				activeFades[root] = nil
 			end
 		end)
+	end)
+end
+
+-- Cette méthode permet de faire disparaître une arborescence en fondu (sans CanvasGroup) lorsqu'une page du menu sort
+-- (#772 : Motion.Exit) ; `onDone` est appelé une fois tout transparent (la page s'y masque), puis les transparences de
+-- repos sont remises. Un fondu d'entrée lancé entre-temps annule la fin.
+function UIKit.fadeOut(root: Instance, info: TweenInfo, onDone: (() -> ())?)
+	local rest = restValues(root)
+	local generation = nextFade(root)
+	local tweens: { Tween } = {}
+	for inst, values in rest do
+		if inst.Parent then
+			local goals = {}
+			for prop in values do
+				goals[prop] = 1
+			end
+			table.insert(tweens, UIKit.tween(inst, info, goals))
+		end
+	end
+	task.delay(info.Time, function()
+		if fadeGenerations[root] ~= generation then
+			return
+		end
+		if onDone then
+			onDone()
+		end
+		-- Tweens arrêtés avant la remise : leur dernière image, si elle passait après, laissait tout transparent, et le
+		-- fondu d'entrée suivant relevait ces valeurs comme repos (page vide au retour des Réglages, #772 étape 3)
+		for _, tween in tweens do
+			tween:Cancel()
+		end
+		for inst, values in rest do
+			for prop, value in values do
+				(inst :: any)[prop] = value
+			end
+		end
+		if activeFades[root] == rest then
+			activeFades[root] = nil
+		end
 	end)
 end
 
@@ -851,7 +913,8 @@ end
 function UIKit.reveal(group: GuiObject, delay: number?, dy: number?)
 	local target = group:GetAttribute("RestPosition") or group.Position
 	group:SetAttribute("RestPosition", target)
-	group.Position = target + UDim2.fromOffset(0, dy or 14)
+	-- Mouvement réduit (#772) : fondu seulement, sans montée
+	group.Position = target + UDim2.fromOffset(0, if UIKit.reducedMotion() then 0 else dy or 14)
 	UIKit.fadeIn(group, Motion.Enter, delay)
 	task.delay(delay or 0, function()
 		UIKit.tween(group, Motion.Enter, { Position = target })
@@ -1471,7 +1534,8 @@ function UIKit.skinCard(parent: Instance, options: SkinCardOptions, props: { [st
 end
 
 -- Onglet ou filtre : `rarity` (losanges devant le nom) et `count` (nombre en TextSoft après le nom) servent aux filtres
-export type TabItem = { id: string, label: string, rarity: string?, count: number? }
+-- Onglet : `font` et `textSize` propres à cet onglet (JOUER de la barre du haut : Display 26), sinon ceux de la rangée
+export type TabItem = { id: string, label: string, rarity: string?, count: number?, font: Font?, textSize: number? }
 
 export type TabOptions = {
 	height: number?,
@@ -1481,6 +1545,7 @@ export type TabOptions = {
 	underlineY: number?, -- haut du trait de 3 px, depuis le haut de la rangée
 	itemGap: number?, -- écart entre les morceaux d'un onglet (losanges, nom, nombre, pastille)
 	underlineFull: boolean?, -- trait sous tout l'onglet, marges comprises (filtres), sinon sous le texte seul
+	countFont: Font?, -- police du nombre d'un onglet (défaut : Body, graisse normale)
 }
 
 export type TabBar = {
@@ -1498,8 +1563,11 @@ function UIKit.tabs(parent: Instance, items: { TabItem }, options: TabOptions?, 
 	local padding = opts.padding or KIT.TabPadding
 	local textSize = opts.textSize or TS.Label
 	-- Trait sous la ligne de texte (box-shadow de 3 px de la maquette) : moitié de la rangée plus moitié de l'interligne
-	-- CSS (1,5 fois la taille CSS, soit le TextSize divisé par UITheme.CssText)
-	local underlineY = opts.underlineY or math.floor(height / 2 + textSize / UITheme.CssText * 0.75)
+	-- CSS (1,5 fois la taille CSS, soit le TextSize divisé par UITheme.CssText) ; propre à chaque onglet de taille à part
+	local function underlineAt(size: number): number
+		return opts.underlineY or math.floor(height / 2 + size / UITheme.CssText * 0.75)
+	end
+	local underlineY = underlineAt(textSize)
 	local bar = UIKit.frame(merged({
 		Name = "Tabs",
 		BackgroundTransparency = 1,
@@ -1532,7 +1600,10 @@ function UIKit.tabs(parent: Instance, items: { TabItem }, options: TabOptions?, 
 	})
 	local activeId: string? = nil
 	local listeners: { (string) -> () } = {}
-	local entries: { [string]: { button: TextButton, label: TextLabel, binding: StateBinding, badge: Badge? } } = {}
+	local entries: {
+		[string]: { button: TextButton, label: TextLabel, binding: StateBinding, badge: Badge?, underlineY: number },
+	} =
+		{}
 
 	-- Cette méthode permet de placer le trait sous le texte de l'onglet actif lorsque l'onglet ou la mise en page change ;
 	-- positions lues en px écran, ramenées en px de maquette par le rapport hauteur réelle / hauteur voulue.
@@ -1549,7 +1620,7 @@ function UIKit.tabs(parent: Instance, items: { TabItem }, options: TabOptions?, 
 		local under: GuiObject = if opts.underlineFull then entry.button else entry.label
 		local x = (under.AbsolutePosition.X - bar.AbsolutePosition.X) / factor
 		local width = under.AbsoluteSize.X / factor
-		local goals = { Position = UDim2.fromOffset(x, underlineY), Size = UDim2.fromOffset(width, KIT.Ring) }
+		local goals = { Position = UDim2.fromOffset(x, entry.underlineY), Size = UDim2.fromOffset(width, KIT.Ring) }
 		if animate and underline.Visible and not UIKit.reducedMotion() then
 			UIKit.tween(underline, Motion.Nav, goals)
 		else
@@ -1582,8 +1653,8 @@ function UIKit.tabs(parent: Instance, items: { TabItem }, options: TabOptions?, 
 		local label = UIKit.text({
 			Name = "Label",
 			Text = item.label,
-			FontFace = F.BodySemi,
-			TextSize = textSize,
+			FontFace = item.font or F.BodySemi,
+			TextSize = item.textSize or textSize,
 			TextColor3 = C.TextSoft,
 			AutomaticSize = Enum.AutomaticSize.X,
 			Size = UDim2.fromOffset(0, height),
@@ -1595,7 +1666,7 @@ function UIKit.tabs(parent: Instance, items: { TabItem }, options: TabOptions?, 
 			UIKit.text({
 				Name = "Count",
 				Text = tostring(item.count),
-				FontFace = F.Body,
+				FontFace = opts.countFont or F.Body,
 				TextSize = textSize,
 				TextColor3 = C.TextSoft,
 				AutomaticSize = Enum.AutomaticSize.X,
@@ -1608,7 +1679,12 @@ function UIKit.tabs(parent: Instance, items: { TabItem }, options: TabOptions?, 
 		local binding = UIKit.bindStates(button, function(state, instant)
 			paint(label, { TextColor3 = UIKitRules.tabColor(state, activeId == item.id) }, instant)
 		end)
-		entries[item.id] = { button = button, label = label, binding = binding }
+		entries[item.id] = {
+			button = button,
+			label = label,
+			binding = binding,
+			underlineY = underlineAt(item.textSize or textSize),
+		}
 		button.Activated:Connect(function()
 			for _, listener in listeners do
 				listener(item.id)

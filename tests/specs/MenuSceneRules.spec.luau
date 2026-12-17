@@ -155,4 +155,54 @@ return function(T, Loader)
 			T.expectEqual(math.abs(Rules.breathAngle(1.3)) <= Rules.BREATH_ANGLE, true)
 		end)
 	end)
+	T.describe("MenuSceneRules : cadrage de Jouer (#772, étape 3)", function()
+		local layout16 = { scale = 1, x = 0, y = 0 }
+		T.it("le bloc voit le FOV de référence, une fenêtre plus haute que lui en voit plus", function()
+			T.expectNear(Rules.blockFov(40, 720, 1), 40)
+			T.expectNear(Rules.blockFov(40, 1080, 1.5), 40)
+			-- 4:3 (1024 x 768) : bloc de 576 px de haut, la fenêtre voit 768 / 576 fois plus haut
+			local expected = math.deg(2 * math.atan(math.tan(math.rad(20)) * 768 / 576))
+			T.expectNear(Rules.blockFov(40, 768, 0.8), expected)
+		end)
+
+		T.it("un point du bloc devient une direction de caméra (centre de la fenêtre = axe)", function()
+			local x, y = Rules.blockDirection(640, 360, layout16, 1280, 720, 40)
+			T.expectNear(x, 0)
+			T.expectNear(y, 0)
+			x, y = Rules.blockDirection(1280, 0, layout16, 1280, 720, 40)
+			T.expectNear(y, math.tan(math.rad(20)), nil, "haut du bloc = demi-FOV vers le haut")
+			T.expectNear(x, math.tan(math.rad(20)) * 16 / 9, nil, "bord droit")
+			-- Bloc descendu de 30 px (boutons Roblox) : un point du bloc descend d'autant à l'écran
+			local _, lowered = Rules.blockDirection(640, 360, { scale = 1, x = 0, y = 30 }, 1280, 720, 40)
+			T.expect(lowered < 0, "le centre du bloc passe sous l'axe")
+			-- 21:9 : même direction pour le même point du bloc, quelle que soit la largeur de la fenêtre
+			local wideX, wideY = Rules.blockDirection(848, 90, { scale = 1.5, x = 320, y = 0 }, 2560, 1080, 40)
+			local refX, refY = Rules.blockDirection(848, 90, layout16, 1280, 720, 40)
+			T.expectNear(wideX, refX)
+			T.expectNear(wideY, refY)
+		end)
+
+		T.it(
+			"une tête de 80 px est plus loin quand elle est plus grande, plus près quand le FOV est plus étroit",
+			function()
+				local focal = 360 / math.tan(math.rad(20))
+				T.expectNear(Rules.blockDepth(1.2, 80, 40), focal * 1.2 / 80)
+				T.expect(Rules.blockDepth(1.2, 80, 30) > Rules.blockDepth(1.2, 80, 40), "téléobjectif : plus loin")
+			end
+		)
+
+		T.it("toi au cadrage de Lobby.png, chaque membre du groupe derrière, décalé et plus petit", function()
+			local x, y, px = Rules.lobbySlot(0)
+			T.expectEqual(x, 848)
+			T.expectEqual(y, 90)
+			T.expectEqual(px, 80)
+			x, y, px = Rules.lobbySlot(1)
+			T.expectEqual(x, 788)
+			T.expectEqual(y, 119)
+			T.expectNear(px, 73.6)
+			local _, _, third = Rules.lobbySlot(3)
+			T.expect(third < px, "plus loin, plus petit")
+			T.expectEqual(Rules.LOBBY_FRAME.PartyMax, 3)
+		end)
+	end)
 end

@@ -1,7 +1,9 @@
 -- Décor des menus refaits (#772, docs/ui/refonte/SPEC.md section 4) : une image de rampes grise plein écran
 -- (assets/scene.png de la refonte), teintée par ImageColor3 à la couleur de la rareté du skin regardé (RarityTints,
 -- InventoryScreenRules.tint ; transition Motion.Tint), avec le voile vertical des pages vitrine (Inventaire, Shop). Préchargée avec le menu : l'écran de
--- chargement attend MenuDecor.isReady. À l'étape 2, seul l'Inventaire s'en sert.
+-- chargement attend MenuDecor.isReady. Un seul décor pour tout le menu (MainMenu) : il ne bouge pas quand la page
+-- change (#772, étape 3). Sur Jouer, le personnage passe devant : l'image est alors posée dans la scène 3D
+-- (MenuScene, fond derrière le personnage), qui suit la même teinte (`onTint`), et l'image d'interface s'efface.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local UITheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("UITheme"))
@@ -28,6 +30,10 @@ MenuDecor.SHOWCASE_VEIL = {
 export type Decor = {
 	Instance: Frame,
 	setTint: (color: Color3, instant: boolean?) -> (),
+	getTint: () -> Color3,
+	onTint: (listener: (color: Color3, instant: boolean) -> ()) -> (),
+	setImageVisible: (visible: boolean) -> (),
+	setVeil: (shown: boolean, instant: boolean?) -> (),
 	place: (layout: UIKitRules.MenuLayout) -> (),
 }
 
@@ -108,13 +114,48 @@ function MenuDecor.build(parent: Instance): Decor
 		Transparency = NumberSequence.new(keypoints),
 		Parent = veil,
 	})
+	-- Transparences du voile vitrine montré (pages Inventaire, Shop) : le voile s'efface sur les autres pages
+	local veilRest = {
+		[veil] = veil.BackgroundTransparency,
+		[above] = above.BackgroundTransparency,
+		[below] = below.BackgroundTransparency,
+	}
+	local tint = C.NeutralTint
+	local listeners: { (Color3, boolean) -> () } = {}
 	return {
 		Instance = root,
 		setTint = function(color: Color3, instant: boolean?)
+			tint = color
 			if instant then
 				image.ImageColor3 = color
 			else
 				UIKit.tween(image, UITheme.Motion.Tint, { ImageColor3 = color })
+			end
+			for _, listener in listeners do
+				listener(color, instant == true)
+			end
+		end,
+		getTint = function()
+			return tint
+		end,
+		onTint = function(listener: (Color3, boolean) -> ())
+			table.insert(listeners, listener)
+			listener(tint, true)
+		end,
+		setImageVisible = function(visible: boolean)
+			image.ImageTransparency = if visible then 0 else 1
+			image.BackgroundTransparency = if visible then 0 else 1
+		end,
+		setVeil = function(shown: boolean, instant: boolean?)
+			for frame, rest in veilRest do
+				local goal = if shown then rest else 1
+				if instant then
+					frame.BackgroundTransparency = goal
+				else
+					UIKit.tween(frame, if shown then UITheme.Motion.Enter else UITheme.Motion.Exit, {
+						BackgroundTransparency = goal,
+					})
+				end
 			end
 		end,
 		place = function(layout: UIKitRules.MenuLayout)
