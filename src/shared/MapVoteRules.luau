@@ -180,8 +180,7 @@ MapVoteRules.CARD_MAX_WIDTH = 296
 -- gauche, l'écran de fin ne déborde pas), la hauteur au même rapport que 296 x 184.
 function MapVoteRules.cardSize(count: number): (number, number)
 	local n = math.max(count, 1)
-	local width =
-		math.min((MapVoteRules.ROW_WIDTH - MapVoteRules.CARD_GAP * (n - 1)) / n, MapVoteRules.CARD_MAX_WIDTH)
+	local width = math.min((MapVoteRules.ROW_WIDTH - MapVoteRules.CARD_GAP * (n - 1)) / n, MapVoteRules.CARD_MAX_WIDTH)
 	return width, width * MapVoteRules.CARD_RATIO
 end
 
