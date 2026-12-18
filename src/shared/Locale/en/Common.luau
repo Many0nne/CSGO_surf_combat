@@ -11,6 +11,7 @@ return {
 	["APPRENDRE"] = "LEARN",
 	["JOUER"] = "PLAY",
 	["ARMES"] = "WEAPONS",
+	["INVENTAIRE"] = "INVENTORY",
 	["SHOP"] = "SHOP",
 	["FEEDBACK"] = "FEEDBACK",
 	["CHARGEMENT…"] = "LOADING…",
