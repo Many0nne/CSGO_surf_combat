@@ -368,7 +368,7 @@ end
 function MenuScene.setPaused(value: boolean)
 	paused = value
 	if blur then
-		blur.Enabled = not value
+		blur.Enabled = not value and not hidden
 	end
 end
 

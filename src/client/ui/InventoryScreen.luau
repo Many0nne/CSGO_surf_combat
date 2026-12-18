@@ -130,6 +130,8 @@ for i, entry in InventoryRules.ITEMS do
 end
 
 local selectedSlot = 1
+local screenActive = true -- faux tant que l'Inventaire n'est pas affiché (menu fermé ou autre page) : aucun repaint
+local dirty = false -- vrai si l'inventaire ou la langue a changé pendant que l'écran n'était pas affiché
 local filterKey = "all"
 local selection: Rules.Loadout? = nil -- carte regardée (arme et skin, tenue : arme OUTFIT)
 local tiles: { Rules.Tile } = {}
@@ -542,6 +544,12 @@ end
 -- Cette méthode permet de tout repeindre à partir de l'inventaire (cartes, compteurs, emplacements, fiche) lorsque
 -- l'emplacement, l'inventaire ou la langue change ; une carte regardée qui n'est plus possédée cède la place à l'équipée.
 local function refresh()
+	-- Écran non affiché : reconstruire la grille (un ViewportFrame par carte) coûtait une saccade en partie, on repeint à l'affichage
+	if not screenActive then
+		dirty = true
+		return
+	end
+	dirty = false
 	tiles = collectTiles(selectedSlot)
 	if not selectedTile() then
 		selection = equippedAt(selectedSlot)
@@ -1038,14 +1046,34 @@ function InventoryScreen.onInput(input: InputObject)
 	end
 end
 
+-- Cette méthode permet de savoir à l'écran s'il est affiché lorsque le menu change de page ou se ferme ; en le
+-- ré-affichant, il se repeint une seule fois si l'inventaire, la langue ou la sélection ont changé entre-temps.
+function InventoryScreen.setActive(value: boolean)
+	screenActive = value
+	if value and dirty and scroller then
+		refresh()
+	end
+end
+
 -- Cette méthode permet de remettre l'écran à l'arrivée (SNIPER, équipé regardé, filtre Tous, grille en haut) et de
 -- rendre au personnage des autres pages son sniper équipé lorsque le joueur quitte l'Inventaire ou revient au menu.
 function InventoryScreen.reset()
 	if not scroller then
 		return
 	end
-	selectSlot(1)
 	local equipped = equippedAt(1)
+	-- Déjà à l'arrivée (SNIPER, équipé regardé, filtre Tous) : rien à reconstruire, seule la grille remonte
+	local atDefault = selectedSlot == 1
+		and filterKey == "all"
+		and selection ~= nil
+		and equipped ~= nil
+		and selection.weapon == equipped.weapon
+		and selection.skin == equipped.skin
+	if atDefault then
+		scroller.CanvasPosition = Vector2.zero
+	else
+		selectSlot(1)
+	end
 	local item = equipped and equipped.weapon and InventoryRules.item(equipped.weapon)
 	if item and item.tool then
 		MenuScene.holdTool(item.tool, equipped and equipped.skin)

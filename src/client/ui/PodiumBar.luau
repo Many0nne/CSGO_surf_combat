@@ -295,12 +295,16 @@ function PodiumBar.build(root: Frame, tabs: { Tab }, onSelect: (string) -> (), w
 		local navWidth = nav.AbsoluteSize.X / scale
 		-- Boutons Roblox : leur bord droit en px réels (TopbarInset), jamais moins que la zone de la maquette
 		local robloxRight = math.max(NAV_ROBLOX_ZONE, GuiService.TopbarInset.Min.X / scale)
-		local walletLeft = (row.AbsolutePosition.X - bar.AbsolutePosition.X) / scale
+		-- Solde masqué : il ne limite plus la barre (sa position serait celle d'un cadre invisible)
+		local walletLeft = if row.Visible
+			then (row.AbsolutePosition.X - bar.AbsolutePosition.X) / scale
+			else barWidth + NAV_GUARD
 		local left = PodiumRules.navLeft(barWidth, navWidth, robloxRight + NAV_GUARD, walletLeft - NAV_GUARD)
 		nav.Position = UDim2.fromOffset(left, NAV_TOP)
 	end
 	nav:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeNav)
 	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeNav)
+	row:GetPropertyChangedSignal("Visible"):Connect(placeNav)
 	bar:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeNav)
 	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeNav)
 	task.defer(placeNav)

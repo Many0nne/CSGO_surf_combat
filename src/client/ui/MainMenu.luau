@@ -269,9 +269,12 @@ function MainMenu.setPage(page: Page)
 	-- Inventaire : fond opaque, la scène n'est plus rendue ; ailleurs, le personnage repasse au centre derrière le bloc
 	MenuScene.setCentered(page ~= "home")
 	MenuScene.setHidden(page == "home")
+	-- Quitter l'Inventaire : la remise à zéro reste en attente (aucune grille reconstruite), repeinte au retour
+	InventoryScreen.setActive(false)
 	if page ~= "home" then
 		InventoryScreen.reset()
 	end
+	InventoryScreen.setActive(page == "home")
 end
 
 -- Cette méthode permet d'afficher un message sous la barre pendant NOTICE_TIME lorsque l'orchestrateur doit
@@ -324,6 +327,7 @@ function MainMenu.hide()
 	tabsGui.Enabled = false
 	MenuCursor.hide()
 	if wasOpen then
+		InventoryScreen.setActive(false)
 		InventoryScreen.reset()
 	end
 	-- Verrou d'une action exclusive levé ici : sans cela, les choix du menu en partie et de ses Réglages restaient sans
