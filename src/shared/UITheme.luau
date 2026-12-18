@@ -28,6 +28,7 @@ local Colors = {
 	Black         = rgb(0, 0, 0),
 	HitRed        = rgb(226, 58, 40),   -- rouge d'impact, en partie seulement (#772)
 	HitRedSoft    = rgb(255, 106, 88),  -- petit texte rouge sur fond sombre (« Éliminé par »)
+	SunWhite      = rgb(255, 241, 224), -- transition menu → jeu : soleil plein écran (disparaît à l'étape 8 de #772)
 	Bone          = rgb(243, 233, 220), -- os : « là où tu es », titres, texte (#772)
 	BoneMuted     = rgb(150, 146, 140), -- HUD : élément au repos (arme pas en main)
 	Scrim         = rgb(10, 12, 22),    -- menu : dégradé sombre sous le texte posé sur la scène (remplacé par Veil)
@@ -101,10 +102,8 @@ local Fonts = {
 
 -- Taille Roblox d'un texte de la maquette (#772, étape 2) : à TextSize égal, Roblox dessine Oswald et Titillium à 0,70
 -- de la taille CSS (mesuré dans Studio : IREZUMI en Oswald 700 fait 165 px de large à TextSize 72, 233 px sur la
--- maquette à font-size 72 ; « Skins », « Exceptionnel », « ÉQUIPÉ » : même rapport). Un px CSS valait donc 1,42
--- TextSize ; à 1,42, les titres de Jouer et de Déploiement restaient 4 à 5 % moins larges que la maquette (étape 3) :
--- 1,49 à la demande de l'utilisateur (17/12).
-local CSS_TEXT = 1.49
+-- maquette à font-size 72 ; « Skins », « Exceptionnel », « ÉQUIPÉ » : même rapport). Un px CSS vaut donc 1,42 TextSize.
+local CSS_TEXT = 1.42
 
 -- Cette méthode permet de convertir une taille de texte CSS des maquettes de la refonte en TextSize Roblox (plafonné à
 -- 100 par Roblox) lorsqu'un jeton de la charte est défini.
@@ -184,6 +183,5 @@ return {
 	Motion = Motion,
 	Layout = Layout,
 	CssText = CSS_TEXT,
-	css = css,
 	CrosshairPalette = CrosshairPalette,
 }

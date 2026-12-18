@@ -31,9 +31,8 @@ faits : ne pas les rediscuter, ne rien inventer ; un trou ou une contradiction s
 dossier est supprimé et cette section devient la seule référence.
 
 **Avancement :** étape 1 faite (jetons dans `UITheme`, composants dans `UIKit`, règles pures dans `UIKitRules`) ;
-étape 2 faite (décor teinté et Inventaire, section « Inventaire (#772) » ci-dessous) ; étape 3 faite (barre du haut,
-Jouer, changements de page, déploiement et chargement : section « Jouer (#772, étape 3) »). Les autres écrans suivent
-les règles de #308 (section suivante) jusqu'à leur étape.
+étape 2 faite (décor teinté et Inventaire, section « Inventaire (#772) » ci-dessous). Les autres écrans suivent les
+règles de #308 (section suivante) jusqu'à leur étape.
 
 ### Règles qui remplacent celles de #308
 
@@ -58,8 +57,8 @@ es, titres, texte), `TextSoft` `#CFCBC4` (texte secondaire, était 196, 200, 206
 ambre), `Night` `#16181D` (fond, sans violet), `Veil` `#0C0E12` (voiles et panneaux, remplace `Scrim`), `HitRed` `#E23A28`
 (en partie seulement), `HitRedSoft` `#FF6A58` (petit texte rouge sur fond sombre), `NeutralTint` `#8A8F9C` (décor sans
 skin). Fonds de carte : `CardLegendary` `#4C2226`, `CardExceptional` `#38244B`, `CardRare` `#22325A`, `CardCommon`
-`#2E3239`, `CardOrigin` `#23262C` (skin d'origine). `Scrim` reste tant que des écrans non refaits s'en servent (ménage
-à l'étape 8) ; `SunWhite` est retiré à l'étape 3 (volets en os).
+`#2E3239`, `CardOrigin` `#23262C` (skin d'origine). `Scrim` et `SunWhite` restent tant que des écrans non refaits s'en
+servent (ménage à l'étape 8).
 
 Raretés (`Rarity`) : fond de carte et couleur des losanges, 8 x 8 px tournés de 45°, 4 px d'écart (`Layout.Diamond`,
 `DiamondGap`) : légendaire 4 `#EB4B4B`, exceptionnel 3 `#AA46DC`, rare 2 `#4678E6`, commun 1 `#96A0AC`. Le nombre double
@@ -76,10 +75,8 @@ bouton `Button` 24 ; chiffre mis en avant `Figure` 22 à `FigureMax` 34 ; JOUER 
 de carte, libellé `Label` 18 (BodySemi ou BodyBold) ; phrase `Phrase` 18 à `PhraseMax` 20 (BodySemi) ; détail `Detail`
 16, plancher. **Piège (mesuré à l'étape 2) : un px CSS n'est pas un `TextSize`.** À valeur égale, Roblox dessine Oswald
 et Titillium à 0,70 de la taille CSS (IREZUMI en Oswald 700 : 165 px de large à `TextSize` 72, 233 px sur la maquette à
-72 px ; « Skins », « Exceptionnel », « ÉQUIPÉ » : même rapport). Les jetons étaient donc les px CSS x 1,42 ; à
-l'étape 3, les titres de Jouer et de Déploiement restaient 4 à 5 % moins larges que la maquette : **facteur 1,49**
-(demande de l'utilisateur, 17/12 ; `UITheme.CssText`, fonction `css`) : `Detail` 24, `Label` 27, `Button` 36,
-`PageTitle` 83, `NameMin` 100 (101 voulu), `Name` 100 (107 voulu).
+72 px ; « Skins », « Exceptionnel », « ÉQUIPÉ » : même rapport). Les jetons sont donc les px CSS x 1,42
+(`UITheme.CssText`, fonction `css`) : `Detail` 23, `Label` 26, `Button` 34, `PageTitle` 80, `Name` 100 (102 voulu).
 Roblox plafonne `TextSize` à 100 : `NameHero` (125 voulu) reste à 100, une `UIScale` sur le texte sera à prévoir à
 l'étape qui s'en sert. Les cotes de position et de taille des cadres, elles, restent 1 px CSS = 1 offset.
 
@@ -189,10 +186,9 @@ référence : `docs/ui/refonte/ecrans/Inventaire.png`, `Inv-Skin.png`, `Inv-Cout
 - **Masqué à l'étape 2** (logique absente, SPEC section 1 : ne rien simuler) : tuile Caisses, pastille du nombre de
   caisses, états `Inv-Caisses` et `Inv-Vide` (#730, #731). Tenue et Effet restent masqués (`OUTFITS_ENABLED`,
   `SHOP_ENABLED`) ; s'ils reviennent, ils s'ajoutent en emplacements 3 et 4 de la colonne.
-- **Barre du haut** de la refonte depuis l'étape 3 (section « Jouer »), titre « SURF FFA / COMBAT DE SURF » supprimé.
-  L'Inventaire n'est plus la page d'arrivée : le menu s'ouvre sur Jouer. Le décor appartient au menu (`MainMenu`),
-  l'Inventaire ne le teinte que quand il est la page ouverte (`InventoryScreen.setActive`), et il revient à son arrivée
-  (Sniper, skin équipé) une fois sorti en fondu.
+- **Ancienne barre** gardée jusqu'à l'étape 3 (seul l'onglet ARMES devient INVENTAIRE) ; sur l'Inventaire, le titre
+  « SURF FFA / COMBAT DE SURF » est masqué : il chevauchait le premier emplacement (y = 84 à 102 contre 96) et la SPEC
+  le supprime avec la nouvelle barre.
 - **Netteté des rendus (retour « les skins sont flous », reprise de l'étape 2)** : grand rendu, emplacements et liste
   des modèles reçoivent un ciel neutre (`UIKit.addEnvironmentSky`, clone d'un seul `Sky` source) ; **les cartes de la
   grille n'en ont pas** (gain +4 % pour 1,7 à 2,7 ms par image avec les 33 viewports : pas rentable, décision du
@@ -219,8 +215,9 @@ plus que pour les écrans pas encore refaits.
   personnage ne reste que dans Jouer ; gabarit commun (barre du haut, colonne de gauche à x = 40, zone principale à
   x = 328), cf. `docs/ui/refonte/SPEC.md` section 6.* L'écran d'équipement tient à gauche, le personnage net à droite : il
   tient l'arme qu'on choisit. Les écrans secondaires (Réglages, Infos, Feedback, menu en partie, `MenuPage`) sont un
-  bloc centré de 780 px sur un voile, sans panneau : titre, onglets en boîte, contenu, actions en bas au centre, sur la
-  copie de la map (`MenuScene`, mode `map`, personnage centré derrière le bloc). **Piste rejetée (#308) : le cadre de l'équipement appliqué à tous les écrans.** Essayé dans le moteur, refusé
+  bloc centré de 780 px sur un voile, sans panneau : titre, onglets en boîte, contenu, actions en bas au centre. Hors
+  de l'onglet ARMES, la caméra de l'accueil se recentre (`MenuScene.setCentered`) et le personnage repasse derrière le
+  bloc. **Piste rejetée (#308) : le cadre de l'équipement appliqué à tous les écrans.** Essayé dans le moteur, refusé
   par l'utilisateur : « comme il n'y a rien à droite c'est trop bizarre, dans tous les jeux ces éléments sont
   centrés » ; l'équipement est l'exception, pas la règle.
 - **Ambre = « là où je suis »**. *Remplacée (#772) : l'ambre dit « ce que tu dois faire », l'os dit « là où tu es »
@@ -690,69 +687,31 @@ Le joueur rejoue lui-même le geste de la démo, la démo sous les yeux.
   menu : elle part en même temps que le chargement du personnage, sur plusieurs images). Coût par image non mesuré à
   part ; celui du lecteur d'Apprendre (4 à 5 ms de GPU) en donne l'ordre.
 
-## Jouer (#772, étape 3)
+## Lobby (#523)
 
-Page d'arrivée du menu, au lancement et au retour d'une partie (`LobbyScreenRules.arrivalPage` ; serveur
-d'entraînement : Inventaire, JOUER y lance directement). Code : `src/client/ui/LobbyScreen.luau`, règles pures
-`LobbyScreenRules` (testées), barre du haut `MainMenu`, personnage `MenuScene` (mode `backdrop`). Images de référence :
-`docs/ui/refonte/ecrans/Lobby.png` (hôte à deux), `Lobby-Solo.png`, `Lobby-Attente.png` (invité, onglet Hors ligne) ;
-cotes et dégradés : `sources/Lobby.dc.html`. Comportement du groupe : `docs/architecture.md` « Lobby entre amis ».
+JOUER ouvre le lobby, même seul (un clic de plus, même chemin pour tous) ; LANCER entre dans la manche. Comportement et
+règles du groupe : `docs/architecture.md` « Lobby entre amis ».
 
-- **Barre du haut** (SPEC section 6, `MainMenu`) : onglets `UIKit.tabs` à x = 268 du bloc (jamais sur les boutons
-  Roblox, `UIKitRules.topBarPosition`), BodySemi TextSoft, JOUER en Display 26 sans boîte, trait os de 3 px qui glisse
-  sous l'onglet ouvert (`Motion.Nav`). Shop masqué (`SHOP_ENABLED`), pastille de l'Inventaire masquée (#730). Solde
-  dollars puis gemmes à droite, marge 40 (icônes `WalletRules`). Barre fixe quand la page défile (téléphone).
-- **Changement de page** (toutes les pages du menu) : barre et décor immobiles, le contenu entre en fondu avec 12 px
-  de montée (`Motion.Enter`) pendant que l'ancien sort (`Motion.Exit`, `UIKit.fadeOut`). Plus de RETOUR dans Jouer.
-- **Décor** : un seul pour tout le menu (`MenuDecor`, construit par `MainMenu`), teinte de la rareté du **sniper
-  équipé** sur Jouer (`InventoryScreenRules.tint`). Sur Jouer, le personnage passe devant le décor : l'image passe dans
-  la scène 3D, sur une plaque face à la caméra (`MenuScene`, `SurfaceGui` sans lumière, même teinte par
-  `MenuDecor.onTint`), et l'image d'interface s'efface. **La copie de la map n'est plus dans le workspace** sur Jouer
-  et l'Inventaire (mode `backdrop`) : mesuré à l'overlay F3 (1280 x 720, qualité 10, Studio) : Inventaire 19 + 16 draw
-  calls (ombres), 32 k triangles, 20 FPS avant, contre 9 + 12, 24 k, 60 FPS après ; Jouer (ancien lobby) 21 + 16, 36 k,
-  35 à 45 FPS avant, contre 9 + 12, 24 k, 60 FPS. Les FPS de Studio sont bruités, les draw calls non. Les écrans pas
-  encore refaits (Réglages, Infos, Apprendre, Feedback) gardent la copie de la map (mode `map`).
-- **Dégradés propres à Jouer** (`Veil`) : haut 0,45 → 0 à 90 px, gauche 0,5 → 0 à 420 px, bas devant le personnage 0 à
-  250, 0,8 à 400, 0,94 à 480 et au-delà. Chacun est **un seul cadre** qui part du bord de l'écran
-  (`LobbyScreenRules.shadePoints`) : un prolongement posé bord à bord laissait un filet clair du décor à la jointure,
-  un recouvrement d'un px un filet sombre ; celui du bas descend de 4 px sous l'écran (sinon sa dernière ligne de
-  pixels laissait voir la rampe).
-- **Personnage** : rendu 3D du jeu (éclairage du jeu, lumière de portrait), caméra fixe, cadré dans le bloc comme
-  `Lobby.png` (`MenuSceneRules.LOBBY_FRAME` : haut de la tête à x = 848, y = 90, tête de 80 px ; FOV ouvert au-delà du
-  bloc, `blockFov`). **Groupe en 3D (décision de l'utilisateur, 16/12)** : les membres présents dans le lobby, au plus
-  3 en plus de toi, derrière toi, chacun 60 px à gauche, 29 px plus bas et 0,92 fois plus petit que le précédent
-  (`lobbySlot`), avec leur sniper équipé, lu dans leurs attributs répliqués `OwnedItems` / `EquippedItems`
-  (`MenuScene.sniperOf`, aucune donnée serveur ajoutée).
-- **Colonne « Ton groupe »** (x = 40, y = 84, 248 px) : lignes de 72 px, photo de profil (`rbxthumb` AvatarHeadShot
-  48 px, fond Night tant qu'elle charge), nom BodyBold 18 coupé par « … », état (`memberLabel` : « Toi, hôte »,
-  « Toi », « Hôte », « Dans le lobby », « En partie », « Au menu »). Ta ligne en os plein, texte Ground ; hôte premier.
-  « Invite un ami ci-dessous » (Veil à 0,35), puis « Quitter le groupe » en lien texte à plusieurs.
-- **« Tes stats »** (`StatsCard`, x = 1060, y = 84, 180 px) : lignes de 34 px, libellé Titillium 16 TextSoft, chiffre
-  Display 22 os.
-- **Titre et phrase** (x = 328, y = 318) : tableau de la SPEC section 7, six états (`LobbyScreenRules.heading`), titre
-  en capitales Display 68 (`LobbyScreenRules.upper` : accents et œ compris), nom de l'hôte coupé par « … » jusqu'à
-  tenir (`fitName`). LANCER, bouton principal 220 x 56 calé sur le bas de la phrase, seul bouton ambre ; indisponible
-  pour l'invité dont l'hôte est dans le lobby.
-- **Amis** (y = 434) : « Amis » puis onglets « En ligne N » / « Hors ligne N » (trait os sous l'onglet ouvert). Statuts
-  (décision du 16/12) : « Sur ce serveur » (Inviter), « En partie » (Rejoindre), « En ligne » (Inviter), « Hors ligne »
-  (carte à 0,6 d'opacité, sans bouton) ; un ami déjà dans ton groupe n'apparaît pas. Cartes 5 par rangée (172,8 x 104,
-  12 px d'écart), une rangée visible, défilement vertical au-delà. « Chargement des amis… », « Aucun ami à afficher »,
-  « Liste d'amis indisponible ». Une invitation envoyée devient « Invitation envoyée ».
-- **Messages ponctuels** (SPEC section 5) : action impossible (Studio, invitation refusée, serveur plein) = bouton en
-  état indisponible, et au clic son motif remplace la phrase sous le titre pendant 4 s ; les messages du menu
-  (`MainMenu.showNotice` : REJOINDRE impossible, ami absent à l'arrivée…) font de même sur Jouer. Plus de ligne de
-  raisons sous la liste.
-- **Bas de page vide** : missions du jour absentes (#731, décision du 16/12 : mise en page gardée, rien de simulé).
-  Récompense du jour (`DailyRewardBlock`) inchangée, masquée tant que le shop l'est.
-- **Déploiement et chargement** (`Transition`, `LoadingScreen`, cotes partagées `LoadingRules.LAYOUT`) : mêmes volets et
-  durées, fond os, libellé Ground en Display 64 x 1,49, piste de 200 x 3 (Ground à 0,8) et segment de 56 px qui va et
-  vient, bloc de 1280 x 720 mis à l'échelle comme les menus. `SunWhite` retiré.
-- **Écarts connus** (captures `worktrees/.briefs/772-etape3/`) : titres en Display (« PRÊT EN SOLO »,
-  « DÉPLOIEMENT ») 4 à 5 % moins larges que la maquette avec le facteur 1,42, d'où le passage à 1,49 ; avatars en photo au lieu des
-  initiales colorées (voulu) ; onglets décalés vers la gauche faute de Shop et de pastille (voulu).
+- **Gabarit des écrans secondaires** (`LobbyScreen`, `MenuPage`) : titre « LOBBY », personnage recentré derrière le bloc.
+  À la place des onglets en boîte, une ligne ambrée dit qui lance : « INVITE TES AMIS OU LANCE SEUL » (seul),
+  « TU ES L'HÔTE · LANCER FAIT ENTRER TOUT LE LOBBY », « EN ATTENTE DE L'HÔTE · NOM LANCE LA PARTIE », « NOM EST EN
+  PARTIE · LANCE POUR LE REJOINDRE », « NOM EST AU MENU · TU PEUX LANCER SEUL ».
+- **Deux colonnes** sous des libellés ambrés : GROUPE (300 px, « GROUPE · N » à plusieurs) à gauche, AMIS (440 px,
+  défilante) à droite. Lignes de 46 px (comme les Réglages) séparées par les filets des Réglages (os à 0,88). Groupe : nom (Oswald regular
+  20 px, joueur local en rouge d'impact = « à moi »), étiquette « HÔTE » en boîte ambrée à texte sombre (`UIKit.tag`),
+  présence à droite (DANS LE LOBBY, EN PARTIE, AU MENU, medium 16 px). Amis : nom, statut (SUR CE SERVEUR et DANS LE JEU
+  en os, EN LIGNE atténué, HORS LIGNE gris, DANS TON GROUPE en ambre), action à droite en texte (INVITER ou REJOINDRE,
+  survol rouge d'impact, atténuée si impossible). Les raisons d'une action impossible sont écrites une fois sous la
+  liste (gris, 16 px), pas sur chaque ligne. Photo de profil Roblox (tête de l'avatar, 32 px, adresse
+  `rbxthumb://type=AvatarHeadShot`, sans appel bloquant) à gauche de chaque nom, demandée par l'utilisateur ; fond
+  sombre tant qu'elle charge. Les faux amis de Studio ont des ids fictifs : leur photo est celle du compte qui porte cet
+  id, s'il existe (sans importance, Studio seulement).
+- **Actions en bas au centre** : RETOUR, QUITTER LE GROUPE (à plusieurs seulement), LANCER (action principale, os vif ;
+  atténué pendant l'attente de l'hôte).
+- Messages (invitation refusée, REJOINDRE impossible, ami absent à l'arrivée) : sous les onglets (`MainMenu.showNotice`),
+  comme ceux de l'entraînement.
 - Studio : `DebugFriends` (cf. `docs/architecture.md`) pour voir la liste remplie ; groupe à 2 avec l'onglet Test,
-  « Clients and Servers », 2 joueurs (`DebugFriends` sur chacun, Rejoindre l'autre). Le MCP Studio ne lance pas de test
-  à plusieurs : le groupe en 3D et les états « à deux » se vérifient à la main.
+  « Clients and Servers », 2 joueurs (`DebugFriends` sur chacun, REJOINDRE l'autre).
 
 ## Onglet TENUE de l'écran d'équipement (#521)
 
@@ -904,10 +863,7 @@ l'écran d'équipement ne montre que les tenues possédées, comme pour les arme
   groupe reste affiché. Les écrans (classement, réapparition, résultat, Infos, Réglages) sont des `Frame` ;
   `UIKit.reveal` / `UIKit.fadeIn` animent la transparence de chaque enfant (fond, texte, image, `UIStroke`) à partir des
   valeurs relevées au lancement. Un élément ajouté pendant le fondu n'est pas animé. Vérifier toute nouvelle interface à
-  la qualité graphique minimale et maximale. **Piège (#772, étape 3)** : `UIKit.fadeOut` annule ses tweens avant de
-  remettre les transparences de repos. Remises au moment de la fin des tweens (`task.delay` de même durée), la
-  dernière image du tween passait parfois après : tout restait transparent, et le fondu d'entrée suivant relevait ces
-  valeurs comme repos (Jouer vide au retour des Réglages, une fois sur deux).
+  la qualité graphique minimale et maximale.
 - **Polices :** aucune annonce officielle d'import de police trouvée (novembre 2026). Tout le texte est en polices
   Roblox (Oswald pour les titres et libellés, Titillium pour le texte courant).
 
@@ -977,11 +933,6 @@ uv run tools/ui/capture.py place restore; curl.exe -s "http://127.0.0.1:34991/qu
 
 ## Menu : accueil sur la map (#253)
 
-**Depuis #772 (étape 3), l'accueil n'existe plus** : le menu s'ouvre sur Jouer (section « Jouer »), où le personnage
-est posé devant le décor teinté (mode `backdrop` de `MenuScene`). Ce qui suit ne vaut plus que pour le mode `map`,
-derrière les écrans pas encore refaits (Réglages, Infos, Apprendre, Feedback) : personnage au centre sur la copie de
-la map, jusqu'à leur étape.
-
 **Choix de l'utilisateur** (référence : l'accueil de CS2, un personnage en pied dans une rue de la map) : le personnage
 du jeu, de face et en grand au centre, tient l'arme choisie dans le menu, sur une copie de la map ; caméra à hauteur
 d'homme. Copie figée et isolée plutôt que la vraie map en direct (pas d'affichage de la partie en cours) ; JOUER ferme
@@ -1006,9 +957,11 @@ workspace pendant la partie) :
   d'équipement (#280, `MainMenu`) choisit l'arme tenue (`MenuScene.holdTool`) : survolée, sinon équipée de l'emplacement
   choisi ; la fiche suit. Les skins ne sont pas encore rendus sur le modèle (#268).
 - Caméra : fixe, FOV vertical 40° en 16:9 (ouvert sur un écran plus étroit, `fitFov`), léger suivi du curseur
-  (`aimAngles`), personnage au centre derrière le bloc de l'écran ouvert (le lacet `CHARACTER_YAW` de #308 et
-  `setCentered` ont disparu avec l'accueil, #772). Flou du fond : `DepthOfFieldEffect` posé sous la caméra, en mode
-  `map` seulement.
+  (`aimAngles`). Depuis #308 elle est tournée de 20° vers la gauche (`CHARACTER_YAW`) : le personnage passe au tiers
+  droit de l'image et laisse la gauche à l'écran d'équipement. Un lacet plutôt qu'un décalage (`shift`) : la caméra
+  ne bouge pas, elle ne risque pas d'entrer dans un mur du couloir. Hors de l'onglet ARMES, le lacet revient à 0 en
+  douceur (`MenuScene.setCentered`, appelé par `MainMenu.setPage`) : le personnage repasse au centre, derrière le bloc
+  de l'écran ouvert. Flou du fond : `DepthOfFieldEffect` posé sous la caméra le temps du menu.
   À la fermeture, `MenuScene.stop` rend `CameraConfig.DEFAULT_FOV`, jamais un FOV capturé à l'ouverture (#352) : au
   premier menu la caméra vaut encore 70 (défaut Roblox), et `FPSCamera.init` peut passer avant `stop` (personnage
   arrivé complet avant la fin des volets), qui remettait alors 70 en partie. Mesure : en contexte `Client`, écouter
@@ -1482,9 +1435,8 @@ Achat de gemmes en Robux (règles : `docs/economie.md`). Sur la page SHOP seulem
 
 ## Écran de chargement (#480)
 
-Mêmes volets que « DÉPLOIEMENT » (`Transition`) : fond os (`Bone`, #772 étape 3 : `docs/ui/refonte/ecrans/Chargement.png`),
-libellé Oswald gras en Display 64 x 1,49 (`Ground`), et dessous un curseur de 56 px qui va et vient sur un trait de 200 x 3
-(cotes partagées : `LoadingRules.LAYOUT`) (pas de barre ni de pourcentage : la progression de Roblox avance mal,
+Mêmes volets que « DÉPLOIEMENT » (`Transition`) : fond soleil (`SunWhite`), libellé Oswald gras 64 px (`Ground`), et
+dessous un curseur qui va et vient sur un trait (pas de barre ni de pourcentage : la progression de Roblox avance mal,
 bloquée puis par sauts). Code : `src/first/` (`ReplicatedFirst`), cf. `docs/architecture.md`.
 
 - **Lancement (« CHARGEMENT ») :** affiché à la première image à la place de l'écran de Roblox, levé (volets qui

@@ -34,8 +34,8 @@ return {
 	["ARME"] = "WEAPON",
 	["SCORES"] = "SCORES",
 	-- Messages de réapparition
-	["Impossible de rejoindre la partie, réessaie"] = "Can't join the match, try again",
-	["Réapparition impossible"] = "Can't respawn",
+	["IMPOSSIBLE DE REJOINDRE LA PARTIE, RÉESSAIE"] = "CAN'T JOIN THE MATCH, TRY AGAIN",
+	["RÉAPPARITION IMPOSSIBLE"] = "CAN'T RESPAWN",
 	-- Entraînement
 	["S'ENTRAÎNER"] = "TRAIN",
 	["QUITTER L'ENTRAÎNEMENT"] = "LEAVE TRAINING",

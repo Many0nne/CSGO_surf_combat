@@ -31,37 +31,11 @@ LoadingRules.MAX_WAIT = 30
 -- TrainingService pour une demande en cours)
 LoadingRules.COVER_TIMEOUT = 30
 
--- Apparence copiée de UITheme (volets de Transition, #772 étape 3) : C.Bone, C.Ground, Motion.Shutter
-LoadingRules.PANEL_COLOR = Color3.fromRGB(243, 233, 220)
+-- Apparence copiée de UITheme (volets de Transition) : C.SunWhite, C.Ground, Motion.Shutter
+LoadingRules.PANEL_COLOR = Color3.fromRGB(255, 241, 224)
 LoadingRules.TEXT_COLOR = Color3.fromRGB(21, 24, 28)
 LoadingRules.SHUTTER_TIME = 0.45
 LoadingRules.FONT_FAMILY = "rbxasset://fonts/families/Oswald.json"
--- Mise en page de docs/ui/refonte/sources/Chargement.dc.html et Deploiement.dc.html (px d'un écran de 1280 x 720,
--- partagée avec Transition) : libellé en Display 64 px CSS (TextSize = UITheme.css(64)) sur une ligne de 72 à y = 300,
--- puis piste de 200 x 3 à y = 392 (Ground à 0,8 de transparence), segment de 56 px qui va et vient dessus
--- stylua: ignore
-LoadingRules.LAYOUT = {
-	Width        = 1280,
-	Height       = 720,
-	LabelSize    = 95,
-	LabelTop     = 300,
-	LabelHeight  = 72,
-	TrackTop     = 392,
-	TrackWidth   = 200,
-	TrackHeight  = 3,
-	TrackTransparency = 0.8,
-	CursorWidth  = 56,
-	ScaleMin     = 0.6,
-	ScaleMax     = 1.6,
-}
-
--- Cette méthode permet de calculer l'échelle du bloc de 1280 x 720 de l'écran lorsque la fenêtre change : même règle
--- que les menus refaits (UIKitRules.menuScale), min(h / 720, w / 1280) bornée entre 0,6 et 1,6.
-function LoadingRules.scale(width: number, height: number): number
-	local layout = LoadingRules.LAYOUT
-	local raw = math.min(height / layout.Height, width / layout.Width)
-	return math.clamp(raw, layout.ScaleMin, layout.ScaleMax)
-end
 
 -- Cette méthode permet de traduire un libellé français de l'écran lorsqu'il s'affiche : anglais sauf si la langue du
 -- compte Roblox (`LocalizationService.RobloxLocaleId`, « fr-fr »…) est le français, même règle que

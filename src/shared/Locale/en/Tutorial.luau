@@ -17,7 +17,7 @@ return {
 	-- Réussite, fin et échec
 	["RÉUSSI"] = "NICE",
 	["TUTORIEL TERMINÉ"] = "TUTORIAL COMPLETE",
-	["Tutoriel impossible à charger, réessaie"] = "Could not load the tutorial, try again",
+	["TUTORIEL IMPOSSIBLE À CHARGER, RÉESSAIE"] = "COULD NOT LOAD THE TUTORIAL, TRY AGAIN",
 	-- APPRENDRE
 	["REJOUER LE TUTORIEL"] = "REPLAY THE TUTORIAL",
 }

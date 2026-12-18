@@ -140,8 +140,7 @@ local function setView(newView: View)
 		built.show()
 		resumeChoice.setSelected(true)
 	else
-		-- Menu en partie : fermé d'un coup (refait à l'étape 5 de #772)
-		built.hide(true)
+		built.hide()
 	end
 	if newView == "settings" then
 		-- Une ouverture restée en cours (présentation « page ») ignorerait la nouvelle

@@ -72,13 +72,12 @@ return function(T, Loader)
 			for _, name in { "Detail", "Label", "Phrase", "Button", "Figure", "PageTitle", "Name", "NameHero" } do
 				T.expect(UITheme.TextSize[name] >= UITheme.TextSize.Min, name .. " sous le plancher")
 			end
-			-- Px CSS des maquettes x 1,49 (rendu Roblox mesuré à 0,70 du CSS à l'étape 2, ajusté sur les titres à l'étape 3),
-			-- plafonnés à 100
-			T.expectNear(UITheme.CssText, 1.49)
-			T.expectEqual(UITheme.TextSize.Detail, 24)
-			T.expectEqual(UITheme.TextSize.Label, 27)
-			T.expectEqual(UITheme.TextSize.Button, 36)
-			T.expectEqual(UITheme.TextSize.PageTitle, 83)
+			-- Px CSS des maquettes x 1,42 (rendu Roblox mesuré à 0,70 du CSS, étape 2), plafonnés à 100
+			T.expectNear(UITheme.CssText, 1.42)
+			T.expectEqual(UITheme.TextSize.Detail, 23)
+			T.expectEqual(UITheme.TextSize.Label, 26)
+			T.expectEqual(UITheme.TextSize.Button, 34)
+			T.expectEqual(UITheme.TextSize.PageTitle, 80)
 			T.expectEqual(UITheme.TextSize.Name, 100)
 			T.expectEqual(UITheme.TextSize.NameHero, 100)
 		end)
@@ -213,21 +212,6 @@ return function(T, Loader)
 			T.expectNear(UIKitRules.menuScale(2560, 1080), 1.5, nil, "21:9 : la hauteur limite")
 			T.expectNear(UIKitRules.menuScale(3840, 2160), 1.6, nil, "plafond")
 			T.expectNear(UIKitRules.menuScale(640, 360), 0.6, nil, "plancher")
-		end)
-
-		T.it("barre du haut : x = 268 du bloc, jamais sur les boutons Roblox (#772, étape 3)", function()
-			-- 16:9 : boutons Roblox jusqu'à 250 px, la barre reste à 268
-			local x, y = UIKitRules.topBarPosition(UIKitRules.menuLayout(1280, 720, 58), 250)
-			T.expectEqual(x, 268)
-			T.expectEqual(y, 10)
-			-- 21:9 : bloc centré, la barre suit le bloc
-			x, y = UIKitRules.topBarPosition(UIKitRules.menuLayout(2560, 1080, 58), 250)
-			T.expectEqual(x, 320 + 402)
-			T.expectEqual(y, 15)
-			-- 4:3 : bloc à 0,8, 268 x 0,8 = 214 tomberait sous les boutons Roblox
-			x, y = UIKitRules.topBarPosition(UIKitRules.menuLayout(1024, 768, 58), 250)
-			T.expectEqual(x, 258)
-			T.expectEqual(y, 104)
 		end)
 
 		T.it("la zone principale défile seulement sous l'échelle minimale", function()

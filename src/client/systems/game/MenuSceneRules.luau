@@ -1,6 +1,6 @@
 -- Règles pures de la scène de l'accueil du menu (#253, sans Instance ni service) : amortis, léger suivi du curseur, FOV
 -- selon le format de l'écran, choix des pièces de la map copiées (champ de la caméra), défilement des armes, respiration
--- du personnage, cadrage des personnages de Jouer (#772). Testées sous Lune (tests/specs/MenuSceneRules.spec.luau).
+-- du personnage. Testées sous Lune (tests/specs/MenuSceneRules.spec.luau).
 local MenuSceneRules = {}
 
 -- Respiration du personnage en pose : amplitude (rad) de la rotation de la taille et période (s)
@@ -34,71 +34,6 @@ function MenuSceneRules.fitFov(verticalFov: number, aspectRef: number, aspect: n
 	end
 	local halfWidth = math.tan(math.rad(verticalFov) / 2) * aspectRef
 	return math.deg(2 * math.atan(halfWidth / aspect))
-end
-
--- Cadrage du personnage sur Jouer (#772, étape 3), en px du bloc de 1280 x 720 (docs/ui/refonte/ecrans/Lobby.png) :
--- haut de la tête de ton personnage au centre x = 848, y = 90, tête de 80 px ; chaque membre du groupe présent dans le
--- lobby, derrière toi, décalé comme le second personnage de la maquette (tête 60 px plus à gauche, 29 px plus bas,
--- 0,92 fois plus petite), le suivant d'autant encore (au plus 3 en plus de toi)
--- stylua: ignore
-MenuSceneRules.LOBBY_FRAME = {
-	HeadX      = 848,
-	HeadY      = 90,
-	HeadPx     = 80,
-	PartyDx    = -60,
-	PartyDy    = 29,
-	PartyScale = 0.92,
-	PartyMax   = 3,
-	BlockWidth = 1280,
-	BlockHeight = 720,
-}
-
--- Placement du bloc de 1280 x 720 d'un menu refait dans la fenêtre (UIKitRules.MenuLayout, px écran)
-export type BlockLayout = { scale: number, x: number, y: number }
-
--- Cette méthode permet de donner le FOV vertical (degrés) de la caméra de Jouer lorsque la fenêtre ou le bloc changent :
--- le bloc (720 px de haut à l'échelle `scale`) voit `verticalFov`, la fenêtre de `height` px voit plus autour de lui
--- (le personnage garde sa place et sa taille dans le bloc, quel que soit le format).
-function MenuSceneRules.blockFov(verticalFov: number, height: number, scale: number): number
-	local blockHeight = MenuSceneRules.LOBBY_FRAME.BlockHeight * scale
-	if blockHeight <= 0 then
-		return verticalFov
-	end
-	local half = math.tan(math.rad(verticalFov) / 2) * height / blockHeight
-	return math.deg(2 * math.atan(half))
-end
-
--- Cette méthode permet de convertir un point du bloc (px de maquette) en direction de la caméra (tangentes, x vers la
--- droite, y vers le haut) lorsque le personnage de Jouer se place : la caméra regarde le centre de la fenêtre, le bloc
--- peut en être décalé (descendu sous les boutons Roblox).
-function MenuSceneRules.blockDirection(
-	px: number,
-	py: number,
-	layout: BlockLayout,
-	width: number,
-	height: number,
-	verticalFov: number
-): (number, number)
-	local frame = MenuSceneRules.LOBBY_FRAME
-	local focal = (frame.BlockHeight / 2) / math.tan(math.rad(verticalFov) / 2) * layout.scale
-	local screenX = layout.x + px * layout.scale - width / 2
-	local screenY = layout.y + py * layout.scale - height / 2
-	return screenX / focal, -screenY / focal
-end
-
--- Cette méthode permet de donner la distance (studs) à laquelle une tête de `headStuds` de haut mesure `headPx` px du
--- bloc lorsque le personnage de Jouer se place.
-function MenuSceneRules.blockDepth(headStuds: number, headPx: number, verticalFov: number): number
-	local focal = (MenuSceneRules.LOBBY_FRAME.BlockHeight / 2) / math.tan(math.rad(verticalFov) / 2)
-	return focal * headStuds / headPx
-end
-
--- Cette méthode permet de donner la place du haut de la tête (px du bloc) et la taille de la tête (px) du personnage de
--- rang `rank` sur Jouer (0 : toi ; 1 à 3 : membres du groupe derrière toi) lorsque la scène se cadre.
-function MenuSceneRules.lobbySlot(rank: number): (number, number, number)
-	local frame = MenuSceneRules.LOBBY_FRAME
-	local shrink = frame.PartyScale ^ rank
-	return frame.HeadX + frame.PartyDx * rank, frame.HeadY + frame.PartyDy * rank, frame.HeadPx * shrink
 end
 
 -- Cette méthode permet de placer la caméra d'un gros plan (#358, aperçu d'un skin du shop #424) lorsqu'un objet de

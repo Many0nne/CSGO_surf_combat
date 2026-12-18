@@ -1,6 +1,6 @@
 -- Règles pures de la liste d'amis du lobby (#523), sans Instance ni service : réunir la liste des amis
 -- (`Players:GetFriendsAsync`) et celle des amis en ligne (`Player:GetFriendsOnline`) en un statut par ami, trier, et
--- choisir l'action proposée (Inviter, Rejoindre) avec la raison quand elle est impossible. Testées sous Lune
+-- choisir l'action proposée (INVITER, REJOINDRE) avec la raison quand elle est impossible. Testées sous Lune
 -- (tests/specs/FriendRules.spec.luau).
 local FriendRules = {}
 
@@ -34,20 +34,19 @@ FriendRules.DEBUG_ATTRIBUTE = "DebugFriends"
 
 local ORDER: { [Status]: number } = { here = 1, game = 2, online = 3, offline = 4 }
 
--- Libellés des statuts (#772, étape 3 : casse de phrase, décision de l'utilisateur du 16/12)
 FriendRules.STATUS_LABELS = {
-	here = "Sur ce serveur",
-	game = "En partie",
-	online = "En ligne",
-	offline = "Hors ligne",
+	here = "SUR CE SERVEUR",
+	game = "DANS LE JEU",
+	online = "EN LIGNE",
+	offline = "HORS LIGNE",
 } :: { [Status]: string }
+FriendRules.IN_PARTY_LABEL = "DANS TON GROUPE"
 
--- Raisons d'une action impossible, montrées au clic à la place de la phrase de Jouer (4 s) ; « studio » dépend de
--- l'action (LobbyScreenRules.reasonText)
+-- Raisons d'une action impossible, montrées sous la liste
 FriendRules.REASONS = {
-	studio = "Invitation impossible dans Studio",
-	refused = "Roblox refuse les invitations depuis ce compte",
-	full = "Serveur plein : un ami invité ne pourrait pas te rejoindre",
+	studio = "INVITER ET REJOINDRE UN AUTRE SERVEUR SONT IMPOSSIBLES DANS STUDIO",
+	refused = "ROBLOX REFUSE LES INVITATIONS DEPUIS CE COMPTE",
+	full = "SERVEUR PLEIN : UN AMI INVITÉ NE POURRAIT PAS TE REJOINDRE",
 }
 
 -- Cette méthode permet de lire un nom d'ami lorsqu'une entrée de l'API arrive : nom affiché, sinon nom d'utilisateur,
@@ -153,6 +152,33 @@ function FriendRules.action(friend: Friend, ctx: Context): (Action?, boolean, st
 	end
 	-- Réponse de Roblox pas encore arrivée : le clic la redemande (InviteFriends)
 	return "invite", true, nil
+end
+
+-- Cette méthode permet de donner le libellé du statut d'une ligne d'ami lorsque la liste se dessine.
+function FriendRules.statusLabel(friend: Friend, ctx: Context): string
+	if ctx.partyIds[friend.id] then
+		return FriendRules.IN_PARTY_LABEL
+	end
+	return FriendRules.STATUS_LABELS[friend.status]
+end
+
+-- Cette méthode permet de réunir les raisons des actions impossibles de la liste lorsqu'elle se dessine (une ligne
+-- sous la liste par raison, dans l'ordre de REASONS : studio, refused, full).
+function FriendRules.reasons(friends: { Friend }, ctx: Context): { string }
+	local seen: { [string]: boolean } = {}
+	for _, friend in friends do
+		local _, enabled, reason = FriendRules.action(friend, ctx)
+		if not enabled and reason then
+			seen[reason] = true
+		end
+	end
+	local lines = {}
+	for _, key in { "studio", "refused", "full" } do
+		if seen[key] then
+			table.insert(lines, FriendRules.REASONS[key])
+		end
+	end
+	return lines
 end
 
 -- Cette méthode permet de construire de faux amis lorsque le lobby tourne dans Studio avec DebugFriends : les autres

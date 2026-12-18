@@ -1,7 +1,7 @@
 -- Inventaire (#772, étape 2 de la refonte ; docs/ui.md « Inventaire »), page d'arrivée du menu : remplace l'écran
 -- d'équipement de l'onglet ARMES (#280, #308). Derrière, le décor de rampes teinté par le skin regardé (MenuDecor) ;
 -- devant, le bloc de 1280 x 720 centré (UIKit.menuBlock), cotes de docs/ui/refonte/sources/Inventaire.dc.html.
--- Le décor est celui du menu (MainMenu, #772 étape 3). Colonne de gauche : emplacements 1 Sniper et 2 Couteau (choix actif en os plein) et, sous Couteau, les modèles de
+-- Colonne de gauche : emplacements 1 Sniper et 2 Couteau (choix actif en os plein) et, sous Couteau, les modèles de
 -- couteau possédés. Zone principale : grand rendu de l'arme regardée, son nom, losanges, rareté et arme, ÉQUIPER (ou la
 -- coche « ÉQUIPÉ »), puis la grille de cartes (UIKit.skinCard) et ses filtres par rareté. Un clic regarde une carte
 -- (anneau, teinte du décor, fondu croisé de l'arme et du nom) ; ÉQUIPER ou un double-clic l'équipe (remote EquipItem,
@@ -97,7 +97,6 @@ type InfoLayer = { root: Frame, name: TextLabel, row: Frame, rarity: TextLabel, 
 type CardView = { card: UIKit.SkinCard, entry: InventoryScreenRules.Entry }
 
 local built = false
-local pageOpen = true -- page Inventaire ouverte : elle donne la teinte du décor
 local decor: MenuDecor.Decor
 local slotViews: { SlotView } = {}
 local modelList: Frame
@@ -371,10 +370,7 @@ local function paintView(instant: boolean)
 	showInfo(instant)
 	paintEquip()
 	paintCards()
-	-- Teinte du décor du menu : seulement sur la page Inventaire (ailleurs, le sniper équipé la donne, MainMenu)
-	if pageOpen then
-		decor.setTint(Rules.tint(viewed), instant)
-	end
+	decor.setTint(Rules.tint(viewed), instant)
 end
 
 -- Cette méthode permet de demander au serveur d'équiper le skin regardé (ou `skin`) de l'arme montrée lorsque le joueur
@@ -910,11 +906,10 @@ local function buildGrid(block: Frame)
 	})
 end
 
--- Cette méthode permet de construire l'Inventaire (bloc centré) dans `parent`, un cadre plein écran sans échelle, devant
--- le décor teinté du menu (`sharedDecor`, MainMenu : il ne bouge pas d'une page à l'autre), lorsque le menu s'initialise ;
--- il suit ensuite chaque changement d'inventaire. Renvoie le bloc, que le menu fait entrer et sortir en fondu.
-function InventoryScreen.build(parent: Instance, sharedDecor: MenuDecor.Decor): UIKit.MenuBlock
-	decor = sharedDecor
+-- Cette méthode permet de construire l'Inventaire (décor teinté plein écran, bloc centré) dans `parent`, un cadre plein
+-- écran sans échelle, lorsque le menu s'initialise ; il suit ensuite chaque changement d'inventaire.
+function InventoryScreen.build(parent: Instance)
+	decor = MenuDecor.build(parent)
 	local page = UIKit.menuBlock(parent)
 	page.onLayout(decor.place)
 	buildColumn(page.block)
@@ -924,7 +919,6 @@ function InventoryScreen.build(parent: Instance, sharedDecor: MenuDecor.Decor): 
 	selectSlot(1, true)
 	holdEquipped()
 	LocalInventory.onChanged(onInventoryChanged)
-	return page
 end
 
 -- Cette méthode permet de changer d'emplacement actif au clavier (touches des emplacements réglées par le joueur, 1 et 2
@@ -941,15 +935,6 @@ function InventoryScreen.onInput(input: InputObject)
 	elseif input.KeyCode == Enum.KeyCode.ButtonR1 or input.KeyCode == Enum.KeyCode.ButtonL1 then
 		local step = if input.KeyCode == Enum.KeyCode.ButtonR1 then 1 else -1
 		selectSlot((selectedSlot - 1 + step) % #InventoryRules.SLOTS + 1)
-	end
-end
-
--- Cette méthode permet de dire à l'Inventaire s'il est la page ouverte lorsque le menu change de page : ouvert, il
--- reprend la teinte du décor (skin regardé).
-function InventoryScreen.setActive(value: boolean)
-	pageOpen = value
-	if value and built then
-		decor.setTint(Rules.tint(viewed))
 	end
 end
 

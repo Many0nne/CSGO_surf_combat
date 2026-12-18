@@ -1,6 +1,5 @@
--- Écran de chargement (#480) : volets os fermés, libellé Ground au centre et curseur qui va et vient sur un trait (#772,
--- étape 3 : docs/ui/refonte/ecrans/Chargement.png), mêmes volets que la transition « DÉPLOIEMENT » (ui/Transition).
--- Trois usages :
+-- Écran de chargement (#480) : volets couleur soleil fermés, libellé au centre et curseur qui va et vient sur un trait,
+-- mêmes volets que la transition « DÉPLOIEMENT » (ui/Transition). Trois usages :
 --   - lancement du jeu (script Loading, première image) : levé quand le client le dit prêt (setReadiness) ;
 --   - téléportation vers l'entraînement et retour (TrainingClient) : fermé quand le serveur l'annonce, copié en gui de
 --     téléportation (affiché par Roblox pendant le transfert), puis remontré à l'arrivée sans animation ;
@@ -22,14 +21,15 @@ type Parts = {
 	label: TextLabel,
 	track: Frame,
 	cursor: Frame,
-	scale: UIScale,
 }
 
 -- Au-dessus des volets de Transition (50) qu'il recouvre au relais, sous l'overlay de performance (1000)
 local DISPLAY_ORDER = 60
--- Cotes de la maquette (bloc de 1280 x 720 centré, mis à l'échelle comme les menus), partagées avec Transition
-local L = LoadingRules.LAYOUT
-local TRACK_TRANSPARENCY = L.TrackTransparency
+local LABEL_SIZE = 64 -- comme « DÉPLOIEMENT »
+local TRACK_WIDTH = 240 -- px, trait sous le libellé
+local TRACK_GAP = 60 -- px entre le centre de l'écran et le trait
+local TRACK_TRANSPARENCY = 0.8
+local CURSOR_WIDTH = 56
 local SHUTTER = TweenInfo.new(LoadingRules.SHUTTER_TIME, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
 local FADE = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 -- Aller-retour du curseur sur le trait, sans fin
@@ -91,66 +91,41 @@ local function build(text: string): Parts
 	end
 	local top = panel("TopPanel", TOP_CLOSED)
 	local bottom = panel("BottomPanel", BOTTOM_CLOSED)
-	-- Bloc de la maquette, centré : le libellé et la piste y gardent leurs cotes, à l'échelle de la fenêtre
-	local block = make("Frame", {
-		Name = "Block",
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(L.Width, L.Height),
-		ZIndex = 2,
-		Parent = gui,
-	})
-	local scale = make("UIScale", { Parent = block })
 	local label = make("TextLabel", {
 		Name = "Label",
 		Text = localized(text),
 		FontFace = Font.new(LoadingRules.FONT_FAMILY, Enum.FontWeight.Bold),
-		TextSize = L.LabelSize,
+		TextSize = LABEL_SIZE,
 		TextColor3 = LoadingRules.TEXT_COLOR,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, L.LabelTop),
-		Size = UDim2.fromOffset(L.Width, L.LabelHeight),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(900, 90),
 		ZIndex = 2,
-		Parent = block,
+		Parent = gui,
 	})
 	local track = make("Frame", {
 		Name = "Track",
-		Position = UDim2.fromOffset((L.Width - L.TrackWidth) / 2, L.TrackTop),
-		Size = UDim2.fromOffset(L.TrackWidth, L.TrackHeight),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0.5, TRACK_GAP),
+		Size = UDim2.fromOffset(TRACK_WIDTH, 2),
 		BackgroundColor3 = LoadingRules.TEXT_COLOR,
 		BackgroundTransparency = TRACK_TRANSPARENCY,
 		BorderSizePixel = 0,
 		ZIndex = 2,
-		Parent = block,
+		Parent = gui,
 	})
 	local cursor = make("Frame", {
 		Name = "Cursor",
-		Size = UDim2.fromOffset(L.CursorWidth, L.TrackHeight),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(CURSOR_WIDTH, 4),
 		BackgroundColor3 = LoadingRules.TEXT_COLOR,
 		BorderSizePixel = 0,
 		ZIndex = 3,
 		Parent = track,
 	})
-	return {
-		gui = gui,
-		top = top,
-		bottom = bottom,
-		label = label,
-		track = track,
-		cursor = cursor,
-		scale = scale,
-	}
-end
-
--- Cette méthode permet de mettre le bloc du libellé à l'échelle de la fenêtre (LoadingRules.scale) lorsque l'écran
--- s'affiche ou que la fenêtre change de taille.
-local function fitScale(p: Parts)
-	local camera = workspace.CurrentCamera
-	if camera then
-		local viewport = camera.ViewportSize
-		p.scale.Scale = LoadingRules.scale(viewport.X, viewport.Y)
-	end
+	return { gui = gui, top = top, bottom = bottom, label = label, track = track, cursor = cursor }
 end
 
 -- Cette méthode permet d'obtenir l'écran du joueur (construit au premier appel, dans son PlayerGui) lorsqu'il s'affiche.
@@ -160,13 +135,6 @@ local function ensure(): Parts
 		built.gui.Enabled = false
 		built.gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 		parts = built
-		fitScale(built)
-		local camera = workspace.CurrentCamera
-		if camera then
-			camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-				fitScale(built)
-			end)
-		end
 	end
 	return parts :: Parts
 end
@@ -181,8 +149,9 @@ local function setSweep(on: boolean)
 	if not (on and p) then
 		return
 	end
-	p.cursor.Position = UDim2.fromOffset(0, 0)
-	local tween = TweenService:Create(p.cursor, SWEEP, { Position = UDim2.fromOffset(L.TrackWidth - L.CursorWidth, 0) })
+	local half = (TRACK_WIDTH - CURSOR_WIDTH) / 2
+	p.cursor.Position = UDim2.new(0.5, -half, 0.5, 0)
+	local tween = TweenService:Create(p.cursor, SWEEP, { Position = UDim2.new(0.5, half, 0.5, 0) })
 	tween:Play()
 	sweep = tween
 end
@@ -281,7 +250,6 @@ end
 -- demande une téléportation ; sans effet si Roblox la refuse.
 function LoadingScreen.setTeleportGui(text: string)
 	local copy = build(text)
-	fitScale(copy)
 	local ok, err = pcall(TeleportService.SetTeleportGui, TeleportService, copy.gui)
 	if not ok then
 		warn("[LoadingScreen] écran de téléportation refusé :", err)
