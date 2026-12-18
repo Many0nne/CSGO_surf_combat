@@ -226,31 +226,30 @@ export type TipContext = {
 	autoBhop: boolean,
 }
 
--- Conseil de l'écran de mort : thème (affiché en gras, os) et phrase, en français : `text` est un gabarit `{nom}` rempli
+-- Conseil de l'écran de mort : thème (affiché en ambre) et phrase, en français : `text` est un gabarit `{nom}` rempli
 -- par `args` (les touches), traduit à l'affichage
 export type Tip = { topic: string, text: string, args: { [string]: any } }
 
 -- Cette méthode permet de composer les conseils de l'écran de mort d'un débutant (#291) lorsqu'un conseil est choisi :
--- surf, bhop (selon l'auto-bhop) et air strafe, touches telles qu'imprimées sur le clavier du joueur (touche à nom en
--- casse de phrase : « Espace »). Bhop et air strafe renvoient à leur démo (#285, onglet Apprendre du menu) : « Démo :
--- Apprendre. » en fin de phrase. Casse de la refonte (#772 étape 5, décision de l'utilisateur : mêmes phrases).
+-- surf, bhop (selon l'auto-bhop) et air strafe, touches telles qu'imprimées sur le clavier du joueur. Bhop et air strafe
+-- renvoient à leur démo (#285, onglet APPRENDRE du menu) : « Démo : APPRENDRE. » en fin de phrase.
 function InfosRules.deathTips(ctx: TipContext): { Tip }
 	local left, right, forward = actionKey(ctx, "left"), actionKey(ctx, "right"), actionKey(ctx, "forward")
-	local jump = InfosRules.keyName(jumpLabel(ctx))
+	local jump = jumpLabel(ctx)
 	local bhop = if ctx.autoBhop ~= false
-		then "garde {jump} enfoncé, tu ressautes dès que tu touches le sol. Démo : Apprendre."
-		else "appuie sur {jump} à chaque fois que tu touches le sol. Démo : Apprendre."
+		then "garde {jump} enfoncé, tu ressautes dès que tu touches le sol. Démo : APPRENDRE."
+		else "appuie sur {jump} à chaque fois que tu touches le sol. Démo : APPRENDRE."
 	local args = { jump = jump, left = left, right = right, forward = forward }
 	return {
 		{
-			topic = "Surf",
+			topic = "SURF",
 			text = "maintiens {left} ou {right} contre la rampe, ne touche jamais à {forward}.",
 			args = args,
 		},
-		{ topic = "Bhop", text = bhop, args = args },
+		{ topic = "BHOP", text = bhop, args = args },
 		{
-			topic = "Air strafe",
-			text = "en l'air, tiens {left} en tournant la souris à gauche, {right} à droite. Démo : Apprendre.",
+			topic = "AIR STRAFE",
+			text = "en l'air, tiens {left} en tournant la souris à gauche, {right} à droite. Démo : APPRENDRE.",
 			args = args,
 		},
 	}

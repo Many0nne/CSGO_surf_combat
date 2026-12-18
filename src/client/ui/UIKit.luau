@@ -79,16 +79,6 @@ function UIKit.text(props: { [string]: any }): TextLabel
 	return UIKit.create("TextLabel", defaults)
 end
 
--- Cette méthode permet d'envelopper un morceau de texte riche dans une balise <font> (couleur, taille, famille, graisse)
--- lorsqu'un texte mêle plusieurs styles (« BOT » atténué, suffixe du rang) ; balise écrite en morceaux (cf. LocaleScan).
-function UIKit.richFont(text: string, attributes: { [string]: string | number }): string
-	local parts = { "<font" }
-	for name, value in attributes do
-		table.insert(parts, " " .. name .. '="' .. tostring(value) .. '"')
-	end
-	return table.concat(parts) .. ">" .. text .. "</font>"
-end
-
 -- Cette méthode permet de poser un texte doublé d'une ombre noire décalée lorsque le titrage du HUD ou du menu est
 -- construit ; renvoie le texte puis son ombre, à mettre à jour ensemble.
 function UIKit.shadowedText(parent: GuiObject, props: { [string]: any }, offset: number): (TextLabel, TextLabel)
@@ -107,16 +97,9 @@ end
 -- assets/ui/hud/tete_headshot.png (tools/ui/make_headshot_icon.py, Decal 84172163666417 ; ci-dessous l'id de l'image)
 UIKit.HEADSHOT_IMAGE = "rbxassetid://137640274134996"
 
--- Cette méthode permet de poser l'icône du tir à la tête (ambre par défaut, `color` sinon : os dans le HUD refait, #772
--- étape 5 ; doublée d'une ombre noire décalée) lorsqu'une ligne du kill feed ou l'écran de mort signale un kill à la
--- tête ; renvoie son cadre, à la taille de l'icône.
-function UIKit.headshotIcon(
-	parent: GuiObject,
-	size: number,
-	shadowOffset: number,
-	props: { [string]: any }?,
-	color: Color3?
-): Frame
+-- Cette méthode permet de poser l'icône du tir à la tête (ambre, doublée d'une ombre noire décalée) lorsqu'une ligne du
+-- kill feed ou l'écran de mort signale un kill à la tête ; renvoie son cadre, à la taille de l'icône.
+function UIKit.headshotIcon(parent: GuiObject, size: number, shadowOffset: number, props: { [string]: any }?): Frame
 	local holder = UIKit.frame({
 		Name = "Headshot",
 		BackgroundTransparency = 1,
@@ -131,7 +114,7 @@ function UIKit.headshotIcon(
 		UIKit.create("ImageLabel", {
 			Name = if shadow then "IconShadow" else "Icon",
 			Image = UIKit.HEADSHOT_IMAGE,
-			ImageColor3 = if shadow then C.Black else color or C.Accent,
+			ImageColor3 = if shadow then C.Black else C.Accent,
 			ImageTransparency = if shadow then 0.35 else 0,
 			BackgroundTransparency = 1,
 			Position = if shadow then UDim2.fromOffset(shadowOffset, shadowOffset) else UDim2.new(),

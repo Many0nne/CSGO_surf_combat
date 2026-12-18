@@ -8,19 +8,6 @@ return function(T, Loader)
 			T.expectEqual(hud.menuOpen, false)
 			T.expectEqual(hud.scoped, false)
 			T.expectEqual(hud.hidden, false, "HUD affiché au démarrage")
-			T.expectEqual(hud.scoreboard, false, "classement relâché au démarrage")
-		end)
-
-		T.it("suit le classement tenu puis relâché (#772 étape 5)", function()
-			local HUDState = Loader.new():require("src/client/ui/HUDState")
-			local seen = {}
-			HUDState.onChanged(function(hud)
-				table.insert(seen, tostring(hud.scoreboard))
-			end)
-			HUDState.setScoreboard(true)
-			HUDState.setScoreboard(true)
-			HUDState.setScoreboard(false)
-			T.expectEqual(table.concat(seen, ","), "true,false", "un appel répété ne prévient personne")
 		end)
 
 		T.it(

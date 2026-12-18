@@ -90,19 +90,19 @@ return function(T, Loader)
 		T.it("donne un conseil de surf, de bhop et d'air strafe", function()
 			local tips = InfosRules.deathTips(context({}, true))
 			T.expectEqual(#tips, 3)
-			for _, topic in { "Surf", "Bhop", "Air strafe" } do
+			for _, topic in { "SURF", "BHOP", "AIR STRAFE" } do
 				T.expectEqual(tipOf(tips, topic) ~= nil, true, topic)
 			end
 		end)
 
 		T.it("cite les touches du clavier du joueur : Q, D et Z en AZERTY, A, D et W en QWERTY", function()
 			local azerty = InfosRules.deathTips(context(AZERTY, true))
-			T.expectEqual(string.find(tipOf(azerty, "Surf").text, "maintiens Q ou D", 1, true) ~= nil, true)
-			T.expectEqual(string.find(tipOf(azerty, "Surf").text, "jamais à Z", 1, true) ~= nil, true)
-			T.expectEqual(string.find(tipOf(azerty, "Air strafe").text, "tiens Q", 1, true) ~= nil, true)
+			T.expectEqual(string.find(tipOf(azerty, "SURF").text, "maintiens Q ou D", 1, true) ~= nil, true)
+			T.expectEqual(string.find(tipOf(azerty, "SURF").text, "jamais à Z", 1, true) ~= nil, true)
+			T.expectEqual(string.find(tipOf(azerty, "AIR STRAFE").text, "tiens Q", 1, true) ~= nil, true)
 			local qwerty = InfosRules.deathTips(context({}, true))
-			T.expectEqual(string.find(tipOf(qwerty, "Surf").text, "maintiens A ou D", 1, true) ~= nil, true)
-			T.expectEqual(string.find(tipOf(qwerty, "Surf").text, "jamais à W", 1, true) ~= nil, true)
+			T.expectEqual(string.find(tipOf(qwerty, "SURF").text, "maintiens A ou D", 1, true) ~= nil, true)
+			T.expectEqual(string.find(tipOf(qwerty, "SURF").text, "jamais à W", 1, true) ~= nil, true)
 		end)
 
 		T.it("suit KeyBindings : une touche gauche changée change le texte", function()
@@ -112,23 +112,23 @@ return function(T, Loader)
 					entry.keys = { "J" }
 				end
 			end
-			T.expectEqual(string.find(tipOf(InfosRules.deathTips(ctx), "Surf").text, "J ou D", 1, true) ~= nil, true)
+			T.expectEqual(string.find(tipOf(InfosRules.deathTips(ctx), "SURF").text, "J ou D", 1, true) ~= nil, true)
 		end)
 
 		T.it("adapte le bhop à l'auto-bhop : garder Espace, ou l'appuyer à chaque atterrissage", function()
-			local on = tipOf(InfosRules.deathTips(context({}, true)), "Bhop").text
-			local off = tipOf(InfosRules.deathTips(context({}, false)), "Bhop").text
-			T.expectEqual(string.find(on, "garde Espace", 1, true) ~= nil, true, on)
-			T.expectEqual(string.find(off, "appuie sur Espace", 1, true) ~= nil, true, off)
+			local on = tipOf(InfosRules.deathTips(context({}, true)), "BHOP").text
+			local off = tipOf(InfosRules.deathTips(context({}, false)), "BHOP").text
+			T.expectEqual(string.find(on, "garde ESPACE", 1, true) ~= nil, true, on)
+			T.expectEqual(string.find(off, "appuie sur ESPACE", 1, true) ~= nil, true, off)
 		end)
 
-		T.it("renvoie à la démo d'Apprendre pour le bhop et l'air strafe, pas pour le surf", function()
+		T.it("renvoie à la démo d'APPRENDRE pour le bhop et l'air strafe, pas pour le surf", function()
 			local tips = InfosRules.deathTips(context({}, true))
-			for _, topic in { "Bhop", "Air strafe" } do
+			for _, topic in { "BHOP", "AIR STRAFE" } do
 				local text = tipOf(tips, topic).text
-				T.expectEqual(string.sub(text, -#" Démo : Apprendre."), " Démo : Apprendre.", topic)
+				T.expectEqual(string.sub(text, -#" Démo : APPRENDRE."), " Démo : APPRENDRE.", topic)
 			end
-			T.expectEqual(string.find(tipOf(tips, "Surf").text, "Apprendre", 1, true), nil)
+			T.expectEqual(string.find(tipOf(tips, "SURF").text, "APPRENDRE", 1, true), nil)
 		end)
 	end)
 end

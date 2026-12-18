@@ -38,14 +38,10 @@ return {
 	["Garde {jump} (auto-bhop), puis en l'air {left} en tournant la souris à gauche, {right} à droite, sans {forward}."] = "Hold {jump} (auto-bhop), then in the air hold {left} while turning the mouse left, {right} to the right, without {forward}.",
 	["Appuie sur {jump} à chaque atterrissage (démo en auto-bhop), puis en l'air {left} en tournant la souris à gauche, {right} à droite, sans {forward}."] = "Press {jump} on every landing (demo uses auto-bhop), then in the air hold {left} while turning the mouse left, {right} to the right, without {forward}.",
 
-	-- Étape du tutoriel (TutorialClient)
+	-- Conseils de l'écran de mort
 	["AIR STRAFE"] = "AIR STRAFE",
-	-- Conseils de l'écran de mort (casse de la refonte, #772 étape 5)
-	["Surf"] = "Surf",
-	["Bhop"] = "Bhop",
-	["Air strafe"] = "Air strafe",
 	["maintiens {left} ou {right} contre la rampe, ne touche jamais à {forward}."] = "hold {left} or {right} against the ramp, never touch {forward}.",
-	["garde {jump} enfoncé, tu ressautes dès que tu touches le sol. Démo : Apprendre."] = "keep {jump} held and you jump again as soon as you touch the ground. Demo: Learn.",
-	["appuie sur {jump} à chaque fois que tu touches le sol. Démo : Apprendre."] = "press {jump} every time you touch the ground. Demo: Learn.",
-	["en l'air, tiens {left} en tournant la souris à gauche, {right} à droite. Démo : Apprendre."] = "in the air, hold {left} while turning the mouse left, {right} to the right. Demo: Learn.",
+	["garde {jump} enfoncé, tu ressautes dès que tu touches le sol. Démo : APPRENDRE."] = "keep {jump} held and you jump again as soon as you touch the ground. Demo: LEARN.",
+	["appuie sur {jump} à chaque fois que tu touches le sol. Démo : APPRENDRE."] = "press {jump} every time you touch the ground. Demo: LEARN.",
+	["en l'air, tiens {left} en tournant la souris à gauche, {right} à droite. Démo : APPRENDRE."] = "in the air, hold {left} while turning the mouse left, {right} to the right. Demo: LEARN.",
 }
