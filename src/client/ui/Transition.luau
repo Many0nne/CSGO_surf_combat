@@ -1,6 +1,6 @@
 -- Volets « DÉPLOIEMENT » entre le menu et le jeu : se ferment sur LANCER, se rouvrent quand le personnage apparaît (ou
 -- après un délai de sécurité). Fond os, libellé Ground et curseur qui va et vient sur un trait, comme l'écran de
--- chargement (#772, étape 3 : docs/ui/refonte/ecrans/Deploiement.png ; cotes partagées dans LoadingRules.LAYOUT). Sous
+-- chargement (#772, étape 3 : ecrans/Deploiement.png ; cotes partagées dans LoadingRules.LAYOUT). Sous
 -- l'écran de chargement (#480, arrivée sur l'entraînement), ils se ferment d'un coup : l'écran, identique, leur passe
 -- le relais sans rien montrer.
 local Players = game:GetService("Players")

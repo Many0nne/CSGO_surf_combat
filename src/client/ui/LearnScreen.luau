@@ -1,5 +1,5 @@
 -- Apprendre (#285), refait en #772 étape 4 (docs/ui.md « Réglages, Infos, Apprendre, Feedback » ; image
--- docs/ui/refonte/ecrans/Apprendre.png ; cotes sources/Apprendre.dc.html). Page simple (ReadingPage, bloc à x = 320) :
+-- ecrans/Apprendre.png ; cotes sources/Apprendre.dc.html). Page simple (ReadingPage, bloc à x = 320) :
 -- démo rejouée dans le moteur (DemoPlayer, 640 x 360 comme avant : touches, souris et vitesse synchronisées), puis
 -- dessous le nom du geste en capitales et sa phrase aux touches du joueur ; en bas, S'ENTRAÎNER (#345, seul bouton ambre :
 -- serveur d'entraînement partagé) et REJOUER LE TUTORIEL (#702). Pas de RETOUR : la barre du haut suffit. Une seule

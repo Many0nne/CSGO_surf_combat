@@ -15,7 +15,7 @@ return function(T, Loader)
 	T.describe("LobbyScreenRules.arrivalPage", function()
 		T.it("le menu s'ouvre sur Jouer, sauf sur un serveur d'entraînement", function()
 			T.expectEqual(Rules.arrivalPage(false), "lobby")
-			T.expectEqual(Rules.arrivalPage(true), "home")
+			T.expectEqual(Rules.arrivalPage(true), "inventory")
 		end)
 	end)
 

@@ -138,10 +138,10 @@ par `ScaleTo` avec le reste de l'arme.
     puis face à la caméra à la fin de la pose (`panTurn`, rend le relief visible), inclinaison tirée à chaque tir ; le
     rayon part du bord de l'explosion (`panTracerStart`). Chez le tireur : plus petite et plus près
     (`PAN_WIDTH_LOCAL`), absente à la lunette. **Exporter un seul prop sans réécrire les autres** (Studio connecté :
-    réécrire `Crate.rbxm` est interdit) : `lune run tools/rbxm/receive.luau Props`, puis depuis Studio un POST du seul
+    réécrire un autre `.rbxm` de `Props` est interdit) : `lune run tools/rbxm/receive.luau Props`, puis depuis Studio un POST du seul
     modèle sérialisé sur `/?path=assets/rbx/Props/<Nom>.rbxm` et un `/done` au corps autre que `OK` (export « partiel » :
     rien n'est supprimé, le serveur sort en code 1). Le modèle inséré porte un tag `Assistant:<guid>`, sauvé avec lui
-    (sans effet, la caisse en a un aussi) : pour retirer la copie insérée à la main, ne pas filtrer sur ce tag.
+    (sans effet) : pour retirer la copie insérée à la main, ne pas filtrer sur ce tag.
   - **BALISE (`balise`, #567, validé le 18/11/2026) :** d'après une planche de concept faite par une IA externe
     (dossier de brief : vidéos des effets existants, planche des skins AWP, contraintes de lisibilité). Ruban de
     chantier (Beam texturé `BALISE_TAPE_IMAGE`, chevrons qui défilent) qui se déroule de la bouche à l'impact puis se
@@ -275,45 +275,13 @@ bash tools/anim/publish.sh <dossier> <prefixe> <Nom1> [Nom2 ...] # plusieurs ani
   `axis_forward` et `bake_space_transform` n'ont aucun effet : l'importeur Roblox donne toujours `(-x, z, y)` depuis un FBX
   brut (4 combinaisons testées). `export_mesh_fbx.py` compense donc par une rotation de 180° autour de Z.
 
-## Caisse du shop (#332)
+## Caisse du shop (#332, retirée en #772)
 
-Source : `tools/shop/crate_model.py` (Blender sans interface). Une MeshPart par matière : `Interior`, `BodyPlanks`,
-`BodyFrame`, `BodySteel`, `Rope`, et pour le couvercle (à ouvrir d'un bloc) `LidPlanks`, `LidFrame`, `LidSteel`,
-`LidStripe` (bande de la collection). Origine au centre du dessous, avant vers -Y Blender (+Z Roblox), UV en
-projection cubique (4 studs par unité). Couleurs et matières sont posées par le jeu (`ShopScene`, `CRATE_LOOK`), le
-`.rbxm` ne porte que la géométrie ; `verify_place.luau` vérifie que les neuf pièces existent, et qu'il n'y a pas de
-`LidStencil` dans le mesh.
-
-**Pochoir du couvercle (#434)** : rien n'est écrit dans le mesh. `ShopScene` (`crate`, à la place donnée par `src/shared/CrateStencil.luau`) ajoute à chaque caisse
-de la vitrine et du socle une pièce invisible `LidStencil` (préfixe `Lid` : elle s'ouvre avec le couvercle) portant une
-`SurfaceGui` à droite de la bande, en Oswald Bold couleur encre (24, 22, 20), éclairée comme le bois. Le texte vient de
-`ShopCatalog.stencil` (testé) : code de série tiré de ce qui suit `crate.<arme>.` dans l'id, séparateurs retirés (`serie<n>` → `S<n>`, sinon
-première et dernière lettre, `film` → `FM`), ou le champ facultatif `series` de la caisse, prioritaire (#454). Un test vérifie que
-les caisses du catalogue ont des pochoirs distincts : en cas de collision (`foam` → `FM` comme `film`), donner un `series`
-(« FO ») à la nouvelle caisse, jamais renommer un id déjà vendu (serveur, inventaires). Puis un tiret, puis le nom court de l'arme (`WEAPON_LABELS`, sinon l'id sans `weapon.` en
-capitales). Une nouvelle caisse `crate.<arme>.<série>` reçoit donc son pochoir sans toucher au rendu. Sans série, le
-pochoir est l'arme seule ; caisses de stock (racks, rangées vides) : pas de pochoir. Ne pas remettre de texte dans le
-mesh : il serait le même sur toutes les caisses (l'ancien « S1-0332 » se lisait « série 1 » même sur les FILM).
-
-**Place du pochoir (#456)** : `CrateStencil` (`AT`, `SIZE`, `INK_HEIGHT`) est la seule source des cotes, et deux contrôles
-la relient au mesh. `crate_model.py` relit ces lignes (garder la forme `CrateStencil.AT = { a, b, c }`) et refuse
-d'exporter si une pièce passe devant les lettres (bande, cornière, moraillon, cadre) ou si le pochoir flotte à plus de
-`MAX_GAP` devant les planches. `verify_place.luau` compare les mêmes cotes aux boîtes des pièces de `Crate.rbxm`
-(face avant de `LidPlanks`, bord droit de `LidStripe`) ; en Lune, le pivot se lit dans `WorldPivotData` (pas de
-`GetPivot`). Caisse redessinée : régénérer, puis déplacer le pochoir dans `CrateStencil` si le générateur s'arrête.
-
-1. `blender -b --factory-startup --python tools/shop/crate_model.py -- <sortie.fbx> [aperçu.png]`
-2. `bash tools/publish_asset.sh <sortie.fbx> Model Crate` (id du Model).
-3. Studio (réservé, connecté au worktree, mode Edit) : `insert_asset(<id>, parentPath = game.ReplicatedStorage.Props)`.
-   L'insertion ajoute un `PackageLink` : le supprimer. Le pivot du Model arrive déjà au centre du dessous.
-4. `lune run tools/rbxm/receive.luau Props`, puis `studio_export.luau` avec `ONLY = "Props"` ; détruire ensuite la caisse
-   insérée à la main (Rojo la recrée depuis `assets/rbx/Props/Crate.rbxm`, sinon elle est en double).
-
-Retirer une pièce sans changer le reste de la géométrie (#434) ne demande ni publication ni Studio. Lune ne relit pas le
-`.rbxm` binaire (`MeshPart.Tags should be SharedString`), mais il relit la place XML de `rojo build` : y prendre
-`ReplicatedStorage.Props.Crate`, détruire la pièce, puis `roblox.serializeModel({ crate })` vers `Crate.rbxm`. Comparer
-ensuite toutes les propriétés des pièces restantes avant et après (même `MeshContent`, tailles, pivots), Studio
-déconnecté de ce serveur Rojo.
+La caisse d'armes en bois modélisée (#332 : `tools/shop/crate_model.py`, prop `assets/rbx/Props/Crate.rbxm`, pochoir
+posé par le jeu #434 et placé par `CrateStencil` #456) servait à la salle du shop et à l'ouverture en 3D, retirées à
+l'étape 8 de #772 : le Shop montre des images de caisse (`ShopScreenRules.CRATE_IMAGES`). Sources dans l'historique
+git (`git show 688863a6:tools/shop/crate_model.py`). `ShopCatalog.stencil` (code de série d'une caisse, testé) reste
+au catalogue, sans usage à l'écran.
 
 ## Modèle d'arme procédural dans Blender (méthode du Ka-Bar, retiré en #703)
 

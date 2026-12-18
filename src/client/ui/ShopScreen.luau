@@ -1,5 +1,5 @@
 -- Shop de la refonte (#772, étape 7 ; docs/ui.md « Shop et ouverture », SPEC section 7) : page vitrine du menu, plus de
--- salle 3D (ShopScene n'est plus chargé). Cotes de docs/ui/refonte/sources/Shop.dc.html (bloc de 1280 x 720, ReadingPage).
+-- salle 3D. Gabarit ReadingPage, bloc de 1280 x 720 (cotes de la maquette Shop de la refonte).
 -- Colonne de gauche : les caisses en vente par monnaie (« Caisses en gemmes », et « Caisses en dollars » si le catalogue
 -- en a), une ligne de 248 x 76 par caisse (nom, prix et icône, image de la caisse), choix actif en os plein. Zone
 -- principale : la caisse en grand, ou le skin regardé en grand avec « ‹ Voir la caisse » ; nom en Display 68, ligne
