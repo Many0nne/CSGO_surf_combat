@@ -1,9 +1,89 @@
 # Direction artistique de l'interface
 
-Référence pour tout nouvel écran. La direction est appliquée à tous les écrans existants : accueil, Infos, Réglages, Feedback,
-HUD de partie (vitesse, barre d'armes, timer, classement), réapparition et fin de round (#117).
+Référence pour tout nouvel écran. **Transition en cours vers la charte « Podium »** (décembre 2026, section suivante),
+écran par écran, chacun validé en jeu par l'utilisateur avant le suivant. Déjà en Podium : la barre du haut du menu et
+l'Inventaire. Encore en « Ligne de mire » (sections plus bas, valables pour eux jusqu'à leur tour) : Lobby (JOUER),
+Réglages, Infos, Apprendre, Feedback, Shop, menu en partie, HUD de partie, classement, réapparition, fin de round.
 
-## La direction : « Ligne de mire »
+## Charte « Podium » (étape 1 : socle et Inventaire)
+
+Spec complète, maquettes et sources HTML (hors dépôt) : `worktrees/.briefs/da-podium/` (`LISEZMOI.md`, `tokens.json`,
+`maquettes/*.png`, `ecrans-html/*.html`, qui se lisent comme une spec). La refonte précédente (#772, « rendu jugé mauvais en
+jeu ») a été annulée par #791 ; son code reste sur `origin/archive/refonte-ui-772`, à titre de comparaison seulement.
+
+- **Principe** : menus pleins écrans sur fond d'encre ; colonne à gauche (x 48), grand bloc de couleur incliné à droite,
+  rayé, avec un mot géant en contour répété trois fois, filet jaune entre les deux. Un seul signal, le jaune `#FFD60A` :
+  actif, sélection, action principale, jamais décoratif. Tout est incliné de −12° (blocs, boutons, pastilles), le texte
+  reste droit.
+- **Jetons** : `UITheme.Podium` (couleurs, raretés avec couleur du texte, du bloc et nombre de losanges, couleurs de bloc
+  par écran, polices, cotes). Polices : Oswald 500/600/700 (titres, onglets, boutons, chiffres, capitales) et Roboto
+  Condensed 400/500/700 (texte courant).
+- **Échelle** (`UIKit.podiumRoot`, `PodiumRules.scale`) : une seule `UIScale` = min(largeur / 1920, hauteur / 1080) ; toutes
+  les cotes en Offset de la maquette 1080p. Chaque bloc s'ancre à son bord : la barre s'étire, le bloc part de son pied
+  (x 840) et s'allonge jusqu'au bord droit (21:9 : plus long ; 16:10 : échelle par la largeur, bloc prolongé en bas).
+- **Un px CSS n'est pas un TextSize** (mesuré dans Studio, `GetTextBoundsAsync` contre la maquette) : Roblox dessine
+  Oswald 1,45 fois plus petit et Roboto Condensed 1,13 fois. `UIKit.podiumText({ css = …, kind = "display" | "body" })`
+  convertit ; au-delà de TextSize 100 (plafond Roblox), une `UIScale` « PodiumGrow » agrandit le texte (sa `Size` doit
+  être en Offset). Pas d'interlettrage dans Roblox : les textes à +0,04 à +0,12 em sont 5 à 8 % moins larges que la
+  maquette (accepté). Plancher : sous l'échelle 0,7, un texte de 16 px ne descend plus sous 11,2 px réels
+  (`PodiumRules.flooredCss`, sans saut de taille à 0,7).
+- **Inclinaison** (`UIKit.slant`) : un rectangle tourné de 12° dans un cadre `ClipsDescendants` qui le coupe en haut et en
+  bas donne un parallélogramme exact, de toute taille, sans image à publier (un `ClipsDescendants` non tourné découpe
+  bien ses enfants tournés). La boîte droite (`Size`) est celle du CSS ; le parallélogramme la déborde de la moitié de son
+  décalage, comme un `skewX(-12deg)` centré. Contour : `Stroke` (côtés par `UIStroke`, haut et bas par deux filets).
+  Grand bloc (`UIKit.podiumSlab`) : rectangle tourné dont le bord gauche passe par son pied, rayures enfants du rectangle
+  (donc inclinées comme la maquette), filet jaune de même, mot géant droit (`UIStroke` sur un texte à
+  `TextTransparency` 1, contour blanc à 16 %). Coin coupé (`UIKit.cutCorner`) : carré tourné de 45° à la couleur du fond.
+  Losanges de rareté (`UIKit.diamonds`) : carrés tournés, vide pour d'origine.
+- **Piège : pas de taille automatique autour d'un élément incliné.** Ses cadres sont en Scale : un parent en
+  `AutomaticSize` grandissait sans fin (l'onglet INVENTAIRE faisait 800 px). Caler la largeur sur le contenu avec
+  `UIKit.fitWidth(cible, source, marge)`.
+- **Barre du haut** (`PodiumBar`, sur toutes les pages du menu, `ScreenGui` `MenuTabs`) : encre, 96 px, zone des
+  boutons Roblox libre jusqu'à x ≈ 285 (le titre « SURF FFA » est retiré), onglets à partir de x 402 : INVENTAIRE · (SHOP
+  avec `SHOP_ENABLED`) · INFOS · APPRENDRE · JOUER · RÉGLAGES · FEEDBACK. Onglet ouvert en blanc souligné d'un trait jaune
+  incliné de 6 px ; JOUER en bloc jaune, cerné d'encre puis de blanc quand le lobby est ouvert. Dollars à droite ;
+  gemmes seulement avec `SHOP_ENABLED` (décision de l'utilisateur). Message ponctuel (`MainMenu.showNotice`) sous la
+  barre, sur une pastille d'encre. Écarts acceptés : JOUER plus à gauche que la maquette (SHOP et pastille des caisses
+  masqués), pas d'interlettrage.
+
+## Inventaire (charte Podium)
+
+Page d'accueil du menu (onglet INVENTAIRE, ex-ARMES). Code : `src/client/ui/InventoryScreen.luau`, règles pures
+`InventoryScreenRules` (tri, filtres, compteurs, noms ; testées). Maquette : `D-Podium.png`, cotes `D-Podium.html`.
+
+- **Fond opaque** : la scène 3D de l'accueil n'est plus rendue sur cette page (`MenuScene.setHidden` : la caméra regarde
+  le ciel au-dessus de la copie de la map ; la sortir du workspace coûterait ~0,1 s à chaque changement d'onglet). Les
+  autres pages retrouvent le personnage, déjà recentré, qui tient le sniper équipé.
+- **Colonne** (x 48, y 126, 750 px) : « INVENTAIRE » et le compte (« 25 skins · AWP » ; plusieurs couteaux : « · COUTEAU ») ;
+  emplacements inclinés SNIPER et COUTEAU (TENUE en 3e avec `OUTFITS_ENABLED`) : actif en blanc à texte d'encre,
+  numéro, nom, skin équipé (« Irezumi » ; plusieurs couteaux : « M9 Bayonet Couchant ») et son rendu ; filtres Tous puis
+  ◆◆◆◆ à ◆ avec leur compteur, trait jaune sous l'actif ; grille de 3 cartes de 135 px qui défile (coin haut droit coupé de
+  24 px, barre de rareté de 6 px à gauche, rendu, nom, losanges, pastille ÉQUIPÉ jaune ; regardée : fond plus clair et
+  anneau blanc de 3 px ; survol : fond `CardHover`, carte levée de 3 px). Pas de bandeau CAISSES tant que `SHOP_ENABLED`
+  est faux.
+- **Ordre** (décision de l'utilisateur) : les d'origine, l'équipée, puis du plus rare au plus courant, ordre du catalogue
+  à rareté égale. **Couteaux** (décision du 18/12) : une seule grille, une carte d'origine par couteau possédé, nommée par
+  le modèle (KARAMBIT, M9 BAYONET…), puis leurs skins.
+- **Bloc et fiche** : bloc à la couleur de la rareté du skin regardé, son nom en mot géant ; rendu de l'arme (1020 x 330 à
+  x 900, y 285, tourné de −7°, cadre agrandi de 9 % pour compenser la marge du rendu) ; en bas à droite (66 / 60) :
+  pastille d'encre à 82 % « ◆◆◆ EXCEPTIONNEL · AWP », nom en Oswald 156 à ombre, puis ✓ ÉQUIPÉ (contour blanc, encre à
+  55 %) ou ÉQUIPER (jaune). Un nom trop long (CUIR DE CORDOUE) rétrécit pour tenir en 920 px, à droite du bord du bloc.
+- **Rendus** (`UIKit.weaponSilhouette`, `mirrored`) : armes vues de l'autre face, **canon à gauche** comme toutes les
+  images de la maquette, lumière venue de la caméra (la lumière par défaut éclairait l'autre face). Grand rendu et
+  emplacements avec un ciel neutre (`UIKit.addEnvironmentSky`, piste de #772 : sans `Sky`, skins plats et flous) ; les
+  cartes n'en ont pas (coût par image).
+- **Logique** : seuls les items possédés ; un clic regarde, ÉQUIPER équipe (remote `EquipItem`, l'écran suit la
+  réponse du serveur, pas d'affichage optimiste) ; touches des emplacements (1 et 2, réglables), R1 / L1 à la manette,
+  molette (sur la grille, ou une rangée par cran ailleurs sur la page). Quitter la page ramène SNIPER, Tous, l'équipé.
+- **Retiré de l'accueil** : l'ancien écran d'équipement (`EquipmentScreen`, #280/#308) et la fiche de statistiques
+  (`StatsCard`, gardée pour l'étape Lobby, maquette E-Accueil). L'onglet EFFET (#566, masqué avec le shop) n'existe pas
+  dans l'Inventaire : à refaire avec le shop.
+- Écarts connus avec la maquette : pas d'ombre portée floue sous le grand rendu ; petits rendus des cartes un peu moins
+  remplis que les images de la maquette (marge du cadrage) ; interlettrage absent.
+
+## La direction précédente : « Ligne de mire »
+
+Encore valable pour les écrans pas encore passés en Podium (liste en tête de ce document).
 
 **Principe : l'interface est faite de la matière du jeu.** Le déclic est venu d'un exemple de jeu de samouraï, dont la roue
 d'armes est faite d'encre, de sang et de vrais sabres. Ici, la matière est le canyon de rampes, l'AWP et le tir.
@@ -87,52 +167,16 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
 
 ## Comment c'est construit
 
-- `src/client/ui/MainMenu.luau` : accueil (titre, onglets, fiche de statistiques, écran d'équipement ; rien ne se
-  tire). **Écran d'équipement (#280, disposition de #308, `src/client/ui/EquipmentScreen.luau`)** : l'onglet ARMES le
-  porte. **Disposition validée par l'utilisateur en #308**, d'après une capture d'un écran de choix d'arme d'un autre
-  FPS, prise pour sa disposition et non pour son style (palette et police inchangées). Tout tient à gauche, le personnage est au tiers droit (`MenuScene`, section « Menu : accueil sur la map »).
-  De haut en bas : « ÉQUIPEMENT » puis l'emplacement actif en Oswald gras 52 px à ombre, suivi de l'étiquette ambrée
-  « EMPLACEMENT n » ; à droite du titre, rendu texturé de l'arme montrée (`UIKit.weaponSilhouette` avec `textured`, un
-  `ViewportFrame` par viewmodel, gardé) ; nom « AWP / D'ORIGINE » avec l'étiquette « ÉQUIPÉ » pleine en rouge d'impact,
-  ou « CLIC POUR ÉQUIPER » en contour quand l'arme survolée ne l'est pas, catégorie de l'arme dessous ; onglets
-  « 1 · SNIPER » et « 2 · COUTEAU » (`MenuShot.boxChoice` : actif en boîte ambrée à texte sombre, survol en rouge
-  d'impact) ; grille de
-  cartes sur quatre colonnes : la rangée des armes possédées, puis « SKINS · ARME » et les rangées de skins (silhouette,
-  nom, coche et trait rouge d'impact sur l'équipé, contour rouge au survol). **Rareté d'un skin** (choix de
-  l'utilisateur) : bande de 4 px à sa couleur sur le bord gauche de la carte et son nom (COMMUN, RARE, EXCEPTIONNEL, LÉGENDAIRE en rouge vif) en
-  couleur en haut à gauche, mini-rendu descendu et réduit d'autant ; dans la ligne de nom, étiquette pleine à sa couleur
-  entre le nom et « ÉQUIPÉ » (texte sombre sur le gris de COMMUN). Rareté lue dans la caisse de l'arme
-  (`ShopCatalog.rarityOf`) : un skin qu'aucune caisse ne donne et le skin d'origine n'en ont pas, et les
-  skins restent dans l'ordre du catalogue (tri par rareté écarté). Les cases restantes d'une rangée sont
-  vides et barrées d'une croix : elles tiennent la grille tant qu'il y a une ou deux armes. La grille est une
-  `ScrollingFrame` qui descend jusqu'au-dessus de l'aide (une rangée et demie de skins visible, la rangée coupée montre
-  qu'il y a une suite, fine barre ambrée) : armes, libellé et skins défilent, titre, nom et onglets restent fixes. La
-  molette la fait défiler (sens naturel, pas le réglage de la barre d'armes), d'une rangée par cran quand la souris est
-  ailleurs sur l'accueil ; elle ne change plus d'emplacement (sinon les skins au-delà de la première rangée étaient
-  inaccessibles). Changer d'emplacement remonte la grille, équiper un skin garde la position. Aide en bas à gauche,
-  touches en boîte (« MOLETTE » défiler, « CLIC » équiper, « ENREGISTRÉ AUSSITÔT »). **Plus de stats d'arme**
-  (barres dégâts, cadence, précision retirées en #308 : inutiles tant qu'aucune autre arme n'est prévue).
-  Un clic sur un onglet ou sa touche (réglée dans TOUCHES, 1 et 2 par défaut) change d'emplacement actif (SNIPER à
-  l'arrivée et au retour sur l'accueil). Le personnage tient l'arme de
-  la carte survolée, sinon celle de l'emplacement actif ; le nom et le rendu suivent. Un clic équipe : remote
-  `EquipItem`, l'écran ne change qu'à la réponse du serveur (attribut `EquippedItems`, les deux attributs posés
-  ensemble ne déclenchent qu'une mise à jour, `LocalInventory.onChanged` différé), pas d'affichage optimiste. **Seuls
-  les items possédés apparaissent**, jamais grisés ni verrouillés. Piège : le fond de coin (`cornerScrim`
-  « BottomLeft ») est créé après la colonne de gauche ; à ZIndex égal il passait devant et voilait la grille, il est
-  donc en ZIndex 0. Non traité : en 4:3, la grille passe sur le personnage. La grille s'arrête au-dessus de la fiche de
-  statistiques quand la fenêtre est trop étroite pour les mettre côte à côte (16:10, 4:3 ; `avoidStats`, comparaison
-  des positions absolues) ; en 16:9 elle descend jusqu'à l'aide.
-  Pistes rejetées : liste en texte seul qui s'ouvre au clic sur un emplacement (premier rendu de #280, refusé :
-  « quand il faut deviner quelque chose en UX c'est une mauvaise chose ») ; armes puis skins en deux temps avec retour
-  « ‹ ARMES » ; emplacements à gauche et liste à droite du personnage (#280, remplacé en #308). **Libellés ambrés :
-  16 px gras à ombre** (`UIKit.accentLabel`) ; à 13 px avec contour noir, l'utilisateur les trouvait illisibles (la
-  taille plus que la couleur). Les onglets sont dans leur propre `ScreenGui` (`MenuTabs`, DisplayOrder 4), au-dessus des écrans
-  secondaires, avec le titre du jeu (« SURF FFA », « COMBAT DE SURF »), affiché sur toutes les pages (#308). **Onglet
-  ouvert en os vif souligné d'ambre** (#308) : avant, JOUER était le seul onglet marqué (plus gros, souligné de
-  rouge) et l'onglet ouvert à peine plus clair, on ne savait pas sur quelle page on était. JOUER reste plus gros ;
-  depuis #523 il ouvre une page (le lobby) et se souligne comme les autres quand elle est ouverte. Sous les onglets, un message ponctuel (`MainMenu.showNotice`, 5 s, rouge d'impact à ombre) explique un
-  retour au menu imprévu, par exemple une apparition impossible (#219) ; rendu provisoire, pas encore validé.
-- **Fiche de statistiques (#301, `src/client/ui/StatsCard.luau`)** : sur l'accueil (pas d'onglet en plus, choix de
+- `src/client/ui/MainMenu.luau` : menu (barre du haut `PodiumBar`, page Inventaire, rien ne se tire), décrit dans
+  « Charte Podium » et « Inventaire » en tête de ce document. Les onglets sont dans leur propre `ScreenGui` (`MenuTabs`,
+  DisplayOrder 4), au-dessus des écrans secondaires. **Ancien écran d'équipement (#280, disposition de #308,
+  `EquipmentScreen`, retiré pour l'Inventaire Podium)** : grille à gauche du personnage, rareté en bande et libellé,
+  aide de touches en bas ; son code est dans l'historique git. Pistes rejetées alors, toujours valables : liste en
+  texte seul qui s'ouvre au clic sur un emplacement (« quand il faut deviner quelque chose en UX c'est une mauvaise
+  chose ») ; armes puis skins en deux temps avec retour « ‹ ARMES » ; libellés de 13 px (illisibles, la taille plus que
+  la couleur) ; la molette ne change pas d'emplacement (sinon les skins au-delà de la première rangée sont
+  inaccessibles).
+- **Fiche de statistiques (#301, `src/client/ui/StatsCard.luau`)** : **retirée de l'accueil depuis l'Inventaire Podium (décision du 18/12), elle revient avec l'étape Lobby (maquette E-Accueil)** ; avant, sur l'accueil (pas d'onglet en plus, choix de
   l'utilisateur), en bas à droite sous les pieds du personnage (#308 : la grille d'équipement occupe la gauche, la
   fiche prend la place des stats d'arme de la référence), sur un fond de coin (`cornerScrim` « BottomRight »). Cinq
   colonnes de 74 px séparées par des filets comme les onglets (~460 px en tout : à 84 px, la fiche mordait sur la
@@ -552,9 +596,9 @@ règles du groupe : `docs/architecture.md` « Lobby entre amis ».
 - Studio : `DebugFriends` (cf. `docs/architecture.md`) pour voir la liste remplie ; groupe à 2 avec l'onglet Test,
   « Clients and Servers », 2 joueurs (`DebugFriends` sur chacun, REJOINDRE l'autre).
 
-## Onglet TENUE de l'écran d'équipement (#521)
+## Emplacement TENUE de l'Inventaire (#521)
 
-Troisième onglet de l'écran d'équipement (« 3 · TENUE »), après SNIPER et COUTEAU : carte D'ORIGINE puis tenues
+Depuis l'Inventaire Podium, 3e emplacement (TENUE) avec `InventoryRules.OUTFITS_ENABLED`, même langage visuel (non vérifié en jeu : tenues masquées). Avant, troisième onglet de l'écran d'équipement (« 3 · TENUE »), après SNIPER et COUTEAU : carte D'ORIGINE puis tenues
 possédées, chacune avec un portrait du buste habillé (`UIKit.outfitPortrait`) et sa rareté. Survoler une carte habille
 le personnage de l'accueil (`MenuScene.previewOutfit`), cliquer l'équipe ; quitter l'onglet remet la tenue équipée.
 Pas de rendu d'arme dans cet onglet. L'achat se fait au shop, sur le portant à vêtements (voir « Portant des tenues ») :
@@ -790,7 +834,7 @@ workspace pendant la partie) :
   droit de l'image et laisse la gauche à l'écran d'équipement. Un lacet plutôt qu'un décalage (`shift`) : la caméra
   ne bouge pas, elle ne risque pas d'entrer dans un mur du couloir. Hors de l'onglet ARMES, le lacet revient à 0 en
   douceur (`MenuScene.setCentered`, appelé par `MainMenu.setPage`) : le personnage repasse au centre, derrière le bloc
-  de l'écran ouvert. Flou du fond : `DepthOfFieldEffect` posé sous la caméra le temps du menu.
+  de l'écran ouvert. **Depuis l'Inventaire Podium**, la scène n'est plus rendue sur l'accueil (`MenuScene.setHidden`, fond opaque) et réapparaît directement centrée sur les autres pages (lacet posé, sans pivot). Flou du fond : `DepthOfFieldEffect` posé sous la caméra le temps du menu.
   À la fermeture, `MenuScene.stop` rend `CameraConfig.DEFAULT_FOV`, jamais un FOV capturé à l'ouverture (#352) : au
   premier menu la caméra vaut encore 70 (défaut Roblox), et `FPSCamera.init` peut passer avant `stop` (personnage
   arrivé complet avant la fin des volets), qui remettait alors 70 en partie. Mesure : en contexte `Client`, écouter
@@ -821,7 +865,7 @@ INFOS · APPRENDRE · JOUER · RÉGLAGES · FEEDBACK), ni récompense du jour, n
 Le solde en dollars en haut à droite et le « +N $ » de fin de manche restent visibles depuis #736 (interrupteur
 `EARNING_ENABLED`, voir « Dollars ») ; les gemmes ne s'affichent nulle part. Les tenues restent masquées par leur
 propre interrupteur (`InventoryRules.OUTFITS_ENABLED`, #704 : pas d'onglet TENUE). L'onglet EFFET de l'équipement
-est masqué par `SHOP_ENABLED` (les effets viennent des caisses) : l'équipement n'a plus que 1 · SNIPER et 2 · COUTEAU.
+est masqué par `SHOP_ENABLED` (les effets viennent des caisses) ; l'Inventaire Podium n'a pas d'emplacement EFFET : à refaire avec le retour du shop.
 Le code des écrans (`ShopScreen`,
 `ShopScene`, `CreditPackWindow`, `DailyRewardBlock`, `OutfitShopPanel`) reste en place, construit mais jamais ouvert.
 Réactiver : `SHOP_ENABLED = true` (côté serveur aussi, cf. `docs/economie.md`). Les sections ci-dessous décrivent les

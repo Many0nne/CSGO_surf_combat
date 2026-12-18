@@ -289,13 +289,15 @@ end
 -- Cette méthode permet de dessiner la silhouette plate d'une arme, de profil, à partir des MeshParts de son viewmodel
 -- (bras exclus) lorsqu'une icône d'arme est créée (barre d'armes, équipement) ; la teinte vient de ImageColor3.
 -- `textured` (#308) : l'arme garde ses textures et ses couleurs, éclairée, pour un grand rendu plutôt qu'une icône ;
--- habillée du skin `skinId` (#268, nil : d'origine).
+-- habillée du skin `skinId` (#268, nil : d'origine). `mirrored` (Inventaire Podium) : vue de l'autre face, pointe à
+-- gauche, comme les rendus de la maquette.
 function UIKit.weaponSilhouette(
 	parent: GuiObject,
 	viewmodelName: string,
 	aspect: number,
 	textured: boolean?,
-	skinId: string?
+	skinId: string?,
+	mirrored: boolean?
 ): ViewportFrame
 	local fov = 15
 	local viewport = UIKit.create("ViewportFrame", {
@@ -343,7 +345,13 @@ function UIKit.weaponSilhouette(
 	local halfHeight = math.max(extents.X / 2 / aspect, extents.Y / 2) * 1.08
 	local distance = halfHeight / math.tan(math.rad(fov / 2)) + extents.Z
 	local camera = UIKit.create("Camera", { FieldOfView = fov, Parent = viewport })
-	camera.CFrame = profile * CFrame.new(0, 0, distance)
+	camera.CFrame = if mirrored
+		then profile * CFrame.Angles(0, math.pi, 0) * CFrame.new(0, 0, distance)
+		else profile * CFrame.new(0, 0, distance)
+	if mirrored then
+		-- Lumière du côté de la caméra, un peu plongeante : la lumière par défaut éclairait l'autre face
+		viewport.LightDirection = (camera.CFrame.LookVector - camera.CFrame.UpVector * 0.6).Unit
+	end
 	viewport.CurrentCamera = camera
 	return viewport
 end
@@ -1059,6 +1067,50 @@ function UIKit.slant(props: { [string]: any }): (Frame, Frame)
 		end
 	end
 	return holder, fill
+end
+
+-- Cette méthode permet de caler la largeur de `target` sur celle de `source` (plus `extra` px de maquette) lorsque le
+-- contenu d'un élément Podium change de taille (texte, langue) ; `onFit(largeur)` suit. Une taille automatique ne sert
+-- pas ici : elle boucle avec les éléments inclinés, dont les cadres sont en Scale.
+function UIKit.fitWidth(target: GuiObject, source: GuiObject, extra: number, onFit: ((number) -> ())?)
+	local function fit()
+		local root = source:FindFirstAncestor("PodiumRoot")
+		local scale = root and root:GetAttribute("Scale")
+		local width = source.AbsoluteSize.X / (if type(scale) == "number" and scale > 0 then scale else 1)
+		target.Size = UDim2.new(0, width + extra, target.Size.Y.Scale, target.Size.Y.Offset)
+		if onFit then
+			onFit(width)
+		end
+	end
+	source:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	task.defer(fit)
+end
+
+-- Ciel neutre des rendus d'arme (#772) : sans `Sky`, un ViewportFrame n'a pas d'éclairage d'environnement et les skins
+-- (normal map, rugosité) paraissent plats et flous. Côtés : image grise sombre déjà publiée (décor de #772), haut et
+-- bas : texture grise du moteur ; rien à publier.
+local ENV_SKY_SIDE = "rbxassetid://78255567370244"
+local ENV_SKY_POLE = "rbxasset://textures/SurfacesDefault.png"
+local envSkySource: Sky? = nil
+
+-- Cette méthode permet de donner un ciel neutre à un rendu d'arme lorsqu'il doit montrer le relief et les reflets du skin.
+function UIKit.addEnvironmentSky(viewport: ViewportFrame): Sky
+	if not envSkySource then
+		local source = Instance.new("Sky")
+		source.Name = "EnvironmentSky"
+		source.SkyboxBk = ENV_SKY_SIDE
+		source.SkyboxFt = ENV_SKY_SIDE
+		source.SkyboxLf = ENV_SKY_SIDE
+		source.SkyboxRt = ENV_SKY_SIDE
+		source.SkyboxUp = ENV_SKY_POLE
+		source.SkyboxDn = ENV_SKY_POLE
+		source.CelestialBodiesShown = false
+		source.StarCount = 0
+		envSkySource = source
+	end
+	local sky = (envSkySource :: Sky):Clone()
+	sky.Parent = viewport
+	return sky
 end
 
 -- Cette méthode permet de poser (ou de redessiner) les losanges d'une rareté lorsqu'une carte, un filtre ou une pastille

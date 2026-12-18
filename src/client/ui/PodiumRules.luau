@@ -42,6 +42,13 @@ function PodiumRules.textSize(css: number, kind: TextKind, scale: number?): (num
 	return P.MaxTextSize, size / P.MaxTextSize
 end
 
+-- Cette méthode permet de donner la hauteur de ligne (TextSize à l'échelle 1) d'un texte de la maquette lorsqu'un cadre
+-- de texte est dimensionné.
+function PodiumRules.lineHeight(css: number, kind: TextKind): number
+	local size, grow = PodiumRules.textSize(css, kind, 1)
+	return size * grow
+end
+
 -- Cette méthode permet de donner le décalage horizontal d'un élément incliné de hauteur `height` (haut décalé vers la
 -- droite de height x tan 12°) lorsque sa forme ou son cadre de découpe est calculé.
 function PodiumRules.skewShift(height: number): number

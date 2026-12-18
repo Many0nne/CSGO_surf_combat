@@ -83,15 +83,9 @@ local function textTab(nav: Frame, tab: Tab, order: number, onSelect: (string) -
 		Parent = button,
 	})
 	-- Largeur suivie du texte (langue, graisse de l'onglet ouvert) : une taille automatique bouclait avec le trait incliné
-	local function fit()
-		local root = button:FindFirstAncestor("PodiumRoot")
-		local scale = root and root:GetAttribute("Scale")
-		local width = label.AbsoluteSize.X / (if type(scale) == "number" and scale > 0 then scale else 1)
-		button.Size = UDim2.fromOffset(width + 2 * TAB_PAD, NAV_HEIGHT)
+	UIKit.fitWidth(button, label, 2 * TAB_PAD, function(width: number)
 		underline.Size = UDim2.fromOffset(width, UNDERLINE)
-	end
-	label:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-	task.defer(fit)
+	end)
 	local active = false
 	button.MouseEnter:Connect(function()
 		label.TextColor3 = PC.Text

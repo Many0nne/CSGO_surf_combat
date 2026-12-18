@@ -1,8 +1,7 @@
 -- Menu principal (docs/ui.md) : on choisit à la souris système, rien ne se tire. Barre du haut de la charte « Podium »
 -- (PodiumBar : INVENTAIRE · SHOP · INFOS · APPRENDRE · JOUER · RÉGLAGES · FEEDBACK, monnaies à droite), au-dessus des
 -- écrans secondaires, qui s'ouvrent dessous. L'onglet INVENTAIRE est la page d'accueil : fond d'encre opaque et grand
--- bloc incliné (la scène 3D de l'accueil y est masquée, MenuScene.setHidden), écran d'équipement à gauche
--- (EquipmentScreen). Les autres pages gardent le personnage du jeu en pose sur une copie de la map (#253, MenuScene)
+-- bloc incliné (InventoryScreen ; la scène 3D de l'accueil y est masquée, MenuScene.setHidden). Les autres pages gardent le personnage du jeu en pose sur une copie de la map (#253, MenuScene)
 -- derrière leur bloc. Récompense du jour (#616, DailyRewardBlock) sous le solde, avec le shop.
 -- JOUER ouvre le lobby (#523, LobbyScreen) : page du menu comme les autres, d'où LANCER fait entrer dans la manche.
 local Players = game:GetService("Players")
@@ -13,23 +12,15 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local WalletRules = require(Shared:WaitForChild("WalletRules"))
 local EconomyRules = require(Shared:WaitForChild("EconomyRules"))
-local InventoryRules = require(Shared:WaitForChild("InventoryRules"))
-local Locale = require(Shared:WaitForChild("Locale"))
-local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
-local LocalInventory = require(script.Parent.Parent.systems.inventory.LocalInventory)
 local LocalWallet = require(script.Parent.Parent.systems.inventory.LocalWallet)
 local MenuScene = require(script.Parent.Parent.systems.game.MenuScene)
-local EquipmentScreen = require(script.Parent.EquipmentScreen)
+local InventoryScreen = require(script.Parent.InventoryScreen)
 local MenuCursor = require(script.Parent.MenuCursor)
 local MenuPage = require(script.Parent.MenuPage)
 local MenuShot = require(script.Parent.MenuShot)
 local PodiumBar = require(script.Parent.PodiumBar)
-local PodiumRules = require(script.Parent.PodiumRules)
-local StatsCard = require(script.Parent.StatsCard)
 local DailyRewardBlock = require(script.Parent.DailyRewardBlock)
 local UIKit = require(script.Parent.UIKit)
-
-local P = UITheme.Podium
 
 export type Page = "home" | "shop" | "infos" | "learn" | "settings" | "feedback" | "lobby"
 
@@ -65,9 +56,7 @@ if not EconomyRules.SHOP_ENABLED then
 end
 local gui: ScreenGui
 local tabsGui: ScreenGui
-local content: Frame
-local backdrop: Frame -- fond d'encre et grand bloc de l'Inventaire (charte Podium)
-local slab: UIKit.PodiumSlab
+local content: Frame -- page Inventaire (charte Podium)
 local bar: PodiumBar.Bar
 local callbacks: { [string]: (() -> ())? } = {}
 local currentPage: Page = "home"
@@ -188,54 +177,20 @@ local function buildReward(root: Frame)
 	})
 end
 
--- Cette méthode permet de montrer dans le grand bloc de l'Inventaire le skin équipé du sniper (couleur de sa rareté,
--- nom en mot géant) lorsque l'équipement change.
-local function paintSlab()
-	local loadout = LocalInventory.equipped()[InventoryRules.SLOTS[1]]
-	local skin = loadout and loadout.skin and InventoryRules.item(loadout.skin)
-	local key = PodiumRules.rarityKey(if skin then ShopCatalog.rarityOf(skin) else nil)
-	slab.setColor(P.Rarity[key].slab)
-	slab.setWord(if skin and skin.name then skin.name else Locale.t("D'ORIGINE"))
+-- Cette méthode permet de construire la page Inventaire (fond d'encre opaque, grand bloc, écran Inventaire) dans sa
+-- racine Podium lorsque le menu est initialisé.
+local function buildInventory()
+	content = UIKit.podiumRoot(gui)
+	InventoryScreen.build(content)
 end
 
--- Cette méthode permet de poser le fond de l'Inventaire (encre opaque, grand bloc incliné) sous l'écran d'équipement
--- lorsque le menu est initialisé.
-local function buildBackdrop()
-	backdrop = UIKit.podiumRoot(gui)
-	backdrop.ZIndex = 0
-	UIKit.frame({
-		Name = "Ink",
-		BackgroundColor3 = P.Colors.Ink,
-		Size = UDim2.fromScale(1, 1),
-		ZIndex = 0,
-		Parent = backdrop,
-	})
-	slab = UIKit.podiumSlab(backdrop, P.Rarity.origin.slab)
-	paintSlab()
-	LocalInventory.onChanged(paintSlab)
-	Locale.onChanged(function()
-		paintSlab()
-	end)
-end
-
--- Cette méthode permet de construire l'accueil (statistiques, écran d'équipement) lorsque le menu est initialisé.
-local function buildContent(root: Frame)
-	content = UIKit.frame({ Name = "Content", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = root })
-	-- Colonne de gauche, décalée d'un bloc sous la barre de Roblox dans les petites fenêtres (#306)
-	local column =
-		UIKit.frame({ Name = "LeftColumn", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = content })
-	local statsCard = StatsCard.build(content)
-	EquipmentScreen.build(content, column, statsCard, StatsCard.Reserved)
-	MenuPage.followTopbar(root, column)
-end
-
--- Cette méthode permet de passer les touches et la molette à l'écran d'équipement lorsque le joueur est sur l'accueil.
+-- Cette méthode permet de passer les touches et la molette à l'Inventaire lorsque le joueur est sur l'accueil.
 local function onWeaponInput(input: InputObject, processed: boolean)
 	-- Saisie du chat (#541) : la molette y fait défiler le fil, pas les emplacements
 	if processed or currentPage ~= "home" or UserInputService:GetFocusedTextBox() then
 		return
 	end
-	EquipmentScreen.onInput(input)
+	InventoryScreen.onInput(input)
 end
 
 -- Cette méthode permet de créer un ScreenGui du menu lorsque celui-ci est initialisé.
@@ -276,10 +231,7 @@ function MainMenu.init(
 	gui = makeGui("MainMenu", 1)
 	-- La barre passe au-dessus des écrans secondaires (DisplayOrder 2 et 3), qui s'ouvrent dessous
 	tabsGui = makeGui("MenuTabs", 4)
-	buildBackdrop()
-	local contentRoot = UIKit.scaledRoot(gui)
-	contentRoot.ZIndex = 1
-	buildContent(contentRoot)
+	buildInventory()
 	bar = PodiumBar.build(UIKit.podiumRoot(tabsGui), TABS, goTo, EconomyRules.SHOP_ENABLED)
 	if EconomyRules.EARNING_ENABLED then
 		bindBalance()
@@ -310,7 +262,6 @@ function MainMenu.setPage(page: Page)
 	end
 	currentPage = page
 	content.Visible = page == "home"
-	backdrop.Visible = page == "home"
 	bar.setActive(page)
 	if rewardBlock then
 		rewardBlock.setTop(if page == "shop" then REWARD_SHOP_Y else REWARD_Y)
@@ -319,7 +270,7 @@ function MainMenu.setPage(page: Page)
 	MenuScene.setCentered(page ~= "home")
 	MenuScene.setHidden(page == "home")
 	if page ~= "home" then
-		EquipmentScreen.reset()
+		InventoryScreen.reset()
 	end
 end
 
@@ -373,7 +324,7 @@ function MainMenu.hide()
 	tabsGui.Enabled = false
 	MenuCursor.hide()
 	if wasOpen then
-		EquipmentScreen.reset()
+		InventoryScreen.reset()
 	end
 	-- Verrou d'une action exclusive levé ici : sans cela, les choix du menu en partie et de ses Réglages restaient sans
 	-- effet (#157). Aucun choix ne le pose plus depuis #523 (JOUER ouvre le lobby)
