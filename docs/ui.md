@@ -1,9 +1,10 @@
 # Direction artistique de l'interface
 
 Référence pour tout nouvel écran. **Transition en cours vers la charte « Podium »** (décembre 2026, section suivante),
-écran par écran, chacun validé en jeu par l'utilisateur avant le suivant. Déjà en Podium : la barre du haut du menu et
-l'Inventaire. Encore en « Ligne de mire » (sections plus bas, valables pour eux jusqu'à leur tour) : Lobby (JOUER),
-Réglages, Infos, Apprendre, Feedback, Shop, menu en partie, HUD de partie, classement, réapparition, fin de round.
+écran par écran, chacun validé en jeu par l'utilisateur avant le suivant. Déjà en Podium : la barre du haut du menu,
+l'Inventaire et le Lobby (JOUER, page d'arrivée du menu). Encore en « Ligne de mire » (sections plus bas, valables pour
+eux jusqu'à leur tour) : Réglages, Infos, Apprendre, Feedback, Shop, menu en partie, HUD de partie, classement,
+réapparition, fin de round.
 
 ## Charte « Podium » (étape 1 : socle et Inventaire)
 
@@ -52,7 +53,8 @@ jeu ») a été annulée par #791 ; son code reste sur `origin/archive/refonte-u
 
 ## Inventaire (charte Podium)
 
-Page d'accueil du menu (onglet INVENTAIRE, ex-ARMES). Code : `src/client/ui/InventoryScreen.luau`, règles pures
+Onglet INVENTAIRE (ex-ARMES ; page d'accueil du menu jusqu'à l'étape Lobby, qui l'a remplacée par le lobby). Clé de page
+`inventory` (`MainMenu`), écran analytics `menu_home` gardé. Code : `src/client/ui/InventoryScreen.luau`, règles pures
 `InventoryScreenRules` (tri, filtres, compteurs, noms ; testées). Maquette : `D-Podium.png`, cotes `D-Podium.html`.
 
 - **Fond opaque** : la scène 3D de l'accueil n'est plus rendue sur cette page (`MenuScene.setHidden` : la caméra regarde
@@ -83,10 +85,65 @@ Page d'accueil du menu (onglet INVENTAIRE, ex-ARMES). Code : `src/client/ui/Inve
   réponse du serveur, pas d'affichage optimiste) ; touches des emplacements (1 et 2, réglables), R1 / L1 à la manette,
   molette (sur la grille, ou une rangée par cran ailleurs sur la page). Quitter la page ramène SNIPER, Tous, l'équipé.
 - **Retiré de l'accueil** : l'ancien écran d'équipement (`EquipmentScreen`, #280/#308) et la fiche de statistiques
-  (`StatsCard`, gardée pour l'étape Lobby, maquette E-Accueil). L'onglet EFFET (#566, masqué avec le shop) n'existe pas
+  (`StatsCard`, passée sur le lobby à l'étape suivante). L'onglet EFFET (#566, masqué avec le shop) n'existe pas
   dans l'Inventaire : à refaire avec le shop.
+- Noms d'armes et viewmodels partagés avec le lobby : `WeaponLabels` (`weaponName`, `viewmodelOf`, `skinName`).
 - Écarts connus avec la maquette : pas d'ombre portée floue sous le grand rendu ; petits rendus des cartes un peu moins
   remplis que les images de la maquette (marge du cadrage) ; interlettrage absent.
+
+## Lobby (charte Podium, page d'arrivée)
+
+Onglet JOUER, **page d'arrivée du menu** (décision de l'utilisateur : le menu s'ouvre sur le lobby, comme la maquette).
+Code : `src/client/ui/LobbyScreen.luau` (son propre `ScreenGui`, DisplayOrder 2, sous la barre), règles pures
+`LobbyRules` (places du groupe, invitations en attente, ligne près de LANCER, style des lignes d'amis, ligne du
+loadout ; testées), statistiques `StatsCard`. Maquette : `E-Accueil.png`, cotes `E-Accueil.html`. Logique du groupe,
+des amis, de l'invitation, du suivi et du lancement inchangée (section « Lobby (#523) » plus bas, `docs/architecture.md`).
+
+- **Fond opaque**, scène 3D masquée comme sur l'Inventaire (`MenuScene.setHidden` sur `lobby` et `inventory`) ; grand
+  bloc bleu `P.Slab.Home` (`#1F4FE0`), mot géant « SURF FFA ».
+- **Colonne** (x 48, y 126, 732 px) : « LOBBY » (Oswald 51) et « Invite tes amis ou lance seul » ; GROUPE avec « n / max »
+  (max = `Players.MaxPlayers`, lu en jeu, jamais en dur : le groupe n'a pas d'autre limite que le serveur ; place
+  publiée réglée à **8** joueurs, `serverSize` lu par Open Cloud le 18/12). **Piège : Studio affiche 60**, valeur par
+  défaut de `Players.MaxPlayers` (lecture seule, en Edit comme en jeu), pas le réglage de la place publiée : dans
+  Studio, le lobby montre « 1 / 60 » et des rangées de 6, en jeu « 1 / 8 » et 2 rangées de 4. Places inclinées de
+  108 px (`LobbyRules.slotColumns`, `slotCount`) : toutes les places du serveur jusqu'à 12, sur une rangée jusqu'à 6 et
+  en deux rangées égales jusqu'à 12 (8 : 2 x 4) ; au-delà, rangées de 6, au moins une, une place libre de plus tant que
+  le serveur en a. Hôte en blanc avec pastille HÔTE jaune, membres sur `Card2` (présence dessous à
+  plusieurs), ami invité en attente en pointillés jaunes (« EN ATTENTE »), place libre en pointillés blancs « + Libre »
+  (`UIKit.dashedSlant`). Photo de profil Roblox (`rbxthumb` AvatarHeadShot) à la place des initiales de la maquette.
+  QUITTER LE GROUPE (à plusieurs) : bouton secondaire incliné après GROUPE. AMIS et « n EN LIGNE » (masqué sur une liste
+  vide), lignes de 69 px tous les 75 : filet de 6 px vert en ligne / gris hors ligne, avatar 45, nom (Roboto 700 22,
+  tronqué), statut (mots de `FriendRules`), bouton incliné 138 x 45 : INVITER ou REJOINDRE jaune pour un ami en ligne,
+  en contour hors ligne, « INVITÉ ✓ » une fois l'invitation envoyée, atténué si impossible. Raisons des actions
+  impossibles en bas de la colonne (16 px), la liste raccourcit d'autant.
+- **Invitation en attente** : notée à la fermeture du prompt de Roblox sur ses vrais destinataires
+  (`SocialService.GameInvitePromptClosed`), pas au clic ; nom gardé au moment de l'envoi ; expire après
+  `LobbyRules.PENDING_TIME` (300 s) ou à l'arrivée de l'ami dans le groupe. Seul : « EN ATTENTE DE n AMI(S) » près de
+  LANCER (sinon « TU PEUX LANCER SEUL ») ; à plusieurs : la ligne « qui lance » de `PartyRules.statusLine`.
+- **Loadout** (ancré à droite 60, haut 138, 780 x 294) : sniper (750 x 180, −7°) et couteau couché (−16°, `lie`
+  comme l'Inventaire ; cadre de la maquette 345 x 123 réduit à 88 % et remonté de 30 px : l'anneau du Karambit touchait
+  le bandeau) équipés, rendus par `UIKit.weaponSilhouette` avec leur skin et le ciel neutre, cadres
+  agrandis de 9 % ; refaits seulement quand l'équipement change pendant que le lobby est affiché (clé du loadout).
+  Bandeau « TON LOADOUT · AWP IREZUMI · KARAMBIT · MODIFIER → » (noms du catalogue, `LobbyRules.loadoutLine`) ; un clic
+  sur le loadout ouvre l'Inventaire.
+- **Mode et lancement** (ancrés en bas à droite : 66 / 54, 900 px) : pastille « MODE · FREE FOR ALL » (mot du HUD),
+  « SURF FFA » Oswald 168 à ombre, « COMBAT DE SURF », 5 statistiques (KILLS, MORTS, K/M, ROUNDS, VICTOIRES, ordre et
+  mots d'avant, « — » tant qu'inconnues) en cases inclinées d'encre à 55 %, puis la ligne d'état et LANCER (jaune, 96 px,
+  Oswald 45, ombre d'encre décalée de 9 px ; gris `Card2` quand on attend l'hôte ou pendant l'entrée en partie).
+- **Navigation** (`GameStateController`) : chaque onglet ferme l'écran ouvert (`closeScreens`) puis ouvre le sien ; un
+  écran qui se ferme seul (Feedback, Apprendre, Réglages, Infos) ramène au lobby. Pendant un changement d'onglet, le
+  lobby n'est pas rouvert entre-temps (`switchingPage`), sinon « open » puis « close » partaient au serveur. Retour de
+  partie : arrivée sur le lobby (présence `lobby`). Serveur d'entraînement : pas de lobby, arrivée sur l'Inventaire.
+  La touche du menu ouvre les Réglages depuis le lobby ou l'Inventaire. Chat : **pas au lobby** (décision de
+  l'utilisateur : la liste d'amis occupe le bas à gauche), seulement sur l'Inventaire et en partie.
+- **Studio** : attribut `DebugLobby` du joueur (`empty`, `failed`, `invited`, `longname`) pour voir la liste vide,
+  indisponible, un ami invité en attente ou un nom long ; INVITER reste atténué dans Studio (raison écrite en bas).
+- **Mesures** (Studio, 1920 x 1080 par le simulateur d'appareils, serveur et bots dans le même processus, donc bruité) :
+  46,8 ms/image lobby affiché, 46,3 sur l'Inventaire, 34,4 lobby masqué (menu vide) ; 2 `ViewportFrame`.
+- Écarts connus avec la maquette : pas d'interlettrage (titres 4 à 6 % moins larges, sous-titre à x 199 au lieu de 206) ;
+  ordre des statistiques d'avant (la maquette : ROUNDS, VICTOIRES, KILLS, K/M) ; « MODE · FREE FOR ALL » au lieu de
+  « CHACUN POUR SOI » ; avatars au lieu d'initiales colorées ; pas d'ombre floue sous les armes ; en 21:9, grand vide
+  bleu entre le filet et le loadout (règle d'ancrage du LISEZMOI).
 
 ## La direction précédente : « Ligne de mire »
 
@@ -580,7 +637,9 @@ Le joueur rejoue lui-même le geste de la démo, la démo sous les yeux.
 ## Lobby (#523)
 
 JOUER ouvre le lobby, même seul (un clic de plus, même chemin pour tous) ; LANCER entre dans la manche. Comportement et
-règles du groupe : `docs/architecture.md` « Lobby entre amis ».
+règles du groupe : `docs/architecture.md` « Lobby entre amis ». **Habillage remplacé par la charte Podium** (section
+« Lobby (charte Podium, page d'arrivée) ») : ce qui suit décrit l'ancien rendu « Ligne de mire » (plus de RETOUR, le
+lobby est la page d'arrivée) ; les mots des états, des statuts et des messages sont restés.
 
 - **Gabarit des écrans secondaires** (`LobbyScreen`, `MenuPage`) : titre « LOBBY », personnage recentré derrière le bloc.
   À la place des onglets en boîte, une ligne ambrée dit qui lance : « INVITE TES AMIS OU LANCE SEUL » (seul),

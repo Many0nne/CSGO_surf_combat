@@ -1,37 +1,35 @@
--- Fiche de statistiques de l'accueil (#301, docs/ui.md) : bloc discret en bas à droite (#308), sous les pieds du
--- personnage, sur un fond de coin. Une colonne par chiffre (os à ombre) avec son libellé ambré dessous : KILLS, MORTS, K/M, ROUNDS,
--- VICTOIRES. Lit l'attribut informatif `PlayerStats` du Player (StatsStore) : absent (chargement en cours ou en échec),
--- « — » partout plutôt que des zéros. Les kills sur bots ne comptent pas (ParticipantRules.killCountsInStats).
+-- Statistiques du joueur sur le grand bloc du lobby (charte « Podium », maquette E-Accueil, docs/ui.md « Lobby ») : une
+-- case inclinée d'encre à 55 % par chiffre (Oswald 33) avec son libellé dessous (16 px), serrées à droite : KILLS,
+-- MORTS, K/M, ROUNDS, VICTOIRES (mêmes mots qu'avant #301/#308). Lit l'attribut informatif `PlayerStats` du Player
+-- (StatsStore) : absent (chargement en cours ou en échec), « — » partout plutôt que des zéros. Les kills sur bots ne
+-- comptent pas (ParticipantRules.killCountsInStats).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Locale = require(Shared:WaitForChild("Locale"))
 local StatsRules = require(Shared:WaitForChild("StatsRules"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local HUDRules = require(script.Parent.HUDRules)
 local UIKit = require(script.Parent.UIKit)
 
-local C = UITheme.Colors
-local F = UITheme.Fonts
+local P = UITheme.Podium
+local PC = P.Colors
+local PF = P.Fonts
 
 local StatsCard = {}
 
--- Mise en page (px à 720 de haut)
--- En bas à droite depuis #308, sous les pieds du personnage (la grille d'équipement occupe la gauche)
-local BOTTOM = 28
-local RIGHT = 28
--- Fiche resserrée (~460 px) pour tenir à droite de la grille d'équipement en 16:9 (grille jusqu'à x≈764 sur 1280)
-local COLUMN_WIDTH = 74
-local COLUMN_GAP = 11
-local VALUE_SIZE = 28
-local LABEL_Y = 32
-local HEIGHT = 52
--- Fond de coin sous la fiche (sol clair possible selon la map)
-local SCRIM_SIZE = Vector2.new(640, 150)
-local SCRIM_TRANSPARENCY = 0.45
--- Hauteur réservée au-dessus du bas de l'écran (marge + fiche) : la grille d'équipement s'arrête au-dessus quand la
--- fenêtre est trop étroite pour les mettre côte à côte (16:10, 4:3)
-StatsCard.Reserved = BOTTOM + HEIGHT
+-- Cotes de la maquette (px à 1080p, E-Accueil.html)
+local PAD = Vector2.new(21, 9)
+local GAP = 9
+local VALUE_CSS = 33
+local VALUE_LINE = 1.1
+local LABEL_CSS = 16
+local FILL = 0.45 -- encre à 55 %
+local LABEL_TRANSPARENCY = 0.2 -- blanc à 80 %
+-- Hauteur d'une case : marges (2 x 9), chiffre (33 x 1,1) et libellé (16 px, interligne normal ~19)
+StatsCard.Height = 73
+
 -- Colonnes, de gauche à droite : nom de l'instance, libellé, et texte lu dans la vue (HUDRules.StatsView)
 type Column = { name: string, label: string, text: (HUDRules.StatsView) -> string }
 local COLUMNS: { Column } = {
@@ -72,63 +70,82 @@ local COLUMNS: { Column } = {
 	},
 }
 
--- Chiffre et ombre de chaque colonne, dans l'ordre de COLUMNS
-local values: { { TextLabel } } = {}
+-- Chiffre de chaque case, dans l'ordre de COLUMNS
+local values: { TextLabel } = {}
 
--- Cette méthode permet de remplir les colonnes avec l'attribut du joueur lorsque la fiche est construite ou que le
+-- Cette méthode permet de remplir les cases avec l'attribut du joueur lorsque la rangée est construite ou que le
 -- serveur republie ses statistiques.
 local function refresh()
 	local view = HUDRules.statsView(StatsRules.decode(Players.LocalPlayer:GetAttribute(StatsRules.ATTRIBUTE)))
 	for i, column in COLUMNS do
-		local text = column.text(view)
-		for _, label in values[i] do
-			label.Text = text
-		end
+		values[i].Text = column.text(view)
 	end
 end
 
--- Cette méthode permet de construire une colonne (chiffre os à ombre, libellé ambré dessous) lorsque la fiche est
--- construite.
-local function buildColumn(parent: GuiObject, index: number, spec: Column)
-	local column = UIKit.frame({
+-- Cette méthode permet de poser une case inclinée (chiffre, libellé) dont la largeur suit son contenu lorsque la rangée
+-- est construite.
+local function buildBox(row: Frame, index: number, spec: Column)
+	local holder = UIKit.slant({
 		Name = spec.name,
-		LayoutOrder = 2 * index,
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(COLUMN_WIDTH, HEIGHT),
-		Parent = parent,
+		Color = PC.Ink,
+		Transparency = FILL,
+		Size = UDim2.fromOffset(2 * PAD.X, StatsCard.Height),
+		LayoutOrder = index,
+		Parent = row,
 	})
-	local centered = Enum.TextXAlignment.Center
-	local value, shadow = UIKit.shadowedText(column, {
+	local content = UIKit.frame({
+		Name = "Content",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, StatsCard.Height - 2 * PAD.Y),
+		ZIndex = 2,
+		Parent = holder,
+	})
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Vertical,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = content,
+	})
+	values[index] = UIKit.podiumText({
 		Name = "Value",
 		Text = HUDRules.STATS_UNKNOWN,
-		FontFace = F.Display,
-		TextSize = VALUE_SIZE,
-		TextColor3 = C.Bone,
-		TextXAlignment = centered,
-		Size = UDim2.fromOffset(COLUMN_WIDTH, VALUE_SIZE + 2),
+		css = VALUE_CSS,
+		kind = "display",
+		TextXAlignment = Enum.TextXAlignment.Center,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, VALUE_CSS * VALUE_LINE),
+		LayoutOrder = 1,
 		ZIndex = 2,
-	}, 2)
-	values[index] = { value, shadow }
-	UIKit.accentLabel(column, {
+		Parent = content,
+	})
+	local label = UIKit.podiumText({
 		Name = "Label",
 		Text = spec.label,
-		TextXAlignment = centered,
-		Position = UDim2.fromOffset(0, LABEL_Y),
-		Size = UDim2.fromOffset(COLUMN_WIDTH, 18),
+		css = LABEL_CSS,
+		FontFace = PF.BodyBold,
+		TextTransparency = LABEL_TRANSPARENCY,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, StatsCard.Height - 2 * PAD.Y - VALUE_CSS * VALUE_LINE),
+		LayoutOrder = 2,
+		ZIndex = 2,
+		Parent = content,
 	})
+	Locale.apply(label, spec.label)
+	UIKit.fitWidth(holder, content, 2 * PAD.X)
 end
 
--- Cette méthode permet de construire la fiche en bas à droite de l'accueil lorsque le menu est initialisé, puis de la
--- tenir à jour à chaque changement de l'attribut `PlayerStats` ; renvoie la fiche, pour que la grille l'évite.
-function StatsCard.build(parent: GuiObject): Frame
-	UIKit.cornerScrim(parent, "BottomRight", SCRIM_SIZE, SCRIM_TRANSPARENCY)
-	local card = UIKit.frame({
-		Name = "StatsCard",
+-- Cette méthode permet de construire la rangée des 5 statistiques (alignée à droite dans `width` px de maquette) sous
+-- `parent` lorsque le lobby se construit, puis de la tenir à jour à chaque changement de l'attribut `PlayerStats` ;
+-- renvoie la rangée, à placer par l'appelant.
+function StatsCard.build(parent: GuiObject, width: number): Frame
+	local row = UIKit.frame({
+		Name = "Stats",
 		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -RIGHT, 1, -BOTTOM),
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, HEIGHT),
+		Size = UDim2.fromOffset(width, StatsCard.Height),
 		Parent = parent,
 	})
 	UIKit.create("UIListLayout", {
@@ -136,26 +153,15 @@ function StatsCard.build(parent: GuiObject): Frame
 		HorizontalAlignment = Enum.HorizontalAlignment.Right,
 		VerticalAlignment = Enum.VerticalAlignment.Center,
 		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, COLUMN_GAP),
-		Parent = card,
+		Padding = UDim.new(0, GAP),
+		Parent = row,
 	})
 	for i, column in COLUMNS do
-		if i > 1 then
-			-- Filet entre deux colonnes, comme entre les onglets
-			UIKit.frame({
-				Name = "Separator",
-				LayoutOrder = 2 * i - 1,
-				Size = UDim2.fromOffset(1, 30),
-				BackgroundColor3 = C.TextSoft,
-				BackgroundTransparency = 0.7,
-				Parent = card,
-			})
-		end
-		buildColumn(card, i, column)
+		buildBox(row, i, column)
 	end
 	refresh()
 	Players.LocalPlayer:GetAttributeChangedSignal(StatsRules.ATTRIBUTE):Connect(refresh)
-	return card
+	return row
 end
 
 return StatsCard

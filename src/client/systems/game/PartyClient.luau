@@ -23,6 +23,7 @@ export type Member = {
 }
 
 local remote: RemoteEvent? = nil
+local openPending = false -- vrai si le lobby s'est ouvert avant que le remote existe : OPEN part dès qu'il est trouvé
 local listeners: { () -> () } = {}
 local watched: { [Player]: { RBXScriptConnection } } = {}
 -- Joueurs en train de partir : PlayerRemoving arrive alors qu'ils sont encore dans Players:GetPlayers()
@@ -134,13 +135,20 @@ local function send(action: string, target: number?)
 	end
 end
 
--- Cette méthode permet de signaler au serveur que le lobby est ouvert lorsque le joueur clique JOUER.
+-- Cette méthode permet de signaler au serveur que le lobby est ouvert lorsque le joueur arrive sur JOUER ; si le remote
+-- n'existe pas encore (lobby ouvert au démarrage), la demande est gardée et envoyée dès qu'il est trouvé.
 function PartyClient.open()
+	if not remote then
+		openPending = true
+		return
+	end
 	send(PartyRules.OPEN)
 end
 
--- Cette méthode permet de signaler au serveur que le joueur quitte le lobby pour une autre page du menu.
+-- Cette méthode permet de signaler au serveur que le joueur quitte le lobby pour une autre page du menu ; une ouverture
+-- encore en attente du remote est annulée.
 function PartyClient.close()
+	openPending = false
 	send(PartyRules.CLOSE)
 end
 
@@ -190,6 +198,10 @@ function PartyClient.init(onGo: () -> (), onJoined: () -> (), onNotice: (string)
 			return
 		end
 		remote = found
+		if openPending then
+			openPending = false
+			send(PartyRules.OPEN)
+		end
 		found.OnClientEvent:Connect(function(message: any)
 			if message == PartyRules.GO then
 				if onGoFn then
