@@ -22,8 +22,8 @@ avoir à lancer le jeu. Direction artistique et construction de chaque écran : 
 
 | Capture | Écran | Code | Comment y arriver |
 |---|---|---|---|
-| [menu-accueil.png](menu-accueil.png) | Accueil avant #772 (remplacé par l'Inventaire, captures de la refonte à refaire à son étape 8) : onglets, solde ($ et gemmes), écran d'équipement sur l'emplacement SNIPER, fiche de statistiques | `MainMenu`, `InventoryScreen`, `MenuScene` | Au lancement, ou onglet INVENTAIRE |
-| [menu-equipement-couteau.png](menu-equipement-couteau.png) | Écran d'équipement sur l'emplacement COUTEAU (avant #772) | `InventoryScreen` | Clic sur l'emplacement « 2 Couteau » |
+| [menu-accueil.png](menu-accueil.png) | Accueil : onglets, solde ($ et gemmes), écran d'équipement sur l'emplacement SNIPER, fiche de statistiques | `MainMenu`, `EquipmentScreen`, `StatsCard`, `MenuScene` | Au lancement, ou onglet ARMES |
+| [menu-equipement-couteau.png](menu-equipement-couteau.png) | Écran d'équipement sur l'emplacement COUTEAU | `EquipmentScreen` | Clic sur l'onglet « 2 · COUTEAU » |
 | [menu-message-apparition-impossible.png](menu-message-apparition-impossible.png) | Message ponctuel sous les onglets (« IMPOSSIBLE DE REJOINDRE LA PARTIE, RÉESSAIE »). **Périmée** (2026-11-12) | `MainMenu.showNotice` | JOUER avec `workspace:SetAttribute("DebugSpawnFail", true)`, après 30 s |
 | [infos-commandes.png](infos-commandes.png) | Infos > COMMANDES | `InfosScreen` | Onglet INFOS, catégorie COMMANDES |
 | [infos-credits.png](infos-credits.png) | Infos > CRÉDITS | `InfosScreen` | Onglet INFOS, catégorie CRÉDITS |

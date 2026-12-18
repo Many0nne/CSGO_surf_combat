@@ -30,9 +30,8 @@ pendant le chantier : `docs/ui/refonte/SPEC.md`, images `docs/ui/refonte/ecrans/
 faits : ne pas les rediscuter, ne rien inventer ; un trou ou une contradiction se demande à l'utilisateur. À l'étape 8, ce
 dossier est supprimé et cette section devient la seule référence.
 
-**Avancement :** étape 1 faite (jetons dans `UITheme`, composants dans `UIKit`, règles pures dans `UIKitRules`) ;
-étape 2 faite (décor teinté et Inventaire, section « Inventaire (#772) » ci-dessous). Les autres écrans suivent les
-règles de #308 (section suivante) jusqu'à leur étape.
+**Avancement :** étape 1 faite (jetons dans `UITheme`, composants dans `UIKit`, règles pures dans `UIKitRules`). Aucun
+écran n'y est encore branché : les écrans existants suivent les règles de #308 (section suivante) jusqu'à leur étape.
 
 ### Règles qui remplacent celles de #308
 
@@ -44,7 +43,7 @@ règles de #308 (section suivante) jusqu'à leur étape.
 | Ombre portée de 3 px dans les menus | Aucune ombre de texte dans les menus ; gardée en partie (HUD) |
 | Rouge d'impact au survol et pour « moi » dans les menus | Rouge **en partie seulement** (kills, chrono, vitesse max) ; « moi » = ligne en os plein |
 | Filets et contours os | Aplats. Seul contour : l'anneau de la carte regardée (et l'anneau de focus manette) |
-| Map et personnage derrière les menus | Décor de rampes gris teinté par la **rareté** du skin (Inventaire : skin regardé ; autres pages : sniper équipé) ; le personnage ne reste que dans Jouer |
+| Map et personnage derrière les menus | Décor de rampes gris teinté par le skin ; le personnage ne reste que dans Jouer |
 
 Toujours valables : pas d'élément incliné (les losanges de rareté sont la seule rotation), pas de sang, pas de traînée de
 vitesse, texte de 16 px au minimum, JOUER plus gros mais sans boîte, pas de clavier 2D, pas de panneau de score permanent,
@@ -69,16 +68,11 @@ secondaire `Bone` 0,84 (0,74 survol, 0,90 appui) ; bouton indisponible `Bone` 0,
 au repos `Bone` 0,90 ; filet de 1 px entre deux lignes `Bone` 0,88 ; piste d'une barre `Bone` 0,78 (0,70 en partie) ;
 piste du curseur 0,72 (sources `Composants` et `Reglages`, rgba .28) ; anneau de carte survolée `Bone` 0,55.
 
-Texte (`TextSize`, roles, en px CSS des maquettes) : nom du skin, de la caisse ou de l'état `Name` 72 (68 à 72,
-`NameHero` 88 pour un skin obtenu et le nom de la map), Display capitales ; titre d'une page à lire `PageTitle` 56 ;
-bouton `Button` 24 ; chiffre mis en avant `Figure` 22 à `FigureMax` 34 ; JOUER dans la barre `PlayTab` 26 ; onglet, nom
-de carte, libellé `Label` 18 (BodySemi ou BodyBold) ; phrase `Phrase` 18 à `PhraseMax` 20 (BodySemi) ; détail `Detail`
-16, plancher. **Piège (mesuré à l'étape 2) : un px CSS n'est pas un `TextSize`.** À valeur égale, Roblox dessine Oswald
-et Titillium à 0,70 de la taille CSS (IREZUMI en Oswald 700 : 165 px de large à `TextSize` 72, 233 px sur la maquette à
-72 px ; « Skins », « Exceptionnel », « ÉQUIPÉ » : même rapport). Les jetons sont donc les px CSS x 1,42
-(`UITheme.CssText`, fonction `css`) : `Detail` 23, `Label` 26, `Button` 34, `PageTitle` 80, `Name` 100 (102 voulu).
-Roblox plafonne `TextSize` à 100 : `NameHero` (125 voulu) reste à 100, une `UIScale` sur le texte sera à prévoir à
-l'étape qui s'en sert. Les cotes de position et de taille des cadres, elles, restent 1 px CSS = 1 offset.
+Texte (`TextSize`, roles) : nom du skin, de la caisse ou de l'état `Name` 72 (68 à 72, `NameHero` 88 pour un skin obtenu
+et le nom de la map), Display capitales ; titre d'une page à lire `PageTitle` 56 ; bouton `Button` 24 ; chiffre mis en
+avant `Figure` 22 à `FigureMax` 34 ; JOUER dans la barre `PlayTab` 26 ; onglet, nom de carte, libellé `Label` 18
+(BodySemi ou BodyBold) ; phrase `Phrase` 18 à `PhraseMax` 20 (BodySemi) ; détail `Detail` 16, plancher. Roblox plafonne
+`TextSize` à 100 : avec l'échelle par `UIScale`, rester sur ces valeurs.
 
 ### Composants (`src/client/ui/UIKit.luau`, règles dans `UIKitRules`)
 
@@ -133,76 +127,6 @@ barre du haut reste fixe. Le HUD garde `scaledRoot`.
 Décision pour l'Inventaire (étape 2, prise avec l'utilisateur) : les skins sont triés d'origine, équipé, puis par rareté
 (du plus rare au plus courant), dans l'ordre du catalogue à rareté égale. Elle remplace « puis les plus récents » de la
 section 7 de la spec.
-
-## Inventaire (#772, étape 2)
-
-Page d'arrivée du menu (`src/client/ui/InventoryScreen.luau`, règles pures `InventoryScreenRules`). Images de
-référence : `docs/ui/refonte/ecrans/Inventaire.png`, `Inv-Skin.png`, `Inv-Couteau.png`, `Inv-SansSkin.png` ; cotes :
-`sources/Inventaire.dc.html` (les trois autres ne font que l'appeler avec un autre état).
-
-- **Décor** (`MenuDecor`) : image grise publiée `rbxassetid://78255567370244` (`assets/scene.png` de la refonte,
-  1600 x 900), `ImageLabel` plein écran en `Crop`, fond `Night` tant qu'elle charge. **`ImageColor3` = teinte de la
-  rareté du skin regardé** (`src/shared/RarityTints.luau`, `InventoryScreenRules.tint`) : légendaire rouge,
-  exceptionnel violet, rare bleu, commun gris, d'origine `NeutralTint` ; transition `Motion.Tint` (0,4 s, Quad Out).
-  **Décision de l'utilisateur (reprise de l'étape 2), elle remplace la SPEC section 4 et `assets/Teintes.luau`** : la
-  teinte par skin (couleur dominante du rendu) donnait du bleu à Trempe, du jaune à Mosaïque (légendaires) et du gris à
-  Remorqueur (exceptionnel), sans lien avec la rareté affichée. Chaque teinte garde la teinte (h) de la couleur des
-  losanges, clarté 0,67 et saturation au plus 0,46 comme les anciennes (texte os lisible ; testé dans
-  `InventoryScreenRules.spec`, ainsi qu'une teinte par rareté de `ShopCatalog.RARITIES`). Un nouveau skin n'a rien à
-  ajouter : sa rareté suffit. **Les pages suivantes (Jouer, Réglages…) prendront la teinte de la rareté du sniper
-  équipé** (`InventoryScreenRules.tint(skin équipé)`). Voile vitrine `Veil` vertical calé sur le bloc (0,45 en haut, 0
-  de 90 à 270 px, 0,62 à 440, 0,82 en bas), prolongé à sa valeur de bord au-dessus et au-dessous. L'image est préchargée
-  avec le menu : l'écran de chargement attend `MenuDecor.isReady()` en plus de la scène.
-- **Bloc** (`UIKit.menuBlock`, `UIKitRules.menuLayout`) : 1280 x 720 à l'échelle `min(h / 720, w / 1280)` bornée
-  0,6 - 1,6, centré ; descendu si son contenu (y = 84) passerait sous les boutons Roblox ; plus haut que la fenêtre
-  (téléphone), la page défile. Le décor, lui, couvre tout l'écran (et le personnage du menu, qui tient le sniper
-  équipé pour les autres pages).
-- **Colonne de gauche** (x = 40, y = 96, 248 px) : emplacements « 1 Sniper » et « 2 Couteau » (`UIKit.choice` de
-  116 px : numéro en boîte de 24 px, nom en BodyBold 16, rendu texturé de l'arme équipée, ligne « AWP **Irezumi** »).
-  Actif en aplat os, texte Ground ; inactif en voile à 0,40, rendu à 0,9 d'opacité. Sous Couteau, quand il est actif,
-  les modèles de couteau possédés (`InventoryScreenRules.models`, ordre de la maquette : M9 Bayonet, Karambit,
-  Balisong, Miasma), choix de 46 px avec la silhouette plate de l'arme, 6 px d'écart. Touches des emplacements (1 et
-  2 par défaut) et R1 / L1 changent d'emplacement.
-- **Arme regardée** (zone principale x = 328, 912 px) : grand rendu texturé centré dans 912 x 240 à y = 84 (cadre
-  agrandi de 8 % pour compenser la marge de `weaponSilhouette`), nom en Display 72 (y = 326), puis losanges, rareté et
-  arme (« Exceptionnel AWP ») ; arme sans skin au catalogue (Karambit…) : son nom en grand et « D'origine ». Changer de
-  carte : fondu croisé `Motion.Color` du rendu et du nom (deux couches qui se relaient), sans glissement. À droite,
-  ÉQUIPER (`UIKit.primaryButton`, seul bouton ambre de la page) ou, déjà équipé, la coche et « ÉQUIPÉ » à sa place.
-- **Grille** (y = 480 jusqu'au bas du bloc, défilante) : « Skins » puis les filtres à droite (à partir de 5 cartes :
-  Tous, puis chaque rareté présente avec losanges et nombre ; `UIKit.filters`, 32 px, trait os sous tout le filtre
-  actif). Cartes `UIKit.skinCard` de 172,8 x 100 (5 par ligne, 12 px d'écart). **Petits rendus** (cartes, emplacements :
-  `weaponSilhouette` avec `small`) : une arme bien plus longue que le cadre (AWP, `UIKitRules.smallArtCrops`) est
-  cadrée à la hauteur du cadre (166 x 49 à y = 22), crosse à 3 % du bord gauche et canon coupé à droite, comme la
-  maquette ; une autre (M9, Karambit) tient entière. **Emplacements de la colonne : arme toujours entière**
-  (`whole`, retour de l'utilisateur : le canon coupé de l'AWP gênait sur le skin équipé ; il l'accepte sur les cartes).
-  **Karambit couché** comme les autres couteaux, anneau à gauche, lame à droite, croc vers le haut
-  (`WeaponProfile.REFERENCES`, même face qu'avant) : debout, il ne remplissait pas les cadres larges. Éclairage de face, ambiant blanc : avec l'éclairage du grand rendu
-  (ambiant 170), les petits rendus sortaient sombres et gris, les skins indiscernables (reprise 1 de l'étape 2). Aucun
-  objet de plus par carte (25 rendus : 9,2 ms contre 9,7 à 11 ms avant, mesuré dans Studio). **Un clic regarde** la carte (anneau,
-  teinte, fondu) ; **ÉQUIPER ou un double-clic** (deux activations à moins de 0,4 s) l'équipe : remote `EquipItem`,
-  l'écran ne change qu'à la réponse du serveur. **Ordre (décision de l'utilisateur)** : d'origine, l'équipée, puis du
-  plus rare au plus courant, ordre du catalogue à rareté égale (la sauvegarde n'a pas de date d'obtention). Un couteau
-  sans autre skin : sa carte d'origine et « Pas encore d'autre skin pour ce couteau. »
-- **Masqué à l'étape 2** (logique absente, SPEC section 1 : ne rien simuler) : tuile Caisses, pastille du nombre de
-  caisses, états `Inv-Caisses` et `Inv-Vide` (#730, #731). Tenue et Effet restent masqués (`OUTFITS_ENABLED`,
-  `SHOP_ENABLED`) ; s'ils reviennent, ils s'ajoutent en emplacements 3 et 4 de la colonne.
-- **Ancienne barre** gardée jusqu'à l'étape 3 (seul l'onglet ARMES devient INVENTAIRE) ; sur l'Inventaire, le titre
-  « SURF FFA / COMBAT DE SURF » est masqué : il chevauchait le premier emplacement (y = 84 à 102 contre 96) et la SPEC
-  le supprime avec la nouvelle barre.
-- **Netteté des rendus (retour « les skins sont flous », reprise de l'étape 2)** : grand rendu, emplacements et liste
-  des modèles reçoivent un ciel neutre (`UIKit.addEnvironmentSky`, clone d'un seul `Sky` source) ; **les cartes de la
-  grille n'en ont pas** (gain +4 % pour 1,7 à 2,7 ms par image avec les 33 viewports : pas rentable, décision du
-  relecteur). Cause et mesures : « Pièges connus », `ViewportFrame` sans `Sky`. Ciel : côtés = image grise du décor
-  (`MenuDecor.IMAGE`, sombre, garde les noirs), haut et bas = `rbxasset://textures/SurfacesDefault.png` (texture grise du
-  moteur, claire, fait ressortir le relief) ; aucun asset à publier. Mesuré à 1280 x 720 : grand rendu Mosaïque
-  laplacien 354 → 549 (+55 %), canon noir 14 → 34 neutre (B - R -1 ; le ciel de la map donnait +15 à +20, bleuté) ;
-  emplacements : pas de gain mesurable à leur taille. Temps par image, Inventaire ouvert, 8 `Sky` : 25,2 et 27,1 ms
-  contre 27,4 et 26,3 ms sans (Studio chargé, différence dans le bruit). Piste écartée : l'arme posée en 3D dans le monde
-  devant la caméra du menu (pas plus nette que le `Sky`, décor à trouer, et la profondeur de champ du menu `MenuBlur`,
-  foyer à 17 studs, floute une arme plus loin). Planches : `worktrees/.briefs/772-etape2/r1-netete-*`, `r2-*`.
-- Écarts connus avec la maquette : pas d'ombre portée floue sous le grand rendu (pas de flou dans l'interface Roblox ;
-  une copie nette décalée ferait un double contour) ; Karambit, Balisong et Miasma montrent leur vrai rendu là où la
-  maquette, faute de rendu, dessinait une silhouette os.
 
 ## Règles communes à tous les écrans (#308)
 
@@ -278,12 +202,42 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
 
 ## Comment c'est construit
 
-- `src/client/ui/MainMenu.luau` : menu (titre du jeu, onglets, solde ; rien ne se tire). Sa page d'arrivée, l'onglet
-  INVENTAIRE (ARMES jusqu'à #772), est l'Inventaire de la refonte (`InventoryScreen`, section « Inventaire (#772) »),
-  qui remplace l'écran d'équipement de #280 / #308 et sa fiche de statistiques (`StatsCard`, à reprendre dans Jouer à
-  l'étape 3). L'ancienne disposition (titre « ÉQUIPEMENT », onglets en boîte, grille de quatre colonnes, personnage
-  au tiers droit qui tenait l'arme survolée, aide en bas) n'existe plus.
-  Pistes rejetées de l'ancien écran d'équipement : liste en texte seul qui s'ouvre au clic sur un emplacement (premier rendu de #280, refusé :
+- `src/client/ui/MainMenu.luau` : accueil (titre, onglets, fiche de statistiques, écran d'équipement ; rien ne se
+  tire). **Écran d'équipement (#280, disposition de #308, `src/client/ui/EquipmentScreen.luau`)** : l'onglet ARMES le
+  porte. **Disposition validée par l'utilisateur en #308**, d'après une capture d'un écran de choix d'arme d'un autre
+  FPS, prise pour sa disposition et non pour son style (palette et police inchangées). Tout tient à gauche, le personnage est au tiers droit (`MenuScene`, section « Menu : accueil sur la map »).
+  De haut en bas : « ÉQUIPEMENT » puis l'emplacement actif en Oswald gras 52 px à ombre, suivi de l'étiquette ambrée
+  « EMPLACEMENT n » ; à droite du titre, rendu texturé de l'arme montrée (`UIKit.weaponSilhouette` avec `textured`, un
+  `ViewportFrame` par viewmodel, gardé) ; nom « AWP / D'ORIGINE » avec l'étiquette « ÉQUIPÉ » pleine en rouge d'impact,
+  ou « CLIC POUR ÉQUIPER » en contour quand l'arme survolée ne l'est pas, catégorie de l'arme dessous ; onglets
+  « 1 · SNIPER » et « 2 · COUTEAU » (`MenuShot.boxChoice` : actif en boîte ambrée à texte sombre, survol en rouge
+  d'impact) ; grille de
+  cartes sur quatre colonnes : la rangée des armes possédées, puis « SKINS · ARME » et les rangées de skins (silhouette,
+  nom, coche et trait rouge d'impact sur l'équipé, contour rouge au survol). **Rareté d'un skin** (choix de
+  l'utilisateur) : bande de 4 px à sa couleur sur le bord gauche de la carte et son nom (COMMUN, RARE, EXCEPTIONNEL, LÉGENDAIRE en rouge vif) en
+  couleur en haut à gauche, mini-rendu descendu et réduit d'autant ; dans la ligne de nom, étiquette pleine à sa couleur
+  entre le nom et « ÉQUIPÉ » (texte sombre sur le gris de COMMUN). Rareté lue dans la caisse de l'arme
+  (`ShopCatalog.rarityOf`) : un skin qu'aucune caisse ne donne et le skin d'origine n'en ont pas, et les
+  skins restent dans l'ordre du catalogue (tri par rareté écarté). Les cases restantes d'une rangée sont
+  vides et barrées d'une croix : elles tiennent la grille tant qu'il y a une ou deux armes. La grille est une
+  `ScrollingFrame` qui descend jusqu'au-dessus de l'aide (une rangée et demie de skins visible, la rangée coupée montre
+  qu'il y a une suite, fine barre ambrée) : armes, libellé et skins défilent, titre, nom et onglets restent fixes. La
+  molette la fait défiler (sens naturel, pas le réglage de la barre d'armes), d'une rangée par cran quand la souris est
+  ailleurs sur l'accueil ; elle ne change plus d'emplacement (sinon les skins au-delà de la première rangée étaient
+  inaccessibles). Changer d'emplacement remonte la grille, équiper un skin garde la position. Aide en bas à gauche,
+  touches en boîte (« MOLETTE » défiler, « CLIC » équiper, « ENREGISTRÉ AUSSITÔT »). **Plus de stats d'arme**
+  (barres dégâts, cadence, précision retirées en #308 : inutiles tant qu'aucune autre arme n'est prévue).
+  Un clic sur un onglet ou sa touche (réglée dans TOUCHES, 1 et 2 par défaut) change d'emplacement actif (SNIPER à
+  l'arrivée et au retour sur l'accueil). Le personnage tient l'arme de
+  la carte survolée, sinon celle de l'emplacement actif ; le nom et le rendu suivent. Un clic équipe : remote
+  `EquipItem`, l'écran ne change qu'à la réponse du serveur (attribut `EquippedItems`, les deux attributs posés
+  ensemble ne déclenchent qu'une mise à jour, `LocalInventory.onChanged` différé), pas d'affichage optimiste. **Seuls
+  les items possédés apparaissent**, jamais grisés ni verrouillés. Piège : le fond de coin (`cornerScrim`
+  « BottomLeft ») est créé après la colonne de gauche ; à ZIndex égal il passait devant et voilait la grille, il est
+  donc en ZIndex 0. Non traité : en 4:3, la grille passe sur le personnage. La grille s'arrête au-dessus de la fiche de
+  statistiques quand la fenêtre est trop étroite pour les mettre côte à côte (16:10, 4:3 ; `avoidStats`, comparaison
+  des positions absolues) ; en 16:9 elle descend jusqu'à l'aide.
+  Pistes rejetées : liste en texte seul qui s'ouvre au clic sur un emplacement (premier rendu de #280, refusé :
   « quand il faut deviner quelque chose en UX c'est une mauvaise chose ») ; armes puis skins en deux temps avec retour
   « ‹ ARMES » ; emplacements à gauche et liste à droite du personnage (#280, remplacé en #308). **Libellés ambrés :
   16 px gras à ombre** (`UIKit.accentLabel`) ; à 13 px avec contour noir, l'utilisateur les trouvait illisibles (la
@@ -715,8 +669,7 @@ règles du groupe : `docs/architecture.md` « Lobby entre amis ».
 
 ## Onglet TENUE de l'écran d'équipement (#521)
 
-*Écran remplacé par l'Inventaire (#772) : tenues masquées (#704), elles y reviendront en emplacement 3 de la colonne,
-avec le même composant (SPEC section 1) ; rien n'est encore construit. Description de l'ancien onglet :* troisième onglet de l'écran d'équipement (« 3 · TENUE »), après SNIPER et COUTEAU : carte D'ORIGINE puis tenues
+Troisième onglet de l'écran d'équipement (« 3 · TENUE »), après SNIPER et COUTEAU : carte D'ORIGINE puis tenues
 possédées, chacune avec un portrait du buste habillé (`UIKit.outfitPortrait`) et sa rareté. Survoler une carte habille
 le personnage de l'accueil (`MenuScene.previewOutfit`), cliquer l'équipe ; quitter l'onglet remet la tenue équipée.
 Pas de rendu d'arme dans cet onglet. L'achat se fait au shop, sur le portant à vêtements (voir « Portant des tenues ») :
@@ -742,15 +695,6 @@ l'écran d'équipement ne montre que les tenues possédées, comme pour les arme
   Mesurer dans Studio (`CanvasPosition = Vector2.new(0, 1e4)` puis relire : le moteur ramène à la butée) plutôt que
   supposer. Les colonnes de l'accueil descendent sous la barre Roblox (`MenuPage.followTopbar`) et raccourcissent
   d'autant : un élément calé sur leur bas (`UDim2.new(…, 1, -n)`) s'arrête bien au-dessus de l'aide.
-
-- **`ViewportFrame` sans `Sky` = pas d'éclairage d'environnement (#772) :** normal map et rugosité des
-  `SurfaceAppearance` restent sans effet, le skin paraît plat et flou (doc Roblox : `EnvironmentSpecularScale` et
-  `EnvironmentDiffuseScale` à 0 dans un viewport). Prouvé dans Studio : ni la résolution (arêtes aussi nettes qu'en 3D
-  dans le monde) ni la distance à la caméra (arme à 4 956 ou 12 studs : +3 %) n'étaient en cause ; un `Sky` enfant du
-  viewport donne +50 % de netteté, autant que l'arme posée dans le monde. Pièges du `Sky` : ses images se chargent en
-  quelques secondes (une capture immédiate ne montre aucun effet) ; il se reflète dans les métaux (le ciel de la map
-  bleuit les noirs, une image claire partout les grise à ~60/255). Ciel neutre prêt à l'emploi :
-  `UIKit.addEnvironmentSky` (rendu d'arme de l'Inventaire, section « Inventaire »).
 
 - **HUD de jeu visible seulement en partie (#105) :** un `ScreenGui` créé avec `ResetOnSpawn = false` reste affiché après la fin du
   round. Source unique : `HUDRules.gameHudVisible(état)`, appliquée par `applyGameHud` dans
@@ -1610,5 +1554,5 @@ murets en tronçons de 1000 studs (limite de 2048 par pièce, `docs/maps.md`).
 ## Reste à faire
 
 - Piste écartée pour l'instant sur le compteur : chiffres en images usées comme le titrage, et inclinaison qui augmente avec la vitesse.
-- Tester le menu au tactile et à la manette : jamais essayé. Depuis #280, plus de flèches ‹ › : l'Inventaire (#772) se
-  pilote au clic (le toucher devrait suivre `Activated`) ; manette : focus des composants de la charte, R1 / L1.
+- Tester le menu au tactile et à la manette : jamais essayé. Depuis #280, plus de flèches ‹ › : l'écran d'équipement se
+  pilote au clic (le toucher devrait suivre `Activated`) ; rien à la manette (#276).

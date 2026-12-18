@@ -72,14 +72,9 @@ return function(T, Loader)
 			for _, name in { "Detail", "Label", "Phrase", "Button", "Figure", "PageTitle", "Name", "NameHero" } do
 				T.expect(UITheme.TextSize[name] >= UITheme.TextSize.Min, name .. " sous le plancher")
 			end
-			-- Px CSS des maquettes x 1,42 (rendu Roblox mesuré à 0,70 du CSS, étape 2), plafonnés à 100
-			T.expectNear(UITheme.CssText, 1.42)
-			T.expectEqual(UITheme.TextSize.Detail, 23)
-			T.expectEqual(UITheme.TextSize.Label, 26)
-			T.expectEqual(UITheme.TextSize.Button, 34)
-			T.expectEqual(UITheme.TextSize.PageTitle, 80)
-			T.expectEqual(UITheme.TextSize.Name, 100)
-			T.expectEqual(UITheme.TextSize.NameHero, 100)
+			T.expectEqual(UITheme.TextSize.Button, 24)
+			T.expectEqual(UITheme.TextSize.PageTitle, 56)
+			T.expectEqual(UITheme.TextSize.NameHero, 88)
 		end)
 	end)
 
@@ -218,41 +213,6 @@ return function(T, Loader)
 			T.expectEqual(UIKitRules.menuScrolls(1280, 720), false)
 			T.expectEqual(UIKitRules.menuScrolls(768, 432), false)
 			T.expectEqual(UIKitRules.menuScrolls(640, 360), true)
-		end)
-
-		T.it(
-			"placement du bloc : centré, sous les boutons Roblox, défilant s'il dépasse (#772, étape 2)",
-			function()
-				local layout = UIKitRules.menuLayout(1280, 720, 58)
-				T.expectNear(layout.scale, 1)
-				T.expectEqual(layout.x, 0)
-				T.expectEqual(layout.y, 0, "16:9 : le contenu (y = 84) est déjà sous la barre")
-				T.expectEqual(layout.scrolls, false)
-				-- 4:3 : bloc de 1024 x 576 centré verticalement
-				layout = UIKitRules.menuLayout(1024, 768, 58)
-				T.expectNear(layout.scale, 0.8)
-				T.expectEqual(layout.x, 0)
-				T.expectEqual(layout.y, 96)
-				-- 21:9 : bloc de 1920 centré horizontalement, les panneaux ne s'étirent pas
-				layout = UIKitRules.menuLayout(2560, 1080, 58)
-				T.expectNear(layout.scale, 1.5)
-				T.expectEqual(layout.x, 320)
-				T.expectEqual(layout.y, 0)
-				-- Téléphone (844 x 390) : échelle au plancher, bloc plus haut que l'écran, descendu sous une barre de 60 px
-				layout = UIKitRules.menuLayout(844, 390, 60)
-				T.expectNear(layout.scale, 0.6)
-				T.expectEqual(layout.y, 18, "60 + 8 - 84 x 0,6 = 17,6")
-				T.expectEqual(layout.canvasHeight, 18 + 432)
-				T.expectEqual(layout.scrolls, true)
-			end
-		)
-
-		T.it("petit rendu : une arme bien plus longue que le cadre est coupée, une autre tient entière", function()
-			local aspect = 330 / 97
-			T.expectEqual(UIKitRules.smallArtCrops(5.2, 1, aspect), true, "AWP")
-			T.expectEqual(UIKitRules.smallArtCrops(4.1, 1, aspect), false, "M9")
-			T.expectEqual(UIKitRules.smallArtCrops(0.4, 1, aspect), false, "Karambit")
-			T.expectEqual(UIKitRules.smallArtCrops(1, 0, aspect), false, "hauteur nulle")
 		end)
 
 		T.it("pastille : nombre affiché, masquée à zéro", function()

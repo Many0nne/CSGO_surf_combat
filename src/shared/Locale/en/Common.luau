@@ -10,7 +10,7 @@ return {
 	["RÉGLAGES"] = "SETTINGS",
 	["APPRENDRE"] = "LEARN",
 	["JOUER"] = "PLAY",
-	["INVENTAIRE"] = "INVENTORY",
+	["ARMES"] = "WEAPONS",
 	["SHOP"] = "SHOP",
 	["FEEDBACK"] = "FEEDBACK",
 	["CHARGEMENT…"] = "LOADING…",
