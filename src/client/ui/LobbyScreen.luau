@@ -78,7 +78,9 @@ local LOADOUT_RIGHT = 60
 local LOADOUT_TOP = 138
 local LOADOUT_SIZE = Vector2.new(780, 294)
 local SNIPER = { pos = Vector2.new(30, 0), size = Vector2.new(750, 180), rotation = -7 }
-local KNIFE = { pos = Vector2.new(225, 153), size = Vector2.new(345, 123), rotation = -16 }
+-- Couteau : cadre de la maquette (225, 153, 345 x 123) réduit à 88 % et son centre remonté de 30 px, pour que l'anneau du Karambit
+-- couché ne touche pas le bandeau TON LOADOUT (retour de relecture)
+local KNIFE = { pos = Vector2.new(246, 130), size = Vector2.new(304, 108), rotation = -16 }
 local ART_GROW = 1.09
 local BANNER_PAD = Vector2.new(21, 9)
 local BANNER_CSS = 20
@@ -422,7 +424,8 @@ local function paintGroup(): { [number]: boolean }
 		table.insert(list, member)
 	end
 	local slots = LobbyRules.slots(list, pending, capacity)
-	local perRow = LobbyRules.SLOTS_PER_ROW
+	-- 8 joueurs par serveur (place publiée) : 2 rangées de 4 ; Studio lit le défaut de MaxPlayers (60) : rangées de 6
+	local perRow = LobbyRules.slotColumns(capacity)
 	local width = (COLUMN_WIDTH - SLOT_INSET - (perRow - 1) * SLOT_GAP) / perRow
 	for index, slot in slots do
 		local col = (index - 1) % perRow

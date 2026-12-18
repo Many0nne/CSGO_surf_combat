@@ -4,9 +4,22 @@
 -- du groupe reste dans PartyRules et celle des amis dans FriendRules : ces règles ne font que l'habiller.
 local LobbyRules = {}
 
--- Places par rangée (maquette : 6), et durée (s) pendant laquelle un ami invité reste « en attente » sans arriver
+-- Places par rangée au plus (maquette : 6), capacité jusqu'à laquelle toutes les places du serveur sont montrées (sur
+-- deux rangées au plus), et durée (s) pendant laquelle un ami invité reste « en attente » sans arriver
 LobbyRules.SLOTS_PER_ROW = 6
+LobbyRules.ALL_SLOTS_UP_TO = 2 * LobbyRules.SLOTS_PER_ROW
 LobbyRules.PENDING_TIME = 300
+
+-- Cette méthode permet de donner le nombre de places par rangée lorsque le groupe se dessine : toutes sur une rangée
+-- jusqu'à 6, en deux rangées égales jusqu'à 12 (8 joueurs par serveur : 2 x 4), 6 au-delà.
+function LobbyRules.slotColumns(capacity: number): number
+	if capacity <= LobbyRules.SLOTS_PER_ROW then
+		return math.max(capacity, 1)
+	elseif capacity <= LobbyRules.ALL_SLOTS_UP_TO then
+		return math.ceil(capacity / 2)
+	end
+	return LobbyRules.SLOTS_PER_ROW
+end
 
 export type Member = { id: number, name: string, isHost: boolean, isLocal: boolean, presence: string }
 export type Pending = { id: number, name: string }
@@ -22,10 +35,13 @@ export type Slot = {
 -- jaune, `ghost` contour, `sent` invitation envoyée, `disabled`, nil sans action) et son texte
 export type FriendStyle = { tone: "success" | "offline" | "party", button: string?, buttonText: string? }
 
--- Cette méthode permet de donner le nombre de places affichées lorsque le groupe se dessine : au moins une rangée
--- complète, une place libre de plus tant que le serveur en a, arrondi à la rangée, jamais plus que la capacité du
--- serveur (le groupe n'a pas d'autre limite) ni moins que les occupants.
+-- Cette méthode permet de donner le nombre de places affichées lorsque le groupe se dessine : toutes celles du serveur
+-- jusqu'à 12 (le groupe n'a pas d'autre limite que le serveur) ; au-delà, au moins une rangée complète, une place libre
+-- de plus tant que le serveur en a, arrondi à la rangée. Jamais moins que les occupants.
 function LobbyRules.slotCount(occupied: number, capacity: number): number
+	if capacity <= LobbyRules.ALL_SLOTS_UP_TO then
+		return math.max(occupied, capacity)
+	end
 	local perRow = LobbyRules.SLOTS_PER_ROW
 	local wanted = if occupied < capacity then occupied + 1 else occupied
 	local rounded = math.max(perRow, math.ceil(wanted / perRow) * perRow)
