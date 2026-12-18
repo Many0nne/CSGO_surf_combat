@@ -290,14 +290,17 @@ end
 -- (bras exclus) lorsqu'une icône d'arme est créée (barre d'armes, équipement) ; la teinte vient de ImageColor3.
 -- `textured` (#308) : l'arme garde ses textures et ses couleurs, éclairée, pour un grand rendu plutôt qu'une icône ;
 -- habillée du skin `skinId` (#268, nil : d'origine). `mirrored` (Inventaire Podium) : vue de l'autre face, pointe à
--- gauche, comme les rendus de la maquette.
+-- gauche, comme les rendus de la maquette. `lie` (cartes et emplacements de l'Inventaire) : une arme plus haute que
+-- longue (Karambit debout dans WeaponProfile) est couchée d'un quart de tour à l'image, pour être cadrée comme les
+-- autres armes, à une taille comparable.
 function UIKit.weaponSilhouette(
 	parent: GuiObject,
 	viewmodelName: string,
 	aspect: number,
 	textured: boolean?,
 	skinId: string?,
-	mirrored: boolean?
+	mirrored: boolean?,
+	lie: boolean?
 ): ViewportFrame
 	local fov = 15
 	local viewport = UIKit.create("ViewportFrame", {
@@ -342,7 +345,14 @@ function UIKit.weaponSilhouette(
 	end
 	-- Vue de profil, pointe à droite, même face que l'aperçu du shop (WeaponProfile, #429) : caméra sur le +Z du profil
 	local profile, _, extents = WeaponProfile.of(model, viewmodelName)
-	local halfHeight = math.max(extents.X / 2 / aspect, extents.Y / 2) * 1.08
+	local width, height = extents.X, extents.Y
+	local roll = 0
+	if lie and height > width then
+		-- Quart de tour de la caméra autour de sa visée : l'image tourne d'autant, la hauteur devient la longueur
+		width, height = height, width
+		roll = if mirrored then -90 else 90
+	end
+	local halfHeight = math.max(width / 2 / aspect, height / 2) * 1.08
 	local distance = halfHeight / math.tan(math.rad(fov / 2)) + extents.Z
 	local camera = UIKit.create("Camera", { FieldOfView = fov, Parent = viewport })
 	camera.CFrame = if mirrored
@@ -352,6 +362,7 @@ function UIKit.weaponSilhouette(
 		-- Lumière du côté de la caméra, un peu plongeante : la lumière par défaut éclairait l'autre face
 		viewport.LightDirection = (camera.CFrame.LookVector - camera.CFrame.UpVector * 0.6).Unit
 	end
+	camera.CFrame *= CFrame.Angles(0, 0, math.rad(roll))
 	viewport.CurrentCamera = camera
 	return viewport
 end

@@ -1,12 +1,15 @@
 -- Barre du haut des menus, charte « Podium » (docs/ui.md, maquettes D-Podium et E-Accueil) : bande d'encre de 96 px
--- sur toute la largeur, zone des boutons Roblox laissée libre à gauche (jusqu'à x ≈ 285), onglets à partir de x 402
--- (onglet ouvert en blanc souligné d'un trait jaune incliné), JOUER en bloc jaune incliné (cerné de blanc quand sa page
--- est ouverte), monnaies à droite. Sous la barre, un message ponctuel (MainMenu.showNotice).
+-- sur toute la largeur, zone des boutons Roblox laissée libre à gauche (jusqu'à x ≈ 285), groupe d'onglets centré sur
+-- l'écran (choix de l'utilisateur ; la maquette le pose à x 402), onglet ouvert en blanc souligné d'un trait jaune
+-- incliné, JOUER en bloc jaune incliné (cerné de blanc quand sa page est ouverte), monnaies à droite. Sous la barre, un
+-- message ponctuel (MainMenu.showNotice).
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Locale = require(Shared:WaitForChild("Locale"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
+local PodiumRules = require(script.Parent.PodiumRules)
 local UIKit = require(script.Parent.UIKit)
 
 local P = UITheme.Podium
@@ -48,6 +51,8 @@ local GEM_ICON = 16
 local BORDER = 1.5 -- filet bas, blanc à 6 %
 local NOTICE_TOP = P.HeaderHeight + 12
 local NOTICE_CSS = 20
+local NAV_ROBLOX_ZONE = 285 -- zone des boutons Roblox laissée libre (LISEZMOI section 4)
+local NAV_GUARD = 30 -- écart minimal entre le groupe d'onglets et la zone Roblox ou le solde
 
 -- Cette méthode permet de poser un onglet en texte (Oswald 500, gris au repos, blanc survolé ou ouvert) lorsque la barre
 -- se construit ; renvoie de quoi le marquer ouvert.
@@ -281,6 +286,24 @@ function PodiumBar.build(root: Frame, tabs: { Tab }, onSelect: (string) -> (), w
 	})
 	local dollars, dollarIcon = wallet(row, "Dollars", 1, false)
 	local gems = if withGems then (wallet(row, "Gems", 2, true)) else nil
+	-- Groupe d'onglets centré sur l'écran (choix de l'utilisateur : la maquette le pose à x 402), décalé du minimum
+	-- pour laisser libres les boutons Roblox et ne pas toucher le solde
+	local function placeNav()
+		local s = root:GetAttribute("Scale")
+		local scale = if type(s) == "number" and s > 0 then s else 1
+		local barWidth = bar.AbsoluteSize.X / scale
+		local navWidth = nav.AbsoluteSize.X / scale
+		-- Boutons Roblox : leur bord droit en px réels (TopbarInset), jamais moins que la zone de la maquette
+		local robloxRight = math.max(NAV_ROBLOX_ZONE, GuiService.TopbarInset.Min.X / scale)
+		local walletLeft = (row.AbsolutePosition.X - bar.AbsolutePosition.X) / scale
+		local left = PodiumRules.navLeft(barWidth, navWidth, robloxRight + NAV_GUARD, walletLeft - NAV_GUARD)
+		nav.Position = UDim2.fromOffset(left, NAV_TOP)
+	end
+	nav:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeNav)
+	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeNav)
+	bar:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeNav)
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeNav)
+	task.defer(placeNav)
 	-- Message ponctuel sous la barre, centré, sur une pastille d'encre
 	local noticeBox = UIKit.frame({
 		Name = "Notice",

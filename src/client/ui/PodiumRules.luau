@@ -74,6 +74,16 @@ function PodiumRules.slabCenter(x: number, y: number, width: number): (number, n
 	return x + half * COS, y + half * math.sin(math.rad(P.Skew))
 end
 
+-- Cette méthode permet de placer le groupe d'onglets de la barre lorsque sa largeur, celle du solde ou de l'écran change
+-- (px de maquette) : centré sur l'écran (choix de l'utilisateur, la maquette le pose à x 402), décalé du minimum
+-- nécessaire pour laisser libre la zone des boutons Roblox (`minLeft`), puis pour ne pas toucher le solde (`rightLimit` :
+-- bord gauche du solde moins l'écart voulu). La zone Roblox prime si les deux ne tiennent pas.
+function PodiumRules.navLeft(barWidth: number, navWidth: number, minLeft: number, rightLimit: number): number
+	local left = (barWidth - navWidth) / 2
+	left = math.min(left, rightLimit - navWidth)
+	return math.max(left, minLeft)
+end
+
 -- Mot géant du bloc : posé à 90 px du bord du bloc et 45 px sous son haut dans la maquette (D-Podium.html)
 PodiumRules.OUTLINE_INSET = 90
 PodiumRules.OUTLINE_TOP = 45

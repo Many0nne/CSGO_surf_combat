@@ -39,12 +39,16 @@ jeu ») a été annulée par #791 ; son code reste sur `origin/archive/refonte-u
   `AutomaticSize` grandissait sans fin (l'onglet INVENTAIRE faisait 800 px). Caler la largeur sur le contenu avec
   `UIKit.fitWidth(cible, source, marge)`.
 - **Barre du haut** (`PodiumBar`, sur toutes les pages du menu, `ScreenGui` `MenuTabs`) : encre, 96 px, zone des
-  boutons Roblox libre jusqu'à x ≈ 285 (le titre « SURF FFA » est retiré), onglets à partir de x 402 : INVENTAIRE · (SHOP
-  avec `SHOP_ENABLED`) · INFOS · APPRENDRE · JOUER · RÉGLAGES · FEEDBACK. Onglet ouvert en blanc souligné d'un trait jaune
-  incliné de 6 px ; JOUER en bloc jaune, cerné d'encre puis de blanc quand le lobby est ouvert. Dollars à droite ;
-  gemmes seulement avec `SHOP_ENABLED` (décision de l'utilisateur). Message ponctuel (`MainMenu.showNotice`) sous la
-  barre, sur une pastille d'encre. Écarts acceptés : JOUER plus à gauche que la maquette (SHOP et pastille des caisses
-  masqués), pas d'interlettrage.
+  boutons Roblox libre (le titre « SURF FFA » est retiré), onglets INVENTAIRE · (SHOP avec `SHOP_ENABLED`) · INFOS ·
+  APPRENDRE · JOUER · RÉGLAGES · FEEDBACK. **Groupe d'onglets centré sur l'écran** (JOUER compris ; écart voulu par
+  l'utilisateur, la maquette le pose à x 402) : le solde à droite ne le décale pas. Il ne se décale que du minimum pour
+  rester à 30 px de la zone des boutons Roblox (x 285, ou leur bord réel `GuiService.TopbarInset` s'il est plus loin à
+  petite échelle) et du solde (`PodiumRules.navLeft`, testé) ; la racine faisant toujours au moins 1920 px de maquette de
+  large, cela n'arrive pas en 16:9, 16:10, 4:3 ni 21:9 aujourd'hui. Mesuré dans Studio (centre du groupe / largeur de
+  l'écran) : 50,0 % en 16:9, 49,9 % en 16:10, 50,0 % en 21:9 (44,7 %, 45,1 % et 34,1 % à x 402). Onglet ouvert en blanc
+  souligné d'un trait jaune incliné de 6 px ; JOUER en bloc jaune, cerné d'encre puis de blanc quand le lobby est
+  ouvert. Dollars à droite ; gemmes seulement avec `SHOP_ENABLED` (décision de l'utilisateur). Message ponctuel
+  (`MainMenu.showNotice`) sous la barre, sur une pastille d'encre. Écart accepté : pas d'interlettrage.
 
 ## Inventaire (charte Podium)
 
@@ -71,7 +75,10 @@ Page d'accueil du menu (onglet INVENTAIRE, ex-ARMES). Code : `src/client/ui/Inve
 - **Rendus** (`UIKit.weaponSilhouette`, `mirrored`) : armes vues de l'autre face, **canon à gauche** comme toutes les
   images de la maquette, lumière venue de la caméra (la lumière par défaut éclairait l'autre face). Grand rendu et
   emplacements avec un ciel neutre (`UIKit.addEnvironmentSky`, piste de #772 : sans `Sky`, skins plats et flous) ; les
-  cartes n'en ont pas (coût par image).
+  cartes n'en ont pas (coût par image). **Karambit couché sur les cartes et l'emplacement** (`lie`, retour de
+  l'utilisateur : debout, il paraissait plus petit et plus loin que les autres couteaux) : une arme plus haute que longue
+  dans `WeaponProfile` est tournée d'un quart de tour à l'image, lame à gauche et anneau à droite comme le manche des
+  autres ; le grand rendu le garde debout (validé tel quel), `WeaponProfile` n'est pas touché.
 - **Logique** : seuls les items possédés ; un clic regarde, ÉQUIPER équipe (remote `EquipItem`, l'écran suit la
   réponse du serveur, pas d'affichage optimiste) ; touches des emplacements (1 et 2, réglables), R1 / L1 à la manette,
   molette (sur la grille, ou une rangée par cran ailleurs sur la page). Quitter la page ramène SNIPER, Tous, l'équipé.

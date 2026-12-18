@@ -79,6 +79,24 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("PodiumRules.navLeft", function()
+		T.it("centre le groupe d'onglets sur l'écran, quelle que soit la largeur du solde", function()
+			T.expectEqual(Rules.navLeft(1920, 730, 300, 1920 - 42 - 80 - 30), 595)
+			T.expectEqual(Rules.navLeft(1920, 730, 300, 1920 - 42 - 200 - 30), 595)
+			T.expectEqual(Rules.navLeft(2520, 730, 300, 2520 - 200), 895) -- 21:9 : toujours au centre
+		end)
+
+		T.it("se décale du minimum pour ne pas toucher le solde", function()
+			-- groupe de 1100 px : centré il finirait à 1510, le solde commence à 1450
+			T.expectEqual(Rules.navLeft(1920, 1100, 300, 1450), 350)
+		end)
+
+		T.it("laisse toujours libre la zone des boutons Roblox", function()
+			T.expectEqual(Rules.navLeft(1920, 730, 700, 1800), 700)
+			T.expectEqual(Rules.navLeft(1920, 1400, 300, 1450), 300) -- rien ne tient : la zone Roblox prime
+		end)
+	end)
+
 	T.describe("PodiumRules.rarityKey", function()
 		T.it("garde l'id d'une rareté connue et prend d'origine sinon", function()
 			T.expectEqual(Rules.rarityKey({ id = "legendary" }), "legendary")

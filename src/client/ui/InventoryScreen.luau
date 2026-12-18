@@ -252,13 +252,14 @@ local function selectedTile(): Rules.Tile?
 end
 
 -- Cette méthode permet de dessiner une arme habillée de son skin (ou le buste d'une tenue) dans un cadre lorsque une
--- carte, un emplacement ou la fiche la montre ; `sky` : ciel neutre pour les grands rendus.
-local function drawArt(parent: GuiObject, tile: Rules.Loadout, aspect: number, sky: boolean): GuiObject
+-- carte, un emplacement ou la fiche la montre ; `sky` : ciel neutre pour les grands rendus ; `lie` : arme debout couchée
+-- (Karambit), pour les cartes et les emplacements seulement (le grand rendu la garde debout, validé par l'utilisateur).
+local function drawArt(parent: GuiObject, tile: Rules.Loadout, aspect: number, sky: boolean, lie: boolean): GuiObject
 	if tile.weapon == OUTFIT then
 		return UIKit.outfitPortrait(parent, tile.skin, aspect)
 	end
 	-- Canon à gauche, comme les rendus de la maquette
-	local viewport = UIKit.weaponSilhouette(parent, viewmodelOf(tile.weapon or ""), aspect, true, tile.skin, true)
+	local viewport = UIKit.weaponSilhouette(parent, viewmodelOf(tile.weapon or ""), aspect, true, tile.skin, true, lie)
 	if sky then
 		UIKit.addEnvironmentSky(viewport)
 	end
@@ -277,7 +278,7 @@ local function showHero(tile: Rules.Loadout?)
 			Parent = heroHolder,
 		})
 		-- Cadrage de la maquette (1020 x 330) : sur un écran plus large, l'arme garde sa taille, centrée
-		drawArt(holder, tile, HERO_WIDTH / HERO_HEIGHT, true)
+		drawArt(holder, tile, HERO_WIDTH / HERO_HEIGHT, true, false)
 		heroes[key] = holder
 	end
 	for name, holder in heroes do
@@ -392,7 +393,7 @@ local function buildCard(tile: Rules.Tile, x: number, y: number, width: number, 
 		Size = UDim2.fromOffset(width - CARD_ART_LEFT - 15, CARD_ART_HEIGHT),
 		Parent = button,
 	})
-	drawArt(art, tile, (width - CARD_ART_LEFT - 15) / CARD_ART_HEIGHT, false)
+	drawArt(art, tile, (width - CARD_ART_LEFT - 15) / CARD_ART_HEIGHT, false, true)
 	local nameSize = PodiumRules.lineHeight(CARD_NAME_CSS, "body")
 	local label = UIKit.podiumText({
 		Name = "Name",
@@ -526,7 +527,7 @@ local function paintSlots()
 					Size = UDim2.fromScale(1, 1),
 					Parent = slot.art,
 				})
-				drawArt(holder, equipped, SLOT_ART.X / SLOT_ART.Y, true)
+				drawArt(holder, equipped, SLOT_ART.X / SLOT_ART.Y, true, true)
 				slot.arts[key] = holder
 			end
 			for name, holder in slot.arts do
