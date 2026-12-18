@@ -8,7 +8,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UITheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("UITheme"))
 local UIKit = require(script.Parent.UIKit)
 local HUDRules = require(script.Parent.HUDRules)
-local InputDevice = require(script.Parent.Parent.input.InputDevice)
 
 local C = UITheme.Colors
 local F = UITheme.Fonts
@@ -27,13 +26,6 @@ local SCRIM_SIZE = Vector2.new(560, 260)
 local SCRIM_TRANSPARENCY = 0.15
 -- Palier et unité (sources/Jeu-Hud.dc.html : Titillium 18, deux lignes de 22 px)
 local LABEL_SIZE = 18
-local HOLDER_HEIGHT = 104
-local MARGIN_LEFT = 44
-local MARGIN_BOTTOM = 44
--- Tactile (#772 étape 6, sources/Jeu-Tactile.dc.html) : le stick occupe le bas, le compteur monte en haut à gauche, bloc
--- de la maquette à y = 96 (mêmes dimensions). Le cadre du compteur (104 px) commence 13 px au-dessus du bloc de la
--- maquette (95 px, bas à 4 px sous le sien en bas à gauche) : haut du cadre à 96 - 13
-local TOUCH_TOP = 83
 
 local Speedometer = {}
 
@@ -78,28 +70,16 @@ function Speedometer.init()
 	})
 	gui = screenGui
 	local root = UIKit.scaledRoot(screenGui, true)
-	local bottomScrim = UIKit.cornerScrim(root, "BottomLeft", SCRIM_SIZE, SCRIM_TRANSPARENCY)
-	local topScrim = UIKit.cornerScrim(root, "TopLeft", SCRIM_SIZE, SCRIM_TRANSPARENCY)
+	UIKit.cornerScrim(root, "BottomLeft", SCRIM_SIZE, SCRIM_TRANSPARENCY)
 
 	local holder = UIKit.frame({
 		Name = "Holder",
-		Size = UDim2.fromOffset(BAND_SIZE.X + BAND_HOT_WIDTH, HOLDER_HEIGHT),
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 44, 1, -44),
+		Size = UDim2.fromOffset(BAND_SIZE.X + BAND_HOT_WIDTH, 104),
 		BackgroundTransparency = 1,
 		Parent = root,
 	})
-	-- Cette méthode permet de placer le compteur et son fond de coin selon l'appareil lorsqu'il change : en bas à gauche,
-	-- en haut à gauche au tactile.
-	local function place()
-		local touch = InputDevice.get() == "touch"
-		holder.AnchorPoint = Vector2.new(0, if touch then 0 else 1)
-		holder.Position = if touch
-			then UDim2.fromOffset(MARGIN_LEFT, TOUCH_TOP)
-			else UDim2.new(0, MARGIN_LEFT, 1, -MARGIN_BOTTOM)
-		bottomScrim.Visible = not touch
-		topScrim.Visible = touch
-	end
-	place()
-	InputDevice.onChanged(place)
 
 	shadowLabel = hudText(holder, {
 		Name = "SpeedShadow",

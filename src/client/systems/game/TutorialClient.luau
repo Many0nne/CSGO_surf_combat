@@ -49,19 +49,18 @@ type Deps = {
 	input: any, -- InputModule (isHeld)
 }
 
--- Nom de chaque étape, au-dessus de la consigne (texte français : TutorialHUD le traduit, clés de Locale/en/Tutorial
--- et Infos)
-local STAGE_NAMES = { bhop = "Bhop", strafe = "Air strafe", surf = "Surf" }
+-- Nom de chaque étape, au-dessus de la consigne
+local STAGE_NAMES = { bhop = "BHOP", strafe = "AIR STRAFE", surf = "SURF" }
 
 -- Consigne de chaque sous-geste (TutorialSteps), en pictogrammes (TutorialGlyphs) et deux à quatre mots au plus (retour
 -- de l'utilisateur : des images plutôt que des phrases, un geste à la fois)
 type Instruction = { glyphs: { TutorialGlyphs.Item }, caption: string? }
 local INSTRUCTIONS: { [TutorialSteps.Step]: Instruction } = {
-	["bhop.forward"] = { glyphs = { { kind = "key", action = "forward", state = "hold" } }, caption = "Avance" },
-	["bhop.jump"] = { glyphs = { { kind = "key", action = "jump", state = "hold" } }, caption = "Garde enfoncé" },
+	["bhop.forward"] = { glyphs = { { kind = "key", action = "forward", state = "hold" } }, caption = "AVANCE" },
+	["bhop.jump"] = { glyphs = { { kind = "key", action = "jump", state = "hold" } }, caption = "GARDE ENFONCÉ" },
 	["strafe.release"] = {
 		glyphs = { { kind = "key", action = "forward", state = "release" } },
-		caption = "Lâche en l'air",
+		caption = "LÂCHE EN L'AIR",
 	},
 	-- Q + souris à gauche | D + souris à droite, les deux côtés dans la même image (la symétrie se comprend d'un coup)
 	["strafe.turn"] = {
@@ -78,7 +77,7 @@ local INSTRUCTIONS: { [TutorialSteps.Step]: Instruction } = {
 	-- D tenu, regard dans l'axe (les chevrons ambrés de la crête) ; Z tenue n'est montrée qu'en indice
 	["surf.ride"] = {
 		glyphs = { { kind = "key", action = "right", state = "hold" }, { kind = "arrow", dir = "up" } },
-		caption = "Suis l'arête",
+		caption = "SUIS L'ARÊTE",
 	},
 }
 
@@ -92,11 +91,11 @@ local function hintGlyphs(
 	local mouseSide: "left" | "right" = if keySide == "left" then "left" else "right"
 	local wrongSide: "left" | "right" = if mouseSide == "left" then "right" else "left"
 	if hint == "HOLD_SPACE" then
-		return hint, { { kind = "key", action = "jump", state = "press" } }, "Garde enfoncé"
+		return hint, { { kind = "key", action = "jump", state = "press" } }, "GARDE ENFONCÉ"
 	elseif hint == "FORWARD" then
 		return hint, { { kind = "key", action = "forward", state = "press" } }, nil
 	elseif hint == "RELEASE_FORWARD" or hint == "RELEASE_FORWARD_RAMP" then
-		return hint, { { kind = "key", action = "forward", state = "release" } }, "Lâche"
+		return hint, { { kind = "key", action = "forward", state = "release" } }, "LÂCHE"
 	elseif hint == "PRESS_SIDE" then
 		-- Souris qui tourne d'un côté : la touche de ce côté, pulsée
 		local turn: "left" | "right" = if g.yawRate < 0 then "left" else "right"
@@ -129,7 +128,7 @@ local function hintGlyphs(
 		return hint, { { kind = "key", action = "right", state = "press" } }, nil
 	end
 	-- ALONG_RAMP : dans l'axe, le long de l'arête
-	return hint, { { kind = "arrow", dir = "up" } }, "Suis l'arête"
+	return hint, { { kind = "arrow", dir = "up" } }, "SUIS L'ARÊTE"
 end
 
 local deps: Deps? = nil
@@ -212,7 +211,7 @@ local function showStep(stage: TutorialLayout.Stage)
 	TutorialHUD.setHint(nil)
 	local text = INSTRUCTIONS[step]
 	local index = table.find(TutorialLayout.STAGES, stage) or 1
-	TutorialHUD.show("Étape {n}/3 · {name}", { n = index, name = STAGE_NAMES[stage] }, text.glyphs, text.caption)
+	TutorialHUD.show("ÉTAPE {n}/3 · {name}", { n = index, name = STAGE_NAMES[stage] }, text.glyphs, text.caption)
 end
 
 -- Cette méthode permet de repartir du départ d'une étape lorsque le serveur y place le joueur : suivi et indices remis
@@ -245,16 +244,16 @@ local function showProgress(p: TutorialRules.Progress, speed: number)
 	end
 	local fr, args, key
 	if p.stage == "bhop" then
-		fr, args = "Sauts {n}/{total}", { n = p.chain, total = TutorialRules.BHOP_CHAIN }
+		fr, args = "SAUTS {n}/{total}", { n = p.chain, total = TutorialRules.BHOP_CHAIN }
 		key = "b" .. p.chain
 	elseif p.stage == "strafe" then
 		local shown = math.floor(speed + 0.5)
-		fr, args = "Vitesse {v} / {target}", { v = shown, target = TutorialRules.STRAFE_SPEED }
+		fr, args = "VITESSE {v} / {target}", { v = shown, target = TutorialRules.STRAFE_SPEED }
 		key = "s" .. shown
 	else
 		-- Surf : la vitesse, qu'il faut garder pour remonter jusqu'à l'arrivée
 		local shown = math.floor(speed + 0.5)
-		fr, args, key = "Vitesse {v}", { v = shown }, "v" .. shown
+		fr, args, key = "VITESSE {v}", { v = shown }, "v" .. shown
 	end
 	if key ~= shownProgress then
 		shownProgress = key

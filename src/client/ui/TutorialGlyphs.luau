@@ -35,10 +35,7 @@ local KEY_SCALE = 1.7 -- keycaps du HUD agrandis
 local ARROW_THICKNESS = 7 -- px : flèches de la souris (lisibles d'un coup d'œil)
 local MOUSE_BODY_SHARE = 0.72 -- part de la hauteur d'un keycap couverte par le corps de la souris
 local LIT_INSET = 24 -- px retirés à l'emprise d'une touche pour son cadre ambre (plus de plaque autour)
-local ARROW_COLOR = C.Accent -- flèches droites (« tout droit », « puis »)
--- Flèche courbe de la souris : os (#772 étape 6, sources/Jeu-Tutoriel.dc.html) ; seul le cadre des touches à presser
--- reste ambre (« ce que tu dois faire »)
-local MOUSE_ARROW_COLOR = C.Bone
+local ARROW_COLOR = C.Accent
 local STRIKE_COLOR = C.Danger
 local PULSE_PERIOD = 0.5 -- s : touche pulsée (enfoncée la moitié du temps)
 local PULSE_SHRINK = 0.88 -- touche « à presser » d'un indice : taille au creux du battement (pas de cadre dans la bande)
@@ -179,7 +176,7 @@ local function mouse(parent: Frame, turn: "left" | "right", crossed: boolean, or
 	-- Flèche : arc de 5 segments au-dessus de la souris, du centre vers le côté, pointe en bout
 	local sign = if turn == "right" then 1 else -1
 	local cx, cy, radius = width / 2, height * 0.36, width * 0.36
-	local color = if crossed then C.BoneMuted else MOUSE_ARROW_COLOR
+	local color = if crossed then C.BoneMuted else ARROW_COLOR
 	local last = Vector2.new(cx, cy - radius)
 	for i = 1, 5 do
 		local angle = math.rad(90 - i * 18)

@@ -334,13 +334,9 @@ function HUDRules.keyDisplayEntries(mode: string): { KeyDisplayEntry }
 	return result
 end
 
--- Cette méthode permet de choisir le mode d'affichage des touches appliqué lorsque le réglage, l'état débutant ou l'appareil
--- changent : « off » au tactile (#772 étape 6 : le stick occupe le bas), sinon « full » pour un débutant
--- (BeginnerRules.isBeginner, #291) quel que soit son réglage, sinon le réglage du joueur.
-function HUDRules.keyDisplayMode(setting: string, beginner: boolean, device: string?): string
-	if device == "touch" then
-		return "off"
-	end
+-- Cette méthode permet de choisir le mode d'affichage des touches appliqué lorsque le réglage ou l'état débutant changent
+-- (#291) : « full » pour un débutant (BeginnerRules.isBeginner), quel que soit son réglage, sinon le réglage du joueur.
+function HUDRules.keyDisplayMode(setting: string, beginner: boolean): string
 	return if beginner then "full" else setting
 end
 
@@ -400,33 +396,17 @@ function HUDRules.roundTimerOverMenu(hud: HUDSnapshot): boolean
 	return hud.menuOpen or HUDRules.scoreboardHeld(hud)
 end
 
--- Classement (#772 étape 5, sources/Jeu-Classement.dc.html) : lignes de 52 px sous Tab (32 à la fin du round,
--- sources/Fin.dc.html), 2 px d'écart ; au-delà de SCOREBOARD_VISIBLE lignes (RESULT_VISIBLE en fin de round), la liste
--- défile
+-- Classement (#772 étape 5, sources/Jeu-Classement.dc.html) : lignes de 52 px sous Tab (32 à la fin du round), 2 px
+-- d'écart ; au-delà de SCOREBOARD_VISIBLE lignes, la liste défile
 HUDRules.SCOREBOARD_ROW = 52
 HUDRules.RESULT_ROW = 32
 HUDRules.SCOREBOARD_ROW_GAP = 2
 HUDRules.SCOREBOARD_VISIBLE = 9
-HUDRules.RESULT_VISIBLE = 8
-
--- Tailles de texte (px CSS des maquettes) d'une ligne du classement selon sa hauteur : rang et kills en Oswald
--- (`figure`), nom, morts et K/M en Titillium demi-gras (`text`) ; 22 / 20 sous Tab, 20 / 18 en fin de round
-local SCORE_TEXT = {
-	[HUDRules.SCOREBOARD_ROW] = { figure = 22, text = 20 },
-	[HUDRules.RESULT_ROW] = { figure = 20, text = 18 },
-}
-
--- Cette méthode permet de donner les tailles de texte (px CSS) d'une ligne du classement lorsqu'elle est posée : celles
--- de sa hauteur (Tab ou fin de round), celles de Tab pour une autre hauteur.
-function HUDRules.scoreRowText(height: number): { figure: number, text: number }
-	return SCORE_TEXT[height] or SCORE_TEXT[HUDRules.SCOREBOARD_ROW]
-end
 
 -- Cette méthode permet de donner la première ligne à montrer du classement (index 1 = en haut) lorsqu'il s'ouvre avec
--- plus de `visible` lignes (SCOREBOARD_VISIBLE par défaut) : ta ligne reste visible (dernière visible si elle est plus
--- bas), sinon le haut.
-function HUDRules.scoreboardFirstRow(myIndex: number?, count: number, visibleRows: number?): number
-	local visible = visibleRows or HUDRules.SCOREBOARD_VISIBLE
+-- plus de SCOREBOARD_VISIBLE lignes : ta ligne reste visible (dernière visible si elle est plus bas), sinon le haut.
+function HUDRules.scoreboardFirstRow(myIndex: number?, count: number): number
+	local visible = HUDRules.SCOREBOARD_VISIBLE
 	if count <= visible or not myIndex or myIndex <= visible then
 		return 1
 	end
@@ -568,29 +548,24 @@ function HUDRules.acceptsRoundResult(state: string): boolean
 	return state == "IN_ROUND" or state == "DEAD"
 end
 
--- Écran de fin de manche (#295, refait à l'étape 6 de #772, sources/Fin.dc.html) : titres et sous-titres (textes
--- français, clés de Locale ; titres en capitales, sous-titres en casse de phrase)
-HUDRules.RESULT_WIN = "VICTOIRE"
+-- Écran de fin de manche (#295) : lignes du podium, titres sans vainqueur
+HUDRules.PODIUM_SIZE = 3
 HUDRules.RESULT_TIE = "ÉGALITÉ"
 HUDRules.RESULT_NONE = "AUCUN VAINQUEUR"
-HUDRules.RESULT_WINS = "remporte le round"
-HUDRules.RESULT_ME_WINS = "Tu remportes le round"
 
 -- Ligne de l'écran de fin : rang dans le classement (tri de sortScores), score, joueur local ou non
 export type ResultRow = { rank: number, score: Score, isMe: boolean }
 
--- Contenu de l'écran de fin : issue annoncée par le serveur, ligne du vainqueur (nil sans vainqueur ou s'il est absent
--- des scores), victoire du joueur local, toutes les lignes dans l'ordre du classement, ligne du joueur local où qu'elle
--- soit (nil s'il n'a pas joué la manche), joueurs ex æquo en tête (égalité seulement, ScoreRules.compare nul avec le
--- premier)
+-- Contenu de l'écran de fin : titre (vainqueur en majuscules, égalité ou aucun vainqueur), sous-titre, vainqueur désigné
+-- (sinon le premier du podium n'est pas mis en avant), victoire du joueur local, podium, et ligne du joueur local quand
+-- il n'est pas sur le podium (nil sinon, ou s'il n'a pas joué)
 export type RoundResultView = {
-	outcome: string,
-	winner: ResultRow?,
+	title: string,
+	subtitle: string,
 	hasWinner: boolean,
 	meWins: boolean,
-	rows: { ResultRow },
+	podium: { ResultRow },
 	me: ResultRow?,
-	tied: { ResultRow },
 }
 
 -- Cette méthode permet de lire les scores d'un résultat de manche lorsqu'il arrive du serveur : entrées mal formées
@@ -620,101 +595,46 @@ local function readResultScores(data: any): { Score }
 	return scores
 end
 
--- Cette méthode permet de composer l'écran de fin de manche lorsque RoundResult arrive : toutes les lignes (même tri que
--- le classement de Tab), ligne du joueur local, vainqueur résolu par son id dans les scores, ex æquo d'une égalité.
+-- Cette méthode permet de composer l'écran de fin de manche lorsque RoundResult arrive : podium des PODIUM_SIZE premiers et
+-- ligne du joueur local hors podium (même tri que le classement de Tab), nom du vainqueur résolu par son id dans les scores.
 function HUDRules.readRoundResult(data: any, localUserId: number): RoundResultView
 	local sorted = HUDRules.sortScores(readResultScores(data))
-	local rows: { ResultRow } = {}
+	local podium: { ResultRow } = {}
 	local me: ResultRow? = nil
 	local winner: ResultRow? = nil
-	local outcome = if type(data) == "table" and (data.outcome == "winner" or data.outcome == "tie")
-		then data.outcome
-		else "none"
-	local winnerId = if outcome == "winner" then data.winnerId else nil
+	local winnerId = if type(data) == "table" and data.outcome == "winner" then data.winnerId else nil
 	for i, score in sorted do
 		local row = { rank = i, score = score, isMe = not score.isBot and score.id == localUserId }
-		table.insert(rows, row)
-		if row.isMe then
+		if i <= HUDRules.PODIUM_SIZE then
+			table.insert(podium, row)
+		elseif row.isMe then
 			me = row
 		end
 		if winnerId ~= nil and score.id == winnerId then
 			winner = row
 		end
 	end
-	-- Égalité : la règle du jeu (ScoreRules.outcome) est celle du serveur, qui n'envoie que « tie » ; les ex æquo sont
-	-- relus ici avec la même comparaison
-	local tied: { ResultRow } = {}
-	if outcome == "tie" and rows[1] then
-		for _, row in rows do
-			if ScoreRules.compare(row.score, rows[1].score) == 0 then
-				table.insert(tied, row)
-			end
-		end
-	end
-	if outcome == "winner" and not winner then
-		outcome = "none"
-	end
-	return {
-		outcome = outcome,
-		winner = winner,
-		hasWinner = winner ~= nil,
-		meWins = winner ~= nil and winner.isMe,
-		rows = rows,
-		me = me,
-		tied = tied,
-	}
-end
 
--- Cette méthode permet de joindre des noms en liste lisible (« a et b », « a, b et c » ; « a and b », « a, b and c »)
--- lorsque le sous-titre d'une égalité nomme les ex æquo.
-function HUDRules.joinNames(names: { string }, language: string): string
-	local count = #names
-	if count == 0 then
-		return ""
-	end
-	if count == 1 then
-		return names[1]
-	end
-	local conjunction = if language == "en" then " and " else " et "
-	return table.concat(names, ", ", 1, count - 1) .. conjunction .. names[count]
-end
-
--- Cette méthode permet de composer le nom d'un joueur de l'écran de fin (sous-titre d'égalité) lorsqu'il s'affiche :
--- « BOT » devant un bot, `meSuffix` (« (toi) » traduit) après le joueur local, comme dans le tableau.
-function HUDRules.resultName(row: ResultRow, meSuffix: string): string
-	local name = ParticipantRules.displayName(row.score.name, row.score.isBot)
-	return if row.isMe then name .. " " .. meSuffix else name
-end
-
--- Titre et sous-titre de l'écran de fin : `title` est un texte français à traduire (`translate`) ou un nom de joueur
--- (capitales à l'affichage), `subtitle` un texte français ou nil (égalité : composé à part avec les ex æquo)
-export type ResultHeading = { title: string, translate: boolean, subtitle: string? }
-
--- Cette méthode permet de choisir le titre et le sous-titre de l'écran de fin lorsqu'il s'affiche : « {nom} remporte le
--- round », « Victoire / Tu remportes le round », « Égalité » (sous-titre des ex æquo composé par l'écran), « Aucun
--- vainqueur » sans sous-titre.
-function HUDRules.resultHeading(view: RoundResultView): ResultHeading
-	local winner = view.winner
+	local view =
+		{ title = HUDRules.RESULT_NONE, subtitle = "", hasWinner = false, meWins = false, podium = podium, me = me }
 	if winner then
-		if winner.isMe then
-			return { title = HUDRules.RESULT_WIN, translate = true, subtitle = HUDRules.RESULT_ME_WINS }
-		end
-		local name = ParticipantRules.displayName(winner.score.name, winner.score.isBot)
-		return { title = name, translate = false, subtitle = HUDRules.RESULT_WINS }
+		view.title = string.upper(ParticipantRules.displayName(winner.score.name, winner.score.isBot))
+		view.hasWinner = true
+		view.meWins = winner.isMe
+		view.subtitle = if winner.isMe then "TU REMPORTES LE ROUND" else "REMPORTE LE ROUND"
+	elseif type(data) == "table" and data.outcome == "tie" then
+		view.title = HUDRules.RESULT_TIE
 	end
-	if view.outcome == "tie" then
-		return { title = HUDRules.RESULT_TIE, translate = true, subtitle = nil }
-	end
-	return { title = HUDRules.RESULT_NONE, translate = true, subtitle = nil }
+	return view
 end
 
--- Cette méthode permet de composer le nom de la map annoncée par l'écran de fin sans vote (#594) lorsqu'il s'affiche :
--- nom de la map suivante tel quel (« Prochaine map : Radoub »), nil s'il n'est pas connu ou si la map ne change pas.
+-- Cette méthode permet de composer le nom de la map annoncée par le bandeau de fin (#594) lorsqu'il s'affiche : nom de
+-- la map suivante en majuscules, nil si elle n'est pas connue ou si la map ne change pas.
 function HUDRules.nextMapName(nextName: any, currentName: any): string?
 	if type(nextName) ~= "string" or nextName == "" or nextName == currentName then
 		return nil
 	end
-	return nextName
+	return string.upper(nextName)
 end
 
 -- Cette méthode permet de savoir quel nom de map afficher lorsque le joueur entre dans une manche (#594) : la map jouée

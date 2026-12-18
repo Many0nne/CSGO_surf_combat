@@ -194,11 +194,10 @@ function DemoPlayer.new(
 		Parent = frame,
 	})
 
-	-- Légende : nom du geste (os depuis #772 étape 6), geste en une ligne
+	-- Légende : nom du geste en ambre, geste en une ligne
 	fadeBand(frame, "TopBand", true, if compact then 44 else 86, 0.75).Visible = not bare
 	local topic, topicShadow = UIKit.accentLabel(frame, {
 		Name = "Topic",
-		TextColor3 = C.Bone, -- #772 étape 6 : intérieur de la démo en os
 		Position = UDim2.fromOffset(MARGIN, 10),
 		Size = UDim2.new(1, -2 * MARGIN, 0, 20),
 		ZIndex = 6,
@@ -258,7 +257,6 @@ function DemoPlayer.new(
 	speedShadow.ZIndex = 1
 	local tierLabel, tierShadow = UIKit.accentLabel(hands, {
 		Name = "Tier",
-		TextColor3 = C.Bone, -- #772 étape 6 : intérieur de la démo en os
 		Text = HUDRules.SPEED_TIERS[1].name,
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.new(0, MARGIN + 92, 1, -MARGIN - 34),
@@ -266,8 +264,7 @@ function DemoPlayer.new(
 	})
 	UIKit.accentLabel(hands, {
 		Name = "Unit",
-		TextColor3 = C.TextSoft, -- unité atténuée, comme le compteur du HUD (#772 étape 5)
-		Text = "u/s",
+		Text = "U/S",
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.new(0, MARGIN + 92, 1, -MARGIN - 16),
 		Size = UDim2.fromOffset(40, 18),
@@ -283,7 +280,7 @@ function DemoPlayer.new(
 		Parent = hands,
 	})
 	local bandFill =
-		UIKit.frame({ Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.Bone, Parent = band })
+		UIKit.frame({ Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.Accent, Parent = band })
 
 	-- Touches : même mini-clavier que l'affichage des touches du HUD (mode simple : directions et saut)
 	local keys = UIKit.frame({
@@ -311,8 +308,7 @@ function DemoPlayer.new(
 	})
 	UIKit.accentLabel(mouse, {
 		Name = "MouseLabel",
-		TextColor3 = C.Bone, -- #772 étape 6 : intérieur de la démo en os
-		Text = "Souris",
+		Text = "SOURIS",
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.new(1, 0, 0, 18),
 	})
@@ -335,7 +331,7 @@ function DemoPlayer.new(
 			AnchorPoint = Vector2.new(if side < 0 then 1 else 0, 0),
 			Position = UDim2.fromScale(if side < 0 then 1 else 0, 0),
 			Size = UDim2.fromScale(0, 1),
-			BackgroundColor3 = C.Bone,
+			BackgroundColor3 = C.Accent,
 			Parent = track,
 		})
 	end
@@ -346,7 +342,7 @@ function DemoPlayer.new(
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.fromScale(0, 1),
 		Size = UDim2.fromOffset(0, 2),
-		BackgroundColor3 = C.Bone,
+		BackgroundColor3 = C.Accent,
 		ZIndex = 7,
 		Parent = frame,
 	})
@@ -384,9 +380,9 @@ function DemoPlayer.new(
 			local hot = tier == #HUDRules.SPEED_TIERS
 			tierLabel.Text = HUDRules.SPEED_TIERS[tier].name
 			tierShadow.Text = tierLabel.Text
-			tierLabel.TextColor3 = if hot then C.HitRed else C.Bone
+			tierLabel.TextColor3 = if hot then C.HitRed else C.Accent
 			speedValue.TextColor3 = if hot then C.HitRed else C.Bone
-			bandFill.BackgroundColor3 = if hot then C.HitRed else C.Bone
+			bandFill.BackgroundColor3 = if hot then C.HitRed else C.Accent
 		end
 	end
 
@@ -417,7 +413,7 @@ function DemoPlayer.new(
 		for side, bar in fills do
 			local amount = if fill * side > 0 then math.abs(fill) else 0
 			bar.Size = UDim2.fromScale(amount, 1)
-			bar.BackgroundColor3 = if hot then C.HitRed else C.Bone
+			bar.BackgroundColor3 = if hot then C.HitRed else C.Accent
 		end
 		paintSpeed(state.speed)
 		fade.BackgroundTransparency = 1 - DemoClipRules.loopFade(elapsed, duration, LOOP_FADE)

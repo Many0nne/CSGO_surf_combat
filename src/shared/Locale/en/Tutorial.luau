@@ -1,19 +1,19 @@
 -- Traductions anglaises (#518, cf. Locale) : texte français affiché -> texte anglais.
 -- Tutoriel jouable (#702 : TutorialClient, TutorialHUD, action d'APPRENDRE). Consignes et indices en pictogrammes : il ne
--- reste que des mots courts. Casse de phrase depuis #772 étape 6, sauf l'annonce au centre (« RÉUSSI », nom d'état).
+-- reste que des mots courts.
 return {
 	-- Étapes, compteurs
-	["Étape {n}/3 · {name}"] = "Step {n}/3 · {name}",
-	["Air strafe"] = "Air strafe",
-	["Sauts {n}/{total}"] = "Jumps {n}/{total}",
-	["Vitesse {v} / {target}"] = "Speed {v} / {target}",
-	["Vitesse {v}"] = "Speed {v}",
+	["ÉTAPE {n}/3 · {name}"] = "STEP {n}/3 · {name}",
+	["SAUTS {n}/{total}"] = "JUMPS {n}/{total}",
+	["VITESSE {v} / {target}"] = "SPEED {v} / {target}",
+	["VITESSE {v}"] = "SPEED {v}",
 	-- Mots sous les pictogrammes
-	["Garde enfoncé"] = "Keep held",
-	["Suis l'arête"] = "Follow the edge",
-	["Lâche"] = "Release",
-	["Avance"] = "Move forward",
-	["Lâche en l'air"] = "Release in the air",
+	["GARDE ENFONCÉ"] = "KEEP HELD",
+	["EN L'AIR"] = "IN THE AIR",
+	["SUIS L'ARÊTE"] = "FOLLOW THE EDGE",
+	["LÂCHE"] = "RELEASE",
+	["AVANCE"] = "MOVE FORWARD",
+	["LÂCHE EN L'AIR"] = "RELEASE IN THE AIR",
 	-- Réussite, fin et échec
 	["RÉUSSI"] = "NICE",
 	["TUTORIEL TERMINÉ"] = "TUTORIAL COMPLETE",

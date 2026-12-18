@@ -34,9 +34,7 @@ dossier est supprimé et cette section devient la seule référence.
 étape 2 faite (décor teinté et Inventaire, section « Inventaire (#772) » ci-dessous) ; étape 3 faite (barre du haut,
 Jouer, changements de page, déploiement et chargement : section « Jouer (#772, étape 3) ») ; étape 4 faite (Réglages,
 Infos, Apprendre, Feedback : section « Réglages, Infos, Apprendre, Feedback (#772, étape 4) ») ; étape 5 faite (HUD,
-classement, élimination, menu en partie : section « HUD, classement, élimination, menu en partie (#772, étape 5) ») ;
-étape 6 faite (fin de round, vote, meilleure action, tutoriel, entraînement, tactile : section « Fin de round, vote,
-meilleure action, tutoriel, entraînement, tactile (#772, étape 6) »).
+classement, élimination, menu en partie : section « HUD, classement, élimination, menu en partie (#772, étape 5) »).
 Les autres écrans suivent les règles de #308 (section suivante) jusqu'à leur étape.
 
 ### Règles qui remplacent celles de #308
@@ -549,10 +547,28 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   Le crâne est réservé à la série de kills. Une image ne passe pas dans un texte RichText : une ligne est une rangée
   de morceaux (`UIListLayout`), un texte à ombre par morceau, et la bande du joueur suit la largeur de la rangée.
   `HUDRules.killDetail` renvoie le libellé de l'arme et, à part, s'il faut l'icône (testé). Icône préchargée à l'init.
-  Fin de round, vote de la map suivante (#295, #594, #721) : refaits à l'étape 6 de #772, voir la section « Fin de
-  round, vote, meilleure action, tutoriel, entraînement, tactile ». Ordre et issue de la manche dans
-  `src/shared/ScoreRules.luau`, communs au serveur. À l'arrivée dans une manche sur une map pas encore annoncée : nom
-  de la map sous le timer, 2,5 s puis fondu (`RoundHUD.showMapTitle`, `HUDRules.mapTitle`, étape 5).
+  Fin de round : voile central du classement, « ROUND TERMINÉ » ambré, nom du vainqueur en os géant, filet ambre,
+  « REMPORTE LE ROUND » ; le rouge d'impact n'apparaît que si le joueur gagne (bande derrière son nom). Sans vainqueur
+  (#295) : « AUCUN VAINQUEUR » (aucun kill) ou « ÉGALITÉ » (mêmes kills et mêmes morts en tête) à la place du nom, sans
+  sous-titre. Dessous, le podium (3 premiers) puis, après un écart, la ligne du joueur s'il n'y est pas : ce sont les
+  lignes du classement de Tab (`scoreRow`, en-têtes `columnHeaders`, tri `HUDRules.sortScores`), pas un second dessin.
+  Pas de classement complet à la fin : Tab maintenu remplace l'écran de fin par le classement, rendu au relâchement
+  (jamais l'un sur l'autre). Contenu composé par `HUDRules.readRoundResult` (nom du vainqueur résolu par son id dans les
+  scores de `RoundResult`) ; ordre et issue de la manche dans `src/shared/ScoreRules.luau`, communs au serveur.
+  Rotation des maps (#594) : sous les gains (« +N $ »), à place fixe (rien ne saute quand les gains arrivent), « PROCHAINE MAP »
+  ambré puis le nom en os (`HUDRules.nextMapName`, absent si la map ne change pas). À l'arrivée dans une manche sur une
+  map pas encore annoncée : « MAP » ambré sur un filet et le nom en os géant sous le timer, 2,5 s puis fondu
+  (`RoundHUD.showMapTitle`, `HUDRules.mapTitle`).
+  **Vote de la map suivante (#721)** : `MapVotePanel`, construit dans le contenu du bandeau de fin à la place de
+  « PROCHAINE MAP » (`RoundHUD.showResult`, `resultVote`). Libellé ambré « VOTE · PROCHAINE MAP » + décompte, puis trois
+  cartes de front (216 px, vignette 16:9 de 122 px, nom en os, compteur de votes en direct). Couleurs : **rouge
+  d'impact = survol et vote du joueur** (le vote, plus épais), **ambre = map gagnante** ; au repos, filet os. À la
+  fermeture le libellé redevient « PROCHAINE MAP », la gagnante est cernée d'ambre et les autres s'effacent à moitié.
+  Un clic = un vote, changeable tant que le vote est ouvert ; manette via `GamepadCursor`. Vignettes et leurs ids :
+  `docs/maps.md`. **Piège, hauteur serrée :** le contenu du bandeau (vainqueur, podium, gains, puis le panneau) est
+  plus haut qu'avant ; dans une fenêtre basse (685 px de haut mesurés) « ROUND TERMINÉ » arrive juste sous le timer du
+  haut. Rien ne se chevauche mais c'est serré : ne pas ajouter de ligne au bandeau sans remesurer à cette hauteur
+  (`MapVotePanel.HEIGHT` = 188 px).
 - `UIKit.cornerScrim` : fond de coin du HUD (`assets/ui/hud/scrim_coin.png`) dans les quatre orientations, par rotation ;
   `Top` / `Bottom` : fond centré sur un bord (`scrim_bord.png`, `make_corner_scrim.py --edge`), `size` = largeur totale.
   Rien n'est penché dans le HUD depuis #308 (le compteur de vitesse l'était, de -6°).
@@ -607,9 +623,9 @@ un bhop joué par entrées simulées (MCP) ; la prise humaine était déjà prop
   (Dizzy : 16 365 pièces en 0,43 s dans Studio, quasiment toute la map), gardée tant que l'onglet est ouvert. Caméra du
   viewport au FOV du jeu (`CameraConfig.DEFAULT_FOV`), même composition lacet puis tangage que `FPSCamera`. Position et
   angles interpolés par Catmull-Rom entre échantillons (pas de saccade à 60 i/s), touches sans interpolation. Boucle avec
-  fondu au noir de 0,35 s de part et d'autre du raccord, trait d'avancement os au bas du cadre (ambré avant #772 étape 6). Le personnage, la
+  fondu au noir de 0,35 s de part et d'autre du raccord, trait d'avancement ambré au bas du cadre. Le personnage, la
   caméra et la map du joueur ne sont pas touchés.
-- Par-dessus : légende (nom du geste, en os depuis #772 étape 6, geste en une ligne, `InfosRules.demoClips`, touches selon le clavier du
+- Par-dessus : légende (nom du geste en ambre, geste en une ligne, `InfosRules.demoClips`, touches selon le clavier du
   joueur ; dans Apprendre, option `bare` depuis #772 étape 4 : la page l'écrit sous l'image), vitesse au style du compteur (`HUDRules.speedTier` / `speedFill`), touches en keycaps du HUD
   (`KeyDisplay.buildKeyboard`, mode simple : directions et saut, à 80 %), souris (icône et demi-barre du côté où elle tourne).
 - Libération : `LearnScreen` détruit le lecteur (cadre, copie de la map, boucle de rendu) dès qu'on quitte l'écran
@@ -668,7 +684,7 @@ Le joueur rejoue lui-même le geste de la démo, la démo sous les yeux.
   est une nouvelle session (téléportation), un choix gardé pour la session seulement serait perdu. Masquée, la démo est
   libérée (copie de la map comprise) ; réaffichée, la copie est refaite. Elle attend l'arrivée des réglages sauvegardés
   avant de s'afficher, sinon le défaut la montrait un instant à un joueur qui l'a masquée. Sous la démo, aligné sur son
-  bord droit : touche en boîte et « Masquer la démo » (#772 étape 6, section de l'étape), masqué avec elle.
+  bord droit : « P · MASQUER LA DÉMO » (touche en boîte, comme les aides du menu en partie), masqué avec elle.
 - **Aucun jugement du geste** (choix de l'utilisateur) : le joueur compare lui-même ses touches, sa souris et sa vitesse
   à celles de la démo. Pistes écartées : score d'essai (part des virages dans le bon sens, gain de vitesse), touches
   vertes ou rouges en direct, fantôme dans le monde, relance au point de départ par une touche, touche dédiée pour
@@ -797,7 +813,8 @@ Pages à lire du menu. Images : `docs/ui/refonte/ecrans/Reglages.png`, `Reg-*.pn
   place de la phrase sous le titre pendant 4 s, champ vidé, on reste sur la page (texte de la refonte à la place de
   celui du serveur). Un refus du serveur (délai, 5 par semaine) s'affiche au même endroit 4 s. Limites du serveur
   inchangées (`FeedbackService`).
-- **Écarts connus** : intérieur du lecteur d'Apprendre resté tel quel à cette étape (passé en os à l'étape 6) ; en partie, compteur de vitesse, fil des kills et chrono à
+- **Écarts connus** : intérieur du lecteur d'Apprendre resté tel quel (vitesse, souris et trait d'avancement en ambre,
+  libellé « SOURIS » ; la maquette les dessine en os) ; en partie, compteur de vitesse, fil des kills et chrono à
   l'ancien style (étape 5) ; barre du haut sans Shop ni pastille (voulu).
 - **Mesures F3** (Studio, qualité 10) : Réglages au menu 22 + 16 draw calls, 37 k triangles, GPU 10,6 ms avant
   (1530 x 548) contre 9 + 12, 24 k, GPU 6,2 ms après (1280 x 720) ; en partie, Réglages ouverts : 60 FPS dans les
@@ -865,76 +882,6 @@ zooms : `worktrees/.briefs/772-etape5/`.
 - **Écarts connus** : textes du HUD de bord à 0,70 de la maquette (voulu, voir la règle) ; silhouettes plus fines que celles
   dessinées sur la maquette (vrais modèles) et sans ombre portée ; sur téléphone (échelle 0,6), la dernière ligne du
   classement touche le bas de l'écran ; MACH et défilement au-delà de 9 lignes non vérifiés en jeu.
-
-## Fin de round, vote, meilleure action, tutoriel, entraînement, tactile (#772, étape 6)
-
-Images : `docs/ui/refonte/ecrans/Fin.png`, `Fin-Choisie`, `Fin-Egalite`, `Fin-Victoire`, `Jeu-Action`, `Jeu-Tutoriel`,
-`Jeu-Entrainement`, `Jeu-Tactile` ; cotes : `sources/Fin.dc.html` (les quatre `Fin*` sont un seul composant), `Jeu-*.dc.html`.
-Captures, superpositions à 50 % avec grille : `worktrees/.briefs/772-etape6/`.
-
-- **Règle des tailles** : écran de fin et légendes de la meilleure action (écrans plein cadre), tutoriel (bloc de
-  lecture), aide de la démo d'entraînement et libellés des boutons tactiles (éléments nouveaux, sans taille de code à
-  garder) à la règle des menus (`UITheme.css`). En TextSize = px CSS, l'aide de la démo sortait à 0,67 de la largeur de
-  la maquette. HUD de bord (vitesse, fil, chrono) inchangé (étape 5).
-- **Écran de fin** (`RoundHUD`, écran à part `RoundResult`, DisplayOrder 1) : voile `Veil` plein écran à 0,82, bloc de
-  menu (`UIKit.menuBlock`, même échelle et même défilement sur téléphone que les menus). Titre Display 56 capitales à
-  x = 328 suivi sur sa ligne de base du sous-titre 22/600 (`HUDRules.resultHeading`, testé) : « {nom} remporte le
-  round », « Victoire / Tu remportes le round », « Égalité / {a} et {b}, {n} kills » (ex æquo relus avec
-  `ScoreRules.compare` contre le premier, le serveur n'envoie que `tie` ; « a, b et c » / « a, b and c » par
-  `HUDRules.joinNames`, testé ; ton nom avec « (toi) » comme dans le tableau), « Aucun vainqueur » seul. Nom du
-  vainqueur coupé par « … » au-delà de 620 px. **Tous les joueurs** (`readRoundResult.rows`, plus de podium) : mêmes
-  colonnes que Tab, en-têtes à y = 142, lignes de 32 + 2 px à partir de y = 174, 8 visibles puis défilement, ta ligne
-  amenée dans la vue (`scoreboardFirstRow(…, RESULT_VISIBLE)`). Texte des lignes selon leur hauteur
-  (`HUDRules.scoreRowText` : 22 / 20 sous Tab, 20 / 18 en fin de round). Chrono et rang masqués tant que l'écran de fin
-  est affiché (Tab tenu : classement de l'étape 5, chrono au-dessus, comme avant).
-- **Colonne « Ton round »** (x = 40, y = 96, 248 px, Veil 0,6) : place Oswald 84 (TextSize 100 et une `UIScale` sur la
-  ligne) et ordinal en exposant 36 (`HUDRules.ordinal`), « sur {n} » (joueurs du tableau), Kills / Morts / K/M, encart
-  « Gagné » (+N et icône des dollars) lu sur `RoundDollars` à son arrivée ; masqué sans gain, colonne masquée si tu
-  n'es pas dans les scores. Calage relevé sur capture : la ligne de la place descend de 12 px (jambage d'Oswald), le
-  titre de 8 px (`PLACE_SHIFT`, `RESULT_TITLE_NUDGE`).
-- **Vote** (`MapVotePanel`, sous le tableau, x = 328, y = 460) : « Vote pour la prochaine map » 20/700 et décompte
-  « 8 s » Oswald 24, barre de 4 px (piste os 0,18) qui se vide en `opening.duration` et tombe à 0 à la fermeture, cartes
-  296 x 184 en une rangée (`MapVoteRules.cardSize`, testé : la largeur de 912 px partagée si le nombre de maps change),
-  image `Crop` à 0,8 au repos et 1 au survol, bandeau de 48 px (Veil 0,8, nom et compteur Oswald 22). Ton vote :
-  bandeau os, texte Ground. **Plus aucun contour** ; focus manette par `UIKit.setFocusRing`. Fermeture : « Prochaine
-  map : {nom} », gagnante « CHOISIE » (capitales du bandeau), autres à 0,3. Sans vote : la ligne « Prochaine map :
-  {nom} » seule, au même endroit (`MapVotePanel.showNext`).
-- **Meilleure action** (`HighlightPlayer`) : bandes noires de 76 px (racine à l'échelle de l'écran), légendes à 40 px
-  des bords et 6 du bas, libellé Titillium 16/600 TextSoft, nom Oswald 34 capitales os, sans ombre, « BOT » en
-  TextSoft ; « Prochaine map » à droite seulement si `MapSelection.nextName()` existe. **Piège** : la racine du fil des
-  kills suit en plus l'échelle du HUD, pas les bandes ; sa marge du haut est divisée par cette échelle (sinon, HUD à
-  75 %, le fil mordait sur la bande).
-- **Tutoriel** : titre « Étape 2/3 · Air strafe » Titillium gras 18 os, compteur « Vitesse 64 / 100 » Oswald 30 os,
-  ombre de 2 px, casse de phrase (noms d'étape traduits par Locale, paramètres traduits à chaque changement de langue),
-  fondu de bord `Top` (800 x 300) derrière le haut à la place de l'ellipse de la maquette. Flèches de souris en os ;
-  cadre ambre des touches à presser gardé ; indice sur aplat Veil sans arrondi, mots en os. « RÉUSSI » en os (nom
-  d'état, capitales gardées).
-- **Entraînement** : démo à right 20, top 64 ; aide dessous (8 px), alignée à droite : touche en boîte os 28 x 28 puis
-  « Masquer la démo » (clé distincte du bouton « MASQUER LA DÉMO » du menu en partie). Intérieur de la démo en os
-  partout, Apprendre compris (décision du 17/12) : palier, barre de vitesse, barres de souris, trait d'avancement,
-  « Souris » ; rouge au palier MACH et à la souris rapide gardé.
-- **Tactile** (`TouchControls`) : places et diamètres inchangés ; disques `Veil` à 0,45 sans contour, Titillium gras os
-  en casse de phrase (Tir, Saut, Accr., Visée, Arme, Menu, Scores, par Locale) ; appuyé : os plein, texte Ground, Tir
-  compris (décision du 17/12 : tous sombres au repos) ; un bouton tenu quand les commandes se masquent repart au repos.
-  Stick flottant inchangé (`STICK_RADIUS` 60, sous le pouce), aplat Veil et manette os. Compteur de vitesse en haut à
-  gauche (`Speedometer`, haut du cadre à y = 83 pour un bloc de maquette à 96, fond de coin `TopLeft`). Clavier affiché
-  masqué (`HUDRules.keyDisplayMode(…, device)`, testé, débutant compris). Fil des kills à la même hauteur, marge droite
-  de 160 px (12 px à gauche de Scores, divisée par l'échelle du HUD comme ci-dessus).
-- **Mesures F3** (Studio, qualité 10) : écran de fin avec vote, bilans de 10 s : avant (1530 x 548) 60 FPS, p99 25,3 ms,
-  CPU 6,8 ms, GPU 9,5 ms ; après (1280 x 720) 60 FPS, p99 19,8 à 20,9 ms, CPU 3,0 à 3,1 ms, GPU 8,5 à 9,0 ms.
-  Meilleure action : avant 60 FPS, p99 45 ms (échange de map compris), CPU 7,5, GPU 10,2 ; après 60 FPS, p99 20,8 ms,
-  CPU 3,5, GPU 7,3. Tactile en partie (iPhone 13 simulé) : avant 59 FPS, p99 31,2 ms, CPU 8,1, GPU 4,9, UI 44 draw
-  calls ; après 60 FPS, p99 19 à 23 ms, CPU 6,5 à 10,8, GPU 2,9 à 4,5, UI 36. Fenêtres différentes entre avant et
-  après : comparer les ordres de grandeur.
-- **Studio** : un `RoundResult` composé depuis le serveur (`ReplicatedStorage.RoundResult:FireClient`) montre chaque
-  état au même cadrage ; le client l'ignore tant qu'il est déjà en `RESULT`. Bots retirés (`DebugBots` 0) sinon une mort
-  fait réapparaître le joueur et efface `RoundDollars`. Le simulateur d'appareil refuse de changer d'appareil en jeu :
-  une partie par format.
-- **Écarts connus** : missions absentes (#731) ; touches du tutoriel plus grandes que la maquette (88 px cadre compris
-  contre 72, taille d'origine : la spec dit « textes seulement ») ; légende « BHOP » encore affichée en haut de la démo
-  d'entraînement (absente de la maquette) ; icône des dollars carrée (maquette 30 x 22) ; sous-titres 3 % moins larges ;
-  sur téléphone, les cartes du vote sont sous le pli (la page défile, échelle 0,6) ; l'anneau fixe du stick de la
-  maquette n'est pas repris (décision du 17/12).
 
 ## Onglet TENUE de l'écran d'équipement (#521)
 
@@ -1792,7 +1739,7 @@ directe dans la manche. Plan : `TutorialLayout` ; zone et décisions serveur : `
   au sol.
 - **Un seul contour par touche** (« double encadré horrible à lire ») : keycap sans la plaque du clavier
   (`KeyDisplay.buildKeyboard(…, noPlate)`), cadre ambre serré (`LIT_INSET`) dans la consigne ; aucun cadre dans la bande
-  d'indice (aplat `Veil` sans arrondi ni bord depuis #772 étape 6), la touche à presser y bat elle-même (`TutorialGlyphs.render(…, bare)`).
+  d'indice (fond sombre arrondi sans bord), la touche à presser y bat elle-même (`TutorialGlyphs.render(…, bare)`).
   Jamais la couleur d'appui de `KeyDisplay` (rouge, lue comme une erreur) : touche à presser = cadre qui pulse.
 - **Indice en direct** : petit (×0,7), en bas au-dessus des touches du HUD (`HINT_Y` 0,73 ; à 0,79 il recouvrait Z),
   sans jamais figer le jeu.
