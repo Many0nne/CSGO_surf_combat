@@ -22,136 +22,24 @@ Le canyon au couchant est abandonné (il collait à l'ancienne map), puis la sal
 l'accueil montre le **personnage du jeu en pose sur la map** (section « Menu : accueil sur la map » plus bas), avec
 la palette du HUD.
 
-## Charte de la refonte (#772)
-
-Refonte UX/UI validée par l'utilisateur (charte, Inventaire et Shop), menée en 8 étapes, une PR chacune. Référence complète
-pendant le chantier : `docs/ui/refonte/SPEC.md`, images `docs/ui/refonte/ecrans/` (1280 x 720), cotes exactes
-`docs/ui/refonte/sources/*.dc.html`. En cas de doute : l'image, puis la source HTML, puis le texte. Les choix visuels sont
-faits : ne pas les rediscuter, ne rien inventer ; un trou ou une contradiction se demande à l'utilisateur. À l'étape 8, ce
-dossier est supprimé et cette section devient la seule référence.
-
-**Avancement :** étape 1 faite (jetons dans `UITheme`, composants dans `UIKit`, règles pures dans `UIKitRules`). Aucun
-écran n'y est encore branché : les écrans existants suivent les règles de #308 (section suivante) jusqu'à leur étape.
-
-### Règles qui remplacent celles de #308
-
-| Avant (#308) | Maintenant |
-|---|---|
-| L'ambre dit « là où je suis » | L'ambre dit **« ce que tu dois faire »** (équiper, ouvrir, réclamer) ; l'os dit « là où tu es » |
-| Oswald partout | Oswald (`Display`) pour les noms, chiffres et boutons ; **Titillium** (`Body`, `BodySemi`, `BodyBold`) pour le reste |
-| Tout en capitales | Capitales pour les titres et les boutons seulement |
-| Ombre portée de 3 px dans les menus | Aucune ombre de texte dans les menus ; gardée en partie (HUD) |
-| Rouge d'impact au survol et pour « moi » dans les menus | Rouge **en partie seulement** (kills, chrono, vitesse max) ; « moi » = ligne en os plein |
-| Filets et contours os | Aplats. Seul contour : l'anneau de la carte regardée (et l'anneau de focus manette) |
-| Map et personnage derrière les menus | Décor de rampes gris teinté par le skin ; le personnage ne reste que dans Jouer |
-
-Toujours valables : pas d'élément incliné (les losanges de rareté sont la seule rotation), pas de sang, pas de traînée de
-vitesse, texte de 16 px au minimum, JOUER plus gros mais sans boîte, pas de clavier 2D, pas de panneau de score permanent,
-jamais de `CanvasGroup` pour les fondus.
-
-### Jetons (`src/shared/UITheme.luau`)
-
-Couleurs (`Colors`) : `Accent` `#F2A900` (ce que tu dois faire), `AccentHover`, `AccentPress`, `Bone` `#F3E9DC` (là où tu
-es, titres, texte), `TextSoft` `#CFCBC4` (texte secondaire, était 196, 200, 206), `Ground` `#15181C` (texte sur os et sur
-ambre), `Night` `#16181D` (fond, sans violet), `Veil` `#0C0E12` (voiles et panneaux, remplace `Scrim`), `HitRed` `#E23A28`
-(en partie seulement), `HitRedSoft` `#FF6A58` (petit texte rouge sur fond sombre), `NeutralTint` `#8A8F9C` (décor sans
-skin). Fonds de carte : `CardLegendary` `#4C2226`, `CardExceptional` `#38244B`, `CardRare` `#22325A`, `CardCommon`
-`#2E3239`, `CardOrigin` `#23262C` (skin d'origine). `Scrim` et `SunWhite` restent tant que des écrans non refaits s'en
-servent (ménage à l'étape 8).
-
-Raretés (`Rarity`) : fond de carte et couleur des losanges, 8 x 8 px tournés de 45°, 4 px d'écart (`Layout.Diamond`,
-`DiamondGap`) : légendaire 4 `#EB4B4B`, exceptionnel 3 `#AA46DC`, rare 2 `#4678E6`, commun 1 `#96A0AC`. Le nombre double
-la couleur pour les daltoniens (`UIKitRules.DIAMONDS`). Les couleurs sont celles de `ShopCatalog.RARITIES` (test).
-
-Transparences (`Surface`, `BackgroundTransparency`) : panneau et choix au repos `Veil` 0,40 (0,20 au survol) ; bouton
-secondaire `Bone` 0,84 (0,74 survol, 0,90 appui) ; bouton indisponible `Bone` 0,92, texte os 0,55 ; option d'un réglage
-au repos `Bone` 0,90 ; filet de 1 px entre deux lignes `Bone` 0,88 ; piste d'une barre `Bone` 0,78 (0,70 en partie) ;
-piste du curseur 0,72 (sources `Composants` et `Reglages`, rgba .28) ; anneau de carte survolée `Bone` 0,55.
-
-Texte (`TextSize`, roles) : nom du skin, de la caisse ou de l'état `Name` 72 (68 à 72, `NameHero` 88 pour un skin obtenu
-et le nom de la map), Display capitales ; titre d'une page à lire `PageTitle` 56 ; bouton `Button` 24 ; chiffre mis en
-avant `Figure` 22 à `FigureMax` 34 ; JOUER dans la barre `PlayTab` 26 ; onglet, nom de carte, libellé `Label` 18
-(BodySemi ou BodyBold) ; phrase `Phrase` 18 à `PhraseMax` 20 (BodySemi) ; détail `Detail` 16, plancher. Roblox plafonne
-`TextSize` à 100 : avec l'échelle par `UIScale`, rester sur ces valeurs.
-
-### Composants (`src/client/ui/UIKit.luau`, règles dans `UIKitRules`)
-
-Image : `docs/ui/refonte/ecrans/Composants.png`. Tous rectangulaires, sans arrondi ni contour (seul rond : le bouton du
-curseur). Chaque composant renvoie une table (`Instance` et ses setters) ; ses états viennent de `UIKit.bindStates` et
-`UIKitRules` : indisponible prime sur l'appui, l'appui sur le survol. Appui = échelle 0,97 (`Motion.Press`), survol en
-`Motion.Hover`. Focus manette : `UIKit.setFocusRing` pose `SelectionImageObject` = anneau os de 3 px à 3 px hors du
-composant, l'écart rempli de `Night` comme la maquette. Les anciens `accentButton`, `ghostButton`, `tag`… restent pour
-les écrans non refaits.
-
-| Composant (`UIKit`) | Repos | Survol | Appui | Indisponible |
-|---|---|---|---|---|
-| `primaryButton`, 220 x 56, Display 24 | Accent, texte Ground | AccentHover | AccentPress, 0,97 | Bone à 0,92, texte Bone à 0,55 |
-| `secondaryButton`, 220 x 56 | Bone à 0,84 | Bone à 0,74 | Bone à 0,90, 0,97 | comme ci-dessus |
-| `skinCard`, 170 x 106 (5 par ligne, 12 px d'écart) | fond de rareté | anneau intérieur 3 px Bone à 0,55 | 0,97 | sans objet |
-| `choice` (emplacement, catégorie, caisse), 48 px, BodyBold 18 | Veil à 0,40 | Veil à 0,20 | 0,97 | opacité 0,6 |
-| `tabs` (onglets du haut, 44 px, 13 px de marge) et `filters` (36 px, 16 px, 20 px d'écart) | TextSoft | Bone | Bone | sans objet |
-
-- **Actif** : carte regardée (`setWatched`) = anneau intérieur Bone plein. Choix actif (`setActive`) = aplat Bone, texte
-  Ground. Onglet et filtre actifs (`setActive`) = trait Bone de 3 px sous le texte, qui glisse jusqu'au nouvel onglet
-  (`Motion.Nav`).
-- **Équipé** (`skinCard.setTag("equipped")`) : étiquette Bone en haut à droite, 22 px, coche 12 × 10 puis « Équipé » en
-  BodyBold 16, texte Ground, 7 px de marge et 5 px entre les deux (`sources/Inventaire.dc.html`, la page validée ;
-  `Composants.dc.html` montre le mot seul, il a tort). Possédé dans le shop (`"owned"`) : même étiquette en TextSoft,
-  coche seule (`UIKit.checkIcon`).
-- **Un seul grand bouton ambre par écran.** Exceptions : les packs de gemmes (quatre achats de même rang) et RÉCUPÉRER sur
-  une mission finie.
-- **Pastille** (`badge`, aussi `tabs.setBadge`) : ambre, 22 px de haut, nombre de choses à faire en BodyBold 18 ; masquée à
-  zéro, bat en `Motion.Pop` (1,25 puis 1, comme le solde) quand le nombre change.
-- **Réglage à choix** (`optionPicker`) : toutes les options côte à côte, 40 px de haut, 112 px au moins, 14 px de marge,
-  2 px d'écart ; repos Bone à 0,90, choisie en aplat Bone à texte Ground. Remplace les flèches ‹ ›.
-- **Curseur** (`slider`) : piste de 4 px, partie remplie Bone, bouton rond de 22 px, zone cliquable de 44 px, valeur à
-  droite en Display 22 (56 px, 24 px après la piste). Clic ou glisser à la souris ou au doigt.
-- **Touche** (`keyBox`) : boîte Bone de 40 px de large au moins, 36 de haut, BodyBold 18. En attente (`setWaiting`) :
-  Accent avec « Appuie… ». Un refus (`refuse`) affiche son motif à la place pendant 1,5 s.
-- **Barre de progression** (`progressBar`) : 4 px, piste Bone à 0,78 (0,70 en partie), partie remplie Bone.
-- **Messages ponctuels** : ils remplacent la ligne sous le titre pendant 4 s, en Bone. Plus de bandeau sous les onglets
-  (géré par la page, étape 3).
-- **Zone cliquable** : 44 px au minimum (`UIKit.hitArea` agrandit la zone invisible d'un petit visuel, centrée sur lui).
-
-Animations (`UITheme.Motion`) : survol `Hover` ; appui `Press`, échelle 0,97 ; changement de page : le contenu entre en
-fondu avec 12 px de montée (`Enter`), l'ancien sort en `Exit`, barre du haut et décor immobiles ; trait d'onglet `Nav` ;
-arme, nom et rareté d'un autre skin regardé : fondu croisé en `Color`, sans glissement ; pastille ou solde qui change :
-`Pop` ; grille de cartes : apparition d'un bloc, sans décalage carte par carte. « Mouvement réduit » de Roblox
-(`GuiService.ReducedMotionEnabled`, `UIKit.reducedMotion`) : fondus seulement (ni échelle d'appui, ni glissement du trait,
-ni battement), et l'ouverture de caisse montre directement le résultat.
-
-Échelle des menus refaits (`UIKitRules.menuScale`) : `min(hauteur / 720, largeur / 1280)`, entre 0,6 et 1,6 ; le bloc
-de 1280 px est centré, le décor couvre l'écran ; sous 0,6 (`menuScrolls`), la zone principale défile verticalement et la
-barre du haut reste fixe. Le HUD garde `scaledRoot`.
-
-Décision pour l'Inventaire (étape 2, prise avec l'utilisateur) : les skins sont triés d'origine, équipé, puis par rareté
-(du plus rare au plus courant), dans l'ordre du catalogue à rareté égale. Elle remplace « puis les plus récents » de la
-section 7 de la spec.
-
 ## Règles communes à tous les écrans (#308)
 
 Harmonisation faite en #308, à partir de l'écran d'équipement (disposition validée par l'utilisateur) : les autres écrans
 avaient chacun leur écriture du même état. Un nouvel écran suit ces règles ; s'en écarter se décide avec l'utilisateur.
-**Depuis #772, un écran refait suit la « Charte de la refonte » ci-dessus** : les règles marquées « remplacée » ne valent
-plus que pour les écrans pas encore refaits.
 
-- **Deux cadres, selon le rôle du personnage.** *Remplacée (#772) : décor de rampes teinté derrière les menus, le
-  personnage ne reste que dans Jouer ; gabarit commun (barre du haut, colonne de gauche à x = 40, zone principale à
-  x = 328), cf. `docs/ui/refonte/SPEC.md` section 6.* L'écran d'équipement tient à gauche, le personnage net à droite : il
+- **Deux cadres, selon le rôle du personnage.** L'écran d'équipement tient à gauche, le personnage net à droite : il
   tient l'arme qu'on choisit. Les écrans secondaires (Réglages, Infos, Feedback, menu en partie, `MenuPage`) sont un
   bloc centré de 780 px sur un voile, sans panneau : titre, onglets en boîte, contenu, actions en bas au centre. Hors
   de l'onglet ARMES, la caméra de l'accueil se recentre (`MenuScene.setCentered`) et le personnage repasse derrière le
   bloc. **Piste rejetée (#308) : le cadre de l'équipement appliqué à tous les écrans.** Essayé dans le moteur, refusé
   par l'utilisateur : « comme il n'y a rien à droite c'est trop bizarre, dans tous les jeux ces éléments sont
   centrés » ; l'équipement est l'exception, pas la règle.
-- **Ambre = « là où je suis »**. *Remplacée (#772) : l'ambre dit « ce que tu dois faire », l'os dit « là où tu es »
-  (choix actif en aplat os, onglet actif souligné d'os).* Sous-onglets (catégories des Réglages et d'Infos, emplacements de l'équipement) : boîte
+- **Ambre = « là où je suis »**. Sous-onglets (catégories des Réglages et d'Infos, emplacements de l'équipement) : boîte
   ambrée pleine à texte sombre (`MenuShot.boxChoice`), une seule à la fois. Barre du menu : texte os vif souligné
   d'ambre. **Piste rejetée (#308) : les onglets du menu en boîtes** (onglet ouvert en boîte ambrée, JOUER en boîte
   os) : deux boîtes pleines côte à côte, de tailles et de couleurs différentes, l'utilisateur n'a pas aimé le rendu.
   JOUER reste en gros texte ; souligné seulement quand le lobby (#523) est ouvert (le soulignement veut dire « page ouverte »).
-- **Rouge d'impact = « à moi » ou survolé** : *remplacée (#772) : rouge en partie seulement ; dans les menus, « moi » =
-  ligne en os plein.* Arme équipée, ligne du joueur au classement et au kill feed, survol d'un
+- **Rouge d'impact = « à moi » ou survolé** : arme équipée, ligne du joueur au classement et au kill feed, survol d'un
   choix. Jamais pour dire quelle page est ouverte.
 - **Touche nommée dans un menu = boîte os à texte sombre** (`UIKit.tag`, `UIKit.keyHint` : aide de l'équipement,
   Infos > COMMANDES, menu en partie). Dans le HUD, les touches sont un mini-clavier 3D (`KeyDisplay`, #406).
@@ -160,14 +48,11 @@ plus que pour les écrans pas encore refaits.
 - **Aucun texte sous 16 px** (`UITheme.TextSize.Min`), libellés ambrés compris (`UIKit.accentLabel`) : à 12 ou 14 px ils
   étaient illisibles une fois l'écran réduit (« COMBAT DE SURF », « FREE FOR ALL », « RANG », « MUNITIONS »,
   « RÉAPPARITION », étiquettes et aide de l'équipement).
-- **Une seule famille de police, Oswald** : *remplacée (#772) : Oswald pour les noms, chiffres et boutons, Titillium
-  (`Body`, `BodySemi`, `BodyBold`) pour le reste ; capitales pour les titres et les boutons seulement.* Gras pour les titres et les chiffres, medium pour les libellés, regular
+- **Une seule famille de police, Oswald** : gras pour les titres et les chiffres, medium pour les libellés, regular
   (`Fonts.DisplayText`) pour le texte courant (Infos, champ du Feedback, noms du classement). Titillium n'est plus
   utilisé par les écrans.
-- **Filets** : os à 0,88 de transparence, partout (lignes des Réglages et des commandes). *Complétée (#772) : le filet
-  de 1 px entre deux lignes reste, mais plus aucun contour : aplats ; seul contour, l'anneau de la carte regardée.*
-- **Ombre décalée** : 3 px au plus sous 50 px de texte ; à 5 px, « CLASSEMENT » se lisait en double. *Remplacée
-  (#772) : aucune ombre de texte dans les menus ; gardée en partie (2 px, 4 px pour la vitesse).*
+- **Filets** : os à 0,88 de transparence, partout (lignes des Réglages et des commandes).
+- **Ombre décalée** : 3 px au plus sous 50 px de texte ; à 5 px, « CLASSEMENT » se lisait en double.
 - **Mêmes mots pour les mêmes chiffres** : KILLS, MORTS, K/M au classement comme sur la fiche de statistiques.
 - **Rien de penché dans le HUD** : le compteur de vitesse est droit depuis #308 (il répondait au titrage penché de
   l'accueil, disparu en #117).
