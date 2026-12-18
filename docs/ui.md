@@ -977,7 +977,8 @@ reproductible : aucune caisse en dollars) ; cotes : `sources/Shop.dc.html` (les 
   9 + 12 draw calls, 24 k triangles, UI 113 draw calls, au niveau du shop au repos.
 - **Packs de gemmes** (`CreditPackWindow`, page « GEMMES ») : bloc à x = 184 (912 px), dégradé `Veil` de 0 à 40 px
   jusqu'à 0,82 à 130 px, quatre cartes de 250 px (Veil à 0,85 : gemme de 64 px sans ombre, montant Display 48, prix en
-  bouton ambre de 56 px, lu sur le Developer Product sinon dans `GemPacks`), note sur le paiement, RETOUR AU SHOP. Phrase
+  bouton ambre de 56 px, « 99 R$ » : pas d'icône Robux dans les polices ; lu sur le Developer Product sinon dans
+  `GemPacks`), note sur le paiement, RETOUR AU SHOP. Phrase
   « Tu peux aussi en gagner avec les missions du jour » retirée tant que #731 n'existe pas (sa ligne garde sa place : elle
   sert aux messages ponctuels).
 - **Tenues** : absentes du nouveau Shop (`OUTFITS_ENABLED` coupé) ; si elles reviennent, c'est dans l'Inventaire
@@ -1156,17 +1157,37 @@ changement vienne du serveur ou du client. Pour allumer des touches sans bouger,
 avec un index (`README.md` : écran, code, comment y arriver, ce qui manque). À citer dans une demande de modification,
 et à refaire quand un écran change.
 
-`screen_capture` du MCP ne rend l'image que dans la conversation (un JPG dans le dossier de résultats de l'outil, pas
-dans le dépôt) : les PNG viennent de la capture de fenêtre de `tools/anim/capture_server.py`, recadrée par
-`tools/ui/capture.py`. Studio réservé, playtest lancé, depuis le worktree (PowerShell) :
+**Méthode de l'étape 8 de #772 (2026-12-18), au format des maquettes :** viewport de 1280 x 720 exactement, par un
+appareil simulé « Desktop » (`StudioDeviceSimulatorService:CreateDeviceAsync({ Name = …, Width = 1280, Height = 720,
+PixelDensity = 96, DeviceForm = Enum.DeviceForm.Desktop })` puis `SetDeviceAsync`, en mode Edit, avant Play ; à la fin
+`StopSimulationAsync` et `RemoveDeviceAsync`, et relire `settings().Rendering.EditQualityLevel` / `QualityLevel`).
+`screen_capture` (contexte `Client`) écrit alors un JPG de 1833 x 1031 (échelle Windows) dans le dossier de résultats de
+l'outil, ramené en PNG de 1280 x 720 (PIL, `LANCZOS`). Les positions se comparent directement aux maquettes et aux
+captures des étapes (`worktrees/.briefs/772-etape*/`). Pièges :
+
+- Clics : `user_mouse_input` prend les coordonnées d'`AbsolutePosition` (barre du haut à y = -18), pas celles de
+  l'image : lire `AbsolutePosition + AbsoluteSize / 2` avant de cliquer. Les cartes du Shop ne répondent pas toujours
+  au clic simulé : `DebugCrateOpening = "card:N"`. La fenêtre des packs reste ouverte par-dessus `"crate:N"` : la
+  fermer par RETOUR AU SHOP.
+- Écrans brefs (volets, message de 4 s, « Choisie » du vote) : un appel MCP prend 1 à 3 s. Les volets s'affichent en
+  requérant `Transition` depuis le MCP, mais cette autre instance de `Locale` parle anglais : `Locale.setLanguage("fr")`
+  sur l'instance requise d'abord, puis `Transition.close()`, capture, `Transition.open()`. Idem `LoadingScreen.showNow`.
+- Fin de manche : l'attribut Workspace `RoundDuration` (contexte `Server`) raccourcit la manche **suivante** ;
+  `DebugBotsPassive` évite d'être tué pendant les captures du HUD.
+- Studio fermé : `RobloxStudioBeta.exe -task EditPlace -placeId 91817475928288` ouvre la place publiée, que le plugin
+  « CSGO autoconnect » relie seul au worktree qui a réservé Studio.
+
+Ancienne méthode (fenêtre entière, sans appareil simulé) : les PNG viennent de la capture de fenêtre de
+`tools/anim/capture_server.py`, recadrée par `tools/ui/capture.py`. Studio réservé, playtest lancé, depuis le worktree
+(PowerShell) :
 
 ```powershell
 $env:CAP_DIR = "$env:TEMP\csgo-ui-captures"; New-Item -ItemType Directory -Force "$env:CAP_DIR\raw"; Set-Content "$env:CAP_DIR\frames.json" '{}'
 uv run tools/anim/capture_server.py "$env:CAP_DIR\raw" "$env:CAP_DIR\frames.json"   # en arrière-plan, port 34991
 uv run tools/ui/capture.py place save; uv run tools/ui/capture.py place set 0 0 1655 1080   # viewport 16:9
 curl.exe -s "http://127.0.0.1:34991/shot?name=_voile"; uv run tools/ui/capture.py rect _voile   # voile magenta posé, voir ci-dessous
-curl.exe -s "http://127.0.0.1:34991/shot?name=menu-accueil"                           # une capture brute par écran
-uv run tools/ui/capture.py crop docs/ui/captures menu-accueil                         # recadrage sur le viewport
+curl.exe -s "http://127.0.0.1:34991/shot?name=lobby"                                  # une capture brute par écran
+uv run tools/ui/capture.py crop docs/ui/captures lobby                                # recadrage sur le viewport
 uv run tools/ui/capture.py place restore; curl.exe -s "http://127.0.0.1:34991/quit"   # à la fin
 ```
 
