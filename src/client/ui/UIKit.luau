@@ -10,6 +10,7 @@ local WeaponSkins = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChil
 local CharacterAppearance = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CharacterAppearance"))
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local HUDRules = require(script.Parent.HUDRules)
+local PodiumRules = require(script.Parent.PodiumRules)
 local EffectClock = require(script.Parent.Parent.systems.game.EffectClock)
 
 local C = UITheme.Colors
@@ -895,6 +896,307 @@ function UIKit.closeButton(parent: GuiObject): TextButton
 	end
 	UIKit.pressFeedback(btn)
 	return btn
+end
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Charte « Podium » (docs/ui.md) : racine à l'échelle 1920 x 1080, textes en px de la maquette, éléments inclinés de
+-- 12° (rectangle tourné dans un cadre qui le découpe en haut et en bas), losanges de rareté, coin coupé, grand bloc.
+-- ---------------------------------------------------------------------------------------------------------------------
+
+local P = UITheme.Podium
+local PC = P.Colors
+local PF = P.Fonts
+local COS_SKEW = math.cos(math.rad(P.Skew))
+local CSS_ATTR = "PodiumCss" -- taille de la maquette d'un texte Podium (px CSS)
+local KIND_ATTR = "PodiumKind" -- famille du texte : « display » (Oswald) ou « body » (Roboto Condensed)
+-- Rectangle tourné du grand bloc : assez large et haut pour couvrir un écran 32:9 et un 4:3 une fois tourné
+local SLAB_RECT = Vector2.new(3600, 6000)
+local SLAB_WORDS = 3 -- le mot géant est répété trois fois
+
+export type PodiumSlab = {
+	frame: Frame,
+	setColor: (color: Color3) -> (),
+	setWord: (word: string) -> (),
+}
+
+-- Cette méthode permet de poser la taille d'un texte Podium à l'échelle de sa racine lorsque l'échelle change ou que
+-- le texte arrive : plancher appliqué aux petits textes (PodiumRules.flooredCss), rien pour les textes agrandis.
+local function applyPodiumText(label: TextLabel, scale: number)
+	local css = label:GetAttribute(CSS_ATTR)
+	local kind = label:GetAttribute(KIND_ATTR)
+	if type(css) ~= "number" or label:FindFirstChild("PodiumGrow") then
+		return
+	end
+	label.TextSize = (PodiumRules.textSize(css, if kind == "display" then "display" else "body", scale))
+end
+
+-- Cette méthode permet de créer la racine d'un ScreenGui Podium lorsque l'écran est construit : une seule UIScale,
+-- min(largeur / 1920, hauteur / 1080), cadre toujours plein écran (les blocs s'ancrent à leurs bords) ; l'attribut
+-- Scale vaut l'échelle. Les textes posés par `UIKit.podiumText` y suivent le plancher des petits écrans.
+function UIKit.podiumRoot(gui: ScreenGui): Frame
+	local root =
+		UIKit.frame({ Name = "PodiumRoot", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = gui })
+	local scale = UIKit.create("UIScale", { Parent = root })
+	local function update()
+		local camera = workspace.CurrentCamera
+		local view = if camera then camera.ViewportSize else Vector2.new(P.Width, P.Height)
+		local s = PodiumRules.scale(view.X, view.Y)
+		scale.Scale = s
+		root.Size = UDim2.fromScale(1 / s, 1 / s)
+		root:SetAttribute("Scale", s)
+		for _, inst in root:GetDescendants() do
+			if isText(inst) then
+				applyPodiumText(inst :: TextLabel, s)
+			end
+		end
+	end
+	root.DescendantAdded:Connect(function(inst)
+		if isText(inst) then
+			local s = root:GetAttribute("Scale")
+			applyPodiumText(inst :: TextLabel, if type(s) == "number" then s else 1)
+		end
+	end)
+	update()
+	local camera = workspace.CurrentCamera
+	if camera then
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(update)
+	end
+	return root
+end
+
+-- Cette méthode permet de poser un texte Podium lorsqu'un écran se construit : `css` = taille de la maquette (px à 1080p),
+-- `kind` = « display » (Oswald, défaut Oswald 700) ou « body » (Roboto Condensed, défaut 400). Au-delà du plafond de
+-- TextSize, une UIScale agrandit le texte : sa taille (`Size`) doit alors être en Offset seulement.
+function UIKit.podiumText(props: { [string]: any }): TextLabel
+	local css: number = props.css
+	local kind = props.kind or "body"
+	local parent = props.Parent
+	local textProps = table.clone(props)
+	textProps.css = nil
+	textProps.kind = nil
+	textProps.Parent = nil
+	textProps.FontFace = textProps.FontFace or (if kind == "display" then PF.Display else PF.Body)
+	textProps.TextColor3 = textProps.TextColor3 or PC.Text
+	local size, grow = PodiumRules.textSize(css, kind, 1)
+	textProps.TextSize = size
+	local boxSize = textProps.Size
+	if grow > 1 and typeof(boxSize) == "UDim2" then
+		textProps.Size = UDim2.fromOffset(boxSize.X.Offset / grow, boxSize.Y.Offset / grow)
+	end
+	local label = UIKit.text(textProps)
+	label:SetAttribute(CSS_ATTR, css)
+	label:SetAttribute(KIND_ATTR, kind)
+	if grow > 1 then
+		UIKit.create("UIScale", { Name = "PodiumGrow", Scale = grow, Parent = label })
+	end
+	label.Parent = parent
+	return label
+end
+
+-- Cette méthode permet de poser un élément incliné de 12° (bouton, pastille, bloc) lorsqu'un écran Podium se construit :
+-- `Size` donne la boîte droite (hauteur en Offset), le parallélogramme la déborde de la moitié de son décalage à gauche
+-- en bas et à droite en haut, comme un skewX(-12deg) CSS centré. Renvoie la boîte (le contenu, droit, s'y pose) et le
+-- remplissage (couleur, transparence, contour). `Stroke` = { Color, Thickness, Transparency } : contour intérieur.
+function UIKit.slant(props: { [string]: any }): (Frame, Frame)
+	local size: UDim2 = props.Size
+	local height = size.Y.Offset
+	local shift = PodiumRules.skewShift(height)
+	local holder = UIKit.frame({
+		Name = props.Name or "Slant",
+		BackgroundTransparency = 1,
+		Position = props.Position or UDim2.new(),
+		AnchorPoint = props.AnchorPoint or Vector2.zero,
+		Size = size,
+		LayoutOrder = props.LayoutOrder or 0,
+		ZIndex = props.ZIndex or 1,
+		Visible = if props.Visible == nil then true else props.Visible,
+		Parent = props.Parent,
+	})
+	local clip = UIKit.frame({
+		Name = "Clip",
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		Position = UDim2.fromOffset(-shift / 2, 0),
+		Size = UDim2.new(1, shift, 1, 0),
+		ZIndex = 0,
+		Parent = holder,
+	})
+	local fill = UIKit.frame({
+		Name = "Fill",
+		BackgroundColor3 = props.Color or PC.Ink,
+		BackgroundTransparency = props.Transparency or 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Rotation = P.Skew,
+		Size = UDim2.new(COS_SKEW, -shift * COS_SKEW, 0, PodiumRules.rotatedHeight(P.Width * 1.5, height)),
+		ZIndex = 0,
+		Parent = clip,
+	})
+	local stroke = props.Stroke
+	if stroke then
+		local thickness = stroke.Thickness or 3
+		local border = UIKit.create("UIStroke", {
+			Color = stroke.Color,
+			Thickness = thickness,
+			Transparency = stroke.Transparency or 0,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+			Parent = fill,
+		})
+		pcall(function()
+			(border :: any).BorderStrokePosition = (Enum :: any).BorderStrokePosition.Inner
+		end)
+		-- Haut et bas : le rectangle tourné dépasse du cadre, son contour n'y passe pas
+		for _, bottom in { false, true } do
+			UIKit.frame({
+				Name = if bottom then "StrokeBottom" else "StrokeTop",
+				BackgroundColor3 = stroke.Color,
+				BackgroundTransparency = stroke.Transparency or 0,
+				Position = if bottom then UDim2.new(0, 0, 1, -thickness) else UDim2.fromOffset(shift, 0),
+				Size = UDim2.new(1, -shift, 0, thickness),
+				ZIndex = 0,
+				Parent = clip,
+			})
+		end
+	end
+	return holder, fill
+end
+
+-- Cette méthode permet de poser (ou de redessiner) les losanges d'une rareté lorsqu'une carte, un filtre ou une pastille
+-- l'affiche : `count` losanges pleins à la couleur, un losange vide pour 0 (d'origine) ; `css` = taille de la maquette du
+-- glyphe ◆. Le cadre prend la largeur de la rangée.
+function UIKit.diamonds(holder: Frame, count: number, color: Color3, css: number)
+	for _, child in holder:GetChildren() do
+		if child.Name == "Diamond" then
+			child:Destroy()
+		end
+	end
+	local diagonal = math.floor(css * 0.8 + 0.5)
+	local pitch = css * 0.95 + 1.5
+	local shown = math.max(count, 1)
+	holder.Size = UDim2.fromOffset(math.floor((shown - 1) * pitch + diagonal + 0.5), diagonal)
+	local side = diagonal / math.sqrt(2)
+	for i = 0, shown - 1 do
+		local diamond = UIKit.frame({
+			Name = "Diamond",
+			BackgroundColor3 = color,
+			BackgroundTransparency = if count == 0 then 1 else 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(diagonal / 2 + i * pitch, diagonal / 2),
+			Size = UDim2.fromOffset(side, side),
+			Rotation = 45,
+			Parent = holder,
+		})
+		if count == 0 then
+			UIKit.stroke(diamond, color, 1.5)
+		end
+	end
+end
+
+-- Cette méthode permet de couper le coin haut droit d'un cadre à 45° (`size` px le long de chaque bord) lorsqu'une carte
+-- ou un panneau Podium est posé : un carré tourné à la couleur du fond, par-dessus le contenu et le contour.
+function UIKit.cutCorner(frame: GuiObject, size: number, color: Color3): Frame
+	frame.ClipsDescendants = true
+	local side = size * math.sqrt(2)
+	return UIKit.frame({
+		Name = "CutCorner",
+		BackgroundColor3 = color,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.fromOffset(side, side),
+		Rotation = 45,
+		ZIndex = 50,
+		Parent = frame,
+	})
+end
+
+-- Cette méthode permet de poser un rectangle tourné de 12° dont le bord gauche passe par le point x du bas de `clip`
+-- lorsque le grand bloc ou son filet est construit (le cadre découpe le haut et le bas).
+local function slabRect(clip: Frame, name: string, left: number, size: Vector2, color: Color3): Frame
+	local x, y = PodiumRules.slabCenter(left, 0, size.X)
+	return UIKit.frame({
+		Name = name,
+		BackgroundColor3 = color,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0, x, 1, y),
+		Size = UDim2.fromOffset(size.X, size.Y),
+		Rotation = P.Skew,
+		ZIndex = 0,
+		Parent = clip,
+	})
+end
+
+-- Cette méthode permet de construire le grand bloc coloré incliné des menus Podium (sous la barre du haut jusqu'en bas,
+-- pied à SlabLeft, s'étire jusqu'au bord droit), avec ses rayures, le filet jaune à sa gauche et le mot géant en contour
+-- répété trois fois, lorsqu'une page Podium se construit ; renvoie de quoi changer sa couleur et son mot.
+function UIKit.podiumSlab(parent: GuiObject, color: Color3): PodiumSlab
+	local clip = UIKit.frame({
+		Name = "Slab",
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		Position = UDim2.fromOffset(0, P.HeaderHeight),
+		Size = UDim2.new(1, 0, 1, -P.HeaderHeight),
+		ZIndex = 0,
+		Parent = parent,
+	})
+	local fill = slabRect(clip, "Fill", P.SlabLeft, SLAB_RECT, color)
+	-- Rayures dans le repère du bloc : parallèles à son bord, StripePitch px d'écart mesurés à l'horizontale
+	for i = 0, math.ceil(SLAB_RECT.X / (P.StripePitch * COS_SKEW)) do
+		UIKit.frame({
+			Name = "Stripe",
+			BackgroundColor3 = C.Black,
+			BackgroundTransparency = P.StripeTransparency,
+			Position = UDim2.fromOffset(i * P.StripePitch * COS_SKEW, 0),
+			Size = UDim2.new(0, P.StripeWidth * COS_SKEW, 1, 0),
+			ZIndex = 0,
+			Parent = fill,
+		})
+	end
+	slabRect(clip, "SignalStripe", P.SlabStripeLeft, Vector2.new(P.SlabStripeWidth * COS_SKEW, SLAB_RECT.Y), PC.Signal)
+	local words = UIKit.frame({
+		Name = "Words",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(PodiumRules.outlineLeft(), 0),
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 1,
+		Parent = clip,
+	})
+	local lineHeight = P.OutlineSize * P.OutlineLineHeight
+	local labels: { TextLabel } = {}
+	for i = 1, SLAB_WORDS do
+		local label = UIKit.podiumText({
+			Name = "Word" .. i,
+			css = P.OutlineSize,
+			kind = "display",
+			Text = "",
+			TextTransparency = 1,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			Position = UDim2.fromOffset(0, PodiumRules.OUTLINE_TOP + (i - 1) * lineHeight),
+			Size = UDim2.fromOffset(4000, lineHeight),
+			Parent = words,
+		})
+		local grow = label:FindFirstChild("PodiumGrow")
+		local factor = if grow and grow:IsA("UIScale") then grow.Scale else 1
+		UIKit.create("UIStroke", {
+			Color = PC.Text,
+			Thickness = P.OutlineStroke / factor,
+			Transparency = P.OutlineTransparency,
+			Parent = label,
+		})
+		table.insert(labels, label)
+	end
+	return {
+		frame = clip,
+		-- Cette méthode permet de changer la couleur du bloc lorsque la page ou la rareté montrée change.
+		setColor = function(newColor: Color3)
+			fill.BackgroundColor3 = newColor
+		end,
+		-- Cette méthode permet de changer le mot géant (nom propre, non traduit) lorsque le skin ou la page change.
+		setWord = function(word: string)
+			for _, label in labels do
+				label.Text = word
+			end
+		end,
+	}
 end
 
 return UIKit

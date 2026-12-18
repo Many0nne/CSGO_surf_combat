@@ -1,0 +1,339 @@
+-- Barre du haut des menus, charte « Podium » (docs/ui.md, maquettes D-Podium et E-Accueil) : bande d'encre de 96 px
+-- sur toute la largeur, zone des boutons Roblox laissée libre à gauche (jusqu'à x ≈ 285), onglets à partir de x 402
+-- (onglet ouvert en blanc souligné d'un trait jaune incliné), JOUER en bloc jaune incliné (cerné de blanc quand sa page
+-- est ouverte), monnaies à droite. Sous la barre, un message ponctuel (MainMenu.showNotice).
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Locale = require(Shared:WaitForChild("Locale"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
+local UIKit = require(script.Parent.UIKit)
+
+local P = UITheme.Podium
+local PC = P.Colors
+local PF = P.Fonts
+
+local PodiumBar = {}
+
+export type Tab = { key: string, text: string }
+export type Bar = {
+	frame: Frame,
+	wallet: Frame,
+	setActive: (key: string) -> (),
+	dollars: TextLabel,
+	dollarIcon: Frame,
+	gems: TextLabel?,
+	notice: TextLabel,
+	noticeBox: Frame,
+}
+
+-- Cotes de la maquette (px à 1080p, D-Podium.html)
+local NAV_TOP = 15
+local NAV_HEIGHT = 66
+local NAV_GAP = 6
+local TAB_PAD = 21
+local TAB_CSS = 24
+local UNDERLINE = 6 -- trait jaune incliné sous l'onglet ouvert, à 3 px du bas
+local PLAY_KEY = "lobby"
+local PLAY_MARGIN = 18
+local PLAY_SIZE = Vector2.new(180, NAV_HEIGHT) -- 45 px de part et d'autre du mot
+local PLAY_CSS = 33
+local PLAY_RING = 4 -- JOUER ouvert : 4 px d'encre puis 4 px de blanc autour du bloc (E-Accueil.html)
+local WALLET_RIGHT = 42
+local WALLET_GAP = 30
+local WALLET_ICON_GAP = 12
+local WALLET_CSS = 26
+local DOLLAR_ICON = Vector2.new(24, 16)
+local GEM_ICON = 16
+local BORDER = 1.5 -- filet bas, blanc à 6 %
+local NOTICE_TOP = P.HeaderHeight + 12
+local NOTICE_CSS = 20
+
+-- Cette méthode permet de poser un onglet en texte (Oswald 500, gris au repos, blanc survolé ou ouvert) lorsque la barre
+-- se construit ; renvoie de quoi le marquer ouvert.
+local function textTab(nav: Frame, tab: Tab, order: number, onSelect: (string) -> ()): (boolean) -> ()
+	local button = UIKit.create("TextButton", {
+		Name = "Tab_" .. tab.key,
+		Text = "",
+		AutoButtonColor = false,
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(2 * TAB_PAD, NAV_HEIGHT),
+		LayoutOrder = order,
+		Parent = nav,
+	})
+	local label = UIKit.podiumText({
+		Name = "Label",
+		Text = tab.text,
+		css = TAB_CSS,
+		kind = "display",
+		FontFace = PF.DisplayMedium,
+		TextColor3 = PC.Text2,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Position = UDim2.fromOffset(TAB_PAD, 0),
+		Size = UDim2.fromScale(0, 1),
+		Parent = button,
+	})
+	local underline = UIKit.slant({
+		Name = "Underline",
+		Color = PC.Signal,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, TAB_PAD, 1, -3),
+		Size = UDim2.fromOffset(0, UNDERLINE),
+		Visible = false,
+		Parent = button,
+	})
+	-- Largeur suivie du texte (langue, graisse de l'onglet ouvert) : une taille automatique bouclait avec le trait incliné
+	local function fit()
+		local root = button:FindFirstAncestor("PodiumRoot")
+		local scale = root and root:GetAttribute("Scale")
+		local width = label.AbsoluteSize.X / (if type(scale) == "number" and scale > 0 then scale else 1)
+		button.Size = UDim2.fromOffset(width + 2 * TAB_PAD, NAV_HEIGHT)
+		underline.Size = UDim2.fromOffset(width, UNDERLINE)
+	end
+	label:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	task.defer(fit)
+	local active = false
+	button.MouseEnter:Connect(function()
+		label.TextColor3 = PC.Text
+	end)
+	button.MouseLeave:Connect(function()
+		label.TextColor3 = if active then PC.Text else PC.Text2
+	end)
+	button.Activated:Connect(function()
+		onSelect(tab.key)
+	end)
+	return function(isActive: boolean)
+		active = isActive
+		underline.Visible = isActive
+		label.FontFace = if isActive then PF.DisplaySemi else PF.DisplayMedium
+		label.TextColor3 = if isActive then PC.Text else PC.Text2
+	end
+end
+
+-- Cette méthode permet de poser JOUER, bloc jaune incliné à texte d'encre (Oswald 700 33), lorsque la barre se
+-- construit ; renvoie de quoi le cerner (encre puis blanc) quand sa page est ouverte.
+local function playTab(nav: Frame, tab: Tab, order: number, onSelect: (string) -> ()): (boolean) -> ()
+	local box = UIKit.frame({
+		Name = "Tab_" .. tab.key,
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(PLAY_SIZE.X + 2 * PLAY_MARGIN, NAV_HEIGHT),
+		LayoutOrder = order,
+		Parent = nav,
+	})
+	local center = UDim2.fromScale(0.5, 0.5)
+	local anchor = Vector2.new(0.5, 0.5)
+	local ring = UIKit.slant({
+		Name = "Ring",
+		Color = PC.Text,
+		AnchorPoint = anchor,
+		Position = center,
+		Size = UDim2.fromOffset(PLAY_SIZE.X + 4 * PLAY_RING, PLAY_SIZE.Y + 4 * PLAY_RING),
+		Visible = false,
+		Parent = box,
+	})
+	UIKit.slant({
+		Name = "RingGap",
+		Color = PC.Ink,
+		AnchorPoint = anchor,
+		Position = center,
+		Size = UDim2.fromOffset(PLAY_SIZE.X + 2 * PLAY_RING, PLAY_SIZE.Y + 2 * PLAY_RING),
+		Parent = ring,
+	})
+	local block, fill = UIKit.slant({
+		Name = "Block",
+		Color = PC.Signal,
+		AnchorPoint = anchor,
+		Position = center,
+		Size = UDim2.fromOffset(PLAY_SIZE.X, PLAY_SIZE.Y),
+		Parent = box,
+	})
+	UIKit.podiumText({
+		Name = "Label",
+		Text = tab.text,
+		css = PLAY_CSS,
+		kind = "display",
+		TextColor3 = PC.Ink,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 2,
+		Parent = block,
+	})
+	local button = UIKit.create("TextButton", {
+		Name = "Hit",
+		Text = "",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 3,
+		Parent = block,
+	})
+	button.MouseEnter:Connect(function()
+		fill.BackgroundColor3 = PC.SignalHover
+	end)
+	button.MouseLeave:Connect(function()
+		fill.BackgroundColor3 = PC.Signal
+	end)
+	button.Activated:Connect(function()
+		onSelect(tab.key)
+	end)
+	return function(isActive: boolean)
+		ring.Visible = isActive
+	end
+end
+
+-- Cette méthode permet de poser une monnaie (icône puis montant en Roboto Condensed 700) dans la rangée de droite
+-- lorsque la barre se construit ; renvoie le montant et l'icône.
+local function wallet(row: Frame, name: string, order: number, gem: boolean): (TextLabel, Frame)
+	local item = UIKit.frame({
+		Name = name,
+		BackgroundTransparency = 1,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, NAV_HEIGHT),
+		LayoutOrder = order,
+		Parent = row,
+	})
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, WALLET_ICON_GAP),
+		Parent = item,
+	})
+	local diagonal = GEM_ICON * math.sqrt(2)
+	local icon = UIKit.frame({
+		Name = "Icon",
+		BackgroundTransparency = 1,
+		Size = if gem then UDim2.fromOffset(diagonal, diagonal) else UDim2.fromOffset(DOLLAR_ICON.X, DOLLAR_ICON.Y),
+		LayoutOrder = 1,
+		Parent = item,
+	})
+	UIKit.frame({
+		Name = "Shape",
+		BackgroundColor3 = if gem then PC.Gems else PC.Dollars,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = if gem then UDim2.fromOffset(GEM_ICON, GEM_ICON) else UDim2.fromScale(1, 1),
+		Rotation = if gem then 45 else 0,
+		Parent = icon,
+	})
+	local amount = UIKit.podiumText({
+		Name = "Amount",
+		Text = "",
+		css = WALLET_CSS,
+		FontFace = PF.BodyBold,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromScale(0, 1),
+		LayoutOrder = 2,
+		Parent = item,
+	})
+	return amount, icon
+end
+
+-- Cette méthode permet de construire la barre du haut dans une racine Podium lorsque le menu s'initialise : `tabs` dans
+-- l'ordre d'affichage (clé « lobby » = JOUER), `onSelect(clé)` au clic, `withGems` pour afficher les gemmes.
+function PodiumBar.build(root: Frame, tabs: { Tab }, onSelect: (string) -> (), withGems: boolean): Bar
+	local bar = UIKit.frame({
+		Name = "PodiumBar",
+		BackgroundColor3 = PC.Ink,
+		Size = UDim2.new(1, 0, 0, P.HeaderHeight),
+		ZIndex = 5,
+		Parent = root,
+	})
+	UIKit.frame({
+		Name = "Border",
+		BackgroundColor3 = PC.Text,
+		BackgroundTransparency = 0.94,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, BORDER),
+		Parent = bar,
+	})
+	local nav = UIKit.frame({
+		Name = "Nav",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(P.NavLeft, NAV_TOP),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, NAV_HEIGHT),
+		Parent = bar,
+	})
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, NAV_GAP),
+		Parent = nav,
+	})
+	local markers: { [string]: (boolean) -> () } = {}
+	for i, tab in tabs do
+		markers[tab.key] = if tab.key == PLAY_KEY
+			then playTab(nav, tab, i, onSelect)
+			else textTab(nav, tab, i, onSelect)
+	end
+	local row = UIKit.frame({
+		Name = "Wallet",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -WALLET_RIGHT, 0, NAV_TOP),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, NAV_HEIGHT),
+		Parent = bar,
+	})
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Right,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, WALLET_GAP),
+		Parent = row,
+	})
+	local dollars, dollarIcon = wallet(row, "Dollars", 1, false)
+	local gems = if withGems then (wallet(row, "Gems", 2, true)) else nil
+	-- Message ponctuel sous la barre, centré, sur une pastille d'encre
+	local noticeBox = UIKit.frame({
+		Name = "Notice",
+		BackgroundColor3 = PC.Ink,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, NOTICE_TOP),
+		AutomaticSize = Enum.AutomaticSize.XY,
+		Size = UDim2.fromOffset(0, 0),
+		Visible = false,
+		ZIndex = 5,
+		Parent = root,
+	})
+	UIKit.padding(noticeBox, 8, 18, 8, 18)
+	local notice = UIKit.podiumText({
+		Name = "Text",
+		Text = "",
+		css = NOTICE_CSS,
+		FontFace = PF.BodyBold,
+		TextColor3 = PC.Danger,
+		AutomaticSize = Enum.AutomaticSize.XY,
+		Size = UDim2.fromOffset(0, 0),
+		Parent = noticeBox,
+	})
+	return {
+		frame = bar,
+		wallet = row,
+		-- Cette méthode permet de marquer l'onglet de la page ouverte (souligné, ou JOUER cerné) lorsque la page change.
+		setActive = function(key: string)
+			for tabKey, mark in markers do
+				mark(tabKey == key)
+			end
+		end,
+		dollars = dollars,
+		dollarIcon = dollarIcon,
+		gems = gems,
+		notice = notice,
+		noticeBox = noticeBox,
+	}
+end
+
+-- Cette méthode permet d'écrire un message traduit sous la barre lorsque l'orchestrateur doit expliquer un retour au
+-- menu imprévu (gabarit français `text` + `args`).
+function PodiumBar.setNotice(bar: Bar, text: string?, args: { [string]: any }?)
+	bar.noticeBox.Visible = text ~= nil
+	if text then
+		Locale.apply(bar.notice, text, args)
+	end
+end
+
+return PodiumBar

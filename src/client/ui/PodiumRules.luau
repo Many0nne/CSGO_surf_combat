@@ -1,0 +1,92 @@
+-- Règles pures de la charte « Podium » (docs/ui.md) : échelle globale des menus, conversion des tailles de texte de la
+-- maquette (px CSS à 1080p) en TextSize Roblox, géométrie des éléments inclinés. Testées dans PodiumRules.spec.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local UITheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("UITheme"))
+
+local P = UITheme.Podium
+
+local PodiumRules = {}
+
+export type TextKind = "display" | "body"
+
+local TAN = math.tan(math.rad(P.Skew))
+local COS = math.cos(math.rad(P.Skew))
+
+-- Cette méthode permet de donner l'échelle globale d'un menu Podium (1 à 1920 x 1080) lorsque la taille de l'écran
+-- change : fixée par le côté le plus contraint, comme le LISEZMOI section 0.
+function PodiumRules.scale(width: number, height: number): number
+	if width <= 0 or height <= 0 then
+		return 1
+	end
+	return math.min(width / P.Width, height / P.Height)
+end
+
+-- Cette méthode permet de donner la taille CSS réellement utilisée pour un texte lorsque l'écran est petit : au-dessus
+-- de FloorScale rien ne change, en dessous un texte ne descend plus sous MinText x FloorScale px à l'écran.
+function PodiumRules.flooredCss(css: number, scale: number): number
+	if scale >= P.FloorScale or scale <= 0 then
+		return css
+	end
+	return math.max(css, P.MinText * P.FloorScale / scale)
+end
+
+-- Cette méthode permet de convertir une taille de la maquette (px CSS) en TextSize Roblox lorsqu'un texte Podium est
+-- posé ; renvoie aussi le facteur d'agrandissement à confier à une UIScale quand le TextSize dépasserait le plafond.
+function PodiumRules.textSize(css: number, kind: TextKind, scale: number?): (number, number)
+	local factor = P.CssFactor[kind] or 1
+	local size = PodiumRules.flooredCss(css, scale or 1) * factor
+	if size <= P.MaxTextSize then
+		return math.floor(size + 0.5), 1
+	end
+	return P.MaxTextSize, size / P.MaxTextSize
+end
+
+-- Cette méthode permet de donner le décalage horizontal d'un élément incliné de hauteur `height` (haut décalé vers la
+-- droite de height x tan 12°) lorsque sa forme ou son cadre de découpe est calculé.
+function PodiumRules.skewShift(height: number): number
+	return height * TAN
+end
+
+-- Cette méthode permet de donner la largeur du rectangle tourné de 12° qui, découpé en haut et en bas, dessine un
+-- parallélogramme de largeur horizontale `width` lorsqu'un élément incliné est construit.
+function PodiumRules.rotatedWidth(width: number): number
+	return width * COS
+end
+
+-- Cette méthode permet de donner la hauteur du rectangle tourné qui couvre toute la hauteur `height` du cadre de
+-- découpe, sur une largeur `width`, lorsqu'un élément incliné est construit (marge comprise).
+function PodiumRules.rotatedHeight(width: number, height: number): number
+	return (height + width * math.sin(math.rad(P.Skew))) / COS + 2 * height + 8
+end
+
+-- Cette méthode permet de placer le centre du rectangle tourné dont le bord gauche passe par le point (x, y) du bas du
+-- grand bloc, lorsque le bloc ou son filet jaune est posé ; `width` est la largeur du rectangle (non tourné).
+function PodiumRules.slabCenter(x: number, y: number, width: number): (number, number)
+	local half = width / 2
+	return x + half * COS, y + half * math.sin(math.rad(P.Skew))
+end
+
+-- Mot géant du bloc : posé à 90 px du bord du bloc et 45 px sous son haut dans la maquette (D-Podium.html)
+PodiumRules.OUTLINE_INSET = 90
+PodiumRules.OUTLINE_TOP = 45
+
+-- Cette méthode permet de donner l'abscisse (px de maquette) du mot géant droit lorsque le grand bloc est construit : en
+-- CSS il est contre-incliné dans le bloc incliné depuis son pied, ce qui le décale d'un bloc constant vers la droite
+-- (tan 12° x écart entre le pied du bloc et le centre des trois lignes).
+function PodiumRules.outlineLeft(): number
+	local slabHeight = P.Height - P.HeaderHeight
+	local blockCenter = PodiumRules.OUTLINE_TOP + 1.5 * P.OutlineSize * P.OutlineLineHeight
+	return P.SlabLeft + PodiumRules.OUTLINE_INSET + PodiumRules.skewShift(slabHeight - blockCenter)
+end
+
+-- Cette méthode permet de donner la clé de rareté Podium (`origin` sans rareté) lorsqu'un skin est affiché : id de
+-- ShopCatalog.RARITIES, connu de UITheme.Podium.Rarity, sinon d'origine.
+function PodiumRules.rarityKey(rarity: { id: string }?): string
+	if rarity and P.Rarity[rarity.id] then
+		return rarity.id
+	end
+	return "origin"
+end
+
+return PodiumRules
