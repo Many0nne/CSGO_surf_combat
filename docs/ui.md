@@ -32,9 +32,8 @@ dossier est supprimé et cette section devient la seule référence.
 
 **Avancement :** étape 1 faite (jetons dans `UITheme`, composants dans `UIKit`, règles pures dans `UIKitRules`) ;
 étape 2 faite (décor teinté et Inventaire, section « Inventaire (#772) » ci-dessous) ; étape 3 faite (barre du haut,
-Jouer, changements de page, déploiement et chargement : section « Jouer (#772, étape 3) ») ; étape 4 faite (Réglages,
-Infos, Apprendre, Feedback : section « Réglages, Infos, Apprendre, Feedback (#772, étape 4) »). Les autres écrans
-suivent les règles de #308 (section suivante) jusqu'à leur étape.
+Jouer, changements de page, déploiement et chargement : section « Jouer (#772, étape 3) »). Les autres écrans suivent
+les règles de #308 (section suivante) jusqu'à leur étape.
 
 ### Règles qui remplacent celles de #308
 
@@ -318,8 +317,7 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   marquer l'actif ; `page.action(texte, action)` : actions en bas au centre, dans l'ordre des appels ; `page.choice` :
   choix en texte, os atténué au repos, os vif une fois choisi (`setSelected`), rouge d'impact au survol.
   `MenuPage.followTopbar` et les cotes `Edge`, `TitleY`, `TitleSize` servent à la colonne de gauche de l'accueil.
-- *Réglages, Infos, Apprendre et Feedback refaits à l'étape 4 de #772 (section « Réglages, Infos, Apprendre, Feedback ») :
-  ils ne passent plus par `MenuPage`. Ancienne description, pour l'historique :* Réglages (`SettingsMenu.luau`) : catégories en onglets en boîte sous le titre (#308 ; avant, colonne à gauche avec
+- Réglages (`SettingsMenu.luau`) : catégories en onglets en boîte sous le titre (#308 ; avant, colonne à gauche avec
   barre ambrée sur l'active, disposition C de #117), lignes de 46 px sur toute la largeur du bloc (nom, contrôle,
   valeur os à ombre, filet). Place : 9 lignes au plus par catégorie avant les actions (`MenuPage.ContentBottom`), pas de
   défilement ; une section qui ne tient pas devient une catégorie (VISEUR, #251). Un curseur sans décimale donne des
@@ -585,7 +583,7 @@ return model:FindFirstChildWhichIsA("Decal", true).Texture
 
 **Où :** écran Apprendre (`LearnScreen`), onglet APPRENDRE du menu principal, juste avant JOUER (on apprend le geste,
 puis on joue ; JOUER n'est plus pile au centre avec six onglets). Rien au premier lancement. Le lecteur 640x360 (16:9)
-seul, sa légende en une ligne dessous depuis #772 étape 4 (avant, sur l'image) : l'ancien texte de SURFER (`surfLines`) expliquait le surf,
+seul, sa légende en une ligne dessus ; pas de texte dessous : l'ancien texte de SURFER (`surfLines`) expliquait le surf,
 pas le bhop montré, il a été retiré (2026-11-14). Pas d'onglets : le contenu commence à leur hauteur. Page du menu comme Feedback, pas un état de jeu comme Infos ; le lecteur est libéré à RETOUR, à un autre onglet
 et au départ en partie (`SPAWNING`, `IN_ROUND`).
 - Déplacé d'Infos (onglet SURFER retiré, Infos s'ouvre sur COMMANDES) : Infos sert de référence, pas de tuto.
@@ -619,7 +617,7 @@ un bhop joué par entrées simulées (MCP) ; la prise humaine était déjà prop
   fondu au noir de 0,35 s de part et d'autre du raccord, trait d'avancement ambré au bas du cadre. Le personnage, la
   caméra et la map du joueur ne sont pas touchés.
 - Par-dessus : légende (nom du geste en ambre, geste en une ligne, `InfosRules.demoClips`, touches selon le clavier du
-  joueur ; dans Apprendre, option `bare` depuis #772 étape 4 : la page l'écrit sous l'image), vitesse au style du compteur (`HUDRules.speedTier` / `speedFill`), touches en keycaps du HUD
+  joueur), vitesse au style du compteur (`HUDRules.speedTier` / `speedFill`), touches en keycaps du HUD
   (`KeyDisplay.buildKeyboard`, mode simple : directions et saut, à 80 %), souris (icône et demi-barre du côté où elle tourne).
 - Libération : `LearnScreen` détruit le lecteur (cadre, copie de la map, boucle de rendu) dès qu'on quitte l'écran
   (RETOUR, autre onglet, JOUER). La copie est détruite par lots de 2 000 pièces sur plusieurs images
@@ -712,8 +710,8 @@ cotes et dégradés : `sources/Lobby.dc.html`. Comportement du groupe : `docs/ar
   `MenuDecor.onTint`), et l'image d'interface s'efface. **La copie de la map n'est plus dans le workspace** sur Jouer
   et l'Inventaire (mode `backdrop`) : mesuré à l'overlay F3 (1280 x 720, qualité 10, Studio) : Inventaire 19 + 16 draw
   calls (ombres), 32 k triangles, 20 FPS avant, contre 9 + 12, 24 k, 60 FPS après ; Jouer (ancien lobby) 21 + 16, 36 k,
-  35 à 45 FPS avant, contre 9 + 12, 24 k, 60 FPS. Les FPS de Studio sont bruités, les draw calls non. Depuis l'étape
-  4, seul le Shop (pas encore refait) garde la copie de la map (mode `map`).
+  35 à 45 FPS avant, contre 9 + 12, 24 k, 60 FPS. Les FPS de Studio sont bruités, les draw calls non. Les écrans pas
+  encore refaits (Réglages, Infos, Apprendre, Feedback) gardent la copie de la map (mode `map`).
 - **Dégradés propres à Jouer** (`Veil`) : haut 0,45 → 0 à 90 px, gauche 0,5 → 0 à 420 px, bas devant le personnage 0 à
   250, 0,8 à 400, 0,94 à 480 et au-delà. Chacun est **un seul cadre** qui part du bord de l'écran
   (`LobbyScreenRules.shadePoints`) : un prolongement posé bord à bord laissait un filet clair du décor à la jointure,
@@ -756,63 +754,6 @@ cotes et dégradés : `sources/Lobby.dc.html`. Comportement du groupe : `docs/ar
   « Clients and Servers », 2 joueurs (`DebugFriends` sur chacun, Rejoindre l'autre). Le MCP Studio ne lance pas de test
   à plusieurs : le groupe en 3D et les états « à deux » se vérifient à la main.
 
-## Réglages, Infos, Apprendre, Feedback (#772, étape 4)
-
-Pages à lire du menu. Images : `docs/ui/refonte/ecrans/Reglages.png`, `Reg-*.png`, `Jeu-Reglages.png`, `Infos*.png`,
-`Apprendre.png`, `Feedback*.png` ; cotes : `sources/Reglages.dc.html`, `Infos.dc.html`, `Apprendre.dc.html`,
-`Feedback.dc.html`. Captures et superpositions : `worktrees/.briefs/772-etape4/`.
-
-- **Gabarit commun** (`src/client/ui/ReadingPage.luau`) : un ScreenGui par page sous la barre du haut, bloc de 1280 x
-  720 (`UIKit.menuBlock`, même échelle et même défilement sur téléphone que l'Inventaire). Décor de `MainMenu` teinté
-  par la rareté du **sniper équipé**, voile uniforme `Veil` à 0,62 (`MenuDecor.setVeil("reading")`), plus de copie de la
-  map (mode `backdrop`). Colonne de gauche des catégories (`ReadingPage.column` : `UIKit.choice` de 48 px, 6 px d'écart,
-  x = 40, y = 84, 248 px), titre en Display capitales 56 px CSS (x = 328, y = 84, ligne de 64 ; la catégorie en
-  capitales, accents compris), boutons de bas de page à y = 632 (12 px d'écart). Pages simples (Apprendre, Feedback) :
-  bloc à x = 320. Entrée en fondu avec 12 px de montée, sortie en fondu. **Plus de RETOUR ni d'ANNULER** : la barre du
-  haut suffit.
-- **Piège des cotes CSS :** une ligne de la maquette (`height: 54px; border-bottom: 1px`) mesure 55 px, filet compris
-  (bordure hors de la hauteur) ; idem Infos (60 + 1). À 54 px, la 8e ligne de Viseur remontait de 8 px. Pas de 55
-  (`SettingsRules.ROW_HEIGHT`) et 61.
-- **Piège des filets à l'échelle < 1 :** un filet de 1 px vaut 0,8 px sur iPad et disparaissait une ligne sur deux ; et
-  un `Offset` d'UDim2 est entier (1,25 retombe à 1). `ReadingPage.divider` arrondit `1 / échelle` au-dessus.
-- **Réglages** (`SettingsMenu`, règles pures `SettingsRules`) : les 8 catégories d'avant, dans le même ordre, en casse de
-  phrase. Lignes de 54 px + filet sur 912 px (732 dans Viseur), nom en BodySemi 18. Réglages à choix en **segments
-  côte à côte** (`UIKit.optionPicker`, 40 px, 112 px au moins, 2 px d'écart), curseurs `UIKit.slider` (piste de 420 px,
-  300 dans Viseur, valeur Display 22 à droite, **encore saisissable au clavier** comme avant : option `parse`), touches
-  `UIKit.keyBox` (48 x 40, BodyBold 20 ; « Appuie… » en ambre ; un refus affiche son motif 1,5 s dans la boîte puis
-  « Appuie… » revient, la saisie reste ouverte). Molette sur **une seule ligne** « Arme suivante à la molette » : Vers le
-  bas (`previous`), Vers le haut (`next`), Aucune (`off`), même réglage `wheel`. Une ligne par arme équipée
-  (« Arme 1 · AWP », nom de l'outil sans capitales forcées) puis « Masquer le HUD » ; la liste défile si elle dépasse.
-  Couleur du viseur : six pastilles 44 x 32, la choisie entourée (Veil 3 px puis os 3 px). Aperçu à x = 1098 : « Aperçu »
-  puis une case claire et une case sombre de 142 px (l'image `Reg-Viseur.png` en montre deux), viseur à sa taille
-  réelle. Valeurs sans « % » (maquette). RÉTABLIR : catégorie ouverte seulement, jamais la langue ni la visée
-  simplifiée. **RETOUR selon le mode** (`SettingsRules.showsBack`) : absent au menu (`page`), à gauche de RÉTABLIR en
-  partie (`modal`, menu en partie), sous un voile `Veil` à 0,82 (`InGameMenu`), chrono visible au-dessus. Les lignes
-  suivent aussi un réglage changé ailleurs (démo d'entraînement depuis le menu en partie).
-- **Infos** (`InfosScreen`, `InfosRules.commandGrid`) : Commandes, Crédits, À propos. Deux colonnes de six cases, sans
-  défilement, dans l'ordre de la maquette (`InfosRules.GRID_ORDER`) ; touches en casse de phrase (« Espace », « Ctrl »,
-  « Maj », « Clic gauche ») toujours lues dans KeyBindings et les réglages ; « 1 – 2 » s'arrête à la dernière arme
-  équipée. Molette coupée ou HUD sans touche : la case reste vide, la grille ne se décale pas. « Classement » seul tant
-  que les missions (#731) n'existent pas. Phrase de pied dont « Réglages » (souligné) ouvre les Réglages
-  (`MainMenu.select`). À propos : l'adresse du Discord dans un bloc voilé, en `TextBox` lecture seule, sélectionnable
-  pour la copier.
-- **Apprendre** (`LearnScreen`) : lecteur 640 x 360 inchangé (`DemoPlayer`, option `bare` : ni nom ni phrase sur
-  l'image), puis dessous le nom du geste en Display 68 et sa phrase (« Garde Espace (auto-bhop)… »), S'ENTRAÎNER (seul
-  bouton ambre, s'élargit pour « QUITTER L'ENTRAÎNEMENT ») et REJOUER LE TUTORIEL (280 px). Une seule démo, pas de
-  sélecteur.
-- **Feedback** (`FeedbackScreen`, `FeedbackRules`) : champ de 640 x 260, ENVOYER indisponible tant que le message n'a
-  pas 10 caractères **sans les espaces de début et de fin** (une lettre accentuée compte pour un), « Encore {n}
-  caractères » à gauche et « n / 500 » à droite sous le champ. Après l'envoi : « Merci, ton message est envoyé. » à la
-  place de la phrase sous le titre pendant 4 s, champ vidé, on reste sur la page (texte de la refonte à la place de
-  celui du serveur). Un refus du serveur (délai, 5 par semaine) s'affiche au même endroit 4 s. Limites du serveur
-  inchangées (`FeedbackService`).
-- **Écarts connus** : intérieur du lecteur d'Apprendre resté tel quel (vitesse, souris et trait d'avancement en ambre,
-  libellé « SOURIS » ; la maquette les dessine en os) ; en partie, compteur de vitesse, fil des kills et chrono à
-  l'ancien style (étape 5) ; barre du haut sans Shop ni pastille (voulu).
-- **Mesures F3** (Studio, qualité 10) : Réglages au menu 22 + 16 draw calls, 37 k triangles, GPU 10,6 ms avant
-  (1530 x 548) contre 9 + 12, 24 k, GPU 6,2 ms après (1280 x 720) ; en partie, Réglages ouverts : 60 FPS dans les
-  deux cas, CPU 5,4 contre 4,9 à 6,0 ms, GPU 10,2 contre 7,1 à 7,4 ms.
-
 ## Onglet TENUE de l'écran d'équipement (#521)
 
 *Écran remplacé par l'Inventaire (#772) : tenues masquées (#704), elles y reviendront en emplacement 3 de la colonne,
@@ -825,7 +766,7 @@ l'écran d'équipement ne montre que les tenues possédées, comme pour les arme
 ## Règles des écrans secondaires
 
 - Rien ne se tire (#130) : souris système, un clic agit tout de suite. Un curseur de réglage se place d'un clic, puis se glisse.
-- Réglages en partie (menu en partie, touche P) : même écran, avec RETOUR, sur un voile `Veil` à 0,82 (#772, étape 4).
+- Réglages en partie (menu en partie, touche P) : même écran sur un voile sombre.
 - Piste rejetée (#130) : un impact de balle laissé sur chaque élément cliqué, et le hitmarker comme curseur partout. Peu beau et peu lisible.
 
 ## Pièges connus

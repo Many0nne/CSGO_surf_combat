@@ -5,7 +5,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local PlayerSettings = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PlayerSettings"))
-local LocalInventory = require(script.Parent.Parent.systems.inventory.LocalInventory)
 local LocalSettings = require(script.Parent.Parent.systems.settings.LocalSettings)
 local HUDRules = require(script.Parent.HUDRules)
 local InfosRules = require(script.Parent.InfosRules)
@@ -15,7 +14,6 @@ local InfosContext = {}
 -- Cette méthode permet de réunir ce dont les textes à touches dépendent lorsqu'un écran les compose, à son affichage.
 function InfosContext.compose(): InfosRules.Context
 	local settings = LocalSettings.get()
-	local equipped = #LocalInventory.equippedTools()
 	return {
 		entries = HUDRules.keyDisplayEntries("full"),
 		keyText = LocalSettings.keyText,
@@ -25,8 +23,6 @@ function InfosContext.compose(): InfosRules.Context
 		wheel = settings.wheel,
 		autoBhop = settings.autoBhop,
 		hudKey = settings.hudKey,
-		-- Armes équipées (une par emplacement, #280) : « 1 – 2 » avec un sniper et un couteau ; sans arme, toutes les touches
-		slotCount = if equipped > 0 then equipped else nil,
 	}
 end
 

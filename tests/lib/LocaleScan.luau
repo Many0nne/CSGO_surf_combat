@@ -34,7 +34,6 @@ LocaleScan.SKIP = { "src/client/debug/", "src/client/ui/DemoClipRules.luau", "sr
 LocaleScan.ALLOWED = {
 	["FRANÇAIS"] = true, -- nom de la langue, écrit dans sa langue (Locale.NAMES)
 	["ENGLISH"] = true,
-	["Français"] = true, -- nom de la langue dans les Réglages refaits (SettingsRules.LANGUAGE_NAMES)
 	-- Sigles, noms d'armes et mots identiques en anglais
 	["AWP"] = true,
 	["CTRL"] = true,

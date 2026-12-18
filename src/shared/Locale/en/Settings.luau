@@ -1,17 +1,15 @@
 -- Traductions anglaises (#518, cf. Locale) : texte français affiché -> texte anglais.
--- Écran Réglages (catégories, lignes, valeurs des choix, saisie des touches, refonte #772 étape 4) et noms des couleurs
--- du viseur.
+-- Écran Réglages (catégories, lignes, valeurs des choix, saisie des touches) et noms des couleurs du viseur.
 return {
-	-- Catégories (colonne de gauche ; le titre en est la mise en capitales)
-	["Général"] = "General",
-	["Souris"] = "Mouse",
-	["Manette"] = "Gamepad",
-	["Mouvement"] = "Movement",
-	["Son"] = "Sound",
-	["Touches"] = "Keys",
-	["Graphismes"] = "Graphics",
-	["Viseur"] = "Crosshair",
-	["Aperçu"] = "Preview",
+	-- Catégories
+	["GÉNÉRAL"] = "GENERAL",
+	["TOUCHES"] = "KEYS",
+	["MANETTE"] = "GAMEPAD",
+	["MOUVEMENT"] = "MOVEMENT",
+	["SON"] = "SOUND",
+	["GRAPHISMES"] = "GRAPHICS",
+	["VISEUR"] = "CROSSHAIR",
+	["APERÇU"] = "PREVIEW",
 
 	-- Lignes
 	["Sensibilité"] = "Sensitivity",
@@ -26,7 +24,7 @@ return {
 	["Musique en partie"] = "In-game music",
 	["Ombres"] = "Shadows",
 	["Affichage des touches"] = "Key display",
-	["Conseils après une élimination"] = "Tips after being eliminated",
+	["Conseils"] = "Tips",
 	["Démo d'entraînement"] = "Training demo",
 	["Échelle du HUD"] = "HUD scale",
 	["Visée simplifiée"] = "Simplified aim",
@@ -37,36 +35,38 @@ return {
 	["Point central"] = "Center dot",
 	["Contour"] = "Outline",
 	["Opacité"] = "Opacity",
-	["Arme suivante à la molette"] = "Next weapon on wheel",
+	["Arme suivante"] = "Next weapon",
+	["Arme précédente"] = "Previous weapon",
 	["Arme {slot} · {name}"] = "Weapon {slot} · {name}",
 	["Masquer le HUD"] = "Hide HUD",
 
-	-- Valeurs des choix (segments côte à côte)
-	["Activé"] = "On",
-	["Activée"] = "On",
-	["Activées"] = "On",
-	["Activés"] = "On",
-	["Coupé"] = "Off",
-	["Coupée"] = "Off",
-	["Coupées"] = "Off",
-	["Coupés"] = "Off",
-	["Affiché"] = "Shown",
-	["Affichée"] = "Shown",
-	["Masqué"] = "Hidden",
-	["Masquée"] = "Hidden",
-	["Désactivé"] = "Off",
-	["Simple"] = "Simple",
-	["Complet"] = "Full",
-	["Vers le bas"] = "Down",
-	["Vers le haut"] = "Up",
-	["Aucune"] = "None",
+	-- Valeurs des choix
+	["ACTIVÉ"] = "ENABLED",
+	["ACTIVÉE"] = "ENABLED",
+	["ACTIVÉES"] = "ENABLED",
+	["ACTIVÉS"] = "ENABLED",
+	["COUPÉ"] = "DISABLED",
+	["COUPÉE"] = "DISABLED",
+	["COUPÉES"] = "DISABLED",
+	["COUPÉS"] = "DISABLED",
+	["AFFICHÉ"] = "SHOWN",
+	["AFFICHÉE"] = "SHOWN",
+	["MASQUÉ"] = "HIDDEN",
+	["MASQUÉE"] = "HIDDEN",
+	["DÉSACTIVÉ"] = "OFF",
+	["SIMPLE"] = "SIMPLE",
+	["COMPLET"] = "FULL",
+	["MOLETTE HAUT"] = "WHEEL UP",
+	["MOLETTE BAS"] = "WHEEL DOWN",
+	["AUCUNE"] = "NONE",
 
-	-- Saisie d'une touche (UIKit.keyBox)
-	["Appuie…"] = "Press…",
-	["Réservée au jeu"] = "Reserved by game",
-	["Touche non proposée"] = "Key not allowed",
-	["Prise par le HUD"] = "Used by HUD",
-	["Prise par une arme"] = "Used by a weapon",
+	-- Saisie d'une touche
+	["APPUIE…"] = "PRESS…",
+	["Appuie…"] = "Press…", -- touche en attente (UIKit.keyBox, charte #772)
+	["RÉSERVÉE AU JEU"] = "RESERVED BY GAME",
+	["TOUCHE NON PROPOSÉE"] = "KEY NOT ALLOWED",
+	["PRISE PAR LE HUD"] = "USED BY HUD",
+	["PRISE PAR UNE ARME"] = "USED BY A WEAPON",
 
 	-- Couleurs du viseur (UITheme.CrosshairPalette)
 	["OS"] = "BONE",

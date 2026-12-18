@@ -1,5 +1,4 @@
--- Ancien gabarit (#308), encore utilisé par le menu en partie et les packs de gemmes jusqu'à leur étape de la refonte
--- (#772 ; Réglages, Infos, Apprendre et Feedback passent par ReadingPage) : pas de panneau, le contenu est un
+-- Gabarit des écrans secondaires du menu (Réglages, Infos, Feedback, menu en partie) : pas de panneau, le contenu est un
 -- bloc centré posé à même la scène sur un voile qui s'efface vers les côtés. De haut en bas : titre, onglets en boîte
 -- (`page.tabs`, #308), contenu, puis les actions en texte à ombre décalée en bas au centre (`page.action`). Seul l'écran
 -- d'équipement tient à gauche (le personnage y tient l'arme choisie) : essayé ici en #308, refusé, la droite restait vide.

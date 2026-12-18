@@ -3,10 +3,9 @@
 -- boutons Roblox), JOUER en Display 26 sans boîte, trait os de 3 px sous l'onglet ouvert qui glisse d'un onglet à
 -- l'autre (Motion.Nav) ; solde dollars puis gemmes à droite (marge 40). Dessous, un seul décor teinté pour tout le menu
 -- (MenuDecor) : il ne bouge pas quand la page change, seul le contenu entre en fondu avec 12 px de montée
--- (Motion.Enter) pendant que l'ancien sort (Motion.Exit). Pages refaites : Inventaire (InventoryScreen), Jouer
--- (LobbyScreen, page d'arrivée du menu) et les pages à lire (Réglages, Infos, Apprendre, Feedback : ReadingPage, voile
--- uniforme) ; le Shop garde son gabarit jusqu'à son étape, sur la scène 3D du menu (MenuScene, copie de la map).
--- On choisit à la souris système,
+-- (Motion.Enter) pendant que l'ancien sort (Motion.Exit). Pages refaites : Inventaire (InventoryScreen) et Jouer
+-- (LobbyScreen, page d'arrivée du menu) ; les autres écrans (Réglages, Infos, Apprendre, Feedback, Shop) gardent leur
+-- gabarit jusqu'à leur étape, sur la scène 3D du menu (MenuScene, copie de la map). On choisit à la souris système,
 -- rien ne se tire. Récompense du jour (#616, DailyRewardBlock) inchangée : masquée tant que le shop l'est.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -40,12 +39,9 @@ export type Page = "home" | "shop" | "infos" | "learn" | "settings" | "feedback"
 
 local MainMenu = {}
 
--- Pages refaites (#772) : décor teinté du menu et barre du haut immobiles, contenu en fondu ; le Shop montre encore la
--- scène 3D (copie de la map) derrière son écran
-local REFONTE_PAGES: { [string]: boolean } =
-	{ home = true, lobby = true, settings = true, infos = true, learn = true, feedback = true }
--- Pages à lire (étape 4) : voile uniforme à 0,62 sur le décor (SPEC section 4)
-local READING_PAGES: { [string]: boolean } = { settings = true, infos = true, learn = true, feedback = true }
+-- Pages refaites (#772) : décor teinté du menu et barre du haut immobiles, contenu en fondu ; les autres pages
+-- montrent encore la scène 3D (copie de la map) derrière leur bloc centré
+local REFONTE_PAGES: { [string]: boolean } = { home = true, lobby = true }
 -- Montée du contenu qui entre (px de maquette, SPEC section 5)
 local ENTER_RISE = 12
 -- Barre du haut (px de maquette) : onglets de 44 px centrés dans la barre de 60, solde à droite (marge 40, y = 20)
@@ -427,7 +423,7 @@ function MainMenu.init(
 	end
 	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeTopBar)
 	LocalInventory.onChanged(function()
-		if currentPage ~= "home" and REFONTE_PAGES[currentPage] then
+		if currentPage == "lobby" then
 			decor.setTint(equippedTint())
 		end
 	end)
@@ -458,15 +454,10 @@ function MainMenu.setPage(page: Page, instant: boolean?)
 	local refonte = REFONTE_PAGES[page] == true
 	decorRoot.Visible = refonte
 	decor.setImageVisible(page ~= "lobby")
-	local veil: MenuDecor.VeilKind? = if page == "home"
-		then "showcase"
-		elseif READING_PAGES[page] then "reading"
-		else nil
-	decor.setVeil(veil, now or not refonte)
+	decor.setVeil(page == "home", now or not refonte)
 	InventoryScreen.setActive(page == "home")
 	showInventory(page == "home", now)
-	-- Hors Inventaire (qui teinte selon le skin regardé) : rareté du sniper équipé (SPEC section 4, décision de l'étape 2)
-	if refonte and page ~= "home" then
+	if page == "lobby" then
 		decor.setTint(equippedTint(), now)
 	end
 	MenuScene.setMode(if refonte then "backdrop" else "map")
@@ -510,11 +501,6 @@ end
 -- Cette méthode permet de lire la page active lorsque l'orchestrateur doit décider où mène une touche.
 function MainMenu.getPage(): Page
 	return currentPage
-end
-
--- Cette méthode permet d'aller sur une page comme par son onglet lorsqu'un lien d'une page y mène (Infos → Réglages).
-function MainMenu.select(page: Page)
-	goTo(page)
 end
 
 -- Cette méthode permet d'afficher le menu et de lancer sa scène lorsque le joueur arrive au menu, ouvert d'un coup sur

@@ -43,93 +43,81 @@ return function(T, Loader)
 		return ctx
 	end
 
-	-- Cette méthode permet de trouver la case d'une action dans la grille de Commandes lorsqu'un test la vérifie ; renvoie
-	-- la case et son rang.
-	local function cellFor(grid: { [number]: any }, action: string): (any, number?)
-		for index = 1, 12 do
-			local cell = grid[index]
-			if cell and string.find(cell.action, action, 1, true) then
-				return cell, index
+	-- Cette méthode permet de trouver la ligne d'une action dans les lignes de COMMANDES lorsqu'un test la vérifie.
+	local function rowFor(rows: { any }, action: string): any
+		for _, row in rows do
+			if string.find(row.action, action, 1, true) then
+				return row
 			end
 		end
-		return nil, nil
+		return nil
 	end
 
-	T.describe("InfosRules.commandGrid", function()
-		T.it("range douze cases dans l'ordre de la maquette : deux colonnes de six", function()
-			local grid = InfosRules.commandGrid(context(AZERTY, { hudKey = "H", slotCount = 2 }))
-			local expected = {
-				"Se déplacer",
-				"Sauter / bhop",
-				"S'accroupir",
-				"Marche lente",
-				"Tirer",
-				"Lunette, ou estoc au couteau",
-				"Inspecter l'arme",
-				"Changer d'arme",
-				"Changer d'arme",
-				"Masquer ou afficher le HUD",
-				"Classement",
-				"Menu en partie",
-			}
-			T.expectEqual(#InfosRules.GRID_ORDER, 12)
-			T.expectEqual(InfosRules.GRID_ROWS * 2, #InfosRules.GRID_ORDER)
-			for index, action in expected do
-				T.expectEqual(grid[index] and grid[index].action, action, "case " .. index)
-			end
-			T.expectEqual(grid[8].key, "1 – 2", "touches des armes équipées")
-			T.expectEqual(grid[9].key, "Molette")
-		end)
-
-		T.it("écrit les touches dans la casse de la maquette", function()
-			local grid = InfosRules.commandGrid(context(AZERTY, { hudKey = "H" }))
-			T.expectEqual(cellFor(grid, "déplacer").key, "Z Q S D")
-			T.expectEqual(cellFor(grid, "Tirer").key, "Clic gauche")
-			T.expectEqual(cellFor(grid, "Lunette").key, "Clic droit")
-			T.expectEqual(cellFor(grid, "Marche lente").key, "Maj")
-			T.expectEqual(cellFor(grid, "accroupir").key, "Ctrl")
-			T.expectEqual(cellFor(grid, "Sauter").key, "Espace")
-			T.expectEqual(cellFor(grid, "Inspecter").key, "F")
-			T.expectEqual(cellFor(grid, "Classement").key, "Tab")
-			T.expectEqual(cellFor(grid, "Menu en partie").key, "P")
-			T.expectEqual(cellFor(grid, "HUD").key, "H")
-		end)
-
+	T.describe("InfosRules.commandRows", function()
 		T.it("liste les directions telles qu'imprimées : Z Q S D en AZERTY, W A S D en QWERTY", function()
-			T.expectEqual(cellFor(InfosRules.commandGrid(context(AZERTY)), "déplacer").key, "Z Q S D")
-			T.expectEqual(cellFor(InfosRules.commandGrid(context({})), "déplacer").key, "W A S D")
+			T.expectEqual(rowFor(InfosRules.commandRows(context(AZERTY)), "déplacer").key, "Z Q S D")
+			T.expectEqual(rowFor(InfosRules.commandRows(context({})), "déplacer").key, "W A S D")
 		end)
 
-		T.it("prend la touche de chaque action lettre dans KeyBindings : la case porte l'action attendue", function()
-			local grid = InfosRules.commandGrid(context({}))
-			T.expectEqual(cellFor(grid, "Inspecter").key, string.upper(KeyBindings.KEYS.inspect[1]))
+		T.it("couvre chaque action de l'affichage des touches, clic droit, marche lente et armes compris", function()
+			local rows = InfosRules.commandRows(context(AZERTY))
+			T.expectEqual(rowFor(rows, "Tirer").key, "CLIC GAUCHE")
+			T.expectEqual(rowFor(rows, "lunette").key, "CLIC DROIT")
+			T.expectEqual(rowFor(rows, "Marche lente").key, "MAJ")
+			T.expectEqual(rowFor(rows, "accroupir").key, "CTRL")
+			T.expectEqual(rowFor(rows, "Sauter").key, "ESPACE")
+			T.expectEqual(rowFor(rows, "Inspecter").key, "F")
+			T.expectEqual(rowFor(rows, "Changer d'arme").key, "1 – 3")
+			T.expectEqual(rowFor(rows, "Classement").key, "TAB")
+			T.expectEqual(rowFor(rows, "Menu en partie").key, "P")
+		end)
+
+		T.it("prend la touche de chaque action lettre dans KeyBindings : la ligne porte l'action attendue", function()
+			local rows = InfosRules.commandRows(context({}))
+			T.expectEqual(rowFor(rows, "Inspecter").key, string.upper(KeyBindings.KEYS.inspect[1]))
 			T.expectEqual(KeyBindings.keyMap()[KeyBindings.KEYS.inspect[1]], "inspect")
 		end)
 
-		T.it("ne s'arrête qu'à la dernière arme équipée, toutes les touches sans ce nombre", function()
-			T.expectEqual(InfosRules.commandGrid(context({}, { slotCount = 2 }))[8].key, "1 – 2")
-			T.expectEqual(InfosRules.commandGrid(context({}))[8].key, "1 – 3")
+		T.it("donne une ligne à chaque action de l'affichage des touches (pas d'action oubliée)", function()
+			local rows = InfosRules.commandRows(context({}))
+			T.expectEqual(#rows >= #HUDRules.keyDisplayEntries("full") - 3, true, "directions regroupées en une ligne")
+			for _, entry in HUDRules.keyDisplayEntries("full") do
+				if not table.find({ "forward", "left", "back", "right" }, entry.id) then
+					local wanted = entry.mouse and (entry.mouse == 1 and "CLIC GAUCHE" or "CLIC DROIT")
+						or entry.label
+						or string.upper(entry.keys[1])
+					local found = false
+					for _, row in rows do
+						found = found or row.key == wanted
+					end
+					T.expectEqual(found, true, entry.id)
+				end
+			end
 		end)
 
 		T.it("garde « ? » plutôt qu'une case vide sans touche d'arme", function()
-			T.expectEqual(InfosRules.commandGrid(context({}, { slotKeys = {} }))[8].key, "?")
+			T.expectEqual(rowFor(InfosRules.commandRows(context({}, { slotKeys = {} })), "Changer d'arme").key, "?")
 		end)
 
 		T.it("suit les touches d'armes réglées par le joueur", function()
-			T.expectEqual(InfosRules.commandGrid(context({}, { slotKeys = { "Q", "E", "T" } }))[8].key, "Q E T")
-			T.expectEqual(InfosRules.commandGrid(context(AZERTY, { slotKeys = { "Q", "E", "T" } }))[8].key, "A E T")
+			local custom = context({}, { slotKeys = { "Q", "E", "T" } })
+			T.expectEqual(rowFor(InfosRules.commandRows(custom), "Changer d'arme").key, "Q E T")
+			local azertyCustom = context(AZERTY, { slotKeys = { "Q", "E", "T" } })
+			T.expectEqual(rowFor(InfosRules.commandRows(azertyCustom), "Changer d'arme").key, "A E T")
 		end)
 
-		T.it("laisse vide la case de la molette coupée ou du HUD sans touche, sans décaler la grille", function()
-			local grid = InfosRules.commandGrid(context({}, { wheel = "off" }))
-			T.expectEqual(grid[9], nil, "molette coupée")
-			T.expectEqual(grid[10], nil, "pas de touche du HUD")
-			T.expectEqual(grid[11].action, "Classement", "la suite reste à sa place")
-			T.expectEqual(grid[12].action, "Menu en partie")
+		T.it("masque la ligne molette quand elle est coupée", function()
+			local on, off = InfosRules.commandRows(context({})), InfosRules.commandRows(context({}, { wheel = "off" }))
+			T.expectEqual(#off + 1, #on)
+			for _, row in off do
+				T.expectEqual(row.key ~= "MOLETTE", true)
+			end
 		end)
 
 		T.it("affiche la touche du HUD réglée, telle qu'imprimée sur le clavier", function()
-			T.expectEqual(InfosRules.commandGrid(context(AZERTY, { hudKey = "Q" }))[10].key, "A")
+			T.expectEqual(rowFor(InfosRules.commandRows(context({}, { hudKey = "H" })), "HUD").key, "H")
+			T.expectEqual(rowFor(InfosRules.commandRows(context(AZERTY, { hudKey = "Q" })), "HUD").key, "A")
+			T.expectEqual(rowFor(InfosRules.commandRows(context({})), "HUD"), nil, "sans touche du HUD : pas de ligne")
 		end)
 
 		T.it("ne met aucune lettre de touche en dur : tout change avec la disposition", function()
@@ -137,10 +125,10 @@ return function(T, Loader)
 			for _, name in { "W", "A", "S", "D", "R", "F", "P" } do
 				weird[name] = "#" .. name
 			end
-			local grid = InfosRules.commandGrid(context(weird))
-			T.expectEqual(cellFor(grid, "déplacer").key, "#W #A #S #D")
-			T.expectEqual(cellFor(grid, "Inspecter").key, "#F")
-			T.expectEqual(cellFor(grid, "Menu en partie").key, "#P")
+			local rows = InfosRules.commandRows(context(weird))
+			T.expectEqual(rowFor(rows, "déplacer").key, "#W #A #S #D")
+			T.expectEqual(rowFor(rows, "Inspecter").key, "#F")
+			T.expectEqual(rowFor(rows, "Menu en partie").key, "#P")
 		end)
 	end)
 
@@ -155,7 +143,7 @@ return function(T, Loader)
 		T.it("cite les touches du clavier du joueur dans la légende", function()
 			local clip = InfosRules.demoClips(context(AZERTY))[1]
 			local caption = fill(clip.caption, clip.captionArgs)
-			T.expect(string.find(caption, "Garde Espace (auto-bhop)", 1, true) ~= nil, "saut tenu")
+			T.expect(string.find(caption, "Garde ESPACE (auto-bhop)", 1, true) ~= nil, "saut tenu")
 			T.expect(
 				string.find(caption, "Q en tournant la souris à gauche, D à droite", 1, true) ~= nil,
 				"air strafe"
@@ -167,9 +155,9 @@ return function(T, Loader)
 			local onClip = InfosRules.demoClips(context(AZERTY, { autoBhop = true }))[1]
 			local offClip = InfosRules.demoClips(context(AZERTY, { autoBhop = false }))[1]
 			local on, off = fill(onClip.caption, onClip.captionArgs), fill(offClip.caption, offClip.captionArgs)
-			T.expect(string.find(on, "Garde Espace (auto-bhop)", 1, true) ~= nil, on)
+			T.expect(string.find(on, "Garde ESPACE (auto-bhop)", 1, true) ~= nil, on)
 			T.expect(
-				string.find(off, "Appuie sur Espace à chaque atterrissage (démo en auto-bhop)", 1, true) ~= nil,
+				string.find(off, "Appuie sur ESPACE à chaque atterrissage (démo en auto-bhop)", 1, true) ~= nil,
 				off
 			)
 			T.expect(string.find(off, "Garde", 1, true) == nil, off)

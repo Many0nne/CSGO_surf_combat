@@ -41,7 +41,6 @@ local CHOICE_SIZE = 40
 local CHOICE_GAP = 18
 local LEAVE_GAP = 40
 local BACKDROP_TRANSPARENCY = 0.45
-local SETTINGS_BACKDROP_TRANSPARENCY = 0.18 -- Veil à 0,82 sous les Réglages (sources/Reglages.dc.html, en partie)
 local BACKDROP_ORDER = 2 -- sous la page (3, comme SettingsMenu), au-dessus du HUD (0)
 -- Studio seulement : la touche P ne passe pas par l'input simulé du MCP en partie, cet attribut joueur ouvre (true) ou
 -- ferme (false) le menu à sa place (cf. docs/ui.md « Touche P au MCP »)
@@ -143,15 +142,6 @@ local function setView(newView: View)
 	else
 		-- Menu en partie : fermé d'un coup (refait à l'étape 5 de #772)
 		built.hide(true)
-	end
-	-- Voile sous les Réglages refaits : Veil à 0,82 (Jeu-Reglages.png, #772 étape 4) ; l'accueil du menu garde le sien
-	-- jusqu'à l'étape 5
-	local settingsVeil = newView == "settings"
-	backdrop.BackgroundColor3 = if settingsVeil then C.Veil else C.Black
-	if isOpen then
-		UIKit.tween(backdrop, Motion.Enter, {
-			BackgroundTransparency = if settingsVeil then SETTINGS_BACKDROP_TRANSPARENCY else BACKDROP_TRANSPARENCY,
-		})
 	end
 	if newView == "settings" then
 		-- Une ouverture restée en cours (présentation « page ») ignorerait la nouvelle
