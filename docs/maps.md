@@ -486,8 +486,8 @@ captures de l'utilisateur, avec exactement les pièces du générateur :
    Par défaut Workbench : couleurs des pièces, ombres dans la direction du soleil du jeu, ~1 s par vue. EEVEE
    (`DIZZY_EEVEE=1`, éclairage du crépuscule) prend 5 minutes par vue sur la carte graphique intégrée du poste (plus de
    30 min pour une planche de 7 vues, jugé trop long) : ne s'en servir que pour une image finale isolée. Les tuiles de
-   la map à plus de `radius` studs de la caméra (300 par défaut) ne sont pas rendues. Pièce fermée (salle du shop,
-   `docs/ui.md`) : `DIZZY_AMBIENT=0.12` baisse l'ambiance du crépuscule, qui sinon baigne tout ; `DIZZY_SPOT_GAIN`
+   la map à plus de `radius` studs de la caméra (300 par défaut) ne sont pas rendues. Pièce fermée (ancienne salle du shop,
+   retirée en #772) : `DIZZY_AMBIENT=0.12` baisse l'ambiance du crépuscule, qui sinon baigne tout ; `DIZZY_SPOT_GAIN`
    multiplie la puissance des SpotLight.
 3. Retrouver un point de vue d'une capture : la hauteur d'œil est à ~5 studs au-dessus du sol, le FOV vertical est 90 ;
    comparer la vue rapide à la capture et ajuster.
@@ -1458,7 +1458,7 @@ Rojo gère `Workspace.Maps` : un objet posé à la main dans une map est supprim
 - `Maps.Map.Geometry.Prison` (facultatif, #743, Ski2) : la chute envoie en prison au lieu de tuer (section « Prison »
   de Ski2 : `Cell`, `Arrivals`, `Walls.<face>` avec `Opens`, `Blocker` et poses ouvertes, `BotExit` ; noms dans
   `PrisonRules`).
-- La lumière est dans `default.project.json` (Lighting + Atmosphere), reprise telle quelle par l'accueil du menu (`MenuScene`, #253) :
+- La lumière est dans `default.project.json` (Lighting + Atmosphere), reprise telle quelle par le personnage du menu (`MenuScene`, #253) :
   `ClockTime` 17.9 et latitude 0. Jugée un peu sombre le 06/11/2026 : éclaircie par
   les ambiances (`OutdoorAmbient` 122,110,130, `Ambient` 74,69,88), `Brightness` 3.6 et `ExposureCompensation` 0.35,
   sans toucher à l'heure ni à l'Atmosphere.

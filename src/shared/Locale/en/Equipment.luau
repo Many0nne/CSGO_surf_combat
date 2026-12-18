@@ -1,11 +1,7 @@
 -- Traductions anglaises (#518, cf. Locale) : texte français affiché -> texte anglais.
 -- Inventaire (#772, ex-écran d'équipement de l'onglet ARMES ; les noms de skins sont des noms propres, gardés tels quels).
 return {
-	["ÉQUIPEMENT"] = "LOADOUT",
-	["SNIPER"] = "SNIPER",
 	["COUTEAU"] = "KNIFE",
-	["TENUE"] = "OUTFIT",
-	["EFFET"] = "EFFECT",
 	["FUSIL DE PRÉCISION"] = "SNIPER RIFLE",
 	["D'ORIGINE"] = "DEFAULT",
 	["ÉQUIPÉ"] = "EQUIPPED",

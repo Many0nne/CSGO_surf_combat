@@ -1,4 +1,4 @@
--- Gabarit des pages à lire de la refonte (#772, étape 4 ; docs/ui/refonte/SPEC.md sections 4, 5 et 6) : Réglages,
+-- Gabarit des pages à lire de la refonte (#772, étape 4 ; SPEC sections 4, 5 et 6) : Réglages,
 -- Infos, Apprendre, Feedback. Un ScreenGui sous la barre du haut du menu, avec le bloc de 1280 x 720 de la charte
 -- (UIKit.menuBlock) posé devant le décor teinté et son voile uniforme à 0,62 (MenuDecor, posés par MainMenu ; en partie,
 -- le voile du menu en partie). Briques communes : colonne de gauche des catégories (x = 40, y = 84, 248 px, choix de

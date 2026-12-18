@@ -36,7 +36,7 @@ LoadingRules.PANEL_COLOR = Color3.fromRGB(243, 233, 220)
 LoadingRules.TEXT_COLOR = Color3.fromRGB(21, 24, 28)
 LoadingRules.SHUTTER_TIME = 0.45
 LoadingRules.FONT_FAMILY = "rbxasset://fonts/families/Oswald.json"
--- Mise en page de docs/ui/refonte/sources/Chargement.dc.html et Deploiement.dc.html (px d'un écran de 1280 x 720,
+-- Mise en page de sources/Chargement.dc.html et Deploiement.dc.html (px d'un écran de 1280 x 720,
 -- partagée avec Transition) : libellé en Display 64 px CSS (TextSize = UITheme.css(64)) sur une ligne de 72 à y = 300,
 -- puis piste de 200 x 3 à y = 392 (Ground à 0,8 de transparence), segment de 56 px qui va et vient dessus
 -- stylua: ignore

@@ -1,6 +1,6 @@
 -- Page des packs de gemmes (#395, gemmes depuis #736 ; refonte #772 étape 7, docs/ui.md « Shop et ouverture ») : ouverte
 -- par le « + » du solde, sur la page Shop. Page du menu de la refonte (ReadingPage : bloc de 1280 x 720 sous la barre du
--- haut), cotes de docs/ui/refonte/sources/Shop.dc.html (mode `packs`) : dégradé `Veil` par-dessus le décor, bloc à
+-- haut), cotes de sources/Shop.dc.html (mode `packs`) : dégradé `Veil` par-dessus le décor, bloc à
 -- x = 184 de 912 px, titre « GEMMES », quatre cartes de 250 px (gemme, montant, prix en Robux en bouton ambre : les packs
 -- sont l'exception « quatre achats de même rang » de la charte), note sur le paiement, RETOUR AU SHOP. Un clic sur un
 -- prix demande le prompt d'achat au serveur (remote `BuyCreditPack`), qui l'ouvre ou le refuse (joueur restreint) ; les

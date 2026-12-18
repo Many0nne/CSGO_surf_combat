@@ -1,5 +1,5 @@
 -- Infos, refait en #772 étape 4 (docs/ui.md « Réglages, Infos, Apprendre, Feedback » ; images
--- docs/ui/refonte/ecrans/Infos.png, Infos-Credits.png, Infos-APropos.png ; cotes sources/Infos.dc.html). Page à lire
+-- ecrans/Infos.png, Infos-Credits.png, Infos-APropos.png ; cotes sources/Infos.dc.html). Page à lire
 -- (ReadingPage) : onglets Commandes, Crédits, À propos dans la colonne de gauche, titre en capitales. Commandes : deux
 -- colonnes de six cases « touche en boîte os → action », sans défilement, ordre fixe (InfosRules.commandGrid, touches lues
 -- dans KeyBindings et les réglages) ; une case sans touche reste vide, la grille ne se décale pas. Dessous, la phrase

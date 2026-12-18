@@ -11,27 +11,6 @@ return function(T, Loader)
 		return { X = x, Y = y, Z = z }
 	end
 
-	T.describe("MenuSceneRules.damp", function()
-		T.it("se rapproche de la cible sans la dépasser", function()
-			T.expectEqual(Rules.damp(0, 10, 0.1, 5), 5)
-			T.expectEqual(Rules.damp(0, 10, 1, 5), 10)
-		end)
-	end)
-
-	T.describe("MenuSceneRules.aimAngles", function()
-		T.it("regarde droit devant quand le curseur est centré", function()
-			local a = Rules.aimAngles(0, 0)
-			T.expectEqual(a.camYaw, -0)
-			T.expectEqual(a.camPitch, -0)
-		end)
-
-		T.it("tourne légèrement vers le curseur", function()
-			T.expectEqual(Rules.aimAngles(1, 0).camYaw < 0, true)
-			T.expectEqual(Rules.aimAngles(0, 1).camPitch < 0, true)
-			T.expectEqual(math.abs(Rules.aimAngles(1, 1).camYaw) <= 2, true)
-		end)
-	end)
-
 	T.describe("MenuSceneRules.fitFov", function()
 		T.it("garde le FOV au format de référence et sur un écran plus large", function()
 			T.expectEqual(Rules.fitFov(35.12, 16 / 9, 16 / 9), 35.12)
@@ -40,25 +19,6 @@ return function(T, Loader)
 
 		T.it("ouvre le FOV en 4:3 pour garder la largeur du 16:9", function()
 			T.expectEqual(near(Rules.fitFov(35.12, 16 / 9, 4 / 3), 45.75, 0.02), true)
-		end)
-	end)
-
-	T.describe("MenuSceneRules.closeUp", function()
-		T.it("recule pour que l'objet couvre la fraction voulue de la largeur", function()
-			-- 40° vertical en 16:9 : demi-largeur de 0,647 par stud de distance
-			local distance, offset = Rules.closeUp(4.4, 40, 16 / 9, 0.5, 0.5)
-			T.expectEqual(near(distance, 4.4 / 0.647, 0.01), true)
-			T.expectEqual(near(offset, 0), true)
-		end)
-
-		T.it("décale la caméra à gauche pour poser l'objet à droite de l'écran", function()
-			-- 0,68 : 36 % de la demi-largeur à droite du centre, soit 0,36 x 4,4 studs (l'objet couvre la moitié)
-			local _, offset = Rules.closeUp(4.4, 40, 16 / 9, 0.5, 0.68)
-			T.expectEqual(near(offset, 0.36 * 4.4, 0.01), true)
-		end)
-
-		T.it("rapproche la caméra d'un objet plus court", function()
-			T.expectEqual(Rules.closeUp(2.7, 40, 16 / 9, 0.5, 0.68) < Rules.closeUp(4.4, 40, 16 / 9, 0.5, 0.68), true)
 		end)
 	end)
 
@@ -85,66 +45,6 @@ return function(T, Loader)
 
 		T.it("garde une grande pièce dont le centre sort du cône mais qui y entre", function()
 			T.expectEqual(Rules.inView(vec(100, 0, 150), 60, eye, forward, tanHalf, maxDistance, nearRadius), true)
-		end)
-	end)
-
-	T.describe("MenuSceneRules.skinLabel (#280)", function()
-		T.it("nomme le skin d'origine et un skin du catalogue", function()
-			T.expectEqual(Rules.skinLabel(nil), "D'ORIGINE")
-			T.expectEqual(Rules.skinLabel("skin.awp.dragon_lore"), "DRAGON LORE")
-			-- Nom du catalogue (#268) prioritaire sur l'id, accents compris
-			T.expectEqual(Rules.skinLabel("skin.awp.orage", "RELEVÉ"), "RELEVÉ")
-			T.expectEqual(Rules.skinLabel(nil, "RELEVÉ"), "D'ORIGINE")
-		end)
-	end)
-
-	T.describe("MenuSceneRules.topbarShift (#306)", function()
-		T.it("descend le titre sous la barre de Roblox dans une petite fenêtre", function()
-			-- fenêtre de 607 px : échelle 0,843, barre de 58 px réels = 68,8 px de maquette
-			local shift = Rules.topbarShift(58, 607 / 720, 46, 8)
-			T.expectEqual(shift, 31)
-			T.expectEqual(46 + shift >= 58 / (607 / 720) + 8, true)
-		end)
-
-		T.it("ne bouge rien quand le titre est déjà sous la barre", function()
-			T.expectEqual(Rules.topbarShift(58, 1.6, 46, 8), 0)
-		end)
-
-		T.it("ne bouge rien quand la barre est masquée", function()
-			T.expectEqual(Rules.topbarShift(0, 0.75, 46, 8), 0)
-		end)
-	end)
-
-	T.describe("MenuSceneRules.dragSpin", function()
-		T.it("tourne selon le delta et borne le tangage", function()
-			local yaw, pitch = Rules.dragSpin(1, 0, 10, 20, 0.5, 3)
-			T.expectEqual(yaw, 6)
-			T.expectEqual(pitch, 3)
-			local _, low = Rules.dragSpin(0, 0, 0, -20, 0.5, 3)
-			T.expectEqual(low, -3)
-		end)
-
-		T.it("ne bouge pas sans delta (simple toucher)", function()
-			local yaw, pitch = Rules.dragSpin(0.7, -0.2, 0, 0, 0.5, 3)
-			T.expectEqual(yaw, 0.7)
-			T.expectEqual(pitch, -0.2)
-		end)
-	end)
-
-	T.describe("MenuSceneRules.stickSpin", function()
-		T.it("tourne proportionnellement à l'inclinaison et au temps", function()
-			local full = Rules.stickSpin(0, 0, 1, 0, 0.5, 2 * math.pi / 1.5, 1)
-			T.expectEqual(near(full, math.pi * 2 / 3), true)
-			local half = Rules.stickSpin(0, 0, 0.5, 0, 0.5, 2 * math.pi / 1.5, 1)
-			T.expectEqual(near(half, full / 2), true)
-		end)
-
-		T.it("ne bouge pas stick au repos, tangage borné et stick haut = tangage négatif", function()
-			local yaw, pitch = Rules.stickSpin(0.3, 0.1, 0, 0, 1, 5, 1)
-			T.expectEqual(yaw, 0.3)
-			T.expectEqual(pitch, 0.1)
-			local _, up = Rules.stickSpin(0, 0, 0, 1, 1, 5, 1)
-			T.expectEqual(up, -1)
 		end)
 	end)
 

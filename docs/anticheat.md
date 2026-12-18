@@ -1021,7 +1021,7 @@ Débits (`RemoteGuard.RULES`, en appels/s et rafale) calibrés au-dessus du clie
 `MeleeDamage` 5/5 (couteau : 2,5/s au plus), `HitscanDamage` et `ShotFired` 5/5 (AWP : 0,7/s), `WeaponAction` 8/8 (un `Shoot` par coup
 de couteau, plus par tir depuis #215, un `Reload`), `CharacterSync` 40/60 (20 Hz, 3 s de paquets groupés après une coupure), `RequestSpawn` 1/3, `LeaveRound` 1/3,
 `SendFeedback` 0,5/3, `SaveSettings` 2/5 (1 envoi/s au plus), `GetSettings` 0,2/3 (une demande au démarrage ; borne
-aussi les demandes en attente du chargement), `EquipItem` 3/8 (un clic par arme ou skin à l'accueil, #280). **Une nouvelle arme plus rapide (automatique) demande de relever
+aussi les demandes en attente du chargement), `EquipItem` 3/8 (un clic par arme ou skin dans l'Inventaire, #280). **Une nouvelle arme plus rapide (automatique) demande de relever
 `HitscanDamage`, `ShotFired` et `WeaponAction`**, et un nouveau remote C→S doit avoir sa règle (sinon tout appel est refusé, sans
 violation, avec un warn `remote sans règle`) et un cas dans le test « accepte les appels de notre client ». Un appel
 arrivé après le départ du joueur (`player.Parent` nil, ex. juste après un kick) est ignoré sans rien recréer.

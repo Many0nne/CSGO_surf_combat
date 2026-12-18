@@ -1,5 +1,5 @@
 -- Écran de chargement (#480) : volets os fermés, libellé Ground au centre et curseur qui va et vient sur un trait (#772,
--- étape 3 : docs/ui/refonte/ecrans/Chargement.png), mêmes volets que la transition « DÉPLOIEMENT » (ui/Transition).
+-- étape 3 : ecrans/Chargement.png), mêmes volets que la transition « DÉPLOIEMENT » (ui/Transition).
 -- Trois usages :
 --   - lancement du jeu (script Loading, première image) : levé quand le client le dit prêt (setReadiness) ;
 --   - téléportation vers l'entraînement et retour (TrainingClient) : fermé quand le serveur l'annonce, copié en gui de
