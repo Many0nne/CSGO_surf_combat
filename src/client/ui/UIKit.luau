@@ -1080,6 +1080,62 @@ function UIKit.slant(props: { [string]: any }): (Frame, Frame)
 	return holder, fill
 end
 
+-- Cette méthode permet de tracer le contour en pointillés d'un élément incliné de `size` px de maquette (boîte droite
+-- d'un `UIKit.slant`) lorsqu'une place libre ou en attente du lobby est posée (`border: dashed` de la maquette) : tirets
+-- de `dash` px tous les `dash + gap` px, à plat en haut et en bas, inclinés de 12° sur les côtés. Renvoie le cadre.
+function UIKit.dashedSlant(
+	parent: GuiObject,
+	size: Vector2,
+	color: Color3,
+	transparency: number,
+	thickness: number,
+	dash: number,
+	gap: number
+): Frame
+	local holder = UIKit.frame({
+		Name = "Dashes",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 1,
+		Parent = parent,
+	})
+	local shift = PodiumRules.skewShift(size.Y)
+	local pitch = dash + gap
+	-- Cette méthode permet de poser un tiret centré en (x, y), de longueur `length`, droit ou incliné.
+	local function tick(x: number, y: number, length: number, vertical: boolean)
+		UIKit.frame({
+			Name = "Dash",
+			BackgroundColor3 = color,
+			BackgroundTransparency = transparency,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(x, y),
+			Size = if vertical then UDim2.fromOffset(thickness, length) else UDim2.fromOffset(length, thickness),
+			Rotation = if vertical then P.Skew else 0,
+			Parent = holder,
+		})
+	end
+	-- Haut (décalé à droite) et bas (décalé à gauche), comme un skewX(-12deg) centré
+	local count = math.max(1, math.floor((size.X + gap) / pitch))
+	local start = (size.X - (count * pitch - gap)) / 2
+	for i = 0, count - 1 do
+		local x = start + i * pitch + dash / 2
+		tick(x + shift / 2, thickness / 2, dash, false)
+		tick(x - shift / 2, size.Y - thickness / 2, dash, false)
+	end
+	-- Côtés : du bas vers le haut, le long de la pente de 12°
+	local edge = size.Y / math.cos(math.rad(P.Skew))
+	local sideCount = math.max(1, math.floor((edge + gap) / pitch))
+	local sideStart = (edge - (sideCount * pitch - gap)) / 2
+	for i = 0, sideCount - 1 do
+		local t = (sideStart + i * pitch + dash / 2) / edge
+		local y = size.Y * (1 - t)
+		local offset = -shift / 2 + shift * t
+		tick(offset + thickness / 2, y, dash, true)
+		tick(size.X + offset - thickness / 2, y, dash, true)
+	end
+	return holder
+end
+
 -- Cette méthode permet de caler la largeur de `target` sur celle de `source` (plus `extra` px de maquette) lorsque le
 -- contenu d'un élément Podium change de taille (texte, langue) ; `onFit(largeur)` suit. Une taille automatique ne sert
 -- pas ici : elle boucle avec les éléments inclinés, dont les cadres sont en Scale.

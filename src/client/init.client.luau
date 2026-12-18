@@ -186,8 +186,9 @@ AnalyticsClient.init(function(): string?
 	end
 	return ShopScreen.analyticsScreen() or AnalyticsRules.menuScreen(MainMenu.getPage())
 end)
--- Chat (#541) : fenêtre native masquée, fil du jeu en bas à gauche, en partie et sur l'accueil du menu (pas pendant le
--- chargement, ni menu en partie, Réglages ou autre écran du menu ouvert : ils occupent la même zone)
+-- Chat (#541) : fenêtre native masquée, fil du jeu en bas à gauche, en partie et sur l'Inventaire du menu (pas pendant
+-- le chargement, ni menu en partie, Réglages ou autre écran du menu ouvert : ils occupent la même zone ; ni sur le
+-- lobby, dont la liste d'amis occupe le bas à gauche)
 ChatFeed.init({
 	canShow = function(): boolean
 		if LoadingScreen.isCovering() or InGameMenu.isOpen() or SettingsMenu.isOpen() then
@@ -195,7 +196,7 @@ ChatFeed.init({
 		end
 		local state = GameStateController.getState()
 		if state == "MENU" or state == "INFOS" then
-			return MainMenu.getPage() == "home" and ShopScreen.analyticsScreen() == nil
+			return MainMenu.getPage() == "inventory" and ShopScreen.analyticsScreen() == nil
 		end
 		return true
 	end,

@@ -30,7 +30,7 @@ même tâche : une issue par correction, une fois les premières données collec
 ## Écrans signalés par le client
 
 `loading` (écran de chargement), `playing` (en partie : arrivée, vivant, mort ou bannière, précisé par le serveur),
-`menu_home`, `menu_shop`, `menu_infos`, `menu_learn`, `menu_settings`, `menu_feedback`, `menu_lobby` (lobby, #523), `shop_detail` (détail d'une
+`menu_home` (onglet INVENTAIRE ; page d'arrivée du menu jusqu'à l'étape Podium du lobby), `menu_shop`, `menu_infos`, `menu_learn`, `menu_settings`, `menu_feedback`, `menu_lobby` (lobby, #523 ; page d'arrivée du menu depuis l'étape Podium du lobby : comparer les durées et les départs avant / après avec prudence), `shop_detail` (détail d'une
 caisse), `shop_outfit` (détail d'une tenue au portant, #543), `crate_opening` (animation d'ouverture), `credit_packs` (fenêtre des packs Robux). Composés dans
 `init.client` (`LoadingScreen.isCovering`, `GameStateController.getState`, `ShopScreen.analyticsScreen`,
 `MainMenu.getPage`). Un écran tenu moins de 0,5 s peut ne pas être vu.

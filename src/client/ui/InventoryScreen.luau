@@ -15,14 +15,13 @@ local Locale = require(Shared:WaitForChild("Locale"))
 local PlayerSettings = require(Shared:WaitForChild("PlayerSettings"))
 local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
-local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
 local LocalInventory = require(script.Parent.Parent.systems.inventory.LocalInventory)
 local LocalSettings = require(script.Parent.Parent.systems.settings.LocalSettings)
 local MenuScene = require(script.Parent.Parent.systems.game.MenuScene)
-local HUDRules = require(script.Parent.HUDRules)
 local PodiumRules = require(script.Parent.PodiumRules)
 local Rules = require(script.Parent.InventoryScreenRules)
 local UIKit = require(script.Parent.UIKit)
+local WeaponLabels = require(script.Parent.WeaponLabels)
 
 local P = UITheme.Podium
 local PC = P.Colors
@@ -156,24 +155,8 @@ local equippedBox: Frame
 local equipBox: Frame
 local nameFit = 0 -- génération de la mesure du nom (une mesure plus ancienne est ignorée)
 
--- Cette méthode permet de donner le nom affiché d'une arme (nom de WeaponConfig, sinon nom du Tool espacé) lorsqu'une
--- carte, un emplacement ou la fiche la nomme.
-local function weaponName(weaponId: string): string
-	local item = InventoryRules.item(weaponId)
-	local tool = item and item.tool or ""
-	local cfg = WeaponConfig.Weapons[tool]
-	return if cfg and cfg.Name then cfg.Name else HUDRules.weaponLabel(tool)
-end
-
--- Cette méthode permet de donner le viewmodel d'une arme (attribut du Tool, sinon son nom) lorsqu'elle est dessinée.
-local function viewmodelOf(weaponId: string): string
-	local item = InventoryRules.item(weaponId)
-	local toolName = item and item.tool or ""
-	local folder = ReplicatedStorage:FindFirstChild("Tools")
-	local tool = folder and folder:FindFirstChild(toolName)
-	local viewmodel = tool and tool:GetAttribute("ViewmodelName")
-	return if type(viewmodel) == "string" then viewmodel else toolName
-end
+local weaponName = WeaponLabels.weaponName
+local viewmodelOf = WeaponLabels.viewmodelOf
 
 -- Cette méthode permet de lire l'équipement (arme et skin, tenue) d'un emplacement par son rang lorsque l'écran marque
 -- l'équipé.

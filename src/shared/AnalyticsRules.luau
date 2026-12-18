@@ -54,9 +54,11 @@ local SHOP_SCREENS = {
 	[S.CREDIT_PACKS] = true,
 }
 
--- Écrans du menu principal par page de MainMenu (client/ui/MainMenu.luau, type Page)
+-- Écrans du menu principal par page de MainMenu (client/ui/MainMenu.luau, type Page). L'onglet INVENTAIRE garde
+-- `menu_home` (ancienne page d'accueil, continuité des tableaux de bord) ; depuis l'étape Podium du lobby, la page
+-- d'arrivée est `menu_lobby`
 local MENU_PAGES = {
-	home = S.HOME,
+	inventory = S.HOME,
 	shop = S.SHOP,
 	infos = S.INFOS,
 	learn = S.LEARN,
