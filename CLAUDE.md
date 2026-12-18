@@ -100,6 +100,13 @@ bonne, ou s'arrêter sur un résultat moyen, sans que personne ne le confronte �
   Pas au niveau : renvoyer au délégué (`t3_thread_send`) des retours précis et chiffrés, sans montrer l'étape à
   l'utilisateur. Au niveau : la montrer à l'utilisateur (captures, vidéo, scénario de test, lettres à choisir), puis
   transmettre son retour au délégué.
+- **Plafond de passes par délégué** : un même délégué reçoit au plus **3 passes** (livraison initiale + 2 renvois de
+  retours). Au-delà, ou dès que son fil devient lourd (comptes rendus à rallonge, compactages), ne plus lui renvoyer
+  d'envoi : lancer un **thread neuf** (`t3_thread_launch`) dans le même worktree, avec un brief autonome et court
+  (décisions acquises, état de la branche et fichiers utiles, ce qui reste, retours à appliquer), puis arrêter l'ancien.
+  Raison : un fil qui empile les passes accumule du contexte, coûte cher et force l'utilisateur à compacter.
+  Le relecteur applique la même discipline : il garde ses comptes rendus courts et ne recopie pas les captures ni les
+  sorties dans son fil.
 - **Merge** : par le relecteur, une fois la dernière étape validée par l'utilisateur et la CI verte.
 
 ## Worktrees (travail en parallèle)
