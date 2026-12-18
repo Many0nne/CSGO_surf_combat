@@ -1,13 +1,9 @@
 -- Traductions anglaises (#518, cf. Locale) : texte français affiché -> texte anglais.
 -- Menu principal, menu en partie, démo de l'écran Apprendre, transition, feedback et écran de chargement.
 return {
-	-- Barre du haut (#772, étape 3) : onglets en casse de phrase, JOUER en capitales (Common)
-	["Inventaire"] = "Inventory",
-	["Shop"] = "Shop",
-	["Infos"] = "Info",
-	["Apprendre"] = "Learn",
-	["Réglages"] = "Settings",
-	["Feedback"] = "Feedback",
+	-- Menu principal
+	["SURF FFA"] = "SURF FFA",
+	["COMBAT DE SURF"] = "SURF COMBAT",
 
 	-- Récompense du jour (#616)
 	["RÉCOMPENSE DU JOUR"] = "DAILY REWARD",
@@ -20,7 +16,7 @@ return {
 
 	-- Menu en partie
 	["REPRENDRE"] = "RESUME",
-	["La partie continue"] = "The game goes on",
+	["LA PARTIE CONTINUE"] = "THE GAME GOES ON",
 	["MENU PRINCIPAL"] = "MAIN MENU",
 
 	-- Transition vers la partie
@@ -32,10 +28,9 @@ return {
 	["CLIP À ENREGISTRER"] = "CLIP TO BE RECORDED",
 
 	-- Feedback (écran) ; les messages du serveur arrivent sous forme de gabarits français (FeedbackService)
-	["Signale un bug ou partage une idée"] = "Report a bug or share an idea",
+	["SIGNALE UN BUG OU PARTAGE UNE IDÉE"] = "REPORT A BUG OR SHARE AN IDEA",
 	["Ton message (10 à 500 caractères)…"] = "Your message (10 to 500 characters)…",
-	["Encore {n} caractères"] = "{n} more characters",
-	["Merci, ton message est envoyé."] = "Thanks, your message was sent.",
+	["Message trop court (min. {n} car.)."] = "Message too short (min. {n} chars).",
 	["Envoi…"] = "Sending…",
 	["Trop d'envois, réessaie dans quelques secondes."] = "Too many submissions, try again in a few seconds.",
 	["Message entre {min} et {max} caractères."] = "Message must be between {min} and {max} characters.",

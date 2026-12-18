@@ -1,8 +1,8 @@
 -- Traductions anglaises (#518, cf. Locale) : texte français affiché -> texte anglais.
--- Shop et achats : ShopScreen, CrateReel, ShopCatalog (raretés, noms de caisses), packs de gemmes, états d'achat.
+-- Shop et achats : ShopScreen, ShopScene, ShopCatalog (raretés, noms de caisses), packs de crédits, états d'achat.
 -- Les noms de skins sont des noms propres, gardés tels quels (hors table).
 return {
-	-- Raretés (ShopCatalog.RARITIES)
+	-- Raretés (ShopCatalog.RARITIES ; aussi lues par l'écran ARMES)
 	["COMMUN"] = "COMMON",
 	["RARE"] = "RARE",
 	["EXCEPTIONNEL"] = "EXCEPTIONAL",
@@ -22,53 +22,72 @@ return {
 	["Un ruban de chantier orange et noir se déroule du canon jusqu'à la cible."] = "An orange and black hazard tape unrolls from the barrel to the target.",
 	["Une piste de circuit imprimé magenta se trace jusqu'à la cible, parcourue d'une impulsion."] = "A magenta circuit trace draws itself to the target, a pulse racing along it.",
 
+	-- Vitrine et vue détail (ShopScreen)
+	["CAISSES"] = "CRATES",
+	["{n} EN VENTE  ·  SKINS ET EFFETS DE TIR"] = "{n} ON SALE  ·  SKINS AND SHOT EFFECTS",
+	["{n} EN VENTE  ·  UNE PAR ARME ET PAR SÉRIE"] = "{n} ON SALE  ·  ONE PER WEAPON AND SERIES",
+	["VOIR LE CONTENU ET ACHETER"] = "VIEW CONTENTS AND BUY",
+	["‹  SHOP"] = "‹  SHOP",
+	["CAISSE  {n} / {total}"] = "CRATE  {n} / {total}",
+	["CHANCE"] = "ODDS",
+	["SI DOUBLON"] = "IF DUPLICATE",
+	["SURVOL"] = "HOVER",
+	["VOIR UN APERÇU"] = "PREVIEW",
+	["LE GARDER"] = "KEEP IT",
+	["GLISSER"] = "DRAG",
+	["LE TOURNER"] = "ROTATE IT",
+
 	-- Achat et ouverture
 	["ACHETER"] = "BUY",
+	["ACHAT…"] = "BUYING…",
+	["ACHAT ÉCRIT"] = "PURCHASE RECORDED",
+	["OUVERTURE DE TEST  ·  GRATUITE"] = "TEST OPENING  ·  FREE",
+	["TOUT OBTENU"] = "ALL OWNED",
+	["OBTENU"] = "OBTAINED",
+	["DOUBLON"] = "DUPLICATE",
+	["DOUBLON  ·  +{amount} $"] = "DUPLICATE  ·  +{amount} $",
 	["CONTINUER"] = "CONTINUE",
 
-	-- Descriptions des tenues (#521, InventoryRules.ITEMS)
+	-- Refus d'achat (ShopScreen, CreditPackWindow, PurchaseStatus)
+	["ACHAT DÉJÀ EN COURS"] = "PURCHASE ALREADY IN PROGRESS",
+	["INVENTAIRE EN CHARGEMENT"] = "INVENTORY LOADING",
+	["RÉSERVÉ"] = "RESERVED",
+	["CAISSE INCONNUE"] = "UNKNOWN CRATE",
+	["CAISSE VIDE"] = "EMPTY CRATE",
+	["SOLDE INSUFFISANT"] = "NOT ENOUGH FUNDS",
+	["ÉCHEC"] = "FAILED",
+	["PATIENTE"] = "PLEASE WAIT",
+	["INDISPONIBLE DANS TA RÉGION"] = "NOT AVAILABLE IN YOUR REGION",
+	["ACHAT IMPOSSIBLE  ·  RÉESSAIE PLUS TARD"] = "PURCHASE FAILED  ·  TRY AGAIN LATER",
+
+	-- Refus d'achat d'une tenue au portant (#543, PurchaseStatus.OUTFIT_REFUSALS)
+	["TENUE INCONNUE"] = "UNKNOWN OUTFIT",
+	["PAS EN VENTE"] = "NOT FOR SALE",
+	["DÉJÀ POSSÉDÉE"] = "ALREADY OWNED",
+
+	-- Portant des tenues et vue détail d'une tenue (#543, ShopScreen, OutfitShopPanel, OutfitRack)
+	["TENUES"] = "OUTFITS",
+	["{n} EN VENTE  ·  ACHAT DIRECT, SANS TIRAGE"] = "{n} ON SALE  ·  DIRECT PURCHASE, NO DRAW",
+	["VOIR LA TENUE ET ACHETER"] = "VIEW OUTFIT AND BUY",
+	["TENUE DE PERSONNAGE"] = "CHARACTER OUTFIT",
+	["S'ÉQUIPE DANS ÉQUIPEMENT  ·  TENUE"] = "EQUIP IT IN LOADOUT  ·  OUTFIT",
+	["TENUE  {n} / {total}"] = "OUTFIT  {n} / {total}",
+	["POSSÉDÉE"] = "OWNED",
+	["ACHETÉE  ·  À ÉQUIPER DANS ÉQUIPEMENT"] = "BOUGHT  ·  EQUIP IT IN LOADOUT",
+	["LA TOURNER"] = "ROTATE IT",
 	["Chrome liquide sur tout le corps, reflet du ciel peint dans la matière."] = "Liquid chrome over the whole body, the sky's reflection painted into the material.",
 	["Casque fermé à visière, plastron et tablier de protection, épaulières à liseré laiton."] = "Closed visor helmet, protective breastplate and apron, brass-trimmed shoulder pads.",
 	["Combinaison étanche moutarde, masque à gaz à deux filtres, gants et bottes scellés au ruban."] = "Mustard sealed suit, twin-filter gas mask, gloves and boots taped shut.",
 
-	-- Shop de la refonte (#772, étape 7 : ShopScreen, ShopScreenRules, CreditPackWindow), casse de phrase hors titres et
-	-- boutons (SPEC section 8)
-	["Caisses en dollars"] = "Dollar crates",
-	["Caisses en gemmes"] = "Gem crates",
-	["1 skin au hasard parmi {n}"] = "1 random skin out of {n}",
-	["{chance} de chance"] = "{chance} chance",
-	["Si doublon +{n}"] = "Duplicate: +{n}",
-	["Caisse {name}"] = "{name} crate",
-	["Il te manque {n}"] = "You need {n} more",
-	["Contenu"] = "Contents",
-	["{n} / {total} possédés"] = "{n} / {total} owned",
-	["‹ Voir la caisse"] = "‹ Back to crate",
-	["OUVRIR"] = "OPEN",
-	["OUVERTURE DE TEST"] = "TEST OPENING",
-	["Nouveau skin"] = "New skin",
-	["Achat écrit"] = "Purchase recorded",
-	["PASSER"] = "SKIP",
-	["Déjà possédé"] = "Already owned",
-	["Tout obtenu"] = "All collected",
-	["Patiente un instant"] = "Wait a moment",
-	["Indisponible dans ta région"] = "Unavailable in your region",
-	["Achat impossible, réessaie plus tard"] = "Purchase failed, try again later",
-	["Achat déjà en cours"] = "Purchase already in progress",
-	["Inventaire en chargement"] = "Inventory loading",
-	["Solde insuffisant"] = "Not enough balance",
-	["Réservé"] = "Restricted",
-	["Caisse inconnue"] = "Unknown crate",
-	["Caisse vide"] = "Empty crate",
-	["Shop fermé"] = "Shop closed",
-	["Échec de l'achat"] = "Purchase failed",
-	["GEMMES"] = "GEMS",
-	["Paiement en Robux. Les gemmes arrivent dès que Roblox confirme l'achat."] = "Paid in Robux. Gems arrive as soon as Roblox confirms the purchase.",
-	["RETOUR AU SHOP"] = "BACK TO SHOP",
-	["+{amount} gemmes"] = "+{amount} gems",
-	["Pack inconnu"] = "Unknown pack",
-	["Packs pas encore en vente"] = "Packs not on sale yet",
-	["Solde au maximum"] = "Balance at maximum",
-	["Sauvegarde indisponible, réessaie plus tard"] = "Saving unavailable, try again later",
+	-- Packs de gemmes (CreditPackWindow, GemPacks)
+	["+ GEMMES"] = "+ GEMS",
+	["PACKS DE GEMMES"] = "GEM PACKS",
+	["PAIEMENT EN ROBUX  ·  LES GEMMES ARRIVENT DÈS QUE ROBLOX CONFIRME L'ACHAT"] = "PAID IN ROBUX  ·  GEMS ARRIVE AS SOON AS ROBLOX CONFIRMS THE PURCHASE",
+	["+{amount} GEMMES"] = "+{amount} GEMS",
+	["PACK INCONNU"] = "UNKNOWN PACK",
+	["PACKS PAS ENCORE EN VENTE"] = "PACKS NOT ON SALE YET",
+	["SOLDE AU MAXIMUM"] = "BALANCE AT MAXIMUM",
+	["SAUVEGARDE INDISPONIBLE  ·  RÉESSAIE PLUS TARD"] = "SAVING UNAVAILABLE  ·  TRY AGAIN LATER",
 	-- Noms des Developer Products (Creator Hub, jamais affichés dans le jeu)
 	["500 crédits"] = "500 credits",
 	["1 100 crédits"] = "1,100 credits",

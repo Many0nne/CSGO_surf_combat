@@ -354,8 +354,8 @@ local function update()
 	if not gui then
 		return
 	end
-	-- Débutant (#291) : mode complet quel que soit le réglage, jamais réécrit ; tactile : masqué (#772 étape 6)
-	local mode = HUDRules.keyDisplayMode(LocalSettings.get().keyDisplay, BeginnerState.isBeginner(), InputDevice.get())
+	-- Débutant (#291) : mode complet quel que soit le réglage, jamais réécrit
+	local mode = HUDRules.keyDisplayMode(LocalSettings.get().keyDisplay, BeginnerState.isBeginner())
 	gui.Enabled = HUDRules.keyDisplayVisible(HUDState.get(), mode)
 	if mode ~= builtMode then
 		build(mode)
@@ -434,7 +434,6 @@ function KeyDisplay.init()
 	HUDState.onChanged(onHudChanged)
 	-- Clavier ↔ manette (#276) : libellés et teintes suivent le dernier appareil utilisé
 	InputDevice.onChanged(function()
-		update() -- tactile : clavier masqué
 		refreshLabels()
 		for _, view in views do
 			paint(view, view.down)

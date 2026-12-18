@@ -18,6 +18,8 @@ local SpawnCheck = require("../map/SpawnCheck")
 local placePath = process.args[1] or "CSGO.rbxlx"
 -- module sans dépendance : chargé tel quel (source unique des noms de dossiers de map)
 local MapGeometry = luau.load(fs.readFile("src/shared/MapGeometry.luau"), { debugName = "MapGeometry" })()
+-- place du pochoir de la caisse (#456), comparée aux pièces de Props.Crate
+local CrateStencil = luau.load(fs.readFile("src/shared/CrateStencil.luau"), { debugName = "CrateStencil" })()
 local game = roblox.deserializePlace(fs.readFile(placePath))
 local errors = 0
 
@@ -113,7 +115,7 @@ local WeaponProfile = luau.load(fs.readFile("src/shared/WeaponProfile.luau"), {
 })()
 
 -- Cette méthode permet de vérifier qu'un viewmodel a sa pièce de référence de profil lorsqu'un rendu le pose à plat :
--- MeshPart visible enfant direct (seules celles-là sont clonées par UIKit), sinon le sens n'est plus garanti.
+-- MeshPart visible enfant direct (seules celles-là sont clonées par UIKit et ShopScene), sinon le sens n'est plus garanti.
 local function checkReference(vm)
 	local reference = WeaponProfile.REFERENCES[vm.Name]
 	if not reference then
@@ -325,7 +327,18 @@ for _, mapName in rbxmNames("assets/rbx/Maps") do
 	end
 end
 
--- Props (assets/rbx/Props) : modèles de décor clonés par le jeu
+-- Props (assets/rbx/Props) : la caisse du shop doit garder les pièces que ShopScene habille et recolore (#332)
+local CRATE_PARTS = {
+	"Interior",
+	"BodyPlanks",
+	"BodyFrame",
+	"BodySteel",
+	"Rope",
+	"LidPlanks",
+	"LidFrame",
+	"LidSteel",
+	"LidStripe",
+}
 local props = game.ReplicatedStorage:FindFirstChild("Props")
 for _, name in rbxmNames("assets/rbx/Props") do
 	local prop = props and props:FindFirstChild(name)
@@ -348,6 +361,47 @@ else
 		end
 	end
 end
+local crateModel = props and props:FindFirstChild("Crate")
+if not crateModel then
+	fail("ReplicatedStorage.Props.Crate absent (caisse du shop)")
+else
+	for _, partName in CRATE_PARTS do
+		local part = crateModel:FindFirstChild(partName)
+		if not (part and part:IsA("MeshPart")) then
+			fail("Props.Crate." .. partName .. " absent ou pas une MeshPart")
+		end
+	end
+	-- Pochoir posé par le jeu, propre à chaque caisse (#434) : un « LidStencil » dans le mesh doublerait le texte
+	if crateModel:FindFirstChild("LidStencil") then
+		fail("Props.Crate.LidStencil présent : le pochoir est posé par ShopScene (#434), pas modelé")
+	end
+	-- Place du pochoir (CrateStencil, #456) face aux boîtes des pièces, dans le repère du pivot : une caisse régénérée
+	-- avec d'autres cotes ne doit pas l'enfoncer dans le bois, le laisser flotter ni le glisser sous la bande
+	-- Lune n'a pas GetPivot : le pivot est stocké dans WorldPivotData
+	local pivot = crateModel.WorldPivotData
+	local boxes = {}
+	for _, part in crateModel:GetChildren() do
+		if part:IsA("BasePart") then
+			local rel = pivot:ToObjectSpace(part.CFrame)
+			local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
+			for _, sx in { -0.5, 0.5 } do
+				for _, sy in { -0.5, 0.5 } do
+					for _, sz in { -0.5, 0.5 } do
+						local p = rel * roblox.Vector3.new(part.Size.X * sx, part.Size.Y * sy, part.Size.Z * sz)
+						for axis, value in { p.X, p.Y, p.Z } do
+							lo[axis], hi[axis] = math.min(lo[axis], value), math.max(hi[axis], value)
+						end
+					end
+				end
+			end
+			boxes[part.Name] = { min = lo, max = hi }
+		end
+	end
+	for _, problem in CrateStencil.problems(boxes) do
+		fail("Props.Crate : " .. problem .. " (src/shared/CrateStencil.luau)")
+	end
+end
+
 -- Tenues de personnage (assets/rbx/Outfits, #521) : une SurfaceAppearance par pièce du rig (copiée par
 -- CharacterAppearance.dress), et une coque de tête qui ne bloque ni n'intercepte rien (la tête du rig reste la hitbox)
 local OUTFIT_PARTS = {

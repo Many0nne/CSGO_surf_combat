@@ -39,7 +39,6 @@ local TutorialClient = require(script.Parent.TutorialClient)
 local PartyClient = require(script.Parent.PartyClient)
 local HighlightPlayer = require(script.Parent.Parent.highlight.HighlightPlayer)
 local HighlightClipRules = require(Shared:WaitForChild("HighlightClipRules"))
-local LobbyScreenRules = require(script.Parent.Parent.Parent.ui.LobbyScreenRules)
 local MapVoteRules = require(Shared:WaitForChild("MapVoteRules"))
 
 -- PlayerDied et Humanoid.Died arrivent dans un ordre quelconque : l'info du tueur reste applicable ce temps-là (s)
@@ -47,9 +46,9 @@ local DEATH_INFO_TTL = 1
 -- Secondes de marge après la durée du vote de map (#721) avant de fermer le bandeau sans message du serveur
 local VOTE_CLOSE_SLACK = 2
 -- Message du menu quand une demande d'apparition n'aboutit pas (#219, SpawnRequestRules)
-local SPAWN_FAILED_NOTICE = "Impossible de rejoindre la partie, réessaie"
+local SPAWN_FAILED_NOTICE = "IMPOSSIBLE DE REJOINDRE LA PARTIE, RÉESSAIE"
 -- Message du menu quand la réapparition après une mort n'aboutit pas, redemande comprise (#245)
-local RESPAWN_FAILED_NOTICE = "Réapparition impossible"
+local RESPAWN_FAILED_NOTICE = "RÉAPPARITION IMPOSSIBLE"
 
 local GameStateController = {}
 
@@ -65,8 +64,8 @@ local boundChar: Model? = nil
 local resultTimer: thread?
 -- Fin du bandeau attendue de la fermeture du vote de map (#721) : appelée par le message « closed » du serveur
 local onVoteClosed: (() -> ())? = nil
--- Dernière mort du joueur local annoncée par le serveur (qui, bot ou non, avec quoi), pour l'écran de mort
-local lastDeath: { killer: string?, killerIsBot: boolean, weapon: string?, headshot: boolean, at: number }? = nil
+-- Dernière mort du joueur local annoncée par le serveur (qui, avec quoi), pour l'écran de mort
+local lastDeath: { killer: string?, weapon: string?, headshot: boolean, at: number }? = nil
 -- Conseils de l'écran de mort (#291) : morts du joueur local, et morts qui ont montré un conseil (les conseils tournent,
 -- un par mort, en commençant au premier) ; `tipDeath` : dernière mort comptée, pour ne la compter qu'une fois
 local deathCount = 0
@@ -111,10 +110,10 @@ local function applyGameHud()
 	end
 end
 
--- Cette méthode permet de cacher ou rendre vitesse, barre d'armes et kill feed lorsque l'état du HUD change (HUD masqué
--- par le joueur ou classement tenu, HUDRules.edgeHidden) ; leur visibilité de base reste celle d'applyGameHud.
+-- Cette méthode permet de cacher ou rendre vitesse, barre d'armes et kill feed lorsque l'état du HUD change
+-- (HUDRules.hudHidden) ; leur visibilité de base reste celle d'applyGameHud.
 local function applyHudHidden(hud: HUDState.Snapshot)
-	local hidden = HUDRules.edgeHidden(hud)
+	local hidden = HUDRules.hudHidden(hud)
 	Speedometer.setHidden(hidden)
 	WeaponBar.setHidden(hidden)
 	KillFeed.setHidden(hidden)
@@ -124,7 +123,7 @@ end
 -- arrive, si l'annonce du serveur est assez récente pour concerner cette mort.
 local function applyDeathInfo()
 	if state == "DEAD" and lastDeath and os.clock() - lastDeath.at < DEATH_INFO_TTL then
-		RoundHUD.setDeathInfo(lastDeath.killer, lastDeath.killerIsBot, lastDeath.weapon, lastDeath.headshot)
+		RoundHUD.setDeathInfo(lastDeath.killer, lastDeath.weapon, lastDeath.headshot)
 	end
 end
 
@@ -157,8 +156,6 @@ local startRespawnWatch: () -> ()
 local setState: (newState: State) -> ()
 
 local function applyState(newState: State)
-	-- Arrivée au menu (lancement, retour d'une partie) : tout sauf le retour d'Infos, page du menu elle aussi
-	local arriving = newState == "MENU" and state ~= "INFOS"
 	state = newState
 	if newState ~= "IN_ROUND" then
 		-- Mort, fin de manche ou retour au menu : la série de kills de l'annonceur repart à 0
@@ -202,15 +199,9 @@ local function applyState(newState: State)
 		SettingsMenu.close()
 		-- Retour de partie : le menu repart de l'accueil. Le serveur est prévenu que le joueur n'est plus en partie pour son
 		-- groupe (#523) : LeaveRound ne part pas sur tous les chemins (manche finie pendant l'écran de mort)
-		-- Le menu s'ouvre sur Jouer (#772, SPEC section 1), sauf sur un serveur d'entraînement (Inventaire) ; le lobby
-		-- rouvert prévient à nouveau le serveur
 		LobbyScreen.hide(true)
 		PartyClient.close()
-		local arrival = LobbyScreenRules.arrivalPage(TrainingClient.isTraining())
-		MainMenu.show(if arriving then arrival else nil)
-		if arriving and arrival == "lobby" then
-			LobbyScreen.show(true)
-		end
+		MainMenu.show()
 		InfosScreen.hide()
 		RoundHUD.hide()
 		-- La caméra et le curseur (souris système) sont pilotés par le menu
@@ -358,8 +349,7 @@ local function onPlayerDied(data: any)
 
 	if victimIsLocal then
 		lastDeath = {
-			killer = death.killer,
-			killerIsBot = death.killerIsBot,
+			killer = death.killer and ParticipantRules.displayName(death.killer, death.killerIsBot),
 			weapon = death.weapon,
 			headshot = death.headshot,
 			at = os.clock(),
@@ -702,13 +692,18 @@ function GameStateController.getState(): State
 	return state
 end
 
--- Écran en train de se fermer pour un changement d'onglet : la fermeture des Réglages ne ramène pas à l'Inventaire
-local leavingScreen = false
+-- Cette méthode permet d'ouvrir Réglages à même la scène lorsque le joueur le demande depuis l'accueil du menu (rien
+-- sur un autre écran du menu ni pendant les volets).
+local function openSettingsPage()
+	if state == "MENU" and MainMenu.getPage() == "home" then
+		SettingsMenu.open("page")
+		MainMenu.setPage("settings")
+	end
+end
 
--- Cette méthode permet de fermer l'écran ouvert du menu (Infos, Feedback, Apprendre, Shop, Jouer, Réglages) lorsque le
--- joueur change d'onglet, avant d'ouvrir le suivant ; Jouer prévient le serveur qu'il quitte le lobby.
-local function closeScreens()
-	leavingScreen = true
+-- Cette méthode permet de revenir à l'accueil du menu lorsque le joueur change d'onglet depuis un écran ouvert (onglet
+-- ARMES, ou avant d'ouvrir un autre écran) : tout écran secondaire se ferme, le lobby prévient le serveur qu'il le quitte.
+local function goHome()
 	if state == "INFOS" then
 		setState("MENU")
 	end
@@ -717,26 +712,10 @@ local function closeScreens()
 	ShopScreen.hide()
 	LobbyScreen.hide()
 	SettingsMenu.close()
-	leavingScreen = false
+	MainMenu.setPage("home")
 end
 
--- Cette méthode permet d'ouvrir Réglages à même la scène lorsque le joueur le demande (onglet, ou touche du menu depuis
--- la page d'arrivée), rien pendant les volets.
-local function openSettingsPage()
-	if state == "MENU" then
-		SettingsMenu.open("page")
-		MainMenu.setPage("settings")
-	end
-end
-
--- Cette méthode permet de revenir à l'Inventaire lorsque le joueur choisit son onglet ou ferme un écran : tout écran
--- ouvert se ferme, le lobby prévient le serveur qu'il le quitte.
-local function openInventory()
-	closeScreens()
-	MainMenu.setPage("inventory")
-end
-
--- Cette méthode permet d'ouvrir Jouer (#523) lorsque le joueur clique JOUER, ou qu'il vient d'entrer dans le groupe
+-- Cette méthode permet d'ouvrir le lobby (#523) lorsque le joueur clique JOUER, ou qu'il vient d'entrer dans le groupe
 -- d'un ami ; sur un serveur d'entraînement (seul par serveur, #388), JOUER entre directement en partie.
 local function openLobby()
 	if TrainingClient.isTraining() then
@@ -746,10 +725,9 @@ local function openLobby()
 	if state ~= "MENU" and state ~= "INFOS" then
 		return
 	end
-	if MainMenu.getPage() == "lobby" and LobbyScreen.isOpen() then
-		return
+	if MainMenu.getPage() ~= "home" then
+		goHome()
 	end
-	closeScreens()
 	MainMenu.setPage("lobby")
 	LobbyScreen.show()
 end
@@ -791,8 +769,9 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 	local training = TrainingClient.isTraining()
 
 	-- UI
-	-- Pages à lire (#772, étape 4) : plus de RETOUR ni d'ANNULER, la barre du haut suffit
-	FeedbackScreen.init()
+	FeedbackScreen.init(function() -- fermer Feedback
+		MainMenu.setPage("home")
+	end)
 	MainMenu.init(
 		fromMenu(openLobby),
 		fromMenu(function() -- Infos ; JOUER ouvre le lobby (#523)
@@ -803,7 +782,7 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 			FeedbackScreen.show()
 		end),
 		fromMenu(openSettingsPage),
-		fromMenu(openInventory),
+		fromMenu(goHome),
 		fromMenu(function() -- Apprendre (#285)
 			MainMenu.setPage("learn")
 			LearnScreen.show()
@@ -811,8 +790,7 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 		fromMenu(function() -- Shop (#347)
 			MainMenu.setPage("shop")
 			ShopScreen.show()
-		end),
-		fromMenu(closeScreens) -- changement d'onglet : l'écran ouvert se ferme d'abord
+		end)
 	)
 	-- Menu en partie (#157) ; au menu principal, sa touche ouvre ou ferme les Réglages de l'accueil
 	InGameMenu.init({
@@ -823,11 +801,7 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 		onMainMenuKey = function()
 			if SettingsMenu.isOpen() then
 				SettingsMenu.close()
-			elseif
-				state == "MENU" and MainMenu.getPage() == LobbyScreenRules.arrivalPage(TrainingClient.isTraining())
-			then
-				-- Depuis la page d'arrivée du menu seulement (Jouer, ou l'Inventaire sur l'entraînement)
-				closeScreens()
+			else
 				openSettingsPage()
 			end
 		end,
@@ -838,21 +812,26 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 			else nil,
 	})
 	SettingsMenu.setOnClosed(function()
-		if state == "MENU" and not leavingScreen then
-			MainMenu.setPage("inventory")
+		if state == "MENU" then
+			MainMenu.setPage("home")
 		end
 	end)
-	-- Lien « Réglages » de la phrase de Commandes : comme l'onglet Réglages
-	InfosScreen.init(function()
-		MainMenu.select("settings")
+	InfosScreen.init(function() -- fermer infos
+		setState("MENU")
 	end)
 	ShopScreen.init()
 	-- Lobby entre amis (#523) : LANCER entre dans la manche comme JOUER le faisait, mêmes règles d'apparition
-	LobbyScreen.init({ onLaunch = GameStateController.requestPlay })
-	-- Messages ponctuels sur Jouer : à la place de sa phrase (SPEC section 5)
-	MainMenu.setPageNotice("lobby", LobbyScreen.flash)
+	LobbyScreen.init({
+		onBack = fromMenu(goHome),
+		onLaunch = GameStateController.requestPlay,
+		onNotice = MainMenu.showNotice,
+	})
 	PartyClient.init(onPartyGo, openLobby, MainMenu.showNotice)
 	LearnScreen.init(
+		function() -- fermer Apprendre
+			LearnScreen.hide()
+			MainMenu.setPage("home")
+		end,
 		{ label = TrainingClient.actionLabel(), action = TrainingClient.request },
 		if training
 			then nil

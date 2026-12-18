@@ -49,7 +49,7 @@ function PurchaseRemote.connect<A, R>(
 		if not CheatLog.admit(player, remote.Name, arg) then
 			return refuse("rate")
 		end
-		if not EconomyRules.shopEnabled() then
+		if not EconomyRules.SHOP_ENABLED then
 			return refuse(EconomyRules.DISABLED_REASON)
 		end
 		local result = buy(player, arg)

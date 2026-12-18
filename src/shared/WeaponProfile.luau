@@ -1,5 +1,5 @@
 -- Pose de profil d'une arme (#429) : repère commun aux rendus qui montrent une arme à plat, vignettes et cartes
--- (UIKit.weaponSilhouette), cartes du shop et de l'ouverture. Repère rendu : X vers la pointe (à droite
+-- (UIKit.weaponSilhouette) comme aperçu et révélation du shop (ShopScene). Repère rendu : X vers la pointe (à droite
 -- de l'image), Y vers le haut de l'arme, Z vers celui qui regarde (face montrée). Avant, chaque rendu orientait l'arme
 -- par les axes de sa boîte sans fixer le sens : l'aperçu tournait l'arme de 180° par rapport à la vignette (M9 pointe
 -- à droite en vignette, à gauche en aperçu ; AWP l'inverse), mesuré dans Studio.
@@ -16,11 +16,8 @@ WeaponProfile.REFERENCES = {
 	AWP = { part = "Barrel", tip = Vector3.new(1, 0, 0), up = Vector3.new(0, 1, 0) },
 	-- Balisong (#725) : Model publié (pointe à -Z local, dos à +Y) ; Handle invisible au pivot, d'où la lame
 	Balisong = { part = "Blade", tip = Vector3.new(0, 0, -1), up = Vector3.new(0, 1, 0) },
-	-- Karambit (#695, Handle = plaquettes) : couché comme les autres couteaux (#772, reprise de l'étape 2), anneau à
-	-- gauche et lame à droite (+Y), croc vers le haut (+Z), même face qu'avant (#429). Axes de la boîte, qui suit le
-	-- pivot de Handle (tourné par rapport à la pièce : boîte 0,20 x 2,82 x 1,17, mesurée dans Studio) ; l'ancien repère
-	-- (pointe -Z, haut +Y) le montrait debout, lame en haut, perdu dans les cadres larges.
-	Karambit = { part = "Handle", tip = Vector3.new(0, 1, 0), up = Vector3.new(0, 0, 1) },
+	-- Karambit (#695) : repère d'export de l'ancien Ka-Bar (pointe à -Z local, dos à +Y), Handle = plaquettes
+	Karambit = { part = "Handle", tip = Vector3.new(0, 0, -1), up = Vector3.new(0, 1, 0) },
 	M9Bayonet = { part = "Handle", tip = Vector3.new(0, 0, 1), up = Vector3.new(1, 0, 0) },
 	-- MIASMA (#694) : repère de l'arme (miasma.json), Handle = Bande du manche ; pointe à -Y, dos à +X : face de l'œil vue
 	Miasma = { part = "Handle", tip = Vector3.new(0, -1, 0), up = Vector3.new(1, 0, 0) },

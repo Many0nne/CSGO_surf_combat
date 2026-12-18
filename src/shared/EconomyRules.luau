@@ -20,25 +20,6 @@ EconomyRules.SHOP_ENABLED   = false
 EconomyRules.EARNING_ENABLED = true
 -- Motif de refus des remotes d'achat et de récompense tant que SHOP_ENABLED est coupé
 EconomyRules.DISABLED_REASON = "disabled"
--- Rouvrir le shop dans Studio seulement (#772, étape 7), sans toucher à SHOP_ENABLED : attribut posé sur le Workspace en
--- mode Edit, avant Play (lu au chargement des modules). Ignoré hors Studio. Cf. docs/economie.md.
-EconomyRules.DEBUG_SHOP_ATTRIBUTE = "DebugShopEnabled"
-
--- Cette méthode permet de savoir si le shop est ouvert lorsqu'un écran ou un remote en dépend : SHOP_ENABLED, ou dans
--- Studio seulement l'attribut de debug du Workspace (DEBUG_SHOP_ATTRIBUTE à true). Hors Studio : SHOP_ENABLED seul.
-function EconomyRules.shopEnabled(): boolean
-	if EconomyRules.SHOP_ENABLED then
-		return true
-	end
-	-- Services lus à l'appel (pas au chargement) : les tests Lune qui ne les simulent pas restent sur SHOP_ENABLED
-	local ok, enabled = pcall(function()
-		if not game:GetService("RunService"):IsStudio() then
-			return false
-		end
-		return game:GetService("Workspace"):GetAttribute(EconomyRules.DEBUG_SHOP_ATTRIBUTE) == true
-	end)
-	return ok and enabled == true
-end
 
 -- Barème en dollars (#736, variante A de la simulation, échelle « à la CS »)
 EconomyRules.ROUND_PLAYED      = 5_000  -- manche jouée (au moins un kill, ou PLAYED_ALIVE_SECONDS en vie avec une activité réelle)

@@ -1,7 +1,7 @@
 -- Écran du tutoriel jouable (#702), par-dessus le HUD de mouvement (vitesse, touches). Images d'abord, texte minimal
 -- (retour de l'utilisateur : « des indications visuelles plus simples que juste du texte ») :
--- - en haut au centre : l'étape (os), la consigne en pictogrammes (TutorialGlyphs : keycaps, souris et flèche),
---   deux à quatre mots au plus dessous si l'image ne suffit pas, puis le compteur (Sauts 3/5, Vitesse 38 / 100) ;
+-- - en haut au centre : l'étape (ambre), la consigne en pictogrammes (TutorialGlyphs : keycaps, souris et flèche),
+--   deux à quatre mots au plus dessous si l'image ne suffit pas, puis le compteur (SAUTS 3/5, VITESSE 38 / 100) ;
 -- - en bas, au-dessus des touches du HUD : l'indice en pictogrammes, sur un fond sombre sans bord (un seul contour par
 --   touche : celui de la touche elle-même, retour de l'utilisateur sur les cadres empilés) ;
 -- - au centre : « RÉUSSI » à chaque étape réussie ;
@@ -22,25 +22,12 @@ local UIKit = require(script.Parent.UIKit)
 local C = UITheme.Colors
 local F = UITheme.Fonts
 
--- Refonte #772 étape 6 (sources/Jeu-Tutoriel.dc.html) : titre « Étape 2/3 · Air strafe » en Titillium
--- gras 18 os, compteur « Vitesse 64 / 100 » en Oswald 30 os, ombre de 2 px, casse de phrase ; bloc plein cadre, donc
--- textes à la règle des menus (UITheme.css). Voile sombre derrière le haut : le fondu de bord `Top` (la maquette dessine
--- une ellipse radiale, sans composant équivalent). Indice sur un aplat Veil sans arrondi, texte os.
 local TOP = 52 -- haut du bloc de consigne (px à 720 de haut)
 local WIDTH = 900
-local SHADOW = 2
-local STEP_SIZE = UITheme.css(18)
-local STEP_HEIGHT = 26
-local PROGRESS_SIZE = UITheme.css(30)
-local PROGRESS_HEIGHT = 38
-local CAPTION_SIZE = UITheme.css(20) -- mots sous les pictogrammes (phrase courte, BodyBold)
-local TOP_SCRIM_SIZE = Vector2.new(800, 300)
-local TOP_SCRIM_TRANSPARENCY = 0.15
+local SHADOW = 3
 local HINT_Y = 0.73 -- bande de l'indice, en bas, juste au-dessus des touches du HUD (part de la hauteur)
 local HINT_SCALE = 0.7 -- indice plus petit que la consigne : il ne doit pas cacher la piste
-local HINT_BACKGROUND = UITheme.Surface.Panel -- aplat Veil de la charte (sans bord : la touche a son propre contour)
--- Mots de l'indice : 18 px CSS une fois l'indice réduit (HINT_SCALE), jamais sous le plancher de la charte
-local HINT_CAPTION_SIZE = math.min(100, math.ceil(UITheme.css(18) / HINT_SCALE))
+local HINT_BACKGROUND = 0.45 -- transparence du fond sombre de l'indice (sans bord : la touche a son propre contour)
 local FLASH_HOLD = 0.7 -- s de « RÉUSSI » tenu entre son entrée et sa sortie
 local SLIDE = 14 -- px de glissement d'une consigne qui sort ou entre
 local VEIL_ORDER = 60 -- voile noir au-dessus de tous les écrans de jeu (HUD de manche compris)
@@ -60,16 +47,12 @@ local TutorialHUD = {}
 
 local gui: ScreenGui? = nil
 local veil: Frame? = nil
-local stepGroup: Frame -- titre d'étape et son ombre, fondus ensemble
 local stepLabel: TextLabel
-local stepShadow: TextLabel
 local content: Frame -- pictogrammes et mots de la consigne, qui glissent et se fondent ensemble
 local glyphSlot: Frame
 local caption: TextLabel
 local captionShadow: TextLabel
-local progressGroup: Frame -- compteur et son ombre, fondus et poussés ensemble
 local progress: TextLabel
-local progressShadow: TextLabel
 local progressScale: UIScale
 local hintBand: Frame
 local hintScale: UIScale
@@ -170,7 +153,6 @@ local function build()
 	})
 	gui = screen
 	local root = UIKit.scaledRoot(screen)
-	UIKit.cornerScrim(root, "Top", TOP_SCRIM_SIZE, TOP_SCRIM_TRANSPARENCY)
 	local block = UIKit.frame({
 		Name = "Instruction",
 		BackgroundTransparency = 1,
@@ -186,21 +168,16 @@ local function build()
 		Padding = UDim.new(0, 14), -- espace régulier : titre, pictogrammes, mots, compteur
 		Parent = block,
 	})
-	stepGroup = UIKit.frame({
-		Name = "StepGroup",
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, STEP_HEIGHT),
+	stepLabel = UIKit.text({
+		Name = "Step",
+		FontFace = F.Display,
+		TextSize = UITheme.TextSize.Title,
+		TextColor3 = C.Accent,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.new(1, 0, 0, 26),
 		LayoutOrder = 1,
 		Parent = block,
 	})
-	stepLabel, stepShadow = UIKit.shadowedText(stepGroup, {
-		Name = "Step",
-		FontFace = F.BodyBold,
-		TextSize = STEP_SIZE,
-		TextColor3 = C.Bone,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.fromScale(1, 1),
-	}, SHADOW)
 	-- Consigne : un cadre fixe dans la liste, et dedans le groupe qui glisse et se fond (la liste ne bouge pas)
 	local contentHolder = UIKit.frame({
 		Name = "ContentHolder",
@@ -240,28 +217,23 @@ local function build()
 	})
 	caption, captionShadow = UIKit.shadowedText(captionHolder, {
 		Name = "Caption",
-		FontFace = F.BodyBold,
-		TextSize = CAPTION_SIZE,
+		FontFace = F.Display,
+		TextSize = UITheme.TextSize.H2,
 		TextColor3 = C.Bone,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.fromScale(1, 1),
 	}, SHADOW)
-	progressGroup = UIKit.frame({
-		Name = "ProgressGroup",
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, PROGRESS_HEIGHT),
+	progress = UIKit.text({
+		Name = "Progress",
+		FontFace = F.DisplayMedium,
+		TextSize = UITheme.TextSize.Title,
+		TextColor3 = C.TextSoft,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.new(1, 0, 0, 28),
 		LayoutOrder = 3,
 		Parent = block,
 	})
-	progress, progressShadow = UIKit.shadowedText(progressGroup, {
-		Name = "Progress",
-		FontFace = F.Display,
-		TextSize = PROGRESS_SIZE,
-		TextColor3 = C.Bone,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.fromScale(1, 1),
-	}, SHADOW)
-	progressScale = UIKit.create("UIScale", { Parent = progressGroup }) :: UIScale
+	progressScale = UIKit.create("UIScale", { Parent = progress }) :: UIScale
 
 	hintBand = UIKit.create("Frame", {
 		Name = "Hint",
@@ -269,11 +241,12 @@ local function build()
 		Position = UDim2.fromScale(0.5, HINT_Y),
 		Size = UDim2.fromOffset(0, 0),
 		AutomaticSize = Enum.AutomaticSize.XY,
-		BackgroundColor3 = C.Veil,
+		BackgroundColor3 = C.Panel,
 		BackgroundTransparency = HINT_BACKGROUND,
 		Visible = false,
 		Parent = root,
 	}) :: Frame
+	UIKit.create("UICorner", { CornerRadius = UDim.new(0, 10), Parent = hintBand })
 	hintScale = UIKit.create("UIScale", { Scale = HINT_SCALE, Parent = hintBand }) :: UIScale
 	UIKit.padding(hintBand, 8, 18, 8, 18)
 	UIKit.create("UIListLayout", {
@@ -292,9 +265,9 @@ local function build()
 	})
 	hintCaption = UIKit.text({
 		Name = "Caption",
-		FontFace = F.BodyBold,
-		TextSize = HINT_CAPTION_SIZE,
-		TextColor3 = C.Bone,
+		FontFace = F.Display,
+		TextSize = UITheme.TextSize.Title,
+		TextColor3 = C.Accent,
 		AutomaticSize = Enum.AutomaticSize.XY,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		LayoutOrder = 2,
@@ -315,7 +288,7 @@ local function build()
 		Name = "FlashText",
 		FontFace = F.Display,
 		TextSize = UITheme.TextSize.Hero,
-		TextColor3 = C.Bone, -- #772 étape 6 : une réussite n'est pas une action à faire (l'ambre dit « à faire »)
+		TextColor3 = C.Accent,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.new(1, 0, 0, 110),
 	}, SHADOW + 2)
@@ -350,16 +323,6 @@ local function enterContent()
 	tween(content, T_IN, { Position = UDim2.fromOffset(0, 0) })
 end
 
--- Cette méthode permet de traduire les paramètres texte d'un titre (nom de l'étape, clé de Locale) lorsqu'il est
--- composé ; les nombres restent tels quels.
-local function translatedArgs(args: { [string]: any }): { [string]: any }
-	local result: { [string]: any } = {}
-	for name, value in args do
-		result[name] = if type(value) == "string" then Locale.t(value) else value
-	end
-	return result
-end
-
 -- Cette méthode permet d'afficher la consigne d'une étape lorsque le joueur y est placé ou qu'un sous-geste est acquis :
 -- même étape, l'ancienne sort puis la nouvelle entre ; nouvelle étape, titre et consigne en fondu.
 function TutorialHUD.show(
@@ -372,11 +335,10 @@ function TutorialHUD.show(
 	local screen = gui :: ScreenGui
 	swapToken += 1
 	local token = swapToken
-	local title = Locale.t(stepFr, translatedArgs(stepArgs))
+	local title = Locale.t(stepFr, stepArgs)
 	local sameStage = screen.Enabled and title == shownTitle
 	TutorialHUD.setHint(nil)
 	progress.Text = ""
-	progressShadow.Text = ""
 	if sameStage then
 		-- Le compteur attend l'entrée de la nouvelle consigne (il apparaissait sous l'ancienne pendant sa sortie)
 		progressFrom = os.clock() + T_OUT.Time
@@ -391,14 +353,9 @@ function TutorialHUD.show(
 		return
 	end
 	shownTitle = title
-	-- Nom de l'étape traduit à chaque changement de langue, avec le reste du titre
-	for _, label in { stepLabel, stepShadow } do
-		Locale.bind(label, function()
-			return Locale.t(stepFr, translatedArgs(stepArgs))
-		end)
-	end
-	fade(stepGroup, 1)
-	fade(stepGroup, 0, T_TITLE)
+	Locale.apply(stepLabel, stepFr, stepArgs)
+	stepLabel.TextTransparency = 1
+	tween(stepLabel, T_TITLE, { TextTransparency = 0 })
 	fill(glyphs, captionFr)
 	enterContent()
 	screen.Enabled = true
@@ -412,12 +369,11 @@ function TutorialHUD.setProgress(fr: string, args: { [string]: any }?, pop: bool
 	end
 	local first = progress.Text == ""
 	Locale.apply(progress, fr, args)
-	Locale.apply(progressShadow, fr, args)
 	if first then
-		fade(progressGroup, 1)
+		progress.TextTransparency = 1
 		local wait = math.max(0, progressFrom - os.clock())
 		local info = TweenInfo.new(T_TITLE.Time, T_TITLE.EasingStyle, T_TITLE.EasingDirection, 0, false, wait)
-		fade(progressGroup, 0, info)
+		tween(progress, info, { TextTransparency = 0 })
 	elseif pop then
 		progressScale.Scale = 1.25
 		tween(progressScale, T_POP, { Scale = 1 })
@@ -488,7 +444,7 @@ function TutorialHUD.flash(fr: string)
 	swapToken += 1
 	fade(content, 1, T_OUT)
 	tween(content, T_OUT, { Position = UDim2.fromOffset(0, -SLIDE) })
-	fade(progressGroup, 1, T_OUT)
+	tween(progress, T_OUT, { TextTransparency = 1 })
 	flashGroup.Visible = true
 	fade(flashGroup, 1)
 	flashScale.Scale = 0.6

@@ -171,13 +171,6 @@ function HUDRules.weaponLabel(toolName: string): string
 	return string.upper(spaced)
 end
 
--- Cette méthode permet d'écrire le nom d'une arme dans la casse de la refonte (#772 étape 5 : « AWP », « M9 Bayonet »)
--- lorsque la barre d'armes ou l'écran de mort le montre : espace avant une majuscule qui suit une minuscule ou un
--- chiffre, sans capitales forcées (comme SettingsRules.weaponName).
-function HUDRules.weaponName(toolName: string): string
-	return (string.gsub(toolName, "([%l%d])(%u)", "%1 %2"))
-end
-
 -- Cette méthode permet de trier les noms d'outils dans l'ordre des emplacements (#280 : SNIPER puis COUTEAU, outils
 -- hors catalogue à la fin ; à emplacement égal, ordre alphabétique) lorsque la barre d'armes est reconstruite.
 function HUDRules.slotOrder(names: { string }): { string }
@@ -212,20 +205,7 @@ export type HUDSnapshot = {
 	scoped: boolean,
 	replay: boolean?,
 	hidden: boolean?,
-	scoreboard: boolean?,
 }
-
--- Cette méthode permet de savoir si le classement tenu (Tab, #772 étape 5) masque les éléments de bord du HUD (viseur,
--- affichage des touches, vitesse, barre d'armes, fil des kills) lorsque l'état du HUD change ; le chrono et le chat restent.
-function HUDRules.scoreboardHeld(hud: HUDSnapshot): boolean
-	return hud.scoreboard == true
-end
-
--- Cette méthode permet de savoir si vitesse, barre d'armes et fil des kills sont cachés lorsque l'état du HUD change :
--- HUD masqué par le joueur (hudHidden) ou classement tenu (scoreboardHeld).
-function HUDRules.edgeHidden(hud: HUDSnapshot): boolean
-	return HUDRules.hudHidden(hud) or HUDRules.scoreboardHeld(hud)
-end
 
 -- Cette méthode permet de savoir si la touche du HUD peut basculer le masquage lorsqu'elle est pressée : en partie,
 -- vivant ou mort (IN_ROUND, DEAD), menu en partie fermé.
@@ -240,14 +220,12 @@ function HUDRules.hudHidden(hud: HUDSnapshot): boolean
 end
 
 -- Cette méthode permet de savoir si le crosshair de la visée simplifiée (#195) est affiché lorsque le réglage ou l'état du
--- HUD changent : réglage actif, HUD de jeu visible (donc ni menu principal, ni mort, ni résultat), ni lunette ni menu ouvert,
--- ni classement tenu (#772 étape 5).
+-- HUD changent : réglage actif, HUD de jeu visible (donc ni menu principal, ni mort, ni résultat), ni lunette ni menu ouvert.
 function HUDRules.crosshairVisible(hud: HUDSnapshot, enabled: boolean): boolean
 	return enabled
 		and (HUDRules.gameHudVisible(hud.gameState) or hud.replay == true)
 		and not hud.scoped
 		and not hud.menuOpen
-		and not HUDRules.scoreboardHeld(hud)
 end
 
 -- Affichage des touches (#197) : une entrée par action, placée sur une grille (colonne, rangée, largeur en cases).
@@ -334,24 +312,20 @@ function HUDRules.keyDisplayEntries(mode: string): { KeyDisplayEntry }
 	return result
 end
 
--- Cette méthode permet de choisir le mode d'affichage des touches appliqué lorsque le réglage, l'état débutant ou l'appareil
--- changent : « off » au tactile (#772 étape 6 : le stick occupe le bas), sinon « full » pour un débutant
--- (BeginnerRules.isBeginner, #291) quel que soit son réglage, sinon le réglage du joueur.
-function HUDRules.keyDisplayMode(setting: string, beginner: boolean, device: string?): string
-	if device == "touch" then
-		return "off"
-	end
+-- Cette méthode permet de choisir le mode d'affichage des touches appliqué lorsque le réglage ou l'état débutant changent
+-- (#291) : « full » pour un débutant (BeginnerRules.isBeginner), quel que soit son réglage, sinon le réglage du joueur.
+function HUDRules.keyDisplayMode(setting: string, beginner: boolean): string
 	return if beginner then "full" else setting
 end
 
 -- Cette méthode permet de savoir si l'affichage des touches est montré lorsque le réglage ou l'état du HUD changent : mode
 -- actif, HUD de jeu visible (donc ni menu, ni mort, ni résultat), menu en partie fermé, HUD non masqué par le joueur
--- (hudHidden), classement relâché (#772 étape 5) ; la lunette ne le masque pas.
+-- (hudHidden) ; la lunette ne le masque pas.
 function HUDRules.keyDisplayVisible(hud: HUDSnapshot, mode: string): boolean
 	return (mode == "simple" or mode == "full")
 		and HUDRules.gameHudVisible(hud.gameState)
 		and not hud.menuOpen
-		and not HUDRules.edgeHidden(hud)
+		and not HUDRules.hudHidden(hud)
 end
 
 -- Affichage des touches : côté d'une touche et écart entre deux (px), marge au bas de l'écran
@@ -393,83 +367,16 @@ function HUDRules.keyDisplayGridSize(mode: string): (number, number)
 	return HUDRules.keyDisplayFootprint(HUDRules.keyDisplayEntries(mode))
 end
 
--- Cette méthode permet de savoir si le timer du round passe au-dessus du voile du menu en partie (#220) ou du classement
--- tenu (#772 étape 5) lorsque l'état du HUD change : menu ouvert (Réglages compris), vivant ou mort, la partie continuant
--- derrière, ou Tab tenu ; sinon il reste dans le HUD.
+-- Cette méthode permet de savoir si le timer du round passe au-dessus du voile du menu en partie (#220) lorsque l'état du
+-- HUD change : menu ouvert (Réglages compris), vivant ou mort, la partie continuant derrière ; sinon il reste dans le HUD.
 function HUDRules.roundTimerOverMenu(hud: HUDSnapshot): boolean
-	return hud.menuOpen or HUDRules.scoreboardHeld(hud)
-end
-
--- Classement (#772 étape 5, sources/Jeu-Classement.dc.html) : lignes de 52 px sous Tab (32 à la fin du round,
--- sources/Fin.dc.html), 2 px d'écart ; au-delà de SCOREBOARD_VISIBLE lignes (RESULT_VISIBLE en fin de round), la liste
--- défile
-HUDRules.SCOREBOARD_ROW = 52
-HUDRules.RESULT_ROW = 32
-HUDRules.SCOREBOARD_ROW_GAP = 2
-HUDRules.SCOREBOARD_VISIBLE = 9
-HUDRules.RESULT_VISIBLE = 8
-
--- Tailles de texte (px CSS des maquettes) d'une ligne du classement selon sa hauteur : rang et kills en Oswald
--- (`figure`), nom, morts et K/M en Titillium demi-gras (`text`) ; 22 / 20 sous Tab, 20 / 18 en fin de round
-local SCORE_TEXT = {
-	[HUDRules.SCOREBOARD_ROW] = { figure = 22, text = 20 },
-	[HUDRules.RESULT_ROW] = { figure = 20, text = 18 },
-}
-
--- Cette méthode permet de donner les tailles de texte (px CSS) d'une ligne du classement lorsqu'elle est posée : celles
--- de sa hauteur (Tab ou fin de round), celles de Tab pour une autre hauteur.
-function HUDRules.scoreRowText(height: number): { figure: number, text: number }
-	return SCORE_TEXT[height] or SCORE_TEXT[HUDRules.SCOREBOARD_ROW]
-end
-
--- Cette méthode permet de donner la première ligne à montrer du classement (index 1 = en haut) lorsqu'il s'ouvre avec
--- plus de `visible` lignes (SCOREBOARD_VISIBLE par défaut) : ta ligne reste visible (dernière visible si elle est plus
--- bas), sinon le haut.
-function HUDRules.scoreboardFirstRow(myIndex: number?, count: number, visibleRows: number?): number
-	local visible = visibleRows or HUDRules.SCOREBOARD_VISIBLE
-	if count <= visible or not myIndex or myIndex <= visible then
-		return 1
-	end
-	return math.min(myIndex - visible + 1, count - visible + 1)
-end
-
--- Cette méthode permet d'écrire un rang en ordinal (chiffre et suffixe à part, le suffixe s'écrit plus petit) lorsque le
--- chrono affiche « 3e / 8 » : français 1er puis 2e, 3e… ; anglais 1st, 2nd, 3rd, 4th, et 11th à 13th.
-function HUDRules.ordinal(rank: number, language: string): (string, string)
-	local digits = tostring(rank)
-	if language ~= "en" then
-		return digits, if rank == 1 then "er" else "e"
-	end
-	local lastTwo = rank % 100
-	if lastTwo >= 11 and lastTwo <= 13 then
-		return digits, "th"
-	end
-	local last = rank % 10
-	local suffix = if last == 1 then "st" elseif last == 2 then "nd" elseif last == 3 then "rd" else "th"
-	return digits, suffix
+	return hud.menuOpen
 end
 
 -- Cette méthode permet de savoir si le kill feed est affiché lorsque l'état client change : en partie, vivant ou mort
 -- (le joueur tué y voit sa propre ligne), pas au menu ni au résultat.
 function HUDRules.killFeedVisible(state: string): boolean
 	return state == "IN_ROUND" or state == "DEAD"
-end
-
--- Libellé d'une mort sans tueur (fil des kills, écran de mort ; en capitales sur l'écran de mort)
-HUDRules.FALL = "Chute"
-
--- Largeur (px) de la silhouette de l'arme dans le fil des kills (#772 étape 5, sources/Jeu-Hud.dc.html) : sniper 58,
--- couteau 44 ; une arme hors catalogue prend la largeur du sniper
-HUDRules.FEED_SILHOUETTE = { sniper = 58, knife = 44 }
-
--- Cette méthode permet de choisir la largeur de la silhouette d'une ligne du fil des kills lorsqu'elle est construite :
--- selon l'emplacement de l'arme (InventoryRules.slotOfTool) ; nil sans arme (chute, arme inconnue du serveur).
-function HUDRules.feedSilhouetteWidth(weapon: string?): number?
-	if not weapon or weapon == "" then
-		return nil
-	end
-	local slot = InventoryRules.slotOfTool(weapon)
-	return if slot == "knife" then HUDRules.FEED_SILHOUETTE.knife else HUDRules.FEED_SILHOUETTE.sniper
 end
 
 -- Kill feed (#102) : lignes affichées au plus, durée d'affichage d'une ligne (s)
@@ -529,12 +436,12 @@ function HUDRules.readDeath(data: any, localUserId: number): Death?
 end
 
 -- Cette méthode permet de décrire l'arme d'une ligne de kill feed ou de l'écran de mort lorsqu'une mort arrive :
--- nom de l'arme (« Chute » sans tueur, casse de la refonte #772), puis vrai s'il faut l'icône du tir à la tête (#365).
+-- libellé de l'arme (« CHUTE » sans tueur), puis vrai s'il faut l'icône du tir à la tête (#365), qui remplace « TÊTE ».
 function HUDRules.killDetail(killer: string?, weapon: string?, headshot: boolean): (string, boolean)
 	if not killer then
-		return HUDRules.FALL, false
+		return "CHUTE", false
 	end
-	return if weapon then HUDRules.weaponName(weapon) else "", headshot
+	return if weapon then HUDRules.weaponLabel(weapon) else "", headshot
 end
 
 -- Cette méthode permet d'ajouter une ligne au kill feed lorsqu'une mort arrive : plus récente en premier, les lignes
@@ -568,29 +475,24 @@ function HUDRules.acceptsRoundResult(state: string): boolean
 	return state == "IN_ROUND" or state == "DEAD"
 end
 
--- Écran de fin de manche (#295, refait à l'étape 6 de #772, sources/Fin.dc.html) : titres et sous-titres (textes
--- français, clés de Locale ; titres en capitales, sous-titres en casse de phrase)
-HUDRules.RESULT_WIN = "VICTOIRE"
+-- Écran de fin de manche (#295) : lignes du podium, titres sans vainqueur
+HUDRules.PODIUM_SIZE = 3
 HUDRules.RESULT_TIE = "ÉGALITÉ"
 HUDRules.RESULT_NONE = "AUCUN VAINQUEUR"
-HUDRules.RESULT_WINS = "remporte le round"
-HUDRules.RESULT_ME_WINS = "Tu remportes le round"
 
 -- Ligne de l'écran de fin : rang dans le classement (tri de sortScores), score, joueur local ou non
 export type ResultRow = { rank: number, score: Score, isMe: boolean }
 
--- Contenu de l'écran de fin : issue annoncée par le serveur, ligne du vainqueur (nil sans vainqueur ou s'il est absent
--- des scores), victoire du joueur local, toutes les lignes dans l'ordre du classement, ligne du joueur local où qu'elle
--- soit (nil s'il n'a pas joué la manche), joueurs ex æquo en tête (égalité seulement, ScoreRules.compare nul avec le
--- premier)
+-- Contenu de l'écran de fin : titre (vainqueur en majuscules, égalité ou aucun vainqueur), sous-titre, vainqueur désigné
+-- (sinon le premier du podium n'est pas mis en avant), victoire du joueur local, podium, et ligne du joueur local quand
+-- il n'est pas sur le podium (nil sinon, ou s'il n'a pas joué)
 export type RoundResultView = {
-	outcome: string,
-	winner: ResultRow?,
+	title: string,
+	subtitle: string,
 	hasWinner: boolean,
 	meWins: boolean,
-	rows: { ResultRow },
+	podium: { ResultRow },
 	me: ResultRow?,
-	tied: { ResultRow },
 }
 
 -- Cette méthode permet de lire les scores d'un résultat de manche lorsqu'il arrive du serveur : entrées mal formées
@@ -620,101 +522,46 @@ local function readResultScores(data: any): { Score }
 	return scores
 end
 
--- Cette méthode permet de composer l'écran de fin de manche lorsque RoundResult arrive : toutes les lignes (même tri que
--- le classement de Tab), ligne du joueur local, vainqueur résolu par son id dans les scores, ex æquo d'une égalité.
+-- Cette méthode permet de composer l'écran de fin de manche lorsque RoundResult arrive : podium des PODIUM_SIZE premiers et
+-- ligne du joueur local hors podium (même tri que le classement de Tab), nom du vainqueur résolu par son id dans les scores.
 function HUDRules.readRoundResult(data: any, localUserId: number): RoundResultView
 	local sorted = HUDRules.sortScores(readResultScores(data))
-	local rows: { ResultRow } = {}
+	local podium: { ResultRow } = {}
 	local me: ResultRow? = nil
 	local winner: ResultRow? = nil
-	local outcome = if type(data) == "table" and (data.outcome == "winner" or data.outcome == "tie")
-		then data.outcome
-		else "none"
-	local winnerId = if outcome == "winner" then data.winnerId else nil
+	local winnerId = if type(data) == "table" and data.outcome == "winner" then data.winnerId else nil
 	for i, score in sorted do
 		local row = { rank = i, score = score, isMe = not score.isBot and score.id == localUserId }
-		table.insert(rows, row)
-		if row.isMe then
+		if i <= HUDRules.PODIUM_SIZE then
+			table.insert(podium, row)
+		elseif row.isMe then
 			me = row
 		end
 		if winnerId ~= nil and score.id == winnerId then
 			winner = row
 		end
 	end
-	-- Égalité : la règle du jeu (ScoreRules.outcome) est celle du serveur, qui n'envoie que « tie » ; les ex æquo sont
-	-- relus ici avec la même comparaison
-	local tied: { ResultRow } = {}
-	if outcome == "tie" and rows[1] then
-		for _, row in rows do
-			if ScoreRules.compare(row.score, rows[1].score) == 0 then
-				table.insert(tied, row)
-			end
-		end
-	end
-	if outcome == "winner" and not winner then
-		outcome = "none"
-	end
-	return {
-		outcome = outcome,
-		winner = winner,
-		hasWinner = winner ~= nil,
-		meWins = winner ~= nil and winner.isMe,
-		rows = rows,
-		me = me,
-		tied = tied,
-	}
-end
 
--- Cette méthode permet de joindre des noms en liste lisible (« a et b », « a, b et c » ; « a and b », « a, b and c »)
--- lorsque le sous-titre d'une égalité nomme les ex æquo.
-function HUDRules.joinNames(names: { string }, language: string): string
-	local count = #names
-	if count == 0 then
-		return ""
-	end
-	if count == 1 then
-		return names[1]
-	end
-	local conjunction = if language == "en" then " and " else " et "
-	return table.concat(names, ", ", 1, count - 1) .. conjunction .. names[count]
-end
-
--- Cette méthode permet de composer le nom d'un joueur de l'écran de fin (sous-titre d'égalité) lorsqu'il s'affiche :
--- « BOT » devant un bot, `meSuffix` (« (toi) » traduit) après le joueur local, comme dans le tableau.
-function HUDRules.resultName(row: ResultRow, meSuffix: string): string
-	local name = ParticipantRules.displayName(row.score.name, row.score.isBot)
-	return if row.isMe then name .. " " .. meSuffix else name
-end
-
--- Titre et sous-titre de l'écran de fin : `title` est un texte français à traduire (`translate`) ou un nom de joueur
--- (capitales à l'affichage), `subtitle` un texte français ou nil (égalité : composé à part avec les ex æquo)
-export type ResultHeading = { title: string, translate: boolean, subtitle: string? }
-
--- Cette méthode permet de choisir le titre et le sous-titre de l'écran de fin lorsqu'il s'affiche : « {nom} remporte le
--- round », « Victoire / Tu remportes le round », « Égalité » (sous-titre des ex æquo composé par l'écran), « Aucun
--- vainqueur » sans sous-titre.
-function HUDRules.resultHeading(view: RoundResultView): ResultHeading
-	local winner = view.winner
+	local view =
+		{ title = HUDRules.RESULT_NONE, subtitle = "", hasWinner = false, meWins = false, podium = podium, me = me }
 	if winner then
-		if winner.isMe then
-			return { title = HUDRules.RESULT_WIN, translate = true, subtitle = HUDRules.RESULT_ME_WINS }
-		end
-		local name = ParticipantRules.displayName(winner.score.name, winner.score.isBot)
-		return { title = name, translate = false, subtitle = HUDRules.RESULT_WINS }
+		view.title = string.upper(ParticipantRules.displayName(winner.score.name, winner.score.isBot))
+		view.hasWinner = true
+		view.meWins = winner.isMe
+		view.subtitle = if winner.isMe then "TU REMPORTES LE ROUND" else "REMPORTE LE ROUND"
+	elseif type(data) == "table" and data.outcome == "tie" then
+		view.title = HUDRules.RESULT_TIE
 	end
-	if view.outcome == "tie" then
-		return { title = HUDRules.RESULT_TIE, translate = true, subtitle = nil }
-	end
-	return { title = HUDRules.RESULT_NONE, translate = true, subtitle = nil }
+	return view
 end
 
--- Cette méthode permet de composer le nom de la map annoncée par l'écran de fin sans vote (#594) lorsqu'il s'affiche :
--- nom de la map suivante tel quel (« Prochaine map : Radoub »), nil s'il n'est pas connu ou si la map ne change pas.
+-- Cette méthode permet de composer le nom de la map annoncée par le bandeau de fin (#594) lorsqu'il s'affiche : nom de
+-- la map suivante en majuscules, nil si elle n'est pas connue ou si la map ne change pas.
 function HUDRules.nextMapName(nextName: any, currentName: any): string?
 	if type(nextName) ~= "string" or nextName == "" or nextName == currentName then
 		return nil
 	end
-	return nextName
+	return string.upper(nextName)
 end
 
 -- Cette méthode permet de savoir quel nom de map afficher lorsque le joueur entre dans une manche (#594) : la map jouée

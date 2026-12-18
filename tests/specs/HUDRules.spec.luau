@@ -193,17 +193,7 @@ return function(T, Loader)
 		T.it("rend son réglage au joueur qui n'est plus débutant", function()
 			for _, setting in { "off", "simple", "full" } do
 				T.expectEqual(HUDRules.keyDisplayMode(setting, false), setting, setting)
-				T.expectEqual(HUDRules.keyDisplayMode(setting, false, "keyboard"), setting, setting)
-				T.expectEqual(HUDRules.keyDisplayMode(setting, false, "gamepad"), setting, setting)
 			end
-		end)
-
-		T.it("masque le clavier affiché au tactile, débutant compris (#772 étape 6)", function()
-			for _, setting in { "off", "simple", "full" } do
-				T.expectEqual(HUDRules.keyDisplayMode(setting, true, "touch"), "off", setting)
-				T.expectEqual(HUDRules.keyDisplayMode(setting, false, "touch"), "off", setting)
-			end
-			T.expectEqual(HUDRules.keyDisplayVisible(hud(), HUDRules.keyDisplayMode("full", true, "touch")), false)
 		end)
 	end)
 
@@ -268,132 +258,15 @@ return function(T, Loader)
 		end
 
 		T.it(
-			"donne l'arme, l'icône de tête (à la place du mot TÊTE) si tir à la tête, et Chute sans tueur",
+			"donne l'arme, l'icône de tête (à la place du mot TÊTE) si tir à la tête, et CHUTE sans tueur",
 			function()
 				T.expectEqual(detail("Kev", "AWP", false), "AWP")
 				T.expectEqual(detail("Kev", "AWP", true), "AWP +icône")
-				T.expectEqual(detail("Kev", "M9Bayonet", false), "M9 Bayonet", "casse de la refonte (#772)")
+				T.expectEqual(detail("Kev", "M9Bayonet", false), "M9 BAYONET")
 				T.expectEqual(detail("Kev", nil, true), " +icône", "tête sans arme connue : l'icône seule")
-				T.expectEqual(detail(nil, "AWP", true), "Chute", "pas d'icône sans tueur")
+				T.expectEqual(detail(nil, "AWP", true), "CHUTE", "pas d'icône sans tueur")
 			end
 		)
-	end)
-
-	T.describe("HUDRules.feedSilhouetteWidth (#772 étape 5)", function()
-		T.it("donne 58 px au sniper, 44 au couteau, rien sans arme", function()
-			T.expectEqual(HUDRules.feedSilhouetteWidth("AWP"), 58)
-			T.expectEqual(HUDRules.feedSilhouetteWidth("M9Bayonet"), 44)
-			T.expectEqual(HUDRules.feedSilhouetteWidth("Karambit"), 44)
-			T.expectEqual(HUDRules.feedSilhouetteWidth(nil), nil)
-			T.expectEqual(HUDRules.feedSilhouetteWidth(""), nil)
-		end)
-
-		T.it("donne la largeur du sniper à une arme hors catalogue", function()
-			T.expectEqual(HUDRules.feedSilhouetteWidth("ArmeInconnue"), 58)
-		end)
-	end)
-
-	T.describe("HUDRules.ordinal (#772 étape 5)", function()
-		-- Cette méthode permet de recoller chiffre et suffixe lorsqu'un test compare un ordinal complet.
-		local function ordinal(rank: number, language: string): string
-			local digits, suffix = HUDRules.ordinal(rank, language)
-			return digits .. suffix
-		end
-
-		T.it("écrit 1er puis 2e, 3e… en français", function()
-			T.expectEqual(ordinal(1, "fr"), "1er")
-			T.expectEqual(ordinal(2, "fr"), "2e")
-			T.expectEqual(ordinal(3, "fr"), "3e")
-			T.expectEqual(ordinal(11, "fr"), "11e")
-			T.expectEqual(ordinal(21, "fr"), "21e")
-		end)
-
-		T.it("écrit 1st, 2nd, 3rd, 4th en anglais, et 11th à 13th", function()
-			T.expectEqual(ordinal(1, "en"), "1st")
-			T.expectEqual(ordinal(2, "en"), "2nd")
-			T.expectEqual(ordinal(3, "en"), "3rd")
-			T.expectEqual(ordinal(4, "en"), "4th")
-			T.expectEqual(ordinal(11, "en"), "11th")
-			T.expectEqual(ordinal(12, "en"), "12th")
-			T.expectEqual(ordinal(13, "en"), "13th")
-			T.expectEqual(ordinal(21, "en"), "21st")
-			T.expectEqual(ordinal(22, "en"), "22nd")
-			T.expectEqual(ordinal(23, "en"), "23rd")
-			T.expectEqual(ordinal(111, "en"), "111th")
-		end)
-
-		T.it("garde le chiffre à part du suffixe (écrit plus petit)", function()
-			local digits, suffix = HUDRules.ordinal(12, "fr")
-			T.expectEqual(digits, "12")
-			T.expectEqual(suffix, "e")
-		end)
-	end)
-
-	T.describe("HUDRules.scoreboardFirstRow (#772 étape 5)", function()
-		T.it("montre le haut tant que tout tient ou que ta ligne est visible", function()
-			T.expectEqual(HUDRules.scoreboardFirstRow(3, 8), 1)
-			T.expectEqual(HUDRules.scoreboardFirstRow(9, 12), 1, "9e : dernière ligne visible")
-			T.expectEqual(HUDRules.scoreboardFirstRow(nil, 12), 1, "pas de ligne à toi")
-		end)
-
-		T.it("fait défiler jusqu'à ta ligne, en dernière ligne visible, sans dépasser la fin", function()
-			T.expectEqual(HUDRules.scoreboardFirstRow(10, 12), 2)
-			T.expectEqual(HUDRules.scoreboardFirstRow(12, 12), 4)
-			T.expectEqual(HUDRules.scoreboardFirstRow(12, 20), 4)
-		end)
-
-		T.it("fin de round : 8 lignes visibles (#772 étape 6)", function()
-			T.expectEqual(HUDRules.scoreboardFirstRow(8, 12, HUDRules.RESULT_VISIBLE), 1)
-			T.expectEqual(HUDRules.scoreboardFirstRow(9, 12, HUDRules.RESULT_VISIBLE), 2)
-			T.expectEqual(HUDRules.scoreboardFirstRow(12, 12, HUDRules.RESULT_VISIBLE), 5)
-			T.expectEqual(HUDRules.scoreboardFirstRow(5, 8, HUDRules.RESULT_VISIBLE), 1)
-		end)
-	end)
-
-	T.describe("HUDRules.scoreRowText (#772 étape 6)", function()
-		T.it("la taille du texte suit la hauteur de ligne", function()
-			local tab = HUDRules.scoreRowText(HUDRules.SCOREBOARD_ROW)
-			T.expectEqual(tab.figure, 22)
-			T.expectEqual(tab.text, 20)
-			local result = HUDRules.scoreRowText(HUDRules.RESULT_ROW)
-			T.expectEqual(result.figure, 20, "rang et kills Oswald 20 (Fin.dc.html)")
-			T.expectEqual(result.text, 18, "nom, morts, K/M 18")
-			T.expectEqual(HUDRules.scoreRowText(40).figure, 22, "autre hauteur : celles de Tab")
-		end)
-
-		T.it("garde des lignes de 52 px sous Tab et de 32 px en fin de round", function()
-			T.expectEqual(HUDRules.SCOREBOARD_ROW, 52)
-			T.expectEqual(HUDRules.RESULT_ROW, 32)
-		end)
-	end)
-
-	T.describe("HUDRules : classement tenu (#772 étape 5)", function()
-		T.it("masque viseur, affichage des touches, vitesse, armes et fil des kills", function()
-			local held = hud({ scoreboard = true })
-			T.expectEqual(HUDRules.scoreboardHeld(held), true)
-			T.expectEqual(HUDRules.crosshairVisible(held, true), false, "viseur")
-			T.expectEqual(HUDRules.keyDisplayVisible(held, "full"), false, "affichage des touches")
-			T.expectEqual(HUDRules.edgeHidden(held), true, "vitesse, barre d'armes, fil des kills")
-		end)
-
-		T.it("garde le chrono au-dessus du voile", function()
-			T.expectEqual(HUDRules.roundTimerOverMenu(hud({ scoreboard = true })), true)
-			T.expectEqual(HUDRules.roundTimerOverMenu(hud({ scoreboard = true, gameState = "DEAD" })), true, "mort")
-		end)
-
-		T.it("ne masque rien relâché", function()
-			local released = hud({ scoreboard = false })
-			T.expectEqual(HUDRules.scoreboardHeld(released), false)
-			T.expectEqual(HUDRules.crosshairVisible(released, true), true)
-			T.expectEqual(HUDRules.keyDisplayVisible(released, "full"), true)
-			T.expectEqual(HUDRules.edgeHidden(released), false)
-			T.expectEqual(HUDRules.roundTimerOverMenu(released), false)
-		end)
-
-		T.it("cache aussi vitesse, armes et fil quand le joueur masque le HUD", function()
-			T.expectEqual(HUDRules.edgeHidden(hud({ hidden = true })), true)
-			T.expectEqual(HUDRules.edgeHidden(hud({ hidden = true, gameState = "MENU" })), false, "au menu")
-		end)
 	end)
 
 	T.describe("HUDRules.pushKillFeed / pruneKillFeed", function()
@@ -507,14 +380,6 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("HUDRules.weaponName (#772 étape 5)", function()
-		T.it("espace les mots d'un nom d'outil sans forcer les capitales", function()
-			T.expectEqual(HUDRules.weaponName("AWP"), "AWP")
-			T.expectEqual(HUDRules.weaponName("M9Bayonet"), "M9 Bayonet")
-			T.expectEqual(HUDRules.weaponName("Karambit"), "Karambit")
-		end)
-	end)
-
 	T.describe("HUDRules.weaponLabel", function()
 		T.it("sépare les mots collés et passe en majuscules", function()
 			T.expectEqual(HUDRules.weaponLabel("M9Bayonet"), "M9 BAYONET")
@@ -574,7 +439,7 @@ return function(T, Loader)
 			T.expectEqual(death.killer, nil)
 			T.expectEqual(death.killerId, nil)
 			T.expectEqual(death.mine, false)
-			T.expectEqual(HUDRules.killDetail(death.killer, death.weapon, death.headshot), "Chute")
+			T.expectEqual(HUDRules.killDetail(death.killer, death.weapon, death.headshot), "CHUTE")
 		end)
 
 		T.it("refuse une annonce mal formée", function()
@@ -645,7 +510,7 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("HUDRules.readRoundResult (#295, #772 étape 6)", function()
+	T.describe("HUDRules.readRoundResult (#295)", function()
 		local ME = 42
 		-- Cette méthode permet de composer un score envoyé par RoundResult lorsqu'un test décrit une fin de manche.
 		local function entry(id: number, name: string, kills: number, deaths: number, isBot: boolean?)
@@ -659,92 +524,67 @@ return function(T, Loader)
 			entry(3, "Volkov", 1, 0),
 		}
 
-		-- Cette méthode permet de lister les lignes de l'écran de fin lorsqu'un test vérifie leur ordre.
-		local function rowNames(view): string
+		-- Cette méthode permet de lister les noms des lignes du podium lorsqu'un test vérifie leur ordre.
+		local function podiumNames(view): string
 			local names = {}
-			for _, row in view.rows do
+			for _, row in view.podium do
 				table.insert(names, row.rank .. ":" .. row.score.name)
 			end
 			return table.concat(names, ",")
 		end
 
-		T.it("montre tous les joueurs dans l'ordre du classement de Tab", function()
+		T.it("montre les trois premiers dans l'ordre du classement et la ligne du joueur hors podium", function()
 			local view = HUDRules.readRoundResult({ outcome = "winner", winnerId = -1, scores = scores }, ME)
-			T.expectEqual(rowNames(view), "1:Marcel,2:Ramsey,3:Specter,4:Volkov,5:manyonne")
+			T.expectEqual(podiumNames(view), "1:Marcel,2:Ramsey,3:Specter")
+			T.expect(view.me ~= nil, "joueur hors podium")
+			T.expectEqual(view.me and view.me.rank, 5)
+			T.expectEqual(view.me and view.me.score.kills, 0)
+			T.expectEqual(view.me and view.me.score.deaths, 3)
+		end)
+
+		T.it("même ordre que le classement de Tab", function()
 			local sorted = HUDRules.sortScores(scores)
-			for i, row in view.rows do
+			local view = HUDRules.readRoundResult({ outcome = "none", scores = scores }, ME)
+			for i, row in view.podium do
 				T.expectEqual(row.score.id, sorted[i].id)
 			end
 		end)
 
-		T.it("donne la ligne du joueur local, où qu'elle soit (colonne « Ton round »)", function()
+		T.it("résout le nom d'un bot vainqueur par son id, avec le préfixe", function()
 			local view = HUDRules.readRoundResult({ outcome = "winner", winnerId = -1, scores = scores }, ME)
-			T.expect(view.me ~= nil, "joueur dernier")
-			T.expectEqual(view.me and view.me.rank, 5)
-			T.expectEqual(view.me and view.me.score.kills, 0)
-			T.expectEqual(view.me and view.me.score.deaths, 3)
-			T.expectEqual(#view.rows, 5, "« sur 5 »")
-			local first = { entry(ME, "manyonne", 9, 1), entry(-1, "Marcel", 5, 2, true) }
-			local top = HUDRules.readRoundResult({ outcome = "winner", winnerId = ME, scores = first }, ME)
-			T.expectEqual(top.me and top.me.rank, 1, "premier : ligne quand même donnée")
-			T.expectEqual(top.me and top.me.isMe, true)
-		end)
-
-		T.it("résout un bot vainqueur par son id : « BOT Marcel remporte le round »", function()
-			local view = HUDRules.readRoundResult({ outcome = "winner", winnerId = -1, scores = scores }, ME)
+			T.expectEqual(view.title, "BOT MARCEL")
 			T.expectEqual(view.hasWinner, true)
+			T.expectEqual(view.subtitle, "REMPORTE LE ROUND")
 			T.expectEqual(view.meWins, false)
-			local heading = HUDRules.resultHeading(view)
-			T.expectEqual(heading.title, "BOT Marcel")
-			T.expectEqual(heading.translate, false)
-			T.expectEqual(heading.subtitle, "remporte le round")
 		end)
 
-		T.it("victoire du joueur local : « Victoire / Tu remportes le round », sans ligne en double", function()
+		T.it("signale la victoire du joueur local, sans ligne en double", function()
 			local mine = { entry(ME, "manyonne", 4, 0), entry(-1, "manyonne", 1, 1, true) }
 			local view = HUDRules.readRoundResult({ outcome = "winner", winnerId = ME, scores = mine }, ME)
+			T.expectEqual(view.title, "MANYONNE")
+			T.expectEqual(view.subtitle, "TU REMPORTES LE ROUND")
 			T.expectEqual(view.meWins, true)
-			T.expectEqual(view.rows[1].isMe, true)
-			T.expectEqual(view.rows[2].isMe, false, "bot homonyme")
-			local heading = HUDRules.resultHeading(view)
-			T.expectEqual(heading.title, "VICTOIRE")
-			T.expectEqual(heading.translate, true)
-			T.expectEqual(heading.subtitle, "Tu remportes le round")
+			T.expectEqual(view.podium[1].isMe, true)
+			T.expectEqual(view.podium[2].isMe, false, "bot homonyme")
+			T.expectEqual(view.me, nil, "déjà sur le podium")
 		end)
 
-		T.it("égalité : ex æquo relus avec ScoreRules.compare, sous-titre composé à part", function()
-			local tie = {
-				entry(-1, "Simone", 20, 10, true),
-				entry(-2, "Odette", 20, 15, true),
-				entry(ME, "manyonne", 20, 10),
-				entry(-3, "Lucie", 13, 12, true),
-			}
-			local view = HUDRules.readRoundResult({ outcome = "tie", scores = tie }, ME)
-			T.expectEqual(#view.tied, 2, "Odette a plus de morts : pas ex æquo")
-			-- Ordre du tableau (sortScores : à égalité parfaite, ordre alphabétique)
-			T.expectEqual(view.tied[1].score.name, "Simone")
-			T.expectEqual(view.tied[2].score.name, "manyonne")
-			T.expectEqual(view.hasWinner, false)
-			local heading = HUDRules.resultHeading(view)
-			T.expectEqual(heading.title, "ÉGALITÉ")
-			T.expectEqual(heading.subtitle, nil)
-			T.expectEqual(HUDRules.resultName(view.tied[2], "(toi)"), "manyonne (toi)", "ton nom comme dans le tableau")
-			T.expectEqual(HUDRules.resultName(view.tied[1], "(toi)"), "BOT Simone")
-		end)
-
-		T.it("aucun vainqueur : titre seul ; pas d'ex æquo hors égalité", function()
+		T.it("affiche ÉGALITÉ ou AUCUN VAINQUEUR sans sous-titre", function()
+			local tie = HUDRules.readRoundResult({ outcome = "tie", scores = scores }, ME)
+			T.expectEqual(tie.title, "ÉGALITÉ")
+			T.expectEqual(tie.subtitle, "")
+			T.expectEqual(tie.meWins, false)
+			T.expectEqual(tie.hasWinner, false, "premier du podium pas mis en avant")
 			local none = HUDRules.readRoundResult({ outcome = "none", scores = scores }, ME)
-			local heading = HUDRules.resultHeading(none)
-			T.expectEqual(heading.title, "AUCUN VAINQUEUR")
-			T.expectEqual(heading.subtitle, nil)
+			T.expectEqual(none.title, "AUCUN VAINQUEUR")
+			T.expectEqual(none.subtitle, "")
 			T.expectEqual(none.hasWinner, false)
-			T.expectEqual(#none.tied, 0)
 		end)
 
-		T.it("ne donne pas de ligne à un joueur absent de la manche (revenu au menu)", function()
+		T.it("ne montre pas de ligne pour un joueur absent de la manche", function()
 			local view = HUDRules.readRoundResult({ outcome = "winner", winnerId = 1, scores = scores }, 999)
 			T.expectEqual(view.me, nil)
-			T.expectEqual(#view.rows, 5)
+			T.expectEqual(#view.podium, 3)
 		end)
 
 		T.it("ignore un vainqueur absent des scores et les entrées mal formées", function()
@@ -753,29 +593,11 @@ return function(T, Loader)
 				winnerId = 7,
 				scores = { entry(1, "Ramsey", 1, 0), { name = "sans id", kills = 1, deaths = 0 }, "x" },
 			}, ME)
-			T.expectEqual(HUDRules.resultHeading(view).title, "AUCUN VAINQUEUR")
-			T.expectEqual(#view.rows, 1)
+			T.expectEqual(view.title, "AUCUN VAINQUEUR")
+			T.expectEqual(#view.podium, 1)
 			local empty = HUDRules.readRoundResult(nil, ME)
-			T.expectEqual(HUDRules.resultHeading(empty).title, "AUCUN VAINQUEUR")
-			T.expectEqual(#empty.rows, 0)
-		end)
-	end)
-
-	T.describe("HUDRules.joinNames (#772 étape 6)", function()
-		T.it("deux noms : « a et b » / « a and b »", function()
-			T.expectEqual(HUDRules.joinNames({ "BOT Simone", "BOT Odette" }, "fr"), "BOT Simone et BOT Odette")
-			T.expectEqual(HUDRules.joinNames({ "BOT Simone", "BOT Odette" }, "en"), "BOT Simone and BOT Odette")
-		end)
-
-		T.it("trois noms ou plus : « a, b et c » / « a, b and c »", function()
-			T.expectEqual(HUDRules.joinNames({ "a", "b", "c" }, "fr"), "a, b et c")
-			T.expectEqual(HUDRules.joinNames({ "a", "b", "c" }, "en"), "a, b and c")
-			T.expectEqual(HUDRules.joinNames({ "a", "b", "c", "d" }, "fr"), "a, b, c et d")
-		end)
-
-		T.it("un nom seul ou aucun", function()
-			T.expectEqual(HUDRules.joinNames({ "a" }, "fr"), "a")
-			T.expectEqual(HUDRules.joinNames({}, "en"), "")
+			T.expectEqual(empty.title, "AUCUN VAINQUEUR")
+			T.expectEqual(#empty.podium, 0)
 		end)
 	end)
 
@@ -829,7 +651,7 @@ return function(T, Loader)
 
 	T.describe("HUDRules.nextMapName", function()
 		T.it("annonce la map suivante en majuscules, rien si elle manque ou ne change pas", function()
-			T.expectEqual(HUDRules.nextMapName("Radoub", "Dizzy"), "Radoub")
+			T.expectEqual(HUDRules.nextMapName("Radoub", "Dizzy"), "RADOUB")
 			T.expectEqual(HUDRules.nextMapName("Dizzy", "Dizzy"), nil)
 			T.expectEqual(HUDRules.nextMapName(nil, "Dizzy"), nil)
 			T.expectEqual(HUDRules.nextMapName("", "Dizzy"), nil)

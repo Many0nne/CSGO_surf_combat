@@ -3,9 +3,7 @@
 -- surcouche sur un voile sombre qui retient les clics ; tant qu'il est ouvert, la souris est libre, les touches de jeu
 -- sont coupées (InputModule), le crosshair et l'affichage des touches sont masqués. Il route aussi la touche du menu et
 -- Échap pour tout le client : saisie de touche des Réglages d'abord, menu en partie, puis Réglages du menu principal.
--- Rendu de la refonte (#772 étape 5, sources/Jeu-Menu.dc.html) : bloc de menu, « La partie continue » puis une colonne de
--- boutons de 320 x 56 à x = 480, y = 236 (REPRENDRE en bouton principal ambre, les autres secondaires, 12 px d'écart),
--- voile Veil à 0,22 ; chrono visible au-dessus (RoundHUD). Vues et règles : InGameMenuRules (testées).
+-- Vues et règles : InGameMenuRules (testées).
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,13 +16,14 @@ local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local GamepadCursor = require(script.Parent.Parent.input.GamepadCursor)
 local InputModule = require(script.Parent.Parent.input.InputModule)
 local KeyBindings = require(ReplicatedStorage.Shared.KeyBindings)
+local LocalSettings = require(script.Parent.Parent.systems.settings.LocalSettings)
 local HUDState = require(script.Parent.HUDState)
 local InGameMenuRules = require(script.Parent.InGameMenuRules)
+local MenuPage = require(script.Parent.MenuPage)
 local SettingsMenu = require(script.Parent.SettingsMenu)
 local UIKit = require(script.Parent.UIKit)
 
 local C = UITheme.Colors
-local F = UITheme.Fonts
 local Motion = UITheme.Motion
 
 type View = InGameMenuRules.View
@@ -35,18 +34,14 @@ local MENU_KEY = Enum.KeyCode[PlayerSettings.MENU_KEY]
 -- Manette (#276) : bouton du menu (croix haut, Start est pris par Roblox) et retour (B, comme Échap)
 local PAD_MENU = (Enum.KeyCode :: any)[KeyBindings.GAMEPAD_BUTTONS.menu]
 local PAD_BACK = (Enum.KeyCode :: any)[KeyBindings.GAMEPAD_BUTTONS.back]
--- Colonne (cotes de sources/Jeu-Menu.dc.html) : légende de 26 px et 8 px de marge, boutons de 320 x 56, 12 px d'écart
-local COLUMN = Vector2.new(480, 236)
-local COLUMN_WIDTH = 320
-local BUTTON_HEIGHT = 56
-local BUTTON_GAP = 12
-local BUTTON_PAD = 20 -- marge d'un libellé plus long que le bouton (QUITTER L'ENTRAÎNEMENT) : le bouton s'élargit
-local LEGEND_HEIGHT = 26
-local LEGEND_MARGIN = 8
-local BACKDROP_TRANSPARENCY = 0.22 -- Veil à 0,22 (mesuré sur Jeu-Menu.png : 78 % d'opacité)
-local SETTINGS_BACKDROP_TRANSPARENCY = 0.18 -- Veil à 0,82 sous les Réglages (sources/Reglages.dc.html, en partie)
+local TITLE = "MENU"
+-- Colonne de choix centrée sous le titre (px à 720 de haut), MENU PRINCIPAL écarté des deux autres
+local COLUMN_TOP = MenuPage.ContentTop
+local CHOICE_SIZE = 40
+local CHOICE_GAP = 18
+local LEAVE_GAP = 40
+local BACKDROP_TRANSPARENCY = 0.45
 local BACKDROP_ORDER = 2 -- sous la page (3, comme SettingsMenu), au-dessus du HUD (0)
-local PAGE_ORDER = 3
 -- Studio seulement : la touche P ne passe pas par l'input simulé du MCP en partie, cet attribut joueur ouvre (true) ou
 -- ferme (false) le menu à sa place (cf. docs/ui.md « Touche P au MCP »)
 local DEBUG_ATTRIBUTE = "DebugInGameMenu"
@@ -62,15 +57,15 @@ export type Deps = {
 }
 
 local deps: Deps?
--- Écran du menu (bloc de menu) et sa colonne de boutons, qui entre en fondu avec 12 px de montée
-local pageGui: ScreenGui?
-local column: Frame
+local page: MenuPage.Page?
 local backdropGui: ScreenGui
 local backdrop: Frame
+local resumeChoice
 local view: View = "closed"
 local refreshToggle: () -> () = function() end -- relit le libellé du choix de plus (Deps.toggle)
--- Action qui quitte la partie, masquée pendant le tutoriel (#702)
-local leaveButton: UIKit.Control? = nil
+-- Action qui quitte la partie et son écart, masqués pendant le tutoriel (#702)
+local leaveChoice: any = nil
+local leaveGap: Frame? = nil
 local leaveVisible = true
 -- Souris voulue par le jeu (FPSCamera, mort, réapparition) pendant que le menu la tient libre, rendue à la fermeture
 local wantedBehavior = Enum.MouseBehavior.LockCenter
@@ -130,7 +125,7 @@ end
 -- Cette méthode permet de passer à une vue (fermé, accueil du menu, Réglages) lorsque le joueur agit ou que l'état du
 -- jeu change ; la vue est posée avant de fermer les Réglages, dont le rappel de fermeture la relit.
 local function setView(newView: View)
-	local built = pageGui
+	local built = page
 	if not built or newView == view then
 		return
 	end
@@ -142,19 +137,10 @@ local function setView(newView: View)
 	end
 	if newView == "main" then
 		refreshToggle()
-		built.Enabled = true
-		-- Entrée de page de la charte : fondu et 12 px de montée (Motion.Enter)
-		UIKit.reveal(column, 0, 12)
+		built.show()
+		resumeChoice.setSelected(true)
 	else
-		-- Fermé d'un coup : les Réglages ou la partie prennent la place tout de suite
-		built.Enabled = false
-	end
-	-- Voile Veil : 0,22 sous l'accueil du menu (Jeu-Menu.png), 0,82 sous les Réglages (Jeu-Reglages.png)
-	local settingsVeil = newView == "settings"
-	if isOpen then
-		UIKit.tween(backdrop, Motion.Enter, {
-			BackgroundTransparency = if settingsVeil then SETTINGS_BACKDROP_TRANSPARENCY else BACKDROP_TRANSPARENCY,
-		})
+		built.hide()
 	end
 	if newView == "settings" then
 		-- Une ouverture restée en cours (présentation « page ») ignorerait la nouvelle
@@ -218,87 +204,97 @@ function InGameMenu.pressMenuKey()
 	end
 end
 
--- Cette méthode permet de poser un bouton de la colonne (320 x 56, élargi si son libellé ne tient pas) lorsque le menu
--- est construit : `primary` pour REPRENDRE (seul bouton ambre), secondaire sinon.
-local function columnButton(label: string, order: number, primary: boolean, action: () -> ()): UIKit.Control
-	local props = {
-		Name = "Button" .. order,
-		Size = UDim2.fromOffset(COLUMN_WIDTH, BUTTON_HEIGHT),
-		AutomaticSize = Enum.AutomaticSize.X,
-		LayoutOrder = order,
-	}
-	local button = if primary
-		then UIKit.primaryButton(column, label, props)
-		else UIKit.secondaryButton(column, label, props)
-	UIKit.padding(button.Instance, 0, BUTTON_PAD, 0, BUTTON_PAD)
-	Locale.apply(button.Instance, label)
-	button.onActivated(action)
-	return button
-end
-
--- Cette méthode permet de construire la colonne du menu (légende, REPRENDRE, RÉGLAGES, bouton de la démo en
--- entraînement, MENU PRINCIPAL) lorsque l'écran est construit.
-local function buildChoices(parent: Frame, leaveLabel: string, toggle: { label: () -> string, action: () -> () }?)
-	column = UIKit.frame({
+-- Cette méthode permet de construire la colonne de choix (et le rappel de la touche) lorsque l'écran est construit.
+local function buildChoices(
+	built: MenuPage.Page,
+	leaveLabel: string,
+	toggle: { label: () -> string, action: () -> () }?
+)
+	local column = UIKit.frame({
 		Name = "Choices",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(COLUMN.X, COLUMN.Y),
-		Size = UDim2.fromOffset(COLUMN_WIDTH, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		Parent = parent,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, COLUMN_TOP),
+		Size = UDim2.fromOffset(500, 300),
+		Parent = built.block,
 	})
 	UIKit.create("UIListLayout", {
 		FillDirection = Enum.FillDirection.Vertical,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, BUTTON_GAP),
+		Padding = UDim.new(0, CHOICE_GAP),
 		Parent = column,
 	})
-	-- La partie n'est pas en pause : le joueur reste exposé tant que le menu est ouvert
-	local legend = UIKit.frame({
-		Name = "Legend",
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(COLUMN_WIDTH, LEGEND_HEIGHT + LEGEND_MARGIN),
-		LayoutOrder = 0,
-		Parent = column,
+	resumeChoice = built.choice({
+		text = "REPRENDRE",
+		size = CHOICE_SIZE,
+		layoutOrder = 1,
+		parent = column,
+		action = function()
+			choose("resume")
+		end,
 	})
-	local legendText = UIKit.text({
-		Name = "Text",
-		Text = "La partie continue",
-		FontFace = F.BodySemi,
-		TextSize = UITheme.TextSize.Label,
-		TextColor3 = C.Bone,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.new(1, 0, 0, LEGEND_HEIGHT),
-		Parent = legend,
+	built.choice({
+		text = "RÉGLAGES",
+		size = CHOICE_SIZE,
+		layoutOrder = 2,
+		parent = column,
+		action = function()
+			choose("settings")
+		end,
 	})
-	Locale.apply(legendText, "La partie continue")
-	columnButton("REPRENDRE", 1, true, function()
-		choose("resume")
-	end)
-	columnButton("RÉGLAGES", 2, false, function()
-		choose("settings")
-	end)
-	-- Entraînement (#345, décision de l'utilisateur du 17/12) : MASQUER / AFFICHER LA DÉMO en 4e bouton secondaire
 	if toggle then
-		local toggleButton = columnButton(toggle.label(), 3, false, function()
-			toggle.action()
-			refreshToggle()
-		end)
-		-- Cette méthode permet de réécrire le libellé du bouton de la démo lorsque le menu s'ouvre ou qu'il vient d'être
-		-- cliqué.
+		local toggleChoice = built.choice({
+			text = toggle.label(),
+			size = CHOICE_SIZE,
+			layoutOrder = 3,
+			parent = column,
+			action = function()
+				toggle.action()
+				refreshToggle()
+			end,
+		})
+		-- Cette méthode permet de réécrire le libellé du choix de plus (texte et ombre) lorsque le menu s'ouvre ou qu'il
+		-- vient d'être cliqué.
 		refreshToggle = function()
-			Locale.apply(toggleButton.Instance, toggle.label())
+			local text = toggle.label()
+			for _, child in toggleChoice.button:GetChildren() do
+				if child:IsA("TextLabel") then
+					Locale.apply(child, text)
+				end
+			end
 		end
 	end
-	leaveButton = columnButton(leaveLabel, 4, false, function()
-		choose("leave")
-	end)
+	-- Écart avant l'action qui quitte la partie
+	leaveGap = UIKit.frame({
+		Name = "Gap",
+		BackgroundTransparency = 1,
+		LayoutOrder = 4,
+		Size = UDim2.fromOffset(1, LEAVE_GAP - CHOICE_GAP * 2),
+		Parent = column,
+	})
+	leaveChoice = built.choice({
+		text = leaveLabel,
+		size = CHOICE_SIZE,
+		layoutOrder = 5,
+		parent = column,
+		action = function()
+			choose("leave")
+		end,
+	})
+	-- Aide en bas au centre, touche en boîte comme sur l'écran d'équipement ; la partie n'est pas en pause : le joueur
+	-- reste exposé tant que le menu est ouvert
+	local hints = UIKit.hintRow(built.group, {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -MenuPage.HintBottom),
+	})
+	UIKit.keyHint(hints, 1, LocalSettings.keyText(PlayerSettings.MENU_KEY), "REPRENDRE")
+	UIKit.keyHint(hints, 2, nil, "LA PARTIE CONTINUE")
 end
 
 -- Cette méthode permet de construire le menu et de brancher la touche du menu et Échap lorsque le client démarre.
 function InGameMenu.init(newDeps: Deps)
-	if pageGui then
+	if page then
 		return
 	end
 	deps = newDeps
@@ -316,21 +312,13 @@ function InGameMenu.init(newDeps: Deps)
 		Name = "Backdrop",
 		Active = true,
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = C.Veil,
+		BackgroundColor3 = C.Black,
 		BackgroundTransparency = BACKDROP_TRANSPARENCY,
 		Parent = backdropGui,
 	})
-	local built = UIKit.create("ScreenGui", {
-		Name = "InGameMenu",
-		ResetOnSpawn = false,
-		IgnoreGuiInset = true,
-		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		DisplayOrder = PAGE_ORDER,
-		Enabled = false,
-		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
-	})
-	pageGui = built
-	buildChoices(UIKit.menuBlock(built).block, newDeps.leaveLabel or "MENU PRINCIPAL", newDeps.toggle)
+	local built = MenuPage.new("InGameMenu", 3, TITLE)
+	page = built
+	buildChoices(built, newDeps.leaveLabel or "MENU PRINCIPAL", newDeps.toggle)
 	InGameMenu.setLeaveVisible(leaveVisible)
 
 	UserInputService.InputBegan:Connect(onInputBegan)
@@ -362,8 +350,11 @@ end
 -- (#702) commence ou finit : pas de sortie avant la fin, Réglages gardés.
 function InGameMenu.setLeaveVisible(visible: boolean)
 	leaveVisible = visible
-	if leaveButton then
-		leaveButton.Instance.Visible = visible
+	if leaveChoice then
+		leaveChoice.button.Visible = visible
+	end
+	if leaveGap then
+		leaveGap.Visible = visible
 	end
 end
 

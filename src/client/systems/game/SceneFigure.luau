@@ -1,4 +1,4 @@
--- Personnage de décor des scènes du menu (Jouer et Inventaire : MenuScene ; démonstration des effets EffectStage #575) : clone du
+-- Personnage de décor des scènes du menu (accueil MenuScene, démonstration des effets EffectStage #575) : clone du
 -- StarterCharacter sans script ni physique, racine ancrée, debout sur un sol donné.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 

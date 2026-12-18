@@ -21,16 +21,6 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("LoadingRules.scale (#772)", function()
-		T.it("met le bloc de 1280 x 720 à l'échelle comme les menus, bornée entre 0,6 et 1,6", function()
-			T.expectNear(LoadingRules.scale(1280, 720), 1)
-			T.expectNear(LoadingRules.scale(1920, 1080), 1.5)
-			T.expectNear(LoadingRules.scale(1440, 1080), 1.125, nil, "4:3 : la largeur limite")
-			T.expectNear(LoadingRules.scale(800, 360), 0.6, nil, "téléphone : plancher")
-			T.expectNear(LoadingRules.scale(3840, 2160), 1.6, nil, "4K : plafond")
-		end)
-	end)
-
 	T.describe("LoadingRules libellés", function()
 		T.it("nomme la destination d'une téléportation", function()
 			T.expectEqual(LoadingRules.teleportLabel(true), LoadingRules.JOIN_LABEL)
@@ -92,7 +82,7 @@ return function(T, Loader)
 	end)
 
 	T.describe("LoadingRules apparence", function()
-		T.it("suit les volets de Transition (UITheme : Bone, Ground, Shutter, Oswald)", function()
+		T.it("suit les volets de Transition (UITheme : SunWhite, Ground, Shutter, Oswald)", function()
 			-- TweenInfo absent de Lune : UITheme n'en fait que des constantes
 			local fakeTweenInfo = {
 				new = function(time)
@@ -105,8 +95,7 @@ return function(T, Loader)
 			local function same(a, b)
 				return math.abs(a.R - b.R) < 1e-4 and math.abs(a.G - b.G) < 1e-4 and math.abs(a.B - b.B) < 1e-4
 			end
-			T.expectEqual(same(LoadingRules.PANEL_COLOR, UITheme.Colors.Bone), true)
-			T.expectEqual(LoadingRules.LAYOUT.LabelSize, UITheme.css(64))
+			T.expectEqual(same(LoadingRules.PANEL_COLOR, UITheme.Colors.SunWhite), true)
 			T.expectEqual(same(LoadingRules.TEXT_COLOR, UITheme.Colors.Ground), true)
 			T.expectEqual(LoadingRules.SHUTTER_TIME, UITheme.Motion.Shutter.Time)
 			T.expectEqual(LoadingRules.FONT_FAMILY, UITheme.Fonts.Display.Family)

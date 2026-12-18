@@ -168,22 +168,6 @@ function MapVoteRules.readMessage(data: any): Message?
 	return nil
 end
 
--- Cartes du vote sur l'écran de fin (#772 étape 6, sources/Fin.dc.html) : une rangée sur la largeur du tableau, 12 px
--- d'écart, 296 x 184 pour trois maps
-MapVoteRules.ROW_WIDTH = 912
-MapVoteRules.CARD_GAP = 12
-MapVoteRules.CARD_RATIO = 184 / 296
-MapVoteRules.CARD_MAX_WIDTH = 296
-
--- Cette méthode permet de donner la taille (px de maquette) d'une carte du vote lorsque l'écran de fin s'ouvre avec
--- `count` maps : la largeur de la rangée partagée entre elles, au plus 296 (moins de trois maps : cartes calées à
--- gauche, l'écran de fin ne déborde pas), la hauteur au même rapport que 296 x 184.
-function MapVoteRules.cardSize(count: number): (number, number)
-	local n = math.max(count, 1)
-	local width = math.min((MapVoteRules.ROW_WIDTH - MapVoteRules.CARD_GAP * (n - 1)) / n, MapVoteRules.CARD_MAX_WIDTH)
-	return width, width * MapVoteRules.CARD_RATIO
-end
-
 -- Cette méthode permet de donner les secondes entières restantes du vote lorsque le bandeau affiche le décompte :
 -- arrondies au-dessus, jamais négatives.
 function MapVoteRules.secondsLeft(closesAt: number, now: number): number

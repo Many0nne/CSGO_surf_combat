@@ -15,21 +15,13 @@ export type Snapshot = {
 	replay: boolean,
 	-- HUD masqué par le joueur (touche `hudKey`, HudToggle) : état de session, remis à false au retour au menu
 	hidden: boolean,
-	-- Classement tenu (Tab, croix bas, bouton SCORES ; #772 étape 5) : viseur, touches, vitesse, armes et fil masqués
-	scoreboard: boolean,
 }
 
 type Listener = (hud: Snapshot, previous: Snapshot) -> ()
 
 -- Instantané courant, remplacé (jamais modifié) à chaque changement : un abonné peut garder `previous`
-local current: Snapshot = table.freeze({
-	gameState = "MENU",
-	menuOpen = false,
-	scoped = false,
-	replay = false,
-	hidden = false,
-	scoreboard = false,
-})
+local current: Snapshot =
+	table.freeze({ gameState = "MENU", menuOpen = false, scoped = false, replay = false, hidden = false })
 local listeners: { Listener } = {}
 
 -- Cette méthode permet de prévenir les abonnés lorsqu'un ou plusieurs champs changent vraiment, en un seul instantané ;
@@ -82,11 +74,6 @@ end
 -- règle HUDRules.hudHidden décide où ce masquage s'applique.
 function HUDState.setHidden(hidden: boolean)
 	set("hidden", hidden)
-end
-
--- Cette méthode permet de signaler le classement tenu ou relâché (#772 étape 5) lorsque RoundHUD l'affiche ou le retire.
-function HUDState.setScoreboard(held: boolean)
-	set("scoreboard", held)
 end
 
 -- Cette méthode permet de signaler l'ouverture ou la fermeture du menu en partie (Réglages compris) lorsque InGameMenu

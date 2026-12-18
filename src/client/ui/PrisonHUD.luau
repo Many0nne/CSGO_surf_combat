@@ -162,9 +162,7 @@ function PrisonHUD.init()
 		BackgroundTransparency = 0.7,
 		Parent = holder,
 	})
-	-- Os tant que la prison est fermée, ambre à l'ouverture (setLockOpen ; #772 étape 5 : l'ambre dit « ce que tu dois
-	-- faire »)
-	barFill = UIKit.frame({ Name = "Fill", Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.Bone, Parent = track })
+	barFill = UIKit.frame({ Name = "Fill", Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.Accent, Parent = track })
 	noSign = buildNoSign(root)
 end
 

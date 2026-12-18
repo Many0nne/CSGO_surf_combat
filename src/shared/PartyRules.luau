@@ -44,15 +44,15 @@ PartyRules.JOINED = "joined"
 export type Status = "teleporting" | "studio" | "failed" | "full" | "notFound" | "notFriend" | "busy"
 
 local NOTICES: { [string]: string } = {
-	teleporting = "En route vers le serveur de ton ami…",
-	studio = "Téléportation impossible dans Studio",
-	failed = "Impossible de rejoindre ton ami, réessaie",
-	full = "Le serveur de ton ami est plein",
-	notFound = "Ton ami n'est plus dans le jeu",
-	notFriend = "Ce joueur n'est pas dans tes amis",
-	busy = "Téléportation déjà en cours",
+	teleporting = "EN ROUTE VERS LE SERVEUR DE TON AMI…",
+	studio = "TÉLÉPORTATION IMPOSSIBLE DANS STUDIO",
+	failed = "IMPOSSIBLE DE REJOINDRE TON AMI, RÉESSAIE",
+	full = "LE SERVEUR DE TON AMI EST PLEIN",
+	notFound = "TON AMI N'EST PLUS DANS LE JEU",
+	notFriend = "CE JOUEUR N'EST PAS DANS TES AMIS",
+	busy = "TÉLÉPORTATION DÉJÀ EN COURS",
 	-- Arrivée par une invitation ou REJOINDRE, mais l'ami n'est pas sur ce serveur (plein entre-temps, parti)
-	hostMissing = "Ton ami n'est pas sur ce serveur",
+	hostMissing = "TON AMI N'EST PAS SUR CE SERVEUR",
 }
 
 -- Cette méthode permet de créer le registre vide des groupes lorsque le serveur démarre.
@@ -204,6 +204,42 @@ function PartyRules.close(reg: Registry, id: number, playing: boolean): boolean
 		return true
 	end
 	return false
+end
+
+-- Cette méthode permet d'écrire la ligne « qui lance » du lobby lorsque le groupe change : seul, hôte, membre qui attend
+-- l'hôte, ou membre dont l'hôte est en partie ou au menu (il lance seul). `hostName` : nom de l'hôte (nil s'il est
+-- inconnu). Renvoie le gabarit français et ses paramètres (`{name}`), traduits à l'affichage par l'écran.
+function PartyRules.statusLine(
+	count: number,
+	isHost: boolean,
+	state: LaunchState,
+	hostPresence: Presence?,
+	hostName: string?
+): (string, { [string]: any }?)
+	if count <= 1 then
+		return "INVITE TES AMIS OU LANCE SEUL", nil
+	end
+	if isHost then
+		return "TU ES L'HÔTE · LANCER FAIT ENTRER TOUT LE LOBBY", nil
+	end
+	-- Nom de l'hôte inconnu : gabarits « TON HÔTE » à part (un nom de joueur ne doit pas passer par la traduction)
+	local args = if hostName then { name = string.upper(hostName) } else nil
+	if state == "waitHost" then
+		if not args then
+			return "EN ATTENTE DE L'HÔTE · TON HÔTE LANCE LA PARTIE", nil
+		end
+		return "EN ATTENTE DE L'HÔTE · {name} LANCE LA PARTIE", args
+	end
+	if hostPresence == "game" then
+		if not args then
+			return "TON HÔTE EST EN PARTIE · LANCE POUR LE REJOINDRE", nil
+		end
+		return "{name} EST EN PARTIE · LANCE POUR LE REJOINDRE", args
+	end
+	if not args then
+		return "TON HÔTE EST AU MENU · TU PEUX LANCER SEUL", nil
+	end
+	return "{name} EST AU MENU · TU PEUX LANCER SEUL", args
 end
 
 -- Cette méthode permet d'appliquer LANCER lorsqu'un joueur du lobby le choisit : il passe en partie, et s'il est l'hôte

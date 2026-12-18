@@ -1,19 +1,16 @@
--- Shop de la refonte (#772, étape 7 ; docs/ui.md « Shop et ouverture », SPEC section 7) : page vitrine du menu, plus de
--- salle 3D. Gabarit ReadingPage, bloc de 1280 x 720 (cotes de la maquette Shop de la refonte).
--- Colonne de gauche : les caisses en vente par monnaie (« Caisses en gemmes », et « Caisses en dollars » si le catalogue
--- en a), une ligne de 248 x 76 par caisse (nom, prix et icône, image de la caisse), choix actif en os plein. Zone
--- principale : la caisse en grand, ou le skin regardé en grand avec « ‹ Voir la caisse » ; nom en Display 68, ligne
--- dessous (« 1 skin au hasard parmi {n} », ou losanges, rareté, chance et remboursement d'un doublon) ; à droite,
--- « Caisse {nom} » puis OUVRIR {prix} en ambre, « Il te manque N » (solde trop bas, non cliquable) ou le bouton
--- indisponible avec son motif (tout obtenu, joueur restreint). Puis « Contenu n / total possédés », les chances par
--- rareté, et la grille du contenu (UIKit.skinCard : nom et chance, coche des possédés), du plus rare au plus courant,
--- deux rangées visibles puis défilement. Un clic sur une carte la regarde (anneau, teinte du décor, fondu croisé), un
--- second clic ou « ‹ Voir la caisse » revient à la caisse. Décor du menu (MenuDecor, voile vitrine) teinté par la rareté
--- du skin regardé, sinon du skin le plus rare de la caisse. Le « + » du solde ouvre les packs de gemmes
--- (CreditPackWindow). OUVRIR demande l'achat au serveur (remote `BuyCrate`, #393 : débit, tirage, remboursement d'un
--- doublon en une écriture) ; l'ouverture de test gratuite (admin, Studio : remote `OpenCrate`) est un bouton secondaire.
--- Refus : message ponctuel à la place de la ligne sous le titre (4 s). Tenues (#543) absentes (OUTFITS_ENABLED coupé ;
--- elles reviendraient dans l'Inventaire, SPEC section 1).
+-- Écran Shop (#347, onglet SHOP du menu, docs/ui.md « Shop ») : interface posée sur la salle de présentation
+-- (ShopScene), colonne à gauche sur fond de coin comme l'écran d'équipement. Vue d'ensemble : titre « CAISSES », les
+-- caisses en vente sont dans la vitrine (nom et prix sur leur étiquette), un clic sur une caisse ouvre la vue détail.
+-- Vue détail : « ‹ SHOP » (retour à la vitrine), nom de la caisse, contenu (#424 : un skin par ligne, vignette de
+-- l'arme habillée, rareté, chance en pour cent, total exactement 100 %, et remboursement d'un doublon), prix, ACHETER et
+-- passage à la caisse voisine. Aperçu d'un skin (#424) : survoler une ligne montre l'arme habillée en grand au-dessus
+-- de la caisse (ShopScene.preview), un clic la retient (glisser dans la salle la tourne), un second clic la relâche.
+-- ACHETER (#393, remote `BuyCrate`) : le serveur débite, tire et donne le skin (ou rembourse le doublon) en une écriture,
+-- puis la scène joue l'ouverture et la colonne laisse place à la révélation (« OBTENU » ou « DOUBLON · +N $ »,
+-- skin et rareté) jusqu'au clic. Pendant l'achat : « ACHAT… », pas de second clic ; tout le contenu possédé : ACHETER
+-- inactif « TOUT OBTENU » ; refus ou échec : message sous le bouton. Pour l'admin et dans Studio, ouverture de test
+-- gratuite en plus (#332, remote `OpenCrate`), sous ACHETER. Tenues (#543) : onglets CAISSES / TENUES de la vue
+-- d'ensemble, la caméra se retourne vers le portant ; un clic sur une tenue ouvre sa vue détail (OutfitShopPanel).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -27,685 +24,700 @@ local NetworkProtocol = require(Shared:WaitForChild("NetworkProtocol"))
 local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local WalletRules = require(Shared:WaitForChild("WalletRules"))
-local LocalInventory = require(script.Parent.Parent.systems.inventory.LocalInventory)
+local ShopScene = require(script.Parent.Parent.systems.game.ShopScene)
 local LocalWallet = require(script.Parent.Parent.systems.inventory.LocalWallet)
-local CrateReel = require(script.Parent.CrateReel)
 local CreditPackWindow = require(script.Parent.CreditPackWindow)
-local InventoryScreenRules = require(script.Parent.InventoryScreenRules)
-local MainMenu = require(script.Parent.MainMenu)
-local MenuDecor = require(script.Parent.MenuDecor)
-local ReadingPage = require(script.Parent.ReadingPage)
-local ShopScreenRules = require(script.Parent.ShopScreenRules)
+local MenuPage = require(script.Parent.MenuPage)
+local MenuShot = require(script.Parent.MenuShot)
+local OutfitShopPanel = require(script.Parent.OutfitShopPanel)
+local PurchaseStatus = require(script.Parent.PurchaseStatus)
 local UIKit = require(script.Parent.UIKit)
 
 local C = UITheme.Colors
 local F = UITheme.Fonts
-local TS = UITheme.TextSize
-local Motion = UITheme.Motion
-local Rules = ShopScreenRules
 
 local ShopScreen = {}
 
--- Cotes en px de maquette (bloc de 1280 x 720, sources/Shop.dc.html)
--- stylua: ignore
-local L = {
-	ColumnX      = 40,
-	ColumnY      = 84,
-	ColumnWidth  = 248,
-	ColumnGap    = 8,
-	HeaderHeight = 24,   -- en-tête d'un groupe de caisses (16 / 700, ligne de 24)
-	SectionGap   = 8,    -- marge en plus avant l'en-tête d'un groupe suivant
-	TestGap      = 16,   -- avant l'ouverture de test (admin, Studio), sous les caisses
-	RowHeight    = 76,
-	RowInset     = 12,   -- nom et prix à 12 px du bord gauche, 10 px du haut et du bas
-	RowInsetY    = 10,
-	RowLine      = 24,
-	RowImage     = 82,   -- image de la caisse : 82 px de large, à 8 px du bord droit et 10 du haut
-	RowImageRight = 8,
-	RowPriceIcon = 18,
-	RowPriceGap  = 6,
-	CrateX       = 628,  -- caisse en grand : 312 x 212
-	CrateY       = 84,
-	CrateSize    = Vector2.new(312, 212),
-	MainX        = 328,
-	MainWidth    = 912,
-	HeroY        = 90,   -- skin regardé en grand : centré dans 912 x 220
-	HeroHeight   = 220,
-	HeroSniper   = 860,  -- largeur de l'arme : AWP 860, M9 550 (maquette)
-	HeroKnife    = 550,
-	HeroFit      = 1.08, -- marge de UIKit.weaponSilhouette : cadre agrandi d'autant (comme l'Inventaire)
-	BackY        = 80,   -- « ‹ Voir la caisse »
-	BackHeight   = 44,
-	TitleBottom  = 402,  -- bas du titre et du bouton (bloc de 100 px à y = 302, aligné en bas)
-	NameHeight   = 74,   -- nom Display 68, ligne de 74
-	MetaHeight   = 28,
-	MetaGap      = 10,
-	RefundGap    = 6,
-	RefundIcon   = 22,
-	NameGap      = 24,   -- entre le nom et le bouton
-	BuyLabel     = 20,   -- « Caisse {nom} » 16 / 20, 6 px au-dessus du bouton
-	BuyLabelGap  = 6,
-	ButtonGap    = 12,
-	ButtonPad    = 20,   -- marge du texte du bouton d'achat (au moins 220 de large)
-	BuyIcon      = 24,
-	BuyGap       = 10,   -- entre « OUVRIR » et le prix
-	MissingPad   = 18,
-	MissingIcon  = 22,
-	ContentsY    = 426,  -- « Contenu n / total possédés » et chances par rareté, ligne de 40
-	ContentsHeight = 40,
-	OddsGap      = 20,
-	OddsItemGap  = 8,
-	GridY        = 474,
-	CardHeight   = 106,
-	CardGap      = 12,
-	Columns      = 5,
-	ScrollBar    = 4,
-	GridBottomPad = 20,
-}
-local CARD_WIDTH = (L.MainWidth - (L.Columns - 1) * L.CardGap) / L.Columns
-local NOTICE_TIME = 4 -- s d'un message ponctuel (SPEC section 5)
-local KNIFE_SLOT = "knife"
-local DEBUG_ATTRIBUTE = "DebugCrateOpening" -- Studio seulement, voir debugView
--- Motifs de refus du serveur (CrateService), en casse de phrase : messages ponctuels de la refonte
-local REFUSALS = {
-	rate = "Patiente un instant",
-	region = "Indisponible dans ta région",
-	failed = "Achat impossible, réessaie plus tard",
-	busy = "Achat déjà en cours",
-	loading = "Inventaire en chargement",
-	insufficient = "Solde insuffisant",
-	forbidden = "Réservé",
-	unknown = "Caisse inconnue",
-	empty = "Caisse vide",
-	owned = "Tout obtenu",
-	disabled = "Shop fermé",
-}
-local FALLBACK = "Échec de l'achat"
--- Motif du bouton indisponible, dans la ligne au-dessus (décision de l'étape 7)
-local UNAVAILABLE = { owned = "Tout obtenu", region = "Indisponible dans ta région" }
+-- Mise en page (px à 720 de haut), d'après la planche validée (docs/ui/shop/)
+local EDGE = MenuPage.Edge
+local LABEL_Y = MenuPage.TitleY -- « SHOP » au-dessus du grand titre
+local LABEL_SIZE = 20
+local TITLE_Y = LABEL_Y + 24
+local TITLE_SIZE = MenuPage.TitleSize
+local SUBTITLE_Y = TITLE_Y + TITLE_SIZE + 10
+local HEADER_Y = SUBTITLE_Y + 34 -- en-têtes CHANCE et SI DOUBLON au-dessus du contenu (#393)
+local HEADER_SIZE = UITheme.TextSize.Min
+local ROWS_Y = HEADER_Y + HEADER_SIZE + 6
+-- Une ligne par skin (#424) : 8 lignes de 30 px visibles laissent ACHETER et l'ouverture de test au-dessus du bas de
+-- l'écran ; au-delà (10 skins par caisse), la liste défile
+local ROW_STEP = 30
+local ROW_TEXT = 20
+local THUMB_X = 12 -- vignette de l'arme habillée, après la barre de rareté
+-- Vignette large : une AWP de profil est cinq fois plus longue que haute, à 88 px elle ne faisait que 15 px de haut
+local THUMB_SIZE = Vector2.new(128, 30)
+local NAME_X = THUMB_X + THUMB_SIZE.X + 10
+local RARITY_X = 270 -- colonne des raretés et chances (« EXCEPTIONNEL  1,07 % » tient avant le remboursement)
+local COLUMN_WIDTH = 470
+local MAX_ROWS = 8 -- lignes visibles du contenu, les suivantes au défilement
+local SCROLL_BAR = 3 -- barre de défilement du contenu, à droite de la colonne (hors des montants remboursés)
+local SCROLL_GAP = 8
+local REFUND_ICON = 24 -- liasse devant le remboursement (en dollars) d'un doublon, à droite de la ligne
+local REFUND_WIDTH = 70
+local BUY_SIZE = Vector2.new(160, 42)
+local STATUS_GAP = 10 -- entre ACHETER et le message de refus
+local TEST_GAP = 46 -- entre ACHETER et l'ouverture de test (admin, Studio), sous la place du message
+local PRICE_SIZE = 44
+local PRICE_ICON = 34 -- icône de la monnaie devant le prix (#391, #755)
+local PRICE_ICON_LIFT = 6
+-- Fond sombre de la colonne, sur toute la hauteur et effacé vers la droite (planche) : le fond de coin de l'écran
+-- d'équipement ne fonçait que le bas, le titre restait sur les caisses éclairées du rack de gauche
+local VEIL_WIDTH = 760
+local VEIL = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0.2),
+	NumberSequenceKeypoint.new(0.45, 0.45),
+	NumberSequenceKeypoint.new(1, 1),
+})
 
-type InfoLayer = { root: Frame, name: TextLabel, meta: Frame, parts: { Instance } }
-type CrateRow = { choice: UIKit.Choice, price: TextLabel, icon: Frame }
-type Grid = { frame: Frame, cards: { [string]: UIKit.SkinCard }, list: { ShopScreenRules.Card } }
+-- Voile de la salle (#480) : noir à l'ouverture du shop, sous l'interface, le temps que l'éclairage Future de la salle
+-- s'installe (ombres, lampes), puis fondu ; la salle « s'allume » au lieu d'apparaître à moitié éclairée. Non mesuré :
+-- durées à ajuster à l'œil
+local ROOM_VEIL_HOLD = 0.3 -- s noir après l'ouverture
+local ROOM_VEIL_FADE = TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
-local page: ReadingPage.Page
-local decor: MenuDecor.Decor? = nil
-local built = false
-local current = 1 -- caisse montrée (rang dans ShopCatalog.CRATES)
-local watched: string? = nil -- skin regardé (nil : la caisse)
-local interacted = false -- le joueur a choisi une caisse ou regardé un skin depuis l'ouverture (analytics)
-local crateRows: { [number]: CrateRow } = {}
-local crateImage: ImageLabel
-local heroBox: Frame
-local heroViews: { [string]: ViewportFrame } = {}
-local heroKey: string? = nil
-local backButton: TextButton
-local infoLayers: { InfoLayer } = {}
-local activeLayer = 1
-local infoKey: string? = nil
-local notice: TextLabel
-local noticeGeneration = 0
-local buyLabel: TextLabel
-local buyButton: UIKit.Control
-local buyVerb: TextLabel
-local buyAmount: TextLabel
-local buyIcon: Frame
-local missingBox: Frame
-local missingLabel: TextLabel
-local missingIcon: Frame
-local testButton: UIKit.Control
-local contentsCount: TextLabel
-local odds: Frame
-local scroller: ScrollingFrame
-local grids: { [number]: Grid } = {}
+local gui: ScreenGui
+local roomVeil: Frame
+local roomVeilShow = 0 -- numéro de la dernière ouverture, pour ignorer le fondu d'une ouverture déjà refermée
+local overview: Frame
+local detail: Frame
+local rows: ScrollingFrame
+local filet: Frame
+local priceRow: Frame
+local actions: Frame
+local title: { TextLabel }
+local subtitle: { TextLabel }
+local countLabel: { TextLabel }
+local price: { TextLabel }
+local priceIcon: Frame -- icône de la monnaie du prix (liasse ou gemme, #736, #755), repeinte à chaque caisse
+local position: TextLabel
+local back: MenuShot.Choice
+local current = 1
+-- Aperçu d'un skin (#424) : lignes du contenu et leur skin, ligne survolée, ligne retenue par un clic. Le survol n'agit
+-- qu'après HOVER_DELAY : en allant de la liste à ACHETER, la souris traverse des lignes sans les montrer
+local lines: { Frame } = {}
+local lineSkins: { string } = {}
+local hoveredRow: number? = nil
+local lockedRow: number? = nil
+local hoverToken = 0
+local HOVER_DELAY = 0.2
+local DIMMED = 0.6 -- atténuation des autres lignes pendant un aperçu
+local LOCKED_FILL = 0.9 -- fond os de la ligne retenue (transparence)
+-- Achat (#393) et ouverture de test (#332)
+local buyButton: Frame
+local buyStroke: UIStroke
+local buyChoice: MenuShot.Choice
+local buyOwned: TextLabel -- étiquette TOUT OBTENU
+local testRow: Frame
+local openChoice: MenuShot.Choice
+local status: TextLabel
+local reveal: Frame
+local revealHeading: { TextLabel }
+local revealTitle: { TextLabel }
+local revealRarity: { TextLabel }
 local requesting: string? = nil -- remote de la demande en vol (achat ou ouverture de test)
--- Numéro de la vue affichée, augmenté à chaque changement (caisse, shop fermé) : une réponse arrivée après un
+local navigation: { MenuShot.Choice } = {} -- « ‹ SHOP » et flèches de la caisse voisine, figés pendant une demande
+-- Numéro de la vue affichée, augmenté à chaque changement (caisse, vitrine, shop fermé) : une réponse arrivée après un
 -- changement n'est plus jouée
 local view = 0
 -- Dernière réponse d'achat réussie arrivée sans que sa vue soit affichée (menu quitté pendant l'achat) : montrée une
 -- fois au retour sur le shop, puis effacée (#400)
 local pendingPurchase: { crateId: string, result: any }? = nil
+local DEBUG_ATTRIBUTE = "DebugCrateOpening" -- Studio seulement, voir debugOpening
+local BUY_TEXT = "ACHETER"
+local BUYING_TEXT = "ACHAT…"
+local REPLAYED_TEXT = "ACHAT ÉCRIT" -- en-tête d'un achat rejoué au verdict inconnu (#400)
+local OPEN_TEXT = "OUVERTURE DE TEST  ·  GRATUITE"
+-- Joueur restreint (objets aléatoires payants, #395) : ACHETER inactif avec cette étiquette, refus `region` du serveur
+local REGION_TEXT = PurchaseStatus.REFUSALS.region
+-- Packs de crédits (#395) : bouton sous les gains du jour (MainMenu, en haut à droite), fenêtre CreditPackWindow
+local PACKS_TEXT = "+ GEMMES"
+local PACKS_Y = 100 -- sous « GAINS DU JOUR » de la barre du menu (68 à 90)
+local PACKS_SIZE = Vector2.new(124, 34)
+local shopColumn: Frame
+local shopVeil: Frame
+local overviewHints: Frame -- aide de la vitrine, hors de la colonne (bas de l'écran)
+local overviewTitle: { TextLabel }
+-- Vue d'ensemble montrée (#543) : la vitrine des caisses ou le portant des tenues, gardée d'une ouverture du shop à
+-- l'autre ; onglets CAISSES / TENUES sous le titre
+local section: "crates" | "outfits" = "crates"
+local sectionTabs: { [string]: { chip: TextLabel, choice: MenuShot.Choice } } = {}
+local TAB_Y = SUBTITLE_Y + 30
+local packButton: Frame
+-- Motifs de refus du serveur (CrateService), affichés sous ACHETER
+local REFUSALS = PurchaseStatus.labels({
+	forbidden = "RÉSERVÉ",
+	unknown = "CAISSE INCONNUE",
+	empty = "CAISSE VIDE",
+	owned = "TOUT OBTENU",
+})
+local paintActions: () -> ()
+local paintPackButton: () -> () = function() end
 
--- Cette méthode permet de donner le viewmodel d'une arme (attribut du Tool, sinon son nom) lorsqu'elle est dessinée.
-local function viewmodelOf(toolName: string): string
-	local folder = ReplicatedStorage:FindFirstChild("Tools")
-	local tool = folder and folder:FindFirstChild(toolName)
-	local viewmodel = tool and tool:GetAttribute("ViewmodelName")
-	return if type(viewmodel) == "string" then viewmodel else toolName
+-- Cette méthode permet de changer un texte et son ombre ensemble lorsqu'un libellé de l'écran change : `text` est le
+-- français (gabarit `{nom}` + `args`), traduit et suivi lors d'un changement de langue.
+local function setText(pair: { TextLabel }, text: string, args: { [string]: any }?)
+	for _, label in pair do
+		Locale.apply(label, text, args)
+	end
 end
 
--- Cette méthode permet de lire la caisse montrée lorsque l'écran se peint.
-local function crateAt(): ShopCatalog.Crate?
-	return ShopCatalog.CRATES[current]
+-- Cette méthode permet de poser un texte calculé (traduction d'un morceau + valeur) sur un texte et son ombre lorsqu'il
+-- doit suivre un changement de langue.
+local function bindText(pair: { TextLabel }, produce: () -> string)
+	for _, label in pair do
+		Locale.bind(label, produce)
+	end
 end
 
--- Cette méthode permet de savoir si le joueur local peut ouvrir une caisse gratuitement (Studio, ou rôle Admin affiché
--- par le serveur) lorsque l'ouverture de test se montre ou non ; le serveur revérifie de son côté.
-local function canOpen(): boolean
-	return RunService:IsStudio() or Players.LocalPlayer:GetAttribute("Role") == "Admin"
+-- Cette méthode permet de convertir une couleur du catalogue ({ r, g, b }) en Color3 lorsqu'une rareté est affichée.
+local function rgb(c: { number }): Color3
+	return Color3.fromRGB(c[1], c[2], c[3])
 end
 
--- Cette méthode permet de lire les cartes de la caisse montrée (contenu, chances, possédés) lorsque l'écran se peint.
-local function currentCards(): { ShopScreenRules.Card }
-	local crate = crateAt()
-	if not crate then
-		return {}
-	end
-	return Rules.cards(crate, InventoryRules.ITEMS, LocalInventory.owned())
+-- Cette méthode permet de poser un texte à ombre décalée dans la colonne lorsque l'écran est construit ; renvoie le
+-- texte et son ombre.
+local function label(parent: GuiObject, props: { [string]: any }, offset: number): { TextLabel }
+	props.ZIndex = 2
+	local text, shadow = UIKit.shadowedText(parent, props, offset)
+	return { text, shadow }
 end
 
--- Cette méthode permet de poser un texte de la page (Titillium, os, sans ombre) lorsqu'un morceau de l'écran se construit.
-local function bodyText(parent: Instance, props: { [string]: any }): TextLabel
-	local defaults: { [string]: any } = {
-		FontFace = F.BodySemi,
-		TextSize = TS.Label,
-		TextColor3 = C.Bone,
-		Parent = parent,
-	}
-	for key, value in props do
-		defaults[key] = value
-	end
-	return UIKit.text(defaults)
-end
-
--- Cette méthode permet de poser une rangée horizontale (UIListLayout) lorsqu'un morceau de l'écran aligne des éléments.
-local function hlist(parent: Instance, gap: number, align: Enum.HorizontalAlignment?): UIListLayout
-	return UIKit.create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = align or Enum.HorizontalAlignment.Left,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, gap),
-		Parent = parent,
-	})
-end
-
--- Cette méthode permet de donner à un bouton du shop sa largeur (220 au moins, `min-width` de la maquette ; au-delà, le
--- contenu plus `pad` de chaque côté) lorsque son contenu change ; contenu centré par sa rangée. AutomaticSize avec une
--- UIPadding le faisait 260 px de large au lieu de 220 (mesuré sur la superposition de l'étape 7 A).
-local function fitWidth(holder: GuiObject, layout: UIListLayout, pad: number)
-	local function fit()
-		-- Px écran ramenés en px de maquette (échelle du bloc et appui à 0,97 compris)
-		local factor = holder.AbsoluteSize.Y / UIKit.KIT.ButtonSize.Y
-		if factor <= 0 then
-			return
-		end
-		local content = layout.AbsoluteContentSize.X / factor
-		local width = math.max(UIKit.KIT.ButtonSize.X, math.ceil(content + 2 * pad))
-		if holder.Size.X.Offset ~= width then
-			holder.Size = UDim2.fromOffset(width, UIKit.KIT.ButtonSize.Y)
-		end
-	end
-	holder.Size = UDim2.fromOffset(UIKit.KIT.ButtonSize.X, UIKit.KIT.ButtonSize.Y)
-	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fit)
-	holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-end
-
--- Cette méthode permet de faire apparaître ou disparaître en fondu (Motion.Color, sans CanvasGroup) les textes, losanges
--- et icônes d'une couche de nom lorsque la caisse ou le skin regardé change ; `instant` pose l'état d'un coup.
-local function fadeLayer(layer: InfoLayer, shown: boolean, instant: boolean)
-	local target = if shown then 0 else 1
-	local function set(inst: Instance, prop: string)
-		if instant then
-			(inst :: any)[prop] = target
-		else
-			UIKit.tween(inst, Motion.Color, { [prop] = target })
-		end
-	end
-	set(layer.name, "TextTransparency")
-	for _, item in layer.meta:GetDescendants() do
-		if item:IsA("TextLabel") then
-			set(item, "TextTransparency")
-		elseif item:IsA("ImageLabel") then
-			-- Ombre des icônes de monnaie : gardée à sa transparence au repos (0,35) quand la couche est montrée
-			local rest = if item.Name == "IconShadow" then 0.35 else 0
-			if instant then
-				item.ImageTransparency = if shown then rest else 1
-			else
-				UIKit.tween(item, Motion.Color, { ImageTransparency = if shown then rest else 1 })
-			end
-		elseif item:IsA("Frame") and item.Name:match("^Diamond") then
-			set(item, "BackgroundTransparency")
-		end
-	end
-	layer.root.Visible = true
-end
-
--- Cette méthode permet de construire une couche du nom (nom Display 68 coupé par « … », ligne de 28 px dessous) lorsque
--- l'écran s'initialise ; deux couches se relaient pour le fondu croisé.
-local function buildInfoLayer(block: Frame, index: number): InfoLayer
-	local width = L.MainWidth - UIKit.KIT.ButtonSize.X - L.NameGap
-	local root = UIKit.frame({
-		Name = "Info" .. index,
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(L.MainX, L.TitleBottom - L.NameHeight - L.MetaHeight),
-		Size = UDim2.fromOffset(width, L.NameHeight + L.MetaHeight),
-		Parent = block,
-	})
-	local name = UIKit.text({
-		Name = "Name",
-		FontFace = F.Display,
-		TextSize = TS.NameMin,
-		TextColor3 = C.Bone,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Size = UDim2.new(1, 0, 0, L.NameHeight),
-		Parent = root,
-	})
-	local meta = UIKit.frame({
-		Name = "Meta",
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, L.NameHeight),
-		Size = UDim2.new(1, 0, 0, L.MetaHeight),
-		Parent = root,
-	})
-	hlist(meta, L.MetaGap)
-	return { root = root, name = name, meta = meta, parts = {} }
-end
-
--- Cette méthode permet de remplir la ligne sous le nom d'une couche : pour la caisse « 1 skin au hasard parmi {n} » ;
--- pour un skin, ses losanges, sa rareté, « {x} de chance » et « Si doublon +{n} » suivi de la liasse (remboursement en
--- dollars, ShopCatalog.refund).
-local function fillMeta(layer: InfoLayer, card: ShopScreenRules.Card?, total: number)
-	for _, part in layer.parts do
-		part:Destroy()
-	end
-	table.clear(layer.parts)
-	local meta = layer.meta
-	if not card then
-		local line = bodyText(meta, {
-			Name = "Count",
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, L.MetaHeight),
-		})
-		Locale.apply(line, "1 skin au hasard parmi {n}", { n = total })
-		table.insert(layer.parts, line)
-		return
-	end
-	table.insert(layer.parts, UIKit.rarityDiamonds(meta, card.rarity.id, { LayoutOrder = 1 }))
-	local rarity = bodyText(meta, {
-		Name = "Rarity",
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, L.MetaHeight),
-		LayoutOrder = 2,
-	})
-	Locale.apply(rarity, InventoryScreenRules.sentenceCase(card.rarity.label))
-	table.insert(layer.parts, rarity)
-	local chance = bodyText(meta, {
-		Name = "Chance",
-		TextColor3 = C.TextSoft,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, L.MetaHeight),
-		LayoutOrder = 3,
-	})
-	Locale.apply(chance, "{chance} de chance", { chance = ShopCatalog.chanceLabel(card.chance) })
-	table.insert(layer.parts, chance)
-	local refund = UIKit.frame({
-		Name = "Refund",
-		BackgroundTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, L.MetaHeight),
-		LayoutOrder = 4,
-		Parent = meta,
-	})
-	hlist(refund, L.RefundGap)
-	local amount = bodyText(refund, {
-		Name = "Amount",
-		TextColor3 = C.TextSoft,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, L.MetaHeight),
-		LayoutOrder = 1,
-	})
-	Locale.apply(amount, "Si doublon +{n}", { n = WalletRules.format(ShopCatalog.refund(card.rarity.id)) })
-	UIKit.dollarIcon(refund, L.RefundIcon, { LayoutOrder = 2 })
-	table.insert(layer.parts, refund)
-end
-
--- Cette méthode permet de montrer le nom et la ligne de la caisse ou du skin regardé en fondu croisé (couche entrante,
--- couche sortante) lorsqu'ils changent ; `instant` sans fondu.
-local function showInfo(cards: { ShopScreenRules.Card }, instant: boolean)
-	local crate = crateAt()
-	local key = (if crate then crate.id else "") .. "|" .. (watched or "")
-	if key == infoKey and not instant then
-		return
-	end
-	infoKey = key
-	local card = Rules.card(cards, watched)
-	local incoming = if instant then activeLayer else 3 - activeLayer
-	local outgoing = 3 - incoming
-	local layer = infoLayers[incoming]
-	if card then
-		Locale.apply(layer.name, card.name)
-	elseif crate then
-		Locale.apply(layer.name, crate.name)
-	else
-		layer.name.Text = ""
-	end
-	fillMeta(layer, card, #cards)
-	if not instant then
-		fadeLayer(layer, false, true)
-	end
-	fadeLayer(layer, true, instant)
-	fadeLayer(infoLayers[outgoing], false, instant)
-	activeLayer = incoming
-end
-
--- Cette méthode permet de montrer la caisse en grand, ou le skin regardé en grand (un rendu par viewmodel et par skin,
--- gardé une fois construit), en fondu croisé lorsque la caisse ou le skin regardé change.
-local function showHero(cards: { ShopScreenRules.Card }, instant: boolean)
-	local crate = crateAt()
-	local card = Rules.card(cards, watched)
-	local key = if card then card.viewmodel .. "|" .. card.skin else nil
-	-- Caisse en grand : son image (ShopScreenRules.CRATE_IMAGES), visible sans skin regardé
-	local image = if crate then Rules.CRATE_IMAGES[crate.id] else nil
-	if image then
-		crateImage.Image = image
-	end
-	local crateShown = card == nil and image ~= nil
-	if instant then
-		crateImage.ImageTransparency = if crateShown then 0 else 1
-	else
-		UIKit.tween(crateImage, Motion.Color, { ImageTransparency = if crateShown then 0 else 1 })
-	end
-	backButton.Visible = card ~= nil
-	if key == heroKey then
-		return
-	end
-	heroKey = key
-	if card and key and not heroViews[key] then
-		local weapon = crate and InventoryRules.item(crate.weapon)
-		local width = if weapon and weapon.slot == KNIFE_SLOT then L.HeroKnife else L.HeroSniper
-		local frame = UIKit.frame({
-			Name = "Frame" .. key,
-			BackgroundTransparency = 1,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromOffset(width * L.HeroFit, L.HeroHeight * L.HeroFit),
-			Parent = heroBox,
-		})
-		local viewport =
-			UIKit.weaponSilhouette(frame, viewmodelOf(card.viewmodel), width / L.HeroHeight, true, card.skin)
-		UIKit.addEnvironmentSky(viewport)
-		viewport.Name = "Hero" .. key
-		viewport.ImageTransparency = 1
-		viewport.Visible = false
-		heroViews[key] = viewport
-	end
-	for name, viewport in heroViews do
-		if name == key then
-			viewport.Visible = true
-			if instant then
-				viewport.ImageTransparency = 0
-			else
-				UIKit.tween(viewport, Motion.Color, { ImageTransparency = 0 })
-			end
-		elseif viewport.Visible then
-			if instant then
-				viewport.ImageTransparency = 1
-				viewport.Visible = false
-			else
-				UIKit.tween(viewport, Motion.Color, { ImageTransparency = 1 }).Completed:Once(function()
-					if heroKey ~= name then
-						viewport.Visible = false
-					end
-				end)
+-- Cette méthode permet de mettre en avant la ligne du skin montré en aperçu, les autres atténuées, lorsque l'aperçu
+-- change ; `row` nil rend toutes les lignes (transparence d'origine gardée en attribut).
+local function highlightRow(row: number?)
+	for i, line in lines do
+		local dim = if row and i ~= row then DIMMED else 0
+		for _, item in line:GetDescendants() do
+			local property = if item:IsA("TextLabel")
+				then "TextTransparency"
+				elseif item:IsA("ImageLabel") or item:IsA("ViewportFrame") then "ImageTransparency"
+				elseif item:IsA("Frame") then "BackgroundTransparency"
+				else nil
+			if property then
+				local base = item:GetAttribute("BaseTransparency")
+				if type(base) ~= "number" then
+					base = (item :: any)[property]
+					item:SetAttribute("BaseTransparency", base)
+				end
+				(item :: any)[property] = base + (1 - base) * dim
 			end
 		end
+		line.BackgroundTransparency = if i == lockedRow then LOCKED_FILL else 1
 	end
 end
 
--- Cette méthode permet de peindre le bouton d'achat (OUVRIR {prix}, « Il te manque N », ou indisponible avec son motif
--- au-dessus), l'ouverture de test et le « + » du solde lorsque la caisse, le solde, l'inventaire, la restriction ou une
--- demande changent.
-local function paintBuy()
-	local crate = crateAt()
-	if not (built and crate) then
-		return
-	end
-	local currency = ShopCatalog.currencyOf(crate)
-	local owned = LocalInventory.owned()
-	local state = Rules.buyState({
-		allOwned = ShopCatalog.allOwned(crate, InventoryRules.ITEMS, owned),
-		restricted = ShopCatalog.isPaidRandom(crate) and LocalWallet.restricted() == true,
-		busy = requesting ~= nil,
-		balance = LocalWallet.balance(currency),
-		price = crate.price,
-	})
-	local reason = state.reason
-	if reason then
-		Locale.apply(buyLabel, UNAVAILABLE[reason] or reason)
-	else
-		Locale.bind(buyLabel, function()
-			return Locale.t("Caisse {name}", { name = Rules.crateLabel(Locale.t(crate.name)) })
-		end)
-	end
-	buyButton.Instance.Visible = state.kind ~= "missing"
-	buyButton.setEnabled(state.enabled)
-	buyAmount.Text = ShopCatalog.priceLabel(crate)
-	UIKit.setCurrencyIcon(buyIcon, currency)
-	missingBox.Visible = state.kind == "missing"
-	if state.kind == "missing" then
-		Locale.apply(missingLabel, "Il te manque {n}", { n = WalletRules.format(state.missing) })
-		UIKit.setCurrencyIcon(missingIcon, currency)
-	end
-	testButton.Instance.Visible = canOpen()
-	testButton.setEnabled(requesting == nil)
-	MainMenu.setPacksButton(
-		(page.isShown() or CreditPackWindow.isOpen())
-			and requesting == nil
-			and (GemPacks.isReady() or RunService:IsStudio())
-			and LocalWallet.restricted() == false
-	)
+-- Cette méthode permet de montrer le skin de la ligne survolée, sinon celui de la ligne retenue (aucun : plan détail),
+-- lorsque le survol ou la ligne retenue change.
+local function showPreview()
+	local row = hoveredRow or lockedRow
+	ShopScene.preview(if row then lineSkins[row] else nil)
+	highlightRow(row)
 end
 
--- Cette méthode permet de peindre la ligne « Contenu n / total possédés » et les chances par rareté (losanges, nom,
--- pour cent ; une rareté absente n'est pas listée) lorsque la caisse ou l'inventaire changent.
-local function paintContents(cards: { ShopScreenRules.Card })
-	Locale.apply(contentsCount, "{n} / {total} possédés", { n = Rules.ownedCount(cards), total = #cards })
-	for _, child in odds:GetChildren() do
-		if child:IsA("GuiObject") then
-			child:Destroy()
-		end
-	end
-	for order, entry in Rules.odds(cards) do
-		local item = UIKit.frame({
-			Name = "Odds_" .. entry.rarity.id,
-			BackgroundTransparency = 1,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, L.ContentsHeight),
-			LayoutOrder = order,
-			Parent = odds,
-		})
-		hlist(item, L.OddsItemGap)
-		UIKit.rarityDiamonds(item, entry.rarity.id, { LayoutOrder = 1 })
-		local name = bodyText(item, {
-			Name = "Name",
-			TextSize = TS.Detail,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, L.ContentsHeight),
-			LayoutOrder = 2,
-		})
-		Locale.apply(name, InventoryScreenRules.sentenceCase(entry.rarity.label))
-		bodyText(item, {
-			Name = "Chance",
-			Text = ShopCatalog.chanceLabel(entry.chance),
-			TextSize = TS.Detail,
-			TextColor3 = C.TextSoft,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, L.ContentsHeight),
-			LayoutOrder = 3,
-		})
-	end
-end
-
-local paintView: (instant: boolean) -> ()
-
--- Cette méthode permet de regarder une carte (ou de revenir à la caisse si elle l'était déjà) lorsque le joueur la touche.
-local function onCard(skin: string)
-	watched = if watched == skin then nil else skin
-	interacted = true
-	paintView(false)
-end
-
--- Cette méthode permet de construire (une fois par caisse) ou de montrer la grille du contenu de la caisse montrée
--- (cartes de 172,8 x 106, 5 par ligne, du plus rare au plus courant) et de marquer les possédées et la regardée,
--- lorsque la caisse, l'inventaire ou le regard changent.
-local function paintGrid(cards: { ShopScreenRules.Card })
-	local grid = grids[current]
-	if not grid then
-		local frame = UIKit.frame({
-			Name = "Crate" .. current,
-			BackgroundTransparency = 1,
-			Size = UDim2.fromOffset(L.MainWidth, 0),
-			Parent = scroller,
-		})
-		grid = { frame = frame, cards = {}, list = cards }
-		for index, card in cards do
-			local column, row = (index - 1) % L.Columns, (index - 1) // L.Columns
-			local cardView = UIKit.skinCard(frame, {
-				viewmodel = viewmodelOf(card.viewmodel),
-				skinId = card.skin,
-				rarity = card.rarity.id,
-				name = InventoryScreenRules.skinLabel(card.name),
-				detail = ShopCatalog.chanceLabel(card.chance),
-				size = Vector2.new(CARD_WIDTH, L.CardHeight),
-			}, {
-				Name = "Card_" .. card.skin,
-				Position = UDim2.fromOffset(column * (CARD_WIDTH + L.CardGap), row * (L.CardHeight + L.CardGap)),
-			})
-			local skin = card.skin
-			cardView.onActivated(function()
-				onCard(skin)
-			end)
-			grid.cards[skin] = cardView
-		end
-		local rows = math.ceil(#cards / L.Columns)
-		frame.Size =
-			UDim2.fromOffset(L.MainWidth, math.max(0, rows * L.CardHeight + (rows - 1) * L.CardGap) + L.GridBottomPad)
-		grids[current] = grid
-	end
-	for index, other in grids do
-		other.frame.Visible = index == current
-	end
-	scroller.CanvasSize = UDim2.fromOffset(0, grid.frame.Size.Y.Offset)
-	for _, card in cards do
-		local cardView = grid.cards[card.skin]
-		if cardView then
-			cardView.setWatched(card.skin == watched)
-			cardView.setTag(if card.owned then "owned" else nil)
-		end
-	end
-end
-
--- Cette méthode permet de marquer la caisse montrée dans la colonne (aplat os, texte Ground ; prix et nom suivent)
--- lorsqu'elle change.
-local function paintColumn()
-	for index, row in crateRows do
-		local active = index == current
-		row.choice.setActive(active)
-		row.price.TextColor3 = if active then C.Ground else C.Bone
-	end
-end
-
--- Cette méthode permet de tout repeindre (colonne, grand rendu, nom, bouton, contenu, grille, teinte du décor) lorsque
--- la caisse, le skin regardé ou l'inventaire changent ; `instant` sans fondu.
-paintView = function(instant: boolean)
-	if not built then
-		return
-	end
-	local cards = currentCards()
-	if watched and not Rules.card(cards, watched) then
-		watched = nil
-	end
-	paintColumn()
-	showHero(cards, instant)
-	showInfo(cards, instant)
-	paintBuy()
-	paintContents(cards)
-	paintGrid(cards)
-	if decor and page.isShown() then
-		decor.setTint(Rules.tint(cards, watched), instant)
-	end
-end
-
--- Cette méthode permet de montrer une caisse (la caisse en grand, sans skin regardé, grille en haut) lorsque le joueur
--- la choisit dans la colonne.
-local function selectCrate(index: number, instant: boolean?)
-	if not ShopCatalog.CRATES[index] then
-		return
-	end
-	if index ~= current then
-		view += 1
-	end
-	current = index
-	watched = nil
-	scroller.CanvasPosition = Vector2.zero
-	paintView(instant == true)
-end
-
--- Cette méthode permet d'afficher un message ponctuel à la place de la ligne sous le titre (os, 4 s, SPEC section 5)
--- lorsque le serveur refuse un achat ou que le résultat d'une ouverture tient en une ligne ; `text` est le français.
-local function showNotice(text: string, args: { [string]: any }?)
-	noticeGeneration += 1
-	local generation = noticeGeneration
-	Locale.apply(notice, text, args)
-	notice.Visible = true
-	for _, layer in infoLayers do
-		layer.meta.Visible = false
-	end
-	task.delay(NOTICE_TIME, function()
-		if generation == noticeGeneration then
-			notice.Visible = false
-			for _, layer in infoLayers do
-				layer.meta.Visible = true
-			end
+-- Cette méthode permet de suivre la ligne survolée (nil : aucune) lorsque la souris entre dans une ligne ou en sort ;
+-- l'aperçu ne suit qu'après HOVER_DELAY sur la même ligne.
+local function setHovered(row: number?)
+	hoveredRow = row
+	hoverToken += 1
+	local token = hoverToken
+	task.delay(HOVER_DELAY, function()
+		if token == hoverToken then
+			showPreview()
 		end
 	end)
 end
 
--- Cette méthode permet de jouer l'ouverture d'une réponse réussie (bande qui défile puis résultat, CrateReel) lorsque le
--- serveur a donné le skin (ou remboursé le doublon) ; `replayed` (#400) : ni « Nouveau skin » ni « Déjà possédé ».
-local function presentResult(crate: ShopCatalog.Crate, result: any)
-	local added: boolean? = if result.replayed == true then nil else result.added ~= false
-	CrateReel.play({
-		crate = crate,
-		skin = result.skinId,
-		added = added,
-		refund = if type(result.refund) == "number" then result.refund else 0,
-		onClosed = function()
-			if page.isShown() then
-				paintView(false)
+-- Cette méthode permet de retenir l'aperçu d'une ligne (ou de le relâcher si elle l'était déjà) lorsque le joueur la
+-- clique ; l'aperçu suit tout de suite.
+local function toggleLock(row: number)
+	lockedRow = if lockedRow == row then nil else row
+	hoveredRow = nil
+	hoverToken += 1
+	showPreview()
+end
+
+-- Cette méthode permet de retirer l'aperçu (ni ligne survolée ni retenue) lorsque la caisse, la vue ou l'écran change,
+-- ou qu'une ouverture va se jouer.
+local function clearPreview()
+	hoveredRow, lockedRow = nil, nil
+	hoverToken += 1
+	ShopScene.preview(nil)
+	highlightRow(nil)
+end
+
+-- Cette méthode permet de remplir la vue détail pour la caisse courante (nom, un skin par ligne avec sa vignette, prix,
+-- place dans la liste) lorsque le joueur ouvre une caisse ou passe à la voisine.
+local function paintDetail()
+	local crate = ShopCatalog.CRATES[current]
+	if not crate then
+		return
+	end
+	clearPreview()
+	setText(title, crate.name)
+	setText(subtitle, ShopCatalog.subtitle(crate, InventoryRules.ITEMS))
+	for _, child in rows:GetChildren() do
+		child:Destroy()
+	end
+	table.clear(lines)
+	table.clear(lineSkins)
+	local contents = ShopCatalog.contents(crate, InventoryRules.ITEMS)
+	local chances = ShopCatalog.chances(contents)
+	for i, row in contents do
+		local color = rgb(row.rarity.color)
+		local line = UIKit.frame({
+			Name = "Row" .. i,
+			BackgroundColor3 = C.Bone,
+			BackgroundTransparency = 1,
+			Position = UDim2.fromOffset(0, (i - 1) * ROW_STEP),
+			Size = UDim2.fromOffset(COLUMN_WIDTH, ROW_STEP),
+			Parent = rows,
+		})
+		lines[i] = line
+		lineSkins[i] = row.skin
+		-- Zone de survol et de clic de la ligne entière (aperçu du skin)
+		local hit = UIKit.button({
+			Name = "Hit",
+			Text = "",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 4,
+			Parent = line,
+		})
+		hit.MouseEnter:Connect(function()
+			setHovered(i)
+		end)
+		hit.MouseLeave:Connect(function()
+			if hoveredRow == i then
+				setHovered(nil)
 			end
-		end,
+		end)
+		hit.Activated:Connect(function()
+			toggleLock(i)
+		end)
+		UIKit.frame({
+			Name = "Bar",
+			Position = UDim2.fromOffset(0, (ROW_STEP - ROW_TEXT) / 2),
+			Size = UDim2.fromOffset(4, ROW_TEXT),
+			BackgroundColor3 = color,
+			Parent = line,
+		})
+		-- Vignette : l'arme habillée de ce skin, de profil (rendu des cartes de skin de l'écran ARMES) ; un effet de tir
+		-- (#566) montre l'AWP dans le skin qui l'inspire
+		local thumb = UIKit.frame({
+			Name = "Thumb",
+			BackgroundTransparency = 1,
+			Position = UDim2.fromOffset(THUMB_X, (ROW_STEP - THUMB_SIZE.Y) / 2),
+			Size = UDim2.fromOffset(THUMB_SIZE.X, THUMB_SIZE.Y),
+			ZIndex = 2,
+			Parent = line,
+		})
+		local rowItem = InventoryRules.item(row.skin)
+		local thumbSkin = if rowItem and rowItem.type == InventoryRules.Type.EFFECT
+			then rowItem.inspiredBy
+			else row.skin
+		UIKit.weaponSilhouette(thumb, row.viewmodel, THUMB_SIZE.X / THUMB_SIZE.Y, true, thumbSkin).ZIndex = 2
+		label(line, {
+			Name = "Skin",
+			Text = row.name,
+			FontFace = F.DisplayText,
+			TextSize = ROW_TEXT,
+			TextColor3 = C.Bone,
+			Position = UDim2.fromOffset(NAME_X, 0),
+			Size = UDim2.fromOffset(RARITY_X - NAME_X, ROW_STEP),
+		}, 2)
+		local rarityLabel = label(line, {
+			Name = "Rarity",
+			FontFace = F.Display,
+			TextSize = 18,
+			TextColor3 = color,
+			Position = UDim2.fromOffset(RARITY_X, 0),
+			Size = UDim2.fromOffset(COLUMN_WIDTH - RARITY_X - REFUND_WIDTH, ROW_STEP),
+		}, 1)
+		-- Rareté (traduite) puis chance : recalculée au changement de langue
+		bindText(rarityLabel, function()
+			return Locale.t(row.rarity.label) .. "  " .. ShopCatalog.chanceLabel(chances[i] or 0)
+		end)
+		-- Remboursement d'un doublon (#393) : montant puis liasse, calé à droite de la ligne
+		local refund = UIKit.frame({
+			Name = "Refund",
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.fromOffset(COLUMN_WIDTH, 0),
+			Size = UDim2.fromOffset(REFUND_WIDTH, ROW_STEP),
+			Parent = line,
+		})
+		UIKit.create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 5),
+			Parent = refund,
+		})
+		UIKit.dollarIcon(refund, REFUND_ICON, { LayoutOrder = 2 })
+		UIKit.text({
+			Name = "Amount",
+			Text = WalletRules.format(ShopCatalog.refund(row.rarity.id)),
+			FontFace = F.Display,
+			TextSize = 18,
+			TextColor3 = C.TextSoft,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, ROW_STEP),
+			LayoutOrder = 1,
+			ZIndex = 2,
+			Parent = refund,
+		})
+	end
+	local visible = math.min(#contents, MAX_ROWS)
+	rows.Size = UDim2.fromOffset(COLUMN_WIDTH + SCROLL_GAP + SCROLL_BAR, visible * ROW_STEP)
+	rows.CanvasSize = UDim2.fromOffset(0, #contents * ROW_STEP)
+	rows.CanvasPosition = Vector2.zero
+	local below = ROWS_Y + visible * ROW_STEP + 10
+	filet.Position = UDim2.fromOffset(EDGE, below)
+	priceRow.Position = UDim2.fromOffset(EDGE, below + 14)
+	local actionsY = below + 14 + PRICE_SIZE + 26
+	actions.Position = UDim2.fromOffset(EDGE, actionsY)
+	status.Position = UDim2.fromOffset(EDGE, actionsY + BUY_SIZE.Y + STATUS_GAP)
+	testRow.Position = UDim2.fromOffset(EDGE, actionsY + BUY_SIZE.Y + TEST_GAP)
+	setText(price, ShopCatalog.priceLabel(crate))
+	UIKit.setCurrencyIcon(priceIcon, ShopCatalog.currencyOf(crate))
+	Locale.apply(position, "CAISSE  {n} / {total}", { n = current, total = #ShopCatalog.CRATES })
+	paintActions()
+end
+
+-- Cette méthode permet d'ouvrir la vue détail d'une caisse (glissement de la caméra jusqu'au socle) lorsque le joueur
+-- la clique dans la vitrine ou passe à la voisine.
+local function openCrate(index: number)
+	if not ShopCatalog.CRATES[index] then
+		return
+	end
+	current = index
+	view += 1
+	OutfitShopPanel.close()
+	overview.Visible = false
+	detail.Visible = true
+	paintDetail()
+	ShopScene.showCrate(index)
+end
+
+-- Cette méthode permet de revenir à la vitrine (toutes les caisses) lorsque le joueur clique « ‹ SHOP » ou que l'écran
+-- s'ouvre.
+local function openOverview()
+	view += 1
+	clearPreview()
+	OutfitShopPanel.close()
+	overview.Visible = true
+	detail.Visible = false
+	back.reset()
+	local outfits = section == "outfits"
+	setText(overviewTitle, if outfits then "TENUES" else "CAISSES")
+	if outfits then
+		setText(countLabel, "{n} EN VENTE  ·  ACHAT DIRECT, SANS TIRAGE", { n = #ShopScene.outfits() })
+	else
+		local withEffects = false
+		for _, crate in ShopCatalog.CRATES do
+			withEffects = withEffects or ShopCatalog.isEffectCrate(crate)
+		end
+		setText(
+			countLabel,
+			if withEffects
+				then "{n} EN VENTE  ·  SKINS ET EFFETS DE TIR"
+				else "{n} EN VENTE  ·  UNE PAR ARME ET PAR SÉRIE",
+			{ n = #ShopCatalog.CRATES }
+		)
+	end
+	-- Aide refaite : son action est liée à la langue (UIKit.keyHint), pas à réécrire par-dessus
+	for _, child in overviewHints:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	UIKit.keyHint(
+		overviewHints,
+		1,
+		"CLIC",
+		if outfits then "VOIR LA TENUE ET ACHETER" else "VOIR LE CONTENU ET ACHETER"
+	)
+	for key, tab in sectionTabs do
+		local on = key == section
+		tab.chip.BackgroundTransparency = if on then 0 else 1
+		tab.chip.TextColor3 = if on then C.Ground else C.TextSoft
+		tab.choice.setEnabled(not on)
+	end
+	if outfits then
+		ShopScene.showRack()
+	else
+		ShopScene.showOverview()
+	end
+end
+
+-- Cette méthode permet de passer de la vitrine des caisses au portant des tenues (ou l'inverse) lorsque le joueur
+-- touche un onglet de la vue d'ensemble : la caméra se retourne en glissant.
+local function openSection(key: "crates" | "outfits")
+	section = if key == "outfits" and not InventoryRules.OUTFITS_ENABLED then "crates" else key -- tenues retirées (#704)
+	openOverview()
+end
+
+-- Cette méthode permet d'ouvrir la vue détail d'une tenue (#543) lorsque le joueur la clique au portant : la colonne de
+-- la vue d'ensemble laisse place à celle de la tenue.
+local function openOutfit(index: number)
+	if not InventoryRules.OUTFITS_ENABLED then
+		return -- tenues retirées du jeu (#704)
+	end
+	view += 1
+	clearPreview()
+	overview.Visible = false
+	detail.Visible = false
+	OutfitShopPanel.open(index)
+	paintPackButton()
+end
+
+-- Cette méthode permet de construire la vue d'ensemble (titre, nombre de caisses, aide en bas à gauche) lorsque l'écran
+-- est construit.
+local function buildOverview(column: Frame, root: Frame)
+	overview =
+		UIKit.frame({ Name = "Overview", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = column })
+	label(overview, {
+		Name = "Label",
+		Text = "SHOP",
+		FontFace = F.DisplayMedium,
+		TextSize = LABEL_SIZE,
+		TextColor3 = C.TextSoft,
+		Position = UDim2.fromOffset(EDGE, LABEL_Y),
+		Size = UDim2.fromOffset(200, LABEL_SIZE + 4),
+	}, 2)
+	overviewTitle = label(overview, {
+		Name = "Title",
+		Text = "CAISSES",
+		FontFace = F.Display,
+		TextSize = TITLE_SIZE,
+		TextColor3 = C.Bone,
+		Position = UDim2.fromOffset(EDGE, TITLE_Y),
+		Size = UDim2.fromOffset(COLUMN_WIDTH, TITLE_SIZE + 6),
+	}, 3)
+	local text, shadow = UIKit.accentLabel(overview, {
+		Name = "Count",
+		Position = UDim2.fromOffset(EDGE + 1, SUBTITLE_Y),
+		Size = UDim2.fromOffset(COLUMN_WIDTH, 18),
 	})
+	countLabel = { text, shadow }
+	-- Onglets CAISSES / TENUES (#543) : celui affiché en boîte ambre, l'autre en texte atténué cliquable
+	local tabs = UIKit.frame({
+		Name = "Sections",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(EDGE, TAB_Y),
+		Size = UDim2.fromOffset(COLUMN_WIDTH, 26),
+		Parent = overview,
+	})
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 6),
+		Parent = tabs,
+	})
+	-- Tenues retirées du jeu (#704) : pas d'onglets (ni de choix à naviguer), le titre CAISSES reste seul
+	tabs.Visible = InventoryRules.OUTFITS_ENABLED
+	local sections = if InventoryRules.OUTFITS_ENABLED
+		then { { key = "crates", text = "CAISSES" }, { key = "outfits", text = "TENUES" } }
+		else {}
+	for order, entry in sections do
+		local chip = UIKit.tag(tabs, "Tab" .. order, order, C.Accent, C.TextSoft)
+		chip.BackgroundTransparency = 1
+		chip.TextColor3 = C.TextSoft
+		Locale.apply(chip, entry.text)
+		local key = entry.key :: "crates" | "outfits"
+		local choice = MenuShot.textChoice({
+			text = "",
+			font = F.Display,
+			size = UITheme.TextSize.Min,
+			color = C.TextSoft,
+			parent = chip,
+			action = function()
+				openSection(key)
+			end,
+		})
+		choice.button.Size = UDim2.fromScale(1, 1)
+		choice.button.Position = UDim2.new()
+		choice.button.AnchorPoint = Vector2.zero
+		sectionTabs[entry.key] = { chip = chip, choice = choice }
+	end
+	-- L'aide n'est pas dans la colonne (qui descend sous la barre de Roblox) : elle tient le bas de l'écran
+	local hints = UIKit.hintRow(root, {
+		Name = "OverviewHints",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, EDGE, 1, -18),
+	})
+	UIKit.keyHint(hints, 1, "CLIC", "VOIR LE CONTENU ET ACHETER")
+	overviewHints = hints
+	overview:GetPropertyChangedSignal("Visible"):Connect(function()
+		hints.Visible = overview.Visible and not CreditPackWindow.isOpen()
+	end)
+end
+
+-- Cette méthode permet de changer le texte d'un choix et de son ombre ensemble lorsqu'un bouton change d'état.
+local function setChoiceText(choice: MenuShot.Choice, text: string)
+	for _, name in { "Label", "LabelShadow" } do
+		local item = choice.button:FindFirstChild(name, true)
+		if item and item:IsA("TextLabel") then
+			Locale.apply(item, text)
+		end
+	end
+end
+
+-- Cette méthode permet de savoir si le joueur local peut ouvrir une caisse gratuitement (Studio, ou rôle Admin affiché
+-- par le serveur) lorsque la vue détail montre ou non l'ouverture de test ; le serveur revérifie de son côté.
+local function canOpen(): boolean
+	return RunService:IsStudio() or Players.LocalPlayer:GetAttribute("Role") == "Admin"
+end
+
+-- Cette méthode permet de savoir si le joueur local possède déjà tout le contenu de la caisse courante (attribut
+-- informatif `OwnedItems`, relu ici pour ne pas dépendre de l'ordre des abonnés) lorsque ACHETER se peint.
+local function ownsWholeCrate(): boolean
+	local crate = ShopCatalog.CRATES[current]
+	if not crate then
+		return false
+	end
+	local owned = InventoryRules.decode(Players.LocalPlayer:GetAttribute(InventoryRules.ATTRIBUTE))
+	return ShopCatalog.allOwned(crate, InventoryRules.ITEMS, owned)
+end
+
+-- Cette méthode permet de peindre ACHETER (actif, « ACHAT… » pendant un achat, inactif « TOUT OBTENU »), l'ouverture de
+-- test et la navigation (figée pendant une demande) lorsque la vue détail s'affiche, qu'une demande part ou revient.
+paintActions = function()
+	-- Shop fermé : rien à peindre, la vue détail se repeint en s'ouvrant (paintDetail)
+	if not (buyButton and gui.Enabled) then
+		return
+	end
+	local complete = ownsWholeCrate()
+	-- Restriction pas encore connue : ACHETER reste ouvert, le serveur répond `region` s'il le faut. Seule une caisse
+	-- premium (objet aléatoire payant) est bloquée : une basique en dollars reste ouverte aux joueurs restreints
+	local crate = ShopCatalog.CRATES[current]
+	local region = crate ~= nil and ShopCatalog.isPaidRandom(crate) and LocalWallet.restricted() == true
+	local busy = requesting ~= nil
+	local buying = requesting == NetworkProtocol.Names.BUY_CRATE
+	buyChoice.setEnabled(not (busy or complete or region))
+	setChoiceText(buyChoice, if buying then BUYING_TEXT else BUY_TEXT)
+	buyStroke.Color = if complete or busy or region then C.Muted else C.Bone
+	-- Même étiquette pour les deux états ; celle de la région, plus longue que le bouton, part de son coin gauche
+	Locale.apply(buyOwned, if region then REGION_TEXT else "TOUT OBTENU")
+	buyOwned.AnchorPoint = if region then Vector2.new(0, 0.5) else Vector2.new(1, 0.5)
+	buyOwned.Position = if region then UDim2.fromOffset(-12, 0) else UDim2.new(1, 12, 0, 0)
+	buyOwned.Visible = (complete or region) and not buying
+	testRow.Visible = canOpen()
+	openChoice.setEnabled(not busy)
+	-- Pendant une demande, la caisse affichée reste celle qui est payée : l'ouverture se joue sur son socle
+	for _, choice in navigation do
+		choice.setEnabled(not busy)
+	end
+	paintPackButton()
+end
+
+-- Cette méthode permet d'afficher un message sous ACHETER (refus ou échec en rouge d'impact, `ok` en ambre) lorsque le
+-- serveur répond sans que l'ouverture puisse se jouer.
+local showStatus = PurchaseStatus.presenter(function()
+	return status
+end)
+
+-- Cette méthode permet d'écrire la ligne au-dessus du skin révélé lorsque l'ouverture le montre : « OBTENU », ou pour un
+-- skin déjà possédé « DOUBLON », suivi des crédits rendus par un achat (« DOUBLON · +4 000 $ », #393, #736).
+-- Renvoie le texte français (gabarit `{amount}` + paramètres), traduit par l'appelant.
+local function revealHeadline(added: boolean?, refund: number): (string, { [string]: any }?)
+	if added == nil then
+		-- Achat rejoué au verdict inconnu (#400) : ni OBTENU ni DOUBLON affirmés
+		return REPLAYED_TEXT, nil
+	elseif added then
+		return "OBTENU", nil
+	elseif refund > 0 then
+		return "DOUBLON  ·  +{amount} $", { amount = WalletRules.format(refund) }
+	end
+	return "DOUBLON", nil
+end
+
+-- Cette méthode permet d'afficher la révélation (ligne d'en-tête, skin, rareté dans sa couleur) lorsque l'ouverture
+-- montre l'arme habillée ; un doublon s'écrit en ambre.
+local function showReveal(crate: ShopCatalog.Crate, skinId: string, added: boolean?, refund: number)
+	setText(revealHeading, revealHeadline(added, refund))
+	revealHeading[1].TextColor3 = if added == true or added == nil then C.TextSoft else C.Accent
+	for _, row in ShopCatalog.contents(crate, InventoryRules.ITEMS) do
+		if row.skin == skinId then
+			setText(revealTitle, row.weapon .. "  " .. row.name)
+			setText(revealRarity, row.rarity.label)
+			for _, item in revealRarity do
+				if item.Name == "Rarity" then
+					item.TextColor3 = rgb(row.rarity.color)
+				end
+			end
+		end
+	end
+	reveal.Visible = true
+end
+
+-- Cette méthode permet de revenir à la vue détail de la caisse lorsque l'ouverture se termine (clic après la
+-- révélation).
+local function endOpening()
+	reveal.Visible = false
+	detail.Visible = true
+	paintDetail()
+end
+
+-- Cette méthode permet de jouer l'ouverture d'une réponse d'achat réussie (scène puis révélation, ou message sous
+-- ACHETER sans la scène) lorsque la vue détail de `crate` est affichée.
+local function presentResult(crate: ShopCatalog.Crate, result: any)
+	-- `replayed` : rejeu au verdict inconnu (#400), en-tête neutre ; sinon `added` (absent : obtenu)
+	local added: boolean? = if result.replayed == true then nil else result.added ~= false
+	local refund = if type(result.refund) == "number" then result.refund else 0
+	detail.Visible = false
+	local started = ShopScene.playOpening(result.skinId, result.rarity, function()
+		showReveal(crate, result.skinId, added, refund)
+	end, endOpening)
+	if not started then
+		-- Le serveur a déjà donné le skin (ou remboursé) : le dire, même sans la scène
+		detail.Visible = true
+		local headline, headlineArgs = revealHeadline(added, refund)
+		showStatus(headline, true, headlineArgs)
+	end
+	paintPackButton()
 end
 
 -- Cette méthode permet de montrer la réponse d'achat gardée lorsque le shop est ouvert (réponse arrivée shop fermé ou
--- vue changée) : la caisse payée est montrée, la réponse est consommée et ne revient pas (#400).
+-- vue changée) : la caisse payée s'ouvre, la réponse est consommée et ne revient pas (#400).
 local function flushPending()
 	local kept = pendingPurchase
-	if not (kept and page and page.isShown()) or requesting then
+	if not (kept and gui and gui.Enabled) or requesting or ShopScene.isOpening() then
 		return
 	end
 	for index, crate in ShopCatalog.CRATES do
 		if crate.id == kept.crateId then
 			pendingPurchase = nil
-			selectCrate(index, true)
+			openCrate(index)
 			presentResult(crate, kept.result)
 			return
 		end
 	end
 end
 
--- Cette méthode permet de demander la caisse montrée au serveur (`remoteName` : achat ou ouverture de test), puis de
--- montrer le résultat lorsque le joueur clique ; une demande à la fois, bouton inactif jusqu'à la réponse.
+-- Cette méthode permet de demander la caisse courante au serveur (`remoteName` : achat ou ouverture de test), puis de
+-- jouer l'ouverture du skin reçu lorsque le joueur clique ; une demande à la fois, navigation figée jusqu'à la réponse.
 local function requestCrate(remoteName: string)
-	local crate = crateAt()
-	if requesting or not crate then
+	local crate = ShopCatalog.CRATES[current]
+	if requesting or not crate or ShopScene.isOpening() then
 		return
 	end
 	requesting = remoteName
 	local seen = view
-	paintBuy()
+	-- L'ouverture se joue depuis le plan détail : l'aperçu se retire dès la demande
+	clearPreview()
+	paintActions()
 	task.spawn(function()
 		local remote = ReplicatedStorage:FindFirstChild(remoteName)
 		local ok, result = false, nil
@@ -715,11 +727,12 @@ local function requestCrate(remoteName: string)
 			end)
 		end
 		requesting = nil
-		paintBuy()
+		paintActions()
 		local revealed = ok and type(result) == "table" and result.ok == true and type(result.skinId) == "string"
-		if not page.isShown() or view ~= seen then
-			-- Shop fermé ou autre caisse montrée pendant la demande : un achat réussi est gardé (payé, jamais montré sinon)
-			-- et s'affiche au retour sur le shop (#400) ; un refus ou une ouverture de test ne sont pas rejoués
+		if not gui.Enabled or view ~= seen then
+			-- Shop fermé ou rouvert pendant la demande : ni scène ni message sur une autre vue que celle de la caisse
+			-- demandée. Un achat réussi est gardé (payé, jamais montré sinon) et s'affiche au retour sur le shop (#400) ;
+			-- un refus ou une ouverture de test ne sont pas rejoués
 			if revealed and remoteName == NetworkProtocol.Names.BUY_CRATE then
 				pendingPurchase = { crateId = crate.id, result = result }
 				flushPending()
@@ -727,537 +740,533 @@ local function requestCrate(remoteName: string)
 			return
 		end
 		if not (ok and type(result) == "table") then
-			showNotice(FALLBACK)
+			showStatus(PurchaseStatus.text(REFUSALS, nil))
 			return
 		end
 		if not result.ok then
-			showNotice(REFUSALS[result.reason] or FALLBACK)
+			showStatus(PurchaseStatus.text(REFUSALS, result.reason))
 			return
 		end
 		presentResult(crate, result)
 	end)
 end
 
--- Cette méthode permet de construire la colonne des caisses (un en-tête par monnaie présente, une ligne de 248 x 76 par
--- caisse : nom, prix et icône, image) lorsque l'écran s'initialise.
-local function buildColumn(block: Frame)
-	local column = UIKit.frame({
-		Name = "Crates",
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(L.ColumnX, L.ColumnY),
-		Size = UDim2.fromOffset(L.ColumnWidth, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		Parent = block,
-	})
-	UIKit.create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Vertical,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, L.ColumnGap),
-		Parent = column,
-	})
-	local order = 0
-	for sectionIndex, section in Rules.sections(ShopCatalog.CRATES) do
-		if sectionIndex > 1 then
-			order += 1
-			UIKit.frame({
-				Name = "SectionGap",
-				BackgroundTransparency = 1,
-				Size = UDim2.fromOffset(1, L.SectionGap - L.ColumnGap),
-				LayoutOrder = order,
-				Parent = column,
-			})
-		end
-		order += 1
-		local header = bodyText(column, {
-			Name = "Header_" .. section.currency,
-			FontFace = F.BodyBold,
-			TextSize = TS.Detail,
-			TextColor3 = C.TextSoft,
-			Size = UDim2.fromOffset(L.ColumnWidth, L.HeaderHeight),
-			LayoutOrder = order,
-		})
-		Locale.apply(header, section.header)
-		for _, index in section.crates do
-			local crate = ShopCatalog.CRATES[index]
-			order += 1
-			local choice = UIKit.choice(column, "", {
-				Name = "Crate_" .. crate.id,
-				Size = UDim2.fromOffset(L.ColumnWidth, L.RowHeight),
-				LayoutOrder = order,
-			})
-			local button = choice.Instance
-			choice.Label.Position = UDim2.fromOffset(L.RowInset, L.RowInsetY)
-			choice.Label.Size = UDim2.new(1, -2 * L.RowInset - L.RowImage, 0, L.RowLine)
-			Locale.bind(choice.Label, function()
-				return Rules.crateLabel(Locale.t(crate.name))
-			end)
-			local image = Rules.CRATE_IMAGES[crate.id]
-			if image then
-				UIKit.create("ImageLabel", {
-					Name = "Image",
-					Image = image,
-					BackgroundTransparency = 1,
-					ScaleType = Enum.ScaleType.Fit,
-					AnchorPoint = Vector2.new(1, 0),
-					Position = UDim2.new(1, -L.RowImageRight, 0, L.RowInsetY),
-					Size = UDim2.fromOffset(L.RowImage, math.round(L.RowImage * L.CrateSize.Y / L.CrateSize.X)),
-					ZIndex = button.ZIndex,
-					Parent = button,
-				})
-			end
-			local priceRow = UIKit.frame({
-				Name = "Price",
-				BackgroundTransparency = 1,
-				AnchorPoint = Vector2.new(0, 1),
-				Position = UDim2.new(0, L.RowInset, 1, -L.RowInsetY),
-				Size = UDim2.fromOffset(0, L.RowLine),
-				AutomaticSize = Enum.AutomaticSize.X,
-				ZIndex = button.ZIndex,
-				Parent = button,
-			})
-			hlist(priceRow, L.RowPriceGap)
-			local price = bodyText(priceRow, {
-				Name = "Amount",
-				Text = ShopCatalog.priceLabel(crate),
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, L.RowLine),
-				LayoutOrder = 1,
-			})
-			local icon = UIKit.currencyIcon(ShopCatalog.currencyOf(crate), priceRow, L.RowPriceIcon, 0, {
-				LayoutOrder = 2,
-			})
-			choice.onActivated(function()
-				interacted = true
-				if index ~= current or watched then
-					selectCrate(index)
-				end
-			end)
-			crateRows[index] = { choice = choice, price = price, icon = icon }
-		end
-	end
-	-- Ouverture de test gratuite (admin, Studio) : bouton secondaire sous les caisses, hors de la zone du nom (à côté
-	-- d'OUVRIR, il chevauchait la ligne d'un skin regardé)
-	order += 1
-	UIKit.frame({
-		Name = "TestGap",
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(1, L.TestGap - L.ColumnGap),
-		LayoutOrder = order,
-		Parent = column,
-	})
-	order += 1
-	testButton = UIKit.secondaryButton(column, "OUVERTURE DE TEST", {
-		Name = "TestOpen",
-		TextSize = UITheme.css(20),
-		Size = UDim2.fromOffset(L.ColumnWidth, UIKit.KIT.ButtonSize.Y),
-		LayoutOrder = order,
-	})
-	Locale.apply(testButton.Instance, "OUVERTURE DE TEST")
-	testButton.onActivated(function()
-		requestCrate(NetworkProtocol.Names.OPEN_CRATE)
-	end)
-end
-
--- Cette méthode permet de construire la zone du haut (caisse en grand, skin en grand, « ‹ Voir la caisse », deux
--- couches de nom, message ponctuel) lorsque l'écran s'initialise.
-local function buildHero(block: Frame)
-	crateImage = UIKit.create("ImageLabel", {
-		Name = "Crate",
-		BackgroundTransparency = 1,
-		ScaleType = Enum.ScaleType.Fit,
-		Position = UDim2.fromOffset(L.CrateX, L.CrateY),
-		Size = UDim2.fromOffset(L.CrateSize.X, L.CrateSize.Y),
-		Parent = block,
-	})
-	heroBox = UIKit.frame({
-		Name = "Hero",
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(L.MainX + L.MainWidth / 2, L.HeroY + L.HeroHeight / 2),
-		Size = UDim2.fromOffset(L.MainWidth * L.HeroFit, L.HeroHeight * L.HeroFit),
-		Parent = block,
-	})
-	backButton = UIKit.button({
-		Name = "BackToCrate",
-		Text = "",
-		FontFace = F.BodySemi,
-		TextSize = TS.Label,
-		TextColor3 = C.TextSoft,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		BackgroundTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Position = UDim2.fromOffset(L.MainX, L.BackY),
-		Size = UDim2.fromOffset(0, L.BackHeight),
-		Visible = false,
-		ZIndex = 3,
-		Parent = block,
-	})
-	Locale.apply(backButton, "‹ Voir la caisse")
-	UIKit.setFocusRing(backButton)
-	UIKit.hover(backButton, backButton, { TextColor3 = C.TextSoft }, { TextColor3 = C.Bone })
-	backButton.Activated:Connect(function()
-		if watched then
-			watched = nil
-			paintView(false)
-		end
-	end)
-	for index = 1, 2 do
-		infoLayers[index] = buildInfoLayer(block, index)
-	end
-	notice = bodyText(block, {
-		Name = "Notice",
-		Position = UDim2.fromOffset(L.MainX, L.TitleBottom - L.MetaHeight),
-		Size = UDim2.fromOffset(L.MainWidth - UIKit.KIT.ButtonSize.X - L.NameGap, L.MetaHeight),
-		Visible = false,
-	})
-end
-
--- Cette méthode permet de faire suivre au contenu du bouton d'achat (verbe, montant, icône) la couleur et la
--- transparence du texte que la charte donne au bouton (états survol, appui, indisponible) lorsqu'elles changent.
-local function mirrorButtonText(button: TextButton, labels: { TextLabel }, icon: Frame)
-	local function sync()
-		for _, label in labels do
-			label.TextColor3 = button.TextColor3
-			label.TextTransparency = button.TextTransparency
-		end
-		for _, image in icon:GetChildren() do
-			if image:IsA("ImageLabel") then
-				image.ImageTransparency = if image.Name == "IconShadow"
-					then 1
-					else math.clamp(button.TextTransparency, 0, 1)
-			end
-		end
-	end
-	button:GetPropertyChangedSignal("TextColor3"):Connect(sync)
-	button:GetPropertyChangedSignal("TextTransparency"):Connect(sync)
-	sync()
-end
-
--- Cette méthode permet de construire la zone d'achat à droite du nom (« Caisse {nom} » ou motif, puis l'ouverture de
--- test, OUVRIR {prix} en ambre ou « Il te manque N ») lorsque l'écran s'initialise.
-local function buildBuy(block: Frame)
-	local area = UIKit.frame({
+-- Cette méthode permet de construire ACHETER (contour os, survol en rouge d'impact, étiquette TOUT OBTENU quand tout
+-- est possédé) et le message de refus sous les actions lorsque la vue détail est construite.
+local function buildBuy(parent: Frame)
+	buyButton = UIKit.frame({
 		Name = "Buy",
+		Size = UDim2.fromOffset(BUY_SIZE.X, BUY_SIZE.Y),
 		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.fromOffset(L.MainX + L.MainWidth, L.TitleBottom),
-		Size = UDim2.fromOffset(L.MainWidth, L.BuyLabel + L.BuyLabelGap + UIKit.KIT.ButtonSize.Y),
-		Parent = block,
+		LayoutOrder = 1,
+		Parent = parent,
 	})
-	buyLabel = bodyText(area, {
+	buyStroke = UIKit.stroke(buyButton, C.Bone, 2)
+	buyChoice = MenuShot.textChoice({
+		text = BUY_TEXT,
+		font = F.Display,
+		size = 24,
+		color = C.Bone,
+		anchor = Vector2.new(0.5, 0.5),
+		position = UDim2.fromScale(0.5, 0.5),
+		parent = buyButton,
+		action = function()
+			requestCrate(NetworkProtocol.Names.BUY_CRATE)
+		end,
+	})
+	-- Même étiquette que BIENTÔT avant l'achat (#347) : os atténué à texte sombre, à cheval sur le coin du bouton
+	buyOwned = UIKit.tag(buyButton, "Owned", 0, C.Muted, C.Ground)
+	Locale.apply(buyOwned, "TOUT OBTENU")
+	buyOwned.AnchorPoint = Vector2.new(1, 0.5)
+	buyOwned.Position = UDim2.new(1, 12, 0, 0)
+	buyOwned.ZIndex = 3
+	buyOwned.Visible = false
+end
+
+-- Cette méthode permet de construire le message de refus (rouge d'impact, texte os) et l'ouverture de test gratuite
+-- (admin et Studio, #332 : texte atténué sous ACHETER) lorsque la vue détail est construite.
+local function buildTestAndStatus(parent: Frame)
+	status = UIKit.tag(parent, "Status", 0, C.HitRed, C.Bone)
+	status.ZIndex = 3
+	status.Visible = false
+	testRow = UIKit.frame({
+		Name = "TestOpen",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(COLUMN_WIDTH, 24),
+		Visible = false,
+		Parent = parent,
+	})
+	openChoice = MenuShot.textChoice({
+		text = OPEN_TEXT,
+		font = F.DisplayMedium,
+		size = UITheme.TextSize.Min,
+		color = C.TextSoft,
+		parent = testRow,
+		action = function()
+			requestCrate(NetworkProtocol.Names.OPEN_CRATE)
+		end,
+	})
+end
+
+-- Cette méthode permet de construire la révélation (« OBTENU », arme et skin, rareté, aide CLIC · CONTINUER) lorsque
+-- l'écran est construit ; masquée hors ouverture.
+local function buildReveal(column: Frame, root: Frame)
+	reveal = UIKit.frame({
+		Name = "Reveal",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Visible = false,
+		Parent = column,
+	})
+	revealHeading = label(reveal, {
 		Name = "Label",
-		TextSize = TS.Detail,
+		Text = "OBTENU",
+		FontFace = F.DisplayMedium,
+		TextSize = LABEL_SIZE,
+		TextColor3 = C.TextSoft,
+		Position = UDim2.fromOffset(EDGE, LABEL_Y),
+		Size = UDim2.fromOffset(COLUMN_WIDTH, LABEL_SIZE + 4),
+	}, 2)
+	revealTitle = label(reveal, {
+		Name = "Title",
+		FontFace = F.Display,
+		TextSize = TITLE_SIZE,
+		TextColor3 = C.Bone,
+		Position = UDim2.fromOffset(EDGE, TITLE_Y),
+		Size = UDim2.fromOffset(COLUMN_WIDTH, TITLE_SIZE + 6),
+	}, 3)
+	revealRarity = label(reveal, {
+		Name = "Rarity",
+		FontFace = F.Display,
+		TextSize = 22,
+		TextColor3 = C.Bone,
+		Position = UDim2.fromOffset(EDGE + 1, SUBTITLE_Y),
+		Size = UDim2.fromOffset(COLUMN_WIDTH, 26),
+	}, 2)
+	local hints = UIKit.hintRow(root, {
+		Name = "RevealHints",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, EDGE, 1, -18),
+		Visible = false,
+	})
+	UIKit.keyHint(hints, 1, "CLIC", "CONTINUER")
+	reveal:GetPropertyChangedSignal("Visible"):Connect(function()
+		hints.Visible = reveal.Visible
+	end)
+end
+
+-- Cette méthode permet de construire l'aide de l'aperçu des skins (#424) en bas à droite (la colonne tient la gauche),
+-- visible avec la vue détail, lorsque l'écran est construit.
+local function buildPreviewHints(parent: Frame)
+	local hints = UIKit.hintRow(parent, {
+		Name = "PreviewHints",
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -EDGE, 1, -18),
+		Visible = false,
+	})
+	UIKit.keyHint(hints, 1, "SURVOL", "VOIR UN APERÇU") -- skin ou effet de tir (#566)
+	UIKit.keyHint(hints, 2, "CLIC", "LE GARDER")
+	UIKit.keyHint(hints, 3, "GLISSER", "LE TOURNER")
+	detail:GetPropertyChangedSignal("Visible"):Connect(function()
+		hints.Visible = detail.Visible
+	end)
+end
+
+-- Cette méthode permet de construire la vue détail (retour, nom, contenu, filet, prix, ACHETER, caisse voisine)
+-- lorsque l'écran est construit ; son contenu est rempli à chaque caisse ouverte.
+local function buildDetail(column: Frame)
+	detail = UIKit.frame({
+		Name = "Detail",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Visible = false,
+		Parent = column,
+	})
+	back = MenuShot.textChoice({
+		text = "‹  SHOP",
+		font = F.DisplayMedium,
+		size = LABEL_SIZE,
+		color = C.TextSoft,
+		position = UDim2.fromOffset(EDGE, LABEL_Y),
+		parent = detail,
+		action = openOverview,
+	})
+	table.insert(navigation, back)
+	title = label(detail, {
+		Name = "Title",
+		FontFace = F.Display,
+		TextSize = TITLE_SIZE,
+		TextColor3 = C.Bone,
+		Position = UDim2.fromOffset(EDGE, TITLE_Y),
+		Size = UDim2.fromOffset(COLUMN_WIDTH, TITLE_SIZE + 6),
+	}, 3)
+	local text, shadow = UIKit.accentLabel(detail, {
+		Name = "Subtitle",
+		Position = UDim2.fromOffset(EDGE + 1, SUBTITLE_Y),
+		Size = UDim2.fromOffset(COLUMN_WIDTH, 18),
+	})
+	subtitle = { text, shadow }
+	-- En-têtes du contenu (#393) : chance de chaque rareté (total 100 %) et crédits rendus pour un doublon
+	label(detail, {
+		Name = "ChanceHeader",
+		Text = "CHANCE",
+		FontFace = F.DisplayMedium,
+		TextSize = HEADER_SIZE,
+		TextColor3 = C.TextSoft,
+		Position = UDim2.fromOffset(EDGE + RARITY_X, HEADER_Y),
+		Size = UDim2.fromOffset(COLUMN_WIDTH - RARITY_X - REFUND_WIDTH, HEADER_SIZE + 2),
+	}, 1)
+	label(detail, {
+		Name = "RefundHeader",
+		Text = "SI DOUBLON",
+		FontFace = F.DisplayMedium,
+		TextSize = HEADER_SIZE,
 		TextColor3 = C.TextSoft,
 		TextXAlignment = Enum.TextXAlignment.Right,
-		Size = UDim2.new(1, 0, 0, L.BuyLabel),
-	})
-	local row = UIKit.frame({
-		Name = "Buttons",
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, L.BuyLabel + L.BuyLabelGap),
-		Size = UDim2.new(1, 0, 0, UIKit.KIT.ButtonSize.Y),
-		Parent = area,
-	})
-	hlist(row, L.ButtonGap, Enum.HorizontalAlignment.Right)
-	-- OUVRIR {prix} [icône] : verbe et prix dans le bouton (10 px d'écart, 6 entre le montant et l'icône), au moins 220
-	buyButton = UIKit.primaryButton(row, "", {
-		Name = "Open",
-		LayoutOrder = 2,
-	})
-	local button = buyButton.Instance
-	-- Largeur : 220 au moins (maquette : texte centré, environ 34 px de marge), plus large seulement si le texte et
-	-- 20 px de marge de chaque côté ne tiennent pas
-	fitWidth(button, hlist(button, L.BuyGap, Enum.HorizontalAlignment.Center), L.ButtonPad)
-	buyVerb = UIKit.text({
-		Name = "Verb",
-		FontFace = F.Display,
-		TextSize = TS.Button,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, UIKit.KIT.ButtonSize.Y),
-		LayoutOrder = 1,
-		ZIndex = button.ZIndex,
-		Parent = button,
-	})
-	Locale.apply(buyVerb, "OUVRIR")
-	local price = UIKit.frame({
-		Name = "Price",
-		BackgroundTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, UIKit.KIT.ButtonSize.Y),
-		LayoutOrder = 2,
-		ZIndex = button.ZIndex,
-		Parent = button,
-	})
-	hlist(price, L.RowPriceGap)
-	buyAmount = UIKit.text({
-		Name = "Amount",
-		FontFace = F.Display,
-		TextSize = TS.Button,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, UIKit.KIT.ButtonSize.Y),
-		LayoutOrder = 1,
-		ZIndex = button.ZIndex,
-		Parent = price,
-	})
-	buyIcon = UIKit.currencyIcon(WalletRules.GEMS, price, L.BuyIcon, 0, { LayoutOrder = 2 })
-	mirrorButtonText(button, { buyVerb, buyAmount }, buyIcon)
-	buyButton.onActivated(function()
-		requestCrate(NetworkProtocol.Names.BUY_CRATE)
-	end)
-	-- « Il te manque N » : boîte non cliquable, Bone à 0,08, texte TextSoft 20
-	missingBox = UIKit.frame({
-		Name = "Missing",
-		BackgroundColor3 = C.Bone,
-		BackgroundTransparency = 0.92,
-		Size = UDim2.fromOffset(0, UIKit.KIT.ButtonSize.Y),
-		LayoutOrder = 3,
-		Visible = false,
-		Parent = row,
-	})
-	fitWidth(missingBox, hlist(missingBox, L.BuyGap, Enum.HorizontalAlignment.Center), L.MissingPad)
-	missingLabel = bodyText(missingBox, {
-		Name = "Label",
-		TextSize = TS.PhraseMax,
-		TextColor3 = C.TextSoft,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, UIKit.KIT.ButtonSize.Y),
-		LayoutOrder = 1,
-	})
-	missingIcon = UIKit.currencyIcon(WalletRules.GEMS, missingBox, L.MissingIcon, 0, { LayoutOrder = 2 })
-end
-
--- Cette méthode permet de construire la ligne « Contenu n / total possédés », la place des chances par rareté et la
--- grille défilante du contenu lorsque l'écran s'initialise.
-local function buildContents(block: Frame)
-	local head = UIKit.frame({
-		Name = "ContentsHead",
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(L.MainX, L.ContentsY),
-		Size = UDim2.fromOffset(L.MainWidth, L.ContentsHeight),
-		Parent = block,
-	})
-	local left = UIKit.frame({
-		Name = "Count",
-		BackgroundTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, L.ContentsHeight),
-		Parent = head,
-	})
-	hlist(left, 5)
-	local title = bodyText(left, {
-		Name = "Title",
-		FontFace = F.BodyBold,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, L.ContentsHeight),
-		LayoutOrder = 1,
-	})
-	Locale.apply(title, "Contenu")
-	contentsCount = bodyText(left, {
-		Name = "Owned",
-		TextSize = TS.Detail,
-		TextColor3 = C.TextSoft,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, L.ContentsHeight),
-		LayoutOrder = 2,
-	})
-	odds = UIKit.frame({
-		Name = "Odds",
-		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.fromScale(1, 0),
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, L.ContentsHeight),
-		Parent = head,
-	})
-	hlist(odds, L.OddsGap, Enum.HorizontalAlignment.Right)
-	scroller = UIKit.create("ScrollingFrame", {
-		Name = "Grid",
+		Position = UDim2.fromOffset(EDGE + COLUMN_WIDTH, HEADER_Y),
+		Size = UDim2.fromOffset(120, HEADER_SIZE + 2),
+	}, 1)
+	-- Contenu défilant (MAX_ROWS lignes visibles) : barre à droite de la colonne, taille et canevas fixés par paintDetail
+	rows = UIKit.create("ScrollingFrame", {
+		Name = "Contents",
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(L.MainX, L.GridY),
-		Size = UDim2.fromOffset(L.MainWidth + L.CardGap, UITheme.Layout.ReferenceHeight - L.GridY),
+		Position = UDim2.fromOffset(EDGE, ROWS_Y),
+		Size = UDim2.fromOffset(COLUMN_WIDTH + SCROLL_GAP + SCROLL_BAR, MAX_ROWS * ROW_STEP),
 		ScrollingDirection = Enum.ScrollingDirection.Y,
-		ScrollBarThickness = L.ScrollBar,
-		ScrollBarImageColor3 = C.Bone,
+		ScrollBarThickness = SCROLL_BAR,
+		ScrollBarImageColor3 = C.Accent,
+		VerticalScrollBarInset = Enum.ScrollBarInset.None,
 		CanvasSize = UDim2.fromOffset(0, 0),
-		Parent = block,
+		ZIndex = 2,
+		Parent = detail,
 	})
-end
-
--- Cette méthode permet d'afficher la page (fondu avec montée), puis de repeindre ses boutons à la fin du fondu lorsque
--- le shop s'ouvre : le fondu remet les transparences relevées à son début, fausses si l'état d'un bouton a changé entre
--- temps (inventaire ou solde arrivés pendant l'entrée : OUVRIR restait ambre à 0,92 de transparence, vu sur téléphone).
-local function showPage()
-	page.show()
-	task.delay(Motion.Enter.Time + 0.05, function()
-		if not page.isShown() then
-			return
-		end
-		for _, control in { buyButton, testButton } do
-			if control.refresh then
-				control.refresh(true)
-			end
-		end
-	end)
-end
-
--- Cette méthode permet de fermer la page des packs et de revenir au shop lorsque le joueur clique RETOUR AU SHOP ou
--- devient restreint.
-local function closePacks()
-	if not CreditPackWindow.isOpen() then
-		return
+	filet = UIKit.frame({
+		Name = "Filet",
+		Size = UDim2.fromOffset(COLUMN_WIDTH, 1),
+		BackgroundColor3 = C.Bone,
+		BackgroundTransparency = 0.88,
+		Parent = detail,
+	})
+	priceRow = UIKit.frame({
+		Name = "Price",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(COLUMN_WIDTH, PRICE_SIZE + 4),
+		Parent = detail,
+	})
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Bottom,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 14),
+		Parent = priceRow,
+	})
+	-- Icône de la monnaie (#391, #755) après le montant, comme au menu, remontée de PRICE_ICON_LIFT : alignée sur le bas de
+	-- la boîte du texte, elle tombait sous les chiffres (la boîte compte la place des jambages)
+	priceIcon = UIKit.currencyIcon(WalletRules.DOLLARS, priceRow, PRICE_ICON, 2, { LayoutOrder = 2 })
+	priceIcon.Size = UDim2.fromOffset(PRICE_ICON, PRICE_ICON + PRICE_ICON_LIFT)
+	UIKit.create("UIPadding", { PaddingBottom = UDim.new(0, PRICE_ICON_LIFT), Parent = priceIcon })
+	local amount = UIKit.frame({
+		Name = "Amount",
+		BackgroundTransparency = 1,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromScale(0, 1),
+		LayoutOrder = 1,
+		Parent = priceRow,
+	})
+	price = label(amount, {
+		Name = "Value",
+		FontFace = F.Display,
+		TextSize = PRICE_SIZE,
+		TextColor3 = C.Bone,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromScale(0, 1),
+	}, 3)
+	actions = UIKit.frame({
+		Name = "Actions",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(COLUMN_WIDTH, BUY_SIZE.Y),
+		Parent = detail,
+	})
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 18),
+		Parent = actions,
+	})
+	buildBuy(actions)
+	buildTestAndStatus(detail)
+	-- Caisse voisine : ‹ CAISSE n / N ›
+	local function arrow(glyph: string, order: number, step: number)
+		local choice = MenuShot.textChoice({
+			text = glyph,
+			font = F.Display,
+			size = 22,
+			color = C.TextSoft,
+			layoutOrder = order,
+			parent = actions,
+			action = function()
+				openCrate(ShopCatalog.cycle(current, step, #ShopCatalog.CRATES))
+			end,
+		})
+		table.insert(navigation, choice)
 	end
-	CreditPackWindow.hide()
-	showPage()
-	paintView(true)
+	arrow("‹", 2, -1)
+	position = UIKit.text({
+		Name = "Position",
+		FontFace = F.DisplayMedium,
+		TextSize = 18,
+		TextColor3 = C.TextSoft,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, BUY_SIZE.Y),
+		LayoutOrder = 3,
+		Parent = actions,
+	})
+	arrow("›", 4, 1)
 end
 
--- Cette méthode permet d'ouvrir la page des packs de gemmes (le shop sort en fondu) lorsque le joueur clique le « + »
--- du solde ; refusée pendant une demande d'achat.
-local function openPacks()
-	if requesting or CreditPackWindow.isOpen() or not page.isShown() then
-		return
-	end
-	CreditPackWindow.show()
-	if CreditPackWindow.isOpen() then
-		page.hide()
-	end
-end
-
--- Cette méthode permet, dans Studio, de piloter le shop par l'attribut DebugCrateOpening du joueur (contexte Client,
--- captures par le MCP, docs/ui.md) : « open » ouvre l'onglet Shop, « crate:N » montre la caisse N, « card:N » regarde
--- la N-ième carte de la grille,
--- « packs » ouvre les packs de gemmes.
-local function debugView()
+-- Cette méthode permet, dans Studio, de piloter le shop par l'attribut DebugCrateOpening du joueur (MCP, docs/ui.md) :
+-- « crate:N » montre la caisse N, « skinId|rareté » joue l'ouverture sans passer par le serveur (rien n'est gagné),
+-- « skinId|rareté|N » la joue comme un doublon remboursé de N crédits (#393).
+local function debugOpening()
 	local player = Players.LocalPlayer
 	local value = player:GetAttribute(DEBUG_ATTRIBUTE)
 	if type(value) ~= "string" then
 		return
 	end
 	player:SetAttribute(DEBUG_ATTRIBUTE, nil)
-	-- « open » : onglet Shop comme au clic (le clic simulé du MCP n'atteint pas la barre sur un téléphone simulé)
-	if value == "open" then
-		MainMenu.select("shop")
-		print("[DebugCrateOpening] open")
+	if not gui.Enabled or CreditPackWindow.isOpen() then
+		warn("[DebugCrateOpening] shop fermé ou fenêtre des packs ouverte : ouvrir l'onglet SHOP, fermer les packs")
 		return
 	end
-	if not page.isShown() and value ~= "packs" then
-		warn("[DebugCrateOpening] shop fermé : ouvrir l'onglet Shop")
+	local index = string.match(value, "^crate:(%d+)$")
+	if index then
+		openCrate(tonumber(index) :: number)
 		return
 	end
-	local crateIndex = string.match(value, "^crate:(%d+)$")
-	local cardIndex = string.match(value, "^card:(%d+)$")
-	if crateIndex then
-		selectCrate(tonumber(crateIndex) :: number, true)
-	elseif cardIndex then
-		local card = currentCards()[tonumber(cardIndex) :: number]
-		watched = if card then card.skin else nil
-		paintView(true)
-	elseif value == "packs" then
-		openPacks()
-	elseif string.find(value, "^skin%.") then
-		-- « skinId|new », « skinId|dup|N », « skinId|replay » : ouverture jouée sans le serveur (rien n'est gagné)
-		local parts = string.split(value, "|")
-		local crate = crateAt()
-		if not crate then
+	-- Tenues (#543) : « outfits » montre le portant, « outfit:N » la vue détail de la tenue N du portant
+	if value == "outfits" then
+		openSection("outfits")
+		return
+	end
+	local outfitIndex = string.match(value, "^outfit:(%d+)$")
+	if outfitIndex then
+		openOutfit(tonumber(outfitIndex) :: number)
+		return
+	end
+	local skinId, rarityId, refundText = string.match(value, "^([^|]+)|([^|]+)|(%d+)$")
+	if not skinId then
+		skinId, rarityId = string.match(value, "^([^|]+)|([^|]+)$")
+	end
+	local refund = if refundText then tonumber(refundText) else nil
+	if not (skinId and rarityId) or ShopScene.isOpening() then
+		warn("[DebugCrateOpening] valeur ou état invalide : " .. value)
+		return
+	end
+	local crate = ShopCatalog.CRATES[current]
+	clearPreview()
+	detail.Visible = false
+	local started = ShopScene.playOpening(skinId, rarityId, function()
+		if crate then
+			showReveal(crate, skinId, refund == nil, refund or 0)
+		end
+	end, endOpening)
+	if not started then
+		detail.Visible = true
+		warn("[DebugCrateOpening] ouverture impossible : " .. value)
+	end
+	print("[DebugCrateOpening] " .. value .. " : " .. tostring(started))
+end
+
+-- Cette méthode permet de montrer « + CRÉDITS » (#395 : joueur connu non restreint, vitrine ou vue détail sans achat en
+-- vol, fenêtre fermée, vrais ids ou Studio) lorsque le shop s'affiche, qu'une vue ou que la restriction change.
+paintPackButton = function()
+	if not packButton then
+		return
+	end
+	packButton.Visible = gui.Enabled
+		and requesting == nil
+		and not OutfitShopPanel.isBusy()
+		and (GemPacks.isReady() or RunService:IsStudio())
+		and LocalWallet.restricted() == false
+		and not CreditPackWindow.isOpen()
+		and (overview.Visible or detail.Visible or OutfitShopPanel.isVisible())
+end
+
+-- Cette méthode permet de fermer la fenêtre des packs et de rendre la salle et la colonne du shop lorsque le joueur
+-- clique RETOUR, devient restreint ou quitte le shop.
+local function closePacks()
+	CreditPackWindow.hide()
+	ShopScene.setInteractive(true)
+	shopColumn.Visible = true
+	shopVeil.Visible = true
+	overviewHints.Visible = overview.Visible
+	paintPackButton()
+end
+
+-- Cette méthode permet d'ouvrir la fenêtre des packs (#395) lorsque le joueur clique « + CRÉDITS » : la colonne du shop
+-- se masque (elle chevaucherait le bloc centré) et la salle ne réagit plus à la souris ; refusé pendant une demande.
+local function openPacks()
+	if requesting or OutfitShopPanel.isBusy() or ShopScene.isOpening() or CreditPackWindow.isOpen() then
+		return
+	end
+	CreditPackWindow.show()
+	if CreditPackWindow.isOpen() then
+		shopColumn.Visible = false
+		shopVeil.Visible = false
+		-- L'aide de la vitrine parle de cliquer les caisses, inertes sous la fenêtre
+		overviewHints.Visible = false
+		ShopScene.setInteractive(false)
+	end
+	paintPackButton()
+end
+
+-- Cette méthode permet de construire « + CRÉDITS » en haut à droite, sous les gains du jour de la barre du menu (contour
+-- os, survol en rouge d'impact comme ACHETER, en plus petit) lorsque l'écran est construit.
+local function buildPackButton(root: Frame)
+	packButton = UIKit.frame({
+		Name = "GemPacks",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -EDGE, 0, PACKS_Y),
+		Size = UDim2.fromOffset(PACKS_SIZE.X, PACKS_SIZE.Y),
+		Visible = false,
+		Parent = root,
+	})
+	UIKit.stroke(packButton, C.Bone, 2)
+	MenuShot.textChoice({
+		text = PACKS_TEXT,
+		font = F.Display,
+		size = 18,
+		color = C.Bone,
+		anchor = Vector2.new(0.5, 0.5),
+		position = UDim2.fromScale(0.5, 0.5),
+		parent = packButton,
+		action = openPacks,
+	})
+end
+
+-- Cette méthode permet de construire l'écran (fond de coin, colonne de gauche, deux vues) lorsque le client démarre.
+function ShopScreen.init()
+	gui = UIKit.create("ScreenGui", {
+		Name = "ShopScreen",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 2, -- sous les onglets du menu (4)
+		Enabled = false,
+		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
+	})
+	-- Plein écran, hors de la racine mise à l'échelle, et sous elle (ZIndex 0) : couvre la salle, pas l'interface
+	roomVeil = UIKit.frame({
+		Name = "RoomVeil",
+		BackgroundColor3 = C.Ground,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 0,
+		Visible = false,
+		Parent = gui,
+	})
+	local root = UIKit.scaledRoot(gui)
+	shopVeil = UIKit.frame({
+		Name = "Veil",
+		BackgroundColor3 = C.Scrim,
+		Size = UDim2.new(0, VEIL_WIDTH, 1, 0),
+		ZIndex = 0,
+		Parent = root,
+	})
+	UIKit.create("UIGradient", { Transparency = VEIL, Parent = shopVeil })
+	shopColumn =
+		UIKit.frame({ Name = "Column", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = root })
+	buildOverview(shopColumn, root)
+	buildDetail(shopColumn)
+	OutfitShopPanel.build(shopColumn, openOverview, function()
+		paintPackButton()
+	end)
+	-- Dans la colonne : masquée avec elle sous la fenêtre des packs
+	buildPreviewHints(shopColumn)
+	buildReveal(shopColumn, root)
+	buildPackButton(root)
+	MenuPage.followTopbar(root, shopColumn)
+	CreditPackWindow.init(closePacks)
+	ShopScene.onCrateClicked(openCrate)
+	ShopScene.onOutfitClicked(openOutfit)
+	paintActions()
+	Players.LocalPlayer:GetAttributeChangedSignal("Role"):Connect(paintActions)
+	-- Skin obtenu (achat, ouverture de test, autre serveur) : TOUT OBTENU peut changer
+	Players.LocalPlayer:GetAttributeChangedSignal(InventoryRules.ATTRIBUTE):Connect(paintActions)
+	-- Restriction des objets aléatoires payants (#395) connue ou changée : ACHETER et « + CRÉDITS » suivent
+	-- (paintActions repeint aussi le bouton des packs)
+	LocalWallet.observeRestricted(function()
+		paintActions()
+	end)
+	if RunService:IsStudio() then
+		Players.LocalPlayer:GetAttributeChangedSignal(DEBUG_ATTRIBUTE):Connect(debugOpening)
+	end
+end
+
+-- Cette méthode permet d'ouvrir le shop sur la vitrine (salle, caméra, interface) lorsque le joueur touche l'onglet SHOP.
+function ShopScreen.show()
+	if not gui or gui.Enabled then
+		return
+	end
+	gui.Enabled = true
+	reveal.Visible = false
+	roomVeilShow += 1
+	local myShow = roomVeilShow
+	roomVeil.BackgroundTransparency = 0
+	roomVeil.Visible = true
+	task.delay(ROOM_VEIL_HOLD, function()
+		if myShow ~= roomVeilShow then
 			return
 		end
-		local kind = parts[2] or "new"
-		presentResult(crate, {
-			skinId = parts[1],
-			added = kind ~= "dup",
-			replayed = kind == "replay",
-			refund = tonumber(parts[3]) or 0,
-		})
-	else
-		warn("[DebugCrateOpening] valeur inconnue : " .. value)
-		return
-	end
-	print("[DebugCrateOpening] " .. value)
-end
-
--- Cette méthode permet de construire la page (cachée) lorsque le client démarre ; elle suit ensuite l'inventaire, le
--- solde, le rôle et la restriction des objets aléatoires payants.
-function ShopScreen.init()
-	-- Sous les onglets du menu (4) et la page des packs (3)
-	page = ReadingPage.new("ShopScreen", 2)
-	decor = MainMenu.decor()
-	local block = page.block
-	buildColumn(block)
-	buildHero(block)
-	buildBuy(block)
-	buildContents(block)
-	built = true
-	CreditPackWindow.init(closePacks)
-	CrateReel.init()
-	MainMenu.setPacksButton(false, openPacks)
-	-- Skin obtenu (achat, ouverture de test, autre serveur) : coches, « possédés », « Tout obtenu »
-	LocalInventory.onChanged(function()
-		if page.isShown() then
-			paintView(false)
-		end
+		local fade = UIKit.tween(roomVeil, ROOM_VEIL_FADE, { BackgroundTransparency = 1 })
+		fade.Completed:Connect(function()
+			if myShow == roomVeilShow then
+				roomVeil.Visible = false
+			end
+		end)
 	end)
-	local function repaintBuy()
-		if page.isShown() or CreditPackWindow.isOpen() then
-			paintBuy()
-		end
-	end
-	Players.LocalPlayer:GetAttributeChangedSignal("Role"):Connect(repaintBuy)
-	LocalWallet.observe(repaintBuy, WalletRules.DOLLARS)
-	LocalWallet.observe(repaintBuy, WalletRules.GEMS)
-	LocalWallet.observeRestricted(repaintBuy)
-	if RunService:IsStudio() then
-		Players.LocalPlayer:GetAttributeChangedSignal(DEBUG_ATTRIBUTE):Connect(debugView)
-	end
-	selectCrate(1, true)
-end
-
--- Cette méthode permet d'ouvrir le shop (fondu avec montée, caisse montrée, teinte du décor, « + » du solde) lorsque le
--- joueur touche l'onglet Shop.
-function ShopScreen.show()
-	if not built or page.isShown() then
-		return
-	end
-	interacted = false
-	paintView(true)
-	showPage()
-	-- Teinte du décor en transition depuis celle de la page quittée (Motion.Tint), puis « + » du solde
-	if decor then
-		decor.setTint(Rules.tint(currentCards(), watched))
-	end
-	paintBuy()
-	-- Achat payé dont la réponse est arrivée shop fermé : son résultat s'affiche maintenant (#400)
+	ShopScene.start()
+	openOverview()
+	paintPackButton()
+	-- Achat payé dont la réponse est arrivée shop fermé : sa révélation s'affiche maintenant (#400)
 	flushPending()
 end
 
--- Cette méthode permet de décrire la vue du shop pour les analytics (#527) lorsque le client relève son écran : page
--- des packs, caisse ou skin choisis par le joueur (détail), arrivée sur le shop ; nil shop fermé.
+-- Cette méthode permet de décrire la vue du shop pour les analytics (#527) lorsque le client relève son écran : fenêtre
+-- des packs, ouverture d'une caisse, détail d'une caisse, vue d'ensemble ; nil shop fermé.
 function ShopScreen.analyticsScreen(): string?
-	if CrateReel.isOpen() then
-		return AnalyticsRules.Screen.CRATE_OPENING
+	if not (gui and gui.Enabled) then
+		return nil
 	end
 	if CreditPackWindow.isOpen() then
 		return AnalyticsRules.Screen.CREDIT_PACKS
+	elseif ShopScene.isOpening() then
+		return AnalyticsRules.Screen.CRATE_OPENING
+	elseif detail and detail.Visible then
+		return AnalyticsRules.Screen.SHOP_DETAIL
+	elseif OutfitShopPanel.isVisible() then
+		return AnalyticsRules.Screen.SHOP_OUTFIT
 	end
-	if not (built and page.isShown()) then
-		return nil
-	end
-	return if interacted then AnalyticsRules.Screen.SHOP_DETAIL else AnalyticsRules.Screen.SHOP
+	return AnalyticsRules.Screen.SHOP
 end
 
--- Cette méthode permet de fermer le shop et la page des packs (fondu de sortie) lorsque le joueur change d'onglet ou
--- que la partie démarre.
+-- Cette méthode permet de fermer le shop (salle retirée, scène de l'accueil reprise) lorsque le joueur change d'onglet
+-- ou que la partie démarre.
 function ShopScreen.hide()
-	if not built then
+	if not gui or not gui.Enabled then
 		return
 	end
-	CrateReel.close(true)
-	CreditPackWindow.hide()
-	MainMenu.setPacksButton(false)
-	if page.isShown() then
-		view += 1
-		page.hide()
-	end
+	gui.Enabled = false
+	view += 1
+	roomVeilShow += 1
+	roomVeil.Visible = false
+	clearPreview()
+	OutfitShopPanel.close()
+	closePacks()
+	ShopScene.stop()
 end
 
 return ShopScreen

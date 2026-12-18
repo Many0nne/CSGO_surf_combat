@@ -115,6 +115,10 @@ return function(T, Loader)
 		T.it("aucune action pour un ami déjà dans le groupe", function()
 			local action = Rules.action({ id = 1, name = "a", status = "here" }, ctx({ partyIds = { [1] = true } }))
 			T.expectEqual(action, nil)
+			T.expectEqual(
+				Rules.statusLabel({ id = 1, name = "a", status = "here" }, ctx({ partyIds = { [1] = true } })),
+				Rules.IN_PARTY_LABEL
+			)
 		end)
 
 		T.it("Studio : invitation et téléportation impossibles, REJOINDRE sur ce serveur possible", function()
@@ -144,12 +148,17 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("FriendRules.STATUS_LABELS (#772)", function()
-		T.it("les quatre statuts en casse de phrase", function()
-			T.expectEqual(Rules.STATUS_LABELS.here, "Sur ce serveur")
-			T.expectEqual(Rules.STATUS_LABELS.game, "En partie")
-			T.expectEqual(Rules.STATUS_LABELS.online, "En ligne")
-			T.expectEqual(Rules.STATUS_LABELS.offline, "Hors ligne")
+	T.describe("FriendRules.reasons", function()
+		T.it("une ligne par raison, sans doublon, dans l'ordre", function()
+			local friends = {
+				{ id = 1, name = "a", status = "online" },
+				{ id = 2, name = "b", status = "offline" },
+				{ id = 3, name = "c", status = "game", jobId = "j" },
+			}
+			local lines = Rules.reasons(friends, ctx({ studio = true }))
+			T.expectEqual(#lines, 1)
+			T.expectEqual(lines[1], Rules.REASONS.studio)
+			T.expectEqual(#Rules.reasons(friends, ctx()), 0, "tout possible")
 		end)
 	end)
 

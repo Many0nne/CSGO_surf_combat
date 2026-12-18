@@ -1,51 +1,41 @@
 -- Traductions anglaises (#518, cf. Locale) : texte français affiché -> texte anglais.
--- Écran Infos (Commandes, Crédits, À propos ; refonte #772 étape 4), légendes de la démo d'Apprendre et conseils de
--- l'écran de mort : les gabarits `{nom}` reçoivent les touches du joueur.
+-- Écran Infos (COMMANDES, CRÉDITS, À PROPOS), légendes de la démo d'Apprendre et conseils de l'écran de mort : les
+-- gabarits `{nom}` reçoivent les touches du joueur.
 return {
-	-- Onglets
-	["Commandes"] = "Controls",
-	["Crédits"] = "Credits",
-	["À propos"] = "About",
+	-- Sections
+	["COMMANDES"] = "CONTROLS",
+	["À PROPOS"] = "ABOUT",
 
-	-- Commandes : touches à nom (casse de la refonte) et actions de la grille
-	["Espace"] = "Space",
-	["Maj"] = "Shift",
-	["Clic gauche"] = "Left click",
-	["Clic droit"] = "Right click",
-	["Souris {n}"] = "Mouse {n}",
-	["Molette"] = "Wheel",
+	-- COMMANDES : une ligne par action
+	["SOURIS {n}"] = "MOUSE {n}",
 	["Se déplacer"] = "Move",
-	["Sauter / bhop"] = "Jump / bhop",
+	["Sauter / bhop (auto-bhop réglable dans Réglages)"] = "Jump / bhop (auto-bhop adjustable in Settings)",
 	["S'accroupir"] = "Crouch",
 	["Marche lente"] = "Slow walk",
 	["Tirer"] = "Fire",
-	["Lunette, ou estoc au couteau"] = "Scope, or knife stab",
+	["Viser avec la lunette / estoc au couteau"] = "Aim down the scope / knife stab",
 	["Inspecter l'arme"] = "Inspect weapon",
 	["Changer d'arme"] = "Switch weapon",
-	["Masquer ou afficher le HUD"] = "Hide or show the HUD",
+	["Changer d'arme (réglable dans Réglages)"] = "Switch weapon (adjustable in Settings)",
+	["Masquer / afficher le HUD (réglable dans Réglages)"] = "Hide / show the HUD (adjustable in Settings)",
 	["Classement"] = "Scoreboard",
-	["Menu en partie"] = "In-game menu",
-	["Les touches des armes, la molette, le HUD et l'auto-bhop se changent dans"] = "Weapon keys, the wheel, the HUD and auto-bhop can be changed in",
+	["Menu en partie (réglages, retour au menu)"] = "In-game menu (settings, back to menu)",
 
-	-- Crédits
+	-- CRÉDITS
 	["Physique inspirée du Source SDK (surf de CS:GO)."] = "Physics inspired by the Source SDK (CS:GO surf).",
 
-	-- À propos (l'adresse du Discord, dans son bloc, ne se traduit pas)
-	["Envie de donner ton avis ou de filer un coup de main ? Rejoins le Discord :"] = "Want to share your thoughts or lend a hand? Join the Discord:",
+	-- À PROPOS
+	["Envie de donner ton avis ou de filer un coup de main ? Rejoins le Discord : discord.gg/ZwWrnVG2ar"] = "Want to share your thoughts or lend a hand? Join the Discord: discord.gg/ZwWrnVG2ar",
 
 	-- Démo de l'écran Apprendre
 	["BHOP"] = "BHOP",
 	["Garde {jump} (auto-bhop), puis en l'air {left} en tournant la souris à gauche, {right} à droite, sans {forward}."] = "Hold {jump} (auto-bhop), then in the air hold {left} while turning the mouse left, {right} to the right, without {forward}.",
 	["Appuie sur {jump} à chaque atterrissage (démo en auto-bhop), puis en l'air {left} en tournant la souris à gauche, {right} à droite, sans {forward}."] = "Press {jump} on every landing (demo uses auto-bhop), then in the air hold {left} while turning the mouse left, {right} to the right, without {forward}.",
 
-	-- Étape du tutoriel (TutorialClient)
+	-- Conseils de l'écran de mort
 	["AIR STRAFE"] = "AIR STRAFE",
-	-- Conseils de l'écran de mort (casse de la refonte, #772 étape 5)
-	["Surf"] = "Surf",
-	["Bhop"] = "Bhop",
-	["Air strafe"] = "Air strafe",
 	["maintiens {left} ou {right} contre la rampe, ne touche jamais à {forward}."] = "hold {left} or {right} against the ramp, never touch {forward}.",
-	["garde {jump} enfoncé, tu ressautes dès que tu touches le sol. Démo : Apprendre."] = "keep {jump} held and you jump again as soon as you touch the ground. Demo: Learn.",
-	["appuie sur {jump} à chaque fois que tu touches le sol. Démo : Apprendre."] = "press {jump} every time you touch the ground. Demo: Learn.",
-	["en l'air, tiens {left} en tournant la souris à gauche, {right} à droite. Démo : Apprendre."] = "in the air, hold {left} while turning the mouse left, {right} to the right. Demo: Learn.",
+	["garde {jump} enfoncé, tu ressautes dès que tu touches le sol. Démo : APPRENDRE."] = "keep {jump} held and you jump again as soon as you touch the ground. Demo: LEARN.",
+	["appuie sur {jump} à chaque fois que tu touches le sol. Démo : APPRENDRE."] = "press {jump} every time you touch the ground. Demo: LEARN.",
+	["en l'air, tiens {left} en tournant la souris à gauche, {right} à droite. Démo : APPRENDRE."] = "in the air, hold {left} while turning the mouse left, {right} to the right. Demo: LEARN.",
 }

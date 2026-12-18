@@ -1,55 +1,46 @@
 -- Traductions anglaises (#518, cf. Locale) : texte français affiché -> texte anglais.
 -- HUD de partie : classement, mort et réapparition, fin de round, commandes tactiles, entraînement.
 return {
-	-- Classement (#772 étape 5 : en-têtes en casse de phrase ; Kills et Morts dans Lobby)
-	["Rang"] = "Rank",
-	["Joueur"] = "Player",
+	-- Haut de l'écran et classement
+	["FREE FOR ALL"] = "FREE FOR ALL",
+	["RANG"] = "RANK",
+	["JOUEUR"] = "PLAYER",
 	["CLASSEMENT"] = "LEADERBOARD",
 	["(toi)"] = "(you)",
 	-- Mort et réapparition
-	["Éliminé"] = "Eliminated",
-	["Éliminé par"] = "Eliminated by",
-	["Chute"] = "Fall",
-	["Réapparition"] = "Respawning",
-	["Réapparition…"] = "Respawning…",
+	["ÉLIMINÉ"] = "ELIMINATED",
+	["ÉLIMINÉ PAR"] = "ELIMINATED BY",
+	["CHUTE"] = "FALL",
+	["RÉAPPARITION"] = "RESPAWNING",
+	["RÉAPPARITION…"] = "RESPAWNING…",
 	["{topic} :"] = "{topic}:",
-	-- Fin de round (#772 étape 6 : titres en capitales, sous-titres en casse de phrase)
-	["VICTOIRE"] = "VICTORY",
+	-- Fin de round
+	["ROUND TERMINÉ"] = "ROUND OVER",
 	["ÉGALITÉ"] = "TIE",
 	["AUCUN VAINQUEUR"] = "NO WINNER",
-	["Tu remportes le round"] = "You win the round",
-	["remporte le round"] = "wins the round",
-	["{names}, {n} kills"] = "{names}, {n} kills",
-	["{names}, {n} kill"] = "{names}, {n} kill",
-	["Ton round"] = "Your round",
-	["sur {n}"] = "out of {n}",
-	["Gagné"] = "Earned",
-	-- Vote de la map suivante (#721) et map du round suivant (#594), sur l'écran de fin
-	["Vote pour la prochaine map"] = "Vote for the next map",
-	["Prochaine map : {name}"] = "Next map: {name}",
-	["Choisie"] = "Chosen",
-	["{n} s"] = "{n} s",
-	["Map"] = "Map",
-	-- Meilleure action (clip de la partie)
-	["Meilleure action"] = "Best play",
-	["Prochaine map"] = "Next map",
-	-- Commandes tactiles (#772 étape 6 : casse de phrase)
-	["Tir"] = "Fire",
-	["Saut"] = "Jump",
-	["Accr."] = "Crouch",
-	["Visée"] = "Aim",
-	["Arme"] = "Weapon",
-	["Menu"] = "Menu",
-	["Scores"] = "Scores",
+	["TU REMPORTES LE ROUND"] = "YOU WIN THE ROUND",
+	["REMPORTE LE ROUND"] = "WINS THE ROUND",
+	-- Rotation des maps (#594) : bandeau de fin et nom de la map à l'arrivée
+	["PROCHAINE MAP"] = "NEXT MAP",
+	-- Vote de la map suivante (#721), sur le bandeau de fin
+	["VOTE · PROCHAINE MAP"] = "VOTE · NEXT MAP",
+	["MAP"] = "MAP",
+	-- Armes et commandes
+	["MEILLEURE ACTION"] = "BEST PLAY",
+	["TIR"] = "FIRE",
+	["SAUT"] = "JUMP",
+	["ACCR."] = "CROUCH",
+	["VISÉE"] = "AIM",
+	["ARME"] = "WEAPON",
+	["SCORES"] = "SCORES",
 	-- Messages de réapparition
-	["Impossible de rejoindre la partie, réessaie"] = "Can't join the match, try again",
-	["Réapparition impossible"] = "Can't respawn",
+	["IMPOSSIBLE DE REJOINDRE LA PARTIE, RÉESSAIE"] = "CAN'T JOIN THE MATCH, TRY AGAIN",
+	["RÉAPPARITION IMPOSSIBLE"] = "CAN'T RESPAWN",
 	-- Entraînement
 	["S'ENTRAÎNER"] = "TRAIN",
 	["QUITTER L'ENTRAÎNEMENT"] = "LEAVE TRAINING",
-	["MASQUER LA DÉMO"] = "HIDE DEMO", -- bouton du menu en partie
+	["MASQUER LA DÉMO"] = "HIDE DEMO",
 	["AFFICHER LA DÉMO"] = "SHOW DEMO",
-	["Masquer la démo"] = "Hide demo", -- aide sous la démo (#772 étape 6)
 	-- Ratio kills/morts de la fiche de l'accueil (StatsCard) : trop court pour le scan
 	["K/M"] = "K/D",
 }
