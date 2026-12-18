@@ -1,4 +1,4 @@
--- Règles pures de Jouer (#772, étape 3 ; SPEC section 7, sources/Lobby.dc.html) : page d'arrivée du
+-- Règles pures de Jouer (#772, étape 3 ; docs/ui/refonte/SPEC.md section 7, sources/Lobby.dc.html) : page d'arrivée du
 -- menu, titre et phrase selon l'état du groupe, libellé de chaque membre, onglets des amis, membres montrés en 3D,
 -- noms coupés, capitales des titres. Sans Instance (modules requis : FriendRules, PartyRules). Testées sous Lune
 -- (tests/specs/LobbyScreenRules.spec.luau).
@@ -17,7 +17,7 @@ LobbyScreenRules.NOTICE_TIME = 4
 -- Points de suspension d'un nom coupé
 LobbyScreenRules.ELLIPSIS = "…"
 
-export type Page = "inventory" | "lobby"
+export type Page = "home" | "lobby"
 -- Membre du groupe tel que le lobby le lit (PartyClient.Member)
 export type Member = { id: number, name: string, isHost: boolean, isLocal: boolean, presence: PartyRules.Presence }
 -- Titre et phrase (gabarits français, `{name}` et `{n}` dans `args`)
@@ -26,7 +26,7 @@ export type Heading = { title: string, hint: string, args: { [string]: any }? }
 -- Cette méthode permet de choisir la page sur laquelle le menu s'ouvre, au lancement et au retour d'une partie (SPEC
 -- section 1, point 2) : Jouer, sauf sur un serveur d'entraînement, où JOUER lance directement (pas de lobby).
 function LobbyScreenRules.arrivalPage(training: boolean): Page
-	return if training then "inventory" else "lobby"
+	return if training then "home" else "lobby"
 end
 
 -- Cette méthode permet d'écrire le titre et la phrase de Jouer lorsque le groupe change (tableau de la SPEC section 7) :

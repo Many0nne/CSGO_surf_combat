@@ -1,6 +1,6 @@
 -- Inventaire (#772, étape 2 de la refonte ; docs/ui.md « Inventaire »), page d'arrivée du menu : remplace l'écran
 -- d'équipement de l'onglet ARMES (#280, #308). Derrière, le décor de rampes teinté par le skin regardé (MenuDecor) ;
--- devant, le bloc de 1280 x 720 centré (UIKit.menuBlock), cotes de sources/Inventaire.dc.html.
+-- devant, le bloc de 1280 x 720 centré (UIKit.menuBlock), cotes de docs/ui/refonte/sources/Inventaire.dc.html.
 -- Le décor est celui du menu (MainMenu, #772 étape 3). Colonne de gauche : emplacements 1 Sniper et 2 Couteau (choix actif en os plein) et, sous Couteau, les modèles de
 -- couteau possédés. Zone principale : grand rendu de l'arme regardée, son nom, losanges, rareté et arme, ÉQUIPER (ou la
 -- coche « ÉQUIPÉ »), puis la grille de cartes (UIKit.skinCard) et ses filtres par rareté. Un clic regarde une carte
@@ -23,6 +23,7 @@ local MenuScene = require(script.Parent.Parent.systems.game.MenuScene)
 local HUDRules = require(script.Parent.HUDRules)
 local InventoryScreenRules = require(script.Parent.InventoryScreenRules)
 local MenuDecor = require(script.Parent.MenuDecor)
+local MenuShot = require(script.Parent.MenuShot)
 local UIKit = require(script.Parent.UIKit)
 
 local C = UITheme.Colors
@@ -380,7 +381,7 @@ end
 -- touche ÉQUIPER ou double-clique une carte ; l'écran suit la réponse du serveur (LocalInventory.onChanged).
 local function equip(skin: string?)
 	local slot = InventoryRules.SLOTS[selectedSlot]
-	if not (slot and currentModel) or isEquipped(skin) then
+	if not (slot and currentModel) or isEquipped(skin) or MenuShot.isBusy() then
 		return
 	end
 	LocalInventory.equip(slot, currentModel, skin)

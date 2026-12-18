@@ -1,4 +1,4 @@
--- Fiche « Tes stats » de Jouer (#301, refaite en #772 étape 3 : sources/Lobby.dc.html) : en haut à droite
+-- Fiche « Tes stats » de Jouer (#301, refaite en #772 étape 3 : docs/ui/refonte/sources/Lobby.dc.html) : en haut à droite
 -- de la page, colonne de 180 px. Titre en BodyBold 16 TextSoft, puis une ligne de 34 px par chiffre : libellé en
 -- Titillium 16 TextSoft à gauche, chiffre en Display 22 os à droite (Kills, Morts, K/M, Rounds, Victoires). Lit
 -- l'attribut informatif `PlayerStats` du Player (StatsStore) : absent (chargement en cours ou en échec), « — » partout

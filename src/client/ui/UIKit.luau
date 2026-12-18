@@ -9,6 +9,7 @@ local UITheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("U
 local WalletRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WalletRules"))
 local WeaponProfile = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WeaponProfile"))
 local WeaponSkins = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WeaponSkins"))
+local CharacterAppearance = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CharacterAppearance"))
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local HUDRules = require(script.Parent.HUDRules)
 local UIKitRules = require(script.Parent.UIKitRules)
@@ -190,6 +191,12 @@ function UIKit.dollarIcon(parent: Instance, size: number, props: { [string]: any
 	return walletIcon("Dollar", WalletRules.DOLLAR_ICON, parent, size, 2, props)
 end
 
+-- Cette méthode permet de poser l'icône des gemmes (#755 : diamant bleu, ombre noire décalée de 2 px) après un solde ou
+-- un prix en gemmes lorsqu'il est affiché ; `size` = côté de l'icône, renvoie son cadre.
+function UIKit.gemIcon(parent: Instance, size: number, props: { [string]: any }?): Frame
+	return walletIcon("Gem", WalletRules.GEM_ICON, parent, size, 2, props)
+end
+
 -- Cette méthode permet de poser l'icône de la monnaie d'un prix (ombre noire décalée de `shadowOffset` px) lorsqu'un
 -- prix ou un montant est affiché ; renvoie son cadre, que `setCurrencyIcon` peut repeindre.
 function UIKit.currencyIcon(
@@ -231,6 +238,71 @@ function UIKit.accentLabel(parent: GuiObject, props: { [string]: any }): (TextLa
 	end
 	-- Ombre de 1 px : à 2 px, les lettres paraissaient doublées une fois l'écran réduit (fenêtre de 607 px de haut)
 	return UIKit.shadowedText(parent, merged, 1)
+end
+
+-- Cette méthode permet de poser une étiquette en boîte (texte court sur fond plein, largeur selon le texte) lorsqu'une
+-- ligne précise un état ou nomme une touche ; se range dans un UIListLayout par `order`.
+function UIKit.tag(parent: GuiObject, name: string, order: number, background: Color3, color: Color3): TextLabel
+	local label = UIKit.text({
+		Name = name,
+		FontFace = UITheme.Fonts.Display,
+		TextSize = UITheme.TextSize.Min,
+		TextColor3 = color,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		BackgroundColor3 = background,
+		BackgroundTransparency = 0,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 24),
+		LayoutOrder = order,
+		Parent = parent,
+	})
+	UIKit.padding(label, 0, 8, 0, 8)
+	return label
+end
+
+-- Cette méthode permet de poser une ligne horizontale d'aides (alignée à gauche, centrée en hauteur) lorsqu'un écran
+-- rappelle ses touches en bas à gauche ; à remplir avec UIKit.keyHint.
+function UIKit.hintRow(parent: GuiObject, props: { [string]: any }): Frame
+	local merged: { [string]: any } = {
+		Name = "Hints",
+		BackgroundTransparency = 1,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 24),
+		Parent = parent,
+	}
+	for key, value in props do
+		merged[key] = value
+	end
+	local row = UIKit.frame(merged)
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 8),
+		Parent = row,
+	})
+	return row
+end
+
+-- Cette méthode permet d'ajouter à une ligne d'aides une touche en boîte os suivie de son action lorsqu'un menu nomme
+-- une touche (#308 : même écriture partout) ; `key` nil : texte seul, atténué (remarque en fin de ligne).
+function UIKit.keyHint(row: GuiObject, order: number, key: string?, action: string)
+	if key then
+		Locale.apply(UIKit.tag(row, "Key" .. order, 2 * order - 1, C.Bone, C.Ground), key)
+	end
+	local label = UIKit.text({
+		Name = "Action" .. order,
+		FontFace = UITheme.Fonts.DisplayMedium,
+		TextSize = UITheme.TextSize.Min,
+		TextColor3 = if key then C.TextSoft else C.Muted,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 24),
+		LayoutOrder = 2 * order,
+		Parent = row,
+	})
+	Locale.bind(label, function()
+		return Locale.t(action) .. "      "
+	end)
 end
 
 -- Cette méthode permet de dessiner la silhouette plate d'une arme, de profil, à partir des MeshParts de son viewmodel
@@ -347,6 +419,49 @@ function UIKit.addEnvironmentSky(viewport: ViewportFrame): Sky
 	return sky
 end
 
+-- Cette méthode permet de créer le portrait d'un personnage habillé d'une tenue (#521, nil : d'origine), buste de trois
+-- quarts, lorsqu'une carte de l'écran d'équipement ou du shop montre une tenue ; `aspect` : largeur / hauteur du cadre.
+function UIKit.outfitPortrait(parent: GuiObject, outfitId: string?, aspect: number): ViewportFrame
+	local fov = 20
+	local viewport = UIKit.create("ViewportFrame", {
+		Name = "Portrait",
+		BackgroundTransparency = 1,
+		Ambient = Color3.fromRGB(150, 150, 160),
+		LightColor = C.White,
+		LightDirection = Vector3.new(-0.6, -0.8, -1),
+		Size = UDim2.fromScale(1, 1),
+		Parent = parent,
+	})
+	local template = CharacterAppearance.getTemplate()
+	if not template then
+		return viewport
+	end
+	local wasArchivable = template.Archivable
+	template.Archivable = true
+	local model = template:Clone()
+	template.Archivable = wasArchivable
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+		end
+	end
+	CharacterAppearance.apply(model, outfitId)
+	model:PivotTo(CFrame.new())
+	model.Parent = viewport
+	-- Buste (haut du torse et tête) vu de trois quarts face : l'avant du rig est -Z
+	local head = model:FindFirstChild("Head")
+	local focus = if head and head:IsA("BasePart") then head.Position - Vector3.new(0, 1.2, 0) else Vector3.zero
+	local halfHeight = 2.4
+	local distance = halfHeight / math.tan(math.rad(fov / 2))
+	local direction = Vector3.new(0.45, 0.15, -1).Unit
+	local camera = UIKit.create("Camera", { FieldOfView = fov, Parent = viewport })
+	camera.CFrame = CFrame.lookAt(focus + direction * distance * math.max(1, 1 / aspect), focus)
+	viewport.CurrentCamera = camera
+	return viewport
+end
+
 -- Cette méthode permet de créer un bouton texte sans effet natif lorsqu'un écran gère lui-même survol et clic.
 function UIKit.button(props: { [string]: any }): TextButton
 	local defaults = {
@@ -417,6 +532,23 @@ local function iconBox(parent: GuiObject, size: Vector2, name: string): Frame
 	})
 end
 
+-- Cette méthode permet de dessiner une croix de fermeture lorsqu'un bouton « fermer » est créé.
+function UIKit.crossIcon(parent: GuiObject, color: Color3): Frame
+	local box = iconBox(parent, Vector2.new(14, 14), "CrossIcon")
+	UIKit.line(box, 2, 2, 12, 12, 2, color)
+	UIKit.line(box, 12, 2, 2, 12, 2, color)
+	return box
+end
+
+-- Cette méthode permet de dessiner une flèche vers la droite lorsqu'un bouton d'action en affiche une.
+function UIKit.arrowIcon(parent: GuiObject, color: Color3): Frame
+	local box = iconBox(parent, Vector2.new(22, 16), "ArrowIcon")
+	UIKit.line(box, 1, 8, 18, 8, 3, color)
+	UIKit.line(box, 12, 2, 18, 8, 3, color)
+	UIKit.line(box, 12, 14, 18, 8, 3, color)
+	return box
+end
+
 export type MouseIconKind = "wheelUp" | "wheelDown" | "wheelClick"
 
 -- Icône de souris (#254) : corps de 14x20 px (trait compris) centré dans une boîte de 20x34, chevron de 4 px au-dessus
@@ -466,6 +598,17 @@ function UIKit.mouseIcon(parent: GuiObject, kind: MouseIconKind, color: Color3, 
 			line.BackgroundTransparency = alpha
 		end
 	end
+	return box
+end
+
+-- Cette méthode permet de dessiner l'emblème du jeu (deux rampes en Λ) lorsque le logo est affiché.
+function UIKit.emblem(parent: GuiObject): Frame
+	local box = iconBox(parent, Vector2.new(30, 30), "Emblem")
+	UIKit.line(box, 3, 24, 15, 6, 2.5, C.Accent)
+	UIKit.line(box, 15, 6, 27, 24, 2.5, C.Accent)
+	UIKit.line(box, 3, 24, 27, 24, 2.5, C.Accent)
+	UIKit.line(box, 8, 24, 15, 13, 2.5, C.Text)
+	UIKit.line(box, 15, 13, 22, 24, 2.5, C.Text)
 	return box
 end
 
@@ -795,6 +938,20 @@ function UIKit.reveal(group: GuiObject, delay: number?, dy: number?)
 	end)
 end
 
+-- Cette méthode permet d'ajouter un léger enfoncement au clic lorsqu'un bouton doit réagir à la pression.
+function UIKit.pressFeedback(button: GuiButton)
+	local scale = UIKit.create("UIScale", { Parent = button })
+	button.MouseButton1Down:Connect(function()
+		UIKit.tween(scale, Motion.Press, { Scale = 0.97 })
+	end)
+	button.MouseButton1Up:Connect(function()
+		UIKit.tween(scale, Motion.Hover, { Scale = 1 })
+	end)
+	button.MouseLeave:Connect(function()
+		UIKit.tween(scale, Motion.Hover, { Scale = 1 })
+	end)
+end
+
 -- Cette méthode permet de relier survol et sortie de souris à deux jeux de propriétés lorsqu'un élément change d'aspect au survol.
 function UIKit.hover(button: GuiButton, target: Instance, normal: { [string]: any }, hovered: { [string]: any })
 	button.MouseEnter:Connect(function()
@@ -805,10 +962,80 @@ function UIKit.hover(button: GuiButton, target: Instance, normal: { [string]: an
 	end)
 end
 
+-- Cette méthode permet de créer un bouton secondaire cerné (ANNULER, CLOSE) lorsqu'une modale propose une action neutre.
+function UIKit.ghostButton(parent: GuiObject, label: string, size: UDim2): TextButton
+	local btn = UIKit.button({
+		Text = label,
+		Size = size,
+		BackgroundColor3 = C.Panel,
+		TextSize = UITheme.TextSize.Small,
+		Parent = parent,
+	})
+	local stroke = UIKit.stroke(btn, C.BorderStrong)
+	UIKit.hover(btn, stroke, { Color = C.BorderStrong }, { Color = C.Accent })
+	UIKit.hover(btn, btn, { BackgroundColor3 = C.Panel }, { BackgroundColor3 = C.Raised })
+	UIKit.pressFeedback(btn)
+	return btn
+end
+
+-- Cette méthode permet de créer un bouton principal ambre lorsqu'une modale propose l'action à valider.
+function UIKit.accentButton(parent: GuiObject, label: string, size: UDim2): TextButton
+	local btn = UIKit.button({
+		Text = label,
+		Size = size,
+		BackgroundColor3 = C.Accent,
+		TextColor3 = C.Ground,
+		TextSize = UITheme.TextSize.Small,
+		Parent = parent,
+	})
+	btn.MouseEnter:Connect(function()
+		if btn.Active then
+			UIKit.tween(btn, Motion.Hover, { BackgroundColor3 = C.AccentHover })
+		end
+	end)
+	btn.MouseLeave:Connect(function()
+		if btn.Active then
+			UIKit.tween(btn, Motion.Hover, { BackgroundColor3 = C.Accent })
+		end
+	end)
+	UIKit.pressFeedback(btn)
+	return btn
+end
+
+-- Cette méthode permet d'afficher un bouton ambre comme actif ou désactivé lorsqu'une condition d'envoi change.
+function UIKit.setAccentEnabled(btn: TextButton, enabled: boolean)
+	btn.Active = enabled
+	UIKit.tween(btn, Motion.Color, {
+		BackgroundColor3 = enabled and C.Accent or C.AccentMuted,
+		TextColor3 = enabled and C.Ground or C.Muted,
+	})
+end
+
+-- Cette méthode permet de créer un bouton carré « fermer » avec sa croix lorsqu'un panneau peut être fermé.
+function UIKit.closeButton(parent: GuiObject): TextButton
+	local btn = UIKit.button({
+		Name = "Close",
+		Text = "",
+		Size = UDim2.fromOffset(44, 44),
+		BackgroundTransparency = 1,
+		Parent = parent,
+	})
+	local stroke = UIKit.stroke(btn, C.BorderStrong)
+	local icon = UIKit.crossIcon(btn, C.Text)
+	icon.AnchorPoint = Vector2.new(0.5, 0.5)
+	icon.Position = UDim2.fromScale(0.5, 0.5)
+	UIKit.hover(btn, stroke, { Color = C.BorderStrong }, { Color = C.Accent })
+	for _, line in icon:GetChildren() do
+		UIKit.hover(btn, line, { BackgroundColor3 = C.Text }, { BackgroundColor3 = C.Accent })
+	end
+	UIKit.pressFeedback(btn)
+	return btn
+end
+
 --------------------------------------------------------------------------------------------------------------------------
 -- Composants de la charte de la refonte (#772, docs/ui.md « Charte »). Rectangulaires, sans arrondi ni contour ; états
 -- calculés par UIKitRules (repos, survol, appui 0,97, indisponible, actif), focus manette par SelectionImageObject.
--- Cotes en px de maquette (720 de haut), relevées dans sources/Composants.dc.html et Reglages.dc.html.
+-- Cotes en px de maquette (720 de haut), relevées dans docs/ui/refonte/sources/Composants.dc.html et Reglages.dc.html.
 --------------------------------------------------------------------------------------------------------------------------
 
 local F = UITheme.Fonts

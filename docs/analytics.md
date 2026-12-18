@@ -31,7 +31,7 @@ même tâche : une issue par correction, une fois les premières données collec
 
 `loading` (écran de chargement), `playing` (en partie : arrivée, vivant, mort ou bannière, précisé par le serveur),
 `menu_home`, `menu_shop`, `menu_infos`, `menu_learn`, `menu_settings`, `menu_feedback`, `menu_lobby` (lobby, #523), `shop_detail` (détail d'une
-caisse), `shop_outfit` (détail d'une tenue au portant, #543 ; plus émis depuis #772, portant retiré), `crate_opening` (animation d'ouverture), `credit_packs` (fenêtre des packs Robux). Composés dans
+caisse), `shop_outfit` (détail d'une tenue au portant, #543), `crate_opening` (animation d'ouverture), `credit_packs` (fenêtre des packs Robux). Composés dans
 `init.client` (`LoadingScreen.isCovering`, `GameStateController.getState`, `ShopScreen.analyticsScreen`,
 `MainMenu.getPage`). Un écran tenu moins de 0,5 s peut ne pas être vu.
 

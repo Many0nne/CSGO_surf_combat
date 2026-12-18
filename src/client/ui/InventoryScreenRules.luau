@@ -1,4 +1,4 @@
--- Règles pures de l'Inventaire (#772, étape 2 ; SPEC sections 4 et 7) : teinte du décor par rareté,
+-- Règles pures de l'Inventaire (#772, étape 2 ; docs/ui/refonte/SPEC.md sections 4 et 7) : teinte du décor par rareté,
 -- noms affichés (capitales réservées aux titres), cartes d'une arme triées, filtres par rareté, double-clic.
 -- Sans Instance (modules requis : UITheme, RarityTints, InventoryRules, ShopCatalog). Testées sous Lune
 -- (tests/specs/InventoryScreenRules.spec.luau).

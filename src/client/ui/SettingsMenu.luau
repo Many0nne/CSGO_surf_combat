@@ -1,5 +1,5 @@
 -- Réglages, refaits en #772 étape 4 (docs/ui.md « Réglages, Infos, Apprendre, Feedback » ; images
--- ecrans/Reglages.png, Reg-*.png, Jeu-Reglages.png ; cotes sources/Reglages.dc.html). Page à lire
+-- docs/ui/refonte/ecrans/Reglages.png, Reg-*.png, Jeu-Reglages.png ; cotes sources/Reglages.dc.html). Page à lire
 -- (ReadingPage) : catégories dans la colonne de gauche, titre de la catégorie en capitales, lignes de 54 px dessous
 -- (nom à gauche ; à droite segments côte à côte, curseur, pastilles de couleur ou touche), RÉTABLIR en bas (catégorie
 -- ouverte seulement, jamais la langue ni la visée simplifiée). Deux présentations : « page » au menu (décor teinté et

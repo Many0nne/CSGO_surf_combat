@@ -285,10 +285,10 @@ Mesures (Studio, map jouée, `[CreditGains]` avant #736, montants en crédits) :
 - **Retirer un pack de la vente** : `retired = true` dans `GemPacks.PACKS`, jamais le supprimer. Il disparaît de la
   fenêtre (`GemPacks.onSale`) et son prompt est refusé (`unknown`), mais ses reçus (en attente, ou achat hors du jeu
   par l'onglet Store) restent accordés. Le désactiver aussi sur le dashboard une fois la version publiée.
-- Fenêtre des packs (`CreditPackWindow`, `docs/ui.md` « Shop et ouverture ») : quatre cartes de 250 px dans le bloc
-  de 912 px. Un cinquième pack demande de revoir la mise en page.
+- Fenêtre des packs : quatre colonnes de 180 px espacées de 20 remplissent `MenuPage.BlockWidth` (780). Un cinquième
+  pack demande de revoir la mise en page.
 - Nouveau pack : créer d'abord le produit sur le dashboard, puis l'ajouter à `GemPacks.PACKS`. Un pack qui garde un
-  id provisoire (3 950 001 à 3 950 003, `GemPacks.isReady`) masque le « + » des packs et fait refuser le prompt
+  id provisoire (3 950 001 à 3 950 003, `GemPacks.isReady`) masque « + GEMMES » et fait refuser le prompt
   (`unavailable`) hors de Studio ; un test vérifie que la config livrée n'en a plus.
 - **Affichage (#409)** : le client lit `PriceInRobux` par `GetProductInfo` (pcall, en différé, un appel réussi par
   produit gardé en cache) ; en attendant ou en cas d'échec, `robux` de la config (`GemPacks.displayRobux`). Les gemmes
@@ -396,7 +396,7 @@ décimales (quatre de plus que le premier chiffre non nul) ou la mention « Prob
 
 ## Tenues de personnage : achat direct (#543)
 
-Les tenues (#521) se vendaient au portant du shop (retiré en #772 : elles reviendront dans l'Inventaire), **sans tirage** : le joueur choisit la tenue qu'il paie, au prix
+Les tenues (#521) se vendent au portant du shop, **sans tirage** : le joueur choisit la tenue qu'il paie, au prix
 affiché (`price` dans `InventoryRules.ITEMS`). Ce n'est donc pas un objet aléatoire payant : pas de chances à
 afficher, pas de blocage pour un joueur restreint (`PaidRandomPolicy` n'est pas consulté). Payée dans la monnaie du
 catalogue (`currency` de l'item, gemmes par défaut depuis #736 : crédits d'avant ÷ 5).

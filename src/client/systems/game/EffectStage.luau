@@ -1,11 +1,10 @@
--- Démonstration d'un effet de tir (#575) : une courte scène jouée en boucle sur la map, avec les vrais effets
--- (ShotEffects). Plus appelée depuis la refonte (#772) : elle servait au survol d'un effet dans la salle du shop et dans
--- l'onglet EFFET de l'ancien écran d'équipement ; gardée pour le retour des effets dans l'Inventaire.
+-- Démonstration d'un effet de tir (#575, docs/ui.md « Aperçu d'un effet de tir ») : au survol d'un effet dans le shop ou
+-- dans l'onglet EFFET de l'équipement, une courte scène jouée en boucle sur la map, avec les vrais effets (ShotEffects).
 -- Deux plans montés cut (EffectStageRules) : le tir vu par le tireur, viewmodel de l'AWP dans son skin équipé, puis le
 -- même tir vu de côté, tel que le voient les autres joueurs. Le tireur (tenue équipée) vise une cible debout sur le
 -- toit d'en face. Décor : copie locale du morceau de map vu par les deux plans (MapCopy), posée loin de la vraie map et
 -- des autres scènes. Pas de ViewportFrame : il n'affiche ni Beams ni particules, la scène prend donc la caméra ; les
--- scènes du menu (MenuScene) lâchent la leur tant que `EffectStage.isShowing()`.
+-- scènes du menu (MenuScene, ShopScene) lâchent la leur tant que `EffectStage.isShowing()`.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -26,11 +25,11 @@ local SceneFigure = require(script.Parent.SceneFigure)
 
 local EffectStage = {}
 
--- Copie posée à ce décalage de la vraie map : loin d'elle et de la scène du menu (+5 000 en Z)
+-- Copie posée à ce décalage de la vraie map : loin d'elle, de l'accueil (+5 000 en Z) et de la salle du shop
 local OFFSET = Vector3.new(0, 0, -5000)
 local MAP_WAIT = 15 -- s d'attente de la map jouée
 local COPY_CONE: MapCopy.Cone = { tanHalf = 1.0, distance = 600, near = 40 }
--- Arme des effets : la seule arme à distance
+-- Arme des effets : la seule arme à distance (cartes de l'onglet EFFET, caisse d'effets)
 local TOOL = "AWP"
 -- Plan de côté : FOV vertical au format de référence (16:9), ouvert sur un écran plus étroit
 local THIRD_FOV = 40
@@ -296,8 +295,8 @@ local function begin()
 	connection = RunService.RenderStepped:Connect(timedUpdate)
 end
 
--- Cette méthode permet de construire la scène en tâche de fond lorsqu'un écran qui la montrera s'ouvre : le premier
--- survol n'attend pas la copie de la map.
+-- Cette méthode permet de construire la scène en tâche de fond lorsqu'un écran qui la montrera s'ouvre (shop, onglet
+-- EFFET) : le premier survol n'attend pas la copie de la map.
 function EffectStage.prepare()
 	if not stage and not building then
 		task.spawn(build)

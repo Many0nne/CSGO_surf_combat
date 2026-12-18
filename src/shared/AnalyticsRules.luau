@@ -56,7 +56,7 @@ local SHOP_SCREENS = {
 
 -- Écrans du menu principal par page de MainMenu (client/ui/MainMenu.luau, type Page)
 local MENU_PAGES = {
-	inventory = S.HOME, -- Inventaire : valeur d'avant la refonte gardée (continuité des funnels)
+	home = S.HOME,
 	shop = S.SHOP,
 	infos = S.INFOS,
 	learn = S.LEARN,

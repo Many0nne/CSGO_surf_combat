@@ -26,6 +26,7 @@ local InventoryScreen = require(script.Parent.InventoryScreen)
 local InventoryScreenRules = require(script.Parent.InventoryScreenRules)
 local MenuCursor = require(script.Parent.MenuCursor)
 local MenuDecor = require(script.Parent.MenuDecor)
+local MenuShot = require(script.Parent.MenuShot)
 local DailyRewardBlock = require(script.Parent.DailyRewardBlock)
 local UIKit = require(script.Parent.UIKit)
 local UIKitRules = require(script.Parent.UIKitRules)
@@ -35,14 +36,17 @@ local F = UITheme.Fonts
 local TS = UITheme.TextSize
 local Motion = UITheme.Motion
 
-export type Page = "inventory" | "shop" | "infos" | "learn" | "settings" | "feedback" | "lobby"
+export type Page = "home" | "shop" | "infos" | "learn" | "settings" | "feedback" | "lobby"
 
 local MainMenu = {}
 
+-- Pages refaites (#772) : décor teinté du menu et barre du haut immobiles, contenu en fondu (toutes depuis l'étape 7)
+local REFONTE_PAGES: { [string]: boolean } =
+	{ home = true, lobby = true, settings = true, infos = true, learn = true, feedback = true, shop = true }
 -- Pages à lire (étape 4) : voile uniforme à 0,62 sur le décor (SPEC section 4)
 local READING_PAGES: { [string]: boolean } = { settings = true, infos = true, learn = true, feedback = true }
 -- Pages vitrine : voile vertical (SPEC section 4) ; elles teintent elles-mêmes le décor (skin ou caisse regardés)
-local SHOWCASE_PAGES: { [string]: boolean } = { inventory = true, shop = true }
+local SHOWCASE_PAGES: { [string]: boolean } = { home = true, shop = true }
 -- « + » du solde (SPEC section 6, sur le Shop seulement) : 44 x 40, 4 px de marge en plus de l'écart de la ligne, croix
 -- de 16 px en trait de 3 (sources/Shop.dc.html)
 local PLUS_SIZE = Vector2.new(44, 40)
@@ -60,17 +64,16 @@ local BALANCE_GAP = 8
 local GEM_MARGIN = 10 -- marge avant le montant des gemmes, en plus de l'écart de la ligne
 -- Icônes du solde (WalletRules) : côté du carré, l'image y tient en entier (substituts de la maquette : 30 x 22, 26 x 24)
 local BALANCE_ICON_SIZE = 32
--- Message ponctuel des pages qui n'en affichent pas elles-mêmes (apparition impossible, #219 ; entraînement), sous la
--- barre du haut
+-- Message ponctuel des pages non refaites (apparition impossible, #219 ; entraînement), sous la barre du haut
 local NOTICE_Y = 72
 local NOTICE_TIME = 4
 -- Récompense du jour (#616), sous le solde ; absente de la page Shop (#772 étape 7, maquette), logique inchangée
 local REWARD_Y = 68
-local EDGE = 28 -- marge de la récompense du jour (gabarit d'avant la refonte, remplacé par les missions, #731)
+local EDGE = 28 -- marge de la récompense du jour (gabarit des anciens écrans)
 local BALANCE_COUNT_TIME = 0.6 -- s pour compter jusqu'au nouveau solde à l'arrivée des jetons
 -- Onglets, de gauche à droite (SPEC section 6) ; JOUER ouvre le lobby (#523), page d'arrivée du menu
 local TABS: { UIKit.TabItem } = {
-	{ id = "inventory", label = "Inventaire" },
+	{ id = "home", label = "Inventaire" },
 	{ id = "shop", label = "Shop" },
 	{ id = "infos", label = "Infos" },
 	{ id = "learn", label = "Apprendre" },
@@ -91,6 +94,7 @@ end
 local gui: ScreenGui
 local tabsGui: ScreenGui
 local decor: MenuDecor.Decor
+local decorRoot: Frame
 local inventoryContent: Frame
 local inventoryBlock: UIKit.MenuBlock
 local tabBar: UIKit.TabBar
@@ -101,7 +105,7 @@ local balanceRowScale: UIScale?
 local overlay: Frame
 local callbacks: { [string]: (() -> ())? } = {}
 local pageNotices: { [string]: (text: string, args: { [string]: any }?) -> () } = {}
-local currentPage: Page = "inventory"
+local currentPage: Page = "home"
 local notice: TextLabel
 local noticeGeneration = 0
 local rewardHolder: Frame?
@@ -132,8 +136,8 @@ local function goTo(page: string)
 	if page == currentPage then
 		return
 	end
-	if page == "inventory" then
-		fire("inventory")
+	if page == "home" then
+		fire("home")
 		return
 	end
 	fire("leave")
@@ -395,7 +399,7 @@ local function buildReward(root: Frame)
 	})
 end
 
--- Cette méthode permet de construire le message ponctuel commun aux pages (os, centré sous la barre du haut)
+-- Cette méthode permet de construire le message ponctuel des pages non refaites (os, centré sous la barre du haut)
 -- lorsque le menu est initialisé ; Jouer montre les siens à la place de sa phrase (MainMenu.setPageNotice).
 local function buildNotice(root: Frame)
 	notice = UIKit.text({
@@ -412,10 +416,10 @@ local function buildNotice(root: Frame)
 	})
 end
 
--- Cette méthode permet de construire le décor teinté et l'Inventaire (bloc centré à sa propre échelle) lorsque le menu
--- est initialisé ; la scène 3D suit la teinte du décor (fond de Jouer).
+-- Cette méthode permet de construire le décor teinté et l'Inventaire (bloc centré à sa propre échelle, hors de l'échelle
+-- des anciens écrans) lorsque le menu est initialisé ; la scène 3D suit la teinte du décor (fond de Jouer).
 local function buildContent(container: ScreenGui)
-	local decorRoot =
+	decorRoot =
 		UIKit.frame({ Name = "Decor", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = container })
 	decor = MenuDecor.build(decorRoot)
 	decor.onTint(MenuScene.setBackdropTint)
@@ -427,7 +431,7 @@ end
 -- Cette méthode permet de passer les touches des emplacements à l'Inventaire lorsque le joueur y est.
 local function onWeaponInput(input: InputObject, processed: boolean)
 	-- Saisie du chat (#541) : les touches y écrivent, elles ne changent pas d'emplacement
-	if processed or currentPage ~= "inventory" or UserInputService:GetFocusedTextBox() then
+	if processed or currentPage ~= "home" or UserInputService:GetFocusedTextBox() then
 		return
 	end
 	InventoryScreen.onInput(input)
@@ -464,7 +468,7 @@ local function showInventory(shown: boolean, instant: boolean)
 			InventoryScreen.reset()
 		else
 			UIKit.fadeOut(holder, Motion.Exit, function()
-				if currentPage ~= "inventory" then
+				if currentPage ~= "home" then
 					inventoryContent.Visible = false
 					InventoryScreen.reset()
 				end
@@ -474,14 +478,14 @@ local function showInventory(shown: boolean, instant: boolean)
 end
 
 -- Cette méthode permet d'initialiser le menu et d'enregistrer les rappels lorsque le client démarre ; onPlay ouvre le
--- lobby (#523) ; onSettings, onInventory, onLearn et onShop sont optionnels (Réglages, Inventaire, Apprendre et Shop) ;
+-- lobby (#523) ; onSettings, onHome, onLearn et onShop sont optionnels (Réglages, Inventaire, Apprendre et Shop) ;
 -- onLeave ferme l'écran ouvert avant qu'un onglet en ouvre un autre.
 function MainMenu.init(
 	onPlay: () -> (),
 	onInfos: () -> (),
 	onFeedback: () -> (),
 	onSettings: (() -> ())?,
-	onInventory: (() -> ())?,
+	onHome: (() -> ())?,
 	onLearn: (() -> ())?,
 	onShop: (() -> ())?,
 	onLeave: (() -> ())?
@@ -493,7 +497,7 @@ function MainMenu.init(
 		shop = onShop,
 		feedback = onFeedback,
 		settings = onSettings,
-		inventory = onInventory,
+		home = onHome,
 		leave = onLeave,
 	}
 
@@ -529,11 +533,11 @@ function MainMenu.init(
 	-- Textes mesurés tard (police chargée) : la barre change de taille ; une marge déjà juste ne change plus rien
 	topBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
 	LocalInventory.onChanged(function()
-		if not SHOWCASE_PAGES[currentPage] then
+		if REFONTE_PAGES[currentPage] and not SHOWCASE_PAGES[currentPage] then
 			decor.setTint(equippedTint())
 		end
 	end)
-	MainMenu.setPage("inventory", true)
+	MainMenu.setPage("home", true)
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if gui.Enabled then
 			onWeaponInput(input, processed)
@@ -547,8 +551,9 @@ function MainMenu.init(
 end
 
 -- Cette méthode permet de changer la page active lorsque l'orchestrateur ouvre une page ou revient à l'Inventaire :
--- onglet souligné, décor (voile vitrine sur l'Inventaire et le Shop, voile uniforme sur les pages à lire ; sur Jouer,
--- l'image passe dans la scène 3D derrière le personnage), fondu du contenu de l'Inventaire. `instant` : sans fondu (ouverture ou fermeture du menu).
+-- onglet souligné, décor (image et voile vitrine sur l'Inventaire ; sur Jouer, l'image passe dans la scène 3D derrière
+-- le personnage ; absent des pages non refaites, qui montrent la copie de la map), mode de la scène 3D, fondu du
+-- contenu de l'Inventaire. `instant` : sans fondu (ouverture ou fermeture du menu).
 function MainMenu.setPage(page: Page, instant: boolean?)
 	if not gui then
 		return
@@ -556,19 +561,22 @@ function MainMenu.setPage(page: Page, instant: boolean?)
 	local now = instant == true
 	currentPage = page
 	tabBar.setActive(page)
+	local refonte = REFONTE_PAGES[page] == true
+	decorRoot.Visible = refonte
 	decor.setImageVisible(page ~= "lobby")
 	local veil: MenuDecor.VeilKind? = if SHOWCASE_PAGES[page]
 		then "showcase"
 		elseif READING_PAGES[page] then "reading"
 		else nil
-	decor.setVeil(veil, now)
-	InventoryScreen.setActive(page == "inventory")
-	showInventory(page == "inventory", now)
+	decor.setVeil(veil, now or not refonte)
+	InventoryScreen.setActive(page == "home")
+	showInventory(page == "home", now)
 	-- Hors pages vitrine (qui teintent selon le skin ou la caisse regardés) : rareté du sniper équipé (SPEC section 4,
 	-- décision de l'étape 2)
-	if not SHOWCASE_PAGES[page] then
+	if refonte and not SHOWCASE_PAGES[page] then
 		decor.setTint(equippedTint(), now)
 	end
+	MenuScene.setMode(if refonte then "backdrop" else "map")
 	if rewardHolder then
 		rewardHolder.Visible = page ~= "shop"
 	end
@@ -645,10 +653,11 @@ function MainMenu.show(page: Page?)
 		end
 		return
 	end
+	MenuShot.reset()
 	gui.Enabled = true
 	tabsGui.Enabled = true
 	MenuCursor.show()
-	MainMenu.setPage(page or "inventory", true)
+	MainMenu.setPage(page or "home", true)
 	task.spawn(MenuScene.start)
 end
 
@@ -667,6 +676,9 @@ function MainMenu.hide()
 	if wasOpen then
 		InventoryScreen.reset()
 	end
+	-- Verrou d'une action exclusive levé ici : sans cela, les choix du menu en partie et de ses Réglages restaient sans
+	-- effet (#157). Aucun choix ne le pose plus depuis #523 (JOUER ouvre le lobby)
+	MenuShot.reset()
 	MenuScene.stop()
 end
 

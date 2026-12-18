@@ -1,6 +1,6 @@
 -- Jouer (#523, refait en #772 étape 3 ; docs/ui.md « Jouer ») : page d'arrivée du menu, devant le décor teinté par la
 -- rareté du sniper équipé et ton personnage en 3D (MenuScene, mode backdrop), avec derrière lui les membres du groupe
--- présents dans le lobby. Cotes de sources/Lobby.dc.html (bloc de 1280 x 720 centré, UIKit.menuBlock) :
+-- présents dans le lobby. Cotes de docs/ui/refonte/sources/Lobby.dc.html (bloc de 1280 x 720 centré, UIKit.menuBlock) :
 -- colonne de gauche « Ton groupe » (ta ligne en os plein, hôte premier, photos de profil), « Tes stats » en haut à
 -- droite (StatsCard), titre et phrase selon l'état du groupe (LobbyScreenRules.heading) avec LANCER à droite (seul bouton
 -- ambre ; indisponible pour l'invité dont l'hôte est dans le lobby), puis les amis (onglets En ligne / Hors ligne,

@@ -1,4 +1,4 @@
--- Règles pures de l'ouverture d'une caisse de la refonte (#772, étape 7 ; SPEC section 7.1) : bande
+-- Règles pures de l'ouverture d'une caisse de la refonte (#772, étape 7 ; docs/ui/refonte/SPEC.md section 7.1) : bande
 -- de 40 cartes dont la 35e est le skin tiré par le serveur, les 39 autres tirées selon les vraies chances de la caisse
 -- (ShopCatalog.draw : pas de faux « presque gagné »), arrêt au hasard à ± 0,35 carte du centre, défilement de 5,2 s en
 -- Quint Out, cartes recyclées (8 cadres pour 40 cartes). Sans Instance. Testées sous Lune

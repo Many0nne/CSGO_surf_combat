@@ -731,9 +731,9 @@ end
 
 -- Cette méthode permet de revenir à l'Inventaire lorsque le joueur choisit son onglet ou ferme un écran : tout écran
 -- ouvert se ferme, le lobby prévient le serveur qu'il le quitte.
-local function openInventory()
+local function goHome()
 	closeScreens()
-	MainMenu.setPage("inventory")
+	MainMenu.setPage("home")
 end
 
 -- Cette méthode permet d'ouvrir Jouer (#523) lorsque le joueur clique JOUER, ou qu'il vient d'entrer dans le groupe
@@ -803,7 +803,7 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 			FeedbackScreen.show()
 		end),
 		fromMenu(openSettingsPage),
-		fromMenu(openInventory),
+		fromMenu(goHome),
 		fromMenu(function() -- Apprendre (#285)
 			MainMenu.setPage("learn")
 			LearnScreen.show()
@@ -839,7 +839,7 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 	})
 	SettingsMenu.setOnClosed(function()
 		if state == "MENU" and not leavingScreen then
-			MainMenu.setPage("inventory")
+			MainMenu.setPage("home")
 		end
 	end)
 	-- Lien « Réglages » de la phrase de Commandes : comme l'onglet Réglages

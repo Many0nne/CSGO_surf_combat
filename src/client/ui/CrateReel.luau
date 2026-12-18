@@ -1,5 +1,5 @@
 -- Ouverture d'une caisse de la refonte (#772, étape 7 ; SPEC section 7.1, docs/ui.md « Shop et ouverture ») : une bande
--- plate qui défile (plus de scène 3D). Écran à part, au-dessus de la
+-- plate qui défile, à la place de la scène 3D (CrateOpening, ShopScene : plus chargés). Écran à part, au-dessus de la
 -- barre du menu (maquette `Ouverture.png` : ni onglets ni solde), avec son propre décor (MenuDecor) : teinte neutre et
 -- voile à 0,55 pendant le défilement ; caisse de 150 x 102 et son nom ; bande de 40 cartes (220 x 168, pas de 232, 8
 -- cadres recyclés, CrateReelRules) dont le gagnant est la 35e ; repère central ; PASSER. 5,2 s en Quint Out, arrêt au

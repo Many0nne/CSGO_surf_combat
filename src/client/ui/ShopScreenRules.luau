@@ -1,4 +1,4 @@
--- Règles pures du Shop de la refonte (#772, étape 7 ; SPEC section 7, « Contenu d'une caisse ») :
+-- Règles pures du Shop de la refonte (#772, étape 7 ; docs/ui/refonte/SPEC.md section 7, « Contenu d'une caisse ») :
 -- colonne des caisses par monnaie, nom de caisse en casse de phrase, cartes du contenu du plus rare au plus courant avec
 -- leur chance, chances par rareté, état du bouton d'achat, teinte du décor. Sans Instance (modules requis : WalletRules,
 -- ShopCatalog, RarityTints, UITheme, InventoryScreenRules). Testées sous Lune
@@ -14,7 +14,7 @@ local InventoryScreenRules = require(script.Parent.InventoryScreenRules)
 
 local ShopScreenRules = {}
 
--- Images des caisses (assets/caisse_*.png, publiées le 17/12/2026 ; ids d'image, pas de Decal) par id de
+-- Images des caisses (docs/ui/refonte/assets/caisse_*.png, publiées le 17/12/2026 ; ids d'image, pas de Decal) par id de
 -- caisse. Une caisse sans image garde sa place vide (la caisse de base en dollars n'est pas publiée, #730)
 ShopScreenRules.CRATE_IMAGES = {
 	["crate.awp.serie1"] = "rbxassetid://107961134763711", -- Decal 120195447167064

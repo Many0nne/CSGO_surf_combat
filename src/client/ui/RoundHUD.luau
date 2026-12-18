@@ -1,7 +1,7 @@
 -- HUD de round, direction « Ligne de mire » : timer et rang en haut, classement (Tab maintenu), écran de réapparition
 -- (scène désaturée, compte à rebours en bas au centre, conseil d'un débutant à la place de « Réapparition », #291) et
 -- écran de fin de round (voile central, nom du vainqueur, podium et ligne du joueur, crédits gagnés dans la manche, #394).
--- Refonte #772 étape 5 (sources/Jeu-*.dc.html) : rang en ordinal « 3e / 8 », classement en bloc de menu
+-- Refonte #772 étape 5 (docs/ui/refonte/sources/Jeu-*.dc.html) : rang en ordinal « 3e / 8 », classement en bloc de menu
 -- (voile, lignes en aplat, ta ligne en os plein), écran d'élimination « Éliminé par » + nom + silhouette de l'arme.
 local ContentProvider = game:GetService("ContentProvider")
 local Lighting = game:GetService("Lighting")

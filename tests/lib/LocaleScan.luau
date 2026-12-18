@@ -13,6 +13,7 @@ LocaleScan.ROOTS = { "src/client", "src/first" }
 LocaleScan.FILES = {
 	"src/shared/ShopCatalog.luau",
 	"src/shared/UITheme.luau",
+	"src/shared/CrateOpeningRules.luau",
 	"src/shared/InventoryRules.luau",
 	"src/shared/WeaponSkins.luau",
 	"src/shared/GemPacks.luau",

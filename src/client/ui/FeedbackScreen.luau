@@ -1,5 +1,5 @@
 -- Feedback, refait en #772 étape 4 (docs/ui.md « Réglages, Infos, Apprendre, Feedback » ; images
--- ecrans/Feedback.png, Feedback-Rempli.png ; cotes sources/Feedback.dc.html). Page simple (ReadingPage,
+-- docs/ui/refonte/ecrans/Feedback.png, Feedback-Rempli.png ; cotes sources/Feedback.dc.html). Page simple (ReadingPage,
 -- bloc à x = 320) : titre, phrase, champ de 640 x 260, « Encore {n} caractères » et « n / 500 » dessous, ENVOYER en bas
 -- (seul bouton ambre, indisponible tant que le message n'a pas 10 caractères hors espaces de début et de fin). Après
 -- l'envoi, « Merci, ton message est envoyé. » remplace la phrase 4 s, le champ se vide et on reste sur la page ; un

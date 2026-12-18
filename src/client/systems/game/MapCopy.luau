@@ -1,5 +1,5 @@
 -- Copie locale d'un morceau de la map jouée, posée loin de la vraie (aucun joueur ni bot n'y passe), pour les scènes du
--- menu : démonstration des effets de tir (EffectStage, #575). Seules les pièces visibles vues
+-- menu : accueil (MenuScene) et démonstration des effets de tir (EffectStage, #575). Seules les pièces visibles vues
 -- depuis les points de vue donnés sont copiées, ancrées et sans collision ni requête.
 local Rules = require(script.Parent.MenuSceneRules)
 

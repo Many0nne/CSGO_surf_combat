@@ -1,4 +1,4 @@
--- Décor des menus refaits (#772, SPEC section 4) : une image de rampes grise plein écran
+-- Décor des menus refaits (#772, docs/ui/refonte/SPEC.md section 4) : une image de rampes grise plein écran
 -- (assets/scene.png de la refonte), teintée par ImageColor3 à la couleur de la rareté du skin regardé (RarityTints,
 -- InventoryScreenRules.tint ; transition Motion.Tint), avec le voile vertical des pages vitrine (Inventaire, Shop) ou le
 -- voile uniforme à 0,62 des pages à lire (Réglages, Infos, Apprendre, Feedback). Préchargée avec le menu : l'écran de
@@ -16,7 +16,7 @@ local C = UITheme.Colors
 
 local MenuDecor = {}
 
--- Image publiée du décor (assets/scene.png, 1600 x 900, en gris)
+-- Image publiée du décor (docs/ui/refonte/assets/scene.png, 1600 x 900, en gris)
 MenuDecor.IMAGE = "rbxassetid://78255567370244"
 -- Voile des pages vitrine : opacité du Veil selon la hauteur dans le bloc de 720 px (SPEC section 4)
 -- stylua: ignore

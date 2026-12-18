@@ -1,5 +1,5 @@
 -- Pose de profil d'une arme (#429) : repère commun aux rendus qui montrent une arme à plat, vignettes et cartes
--- (UIKit.weaponSilhouette), cartes du shop et de l'ouverture. Repère rendu : X vers la pointe (à droite
+-- (UIKit.weaponSilhouette) comme aperçu et révélation du shop (ShopScene). Repère rendu : X vers la pointe (à droite
 -- de l'image), Y vers le haut de l'arme, Z vers celui qui regarde (face montrée). Avant, chaque rendu orientait l'arme
 -- par les axes de sa boîte sans fixer le sens : l'aperçu tournait l'arme de 180° par rapport à la vignette (M9 pointe
 -- à droite en vignette, à gauche en aperçu ; AWP l'inverse), mesuré dans Studio.

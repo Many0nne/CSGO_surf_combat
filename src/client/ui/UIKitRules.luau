@@ -1,4 +1,4 @@
--- Règles pures des composants de la charte (#772, SPEC sections 3, 5 et 6) : état d'un composant,
+-- Règles pures des composants de la charte (#772, docs/ui/refonte/SPEC.md sections 3, 5 et 6) : état d'un composant,
 -- couleurs et transparences par état, losanges de rareté, zone cliquable, échelle des menus, curseur, pastille.
 -- Sans Instance (module requis : UITheme). Testées sous Lune (tests/specs/UIKitRules.spec.luau).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

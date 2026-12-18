@@ -22,7 +22,7 @@ local UIKit = require(script.Parent.UIKit)
 local C = UITheme.Colors
 local F = UITheme.Fonts
 
--- Refonte #772 étape 6 (sources/Jeu-Tutoriel.dc.html) : titre « Étape 2/3 · Air strafe » en Titillium
+-- Refonte #772 étape 6 (docs/ui/refonte/sources/Jeu-Tutoriel.dc.html) : titre « Étape 2/3 · Air strafe » en Titillium
 -- gras 18 os, compteur « Vitesse 64 / 100 » en Oswald 30 os, ombre de 2 px, casse de phrase ; bloc plein cadre, donc
 -- textes à la règle des menus (UITheme.css). Voile sombre derrière le haut : le fondu de bord `Top` (la maquette dessine
 -- une ellipse radiale, sans composant équivalent). Indice sur un aplat Veil sans arrondi, texte os.

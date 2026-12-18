@@ -1,13 +1,17 @@
--- Scène 3D du menu (#253, refaite en #772 étape 3, docs/ui.md « Jouer ») : le personnage du jeu, de face et en pose,
--- tient le sniper équipé. Derrière lui, une plaque face à la caméra porte l'image grise du décor des menus
--- (MenuDecor.IMAGE), teintée comme lui (`setBackdropTint`) et cadrée comme l'image d'interface (même recadrage, plein
--- écran). Caméra fixe, personnage cadré comme la maquette Lobby (MenuSceneRules.LOBBY_FRAME), avec derrière lui les
--- membres du groupe présents dans le lobby (`setParty`). Sur l'Inventaire, le décor d'interface couvre tout.
+-- Scène 3D du menu (#253, docs/ui.md) : le personnage du jeu, de face et en pose, tient l'arme choisie. Deux modes :
+--   - « backdrop » (pages refaites, #772 étape 3 : Jouer, Inventaire) : derrière le personnage, une plaque face à la
+--     caméra porte l'image grise du décor des menus (MenuDecor.IMAGE), teintée comme lui (`setBackdropTint`) et cadrée
+--     comme l'image d'interface (même recadrage, plein écran) ; la copie de la map est retirée du workspace. Caméra fixe,
+--     personnage cadré comme docs/ui/refonte/ecrans/Lobby.png (MenuSceneRules.LOBBY_FRAME), avec derrière lui les membres
+--     du groupe présents dans le lobby (`setParty`). Sur l'Inventaire, le décor d'interface couvre tout.
+--   - « map » (écrans pas encore refaits : Réglages, Infos, Apprendre, Feedback) : la copie de la map jouée (seules les
+--     pièces vues par la caméra, loin de la vraie map), flou léger du fond, caméra qui suit à peine le curseur.
 -- Respiration des personnages. Tout est local au client ; l'éclairage reste celui du jeu.
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CameraConfig = require(Shared:WaitForChild("CameraConfig"))
@@ -20,21 +24,31 @@ local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
 local WeaponThirdPerson = require(Shared:WaitForChild("WeaponThirdPerson"))
 local LocalInventory = require(script.Parent.Parent.inventory.LocalInventory)
 local EffectStage = require(script.Parent.EffectStage)
+local MapCopy = require(script.Parent.MapCopy)
 local MenuPoses = require(script.Parent.MenuPoses)
 local SceneFigure = require(script.Parent.SceneFigure)
 local Rules = require(script.Parent.MenuSceneRules)
 
 local MenuScene = {}
 
+export type Mode = "map" | "backdrop"
 -- Membre du groupe montré derrière le personnage sur Jouer : joueur, Tool et skin de son sniper équipé
 export type PartyFigure = { id: number, tool: string?, skin: string? }
 
--- La scène est posée à ce décalage de la vraie map, hors de toute vue de jeu
+-- La copie est posée à ce décalage de la vraie map, hors de toute vue de jeu
 local OFFSET = Vector3.new(0, 0, 5000)
--- FOV vertical du bloc de référence (Rules.blockFov) ; format de repli de la plaque du décor
+-- FOV vertical au format de référence (16:9), ouvert sur un écran plus étroit pour garder le personnage entier
 local VERTICAL_FOV = 40
 local ASPECT_REF = 16 / 9
+-- Pièces copiées : cône de la caméra (tangente du demi-angle, large pour le 21:9 et le suivi du curseur), distance
+-- maximale, voisinage de la caméra gardé en entier (studs)
+local COPY_TAN_HALF = 1.0
+local COPY_DISTANCE = 700
+local COPY_NEAR = 40
 local MAP_WAIT = 15 -- s d'attente de la map jouée
+-- Flou du fond (mode map) : netteté autour du personnage (studs), intensité du flou lointain
+local FOCUS_RADIUS = 6
+local FAR_BLUR = 0.35
 -- Lumière de portrait : le soleil couchant (1,4° au-dessus de l'horizon) laisse le personnage dans l'ombre des bords du
 -- toit. Projecteur chaud devant lui, du côté du soleil : position dans son repère (droite, haut, avant, studs)
 local KEY_OFFSET = Vector3.new(6, 4, 12)
@@ -43,13 +57,13 @@ local KEY_ANGLE = 50
 local KEY_RANGE = 30
 local KEY_BRIGHTNESS = 3
 local KEY_COLOR = Color3.fromRGB(255, 214, 170)
--- Plaque du décor : distance à la caméra (studs), derrière les personnages (le plus loin, à 3 rangs :
+-- Plaque du décor (mode backdrop) : distance à la caméra (studs), derrière les personnages (le plus loin, à 3 rangs :
 -- moins de 20 studs), assez près pour que l'atmosphère du jeu ne la voile pas ; image et luminosité (SurfaceGui sans
 -- lumière : couleurs de l'interface)
 local BACKDROP_DISTANCE = 28
-local BACKDROP_IMAGE = "rbxassetid://78255567370244" -- MenuDecor.IMAGE (assets/scene.png)
+local BACKDROP_IMAGE = "rbxassetid://78255567370244" -- MenuDecor.IMAGE (docs/ui/refonte/assets/scene.png)
 local BACKDROP_BRIGHTNESS = 1
--- Plan de la scène par map (coordonnées de la map telle qu'elle est posée) : pieds du personnage (y relevé au sol,
+-- Plan de l'accueil par map (coordonnées de la map telle qu'elle est posée) : pieds du personnage (y relevé au sol,
 -- recalé par un rayon), direction de son regard, puis caméra devant lui à `distance`, à `eyeHeight` au-dessus des pieds,
 -- visant `lookHeight` ; `shift` décale caméra et visée sur le côté (studs, vers la droite de l'image).
 type Shot = {
@@ -86,6 +100,7 @@ type Figure = {
 }
 
 local stage: Folder?
+local mapCopy: Folder?
 local backdrop: Part?
 local backdropImage: ImageLabel?
 local backdropGui: SurfaceGui?
@@ -98,17 +113,23 @@ local weaponsVersion = -1 -- LocalInventory.version() de la liste retenue
 local current: string? = nil
 local currentSkin: string? = nil -- skin montré sur l'arme tenue (#268, nil : d'origine)
 local running = false
+local paused = false -- shop ouvert (#347) : sa propre salle tient la caméra
 local building = false
+local mode: Mode = "backdrop"
 -- Textures et maillages de la scène chargés (#480) : l'écran de chargement du lancement attend ce moment
 local preloaded = false
 local connection: RBXScriptConnection?
-local baseCFrame = CFrame.new() -- caméra face au personnage
-local standGround = Vector3.zero -- pieds du personnage avant le cadrage
+local blur: DepthOfFieldEffect?
+local baseCFrame = CFrame.new() -- caméra face au personnage, sans lacet
+local mapGround = Vector3.zero -- pieds du personnage sur la copie de la map
 local facing = Vector3.xAxis -- regard des personnages (vers la caméra)
+local focusDistance = 17
+local aimX, aimY = 0, 0
 local clock = 0
 local tint = UITheme.Colors.NeutralTint
 local layout: Rules.BlockLayout? = nil
 local framedKey = "" -- placement des personnages et de la plaque déjà fait pour cette fenêtre et ce bloc
+local weaponChanged: ((string) -> ())?
 
 -- Cette méthode permet de lister les armes du menu (Tools possédés de ReplicatedStorage.Tools connus de WeaponConfig,
 -- par attribut WeaponName ou à défaut par nom, triés par nom de Tool, #267) lorsque la scène ou
@@ -174,7 +195,7 @@ local function weaponOfTool(toolName: string): Weapon?
 	return { key = key, viewmodel = if type(viewmodel) == "string" then viewmodel else toolName, tool = toolName }
 end
 
--- Cette méthode permet de donner le plan de la scène d'une map lorsque la scène se construit : celui de SHOTS, sinon
+-- Cette méthode permet de donner le plan de l'accueil d'une map lorsque la scène se construit : celui de SHOTS, sinon
 -- devant le premier point d'apparition au sol (map sans plan réglé).
 local function shotFor(map: Instance): Shot?
 	local shot = SHOTS[map.Name]
@@ -197,10 +218,14 @@ local function shotFor(map: Instance): Shot?
 	}
 end
 
--- Cette méthode permet de lire la tenue que porte le personnage (#521) lorsqu'il est construit ou rhabillé : la tenue
--- équipée (nil : d'origine).
+-- Tenue montrée en aperçu par l'écran d'équipement (#521) : `previewing` faux, la tenue équipée
+local previewing = false
+local previewed: string? = nil
+
+-- Cette méthode permet de lire la tenue que porte le personnage de l'accueil (#521) lorsqu'il est construit ou
+-- rhabillé : l'aperçu en cours, sinon la tenue équipée (nil : d'origine).
 local function shownOutfit(): string?
-	return InventoryRules.outfitOf(LocalInventory.equipped())
+	return if previewing then previewed else InventoryRules.outfitOf(LocalInventory.equipped())
 end
 
 -- Cette méthode permet de créer un personnage du jeu (StarterCharacter, tenue `outfitId`) sans script ni physique,
@@ -289,7 +314,7 @@ local function holdWeapon(key: string, skinId: string?)
 end
 
 -- Cette méthode permet de placer la lumière de portrait devant le personnage, du côté du soleil, lorsqu'il change de
--- place (cadrage de Jouer).
+-- place (mode de la scène).
 local function placeKeyLight()
 	local figure, holder = main, keyLight
 	if not (figure and holder) then
@@ -324,7 +349,7 @@ local function buildKeyLight(parent: Instance)
 end
 
 -- Cette méthode permet de créer la plaque du décor (pièce invisible portant l'image teintée, sans lumière ni ombre)
--- lorsque la scène se construit ; elle se place face à la caméra au cadrage de Jouer.
+-- lorsque la scène se construit ; elle se place face à la caméra en mode backdrop.
 local function buildBackdrop(parent: Instance)
 	local part = Instance.new("Part")
 	part.Name = "Backdrop"
@@ -420,8 +445,8 @@ local function frameBackdrop(camera: Camera, fov: number)
 	surface.CanvasSize = Vector2.new(math.max(1, math.round(viewport.X)), math.max(1, math.round(viewport.Y)))
 end
 
--- Cette méthode permet de construire la scène une seule fois (personnage, arme, plaque du décor) lorsque le menu
--- s'ouvre pour la première fois ; la construction attend la map jouée (plan de la scène, SHOTS).
+-- Cette méthode permet de construire la scène une seule fois (copie de la map, personnage, arme, plaque du décor)
+-- lorsque le menu s'ouvre pour la première fois ; la construction attend la map jouée.
 local function build()
 	if not game:IsLoaded() then
 		game.Loaded:Wait()
@@ -435,43 +460,118 @@ local function build()
 	local up = Vector3.yAxis
 	local eye = shot.feet + shot.facing * shot.distance + up * shot.eyeHeight + side
 	local target = shot.feet + up * shot.lookHeight + side
+	focusDistance = (target - eye).Magnitude
 	facing = shot.facing
 
 	local folder = Instance.new("Folder")
 	folder.Name = "MenuStage"
+	local copy = Instance.new("Folder")
+	copy.Name = "Map"
+	MapCopy.copy(
+		map,
+		{ { eye = eye, forward = CFrame.lookAt(eye, target).LookVector } },
+		{ tanHalf = COPY_TAN_HALF, distance = COPY_DISTANCE, near = COPY_NEAR },
+		OFFSET,
+		copy
+	)
+	copy.Parent = folder
 	folder.Parent = workspace
 	stage = folder
+	mapCopy = copy
 
 	baseCFrame = CFrame.lookAt(eye, target) + OFFSET
-	standGround = shot.feet + OFFSET
-	main = buildFigure(standGround, folder, "MenuCharacter", shownOutfit())
+	mapGround = MapCopy.groundUnder(shot.feet + OFFSET, copy)
+	main = buildFigure(mapGround, folder, "MenuCharacter", shownOutfit())
 	buildKeyLight(folder)
 	buildBackdrop(folder)
 end
 
--- Cette méthode permet de placer la caméra (fixe, FOV du bloc) et de faire respirer les personnages lorsqu'une image
--- est rendue.
+-- Cette méthode permet de mettre la scène dans son mode (copie de la map ou plaque du décor, personnages à leur place,
+-- flou du fond) lorsque le mode change ou que la scène vient d'être construite.
+local function applyMode()
+	if not stage then
+		return
+	end
+	local backdropMode = mode == "backdrop"
+	if mapCopy then
+		mapCopy.Parent = if backdropMode then nil else stage
+	end
+	if backdrop then
+		backdrop.Parent = if backdropMode then stage else nil
+	end
+	for _, entry in party do
+		entry.figure.model.Parent = if backdropMode then stage else nil
+	end
+	if blur then
+		blur.Enabled = not paused and not backdropMode
+	end
+	framedKey = ""
+	if not backdropMode and main then
+		-- Copie de la map : le personnage reprend sa place au sol, au centre de l'image
+		local root = main.model:FindFirstChild("HumanoidRootPart")
+		local humanoid = main.model:FindFirstChildOfClass("Humanoid")
+		if root and root:IsA("BasePart") and humanoid then
+			local center = mapGround + Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2, 0)
+			main.model:PivotTo(CFrame.lookAt(center, center + facing))
+		end
+		placeKeyLight()
+	end
+end
+
+-- Cette méthode permet de placer la caméra (mode map : léger suivi du curseur, FOV adapté au format ; mode backdrop :
+-- fixe, FOV du bloc) et de faire respirer les personnages lorsqu'une image est rendue.
 local function update(dt: number)
-	-- Démonstration d'un effet de tir (#575) : elle tient la caméra
-	if EffectStage.isShowing() then
+	if paused then
+		return
+	end
+	-- Démonstration d'un effet de tir (#575, onglet EFFET) : elle tient la caméra, sans le flou de l'accueil
+	local staged = EffectStage.isShowing()
+	if blur then
+		blur.Enabled = not staged and mode == "map"
+	end
+	if staged then
 		return
 	end
 	local camera = workspace.CurrentCamera
 	local viewport = camera.ViewportSize
 	camera.CameraType = Enum.CameraType.Scriptable
-	local frame = layout
-	camera.CFrame = baseCFrame
-	if frame and viewport.Y > 0 then
-		camera.FieldOfView = Rules.blockFov(VERTICAL_FOV, viewport.Y, frame.scale)
+	if mode == "backdrop" then
+		local frame = layout
+		local fov = VERTICAL_FOV
+		camera.CFrame = baseCFrame
+		if frame and viewport.Y > 0 then
+			camera.FieldOfView = Rules.blockFov(VERTICAL_FOV, viewport.Y, frame.scale)
+		end
+		frameBackdrop(camera, fov)
+	else
+		local mouse = UserInputService:GetMouseLocation()
+		aimX = Rules.damp(aimX, (mouse.X / viewport.X - 0.5) * 2, dt, 4)
+		aimY = Rules.damp(aimY, (mouse.Y / viewport.Y - 0.5) * 2, dt, 4)
+		local angles = Rules.aimAngles(aimX, aimY)
+		camera.CFrame = baseCFrame * CFrame.Angles(math.rad(angles.camPitch), math.rad(angles.camYaw), 0)
+		if viewport.Y > 0 then
+			camera.FieldOfView = Rules.fitFov(VERTICAL_FOV, ASPECT_REF, viewport.X / viewport.Y)
+		end
 	end
-	frameBackdrop(camera, VERTICAL_FOV)
 	clock += dt
 	if main then
 		applyPose(main)
 	end
-	for _, entry in party do
-		applyPose(entry.figure)
+	if mode == "backdrop" then
+		for _, entry in party do
+			applyPose(entry.figure)
+		end
 	end
+end
+
+-- Cette méthode permet de choisir le mode de la scène (« backdrop » : Jouer et Inventaire, plaque du décor derrière le
+-- personnage ; « map » : copie de la map des écrans pas encore refaits) lorsque le menu change de page.
+function MenuScene.setMode(newMode: Mode)
+	if newMode == mode then
+		return
+	end
+	mode = newMode
+	applyMode()
 end
 
 -- Cette méthode permet de donner à la scène le placement du bloc des menus refaits (UIKitRules.menuLayout) lorsque la
@@ -527,12 +627,13 @@ local function syncParty()
 			entry = nil
 		end
 		if not entry then
-			local figure = buildFigure(standGround, folder, "PartyMember", nil)
+			local figure = buildFigure(mapGround, folder, "PartyMember", nil)
 			if figure then
 				local weapon = wanted.tool and weaponOfTool(wanted.tool)
 				if weapon then
 					arm(figure, weapon, wanted.skin)
 				end
+				figure.model.Parent = if mode == "backdrop" then folder else nil
 				party[wanted.id] = { figure = figure, signature = signature }
 			end
 		end
@@ -552,6 +653,15 @@ end
 function MenuScene.setParty(list: { PartyFigure })
 	partyWanted = list
 	syncParty()
+end
+
+-- Cette méthode permet de laisser la caméra à une autre scène du menu (salle du shop, #347 : plus de caméra ni de flou
+-- de l'accueil) lorsque le shop s'ouvre, puis de la reprendre lorsqu'il se ferme.
+function MenuScene.setPaused(value: boolean)
+	paused = value
+	if blur then
+		blur.Enabled = not value and mode == "map"
+	end
 end
 
 -- Cette méthode permet de lire le skin équipé (#268) de l'arme `key` lorsque la scène la montre sans skin imposé.
@@ -577,9 +687,19 @@ local function show(key: string, skinId: string?)
 	if not known then
 		return
 	end
+	local changed = key ~= current
 	current = key
 	currentSkin = skinId
 	holdWeapon(key, skinId)
+	if changed and weaponChanged then
+		weaponChanged(key)
+	end
+end
+
+-- Cette méthode permet de changer l'arme tenue (clé de WeaponConfig), avec son skin équipé, lorsque l'accueil montre une
+-- autre arme.
+function MenuScene.setWeapon(key: string)
+	show(key, equippedSkin(key))
 end
 
 -- Cette méthode permet de mettre dans les mains du personnage l'arme dont le Tool porte ce nom, habillée du skin montré
@@ -593,9 +713,8 @@ function MenuScene.holdTool(toolName: string, skinId: string?)
 	end
 end
 
--- Cette méthode permet de lire l'arme tenue (clé de WeaponConfig, la première possédée par défaut) lorsque la scène se
--- construit.
-local function currentWeapon(): string
+-- Cette méthode permet de lire l'arme tenue (clé de WeaponConfig) lorsque l'interface affiche sa fiche.
+function MenuScene.getWeapon(): string
 	if not current then
 		local first = listWeapons()[1]
 		current = if first then first.key else ""
@@ -603,8 +722,43 @@ local function currentWeapon(): string
 	return current :: string
 end
 
+-- Cette méthode permet de lire les armes possédées du menu (clés de WeaponConfig) lorsque la fiche rapporte ses stats
+-- à la meilleure d'entre elles.
+function MenuScene.getWeapons(): { string }
+	local keys = {}
+	for _, weapon in listWeapons() do
+		table.insert(keys, weapon.key)
+	end
+	return keys
+end
+
+-- Cette méthode permet d'enregistrer le rappel appelé à chaque changement d'arme lorsque la fiche doit suivre la scène.
+function MenuScene.onWeaponChanged(callback: (string) -> ())
+	weaponChanged = callback
+end
+
+-- Cette méthode permet de faire porter au personnage de l'accueil une tenue (#521, nil : d'origine) lorsque l'écran
+-- d'équipement la montre (survol, sélection) ; `MenuScene.endOutfitPreview` revient à la tenue équipée.
+function MenuScene.previewOutfit(outfitId: string?)
+	previewing = true
+	previewed = outfitId
+	if main then
+		CharacterAppearance.dress(main.model, outfitId)
+	end
+end
+
+-- Cette méthode permet de rhabiller le personnage de l'accueil de la tenue équipée (#521) lorsque l'aperçu se termine.
+function MenuScene.endOutfitPreview()
+	previewing = false
+	previewed = nil
+	if main then
+		CharacterAppearance.dress(main.model, shownOutfit())
+	end
+end
+
 -- Cette méthode permet de suivre l'inventaire lorsqu'il change (#267, chargement ou debug Studio) : liste refaite, arme
--- tenue remplacée par la première possédée si elle ne l'est plus, tenue équipée remise (#521).
+-- tenue remplacée par la première possédée si elle ne l'est plus, fiche remise à jour (rang et nombre d'armes), tenue
+-- équipée remise (#521) hors aperçu.
 local function onInventoryChanged()
 	weapons = nil
 	if main then
@@ -626,10 +780,14 @@ local function onInventoryChanged()
 			holdWeapon(first.key, currentSkin)
 		end
 	end
+	if weaponChanged then
+		weaponChanged(current :: string)
+	end
 end
 LocalInventory.onChanged(onInventoryChanged)
 
--- Cette méthode permet de lancer la scène (construction au premier appel, caméra, boucle) lorsque le menu s'affiche.
+-- Cette méthode permet de lancer la scène (construction au premier appel, flou du fond, caméra, boucle) lorsque le
+-- menu s'affiche.
 function MenuScene.start()
 	if running then
 		return
@@ -640,7 +798,7 @@ function MenuScene.start()
 		build()
 		building = false
 		if main then
-			local key = currentWeapon()
+			local key = MenuScene.getWeapon()
 			currentSkin = equippedSkin(key)
 			holdWeapon(key, currentSkin)
 		end
@@ -651,14 +809,26 @@ function MenuScene.start()
 	end
 	stage.Parent = workspace
 	if not preloaded then
-		-- Chargé sous l'écran du lancement (#480) : la scène (personnage, image du décor) n'apparaît pas texture par texture
+		-- Chargé sous l'écran du lancement (#480) : la scène (personnage, copie de la map, image du décor) n'apparaît pas
+		-- texture par texture
 		local targets: { Instance } = { stage }
+		if mapCopy then
+			table.insert(targets, mapCopy)
+		end
 		task.spawn(function()
 			pcall(ContentProvider.PreloadAsync, ContentProvider, targets)
 			preloaded = true
 		end)
 	end
-	framedKey = ""
+	local effect = Instance.new("DepthOfFieldEffect")
+	effect.Name = "MenuBlur"
+	effect.FocusDistance = focusDistance
+	effect.InFocusRadius = FOCUS_RADIUS
+	effect.FarIntensity = FAR_BLUR
+	effect.NearIntensity = 0
+	effect.Parent = workspace.CurrentCamera
+	blur = effect
+	applyMode()
 	connection = RunService.RenderStepped:Connect(PerfMarkers.wrap("menu 3D", update))
 end
 
@@ -683,6 +853,10 @@ function MenuScene.stop()
 	if connection then
 		connection:Disconnect()
 		connection = nil
+	end
+	if blur then
+		blur:Destroy()
+		blur = nil
 	end
 	if stage then
 		stage.Parent = nil
