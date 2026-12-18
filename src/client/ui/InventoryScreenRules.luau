@@ -68,8 +68,6 @@ local function lower(text: string): string
 	return table.concat(out)
 end
 
-InventoryScreenRules.lower = lower
-
 -- Cette méthode permet d'écrire un mot en minuscules sauf sa première lettre lorsqu'un nom est remis en casse de phrase.
 local function capitalized(word: string): string
 	local second = utf8.offset(word, 2)

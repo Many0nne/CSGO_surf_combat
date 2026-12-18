@@ -221,25 +221,6 @@ function UIKitRules.topBarPosition(layout: MenuLayout, insetLeft: number): (numb
 	return math.floor(x + 0.5), math.floor(y + 0.5)
 end
 
--- Marge de chaque côté d'un onglet de la barre du haut (px de maquette) : 13 voulus (SPEC section 6), resserrée jusqu'à
--- ce plancher quand la barre déborderait sur le solde (téléphone : onglets poussés à droite par les boutons Roblox,
--- décision de l'utilisateur, #772 étape 7) ; écart gardé entre le dernier onglet et le solde
-UIKitRules.TAB_PADDING = 13
-UIKitRules.TAB_PADDING_MIN = 4
-UIKitRules.TAB_BALANCE_GAP = 16
-
--- Cette méthode permet de donner la marge de chaque côté des onglets de la barre du haut lorsque la fenêtre, le solde ou
--- la langue changent : la marge voulue (13) si la barre tient dans `available` (px de maquette entre son début et le
--- solde, écart compris), sinon la plus grande qui tient, jamais sous TAB_PADDING_MIN. `textWidth` : largeur des
--- onglets sans leurs marges ; `count` : nombre d'onglets. Rien n'est masqué ni passé à la ligne.
-function UIKitRules.tabPadding(available: number, textWidth: number, count: number): number
-	if count <= 0 then
-		return UIKitRules.TAB_PADDING
-	end
-	local fit = math.floor((available - UIKitRules.TAB_BALANCE_GAP - textWidth) / (2 * count))
-	return math.clamp(fit, UIKitRules.TAB_PADDING_MIN, UIKitRules.TAB_PADDING)
-end
-
 -- Cette méthode permet de savoir si un petit rendu d'arme (`length` x `height` de profil) doit être cadré à la hauteur et
 -- coupé lorsqu'il est posé dans un cadre de rapport `aspect` : arme bien plus allongée que le cadre (AWP).
 function UIKitRules.smallArtCrops(length: number, height: number, aspect: number): boolean

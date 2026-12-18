@@ -230,22 +230,6 @@ return function(T, Loader)
 			T.expectEqual(y, 104)
 		end)
 
-		T.it(
-			"marge des onglets : 13 si la barre tient, resserrée sur petit écran, jamais sous le plancher",
-			function()
-				-- PC : 7 onglets, 520 px de texte, 760 px disponibles : la barre tient à 13 (520 + 182 + 16 = 718)
-				T.expectEqual(UIKitRules.tabPadding(760, 520, 7), 13)
-				-- Juste à la limite : 520 + 2 x 7 x 13 + 16 = 718
-				T.expectEqual(UIKitRules.tabPadding(718, 520, 7), 13)
-				T.expectEqual(UIKitRules.tabPadding(717, 520, 7), 12)
-				-- Téléphone : 620 px disponibles → (620 - 16 - 520) / 14 = 6
-				T.expectEqual(UIKitRules.tabPadding(620, 520, 7), 6)
-				-- Pas la place même au plancher : plancher (rien n'est masqué)
-				T.expectEqual(UIKitRules.tabPadding(500, 520, 7), UIKitRules.TAB_PADDING_MIN)
-				T.expectEqual(UIKitRules.tabPadding(500, 520, 0), UIKitRules.TAB_PADDING)
-			end
-		)
-
 		T.it("la zone principale défile seulement sous l'échelle minimale", function()
 			T.expectEqual(UIKitRules.menuScrolls(1280, 720), false)
 			T.expectEqual(UIKitRules.menuScrolls(768, 432), false)

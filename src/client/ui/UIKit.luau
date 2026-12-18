@@ -1267,9 +1267,6 @@ export type Control = {
 	Instance: GuiButton,
 	setEnabled: (enabled: boolean) -> (),
 	onActivated: (callback: () -> ()) -> RBXScriptConnection,
-	-- Repeint l'état courant (boutons de la charte) : après un fondu de page, qui remet les transparences relevées à son
-	-- début même si l'état a changé pendant ce temps
-	refresh: ((instant: boolean?) -> ())?,
 }
 
 -- Cette méthode permet de relier l'activation d'un composant à un rappel lorsqu'il est disponible (souris, doigt ou
@@ -1310,12 +1307,7 @@ local function chartButton(
 			TextTransparency = look.textTransparency,
 		}, instant)
 	end)
-	return {
-		Instance = btn,
-		setEnabled = binding.setEnabled,
-		onActivated = activator(btn, binding),
-		refresh = binding.refresh,
-	}
+	return { Instance = btn, setEnabled = binding.setEnabled, onActivated = activator(btn, binding) }
 end
 
 -- Cette méthode permet de créer le bouton principal ambre (ÉQUIPER, OUVRIR…) lorsqu'un écran pose son unique action
@@ -1478,7 +1470,6 @@ export type SkinCardOptions = {
 	rarity: string?, -- id de ShopCatalog.RARITIES ; nil : d'origine (fond CardOrigin, sans losange)
 	name: string,
 	size: Vector2?, -- 170 x 106 par défaut (5 cartes par ligne, 12 px d'écart)
-	detail: string?, -- texte TextSoft à droite du nom (chance d'un skin dans le shop, « 6,67 % »)
 }
 
 export type SkinCard = Control & {
@@ -1509,51 +1500,19 @@ function UIKit.skinCard(parent: Instance, options: SkinCardOptions, props: { [st
 	})
 	UIKit.weaponSilhouette(art, options.viewmodel, KIT.CardArtAspect, true, options.skinId, true)
 	UIKit.rarityDiamonds(btn, options.rarity, { Position = UDim2.fromOffset(12, 8), ZIndex = 2 })
-	-- Bas de la carte : nom à gauche (coupé par « … »), détail en TextSoft calé à droite (chance du shop, #772 étape 7)
-	local bottom = UIKit.frame({
-		Name = "Bottom",
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 10, 1, -7),
-		Size = UDim2.new(1, -20, 0, 20),
-		ZIndex = 3,
-		Parent = btn,
-	})
-	UIKit.create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, 8),
-		Parent = bottom,
-	})
-	local nameLabel = UIKit.text({
+	UIKit.text({
 		Name = "SkinName",
 		Text = options.name,
 		FontFace = F.BodySemi,
 		TextSize = TS.Detail,
 		TextColor3 = C.Bone,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Size = UDim2.fromScale(0, 1),
-		LayoutOrder = 1,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 10, 1, -7),
+		Size = UDim2.new(1, -20, 0, 20),
 		ZIndex = 3,
-		Parent = bottom,
+		Parent = btn,
 	})
-	UIKit.create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = nameLabel })
-	if options.detail then
-		UIKit.text({
-			Name = "Detail",
-			Text = options.detail,
-			FontFace = F.BodySemi,
-			TextSize = TS.Detail,
-			TextColor3 = C.TextSoft,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromScale(0, 1),
-			LayoutOrder = 2,
-			ZIndex = 3,
-			Parent = bottom,
-		})
-	end
 	local ring = ringEdges(btn, KIT.Ring, 0, C.Bone, 1)
 	UIKit.setFocusRing(btn)
 	local watched = false
@@ -1611,11 +1570,6 @@ export type TabBar = {
 	setActive: (id: string) -> (),
 	setBadge: (id: string, count: number) -> (),
 	onSelect: (callback: (id: string) -> ()) -> (),
-	-- Marge de chaque côté des onglets (px de la rangée) et largeur des onglets sans leurs marges, pour resserrer la
-	-- barre du haut sur petit écran (UIKitRules.tabPadding)
-	setPadding: (padding: number) -> (),
-	textWidth: () -> number,
-	count: () -> number,
 }
 
 -- Cette méthode permet de créer une rangée d'onglets (TextSoft au repos, os au survol et actif) soulignée d'un trait os
@@ -1667,8 +1621,6 @@ function UIKit.tabs(parent: Instance, items: { TabItem }, options: TabOptions?, 
 		[string]: { button: TextButton, label: TextLabel, binding: StateBinding, badge: Badge?, underlineY: number },
 	} =
 		{}
-	local paddings: { UIPadding } = {}
-	local currentPadding = padding
 
 	-- Cette méthode permet de placer le trait sous le texte de l'onglet actif lorsque l'onglet ou la mise en page change ;
 	-- positions lues en px écran, ramenées en px de maquette par le rapport hauteur réelle / hauteur voulue.
@@ -1704,7 +1656,7 @@ function UIKit.tabs(parent: Instance, items: { TabItem }, options: TabOptions?, 
 			LayoutOrder = index,
 			Parent = row,
 		})
-		table.insert(paddings, UIKit.padding(button, 0, padding, 0, padding))
+		UIKit.padding(button, 0, padding, 0, padding)
 		UIKit.create("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,
 			VerticalAlignment = Enum.VerticalAlignment.Center,
@@ -1795,32 +1747,6 @@ function UIKit.tabs(parent: Instance, items: { TabItem }, options: TabOptions?, 
 		end,
 		onSelect = function(callback: (string) -> ())
 			table.insert(listeners, callback)
-		end,
-		setPadding = function(value: number)
-			if value == currentPadding then
-				return
-			end
-			currentPadding = value
-			for _, item in paddings do
-				item.PaddingLeft = UDim.new(0, value)
-				item.PaddingRight = UDim.new(0, value)
-			end
-			task.defer(placeUnderline, false)
-		end,
-		textWidth = function(): number
-			-- Px écran ramenés en px de la rangée (échelle de la barre), marges retirées
-			local factor = bar.AbsoluteSize.Y / height
-			if factor <= 0 then
-				return 0
-			end
-			local total = 0
-			for _, entry in entries do
-				total += entry.button.AbsoluteSize.X / factor - 2 * currentPadding
-			end
-			return total + (opts.gap or 0) * math.max(0, #paddings - 1)
-		end,
-		count = function(): number
-			return #paddings
 		end,
 	}
 end

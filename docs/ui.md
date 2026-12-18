@@ -36,8 +36,7 @@ Jouer, changements de page, déploiement et chargement : section « Jouer (#772,
 Infos, Apprendre, Feedback : section « Réglages, Infos, Apprendre, Feedback (#772, étape 4) ») ; étape 5 faite (HUD,
 classement, élimination, menu en partie : section « HUD, classement, élimination, menu en partie (#772, étape 5) ») ;
 étape 6 faite (fin de round, vote, meilleure action, tutoriel, entraînement, tactile : section « Fin de round, vote,
-meilleure action, tutoriel, entraînement, tactile (#772, étape 6) ») ; étape 7 faite (Shop, packs de gemmes, ouverture :
-section « Shop et ouverture (#772, étape 7) »).
+meilleure action, tutoriel, entraînement, tactile (#772, étape 6) »).
 Les autres écrans suivent les règles de #308 (section suivante) jusqu'à leur étape.
 
 ### Règles qui remplacent celles de #308
@@ -705,7 +704,7 @@ cotes et dégradés : `sources/Lobby.dc.html`. Comportement du groupe : `docs/ar
   et l'Inventaire (mode `backdrop`) : mesuré à l'overlay F3 (1280 x 720, qualité 10, Studio) : Inventaire 19 + 16 draw
   calls (ombres), 32 k triangles, 20 FPS avant, contre 9 + 12, 24 k, 60 FPS après ; Jouer (ancien lobby) 21 + 16, 36 k,
   35 à 45 FPS avant, contre 9 + 12, 24 k, 60 FPS. Les FPS de Studio sont bruités, les draw calls non. Depuis l'étape
-  7, plus aucune page ne garde la copie de la map (le Shop était la dernière).
+  4, seul le Shop (pas encore refait) garde la copie de la map (mode `map`).
 - **Dégradés propres à Jouer** (`Veil`) : haut 0,45 → 0 à 90 px, gauche 0,5 → 0 à 420 px, bas devant le personnage 0 à
   250, 0,8 à 400, 0,94 à 480 et au-delà. Chacun est **un seul cadre** qui part du bord de l'écran
   (`LobbyScreenRules.shadePoints`) : un prolongement posé bord à bord laissait un filet clair du décor à la jointure,
@@ -936,88 +935,6 @@ Captures, superpositions à 50 % avec grille : `worktrees/.briefs/772-etape6/`.
   d'entraînement (absente de la maquette) ; icône des dollars carrée (maquette 30 x 22) ; sous-titres 3 % moins larges ;
   sur téléphone, les cartes du vote sont sous le pli (la page défile, échelle 0,6) ; l'anneau fixe du stick de la
   maquette n'est pas repris (décision du 17/12).
-
-## Shop et ouverture (#772, étape 7)
-
-Remplace, pour le Shop, les sections « Shop : salle de présentation (#347) », « Achat d'une caisse (#393) » (côté écran),
-« Portant des tenues (#543) » et « Packs de gemmes (#395, #736) », gardées comme historique jusqu'au ménage de l'étape 8.
-Images : `docs/ui/refonte/ecrans/Shop.png`, `Shop-Skin`, `Shop-Manque`, `Shop-Gemmes` (`Shop-Dollars` n'est pas
-reproductible : aucune caisse en dollars) ; cotes : `sources/Shop.dc.html` (les autres `Shop-*` l'appellent avec un
-état). Captures, superpositions à 50 % avec grille : `worktrees/.briefs/772-etape7/`. Le shop reste masqué
-(`SHOP_ENABLED` à false) : il se vérifie dans Studio avec l'attribut `DebugShopEnabled` (`docs/economie.md`).
-
-- **Page vitrine** (`ShopScreen`, règles pures `ShopScreenRules`, gabarit `ReadingPage`) : plus de salle 3D, `ShopScene`,
-  `OutfitShopPanel` et la copie de la map ne sont plus chargés (mode `backdrop` de `MenuScene`). Décor du menu (voile
-  vitrine) teinté par la rareté du skin regardé, sinon du skin le plus rare de la caisse (décision de l'étape 2, pas
-  `Teintes.luau`). Shop masqué : ni onglet ni page, rien n'est construit à l'écran.
-- **Colonne** (x = 40, y = 84, 248 px) : un en-tête par monnaie **présente** (« Caisses en gemmes » ; « Caisses en
-  dollars » apparaîtra seul si le catalogue en a), lignes `UIKit.choice` de 248 x 76, 8 px d'écart : nom en casse de
-  phrase (« AWP · série 1 », maquette : l'arme garde ses capitales, `ShopScreenRules.crateLabel`), prix et icône de la
-  monnaie, image de la caisse de 82 px (`ShopScreenRules.CRATE_IMAGES`, images publiées le 17/12). Ligne active en os
-  plein. Ouverture de test (admin, Studio) : bouton secondaire de 248 px sous les caisses (à côté d'OUVRIR, elle
-  chevauchait la ligne d'un skin regardé).
-- **Caisse ou skin en grand** : image de la caisse de 312 x 212 à x = 628 ; un clic sur une carte montre le skin
-  (`UIKit.weaponSilhouette` texturé dans 912 x 220 à y = 90 : AWP 860 px, M9 550 px, pointe à droite) et « ‹ Voir la
-  caisse » (x = 328, y = 80) ; un second clic sur la carte ou ce lien revient à la caisse. Fondu croisé `Motion.Color`.
-- **Nom** Display 68 (ligne de 74), bas à y = 402, coupé par « … » ; dessous « 1 skin au hasard parmi {n} » ou, pour un
-  skin, losanges, rareté, « {x} de chance » et « Si doublon +{n} » avec la liasse (remboursement toujours en dollars).
-- **Achat** à droite, calé sur le bas du nom : « Caisse {nom} » (16 px TextSoft), puis OUVRIR {prix} {icône} en ambre
-  (220 px, contenu centré ; plus large seulement si le texte et 20 px de marge ne tiennent pas), seul bouton ambre de la
-  page. Solde connu trop bas : « Il te manque N » non cliquable (os à 0,08, texte TextSoft 20, même règle avec 18 px).
-  **Piège** : `AutomaticSize` avec une `UIPadding` faisait ces boutons de 256 à 260 px au lieu de 220 (superposition
-  de l'étape 7 A) ; la largeur est calculée sur `AbsoluteContentSize` (`fitWidth`). Tout possédé ou joueur restreint : bouton indisponible de la charte, motif
-  (« Tout obtenu », « Indisponible dans ta région ») à la place de « Caisse {nom} ». Rien de simulé (#730) : ni « Tu en
-  as déjà N », ni OUVRIR LA TIENNE. Refus du serveur : message ponctuel à la place de la ligne sous le nom (4 s).
-- **Contenu** (y = 426) : « Contenu n / total possédés », chances par rareté à droite (somme des chances de ses skins,
-  rareté absente non listée) ; grille à y = 474, `UIKit.skinCard` 172,8 x 106 (nom à gauche, chance à droite : option
-  `detail`), coche TextSoft des possédés, anneau os de la regardée, du plus rare au plus courant, deux rangées puis
-  défilement. Une grille construite par caisse, gardée (10 rendus par caisse).
-- **« + » du solde** (44 x 40, aplat du bouton secondaire, croix os) : sur la page Shop et les packs seulement
-  (`MainMenu.setPacksButton`), joueur connu non restreint, vrais ids des produits ou Studio. L'ancien « + GEMMES » est
-  retiré. Récompense du jour absente de la page Shop (logique inchangée).
-- **Onglets resserrés sur petit écran (décision de l'utilisateur, 18/12)** : sur téléphone, les onglets sont poussés à
-  droite par les boutons Roblox et la barre mordait sur le solde et le « + ». La marge de chaque côté d'un onglet
-  (`UIKitRules.tabPadding`, testé) reste 13 tant que la barre tient avec 16 px d'écart avant le solde, sinon elle
-  diminue jusqu'à un plancher de 4 ; rien n'est masqué ni passé à la ligne. Recalculée à chaque placement de la barre,
-  changement du solde ou de langue (`MainMenu.fitTabs`, `TabBar.setPadding` / `textWidth`). Mesuré : PC 16:9 à 1280 et
-  plus inchangé (13) ; iPhone 13 (844 x 390) 11, iPhone 7 (667 x 375) 6, sans chevauchement.
-- **Ouverture** (`CrateReel`, règles pures `CrateReelRules`, testées ; SPEC 7.1, `sources/Ouverture.dc.html`) : écran
-  à part (DisplayOrder 5, au-dessus de la barre du menu : la maquette n'a ni onglets ni solde) avec son propre décor
-  (`MenuDecor`, sans voile vitrine). Défilement : teinte `NeutralTint`, voile Veil à 0,55, caisse de 150 x 102 à y = 96
-  et son nom en Display 40 ; bande à y = 280 (196 px, Veil à 0,8, filets os à 0,25), 40 cartes de 220 x 168 au pas de
-  232, gagnant (du serveur) en 35e, les 39 autres tirées par `ShopCatalog.draw` selon les vraies chances ; dégradés de
-  bord de 260 px, repère os de 4 px cerné de Veil à 0,7 et ses triangles ; PASSER (secondaire) à y = 548. Mouvement :
-  5,2 s en Quint Out de la carte 3 à 35 ± 0,35 (tirée au hasard, jamais sur une voisine), 0,7 s de pause, puis le
-  résultat ; PASSER y va tout de suite ; mouvement réduit : le résultat directement. **Huit cadres recyclés** pour 40
-  cartes (`CrateReelRules.slotOf`, `visible`) : les rendus (un par cadre et par skin) sont construits avant le départ,
-  rien n'est créé pendant le défilement, et seuls huit rendus sont affichés. Résultat : décor teinté par la rareté
-  gagnée, voile levé, dégradé Veil de 0 à 250 px jusqu'à 0,8 à 560 px ; arme en grand dans 1280 x 290 à y = 84 (AWP
-  1060 px, M9 690 px, **pointe à droite** comme partout depuis #429, la maquette la montre à gauche) ; « Nouveau skin »
-  (os), « Déjà possédé » (TextSoft) suivi de « +N » et de la liasse s'il y a un remboursement (achat ; l'ouverture de
-  test n'en a pas), « Achat écrit » pour un achat rejoué (#400) ; nom en 88 px CSS (`TextSize` 100 et une `UIScale` de
-  88 x 1,49 / 100 : `css(88)` est déjà plafonné à 100 et laissait le nom 25 % trop petit) ; rareté et arme (« AWP »,
-  « M9 Bayonet ») ; ÉQUIPER (ambre, aussi sur un doublon ; remote `EquipItem`, puis la coche « ÉQUIPÉ » à la réponse du
-  serveur) et CONTINUER, qui ramène au Shop. Pas d'OUVRIR LA SUIVANTE (pas de stock, #730). La scène 3D (`ShopScene`,
-  `CrateOpening`) n'est plus chargée.
-- **Mesures F3 de l'ouverture** (Studio, qualité 10, 1280 x 720 ; Studio lent ce jour-là : shop au repos à 50 FPS, CPU
-  40 ms) : avant, scène 3D (`c074c95d`, shop forcé) FPS 17 médian, p99 99,8 ms, CPU 81,5 ms, GPU 39,6 ms, 34 + 193 draw
-  calls (ombres), 109 k triangles (+ 521 k d'ombres) ; après, bande : FPS 47, p99 53,9 ms, CPU 49,1 ms, GPU 22,3 ms,
-  9 + 12 draw calls, 24 k triangles, UI 113 draw calls, au niveau du shop au repos.
-- **Packs de gemmes** (`CreditPackWindow`, page « GEMMES ») : bloc à x = 184 (912 px), dégradé `Veil` de 0 à 40 px
-  jusqu'à 0,82 à 130 px, quatre cartes de 250 px (Veil à 0,85 : gemme de 64 px sans ombre, montant Display 48, prix en
-  bouton ambre de 56 px, lu sur le Developer Product sinon dans `GemPacks`), note sur le paiement, RETOUR AU SHOP. Phrase
-  « Tu peux aussi en gagner avec les missions du jour » retirée tant que #731 n'existe pas (sa ligne garde sa place : elle
-  sert aux messages ponctuels).
-- **Tenues** : absentes du nouveau Shop (`OUTFITS_ENABLED` coupé) ; si elles reviennent, c'est dans l'Inventaire
-  (SPEC section 1), plus au shop.
-- **Piège : fondu d'entrée et état d'un bouton.** `UIKit.fadeIn` relève les transparences au début du fondu et les remet
-  à la fin : un bouton dont l'état change pendant ces 0,35 s (inventaire ou solde qui arrivent) finissait ambre à 0,92
-  de transparence. Le Shop repeint ses boutons à la fin du fondu (`Control.refresh`).
-- **Studio** : `DebugCrateOpening` (contexte Client) : `"open"` (onglet Shop, le clic simulé n'atteint pas la barre sur
-  un téléphone simulé), `"crate:N"`, `"card:N"`, `"packs"`, et une ouverture jouée sans le serveur (rien n'est gagné)
-  sur la caisse montrée : `"skin.awp.trempe|new"`, `"skin.m9bayonet.guilloche|dup|8000"`, `"…|replay"`.
-  `DebugCrateOpeningTime = t` fige le défilement au temps `t` (captures), nil le relâche. ÉQUIPER sur une ouverture
-  réelle change l'équipement sauvegardé du compte de test : le remettre après.
 
 ## Onglet TENUE de l'écran d'équipement (#521)
 

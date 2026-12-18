@@ -1,117 +1,87 @@
--- Page des packs de gemmes (#395, gemmes depuis #736 ; refonte #772 étape 7, docs/ui.md « Shop et ouverture ») : ouverte
--- par le « + » du solde, sur la page Shop. Page du menu de la refonte (ReadingPage : bloc de 1280 x 720 sous la barre du
--- haut), cotes de docs/ui/refonte/sources/Shop.dc.html (mode `packs`) : dégradé `Veil` par-dessus le décor, bloc à
--- x = 184 de 912 px, titre « GEMMES », quatre cartes de 250 px (gemme, montant, prix en Robux en bouton ambre : les packs
--- sont l'exception « quatre achats de même rang » de la charte), note sur le paiement, RETOUR AU SHOP. Un clic sur un
--- prix demande le prompt d'achat au serveur (remote `BuyCreditPack`), qui l'ouvre ou le refuse (joueur restreint) ; les
--- gemmes arrivent ensuite par ProcessReceipt. Refus et gemmes reçues : message ponctuel à la place de la ligne sous le
--- titre (4 s). Prix lus sur le Developer Product (GetProductInfo), sinon dans GemPacks, jamais écrits ici.
+-- Fenêtre des packs de gemmes (#395, gemmes depuis #736 ; docs/ui.md « Packs de gemmes ») : ouverte par « + GEMMES »
+-- sous le solde, sur la page SHOP. Écran secondaire du menu (`MenuPage` : bloc centré sur un voile, sans panneau) :
+-- titre, packs côte à côte (gemme, montant, prix en Robux dans un contour os comme ACHETER), une ligne
+-- d'explication, RETOUR. Un clic sur un prix demande le prompt d'achat au serveur (remote `BuyCreditPack`), qui l'ouvre
+-- ou le refuse (joueur restreint) ; les gemmes arrivent ensuite par ProcessReceipt. Masquée pour
+-- un joueur restreint ou dont la restriction n'est pas encore connue (attribut `PaidRandomRestricted`).
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GemPacks = require(Shared:WaitForChild("GemPacks"))
-local Locale = require(Shared:WaitForChild("Locale"))
 local NetworkProtocol = require(Shared:WaitForChild("NetworkProtocol"))
 local PurchaseGuard = require(Shared:WaitForChild("PurchaseGuard"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local WalletRules = require(Shared:WaitForChild("WalletRules"))
 local LocalWallet = require(script.Parent.Parent.systems.inventory.LocalWallet)
-local ReadingPage = require(script.Parent.ReadingPage)
+local MenuPage = require(script.Parent.MenuPage)
+local MenuShot = require(script.Parent.MenuShot)
+local PurchaseStatus = require(script.Parent.PurchaseStatus)
 local UIKit = require(script.Parent.UIKit)
 
 local C = UITheme.Colors
 local F = UITheme.Fonts
-local TS = UITheme.TextSize
-local css = UITheme.css
 
 local CreditPackWindow = {}
 
--- Cotes en px de maquette (bloc de 1280 x 720, sources/Shop.dc.html, mode `packs`)
--- stylua: ignore
-local L = {
-	X           = 184,
-	Y           = 120,
-	Width       = 912,
-	TitleHeight = 74,  -- « GEMMES » Display 68, ligne de 74
-	LineHeight  = 28,  -- ligne sous le titre (sous-titre retiré tant que les missions #731 n'existent pas : place gardée
-	                   -- pour les messages ponctuels)
-	CardsGap    = 28,
-	CardHeight  = 250,
-	CardGap     = 12,
-	CardPadTop  = 24,
-	CardPadSide = 16,
-	GemIcon     = 64,
-	AmountGap   = 10,
-	AmountLine  = 60,  -- montant Display 48, ligne de 60
-	PriceHeight = 56,
-	NoteGap     = 20,
-	NoteHeight  = 26,
-	ButtonGap   = 24,
-	-- Dégradé du voile (maquette) : Veil de 0 à 40 px jusqu'à 0,82 à 130 px, puis 0,82 jusqu'en bas
-	ShadeStart  = 40,
-	ShadeFull   = 130,
-	ShadeOpacity = 0.82,
-	CardOpacity = 0.85, -- fond des cartes : Veil à 0,85 d'opacité
-}
-local CARD_WIDTH = (L.Width - 3 * L.CardGap) / 4
-local NOTICE_TIME = 4 -- s d'un message ponctuel (SPEC section 5)
-local NOTE_TEXT = "Paiement en Robux. Les gemmes arrivent dès que Roblox confirme l'achat."
--- Motifs de refus du serveur (ReceiptService), en casse de phrase (messages ponctuels de la refonte)
-local REFUSALS = {
-	rate = "Patiente un instant",
-	region = "Indisponible dans ta région",
-	failed = "Achat impossible, réessaie plus tard",
-	busy = "Achat déjà en cours",
-	insufficient = "Solde insuffisant",
-	unknown = "Pack inconnu",
-	unavailable = "Packs pas encore en vente",
-	full = "Solde au maximum",
-	loading = "Sauvegarde indisponible, réessaie plus tard",
-}
-local FALLBACK = "Échec de l'achat"
+-- Mise en page (px à 720 de haut), dans le bloc centré de 780 px
+local PACKS_Y = MenuPage.ContentTop + 24
+-- Quatre packs (#555) dans la largeur du bloc (MenuPage.BlockWidth, 780) : 4 x 180 + 3 x 20
+local PACK_WIDTH = 180
+local PACK_GAP = 20
+local PACK_ICON = 56
+local AMOUNT_SIZE = 52
+local PRICE_SIZE = Vector2.new(160, 42)
+local NOTE_Y = PACKS_Y + 290
+local DIM_TRANSPARENCY = 0.35 -- voile plein écran sous le voile central (salle du shop assombrie)
+-- Motifs de refus du serveur (ReceiptService), affichés sous les packs
+local REFUSALS = PurchaseStatus.labels({
+	unknown = "PACK INCONNU",
+	unavailable = "PACKS PAS ENCORE EN VENTE",
+	full = "SOLDE AU MAXIMUM",
+	loading = "SAUVEGARDE INDISPONIBLE  ·  RÉESSAIE PLUS TARD",
+})
 
-local page: ReadingPage.Page
-local shade: Frame
-local shadeParts: { [Frame]: number } = {} -- cadres du dégradé et leur transparence au repos
-local notice: TextLabel
-local noticeGeneration = 0
-local onBack: () -> () = function() end
+local page: MenuPage.Page
+local status: TextLabel
 -- s après lesquels les prix sont rendus si le serveur n'a jamais confirmé l'ouverture du prompt (secours) ; un prompt
 -- connu comme ouvert garde les prix inactifs jusqu'à sa fin (PurchaseGuard), pour qu'aucun second prompt ne s'ouvre dessus
 local PROMPT_TIMEOUT = 120
 local PROMPT_FINAL_TIMEOUT = 1800 -- s : au-delà, même un prompt connu ouvert rend les prix (fin jamais signalée)
 -- Achat en cours, de la demande au serveur à la fin du prompt de Roblox (PromptProductPurchaseFinished) : les prix
--- restent inactifs, page fermée et rouverte comprise. Numéroté : une fin ou un délai d'un achat passé est ignoré
+-- restent inactifs, fenêtre fermée et rouverte comprise. Numéroté : une fin ou un délai d'un achat passé est ignoré
 local guard = PurchaseGuard.new()
--- Gemmes du pack attendues après un prompt pas annulé : seule une hausse du solde de ce montant est annoncée
+-- Crédits du pack attendus après un prompt pas annulé : seule une hausse du solde de ce montant est annoncée
 local awaitingCredits: number? = nil
-local priceButtons: { UIKit.Control } = {}
+local priceChoices: { MenuShot.Choice } = {}
 local lastBalance: number? = nil
 
 -- Cette méthode permet d'activer ou non les prix lorsqu'un achat commence ou se termine.
 local function setPricesEnabled(enabled: boolean)
-	for _, button in priceButtons do
-		button.setEnabled(enabled)
+	for _, choice in priceChoices do
+		choice.setEnabled(enabled)
 	end
 end
 
 -- Prix lus sur les Developer Products (`PriceInRobux`), par productId : un appel réussi par produit, jamais répété
 local fetchedPrices: { [number]: number } = {}
 local fetching: { [number]: boolean } = {}
-local priceLabels: { [number]: TextButton } = {}
+local priceLabels: { [number]: { TextLabel } } = {}
 
--- Cette méthode permet de repeindre le prix d'un pack lorsque son prix lu arrive.
+-- Cette méthode permet de repeindre le prix d'un pack (texte et ombre) lorsque son prix lu arrive.
 local function paintPrice(pack: GemPacks.Pack)
-	local button = priceLabels[pack.productId]
-	if button then
-		button.Text = GemPacks.priceLabel(pack, fetchedPrices[pack.productId])
+	local text = GemPacks.priceLabel(pack, fetchedPrices[pack.productId])
+	local labels = priceLabels[pack.productId]
+	if labels then
+		for _, label in labels do
+			label.Text = text
+		end
 	end
 end
 
--- Cette méthode permet de lire le prix d'un pack sur son Developer Product lorsque la page est construite ; une seule
--- tentative par produit, en différé, sans jamais bloquer ni afficher d'erreur : échec ou attente = config.
+-- Cette méthode permet de lire le prix d'un pack sur son Developer Product lorsque la fenêtre est construite ;
+-- une seule tentative par produit, en différé, sans jamais bloquer ni afficher d'erreur : échec ou attente = config.
 local function fetchPrice(pack: GemPacks.Pack)
 	local productId = pack.productId
 	if fetchedPrices[productId] or fetching[productId] then
@@ -139,19 +109,11 @@ local function endPurchase(ended: boolean)
 	end
 end
 
--- Cette méthode permet d'afficher un message ponctuel à la place de la ligne sous le titre (os, 4 s, SPEC section 5)
--- lorsque le serveur refuse ou que les gemmes d'un pack arrivent ; `text` est le français, traduit.
-local function showNotice(text: string, args: { [string]: any }?)
-	noticeGeneration += 1
-	local generation = noticeGeneration
-	Locale.apply(notice, text, args)
-	notice.Visible = true
-	task.delay(NOTICE_TIME, function()
-		if generation == noticeGeneration then
-			notice.Visible = false
-		end
-	end)
-end
+-- Cette méthode permet d'afficher un message sous les packs (refus en rouge d'impact, crédits reçus en ambre) lorsque le
+-- serveur répond ou que le solde monte.
+local showStatus = PurchaseStatus.presenter(function()
+	return status
+end)
 
 -- Cette méthode permet de demander au serveur le prompt d'achat d'un pack lorsque le joueur clique sur son prix ; une
 -- demande à la fois, réponse affichée seulement en cas de refus (le prompt de Roblox suffit sinon).
@@ -187,13 +149,12 @@ local function requestPack(pack: GemPacks.Pack)
 			awaitingCredits = nil
 		end
 		endPurchase(PurchaseGuard.refused(guard, id))
-		local reason = if ok and type(result) == "table" then result.reason else nil
-		showNotice(REFUSALS[reason] or FALLBACK)
+		showStatus(PurchaseStatus.text(REFUSALS, if ok and type(result) == "table" then result.reason else nil))
 	end)
 end
 
 -- Cette méthode permet de terminer l'achat en cours lorsque le prompt de Roblox se ferme (acheté ou annulé) ; une
--- annulation n'attend plus de gemmes.
+-- annulation n'attend plus de crédits.
 local function onPromptFinished(userId: number, productId: number, isPurchased: boolean)
 	if userId ~= Players.LocalPlayer.UserId or not PurchaseGuard.finished(guard, productId) then
 		return
@@ -204,230 +165,176 @@ local function onPromptFinished(userId: number, productId: number, isPurchased: 
 	endPurchase(true)
 end
 
--- Cette méthode permet de construire la carte d'un pack (Veil à 0,85 : gemme de 64 px, montant Display 48, prix en
--- bouton ambre de 56 px sur toute la largeur) lorsque la page est construite.
+-- Cette méthode permet de construire un pack (gemme, montant, prix en Robux dans un contour os) lorsque la
+-- fenêtre est construite.
 local function buildPack(parent: Frame, pack: GemPacks.Pack, order: number)
-	local card = UIKit.frame({
+	local column = UIKit.frame({
 		Name = pack.id,
-		BackgroundColor3 = C.Veil,
-		BackgroundTransparency = 1 - L.CardOpacity,
-		Position = UDim2.fromOffset((order - 1) * (CARD_WIDTH + L.CardGap), 0),
-		Size = UDim2.fromOffset(CARD_WIDTH, L.CardHeight),
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(PACK_WIDTH, 260),
+		LayoutOrder = order,
 		Parent = parent,
 	})
-	-- Sans ombre (maquette) : l'ombre noire décalée dessinait un carré autour de la gemme sur le fond des cartes
-	UIKit.currencyIcon(WalletRules.GEMS, card, L.GemIcon, 0, {
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, L.CardPadTop),
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Vertical,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 8),
+		Parent = column,
 	})
-	UIKit.text({
+	UIKit.gemIcon(column, PACK_ICON, { LayoutOrder = 1 })
+	local amount = UIKit.frame({
 		Name = "Amount",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(PACK_WIDTH, AMOUNT_SIZE + 6),
+		LayoutOrder = 2,
+		Parent = column,
+	})
+	UIKit.shadowedText(amount, {
+		Name = "Value",
 		Text = WalletRules.format(pack.gems),
 		FontFace = F.Display,
-		TextSize = css(48),
+		TextSize = AMOUNT_SIZE,
 		TextColor3 = C.Bone,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		Position = UDim2.fromOffset(0, L.CardPadTop + L.GemIcon + L.AmountGap),
-		Size = UDim2.new(1, 0, 0, L.AmountLine),
-		Parent = card,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 2,
+	}, 3)
+	-- Écart avant le prix : le contour se détache du montant
+	UIKit.frame({
+		Name = "Gap",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(1, 10),
+		LayoutOrder = 4,
+		Parent = column,
 	})
-	local price = UIKit.primaryButton(card, GemPacks.priceLabel(pack), {
+	local button = UIKit.frame({
 		Name = "Price",
-		TextSize = css(22),
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -L.CardPadSide),
-		Size = UDim2.new(1, -2 * L.CardPadSide, 0, L.PriceHeight),
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(PRICE_SIZE.X, PRICE_SIZE.Y),
+		LayoutOrder = 5,
+		Parent = column,
 	})
-	price.onActivated(function()
-		requestPack(pack)
-	end)
-	table.insert(priceButtons, price)
-	priceLabels[pack.productId] = price.Instance
+	UIKit.stroke(button, C.Bone, 2)
+	local choice = MenuShot.textChoice({
+		text = GemPacks.priceLabel(pack),
+		font = F.Display,
+		size = 24,
+		color = C.Bone,
+		anchor = Vector2.new(0.5, 0.5),
+		position = UDim2.fromScale(0.5, 0.5),
+		parent = button,
+		action = function()
+			requestPack(pack)
+		end,
+	})
+	table.insert(priceChoices, choice)
+	local labels: { TextLabel } = {}
+	priceLabels[pack.productId] = labels
+	for _, name in { "Label", "LabelShadow" } do
+		local label = choice.button:FindFirstChild(name)
+		if label and label:IsA("TextLabel") then
+			table.insert(labels, label)
+		end
+	end
 	paintPrice(pack)
 	fetchPrice(pack)
 end
 
--- Cette méthode permet d'annoncer les gemmes d'un pack (message ponctuel) lorsque le solde monte de ce montant, page
--- ouverte, après un prompt pas annulé ; une autre hausse (autre serveur) n'est pas annoncée et n'efface pas l'attente.
+-- Cette méthode permet d'annoncer en ambre les crédits d'un pack lorsque le solde monte de ce montant, fenêtre ouverte,
+-- après un prompt pas annulé ; une autre hausse (gain, autre serveur) n'est pas annoncée et n'efface pas l'attente.
 local function onBalance(balance: number?)
-	local opened = page ~= nil and page.isShown()
+	local opened = page ~= nil and page.gui.Enabled
 	local expected = awaitingCredits
 	if opened and expected and balance and lastBalance and balance - lastBalance == expected then
 		awaitingCredits = nil
-		showNotice("+{amount} gemmes", { amount = WalletRules.format(expected) })
+		showStatus("+{amount} GEMMES", true, { amount = WalletRules.format(expected) })
 	end
 	lastBalance = balance
 end
 
--- Cette méthode permet de construire le dégradé du voile de la page (Veil transparent jusqu'à 40 px, 0,82 dès 130 px du
--- bloc, puis jusqu'en bas de l'écran) lorsque la page est construite ; calé sur le bloc à chaque placement.
-local function buildShade(gui: ScreenGui, holder: Instance)
-	shade = UIKit.frame({
-		Name = "Shade",
-		BackgroundColor3 = C.Veil,
-		BackgroundTransparency = 1 - L.ShadeOpacity,
+-- Cette méthode permet de construire la fenêtre (cachée) lorsque le menu est initialisé ; `onClose` ramène au shop.
+function CreditPackWindow.init(onClose: () -> ())
+	-- Sous les onglets du menu (4), au-dessus du shop (2) : le solde de la barre reste visible et suit les achats
+	page = MenuPage.new("CreditPackWindow", 3, "PACKS DE GEMMES")
+	-- Sous le voile central : la vitrine du shop garde des étiquettes claires qui ressortaient sur les côtés du voile
+	-- et concurrençaient les packs (vu dans Studio) ; toute la salle est assombrie
+	UIKit.frame({
+		Name = "Dim",
+		BackgroundColor3 = C.Scrim,
+		BackgroundTransparency = DIM_TRANSPARENCY,
 		Size = UDim2.fromScale(1, 1),
-		ZIndex = 0,
-		Parent = gui,
+		ZIndex = -1,
+		Parent = (page.group.Parent :: any) :: Instance,
 	})
-	local ramp = UIKit.frame({
-		Name = "Ramp",
-		BackgroundColor3 = C.Veil,
-		BackgroundTransparency = 0,
-		Size = UDim2.fromScale(1, 0),
-		Parent = shade,
-	})
-	UIKit.create("UIGradient", {
-		Rotation = 90,
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(1, 1 - L.ShadeOpacity),
-		}),
-		Parent = ramp,
-	})
-	-- Le cadre plein écran est découpé : transparent au-dessus de la rampe, rampe, puis plein jusqu'en bas
-	local fill = UIKit.frame({
-		Name = "Fill",
-		BackgroundColor3 = C.Veil,
-		BackgroundTransparency = 1 - L.ShadeOpacity,
-		Size = UDim2.fromScale(1, 1),
-		Parent = shade,
-	})
-	shade.BackgroundTransparency = 1
-	shadeParts = { [ramp] = 0, [fill] = 1 - L.ShadeOpacity }
-	-- Cette méthode permet de caler la rampe et la partie pleine sur le bloc lorsque la fenêtre change.
-	local function place()
-		local block = page.block
-		local scale = block:GetAttribute("Scale")
-		local s = if type(scale) == "number" then scale else 1
-		local top = block.Position.Y.Offset - (holder :: ScrollingFrame).CanvasPosition.Y
-		local rampTop = math.floor(top + L.ShadeStart * s + 0.5)
-		local rampHeight = math.floor((L.ShadeFull - L.ShadeStart) * s + 0.5)
-		ramp.Position = UDim2.fromOffset(0, rampTop)
-		ramp.Size = UDim2.new(1, 0, 0, rampHeight)
-		fill.Position = UDim2.fromOffset(0, rampTop + rampHeight)
-		fill.Size = UDim2.new(1, 0, 1, -(rampTop + rampHeight))
-	end
-	page.block:GetPropertyChangedSignal("Position"):Connect(place)
-	page.block:GetAttributeChangedSignal("Scale"):Connect(place)
-	place()
-end
-
--- Cette méthode permet de faire entrer (Motion.Enter) ou sortir (Motion.Exit) le dégradé de la page en fondu, comme
--- son contenu, lorsqu'elle s'ouvre ou se ferme ; `instant` pose l'état d'un coup.
-local function fadeShade(shown: boolean, instant: boolean?)
-	for frame, rest in shadeParts do
-		local goal = if shown then rest else 1
-		if instant then
-			frame.BackgroundTransparency = goal
-		else
-			if shown then
-				frame.BackgroundTransparency = 1
-			end
-			UIKit.tween(frame, if shown then UITheme.Motion.Enter else UITheme.Motion.Exit, {
-				BackgroundTransparency = goal,
-			})
-		end
-	end
-end
-
--- Cette méthode permet de construire la page (cachée) lorsque le menu est initialisé ; `back` ramène au shop (RETOUR AU
--- SHOP, joueur devenu restreint).
-function CreditPackWindow.init(back: () -> ())
-	onBack = back
-	-- Au-dessus du shop (2), sous les onglets du menu (4) : le solde de la barre reste visible et suit les achats
-	page = ReadingPage.new("CreditPackWindow", 3)
-	buildShade(page.gui, page.holder)
-	local block = page.block
-	local title = UIKit.text({
-		Name = "Title",
-		Text = "GEMMES",
-		FontFace = F.Display,
-		TextSize = TS.NameMin,
-		TextColor3 = C.Bone,
-		Position = UDim2.fromOffset(L.X, L.Y),
-		Size = UDim2.fromOffset(L.Width, L.TitleHeight),
-		Parent = block,
-	})
-	Locale.apply(title, "GEMMES")
-	notice = UIKit.text({
-		Name = "Notice",
-		FontFace = F.BodySemi,
-		TextSize = TS.Label,
-		TextColor3 = C.Bone,
-		Position = UDim2.fromOffset(L.X, L.Y + L.TitleHeight),
-		Size = UDim2.fromOffset(L.Width, L.LineHeight),
-		Visible = false,
-		Parent = block,
-	})
-	local cardsY = L.Y + L.TitleHeight + L.LineHeight + L.CardsGap
 	local row = UIKit.frame({
 		Name = "Packs",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(L.X, cardsY),
-		Size = UDim2.fromOffset(L.Width, L.CardHeight),
-		Parent = block,
+		Position = UDim2.fromOffset(0, PACKS_Y),
+		Size = UDim2.new(1, 0, 0, 260),
+		Parent = page.block,
+	})
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, PACK_GAP),
+		Parent = row,
 	})
 	for i, pack in GemPacks.onSale() do
 		buildPack(row, pack, i)
 	end
-	local noteY = cardsY + L.CardHeight + L.NoteGap
-	local note = UIKit.text({
+	UIKit.text({
 		Name = "Note",
-		FontFace = F.Body,
-		TextSize = TS.Phrase,
-		TextColor3 = C.TextSoft,
-		Position = UDim2.fromOffset(L.X, noteY),
-		Size = UDim2.fromOffset(L.Width, L.NoteHeight),
-		Parent = block,
+		Text = "PAIEMENT EN ROBUX  ·  LES GEMMES ARRIVENT DÈS QUE ROBLOX CONFIRME L'ACHAT",
+		FontFace = F.DisplayMedium,
+		TextSize = UITheme.TextSize.Min,
+		TextColor3 = C.Muted,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromOffset(0, NOTE_Y),
+		Size = UDim2.new(1, 0, 0, 22),
+		Parent = page.block,
 	})
-	Locale.apply(note, NOTE_TEXT)
-	local backButton = UIKit.secondaryButton(block, "RETOUR AU SHOP", {
-		Name = "Back",
-		Position = UDim2.fromOffset(L.X, noteY + L.NoteHeight + L.ButtonGap),
-	})
-	Locale.apply(backButton.Instance, "RETOUR AU SHOP")
-	backButton.onActivated(function()
-		onBack()
-	end)
+	status = UIKit.tag(page.block, "Status", 0, C.HitRed, C.Bone)
+	status.AnchorPoint = Vector2.new(0.5, 0)
+	status.Position = UDim2.new(0.5, 0, 0, NOTE_Y + 36)
+	status.ZIndex = 3
+	status.Visible = false
+	page.action("RETOUR", onClose)
 	LocalWallet.observe(onBalance, WalletRules.GEMS)
 	MarketplaceService.PromptProductPurchaseFinished:Connect(onPromptFinished)
-	-- Restriction connue après l'ouverture (ou changée en Studio) : retour au shop
+	-- Restriction connue après l'ouverture (ou changée en Studio) : la fenêtre se ferme
 	LocalWallet.observeRestricted(function(restricted: boolean?)
-		if restricted ~= false and page.isShown() then
-			onBack()
+		if restricted ~= false and page.gui.Enabled then
+			onClose()
 		end
 	end)
 end
 
--- Cette méthode permet d'ouvrir la page lorsque le joueur clique le « + » du solde ; refusée si le joueur n'est pas
--- connu comme non restreint (le « + » est alors masqué).
+-- Cette méthode permet d'ouvrir la fenêtre lorsque le joueur clique « + CRÉDITS » ; refusée si le joueur n'est pas
+-- connu comme non restreint (le bouton est alors masqué).
 function CreditPackWindow.show()
-	if not page or page.isShown() or LocalWallet.restricted() ~= false then
+	if not page or page.gui.Enabled or LocalWallet.restricted() ~= false then
 		return
 	end
-	noticeGeneration += 1
-	notice.Visible = false
+	status.Visible = false
 	lastBalance = LocalWallet.balance(WalletRules.GEMS)
 	-- Un achat lancé avant la fermeture garde les prix inactifs jusqu'à la fin de son prompt (ou PROMPT_TIMEOUT)
 	setPricesEnabled(not guard.active)
-	fadeShade(true)
 	page.show()
 end
 
--- Cette méthode permet de fermer la page lorsque le joueur clique RETOUR AU SHOP, change d'onglet ou lance la partie ;
--- `instant` sans fondu.
-function CreditPackWindow.hide(instant: boolean?)
+-- Cette méthode permet de fermer la fenêtre lorsque le joueur clique RETOUR, change d'onglet ou lance la partie.
+function CreditPackWindow.hide()
 	awaitingCredits = nil
-	if page and page.isShown() then
-		fadeShade(false, instant)
-		page.hide(instant)
+	if page and page.gui.Enabled then
+		page.hide()
 	end
 end
 
--- Cette méthode permet de savoir si la page est ouverte lorsque le shop peint le « + » ou relève son écran.
+-- Cette méthode permet de savoir si la fenêtre est ouverte lorsque le menu peint le bouton « + CRÉDITS ».
 function CreditPackWindow.isOpen(): boolean
-	return page ~= nil and page.isShown()
+	return page ~= nil and page.gui.Enabled
 end
 
 return CreditPackWindow

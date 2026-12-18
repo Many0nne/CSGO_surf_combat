@@ -132,16 +132,6 @@ interrupteur, actif (`EARNING_ENABLED`, voir « Deux monnaies »). Coupé :
 
 Réactiver : `SHOP_ENABLED = true` avec #730, puis revoir les sections ci-dessous (récompense, packs, tenues).
 
-**Rouvrir le shop dans Studio seulement (#772, étape 7)**, sans toucher au code committé : toutes les lectures passent
-par `EconomyRules.shopEnabled()` (client : onglet, récompense du jour ; serveur : remotes d'achat, récompense, packs ;
-partagé : effets de tir). Elle vaut `SHOP_ENABLED`, ou, **dans Studio seulement** (`RunService:IsStudio()`), l'attribut
-`DebugShopEnabled = true` du Workspace. Le poser en mode Edit **avant** Play (l'onglet Shop est décidé au chargement du
-menu) : `workspace:SetAttribute("DebugShopEnabled", true)`, et le retirer après. Hors Studio, l'attribut est ignoré :
-comportement strictement celui de `SHOP_ENABLED` (testé dans `tests/specs/EconomyRules.spec.luau`). Effets de bord de la
-réouverture, comme en vrai : récompense du jour visible hors de la page Shop, emplacement des effets de tir résolu
-(`InventoryRules.resolveEquipped`, `equipEffect`) ; `DebugGems` / `DebugDollars` **sont sauvegardés** quand Studio a
-accès aux API (remettre le solde du compte de test après des captures).
-
 ## Solde de départ
 
 Un nouveau joueur commence à 0 $ et 0 gemme (`WalletRules.STARTING_BALANCE`). Avant #736 : 0 crédit depuis #616 (les
