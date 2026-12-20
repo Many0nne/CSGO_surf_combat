@@ -4,7 +4,7 @@
 -- même tir vu de côté, tel que le voient les autres joueurs. Le tireur (tenue équipée) vise une cible debout sur le
 -- toit d'en face. Décor : copie locale du morceau de map vu par les deux plans (MapCopy), posée loin de la vraie map et
 -- des autres scènes. Pas de ViewportFrame : il n'affiche ni Beams ni particules, la scène prend donc la caméra ; les
--- scènes du menu (MenuScene, ShopScene) lâchent la leur tant que `EffectStage.isShowing()`.
+-- scènes du menu (MenuScene) lâchent la leur tant que `EffectStage.isShowing()`.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 

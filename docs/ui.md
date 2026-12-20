@@ -450,7 +450,7 @@ vainqueur, compteurs, état et pastille des cartes, légende du clip ; testées)
 Onglet SHOP (avec `SHOP_ENABLED`, #744). Maquette `F-Shop` (`.png`, `.html`). Code : `src/client/ui/ShopScreen.luau`
 (gabarit `PodiumPage`, ScreenGui DisplayOrder 2), règles pures `ShopScreenRules` (testées). Logique d'achat, de refus, de
 restriction (#395), de réponse gardée (#400) et d'ouverture de test inchangée (sections « Achat d'une caisse »,
-« Packs de gemmes » plus bas). La salle de présentation (#347) ne sert plus qu'à l'ouverture.
+« Packs de gemmes » plus bas). La salle de présentation 3D (#347) et son ouverture (#332) sont retirées (#792).
 
 - **Fond opaque**, scène 3D masquée comme les autres pages ; grand bloc à la couleur de la monnaie de la caisse
   choisie (`P.Slab.Shop` orange pour les dollars, `ShopGems` bleu pour les gemmes ; aujourd'hui toutes les caisses sont
@@ -462,7 +462,7 @@ restriction (#395), de réponse gardée (#400) et d'ouverture de test inchangée
   contour blanc à 25 %), seulement si les packs sont ouvrables (joueur connu non restreint, vrais ids ou Studio).
 - **Barre du haut** : « + » jaune incliné 51 x 45 après les gemmes, seulement sur la page Shop et aux mêmes conditions
   (`MainMenu.setGemPlus`) ; il ouvre aussi la fenêtre des packs. La récompense du jour ne se décale plus au shop.
-- **Caisse choisie** : rendu de la vraie caisse (`ShopScene.crateModel`, bande de sa collection) 570 x 330 tourné de
+- **Caisse choisie** : rendu de la vraie caisse (`CrateModel.of`, bande de sa collection) 570 x 330 tourné de
   −5° (ancré à 105 du bord droit, y 123), vue de trois quarts de haut. Le pochoir (SurfaceGui) n'est pas dessiné par un
   ViewportFrame.
 - **Fiche** (ancrée à droite 66, y 468, alignée à droite) : pastille d'encre « CAISSE EN GEMMES », nom Oswald 120 à
@@ -483,9 +483,36 @@ restriction (#395), de réponse gardée (#400) et d'ouverture de test inchangée
   135 x 40). **Noms longs** : la chance reste sur la ligne du nom quand les deux tiennent (mesure `GetTextBoundsAsync`,
   `ShopScreenRules.chanceOnNameLine`), sinon elle monte d'une ligne, calée à droite ; vérifié sur les 40 skins des
   4 caisses : CUIR DE CORDOUE et PIED-DE-POULE montent, aucun nom coupé.
-- **Ouverture** : ACHETER réussi → la page laisse place à la salle (`ShopScene.start(index)`, directement sur le socle,
-  voile noir 0,3 s puis fondu), l'ouverture de #332 se joue (décision de l'utilisateur, 20/12 : animation gardée), puis
-  l'écran de résultat ci-dessous, 1,5 s après la révélation (`REVEAL_HOLD`, réglé à l'œil) ou au clic.
+- **Ouverture** : ACHETER (ou l'ouverture de test) réussi → la roulette 2D dans le bloc (section suivante), puis l'écran
+  de résultat.
+
+## Roulette d'ouverture (charte Podium)
+
+**Décision de l'utilisateur (20/12/2026)** : la salle 3D et son ouverture (#332) sont retirées (« ça ne colle pas avec
+le style du design ») ; à la place, une roulette de skins en 2D. Code : `src/client/ui/ShopRoulette.luau`, règles pures
+dans `ShopScreenRules` (`rouletteStrip`, `rouletteDistance`, `rouletteOffset`, `rouletteLeft`, `rouletteDone`, testées).
+Pas de maquette : composée avec les pièces de la charte.
+
+- **Place** : dans le grand bloc de la page Shop, à mi-hauteur de l'écran ; la fiche, la caisse et le contenu se masquent
+  le temps de la roulette, la colonne reste (choix de la caisse figé). Bord gauche juste après le filet jaune, calculé
+  d'après la hauteur de l'écran (le filet penche et part du bas : à bord fixe, les cartes passaient dessus en 16:10).
+- **Bande** : 30 cartes de 237 x 144 (les cartes du contenu agrandies de 1,5 : encre à 72 %, coin coupé, barre et
+  losanges de rareté, arme habillée cadrée comme le contenu, nom), 14 px d'écart. Les places sont tirées au hasard parmi
+  les skins de la caisse selon les chances affichées (décor) ; la 26e attend le skin du serveur. Repère jaune incliné
+  au centre de la zone, pastille « OUVERTURE · AWP · SÉRIE 1 » au-dessus, « CLIC · PASSER » dessous.
+- **Mouvement** : 2,6 s de défilement en sortie d'ordre 4 (départ rapide, ralentissement continu), arrêt de la carte
+  gagnante sous le repère décalé au hasard de 35 % de sa largeur au plus ; puis 0,4 s d'arrêt (anneau jaune de 3 px,
+  carte agrandie de 8 %) et l'écran de résultat. 3 s au total (mesuré : 3,01 s). Un clic, un toucher, une touche ou A
+  passent tout de suite au résultat (mesuré : 1,69 s pour un clic en cours de roulette).
+- **Serveur** : rien n'est décidé côté client. La bande se fait pendant la demande (`prepare`, au clic) ; la carte du
+  gagnant est peinte à la réponse (`play`). Refus (SOLDE INSUFFISANT, restriction, échec) : bande retirée, message comme
+  avant ; réponse gardée shop fermé (#400) : la roulette se joue au retour sur le shop.
+- **Performance** (Studio, 1920 x 1080, parcours réel par le serveur) : 181 images, médiane 16,7 ms, p99 18,3 ms, max
+  18,4 ms pendant la roulette ; 1 604 instances au départ comme à la fin (une image ne fait que déplacer la bande) ;
+  image du clic, bande et ses 29 rendus faits : 31,8 ms au plus.
+- **Studio** : `DebugCrateOpening = "skinId|rareté[|N]"` (contexte Client, page ouverte) joue la roulette sans le serveur.
+- Pistes non retenues : la salle 3D de #332 (rejetée par l'utilisateur) ; un compteur de vitesse ou un son par carte
+  (non demandés).
 
 ## Résultat d'une ouverture (charte Podium)
 
@@ -541,9 +568,10 @@ Maquette `U-Ouverture` (`.png`, `.html`). Code : `src/client/ui/ShopResult.luau`
 
 Remplacée par la charte Podium (en tête de ce document) ; gardée pour l'historique, les pistes rejetées et les pièges
 encore valables. Seules la fenêtre des packs et la récompense du jour en portent encore l'habillage (#800). Pour le shop,
-les sections « Shop : salle de présentation », « Ouverture d'une caisse » et « Achat d'une caisse » décrivent la salle,
-l'animation et les règles d'achat, toujours en service ; leur colonne d'interface (vitrine, vue détail, révélation
-« OBTENU ») a laissé place aux pages Podium « Shop » et « Résultat d'une ouverture ».
+les sections « Shop : salle de présentation », « Ouverture d'une caisse » et « Portant des tenues » décrivent la salle
+3D, son ouverture et son portant, **retirés en #792** (code supprimé ; reste la caisse, `CrateModel`) : historique
+seulement. « Achat d'une caisse » garde les règles d'achat, toujours en service ; son interface est celle des pages
+Podium « Shop », « Roulette d'ouverture » et « Résultat d'une ouverture ».
 
 **Principe : l'interface est faite de la matière du jeu.** Le déclic est venu d'un exemple de jeu de samouraï, dont la roue
 d'armes est faite d'encre, de sang et de vrais sabres. Ici, la matière est le canyon de rampes, l'AWP et le tir.
@@ -1316,12 +1344,15 @@ Le solde en dollars en haut à droite et le « +N $ » de fin de manche restent 
 `EARNING_ENABLED`, voir « Dollars ») ; les gemmes ne s'affichent nulle part. Les tenues restent masquées par leur
 propre interrupteur (`InventoryRules.OUTFITS_ENABLED`, #704 : pas d'onglet TENUE). L'onglet EFFET de l'équipement
 est masqué par `SHOP_ENABLED` (les effets viennent des caisses) ; avec le shop, l'Inventaire Podium a son emplacement EFFET (section « Inventaire »).
-Le code des écrans (`ShopScreen`,
-`ShopScene`, `CreditPackWindow`, `DailyRewardBlock`, `OutfitShopPanel`) reste en place, construit mais jamais ouvert.
-Réactiver : `SHOP_ENABLED = true` (côté serveur aussi, cf. `docs/economie.md`). Les sections ci-dessous décrivent les
-écrans tels qu'ils reviendront.
+Le code des écrans (`ShopScreen`, `ShopRoulette`, `ShopResult`, `CreditPackWindow`, `DailyRewardBlock`) reste en place,
+construit mais jamais ouvert. Réactiver : `SHOP_ENABLED = true` (côté serveur aussi, cf. `docs/economie.md`) ; les
+écrans qui reviendront sont décrits par les sections Podium « Shop », « Roulette d'ouverture » et « Résultat d'une
+ouverture » plus haut.
 
 ## Shop : salle de présentation (#347)
+
+**Retirée en #792 (20/12/2026, décision de l'utilisateur : remplacée par la page Shop Podium et la roulette 2D).** Code
+supprimé (`ShopScene`), sauf la caisse habillée (`CrateModel`). Section gardée pour l'historique et les pièges.
 
 **Validé par l'utilisateur sur planche (14/11/2026), construit dans Roblox** (`ShopScene`, `ShopScreen`,
 `ShopCatalog`, onglet SHOP entre ARMES et INFOS). Le shop se fait en deux étapes : la présentation des caisses (ici),
@@ -1528,6 +1559,10 @@ lumière bleutée baignait toute la salle et écrasait les lampes. Rendu éclair
 
 ## Ouverture d'une caisse (#332)
 
+**Retirée en #792 (20/12/2026, « ça ne colle pas avec le style du design ») : remplacée par la roulette 2D** (section
+Podium « Roulette d'ouverture »). Code supprimé (`CrateOpening`, `CrateOpeningRules`, `ShopScene.playOpening`, debug
+`DebugCrateOpeningTime`). Section gardée pour l'historique.
+
 **Validée par l'utilisateur le 15/11/2026 sur vidéo côte à côte** (`tools/anim/side_by_side.py`, Apex à gauche, jeu
 à droite). Dans la vue détail, ACHETER (ou l'ouverture de test) demande le tirage au serveur (`CrateService`), puis la scène joue l'ouverture sur
 le socle ; la colonne de l'interface disparaît, puis la révélation affiche « OBTENU », l'arme et le skin, la rareté dans
@@ -1607,6 +1642,9 @@ Règles serveur : `docs/architecture.md`, « Achat d'une caisse ». Dans la vue 
   récompense du jour à récupérer (#758).
 
 ## Portant des tenues (#543)
+
+**Retiré en #792 avec la salle 3D** (code supprimé : `OutfitRack`, `OutfitRackRules`, `OutfitShopPanel` ; l'achat
+`BuyOutfit` reste côté serveur). À refaire en Podium avec le retour des tenues (#704). Section gardée pour l'historique.
 
 **Planche validée par l'utilisateur le 18/11/2026, construit dans Roblox** (`OutfitRack`, `ShopScene`, `ShopScreen`,
 `OutfitShopPanel`). Les tenues de personnage (#521) s'achètent au shop sur un portant à vêtements (référence de
@@ -1750,7 +1788,7 @@ Achat de gemmes en Robux (règles : `docs/economie.md`). Sur la page SHOP seulem
   colonnes de 180 px espacées de 20 dans les 780 px du bloc ; gemme 56 px, montant Oswald gras 52 px (plus de mot « GEMMES », #755), prix « 99 R$ » dans un contour os comme ACHETER), une ligne atténuée
   « PAIEMENT EN ROBUX · LES GEMMES ARRIVENT DÈS QUE ROBLOX CONFIRME L'ACHAT », RETOUR en bas au centre. Pendant
   qu'elle est ouverte, la colonne du shop et l'aide de la vitrine sont masquées (elles chevaucheraient le bloc ou
-  parleraient de caisses inertes) et la salle ne réagit plus à la souris (`ShopScene.setInteractive`). Un voile plein
+  parleraient de caisses inertes) (avant #792, la salle 3D ne réagissait plus non plus à la souris). Un voile plein
   écran (`Scrim`, 0,35) passe sous le voile central : sans lui, les étiquettes claires de la vitrine ressortaient sur
   les côtés et concurrençaient les packs (vu dans Studio). Un clic sur un prix : le serveur ouvre le prompt de Roblox ; un refus s'affiche
   sous les packs (étiquette rouge d'impact, 3 s), les gemmes reçues en ambre (« +100 GEMMES »).

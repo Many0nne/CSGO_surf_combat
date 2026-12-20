@@ -131,6 +131,82 @@ function ShopScreenRules.chanceOnNameLine(
 	return nameWidth + gap + chanceWidth <= available
 end
 
+-- Roulette d'ouverture (décision de l'utilisateur, 20/12 : à la place de la salle 3D) : une bande de cartes défile,
+-- ralentit et s'arrête sur le skin tiré par le serveur. ~3 s au total : ROULETTE_ROLL de défilement, ROULETTE_HOLD
+-- d'arrêt sur le gagnant, puis l'écran de résultat
+ShopScreenRules.ROULETTE_COUNT = 30 -- cartes de la bande
+ShopScreenRules.ROULETTE_WINNER = 26 -- place du gagnant : des cartes restent visibles après lui à l'arrêt
+ShopScreenRules.ROULETTE_LEAD = 2 -- cartes à gauche du repère au départ
+ShopScreenRules.ROULETTE_ROLL = 2.6
+ShopScreenRules.ROULETTE_HOLD = 0.4
+ShopScreenRules.ROULETTE_JITTER = 0.35 -- arrêt décalé du centre de la carte gagnante, en part de sa largeur au plus
+
+-- Cette méthode permet de composer la bande de la roulette lorsque l'ouverture commence : chaque place reçoit un skin de
+-- la caisse tiré au hasard selon les poids (`weights[i]` pour `pool[i]`, les chances affichées), sauf la place du
+-- gagnant, laissée vide (nil) tant que le serveur n'a pas répondu ; `roll()` rend un nombre dans [0, 1). Décor seul :
+-- le skin obtenu est celui du serveur.
+function ShopScreenRules.rouletteStrip(pool: { string }, weights: { number }, roll: () -> number): { string? }
+	local total = 0
+	for i in pool do
+		total += math.max(weights[i] or 0, 0)
+	end
+	local strip: { string? } = {}
+	for slot = 1, ShopScreenRules.ROULETTE_COUNT do
+		if slot ~= ShopScreenRules.ROULETTE_WINNER and #pool > 0 then
+			local target = roll() * total
+			local chosen = pool[#pool]
+			local cumulative = 0
+			for i, skin in pool do
+				cumulative += math.max(weights[i] or 0, 0)
+				if target < cumulative then
+					chosen = skin
+					break
+				end
+			end
+			strip[slot] = chosen
+		end
+	end
+	return strip
+end
+
+-- Cette méthode permet de donner la distance totale parcourue par la bande (px de maquette) pour que la carte gagnante
+-- s'arrête sous le repère, décalée de `jitter` (part de la largeur d'une carte, bornée à ROULETTE_JITTER) lorsque la
+-- roulette démarre ; `pitch` : largeur d'une carte plus l'écart.
+function ShopScreenRules.rouletteDistance(pitch: number, cardWidth: number, jitter: number): number
+	local bound = ShopScreenRules.ROULETTE_JITTER
+	local shift = math.clamp(jitter, -bound, bound) * cardWidth
+	return (ShopScreenRules.ROULETTE_WINNER - 1 - ShopScreenRules.ROULETTE_LEAD) * pitch + shift
+end
+
+-- Cette méthode permet de donner la distance déjà parcourue par la bande au temps `t` (s) de la roulette lorsque elle
+-- est peinte à chaque image : départ rapide, ralentissement continu jusqu'à l'arrêt à ROULETTE_ROLL (courbe en sortie
+-- d'ordre 4), puis immobile.
+function ShopScreenRules.rouletteOffset(t: number, distance: number): number
+	local x = math.clamp(t / ShopScreenRules.ROULETTE_ROLL, 0, 1)
+	return distance * (1 - (1 - x) ^ 4)
+end
+
+-- Cette méthode permet de donner le bord gauche de la bande de la roulette (px de maquette) juste après le filet jaune du
+-- bloc lorsque la roulette se place : le filet part de `stripeLeft` en bas de l'écran et penche de `angle`° vers la
+-- droite en montant, la bande est centrée sur la hauteur `rootHeight` ; `margin` d'air après le filet.
+function ShopScreenRules.rouletteLeft(
+	stripeLeft: number,
+	stripeWidth: number,
+	angle: number,
+	rootHeight: number,
+	cardHeight: number,
+	margin: number
+): number
+	local rise = rootHeight / 2 + cardHeight / 2 -- du bas de l'écran au haut des cartes
+	return stripeLeft + stripeWidth + math.tan(math.rad(angle)) * rise + margin
+end
+
+-- Cette méthode permet de savoir si la roulette est finie (défilement et arrêt sur le gagnant écoulés) au temps `t`
+-- lorsque l'écran de résultat doit prendre la suite.
+function ShopScreenRules.rouletteDone(t: number): boolean
+	return t >= ShopScreenRules.ROULETTE_ROLL + ShopScreenRules.ROULETTE_HOLD
+end
+
 -- Cette méthode permet de savoir si un nom en capitales a une capitale accentuée (UTF-8 À à Þ : ÉPURE, ÉMAIL) lorsque
 -- le grand nom du résultat se place (son accent monte au-dessus des capitales).
 function ShopScreenRules.hasAccentedCapital(text: string): boolean

@@ -4,8 +4,9 @@
 -- géant « CAISSE », la caisse rendue (ViewportFrame), sa fiche (monnaie, nom, ligne des doublons, ACHETER et l'ouverture
 -- de test) et son contenu (un skin par carte, chance, coche des skins possédés, légende des chances par rareté).
 -- ACHETER (#393, remote `BuyCrate`) : le serveur débite, tire et donne le skin (ou rembourse le doublon) en une écriture,
--- puis la salle de présentation (ShopScene) joue l'ouverture validée (#332) et la page revient. Logique d'achat, de
--- refus, de joueur restreint (#395), de réponse gardée (#400) et d'ouverture de test (#332, remote `OpenCrate`) inchangée.
+-- puis la roulette 2D (ShopRoulette, dans le bloc) s'arrête sur le skin tiré et l'écran de résultat (ShopResult) suit.
+-- Logique d'achat, de refus, de joueur restreint (#395), de réponse gardée (#400) et d'ouverture de test (remote
+-- `OpenCrate`) inchangée.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -20,7 +21,7 @@ local NetworkProtocol = require(Shared:WaitForChild("NetworkProtocol"))
 local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local WalletRules = require(Shared:WaitForChild("WalletRules"))
-local ShopScene = require(script.Parent.Parent.systems.game.ShopScene)
+local CrateModel = require(script.Parent.Parent.systems.game.CrateModel)
 local LocalInventory = require(script.Parent.Parent.systems.inventory.LocalInventory)
 local LocalWallet = require(script.Parent.Parent.systems.inventory.LocalWallet)
 local CreditPackWindow = require(script.Parent.CreditPackWindow)
@@ -30,6 +31,7 @@ local PodiumPage = require(script.Parent.PodiumPage)
 local PodiumRules = require(script.Parent.PodiumRules)
 local PurchaseStatus = require(script.Parent.PurchaseStatus)
 local ShopResult = require(script.Parent.ShopResult)
+local ShopRoulette = require(script.Parent.ShopRoulette)
 local Rules = require(script.Parent.ShopScreenRules)
 local UIKit = require(script.Parent.UIKit)
 
@@ -129,12 +131,6 @@ local CARD_MISSING = 0.45 -- skin pas encore possédé : rendu à 55 %
 local CHECK_SIZE = 18
 local CHECK_RIGHT = 18
 local CHECK_TOP = 6
--- Voile de la salle (#480) : noir au passage dans la salle de l'ouverture, le temps que son éclairage Future s'installe
-local ROOM_VEIL_HOLD = 0.3
-local ROOM_VEIL_FADE = TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
--- s pendant lesquels l'arme révélée reste dans la salle avant l'écran de résultat (un clic y va tout de suite). Non
--- mesuré sur une référence : à régler à l'œil
-local REVEAL_HOLD = 1.5
 
 local DEBUG_ATTRIBUTE = "DebugCrateOpening" -- Studio seulement, voir debugOpening
 local BUY_TEXT = "ACHETER"
@@ -156,7 +152,7 @@ type Content = { frame: Frame, cards: { Card }, cuts: { Frame }, skins: { string
 
 local page: PodiumPage.Page
 local current = 1
-local shown = false -- page ouverte (onglet SHOP), même pendant une ouverture jouée dans la salle
+local shown = false -- onglet SHOP ouvert (page, roulette ou résultat)
 local picked = false -- le joueur a choisi une caisse depuis l'ouverture de la page (analytics, #527)
 local rows: { [number]: Row } = {}
 local crateArts: { [number]: GuiObject } = {}
@@ -186,13 +182,11 @@ local statusBox: Frame
 local statusLabel: TextLabel
 local statusToken = 0
 local packsLink: Frame
-local veilGui: ScreenGui
-local veil: Frame
-local veilShow = 0
+local infoFrame: Frame -- fiche de la caisse, masquée pendant la roulette
 local requesting: string? = nil -- remote de la demande en vol (achat ou ouverture de test)
 -- Remote de la dernière demande (ROUVRIR refait la même : achat, ou ouverture de test gratuite)
 local lastRemote: string = NetworkProtocol.Names.BUY_CRATE
-local opening = false -- ouverture jouée dans la salle (page masquée, barre du menu au-dessus)
+local opening = false -- roulette en cours (fiche, caisse et contenu masqués, choix de la caisse figé)
 -- Numéro de la vue affichée, augmenté à chaque changement (caisse, shop fermé) : une réponse arrivée après un
 -- changement n'est plus jouée
 local view = 0
@@ -255,7 +249,7 @@ local function drawCrate(parent: GuiObject, index: number): ViewportFrame
 		ZIndex = 2,
 		Parent = parent,
 	})
-	local model = ShopScene.crateModel(index)
+	local model = CrateModel.of(index)
 	if not model then
 		return viewport
 	end
@@ -691,60 +685,40 @@ local function notify(text: string)
 	end
 end
 
--- Cette méthode permet de quitter la salle de l'ouverture (scène arrêtée, voile retiré) lorsque l'ouverture se
--- termine, ne peut pas se jouer ou que le shop se ferme ; `showPage` rend la page du shop (sinon le résultat suit).
-local function leaveRoom(showPage: boolean)
-	veilShow += 1
-	veilGui.Enabled = false
-	if opening then
-		opening = false
-		ShopScene.stop()
-	end
-	if shown and showPage then
-		page.show()
-	end
+-- Cette méthode permet de passer la page en mode roulette (fiche, caisse et contenu masqués, la bande à leur place) ou
+-- de la rendre lorsque la roulette commence ou se termine.
+local function setRolling(value: boolean)
+	opening = value
+	infoFrame.Visible = not value
+	artHolder.Visible = not value
+	contentHolder.Visible = not value
 	paintBuy()
 end
 
--- Cette méthode permet de jouer l'ouverture de la caisse affichée dans la salle de présentation (#332) avec le skin
--- `skinId` de rareté `rarityId` lorsque le serveur l'a tiré (ou que Studio la joue) : la page laisse place à la salle,
--- noire le temps que son éclairage s'installe ; `onDone` une fois l'arme révélée et tenue REVEAL_HOLD s, ou au clic qui
--- suit la révélation. Faux si elle ne peut pas se jouer (la page reste).
-local function playInRoom(skinId: string, rarityId: string, onDone: () -> ()): boolean
+-- Cette méthode permet de préparer la bande de la roulette pour la caisse affichée (cartes et rendus faits pendant la
+-- demande au serveur) lorsque le joueur demande une ouverture.
+local function prepareRoulette()
+	ShopRoulette.prepare(current, SLAB_COLOR[currencyOf(current)] or P.Slab.ShopGems)
+end
+
+-- Cette méthode permet de jouer la roulette sur le skin tiré par le serveur dans le bloc de la page Shop (le résultat
+-- éventuellement affiché laisse place à la page) lorsque la réponse arrive ; `onDone` à l'arrêt ou au clic qui passe.
+-- Faux si elle ne peut pas se jouer (le résultat suit alors tout de suite).
+local function playRoulette(skinId: string, onDone: () -> ()): boolean
 	if opening or not shown then
 		return false
 	end
-	opening = true
-	veilShow += 1
-	local myShow = veilShow
-	veil.BackgroundTransparency = 0
-	veilGui.Enabled = true
-	page.hide()
 	ShopResult.hide()
-	paintPacks()
-	ShopScene.start(current)
-	-- Fin de l'ouverture une seule fois : clic après la révélation, ou révélation tenue REVEAL_HOLD s
-	local function finish()
-		if myShow ~= veilShow or not opening then
-			return
-		end
-		leaveRoom(false)
+	page.show()
+	setRolling(true)
+	local started = ShopRoulette.play(current, skinId, function()
+		setRolling(false)
 		onDone()
-	end
-	local started = ShopScene.playOpening(skinId, rarityId, function()
-		task.delay(REVEAL_HOLD, finish)
-	end, finish)
-	if not started then
-		leaveRoom(true)
-		return false
-	end
-	task.delay(ROOM_VEIL_HOLD, function()
-		if myShow ~= veilShow then
-			return
-		end
-		UIKit.tween(veil, ROOM_VEIL_FADE, { BackgroundTransparency = 1 })
 	end)
-	return true
+	if not started then
+		setRolling(false)
+	end
+	return started
 end
 
 -- Cette méthode permet d'afficher l'écran de résultat (U-Ouverture) d'un skin tiré lorsque l'ouverture se termine, ou
@@ -758,8 +732,8 @@ local function showResultPage(result: ShopResult.Data)
 	paintBuy()
 end
 
--- Cette méthode permet de jouer une réponse réussie (achat ou ouverture de test `test`) : ouverture dans la salle,
--- puis l'écran de résultat, lorsque la page de la caisse payée est affichée.
+-- Cette méthode permet de jouer une réponse réussie (achat ou ouverture de test `test`) : roulette, puis l'écran de
+-- résultat, lorsque la page de la caisse payée est affichée.
 local function presentResult(result: any, test: boolean)
 	-- `replayed` : rejeu au verdict inconnu (#400), ni NOUVEAU ni DOUBLON ; sinon `added` (absent : obtenu)
 	local data: ShopResult.Data = {
@@ -770,7 +744,7 @@ local function presentResult(result: any, test: boolean)
 		refund = if type(result.refund) == "number" then result.refund else 0,
 		test = test,
 	}
-	local started = playInRoom(result.skinId, result.rarity, function()
+	local started = playRoulette(result.skinId, function()
 		showResultPage(data)
 	end)
 	if not started then
@@ -791,6 +765,7 @@ local function flushPending()
 			current = index
 			view += 1
 			paintCrate()
+			prepareRoulette()
 			presentResult(kept.result, false)
 			return
 		end
@@ -809,6 +784,8 @@ local function requestCrate(remoteName: string)
 	lastRemote = remoteName
 	local seen = view
 	paintBuy()
+	-- La bande se fait pendant la demande : la roulette part dès la réponse
+	prepareRoulette()
 	task.spawn(function()
 		local remote = ReplicatedStorage:FindFirstChild(remoteName)
 		local ok, result = false, nil
@@ -821,6 +798,7 @@ local function requestCrate(remoteName: string)
 		paintBuy()
 		local revealed = ok and type(result) == "table" and result.ok == true and type(result.skinId) == "string"
 		if not shown or view ~= seen then
+			ShopRoulette.cancel()
 			-- Shop fermé ou caisse changée pendant la demande : un achat réussi est gardé (payé, jamais montré sinon) et
 			-- s'affiche au retour sur le shop (#400) ; un refus ou une ouverture de test ne sont pas rejoués
 			if revealed and remoteName == NetworkProtocol.Names.BUY_CRATE then
@@ -830,10 +808,12 @@ local function requestCrate(remoteName: string)
 			return
 		end
 		if not (ok and type(result) == "table") then
+			ShopRoulette.cancel()
 			notify(PurchaseStatus.text(REFUSALS, nil))
 			return
 		end
 		if not result.ok then
+			ShopRoulette.cancel()
 			notify(PurchaseStatus.text(REFUSALS, result.reason))
 			return
 		end
@@ -1130,7 +1110,7 @@ end
 -- Cette méthode permet de construire la fiche de la caisse (pastille de la monnaie, nom géant à ombre, ligne des
 -- doublons, boutons, message) ancrée à droite lorsque la page se construit.
 local function buildInfo()
-	local info = UIKit.frame({
+	infoFrame = UIKit.frame({
 		Name = "Info",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 0),
@@ -1139,6 +1119,7 @@ local function buildInfo()
 		ZIndex = 3,
 		Parent = page.root,
 	})
+	local info = infoFrame
 	tagBox = UIKit.slant({
 		Name = "Tag",
 		Color = PC.Ink,
@@ -1328,7 +1309,7 @@ end
 -- Cette méthode permet, dans Studio, de piloter le shop par l'attribut DebugCrateOpening du joueur (MCP, docs/ui.md) :
 -- « crate:N » choisit la caisse N, « status:motif » affiche le refus du serveur pour ce motif (« insufficient »…),
 -- « skinId|rareté » joue l'ouverture sans passer par le serveur (rien n'est gagné), « skinId|rareté|N » comme un
--- doublon remboursé de N dollars (#393) ; préfixe « result: » : l'écran de résultat tout de suite, sans la salle.
+-- doublon remboursé de N dollars (#393) ; préfixe « result: » : l'écran de résultat tout de suite, sans la roulette.
 local function debugOpening()
 	local player = Players.LocalPlayer
 	local value = player:GetAttribute(DEBUG_ATTRIBUTE)
@@ -1377,6 +1358,7 @@ local function debugOpening()
 			test = false,
 		})
 	else
+		prepareRoulette()
 		presentResult(result, false)
 	end
 	print("[DebugCrateOpening] " .. value)
@@ -1417,16 +1399,7 @@ function ShopScreen.init()
 	buildColumn()
 	buildInfo()
 	buildContentFrame()
-	-- Voile de la salle de l'ouverture, sous la barre du menu (DisplayOrder 4), au-dessus du monde
-	veilGui = UIKit.create("ScreenGui", {
-		Name = "ShopOpeningVeil",
-		ResetOnSpawn = false,
-		IgnoreGuiInset = true,
-		DisplayOrder = 2,
-		Enabled = false,
-		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
-	})
-	veil = UIKit.frame({ Name = "Veil", BackgroundColor3 = PC.Ink, Size = UDim2.fromScale(1, 1), Parent = veilGui })
+	ShopRoulette.init(page.root)
 	ShopResult.init({
 		reopen = function()
 			requestCrate(lastRemote)
@@ -1485,23 +1458,24 @@ function ShopScreen.analyticsScreen(): string?
 		return nil
 	end
 	-- L'écran de résultat fait partie de l'ouverture
-	local inOpening = opening or ShopScene.isOpening() or ShopResult.isShown()
+	local inOpening = opening or ShopRoulette.isRolling() or ShopResult.isShown()
 	local key = Rules.analyticsKey(CreditPackWindow.isOpen(), inOpening, picked)
 	return (AnalyticsRules.Screen :: any)[key]
 end
 
--- Cette méthode permet de fermer le shop (page, fenêtre des packs, salle de l'ouverture) lorsque le joueur change
--- d'onglet ou que la partie démarre.
+-- Cette méthode permet de fermer le shop (page, roulette, résultat, fenêtre des packs) lorsque le joueur change d'onglet
+-- ou que la partie démarre.
 function ShopScreen.hide()
 	if not page or not shown then
 		return
 	end
 	shown = false
 	view += 1
+	ShopRoulette.cancel()
+	setRolling(false)
 	page.hide()
 	ShopResult.hide()
 	closePacks()
-	leaveRoom(false)
 	statusBox.Visible = false
 	MainMenu.setGemPlus(false)
 end

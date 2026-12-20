@@ -24,7 +24,7 @@ PurchaseStatus.REFUSALS = {
 }
 
 -- Libellés propres à l'achat d'une tenue au portant (#543, OutfitService), passés à `labels` par la vue détail d'une
--- tenue (OutfitShopPanel)
+-- tenue (remote BuyOutfit ; plus d'écran depuis le retrait du portant, #792)
 PurchaseStatus.OUTFIT_REFUSALS = {
 	unknown = "TENUE INCONNUE",
 	unavailable = "PAS EN VENTE",

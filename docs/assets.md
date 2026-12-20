@@ -280,11 +280,11 @@ bash tools/anim/publish.sh <dossier> <prefixe> <Nom1> [Nom2 ...] # plusieurs ani
 Source : `tools/shop/crate_model.py` (Blender sans interface). Une MeshPart par matière : `Interior`, `BodyPlanks`,
 `BodyFrame`, `BodySteel`, `Rope`, et pour le couvercle (à ouvrir d'un bloc) `LidPlanks`, `LidFrame`, `LidSteel`,
 `LidStripe` (bande de la collection). Origine au centre du dessous, avant vers -Y Blender (+Z Roblox), UV en
-projection cubique (4 studs par unité). Couleurs et matières sont posées par le jeu (`ShopScene`, `CRATE_LOOK`), le
+projection cubique (4 studs par unité). Couleurs et matières sont posées par le jeu (`CrateModel`, `CRATE_LOOK`), le
 `.rbxm` ne porte que la géométrie ; `verify_place.luau` vérifie que les neuf pièces existent, et qu'il n'y a pas de
 `LidStencil` dans le mesh.
 
-**Pochoir du couvercle (#434)** : rien n'est écrit dans le mesh. `ShopScene` (`crate`, à la place donnée par `src/shared/CrateStencil.luau`) ajoute à chaque caisse
+**Pochoir du couvercle (#434)** : rien n'est écrit dans le mesh. `CrateModel` (`of`, à la place donnée par `src/shared/CrateStencil.luau`) ajoute à chaque caisse
 de la vitrine et du socle une pièce invisible `LidStencil` (préfixe `Lid` : elle s'ouvre avec le couvercle) portant une
 `SurfaceGui` à droite de la bande, en Oswald Bold couleur encre (24, 22, 20), éclairée comme le bois. Le texte vient de
 `ShopCatalog.stencil` (testé) : code de série tiré de ce qui suit `crate.<arme>.` dans l'id, séparateurs retirés (`serie<n>` → `S<n>`, sinon

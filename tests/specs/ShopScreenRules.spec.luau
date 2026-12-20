@@ -107,6 +107,59 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("ShopScreenRules roulette", function()
+		T.it("remplit chaque place sauf celle du gagnant, avec les skins de la caisse", function()
+			local seed = 0
+			local strip = Rules.rouletteStrip({ "a", "b", "c" }, { 70, 20, 10 }, function()
+				seed = (seed + 0.37) % 1
+				return seed
+			end)
+			for slot = 1, Rules.ROULETTE_COUNT do
+				if slot == Rules.ROULETTE_WINNER then
+					T.expectEqual(strip[slot], nil, "place du gagnant laissée au serveur")
+				else
+					local skin = strip[slot]
+					T.expectEqual(skin == "a" or skin == "b" or skin == "c", true)
+				end
+			end
+		end)
+		T.it("suit les poids : un tirage à 0 donne le premier skin, juste sous 1 le dernier", function()
+			local zero = Rules.rouletteStrip({ "a", "b" }, { 50, 50 }, function()
+				return 0
+			end)
+			T.expectEqual(zero[1], "a")
+			local top = Rules.rouletteStrip({ "a", "b" }, { 50, 50 }, function()
+				return 0.999
+			end)
+			T.expectEqual(top[1], "b")
+		end)
+		T.it("arrête la carte gagnante sous le repère, décalage borné", function()
+			local pitch, width = 217, 205
+			local centred = Rules.rouletteDistance(pitch, width, 0)
+			T.expectEqual(centred, (Rules.ROULETTE_WINNER - 1 - Rules.ROULETTE_LEAD) * pitch)
+			T.expectEqual(Rules.rouletteDistance(pitch, width, 5), centred + Rules.ROULETTE_JITTER * width)
+		end)
+		T.it("part de 0, ralentit et s'arrête à la distance au bout du défilement", function()
+			local d = 1000
+			T.expectEqual(Rules.rouletteOffset(0, d), 0)
+			T.expectEqual(Rules.rouletteOffset(Rules.ROULETTE_ROLL, d), d)
+			T.expectEqual(Rules.rouletteOffset(Rules.ROULETTE_ROLL + 1, d), d)
+			local half = Rules.rouletteOffset(Rules.ROULETTE_ROLL / 2, d)
+			T.expectEqual(half > d / 2, true, "plus de la moitié parcourue à mi-temps : ralentissement")
+		end)
+		T.it("place la bande après le filet jaune incliné, plus loin sur un écran plus haut", function()
+			local wide = Rules.rouletteLeft(816, 15, 12, 1080, 144, 10)
+			T.expectEqual(math.floor(wide + 0.5), 971, "16:9 : filet à x 961 en haut des cartes")
+			local tall = Rules.rouletteLeft(816, 15, 12, 1200, 144, 10)
+			T.expectEqual(tall > wide, true, "16:10 : le haut des cartes est plus loin du bas, le filet plus à droite")
+		end)
+		T.it("dure environ 3 s, résultat ensuite", function()
+			T.expectEqual(Rules.ROULETTE_ROLL + Rules.ROULETTE_HOLD, 3)
+			T.expectEqual(Rules.rouletteDone(2.9), false)
+			T.expectEqual(Rules.rouletteDone(3), true)
+		end)
+	end)
+
 	T.describe("ShopScreenRules.hasAccentedCapital", function()
 		T.it("repère une capitale accentuée, pas les autres noms", function()
 			T.expectEqual(Rules.hasAccentedCapital("ÉPURE"), true)

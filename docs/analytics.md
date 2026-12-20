@@ -31,7 +31,7 @@ même tâche : une issue par correction, une fois les premières données collec
 
 `loading` (écran de chargement), `playing` (en partie : arrivée, vivant, mort ou bannière, précisé par le serveur),
 `menu_home` (onglet INVENTAIRE ; page d'arrivée du menu jusqu'à l'étape Podium du lobby), `menu_shop`, `menu_infos`, `menu_learn`, `menu_settings`, `menu_feedback`, `menu_lobby` (lobby, #523 ; page d'arrivée du menu depuis l'étape Podium du lobby : comparer les durées et les départs avant / après avec prudence), `shop_detail` (détail d'une
-caisse), `shop_outfit` (détail d'une tenue au portant, #543), `crate_opening` (animation d'ouverture), `credit_packs` (fenêtre des packs Robux). Composés dans
+caisse), `shop_outfit` (détail d'une tenue au portant, #543 ; plus émis depuis le retrait du portant, #792), `crate_opening` (roulette d'ouverture et écran de résultat, #792 ; avant : animation 3D dans la salle), `credit_packs` (fenêtre des packs Robux). Composés dans
 `init.client` (`LoadingScreen.isCovering`, `GameStateController.getState`, `ShopScreen.analyticsScreen`,
 `MainMenu.getPage`). Un écran tenu moins de 0,5 s peut ne pas être vu.
 
@@ -113,7 +113,7 @@ shop). Vérifié en Studio le 18/11/2026 : étapes 1, 2 et 3 puis dépense 2 500
 
 | Étape | Nom | Émise par |
 |---|---|---|
-| 1 | Détail d'une tenue | écran `shop_outfit` (`ShopScreen.analyticsScreen`, vue détail d'une tenue) |
+| 1 | Détail d'une tenue | écran `shop_outfit` (vue détail d'une tenue ; plus émis depuis le retrait du portant, #792 : le funnel `Tenues` reste vide tant que les tenues ne reviennent pas) |
 | 2 | ACHETER | toute demande `BuyOutfit` traitée (refus compris : déjà possédée, solde insuffisant…) |
 | 3 | Tenue achetée | achat réussi (`OutfitService.init`, rappel `onBought`) |
 | 4 | Tenue équipée | `EquipItem` accepté (emplacement `outfit`) d'une tenue achetée pendant la session, compté dans la visite de l'achat |

@@ -13,7 +13,7 @@ local Locale = require(Shared:WaitForChild("Locale"))
 local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local WalletRules = require(Shared:WaitForChild("WalletRules"))
-local ShopScene = require(script.Parent.Parent.systems.game.ShopScene)
+local CrateModel = require(script.Parent.Parent.systems.game.CrateModel)
 local LocalInventory = require(script.Parent.Parent.systems.inventory.LocalInventory)
 local PodiumPage = require(script.Parent.PodiumPage)
 local PodiumRules = require(script.Parent.PodiumRules)
@@ -539,7 +539,7 @@ function ShopResult.show(shown: Data)
 		child:Destroy()
 	end
 	if crate then
-		local model = ShopScene.crateModel(shown.crateIndex)
+		local model = CrateModel.of(shown.crateIndex)
 		local viewport = UIKit.create("ViewportFrame", {
 			Name = "Crate",
 			BackgroundTransparency = 1,

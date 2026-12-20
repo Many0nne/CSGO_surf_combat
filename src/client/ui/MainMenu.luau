@@ -265,7 +265,7 @@ function MainMenu.setPage(page: Page)
 		bar.setGemPlus(false)
 	end
 	-- Pages Podium (toutes, le shop compris depuis sa charte Podium) : fond opaque, la scène n'est plus rendue ; la salle
-	-- du shop ne sert qu'à l'ouverture d'une caisse (ShopScene, qui prend alors la caméra)
+	-- du shop (#792) a laissé place à une roulette 2D dans la page (ShopRoulette)
 	MenuScene.setCentered(page ~= "inventory")
 	MenuScene.setHidden(true)
 	-- Quitter l'Inventaire : la remise à zéro reste en attente (aucune grille reconstruite), repeinte au retour
