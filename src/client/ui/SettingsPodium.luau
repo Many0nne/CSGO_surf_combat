@@ -456,7 +456,12 @@ function SettingsPodium.new(): SettingsRules.Skin
 			Parent = holder,
 		}) :: any
 		UIKit.padding(cap, 0, KEY_PAD, 0, KEY_PAD)
-		UIKit.create("UISizeConstraint", { MinSize = Vector2.new(KEY_MIN, KEY_HEIGHT), Parent = cap })
+		-- Piège (mesuré dans Studio) : la taille automatique ajoute la marge intérieure après le minimum, qui porte donc
+		-- sur le texte seul (66 - 2 x 18 = 30 px)
+		UIKit.create("UISizeConstraint", {
+			MinSize = Vector2.new(KEY_MIN - 2 * KEY_PAD, KEY_HEIGHT),
+			Parent = cap,
+		})
 		UIKit.fitWidth(holder, cap, 0, function(width: number)
 			shadow.Size = UDim2.fromOffset(width, KEY_SHADOW)
 		end)

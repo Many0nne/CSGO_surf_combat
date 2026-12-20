@@ -176,9 +176,17 @@ réglages en cours à son ouverture : un changement fait dans l'autre s'y voit.
   viseur à sa taille réelle en px (la maquette le dessine 3 fois plus grand).
 - `UIKit.slant` prend un `Angle` (rail et poignée à 20°) ; `UIKit.podiumText` un `className` (`TextBox` de la valeur,
   `TextButton` de la keycap).
-- Écarts connus avec la maquette : pas d'interlettrage ; mots du jeu gardés (« COUPÉE » au lieu de « Désactivée »,
-  « MOLETTE BAS » au lieu de « MOLETTE ↑ », couleurs du viseur de la palette du jeu) ; aide masquée sur une catégorie
-  sans choix (la maquette l'écrit partout).
+- **Piège : taille automatique et minimum.** Sur un texte en `AutomaticSize` avec marge intérieure, le `MinSize` d'un
+  `UISizeConstraint` porte sur le texte seul, la marge s'ajoute après (keycap « 1 » à 102 px au lieu de 66, mesuré) :
+  minimum = largeur voulue moins les marges.
+- Mesures (Studio, simulateur 1920 x 1080, `AbsolutePosition`) : panneau x 942 à 1861, y 144 à 1045 ; rails x 1382 à
+  1700, valeurs alignées à 1818, flèches à 1452 et 1771, première ligne à y 298 (maquette 296) ; keycap 66 px. 16:10 :
+  échelle 0,999, panneau et colonne prolongés en bas. 21:9 : panneau collé au bord droit, le bloc s'allonge et le mot
+  géant se voit entre le filet et le panneau (règle d'ancrage, comme le lobby).
+- Écarts connus avec la maquette : pas d'interlettrage (aide « CLIC SUR ‹ › » 1614 à 1818 au lieu de 1565) ; mots du jeu
+  gardés (« COUPÉE » au lieu de « Désactivée », « MOLETTE BAS » au lieu de « MOLETTE ↑ », couleurs du viseur de la
+  palette du jeu) ; aide masquée sur une catégorie sans choix (la maquette l'écrit partout) ; survol d'une catégorie à
+  peine visible (maquette : luminosité x 1,12 sur `#17191F`) ; ombre des keycaps invisible sur le panneau sombre.
 
 ## La direction précédente : « Ligne de mire »
 
