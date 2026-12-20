@@ -638,7 +638,11 @@ local function buildGui(clip: HighlightClipRules.Clip): (ScreenGui, Frame, KillF
 			ZIndex = 4,
 			Parent = nameRow,
 		})
-		local label = UIKit.podiumText({
+		-- Nom du tueur (x 1,57) : lettres en image au-delà de 100 px (#803)
+		local makeText: ({ [string]: any }) -> TextLabel = if part.name == "Killer"
+			then UIKit.podiumTitle
+			else UIKit.podiumText
+		local label = makeText({
 			Name = "Text",
 			Text = part.text,
 			css = part.css,
@@ -673,7 +677,7 @@ local function buildGui(clip: HighlightClipRules.Clip): (ScreenGui, Frame, KillF
 			Parent = root,
 		})
 		Locale.apply(nextLabel, "PROCHAINE MAP")
-		UIKit.podiumText({
+		UIKit.podiumTitle({
 			Name = "NextMap",
 			Text = string.upper(nextName),
 			css = NEXT_NAME_CSS,

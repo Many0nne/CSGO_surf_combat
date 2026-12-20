@@ -843,6 +843,7 @@ local function centeredSlant(
 		css: number,
 		font: Font,
 		icon: number?,
+		title: boolean?, -- gros titre : lettres en image au-delà de 100 px (UIKit.podiumTitle, #803)
 	}
 ): (Frame, TextLabel, Frame?)
 	local box = UIKit.slant({
@@ -871,7 +872,8 @@ local function centeredSlant(
 		Padding = UDim.new(0, 9),
 		Parent = content,
 	})
-	local label = UIKit.podiumText({
+	local makeText: ({ [string]: any }) -> TextLabel = if props.title then UIKit.podiumTitle else UIKit.podiumText
+	local label = makeText({
 		Name = "Label",
 		Text = props.text,
 		css = props.css,
@@ -939,6 +941,7 @@ local function buildRespawnOverlay(root: Frame)
 		text = "ÉLIMINÉ",
 		css = DEATH_TITLE_CSS,
 		font = PF.Display,
+		title = true,
 	})
 	titleBox:GetPropertyChangedSignal("Size"):Connect(function()
 		shadow.Size = titleBox.Size
@@ -995,7 +998,7 @@ local function buildRespawnOverlay(root: Frame)
 		Parent = countRow,
 	})
 	respawnCountScale = UIKit.create("UIScale", { Parent = count })
-	respawnCount = UIKit.podiumText({
+	respawnCount = UIKit.podiumTitle({
 		Name = "Count",
 		Text = "3",
 		css = DEATH_COUNT_CSS,
@@ -1161,7 +1164,7 @@ local function buildResultBanner(root: Frame)
 		ZIndex = 3,
 		Parent = column,
 	})
-	resultName = UIKit.podiumText({
+	resultName = UIKit.podiumTitle({
 		Name = "Winner",
 		Text = "",
 		css = RESULT_NAME_CSS,
@@ -1299,7 +1302,7 @@ local function buildMapTitle(root: Frame)
 	for _, layer in { { shadow = true, offset = MAP_TITLE_SHADOW }, { shadow = false, offset = 0 } } do
 		table.insert(
 			names,
-			UIKit.podiumText({
+			UIKit.podiumTitle({
 				Name = if layer.shadow then "MapNameShadow" else "MapName",
 				Text = "",
 				css = MAP_TITLE_CSS,

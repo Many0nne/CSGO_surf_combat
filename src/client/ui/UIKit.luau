@@ -945,6 +945,8 @@ local COS_SKEW = math.cos(math.rad(P.Skew))
 local CSS_ATTR = "PodiumCss" -- taille de la maquette d'un texte Podium (px CSS)
 local KIND_ATTR = "PodiumKind" -- famille du texte : « display » (Oswald) ou « body » (Roboto Condensed)
 local GLYPH_ATTR = "PodiumGlyph" -- lettre d'un gros titre en image (#803) : suit son texte, pas les fondus
+-- Attribut de workspace (debug, captures avant/après) : vrai, tous les gros titres reviennent au texte natif agrandi
+local NATIVE_TITLES_ATTR = "DebugNativeTitles"
 -- Rectangle tourné du grand bloc : assez large et haut pour couvrir un écran 32:9 et un 4:3 une fois tourné
 local SLAB_RECT = Vector2.new(3600, 6000)
 -- Fond plein écran : pied loin à gauche, assez large pour couvrir un 32:9 de bord à bord et le haut d'un 4:3
@@ -1132,13 +1134,20 @@ end
 
 -- Cette méthode permet de doubler un texte Podium par la police bitmap lorsqu'il dépasse le plafond de TextSize à
 -- l'écran (#803) : une ImageLabel par lettre, recalée à chaque changement du texte, de sa taille ou de sa boîte, et qui
--- suit sa couleur et sa transparence ; le texte natif est alors masqué (MaxVisibleGraphemes 0), sinon il reste affiché.
+-- suit sa couleur et sa transparence ; le texte natif est alors masqué par un UIGradient transparent (sans toucher à
+-- sa transparence, à ses fondus ni à sa taille automatique), sinon il reste affiché.
 local function attachGlyphs(label: TextLabel)
 	local holder = UIKit.frame({
 		Name = "PodiumGlyphs",
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
 		ZIndex = label.ZIndex,
+		Parent = label,
+	})
+	local mask = UIKit.create("UIGradient", {
+		Name = "PodiumGlyphMask",
+		Transparency = NumberSequence.new(1),
+		Enabled = false,
 		Parent = label,
 	})
 	local pool: { ImageLabel } = {}
@@ -1156,32 +1165,43 @@ local function attachGlyphs(label: TextLabel)
 
 	-- Cette méthode permet de poser les lettres, ou de rendre la main au texte natif, lorsque le titre change.
 	local function relayout()
+		-- Agrandissement total jusqu'à l'écran (racine Podium x PodiumGrow), lu sur un côté en Offset et de taille fixe
 		local size = label.Size
-		local box = Vector2.new(size.X.Offset, size.Y.Offset)
-		-- Agrandissement total jusqu'à l'écran (racine Podium x PodiumGrow) : boîte en Offset seulement
-		local offsetOnly = size.X.Scale == 0 and size.Y.Scale == 0 and box.X > 0 and box.Y > 0
-		local ratio = if offsetOnly then label.AbsoluteSize.X / box.X else 0
+		local auto = label.AutomaticSize
+		local fixedY = size.Y.Scale == 0
+			and size.Y.Offset > 0
+			and auto ~= Enum.AutomaticSize.Y
+			and auto ~= Enum.AutomaticSize.XY
+		local fixedX = size.X.Scale == 0 and size.X.Offset > 0 and auto == Enum.AutomaticSize.None
+		local ratio = if fixedY
+			then label.AbsoluteSize.Y / size.Y.Offset
+			elseif fixedX then label.AbsoluteSize.X / size.X.Offset
+			else 0
+		local box = if ratio > 0 then label.AbsoluteSize / ratio else Vector2.zero
 		local layout = nil
 		if
 			sheetsReady
+			and not workspace:GetAttribute(NATIVE_TITLES_ATTR)
 			and ratio > 0
+			and box.X > 0
 			and label.TextSize * ratio > P.MaxTextSize
 			and not label.RichText
 			and not label.TextWrapped
 			and isGlyphFont(label.FontFace)
 		then
-			local maxWidth = if label.TextTruncate == Enum.TextTruncate.None then nil else box.X
+			local truncates = label.TextTruncate ~= Enum.TextTruncate.None and auto == Enum.AutomaticSize.None
+			local maxWidth = if truncates then box.X else nil
 			layout = PodiumGlyphRules.layout(label.Text, PodiumGlyphs, label.TextSize, maxWidth)
 		end
 		if not layout then
-			label.MaxVisibleGraphemes = -1
+			mask.Enabled = false
 			for i = 1, used do
 				pool[i].Visible = false
 			end
 			used = 0
 			return
 		end
-		label.MaxVisibleGraphemes = 0
+		mask.Enabled = true
 		local left = PodiumGlyphRules.alignOffset(label.TextXAlignment.Name, box.X, layout.width)
 		local top = PodiumGlyphRules.alignOffset(label.TextYAlignment.Name, box.Y, layout.height)
 		for i, item in layout.items do
@@ -1212,10 +1232,21 @@ local function attachGlyphs(label: TextLabel)
 	end
 
 	for _, prop in
-		{ "Text", "TextSize", "FontFace", "TextXAlignment", "TextYAlignment", "TextTruncate", "Size", "AbsoluteSize" }
+		{
+			"Text",
+			"TextSize",
+			"FontFace",
+			"TextXAlignment",
+			"TextYAlignment",
+			"TextTruncate",
+			"Size",
+			"AbsoluteSize",
+			"AutomaticSize",
+		}
 	do
 		label:GetPropertyChangedSignal(prop):Connect(relayout)
 	end
+	workspace:GetAttributeChangedSignal(NATIVE_TITLES_ATTR):Connect(relayout)
 	label:GetPropertyChangedSignal("TextColor3"):Connect(paint)
 	label:GetPropertyChangedSignal("TextTransparency"):Connect(paint)
 	relayout()

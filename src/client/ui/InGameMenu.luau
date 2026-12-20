@@ -331,7 +331,7 @@ local function buildPage(
 		ZIndex = 3,
 		Parent = root,
 	})
-	UIKit.podiumText({
+	UIKit.podiumTitle({
 		Name = "Title",
 		Text = "MENU",
 		css = TITLE_CSS,
