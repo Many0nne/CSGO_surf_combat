@@ -150,8 +150,16 @@ end
 
 -- Cette méthode permet de construire le lecteur dans `parent` lorsque l'écran Apprendre s'affiche ; rien n'est copié de
 -- la map avant le premier `play`, qui copie alors le décor autour des trajectoires de tous les clips `clipIds`.
--- `compact` (coin de l'entraînement, #345) : nom du geste seul, sans sa phrase, illisible en petit.
-function DemoPlayer.new(parent: GuiObject, layoutOrder: number, clipIds: { string }, compact: boolean?): Demo
+-- `compact` (coin de l'entraînement, #345) : nom du geste seul, sans sa phrase, illisible en petit. `onFrame` (écran
+-- Apprendre, étapes allumées) : appelé à chaque image rendue avec de quoi savoir si une action est tenue et si la boucle
+-- vient de repartir.
+function DemoPlayer.new(
+	parent: GuiObject,
+	layoutOrder: number,
+	clipIds: { string },
+	compact: boolean?,
+	onFrame: ((held: (id: string) -> boolean, restarted: boolean) -> ())?
+): Demo
 	local frame = UIKit.frame({
 		Name = "Demo",
 		Size = UDim2.fromOffset(DemoPlayer.Size.X, DemoPlayer.Size.Y),
@@ -385,8 +393,14 @@ function DemoPlayer.new(parent: GuiObject, layoutOrder: number, clipIds: { strin
 			return
 		end
 		local duration = DemoClipRules.duration(current)
+		local before = elapsed
 		elapsed = DemoClipRules.loopTime(elapsed + dt, duration)
 		local state = DemoClipRules.sampleAt(current, elapsed)
+		if onFrame then
+			onFrame(function(id: string): boolean
+				return DemoClipRules.isHeld(state.keys, id)
+			end, elapsed < before)
+		end
 		local eye = Vector3.new(state.x, state.y + state.eye, state.z)
 		-- Même composition que FPSCamera : lacet puis tangage
 		camera.CFrame = CFrame.new(eye)

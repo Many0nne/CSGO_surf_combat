@@ -46,4 +46,13 @@ return {
 	["ENTRAÎNEMENT"] = "TRAINING",
 	["RETOUR EN PARTIE"] = "BACK TO GAME",
 	["REJOINDRE UN AMI"] = "JOINING A FRIEND",
+
+	-- Page Podium Feedback (maquette K-Feedback)
+	["Signale un bug ou partage une idée"] = "Report a bug or share an idea",
+	["MESSAGE"] = "MESSAGE",
+	["{min} À {max} CARACTÈRES"] = "{min} TO {max} CHARACTERS",
+	["{n} / {max}"] = "{n} / {max}",
+	["Ton message…"] = "Your message…",
+	["ON LIT TOUT"] = "WE READ EVERYTHING",
+	["SUIS LA SUITE SUR LE DISCORD"] = "FOLLOW UP ON THE DISCORD",
 }

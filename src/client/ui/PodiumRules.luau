@@ -50,9 +50,9 @@ function PodiumRules.lineHeight(css: number, kind: TextKind): number
 end
 
 -- Cette méthode permet de donner le décalage horizontal d'un élément incliné de hauteur `height` (haut décalé vers la
--- droite de height x tan 12°) lorsque sa forme ou son cadre de découpe est calculé.
-function PodiumRules.skewShift(height: number): number
-	return height * TAN
+-- droite de height x tan 12°, ou de l'angle `angle` en degrés) lorsque sa forme ou son cadre de découpe est calculé.
+function PodiumRules.skewShift(height: number, angle: number?): number
+	return height * (if angle then math.tan(math.rad(angle)) else TAN)
 end
 
 -- Cette méthode permet de donner la largeur du rectangle tourné de 12° qui, découpé en haut et en bas, dessine un
@@ -62,9 +62,11 @@ function PodiumRules.rotatedWidth(width: number): number
 end
 
 -- Cette méthode permet de donner la hauteur du rectangle tourné qui couvre toute la hauteur `height` du cadre de
--- découpe, sur une largeur `width`, lorsqu'un élément incliné est construit (marge comprise).
-function PodiumRules.rotatedHeight(width: number, height: number): number
-	return (height + width * math.sin(math.rad(P.Skew))) / COS + 2 * height + 8
+-- découpe, sur une largeur `width`, lorsqu'un élément incliné (de 12°, ou de `angle` degrés) est construit (marge
+-- comprise).
+function PodiumRules.rotatedHeight(width: number, height: number, angle: number?): number
+	local rad = math.rad(angle or P.Skew)
+	return (height + width * math.sin(rad)) / math.cos(rad) + 2 * height + 8
 end
 
 -- Cette méthode permet de placer le centre du rectangle tourné dont le bord gauche passe par le point (x, y) du bas du
@@ -95,6 +97,22 @@ function PodiumRules.outlineLeft(): number
 	local slabHeight = P.Height - P.HeaderHeight
 	local blockCenter = PodiumRules.OUTLINE_TOP + 1.5 * P.OutlineSize * P.OutlineLineHeight
 	return P.SlabLeft + PodiumRules.OUTLINE_INSET + PodiumRules.skewShift(slabHeight - blockCenter)
+end
+
+-- Cette méthode permet de donner la couleur opaque d'un panneau d'encre posé sur le grand bloc lorsqu'une page Podium
+-- le construit : l'encre à `opacity` (0,92 dans la maquette) mélangée à la couleur du bloc, sans transparence (le mot
+-- géant ne se voit pas au travers).
+function PodiumRules.panelColor(slab: Color3, ink: Color3, opacity: number): Color3
+	return slab:Lerp(ink, math.clamp(opacity, 0, 1))
+end
+
+-- Cette méthode permet de donner la hauteur des lignes d'une liste lorsqu'elle doit tenir dans `available` px sans
+-- défilement : `maxHeight` (cote de la maquette) tant que tout tient, sinon réduite, jamais sous `minHeight`.
+function PodiumRules.fitRows(count: number, available: number, maxHeight: number, minHeight: number): number
+	if count <= 0 then
+		return maxHeight
+	end
+	return math.clamp(math.floor(available / count), minHeight, maxHeight)
 end
 
 -- Cette méthode permet de donner la clé de rareté Podium (`origin` sans rareté) lorsqu'un skin est affiché : id de
