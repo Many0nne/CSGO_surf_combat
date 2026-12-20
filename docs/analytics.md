@@ -100,7 +100,7 @@ retour au détail restent dans la visite.
 | Étape | Nom | Émise par |
 |---|---|---|
 | 1 | Onglet SHOP | entrée dans le shop |
-| 2 | Détail d'une caisse | écran `shop_detail` |
+| 2 | Détail d'une caisse | écran `shop_detail` : depuis la page Shop Podium (#792), dès que le joueur choisit une caisse dans la colonne (la page s'ouvre déjà sur la première, comptée `menu_shop` ; un achat de la première sans autre choix saute cette étape) |
 | 3 | ACHETER | toute demande `BuyCrate` traitée (refus compris : solde insuffisant, restreint…) |
 | 4 | Caisse ouverte | achat réussi (`CrateService.init`, rappel `onBought`) |
 | 5 | Skin équipé | `EquipItem` accepté d'un skin obtenu par une caisse achetée pendant la session (rappel de `InventoryStore.init`), compté dans la visite de l'achat |

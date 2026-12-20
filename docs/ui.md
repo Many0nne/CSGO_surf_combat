@@ -4,9 +4,9 @@ Référence pour tout nouvel écran. **Transition en cours vers la charte « Pod
 écran par écran, chacun validé en jeu par l'utilisateur avant le suivant. Déjà en Podium : la barre du haut du menu,
 l'Inventaire, le Lobby (JOUER, page d'arrivée du menu), les Réglages du menu principal, Infos, Apprendre, Feedback, le
 menu en partie et ses Réglages, le HUD de partie, la lunette, le classement, l'écran de mort, le titre de la map, la
-fin de round avec son vote, la meilleure action, l'écran de chargement et les volets « DÉPLOIEMENT ». Encore en « Ligne
-de mire » (sections plus bas, valables pour eux jusqu'à leur tour) : Shop et son ouverture de caisse (maquette
-U-Ouverture : étape 7).
+fin de round avec son vote, la meilleure action, l'écran de chargement, les volets « DÉPLOIEMENT » et la page Shop.
+Encore en « Ligne de mire » (sections plus bas, valables pour eux jusqu'à leur tour) : le résultat d'ouverture de
+caisse (maquette U-Ouverture : étape 7.2), la fenêtre des packs de gemmes et la récompense du jour (sans maquette).
 
 ## Charte « Podium » (étape 1 : socle et Inventaire)
 
@@ -87,8 +87,13 @@ Onglet INVENTAIRE (ex-ARMES ; page d'accueil du menu jusqu'à l'étape Lobby, qu
   réponse du serveur, pas d'affichage optimiste) ; touches des emplacements (1 et 2, réglables), R1 / L1 à la manette,
   molette (sur la grille, ou une rangée par cran ailleurs sur la page). Quitter la page ramène SNIPER, Tous, l'équipé.
 - **Retiré de l'accueil** : l'ancien écran d'équipement (`EquipmentScreen`, #280/#308) et la fiche de statistiques
-  (`StatsCard`, passée sur le lobby à l'étape suivante). L'onglet EFFET (#566, masqué avec le shop) n'existe pas
-  dans l'Inventaire : à refaire avec le shop.
+  (`StatsCard`, passée sur le lobby à l'étape suivante).
+- **Emplacement EFFET** (effets de tir, #566 ; seulement avec `SHOP_ENABLED`, les effets viennent des caisses) : 3e
+  emplacement (4e avec les tenues), « n effets de tir » au titre ; carte AUCUN (pastille « EFFET DE TIR » sans rareté,
+  pas de rendu) puis les effets possédés, rendus par l'AWP dans le skin qui les inspire (`inspiredBy`, comme le shop) ;
+  ÉQUIPER envoie `EquipItem("effect", id)` (AUCUN : `effect.none`). À trois emplacements et plus, chacun ne fait que
+  225 px : le rendu de l'arme équipée n'y tient plus, seuls le nom et l'équipé restent (`SLOTS_WITH_ART`). Pas
+  d'aperçu de l'effet joué (l'ancien écran lançait `EffectStage` au survol).
 - Noms d'armes et viewmodels partagés avec le lobby : `WeaponLabels` (`weaponName`, `viewmodelOf`, `skinName`).
 - Écarts connus avec la maquette : pas d'ombre portée floue sous le grand rendu ; petits rendus des cartes un peu moins
   remplis que les images de la maquette (marge du cadrage) ; interlettrage absent.
@@ -442,6 +447,59 @@ vainqueur, compteurs, état et pastille des cartes, légende du clip ; testées)
   combien de joueurs votent) ; reclic sans retrait du vote (ces deux-là : voir #798) ; dollars de la manche en plus ; état « vote fermé » absent de
   la maquette (choix ci-dessus) ; arme du kill feed du clip en texte (comme le HUD) ; pastille REPLAY sans interlettrage
   (x 1667 au lieu de 1648).
+
+## Shop (charte Podium)
+
+Onglet SHOP (avec `SHOP_ENABLED`, #744). Maquette `F-Shop` (`.png`, `.html`). Code : `src/client/ui/ShopScreen.luau`
+(gabarit `PodiumPage`, ScreenGui DisplayOrder 2), règles pures `ShopScreenRules` (testées). Logique d'achat, de refus, de
+restriction (#395), de réponse gardée (#400) et d'ouverture de test inchangée (sections « Achat d'une caisse »,
+« Packs de gemmes » plus bas). La salle de présentation (#347) ne sert plus qu'à l'ouverture.
+
+- **Fond opaque**, scène 3D masquée comme les autres pages ; grand bloc à la couleur de la monnaie de la caisse
+  choisie (`P.Slab.Shop` orange pour les dollars, `ShopGems` bleu pour les gemmes ; aujourd'hui toutes les caisses sont
+  premium, donc bleu), mot géant « CAISSE ».
+- **Colonne** (x 48, y 126, 732 px) : « SHOP · Caisses de skins » ; un groupe par monnaie (CAISSES EN DOLLARS puis EN
+  GEMMES, groupe vide masqué : il n'y a pas de caisse en dollars) ; lignes de 87 px tous les 96 (fond `Card`, choisie en
+  blanc à texte d'encre, survol `#22252E`) : caisse rendue 108 x 69, nom Oswald 28, prix Roboto 700 24 et l'icône
+  Podium de la monnaie (rectangle vert, losange bleu, comme la barre). PACKS DE GEMMES · VOIR → en bas (fantôme incliné,
+  contour blanc à 25 %), seulement si les packs sont ouvrables (joueur connu non restreint, vrais ids ou Studio).
+- **Barre du haut** : « + » jaune incliné 51 x 45 après les gemmes, seulement sur la page Shop et aux mêmes conditions
+  (`MainMenu.setGemPlus`) ; il ouvre aussi la fenêtre des packs. La récompense du jour ne se décale plus au shop.
+- **Caisse choisie** : rendu de la vraie caisse (`ShopScene.crateModel`, bande de sa collection) 570 x 330 tourné de
+  −5° (ancré à 105 du bord droit, y 123), vue de trois quarts de haut. Le pochoir (SurfaceGui) n'est pas dessiné par un
+  ViewportFrame.
+- **Fiche** (ancrée à droite 66, y 468, alignée à droite) : pastille d'encre « CAISSE EN GEMMES », nom Oswald 120 à
+  ombre, « 1 skin au hasard · un doublon rend 4 000 à 20 000 $ » (remboursements du catalogue, à la place du « tu en
+  as déjà 2 » de la maquette : il n'y a pas de stock de caisses) ; OUVERTURE DE TEST (fantôme, admin et Studio, à la
+  place du « OUVRIR LA TIENNE (n) » de la maquette) et ACHETER · prix + icône (jaune, ombre d'encre décalée de 8 px ;
+  « ACHAT… » pendant l'écriture ; atténué `Card2` avec la pastille TOUT OBTENU ou INDISPONIBLE DANS TA RÉGION à
+  cheval sur son coin). Refus et résultat : pastille d'encre sous les boutons, 3 s (rouge `#FF4D4D`, blanc pour un
+  résultat).
+- **Contenu** (ancré à droite 66, en bas 36, 825 px) : « CONTENU · n / N POSSÉDÉS », légende des chances par rareté
+  (◆◆◆◆ 2 % … ◆ 72 %, somme des chances des skins, `ShopScreenRules.rarityOdds`), deux rangées de cinq cartes de 96 px
+  (encre à 72 %, coin coupé de 15, barre de rareté, arme habillée, nom, chance du skin, coche jaune si possédé, rendu à
+  55 % sinon), du plus rare au plus courant. Odds toujours visibles, joueur restreint compris (règle des objets
+  aléatoires payants).
+- **Ouverture** : ACHETER réussi → la page laisse place à la salle (`ShopScene.start(index)`, directement sur le socle,
+  voile noir 0,3 s puis fondu), l'ouverture de #332 se joue, le clic après la révélation ramène à la page avec la ligne du
+  résultat (« OBTENU · ORAGE », « DOUBLON · +4 000 $ · ORAGE ») en attendant l'écran U-Ouverture (étape 7.2).
+- **Performance** : 15 ViewportFrame (4 lignes, la grande caisse, 10 cartes), faits à la première ouverture de la page
+  et gardés par caisse (cartes d'une autre caisse faites quand on la choisit) ; un changement d'inventaire ne repeint que
+  les coches. Mesuré dans Studio (1920 x 1080, 5 s sur la page) : 680 instances, 0 créée, image médiane 16,7 ms, p99
+  18,4 ms. Ancien shop non mesuré.
+- **Studio** : `DebugCrateOpening` (contexte Client, page ouverte) : `crate:N` choisit la caisse N, `status:motif`
+  affiche un refus (`insufficient`, `region`…) sans rien acheter, `skinId|rareté[|N]` joue l'ouverture sans le serveur.
+  ACHETER actif avec le compte propriétaire : `DebugInventory = "default"` (Server) ; restreint : attribut
+  `PaidRandomRestricted` (Server).
+- **Mesures** (simulateur 1920 x 1080, `AbsolutePosition` + 58) : libellé du groupe y 201, lignes y 243 / 339 / 435 / 531
+  (= maquette), rendu x 60 à 168, nom à x 189, prix fini à 756 ; caisse x 1245 à 1815, y 123 à 453 ; pastille y 468,
+  ligne des doublons y 630, boutons y 677 à 752 (maquette 681 à 756) ; contenu x 1029 à 1854, en-tête y 795, cartes
+  y 843 et 948 (= maquette) ; « + » x 1827 à 1878.
+- Écarts connus avec la maquette : pas d'interlettrage ; pas de caisse en dollars (bloc bleu, pas orange) ; pas de
+  « OUVRIR LA TIENNE (n) » ni de « tu en as déjà n » (pas de stock de caisses) ; pas de pastille « 3 » sur INVENTAIRE
+  (pas de compteur de nouveautés) ; pas d'ombre floue sous la caisse ; caisse vue de face-droite (la maquette, de
+  face-gauche) ; armes des cartes plus petites et plus sombres que les images ; un nom long (CUIR DE CORDOUE) est coupé ;
+  récompense du jour (charte d'avant) posée sur le haut du bloc.
 
 ## La direction précédente : « Ligne de mire »
 
@@ -1217,7 +1275,7 @@ INFOS · APPRENDRE · JOUER · RÉGLAGES · FEEDBACK), ni récompense du jour, n
 Le solde en dollars en haut à droite et le « +N $ » de fin de manche restent visibles depuis #736 (interrupteur
 `EARNING_ENABLED`, voir « Dollars ») ; les gemmes ne s'affichent nulle part. Les tenues restent masquées par leur
 propre interrupteur (`InventoryRules.OUTFITS_ENABLED`, #704 : pas d'onglet TENUE). L'onglet EFFET de l'équipement
-est masqué par `SHOP_ENABLED` (les effets viennent des caisses) ; l'Inventaire Podium n'a pas d'emplacement EFFET : à refaire avec le retour du shop.
+est masqué par `SHOP_ENABLED` (les effets viennent des caisses) ; avec le shop, l'Inventaire Podium a son emplacement EFFET (section « Inventaire »).
 Le code des écrans (`ShopScreen`,
 `ShopScene`, `CreditPackWindow`, `DailyRewardBlock`, `OutfitShopPanel`) reste en place, construit mais jamais ouvert.
 Réactiver : `SHOP_ENABLED = true` (côté serveur aussi, cf. `docs/economie.md`). Les sections ci-dessous décrivent les

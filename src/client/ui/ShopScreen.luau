@@ -59,6 +59,7 @@ local ART_RIGHT = 105
 local ART_TOP = 123
 local ART_SIZE = Vector2.new(570, 330)
 local ART_ROTATION = -5
+local CRATE_FILL = 0.72 -- part de la sphère englobante gardée au cadrage d'une caisse
 -- Fiche (ancrée à droite 66, haut 468, 840 px, alignée à droite)
 local INFO_RIGHT = 66
 local INFO_TOP = 468
@@ -113,6 +114,7 @@ local CARD_ART_TOP = 9
 local CARD_ART_HEIGHT = 45
 local CARD_TEXT_CSS = 16
 local CARD_TEXT_INSET = 9
+local CARD_NAME_GAP = 6 -- entre le nom et la chance
 local CARD_PCT_COLOR = Color3.fromRGB(201, 205, 212) -- #C9CDD4
 local CARD_MISSING = 0.45 -- skin pas encore possédé : rendu à 55 %
 local CHECK_SIZE = 18
@@ -248,11 +250,13 @@ local function drawCrate(parent: GuiObject, index: number): ViewportFrame
 	local cf, size = model:GetBoundingBox()
 	local center = cf.Position
 	-- Trois quarts face, un peu de haut : façade, flanc droit et couvercle visibles
-	local direction = Vector3.new(0.55, 0.62, 1).Unit
+	local direction = Vector3.new(0.55, 0.8, 1).Unit
 	local fov = 28
 	local aspect = parent.AbsoluteSize.X / math.max(parent.AbsoluteSize.Y, 1)
 	aspect = if aspect > 0 and aspect < 100 then aspect else 1.6
-	local radius = size.Magnitude / 2
+	-- La sphère englobante laisse une large marge autour d'une caisse plus large que haute : resserrée pour qu'elle
+	-- remplisse son cadre comme les images de la maquette
+	local radius = size.Magnitude / 2 * CRATE_FILL
 	local distance = radius / math.tan(math.rad(fov / 2)) * math.max(1, 1.15 / aspect)
 	local camera = UIKit.create("Camera", {
 		FieldOfView = fov,
@@ -469,25 +473,36 @@ local function buildContent(index: number): Content
 			TextXAlignment = Enum.TextXAlignment.Right,
 			AnchorPoint = Vector2.new(1, 1),
 			Position = UDim2.new(1, -CARD_TEXT_INSET, 1, -CARD_TEXT_INSET),
-			Size = UDim2.fromOffset(60, textHeight),
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, textHeight),
 			ZIndex = 5,
 			Parent = card,
 		})
 		Locale.bind(pct, function()
 			return Locale.number(Locale.get(), ShopCatalog.chanceLabel(chances[i] or 0))
 		end)
-		UIKit.podiumText({
+		local nameLeft = CARD_ART_LEFT + CARD_TEXT_INSET + CARD_NAME_GAP
+		local skinName = UIKit.podiumText({
 			Name = "Name",
 			Text = string.upper(row.name),
 			css = CARD_TEXT_CSS,
 			FontFace = PF.BodyBold,
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(0, CARD_ART_LEFT, 1, -CARD_TEXT_INSET),
-			Size = UDim2.new(1, -(CARD_ART_LEFT + CARD_TEXT_INSET + 60), 0, textHeight),
+			Size = UDim2.new(1, -nameLeft, 0, textHeight),
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			ZIndex = 5,
 			Parent = card,
 		})
+		-- Le nom prend toute la place laissée par la chance (« 2 % » est plus court que « 21,25 % »)
+		UIKit.fitWidth(
+			UIKit.frame({ Name = "ChanceWidth", BackgroundTransparency = 1, Parent = card }),
+			pct,
+			0,
+			function(w)
+				skinName.Size = UDim2.new(1, -(nameLeft + w), 0, textHeight)
+			end
+		)
 		local check = UIKit.frame({
 			Name = "Owned",
 			BackgroundColor3 = PC.Signal,
@@ -967,8 +982,9 @@ local function buildBuy(row: Frame)
 	buyIcon.ZIndex = 5
 	buyShape.ZIndex = 5
 	UIKit.fitWidth(holder, content, 2 * BUY_PAD, function(width: number)
-		box.Size = UDim2.fromOffset(width, BUTTON_HEIGHT)
-		shadow.Size = UDim2.fromOffset(width, BUTTON_HEIGHT)
+		-- `width` : le contenu seul, sans les marges
+		box.Size = UDim2.fromOffset(width + 2 * BUY_PAD, BUTTON_HEIGHT)
+		shadow.Size = UDim2.fromOffset(width + 2 * BUY_PAD, BUTTON_HEIGHT)
 	end)
 	buyHit = PodiumPage.hitButton(box, 6)
 	buyHit.MouseEnter:Connect(function()

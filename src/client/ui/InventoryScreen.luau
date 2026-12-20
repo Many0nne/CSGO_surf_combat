@@ -355,7 +355,10 @@ local function paintSheet()
 		elseif tile then string.upper(weaponName(tile.weapon))
 		else ""
 	UIKit.diamonds(chipDiamonds, rarity.diamonds, rarity.text, CHIP_DIAMOND_CSS)
-	chipLabel.Text = Locale.t(rarity.label) .. " · " .. kind
+	-- AUCUN (pas d'effet de tir) n'a pas de rareté : la pastille ne dit que « EFFET DE TIR »
+	local noEffect = slot == InventoryRules.EFFECT_SLOT and tile ~= nil and tile.skin == nil
+	chipDiamonds.Visible = not noEffect
+	chipLabel.Text = if noEffect then kind else Locale.t(rarity.label) .. " · " .. kind
 	local equipped = tile ~= nil and Rules.isEquipped(tile, equippedAt(selectedSlot))
 	equippedBox.Visible = tile ~= nil and equipped
 	equipBox.Visible = tile ~= nil and not equipped
