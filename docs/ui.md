@@ -287,7 +287,7 @@ Maquettes `G-HUD`, `Q-Lunette` (et l'état de fin de manche de `R-Couteau-Fin`),
 1080) au lieu de hauteur / 720), multipliée par l'**Échelle du HUD** (#250, inchangée) ; le timer garde son ancre
 (`TimerAnchor`) dont l'`UIScale` convertit le repère 720 de `RoundHUD` en repère 1080 (x Échelle du HUD). Règles de
 visibilité inchangées (`HUDRules.gameHudVisible`, `hudHidden`, lunette, menu) ; nouvelles règles pures testées :
-`speedSegments`, `scopeLabel`, `killConfirmText`, `weaponBarShown`, `speedOverMenu`, `killFeedParts`.
+`speedSegments`, `scopeLabel`, `weaponBarShown`, `speedOverMenu`, `killFeedParts`.
 
 - **Chrono et rang** (`RoundHUD.buildTimer`) : pastille d'encre à 78 % inclinée de 66 px à y 21, filet bas jaune de 4 px,
   chrono et rang Oswald 45 séparés d'un filet blanc à 25 %, total « /8 » en gris secondaire (texte riche) ; dessous
@@ -312,9 +312,8 @@ visibilité inchangées (`HUDRules.gameHudVisible`, `hudHidden`, lunette, menu) 
   nom du joueur local en jaune ; arme en texte gris 16 (la maquette met une image de l'arme : une `ViewportFrame` par
   ligne coûterait à la frame du kill, #606), icône du tir à la tête gardée ; mort sans tueur : victime puis « CHUTE ».
   Préfixe BOT atténué gardé (#133). Les clips (#534, #586) montent le même feed réduit de 720 / 1080.
-- **Confirmation d'élimination** (`KillConfirm`, nouveau) : pastille jaune « +1 · BOT GASTON » (Oswald 700 22, texte
-  d'encre) 48 px sous le centre (y 588 à 1080p), à chaque kill du joueur local vivant, tenue 1,5 s puis fondu ; une
-  seule pastille réécrite, retirée à la mort et hors partie. Pas à l'Échelle du HUD (centre, comme le hitmarker).
+- **Piste écartée (décision de l'utilisateur, 20/12) : la confirmation « +1 · NOM » sous le viseur de la maquette.**
+  Construite puis retirée : le kill est déjà signalé par le hitmarker, les sons, l'effet de kill et le kill feed.
 - **Lunette** (`ScopeOverlay`) : cercle de 960 px de diamètre (cotes 1080p, échelle de l'écran : 89 % de la hauteur en
   16:9, au lieu de toute la hauteur avant), masque noir, fils noirs à 85 % de 3 px sur tout le cercle, point central
   jaune de 12 px (plus d'estompe des branches) ; pastille « AWP · LUNETTE ×2 » en bas à droite (niveau de zoom 1 ou 2,
@@ -329,9 +328,9 @@ visibilité inchangées (`HUDRules.gameHudVisible`, `hudHidden`, lunette, menu) 
   75 % : comparer à la maquette après avoir forcé les racines de bord à 1 (affichage seulement).
 - **Mesures** (Studio, simulateur 1920 x 1080, Échelle 100 % forcée à l'affichage, `AbsolutePosition` + 58 px) : chrono
   y 21 à 87 ; segments y 1028 à 1038 (maquette 1028 à 1038) ; arme en main y 909 à 978, au repos y 987 à 1038, bord
-  droit x 1878 (= 1920 − 42) ; feed en haut à droite y 24 ; confirmation y 588 à 627 (maquette 588). **Performance**
-  (même parcours, 12 s en avançant et sautant, puis 3 bilans de l'overlay F3) : instances du HUD 265 avant, 314 après
-  (+49 : vitesse 14 → 27, armes 36 → 58, timer 116 → 124, confirmation 6) ; **0 instance créée en 12 s** avant comme
+  droit x 1878 (= 1920 − 42) ; feed en haut à droite y 24. **Performance**
+  (même parcours, 12 s en avançant et sautant, puis 3 bilans de l'overlay F3) : instances du HUD 265 avant, 314 après (308 sans la confirmation retirée ensuite)
+  (+49 : vitesse 14 → 27, armes 36 → 58, timer 116 → 124) ; **0 instance créée en 12 s** avant comme
   après ; image médiane 16,7 ms les deux fois (60 i/s), p99 18,5 → 18,3 ms ; CPU 4,0 à 4,7 → 3,9 à 5,0 ms ; script
   `mouvement` (qui pousse la vitesse) 0,16 à 0,18 → 0,14 à 0,15 ms. Écart dans le bruit de Studio.
 - Écarts connus avec la maquette : pas d'interlettrage ; chiffre de vitesse droit ; pas d'ombre floue ; arme du kill feed

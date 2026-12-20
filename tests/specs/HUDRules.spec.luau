@@ -352,13 +352,6 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("HUDRules.killConfirmText", function()
-		T.it("écrit « +1 · » et la victime en capitales, préfixe BOT pour un bot", function()
-			T.expectEqual(HUDRules.killConfirmText("Gaston", true), "+1 · BOT GASTON")
-			T.expectEqual(HUDRules.killConfirmText("manyonne", false), "+1 · MANYONNE")
-		end)
-	end)
-
 	T.describe("HUDRules.weaponBarShown", function()
 		T.it("montre la barre en service, sauf HUD masqué ou lunette", function()
 			T.expectEqual(HUDRules.weaponBarShown(true, hud()), true)

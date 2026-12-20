@@ -67,16 +67,6 @@ function HUDRules.scopeLabel(weapon: string?, level: number): (string, { [string
 	return "{weapon} · LUNETTE ×{n}", { weapon = HUDRules.weaponLabel(weapon), n = level }
 end
 
--- Cette méthode permet d'écrire la confirmation d'un kill du joueur local sous le viseur (« +1 · BOT GASTON ») lorsque
--- l'annonce de mort arrive : nom de la victime en capitales, préfixe BOT pour un bot ; texte non traduit (nom propre).
-function HUDRules.killConfirmText(victim: string, victimIsBot: boolean?): string
-	local name = string.upper(victim)
-	if victimIsBot then
-		name = ParticipantRules.BOT_PREFIX .. " " .. name
-	end
-	return "+1 · " .. name
-end
-
 -- Cette méthode permet de savoir si la barre d'armes s'affiche lorsque son service ou l'état du HUD change : en
 -- service, HUD non masqué par le joueur, et hors lunette (la pastille de la lunette la remplace, maquette Q-Lunette).
 function HUDRules.weaponBarShown(inService: boolean, hud: HUDSnapshot): boolean

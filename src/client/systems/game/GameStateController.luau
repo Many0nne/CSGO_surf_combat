@@ -25,7 +25,6 @@ local WeaponBar = require(script.Parent.Parent.Parent.ui.WeaponBar)
 local HUDState = require(script.Parent.Parent.Parent.ui.HUDState)
 local ScopeSystem = require(script.Parent.Parent.weapon.ScopeSystem)
 local HUDRules = require(script.Parent.Parent.Parent.ui.HUDRules)
-local KillConfirm = require(script.Parent.Parent.Parent.ui.KillConfirm)
 local KillFeed = require(script.Parent.Parent.Parent.ui.KillFeed)
 local DeathCamera = require(script.Parent.Parent.Parent.camera.DeathCamera)
 local DeathRagdoll = require(script.Parent.DeathRagdoll)
@@ -111,7 +110,6 @@ local function applyGameHud()
 	KillFeed.setVisible(HUDRules.killFeedVisible(state) and not TrainingClient.isTraining())
 	if not show then
 		ScopeSystem.reset()
-		KillConfirm.hide()
 	end
 end
 
@@ -354,11 +352,9 @@ local function onPlayerDied(data: any)
 	local victimIsLocal = not death.victimIsBot and death.victimId == localPlayer.UserId
 	if victimIsLocal then
 		KillAnnouncer.reset()
-		KillConfirm.hide()
 	elseif state == "IN_ROUND" and not death.killerIsBot and death.killerId == localPlayer.UserId then
 		-- Kill du joueur local vivant : annonce « Headshot » ou palier de série (KillStreakRules)
 		KillAnnouncer.onKill(death.headshot)
-		KillConfirm.show(death.victim, death.victimIsBot)
 	end
 
 	if victimIsLocal then
@@ -895,7 +891,6 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 	LocalSettings.onChanged(applyDeathTip)
 	BeginnerState.onChanged(applyDeathTip)
 	KillFeed.init()
-	KillConfirm.init()
 	-- HUD masqué par le joueur (touche `hudKey`, HudToggle) : vitesse, barre d'armes et kill feed le suivent ; affichage
 	-- des touches et timer suivent HUDState eux-mêmes
 	HUDState.onChanged(applyHudHidden)
