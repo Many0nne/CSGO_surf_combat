@@ -1,7 +1,10 @@
+local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local LoadingScreen = require(ReplicatedFirst:WaitForChild("LoadingScreen"))
+local Locale = require(Shared:WaitForChild("Locale"))
 local NetworkProtocol = require(Shared:WaitForChild("NetworkProtocol"))
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local MapSelection = require(Shared:WaitForChild("MapSelection"))
@@ -158,7 +161,42 @@ end
 local startRespawnWatch: () -> ()
 local setState: (newState: State) -> ()
 
+-- Conseil de la page de chargement : le suivant à chaque affichage
+local loadingTip = 0
+
+-- Cette méthode permet de composer ce que la page de chargement dit de la partie lorsqu'elle s'affiche (lancement,
+-- entrée en partie) : map jouée (`nextRound` : celle de la manche suivante, annoncée en fin de manche), « FREE FOR ALL ·
+-- 5 MINUTES » et un conseil (#291, touches du joueur) précédé de son thème, textes traduits.
+local function loadingDetails(nextRound: boolean): LoadingScreen.Details
+	local map = if nextRound then MapSelection.nextName() or MapSelection.currentName() else MapSelection.currentName()
+	local infoTemplate, infoArgs = HUDRules.mapTitleInfo(GameConfig.ROUND_DURATION)
+	local settings = LocalSettings.get()
+	local tips = InfosRules.deathTips({
+		entries = HUDRules.keyDisplayEntries("full"),
+		keyText = LocalSettings.keyText,
+		autoBhop = settings.autoBhop,
+	})
+	loadingTip += 1
+	local tip = BeginnerRules.pickTip(tips, true, true, loadingTip)
+	local tipText: string? = nil
+	if tip then
+		local args: { [string]: any } = {}
+		for name, value in tip.args or {} do
+			args[name] = if type(value) == "string" then Locale.t(value) else value
+		end
+		tipText = Locale.t("{topic} :", { topic = Locale.t(tip.topic) }) .. " " .. Locale.t(tip.text, args)
+	end
+	return { map = map, info = Locale.t(infoTemplate, infoArgs), tip = tipText }
+end
+
+-- Cette méthode permet de donner à l'écran de chargement du lancement ce que le client sait de la partie (map jouée,
+-- infos, conseil) lorsque le client a démarré.
+function GameStateController.loadingDetails(): LoadingScreen.Details
+	return loadingDetails(false)
+end
+
 local function applyState(newState: State)
+	local previous = state
 	state = newState
 	if newState ~= "IN_ROUND" then
 		-- Mort, fin de manche ou retour au menu : la série de kills de l'annonceur repart à 0
@@ -225,6 +263,7 @@ local function applyState(newState: State)
 		SettingsMenu.close()
 		FeedbackScreen.hide()
 		LearnScreen.hide()
+		-- Page « DÉPLOIEMENT » : la map de la manche à venir (après une fin de manche, celle du vote ou de la rotation)
 		Transition.close(function()
 			if state == "SPAWNING" then
 				-- Le shop garde sa salle sous les volets : la caméra ne saute pas à l'accueil pendant qu'ils se ferment
@@ -234,7 +273,7 @@ local function applyState(newState: State)
 				MainMenu.hide()
 				InfosScreen.hide()
 			end
-		end)
+		end, loadingDetails(previous == "RESULT"))
 	elseif newState == "IN_ROUND" then
 		PerfMarkers.run("spawn : shop", ShopScreen.hide)
 		PerfMarkers.run("spawn : lobby", LobbyScreen.hide, true)

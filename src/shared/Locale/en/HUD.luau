@@ -37,6 +37,20 @@ return {
 	["PROCHAINE MAP"] = "NEXT MAP",
 	-- Vote de la map suivante (#721), sur le bandeau de fin
 	["VOTE · PROCHAINE MAP"] = "VOTE · NEXT MAP",
+	-- Fin de round et vote, charte Podium (#792)
+	["VOTER"] = "VOTE",
+	["TON VOTE"] = "YOUR VOTE",
+	["{n} vote"] = "{n} vote",
+	["{n} votes"] = "{n} votes",
+	["{n} VOTE"] = "{n} VOTE",
+	["{n} VOTES"] = "{n} VOTES",
+	["REPLAY"] = "REPLAY",
+	["ROUND"] = "ROUND",
+	["{n} KILL"] = "{n} KILL",
+	["{n} KILLS"] = "{n} KILLS",
+	["{weapon} · {victim}"] = "{weapon} · {victim}",
+	["{weapon} · {n} KILLS"] = "{weapon} · {n} KILLS",
+	["{victim}"] = "{victim}",
 	["MAP"] = "MAP",
 	-- Armes et commandes
 	["MEILLEURE ACTION"] = "BEST PLAY",

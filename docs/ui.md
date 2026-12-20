@@ -3,8 +3,10 @@
 Référence pour tout nouvel écran. **Transition en cours vers la charte « Podium »** (décembre 2026, section suivante),
 écran par écran, chacun validé en jeu par l'utilisateur avant le suivant. Déjà en Podium : la barre du haut du menu,
 l'Inventaire, le Lobby (JOUER, page d'arrivée du menu), les Réglages du menu principal, Infos, Apprendre, Feedback, le
-menu en partie et ses Réglages, le HUD de partie, la lunette, le classement, l'écran de mort et le titre de la map. Encore en « Ligne de mire » (sections plus bas, valables pour eux jusqu'à leur tour) :
-Shop, fin de round.
+menu en partie et ses Réglages, le HUD de partie, la lunette, le classement, l'écran de mort, le titre de la map, la
+fin de round avec son vote, la meilleure action, l'écran de chargement et les volets « DÉPLOIEMENT ». Encore en « Ligne
+de mire » (sections plus bas, valables pour eux jusqu'à leur tour) : Shop et son ouverture de caisse (maquette
+U-Ouverture : étape 7).
 
 ## Charte « Podium » (étape 1 : socle et Inventaire)
 
@@ -386,6 +388,61 @@ voiles. L'écran de fin de manche garde ses lignes « Ligne de mire » (`scoreRo
   en bandes ; conseil en plus ; « CHUTE » sans la phrase « TU ES TOMBÉ DE LA RAMPE » ; rappel « TAB » même à la manette ;
   pas de nombre de joueurs à l'arrivée.
 
+## Fin de round, vote et meilleure action (charte Podium)
+
+Maquettes `S-Fin-Round`, `T-Meilleure-Action` (et `R-Couteau-Fin` : HUD couteau en fin de manche, déjà couvert par la
+section « HUD en partie »), `.png` et `.html`. Code : `RoundHUD` (écran de fin, `buildResultBanner`, `showResult`,
+`resultRow`), `MapVotePanel` (vote), `HighlightPlayer` (`buildGui` du clip) ; règles pures `RoundEndRules` (en-tête du
+vainqueur, compteurs, état et pastille des cartes, légende du clip ; testées). Logique inchangée : `RoundResult`,
+`MapVote`, durées (`GameConfig.RESULT_DURATION`, `MAP_VOTE_DURATION`, `MAP_VOTE_REVEAL`), clip (#499).
+
+- **Écran de fin** : page d'encre **opaque** dans la racine Podium de `RoundHUD` (les personnages sont déjà détruits ;
+  le chrono est masqué tant qu'elle est affichée, `applyTimerLayer`), grand bloc `P.Slab.Round` et mot géant « ROUND ».
+  Colonne à x 48 : pastille jaune « ROUND TERMINÉ » (39 px, y 114) ; « BOT » (Roboto 700 21 gris, y 168) au-dessus du
+  nom d'un bot vainqueur ; nom Oswald 156 à y 190, rétréci pour tenir en 720 px (mesure `GetTextBoundsAsync`, comme
+  l'Inventaire) ; « REMPORTE LE ROUND · 20 KILLS » (Oswald 600 33, kills en jaune ; « TU REMPORTES » pour le joueur) ;
+  égalité et aucun vainqueur : titre seul. Tableau à y 430 : en-têtes Oswald 600 18 gris, lignes de 66 px tous les 72
+  (fond `Card`, colonnes 72 / reste / 90 / 90 / 90), podium puis ligne du joueur s'il n'y est pas ; filet jaune de 6 px
+  et rang jaune pour le vainqueur (pas de jaune sur une égalité) ; ligne du joueur en jaune à 12 % avec filet, nom jaune
+  et « (toi) » ; noms comme au classement de Tab (préfixe BOT petit et gris). Dollars de la manche (#394, absents de la
+  maquette) : liasse verte de la barre du menu et « +7 500 » 21 px sous la dernière ligne.
+- **Vote** (`MapVotePanel`, ancré à 42 px du bord droit, y 156) : « PROCHAINE MAP » Oswald 60, à droite le total
+  (« 6 VOTES ») et le décompte « 0:08 » dans une case d'encre (rangés depuis le bord, le total y vient quand le décompte
+  disparaît). Cartes de 810 x 192 tous les 210 (`PodiumRules.fitRows` au-delà de ce qui tient) : fond encre à 90 % rendu
+  opaque, vignette 300 px, nom Oswald 60, « n votes » Roboto 700 22, pastille inclinée VOTER (encre, contour blanc à
+  25 %). Clic = vote du joueur : cadre jaune de 6 px et pastille jaune TON VOTE ; reclic sans effet (le serveur ne retire
+  pas un vote, `RoundEndRules.castsVote`). Fermeture : décompte retiré, gagnante cernée de jaune, autres effacées (vignette
+  à 60 %, textes à 55 %), TON VOTE resté sur une perdante passe en encre (le jaune reste à la gagnante). Sans vote (map
+  forcée) : une seule carte, la map suivante. Manette : `GamepadCursor` comme avant.
+- **Meilleure action** (`HighlightPlayer`, racine `UIKit.podiumRoot`) : bandes d'encre de 96 px en haut et 180 px en bas
+  (au lieu de 10 % de l'écran chacune), pastille rouge « ● REPLAY » dans la bande du haut, bandeau jaune de 1140 x 195
+  incliné (pied à x 0, `UIKit.tiltedBand`), dessus en encre : « MEILLEURE ACTION » (Oswald 24), « BOT », nom du tireur
+  (Oswald 108), « AWP · BOT GASTON » (Oswald 600 30 ; plusieurs kills : « AWP · 3 KILLS ») ; à droite « PROCHAINE MAP »
+  gris et la map (Oswald 84) ; kill feed Podium à 36 px du bord, 24 px sous la bande du haut.
+- **Piège : la ligne Roblox d'Oswald a plus de marge que le CSS.** À cote CSS égale, le haut des capitales tombe 8 à
+  25 px plus bas que la maquette (nom des cartes, ligne du nom du clip, map suivante) : recaler sur les glyphes de la
+  capture, pas sur la boîte. Pas d'alignement sur la ligne de base : BOT et le détail sont remontés à la main.
+- **Piège de mesure : la vidéo de `video_capture` fait 1152 x 640**, pas 1152 x 648 (16:9). Une image lue à l'échelle 0,6
+  sur les deux axes place tout 10 à 13 px trop haut vers le bas de l'écran (recalage faux, défait ensuite). Mesurer sur
+  l'image remise à 1920 x 1080 par axe, en comptant les lignes de pixels du texte, contre la maquette au même format.
+- **Studio** : aucune commande ne finit une manche ; contexte `Server`, `ReplicatedStorage.RoundResult:FireClient(player,
+  { outcome = "winner", winnerId = -1, scores = { … }, vote = { options = { "Dizzy", "Radoub", "Ski2" }, counts = { … },
+  duration = 120 } })` (joueur en partie) tient l'écran 2 min ; `MapVote:FireClient(player, { phase = "closed", counts,
+  winner })` le ferme (1,5 s : filmer, `video_capture`). Dollars : `RoundDollars` posé après l'envoi (le serveur le remet
+  à nil hors fin de manche réelle). Le clip ne vient que d'une vraie fin de manche (5 min, bots).
+- **Mesures** (simulateur 1920 x 1080, `AbsolutePosition` + 58 px) : pastille y 114 à 153, BOT 168 à 193, nom 190 à 328,
+  sous-titre 345 à 394, en-têtes 430 à 472, lignes 478 / 550 / 622 / 694 (= maquette) ; vote x 1068 à 1878, titre y 156
+  à 245, case du décompte 197 à 245, cartes 266 / 476 / 686, vignettes 300 x 180, pastilles y 386 à 430 (= maquette).
+  Clip (capture) : bande du haut 0 à 94, bandeau jaune à y 886, bord haut droit x 1180, REPLAY x 1667 à 1796 ; lignes
+  de pixels du texte (clip réel, image remise à 1080p) : MEILLEURE ACTION dès y 920, nom 960 à 1047, BOT 1031 à 1047,
+  PROCHAINE MAP 937 à 953, map 972 à 1040 (maquette 920, 961 à 1047, 1031 à 1047, 937 à 953, 971 à 1040).
+  16:10 : écran entier à l'échelle 1, colonne et cartes en haut ; 21:9 : bloc allongé, vote collé au bord droit, le mot
+  géant se voit entre le filet et le vote (règle d'ancrage, comme le lobby).
+- Écarts connus avec la maquette : pas d'interlettrage ; « 6 VOTES » au lieu de « 6 / 8 VOTES » (le client ne sait pas
+  combien de joueurs votent) ; reclic sans retrait du vote (ces deux-là : voir #798) ; dollars de la manche en plus ; état « vote fermé » absent de
+  la maquette (choix ci-dessus) ; arme du kill feed du clip en texte (comme le HUD) ; pastille REPLAY sans interlettrage
+  (x 1667 au lieu de 1648).
+
 ## La direction précédente : « Ligne de mire »
 
 Encore valable pour les écrans pas encore passés en Podium (liste en tête de ce document).
@@ -725,28 +782,13 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   Le crâne est réservé à la série de kills. Une image ne passe pas dans un texte RichText : une ligne est une rangée
   de morceaux (`UIListLayout`), un texte à ombre par morceau, et la bande du joueur suit la largeur de la rangée.
   `HUDRules.killDetail` renvoie le libellé de l'arme et, à part, s'il faut l'icône (testé). Icône préchargée à l'init.
-  Fin de round : voile central du classement, « ROUND TERMINÉ » ambré, nom du vainqueur en os géant, filet ambre,
-  « REMPORTE LE ROUND » ; le rouge d'impact n'apparaît que si le joueur gagne (bande derrière son nom). Sans vainqueur
-  (#295) : « AUCUN VAINQUEUR » (aucun kill) ou « ÉGALITÉ » (mêmes kills et mêmes morts en tête) à la place du nom, sans
-  sous-titre. Dessous, le podium (3 premiers) puis, après un écart, la ligne du joueur s'il n'y est pas : ce sont les
-  lignes du classement de Tab (`scoreRow`, en-têtes `columnHeaders`, tri `HUDRules.sortScores`), pas un second dessin.
-  Pas de classement complet à la fin : Tab maintenu remplace l'écran de fin par le classement, rendu au relâchement
-  (jamais l'un sur l'autre). Contenu composé par `HUDRules.readRoundResult` (nom du vainqueur résolu par son id dans les
-  scores de `RoundResult`) ; ordre et issue de la manche dans `src/shared/ScoreRules.luau`, communs au serveur.
-  Rotation des maps (#594) : sous les gains (« +N $ »), à place fixe (rien ne saute quand les gains arrivent), « PROCHAINE MAP »
-  ambré puis le nom en os (`HUDRules.nextMapName`, absent si la map ne change pas). À l'arrivée dans une manche sur une
-  map pas encore annoncée (charte Podium depuis #792, même section ; avant) : « MAP » ambré sur un filet et le nom en os géant sous le timer, 2,5 s puis fondu
-  (`RoundHUD.showMapTitle`, `HUDRules.mapTitle`).
-  **Vote de la map suivante (#721)** : `MapVotePanel`, construit dans le contenu du bandeau de fin à la place de
-  « PROCHAINE MAP » (`RoundHUD.showResult`, `resultVote`). Libellé ambré « VOTE · PROCHAINE MAP » + décompte, puis trois
-  cartes de front (216 px, vignette 16:9 de 122 px, nom en os, compteur de votes en direct). Couleurs : **rouge
-  d'impact = survol et vote du joueur** (le vote, plus épais), **ambre = map gagnante** ; au repos, filet os. À la
-  fermeture le libellé redevient « PROCHAINE MAP », la gagnante est cernée d'ambre et les autres s'effacent à moitié.
-  Un clic = un vote, changeable tant que le vote est ouvert ; manette via `GamepadCursor`. Vignettes et leurs ids :
-  `docs/maps.md`. **Piège, hauteur serrée :** le contenu du bandeau (vainqueur, podium, gains, puis le panneau) est
-  plus haut qu'avant ; dans une fenêtre basse (685 px de haut mesurés) « ROUND TERMINÉ » arrive juste sous le timer du
-  haut. Rien ne se chevauche mais c'est serré : ne pas ajouter de ligne au bandeau sans remesurer à cette hauteur
-  (`MapVotePanel.HEIGHT` = 188 px).
+  Fin de round et vote de la map suivante (#295, #594, #721) : charte Podium depuis #792, section « Fin de round, vote
+  et meilleure action (charte Podium) ». Toujours vrai : Tab maintenu remplace l'écran de fin par le classement, rendu
+  au relâchement (jamais l'un sur l'autre) ; contenu composé par `HUDRules.readRoundResult` (vainqueur résolu par son id
+  dans les scores de `RoundResult`), ordre et issue de la manche dans `src/shared/ScoreRules.luau`, communs au serveur ;
+  sans vainqueur (#295) : « AUCUN VAINQUEUR » (aucun kill) ou « ÉGALITÉ » (mêmes kills et mêmes morts en tête). À
+  l'arrivée dans une manche sur une map pas encore annoncée : `RoundHUD.showMapTitle`, `HUDRules.mapTitle` (charte
+  Podium, section « Classement, écran de mort et arrivée »). Vignettes des maps et leurs ids : `docs/maps.md`.
 - `UIKit.cornerScrim` : fond de coin du HUD (`assets/ui/hud/scrim_coin.png`) dans les quatre orientations, par rotation ;
   `Top` / `Bottom` : fond centré sur un bord (`scrim_bord.png`, `make_corner_scrim.py --edge`), `size` = largeur totale.
   Rien n'est penché dans le HUD depuis #308 (le compteur de vitesse l'était, de -6°).
@@ -1616,25 +1658,57 @@ Achat de gemmes en Robux (règles : `docs/economie.md`). Sur la page SHOP seulem
   sous les packs (étiquette rouge d'impact, 3 s), les gemmes reçues en ambre (« +100 GEMMES »).
 - Le prix en Robux s'écrit « R$ » : pas d'icône Robux dans les polices de l'interface.
 
-## Écran de chargement (#480)
+## Écran de chargement et volets « DÉPLOIEMENT » (#480, charte Podium #792)
 
-Mêmes volets que « DÉPLOIEMENT » (`Transition`) : fond soleil (`SunWhite`), libellé Oswald gras 64 px (`Ground`), et
-dessous un curseur qui va et vient sur un trait (pas de barre ni de pourcentage : la progression de Roblox avance mal,
-bloquée puis par sauts). Code : `src/first/` (`ReplicatedFirst`), cf. `docs/architecture.md`.
+Maquette `V-Chargement` (`.png`, `.html`). Une seule page, `src/first/LoadingPage.luau` (ReplicatedFirst : ne dépend que
+de `LoadingRules`, sans UIKit, ReplicatedStorage n'étant pas encore là au lancement), construite par l'écran de
+chargement (`LoadingScreen`, DisplayOrder 60) et par les volets d'entrée en partie (`ui/Transition`, DisplayOrder 50).
+Code : `src/first/` (`ReplicatedFirst`), cf. `docs/architecture.md`.
 
-- **Lancement (« CHARGEMENT ») :** affiché à la première image à la place de l'écran de Roblox, levé (volets qui
-  s'ouvrent) quand le jeu est chargé et la scène du menu construite et préchargée (`MenuScene.isReady`,
-  `ContentProvider:PreloadAsync` de la copie de la map et du personnage), au moins 0,8 s pour ne pas clignoter, au plus
-  30 s quoi qu'il arrive. Dans un playtest Studio, levé avant 2,5 s.
-- **Téléportation (« ENTRAÎNEMENT » / « RETOUR EN PARTIE ») :** `TrainingClient` confie une copie de l'écran à Roblox
-  (`TeleportService:SetTeleportGui`) avant la demande, ferme les volets quand le serveur répond `teleporting`, les
-  rouvre sur `failed` (ou 30 s sans départ). À l'arrivée, `Loading.client` remontre l'écran fermé avec le libellé lu dans
-  les données de téléportation (`{ training = boolean }`), à la place du gui de Roblox. Ne se vérifie que dans le jeu
-  publié.
+- **Page** (cotes 1080p, une `UIScale` min(largeur / 1920, hauteur / 1080), comme `UIKit.podiumRoot`) : encre, grand bloc
+  `P.Slab.Home` sur toute la hauteur (pied à x 840, rayures noires à 10 %, filet jaune à x 816) ; colonne à x 60 :
+  pastille jaune (y 225, 39 px) avec le moment (CHARGEMENT, DÉPLOIEMENT, ENTRAÎNEMENT, RETOUR EN PARTIE, REJOINDRE UN
+  AMI), nom de la map en Oswald 180 (y 282 ; « SURF FFA » tant que la map n'est pas connue), « FREE FOR ALL · 5
+  MINUTES » (Roboto 700 22 gris, y 462), barre de 10 segments inclinés de 20° (y 566, 18 px), carte ASTUCE (y 718, filet
+  jaune, hauteur suivant le conseil) ; vignette de la map (`LoadingRules.THUMBNAILS`, 600 x 338, cadre d'encre de 9 px,
+  ombre jaune décalée de 21 px) ancrée à 171 px du bord droit, y 321. Jetons copiés de `UITheme.Podium`, le test de
+  `LoadingRules` vérifie qu'ils le suivent.
+- **Données réelles** : map, infos et conseil viennent du client (`GameStateController.loadingDetails` : map jouée, ou
+  celle de la manche suivante après une fin de manche ; durée `GameConfig.ROUND_DURATION` ; conseils de l'écran de mort
+  #291 aux touches du joueur, le suivant à chaque affichage, pour tous les joueurs). Au lancement, la page s'ouvre sur
+  « SURF FFA » sans vignette ni conseil à la première image, puis se remplit dès que le client a démarré
+  (`LoadingScreen.setDetails`, dans `init.client`).
+- **Barre d'attente** : 3 segments jaunes qui vont et viennent (`LoadingRules.sweepStart`), pas de pourcentage : la
+  progression de Roblox avance mal, bloquée puis par sauts. Pas de ligne « CHARGEMENT DE LA MAP 70 % » (rien de réel à y
+  mettre).
+- **Apparition et retrait** : fondu de toute la page en `Motion.Shutter` (0,45 s, durée des anciens volets : le temps
+  avant jeu ne change pas). Une apparition très rapide (entre deux manches, 0,03 s mesuré) retire la page avant qu'elle
+  se voie, comme les anciens volets.
+- **Lancement (« CHARGEMENT ») :** affiché à la première image à la place de l'écran de Roblox, levé quand le jeu est
+  chargé et la scène du menu construite et préchargée (`MenuScene.isReady`, `ContentProvider:PreloadAsync` de la copie
+  de la map et du personnage), au moins 0,8 s pour ne pas clignoter, au plus 30 s quoi qu'il arrive.
+- **Téléportation (« ENTRAÎNEMENT » / « RETOUR EN PARTIE ») :** `TrainingClient` confie une copie de la page à Roblox
+  (`TeleportService:SetTeleportGui`, barre arrêtée) avant la demande, l'affiche quand le serveur répond `teleporting`, la
+  retire sur `failed` (ou 30 s sans départ). À l'arrivée, `Loading.client` remontre la page avec le libellé lu dans les
+  données de téléportation (`{ training = boolean }`), à la place du gui de Roblox. Ne se vérifie que dans le jeu publié
+  (non vérifié en charte Podium).
 - **Arrivée sur l'entraînement :** le client demande tout de suite l'apparition ; sous l'écran de chargement,
-  `Transition.close` ferme ses volets d'un coup, puis l'écran se retire sans animation (`uncover(true)`) : on passe de
-  « ENTRAÎNEMENT » à « DÉPLOIEMENT » sans rien voir glisser. Piège : la scène du menu n'y est jamais finie (le menu se
-  referme aussitôt), l'écran se lève donc aussi dès que le client a quitté le menu ; sans ça, il restait 30 s.
+  `Transition.close` affiche sa page d'un coup, puis l'écran se retire sans animation (`uncover(true)`). Piège : la
+  scène du menu n'y est jamais finie (le menu se referme aussitôt), l'écran se lève donc aussi dès que le client a
+  quitté le menu ; sans ça, il restait 30 s.
+- **Mesure du temps avant jeu** (Studio, simulateur 1920 x 1080, repères `[Loading]` de la sortie, Studio seulement) :
+  écran du lancement levé après 3,62 / 3,52 / 3,49 s avant la charte Podium (médiane 3,52), 3,91 / 3,66 / 4,21 / 3,68 /
+  3,51 / 3,45 s après (médiane 3,67) : plages qui se recouvrent, écart dans le bruit de Studio. Page fermée de 0,13 à
+  0,15 s à l'entrée par `DebugPlaytest` avant, 0,14 à 0,16 s après ; 0,03 s entre deux manches avant comme après. Page :
+  207 instances (dont ~150 rayures).
+- **Cotes mesurées** (`AbsolutePosition` + 58 px) : pastille x 60 y 225 à 264, titre y 282 à 444 (glyphes y 301 à 444,
+  maquette 300 à 440), infos y 462 à 489, segments x 60 à 764 y 566 à 584, carte y 718 à 838 (1 ligne), vignette x 1140 à
+  1740 y 330 à 668 (= maquette). 16:10 : à l'échelle 1, colonne en haut, bloc prolongé en bas ; 21:9 : vignette collée au
+  bord droit, grand bloc bleu vide entre le filet et elle (règle d'ancrage, comme le lobby).
+- Écarts connus avec la maquette : pas d'image floutée de la map dans le bloc (il faudrait publier une image) ; pas de
+  pourcentage ni de ligne « CHARGEMENT DE LA MAP » ; barre en va-et-vient au lieu d'une progression ; « FREE FOR ALL · 5
+  MINUTES » au lieu de « CHACUN POUR SOI · 8 JOUEURS » (mots du HUD, nombre de joueurs inconnu à ce moment) ; pas
+  d'interlettrage ; au lancement, première image sans map ni conseil.
 - **Shop :** pas de volets, un voile noir (`RoomVeil` de `ShopScreen`) sous l'interface, plein écran : 0,3 s noir puis
   fondu de 0,45 s, la salle « s'allume » au lieu d'apparaître pendant que l'éclairage Future s'installe. Durées
   choisies à l'œil, temps d'installation de l'éclairage non mesuré.

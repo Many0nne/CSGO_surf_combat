@@ -594,6 +594,7 @@ export type RoundResultView = {
 	meWins: boolean,
 	podium: { ResultRow },
 	me: ResultRow?,
+	winner: ResultRow?, -- ligne du vainqueur désigné (nil : égalité ou aucun vainqueur)
 }
 
 -- Cette méthode permet de lire les scores d'un résultat de manche lorsqu'il arrive du serveur : entrées mal formées
@@ -643,8 +644,15 @@ function HUDRules.readRoundResult(data: any, localUserId: number): RoundResultVi
 		end
 	end
 
-	local view =
-		{ title = HUDRules.RESULT_NONE, subtitle = "", hasWinner = false, meWins = false, podium = podium, me = me }
+	local view: RoundResultView = {
+		title = HUDRules.RESULT_NONE,
+		subtitle = "",
+		hasWinner = false,
+		meWins = false,
+		podium = podium,
+		me = me,
+		winner = winner,
+	}
 	if winner then
 		view.title = string.upper(ParticipantRules.displayName(winner.score.name, winner.score.isBot))
 		view.hasWinner = true

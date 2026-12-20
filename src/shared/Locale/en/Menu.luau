@@ -49,6 +49,7 @@ return {
 	["ENTRAÎNEMENT"] = "TRAINING",
 	["RETOUR EN PARTIE"] = "BACK TO GAME",
 	["REJOINDRE UN AMI"] = "JOINING A FRIEND",
+	["ASTUCE"] = "TIP",
 
 	-- Page Podium Feedback (maquette K-Feedback)
 	["Signale un bug ou partage une idée"] = "Report a bug or share an idea",

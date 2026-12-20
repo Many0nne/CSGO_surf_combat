@@ -176,6 +176,9 @@ LoadingScreen.setReadiness(function()
 	local state = GameStateController.getState()
 	return MenuScene.isReady() or (state ~= "MENU" and state ~= "INFOS")
 end, Transition.isClosed)
+-- Charte Podium (#792) : la page du lancement montre la map jouée, les infos du mode et un conseil dès que le client
+-- les connaît (avant : le nom du jeu)
+LoadingScreen.setDetails(GameStateController.loadingDetails)
 -- Analytics (#527) : écran courant signalé au serveur à chaque changement (chargement, partie, onglet, vue du shop)
 AnalyticsClient.init(function(): string?
 	if LoadingScreen.isCovering() then

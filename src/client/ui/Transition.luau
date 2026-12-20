@@ -1,79 +1,40 @@
--- Volets « DÉPLOIEMENT » entre le menu et le jeu : se ferment au tir sur JOUER,
--- se rouvrent quand le personnage apparaît (ou après un délai de sécurité). Sous l'écran de chargement (#480, arrivée
--- sur l'entraînement), ils se ferment d'un coup : l'écran, identique, leur passe le relais sans rien montrer.
+-- Volets « DÉPLOIEMENT » entre le menu (ou la fin de manche) et le jeu, charte Podium (#792, maquette V-Chargement) :
+-- la page de LoadingPage (même dessin que l'écran de chargement) apparaît en fondu à l'entrée en partie et se retire
+-- quand le personnage apparaît (ou après un délai de sécurité). Sous l'écran de chargement (#480, arrivée sur
+-- l'entraînement), elle s'affiche d'un coup : l'écran, identique, lui passe le relais sans rien montrer.
 local Players = game:GetService("Players")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
-local UITheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("UITheme"))
-local UIKit = require(script.Parent.UIKit)
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local LoadingScreen = require(ReplicatedFirst:WaitForChild("LoadingScreen"))
+local LoadingPage = require(ReplicatedFirst:WaitForChild("LoadingPage"))
+local LoadingRules = require(ReplicatedFirst:WaitForChild("LoadingRules"))
 
-local C = UITheme.Colors
-local Motion = UITheme.Motion
-
--- Délai maximal volets fermés si le spawn n'arrive pas (évite un écran bloqué)
+-- Délai maximal page affichée si le spawn n'arrive pas (évite un écran bloqué)
 local SAFETY_OPEN_DELAY = 6
+-- Sous l'écran de chargement (60), au-dessus des menus
+local DISPLAY_ORDER = 50
 
 local Transition = {}
 
-local gui: ScreenGui
-local topPanel: Frame
-local bottomPanel: Frame
-local label: TextLabel
-local labelScale: UIScale
+local page: LoadingPage.Page? = nil
 local closed = false
+local closedAt = 0 -- instant de la dernière fermeture (repère de mesure)
 local generation = 0
 
--- Cette méthode permet de créer un volet (moitié d'écran, couleur du soleil du menu) lorsque la transition est construite.
-local function makePanel(root: Frame, isTop: boolean): Frame
-	return UIKit.frame({
-		Name = isTop and "TopPanel" or "BottomPanel",
-		Size = UDim2.fromScale(1, 0.5),
-		BackgroundColor3 = C.SunWhite,
-		Parent = root,
-	})
-end
-
--- Cette méthode permet de placer les volets hors écran lorsque la transition est ouverte ou réinitialisée.
-local function restOpen()
-	topPanel.Position = UDim2.fromScale(0, -0.5)
-	bottomPanel.Position = UDim2.fromScale(0, 1)
-end
-
 function Transition.init()
-	gui = UIKit.create("ScreenGui", {
-		Name = "Transition",
-		ResetOnSpawn = false,
-		IgnoreGuiInset = true,
-		DisplayOrder = 50,
-		Enabled = false,
-		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
-	})
-	local root = UIKit.frame({ Name = "Root", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = gui })
-	topPanel = makePanel(root, true)
-	bottomPanel = makePanel(root, false)
-	label = UIKit.text({
-		Name = "Label",
-		Text = "DÉPLOIEMENT",
-		FontFace = UITheme.Fonts.Display,
-		TextSize = 64,
-		TextColor3 = C.Ground,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(700, 90),
-		TextTransparency = 1,
-		ZIndex = 2,
-		Parent = root,
-	})
-	labelScale = UIKit.create("UIScale", { Parent = label })
-	restOpen()
+	local built = LoadingPage.build("Transition", DISPLAY_ORDER)
+	built.gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	page = built
 end
 
--- Cette méthode permet de fermer les volets puis d'appeler `onClosed` lorsque le joueur tire sur JOUER.
-function Transition.close(onClosed: (() -> ())?)
-	if not gui then
+-- Cette méthode permet d'afficher la page puis d'appeler `onClosed` lorsque le joueur entre en partie (JOUER, manche
+-- suivante) ; `details` donne la map, la ligne d'infos et le conseil (textes traduits, nil : nom du jeu, sans conseil).
+function Transition.close(onClosed: (() -> ())?, details: LoadingScreen.Details?)
+	local p = page
+	if not p then
 		if onClosed then
 			onClosed()
 		end
@@ -82,34 +43,23 @@ function Transition.close(onClosed: (() -> ())?)
 	generation += 1
 	local myGeneration = generation
 	closed = true
-	gui.Enabled = true
-	restOpen()
-	label.TextTransparency = 1
-	labelScale.Scale = 1.6
-
-	if LoadingScreen.isCovering() then
-		-- Caché par l'écran de chargement : fermé d'un coup, prêt quand il se retire (LoadingScreen.uncover instantané)
-		topPanel.Position = UDim2.fromScale(0, 0)
-		bottomPanel.Position = UDim2.fromScale(0, 0.5)
-		label.TextTransparency = 0
-		labelScale.Scale = 1
-		if onClosed then
+	closedAt = os.clock()
+	local known = details or {}
+	local title, isGameName = LoadingRules.title(known.map)
+	p.setContent({
+		pill = Locale.t(LoadingRules.DEPLOY_LABEL),
+		title = if isGameName then Locale.t(title) else title,
+		info = known.info or Locale.t(LoadingRules.GAME_INFO),
+		map = known.map,
+		tipTitle = Locale.t(LoadingRules.TIP_TITLE),
+		tip = known.tip,
+	})
+	-- Cachée par l'écran de chargement : affichée d'un coup, prête quand il se retire (LoadingScreen.uncover instantané)
+	p.show(LoadingScreen.isCovering(), function()
+		if myGeneration == generation and onClosed then
 			onClosed()
 		end
-	else
-		UIKit.tween(topPanel, Motion.Shutter, { Position = UDim2.fromScale(0, 0) })
-		local tween = UIKit.tween(bottomPanel, Motion.Shutter, { Position = UDim2.fromScale(0, 0.5) })
-		tween.Completed:Connect(function()
-			if myGeneration ~= generation then
-				return
-			end
-			UIKit.tween(label, Motion.Pop, { TextTransparency = 0 })
-			UIKit.tween(labelScale, Motion.Pop, { Scale = 1 })
-			if onClosed then
-				onClosed()
-			end
-		end)
-	end
+	end)
 
 	task.delay(SAFETY_OPEN_DELAY, function()
 		if myGeneration == generation and closed then
@@ -118,25 +68,22 @@ function Transition.close(onClosed: (() -> ())?)
 	end)
 end
 
--- Cette méthode permet de rouvrir les volets sur le jeu lorsque le personnage local est prêt.
+-- Cette méthode permet de retirer la page sur le jeu lorsque le personnage local est prêt.
 function Transition.open()
-	if not gui or not closed then
+	local p = page
+	if not p or not closed then
 		return
+	end
+	-- Repère de mesure du temps avant jeu (docs/ui.md « Écran de chargement »), dans Studio seulement
+	if RunService:IsStudio() then
+		print(string.format("[Loading] volets : %.2f s de la fermeture à l'ouverture", os.clock() - closedAt))
 	end
 	closed = false
 	generation += 1
-	local myGeneration = generation
-	UIKit.tween(label, Motion.Exit, { TextTransparency = 1 })
-	UIKit.tween(topPanel, Motion.Shutter, { Position = UDim2.fromScale(0, -0.5) })
-	local tween = UIKit.tween(bottomPanel, Motion.Shutter, { Position = UDim2.fromScale(0, 1) })
-	tween.Completed:Connect(function()
-		if myGeneration == generation then
-			gui.Enabled = false
-		end
-	end)
+	p.hide(false)
 end
 
--- Cette méthode permet de savoir si les volets couvrent l'écran lorsque l'orchestrateur décide de les rouvrir.
+-- Cette méthode permet de savoir si la page couvre l'écran lorsque l'orchestrateur décide de la retirer.
 function Transition.isClosed(): boolean
 	return closed
 end
