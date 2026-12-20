@@ -26,6 +26,7 @@ local SoundChannels = require(script.systems.settings.SoundChannels)
 local MusicPlayer = require(script.systems.audio.MusicPlayer)
 local UIKit = require(script.ui.UIKit)
 local HUDRules = require(script.ui.HUDRules)
+local HUDState = require(script.ui.HUDState)
 local Speedometer = require(script.ui.Speedometer)
 local WeaponBar = require(script.ui.WeaponBar)
 local Crosshair = require(script.ui.Crosshair)
@@ -191,7 +192,8 @@ end)
 -- lobby, dont la liste d'amis occupe le bas à gauche)
 ChatFeed.init({
 	canShow = function(): boolean
-		if LoadingScreen.isCovering() or InGameMenu.isOpen() or SettingsMenu.isOpen() then
+		-- Lunette affichée : on ne voit que la lunette (#792), le fil revient à sa sortie
+		if LoadingScreen.isCovering() or InGameMenu.isOpen() or SettingsMenu.isOpen() or HUDState.get().scoped then
 			return false
 		end
 		local state = GameStateController.getState()

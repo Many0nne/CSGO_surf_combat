@@ -1,14 +1,12 @@
 -- Lunette des armes à scope, charte « Podium » (maquette Q-Lunette, docs/ui.md « HUD en partie (charte Podium) »),
 -- dessinée sans image pour rester nette à toutes les résolutions : un cercle transparent de 960 px de diamètre (cotes
 -- 1080p, échelle de l'écran) dont le contour noir couvre le reste de l'écran, deux fils noirs et un point central jaune.
--- En bas à droite, à la place de la barre d'armes, la pastille « AWP · LUNETTE ×n » (niveau de zoom, HUDRules.scopeLabel),
--- à l'Échelle du HUD. Chrono, vitesse et kill feed restent affichés par-dessus (DisplayOrder plus haut).
+-- Seule la lunette reste à l'écran (décision de l'utilisateur, #792) : HUDState.scoped efface le reste du HUD
+-- (HUDRules.hudMasked, hitmarkerVisible), la pastille « AWP · LUNETTE ×2 » de la maquette n'existe pas.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local UITheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("UITheme"))
-local HUDRules = require(script.Parent.HUDRules)
 local HUDState = require(script.Parent.HUDState)
 local UIKit = require(script.Parent.UIKit)
 
@@ -22,28 +20,10 @@ local MASK_THICKNESS = 4096
 local THREAD = 3
 local THREAD_TRANSPARENCY = 0.15 -- noir à 85 %
 local DOT_SIZE = 12
--- Pastille : à 42 px du bord droit et du bas, 51 px de haut, 21 px de marge, filet jaune de 6 px, Oswald 700 22
-local PILL_MARGIN = 42
-local PILL_HEIGHT = 51
-local PILL_PAD = 21
-local PILL_BORDER = 6
-local PILL_INK = 0.2
-local PILL_CSS = 22
 
 local ScopeOverlay = {}
 
 local gui: ScreenGui?
-local pill: Frame
-local pillLabel: TextLabel
-local shown = false
-
--- Cette méthode permet de montrer la pastille avec la lunette, sauf HUD masqué par le joueur, lorsque l'un des deux
--- change.
-local function applyPill()
-	if pill then
-		pill.Visible = shown and not HUDRules.hudHidden(HUDState.get())
-	end
-end
 
 -- Cette méthode permet de construire la lunette une seule fois lorsqu'elle est affichée pour la première fois.
 local function build(): ScreenGui
@@ -87,67 +67,19 @@ local function build(): ScreenGui
 		ZIndex = 2,
 		Parent = lens,
 	})
-
-	-- Pastille, racine de bord du HUD (Échelle du HUD)
-	local edge = UIKit.scaledRoot(screenGui, true, true)
-	pill = UIKit.slant({
-		Name = "ScopePill",
-		Color = PC.Ink,
-		Transparency = PILL_INK,
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -PILL_MARGIN, 1, -PILL_MARGIN),
-		Size = UDim2.fromOffset(300, PILL_HEIGHT),
-		Parent = edge,
-	})
-	UIKit.slant({
-		Name = "Border",
-		Color = PC.Signal,
-		Size = UDim2.fromOffset(PILL_BORDER, PILL_HEIGHT),
-		ZIndex = 1,
-		Parent = pill,
-	})
-	pillLabel = UIKit.podiumText({
-		Name = "Label",
-		Text = "",
-		css = PILL_CSS,
-		kind = "display",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, PILL_BORDER + PILL_PAD, 0.5, 0),
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, PILL_HEIGHT),
-		ZIndex = 2,
-		Parent = pill,
-	})
-	-- Cette méthode permet de caler la pastille sur son texte lorsqu'il change (arme, niveau, langue).
-	local function fit()
-		local units = pill.AbsoluteSize.Y / PILL_HEIGHT
-		if units > 0 then
-			pill.Size = UDim2.fromOffset(pillLabel.AbsoluteSize.X / units + PILL_BORDER + 2 * PILL_PAD, PILL_HEIGHT)
-		end
-	end
-	pillLabel:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-	HUDState.onChanged(applyPill)
 	return screenGui
 end
 
--- Cette méthode permet d'afficher ou de masquer la lunette lorsque le joueur change de niveau de zoom (`level` : 1 ou 2,
--- écrit dans la pastille avec l'arme en main).
-function ScopeOverlay.setVisible(visible: boolean, level: number?)
-	HUDState.setScoped(visible) -- la lunette a son propre réticule : le crosshair de la visée simplifiée s'efface
+-- Cette méthode permet d'afficher ou de masquer la lunette lorsque le joueur change de niveau de zoom ; l'état passe par
+-- HUDState (crosshair et reste du HUD effacés tant qu'elle est affichée).
+function ScopeOverlay.setVisible(visible: boolean)
+	HUDState.setScoped(visible)
 	if not gui then
 		if not visible then
 			return
 		end
 		gui = build()
 	end
-	shown = visible
-	if visible then
-		local character = Players.LocalPlayer.Character
-		local tool = character and character:FindFirstChildOfClass("Tool")
-		local template, args = HUDRules.scopeLabel(tool and tool.Name, level or 1)
-		Locale.apply(pillLabel, template, args)
-	end
-	applyPill();
 	(gui :: ScreenGui).Enabled = visible
 end
 

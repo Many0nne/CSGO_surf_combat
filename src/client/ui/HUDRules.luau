@@ -58,19 +58,41 @@ function HUDRules.speedSegments(speed: number, count: number?): number
 	return math.clamp(math.ceil(HUDRules.speedFill(speed) * total - 1e-6), 0, total)
 end
 
--- Cette méthode permet d'écrire la pastille de la lunette (« AWP · LUNETTE ×2 ») lorsque le niveau de zoom change :
--- gabarit français et ses paramètres (Locale) ; sans arme connue, « LUNETTE ×n » seul.
-function HUDRules.scopeLabel(weapon: string?, level: number): (string, { [string]: any })
-	if type(weapon) ~= "string" or weapon == "" then
-		return "LUNETTE ×{n}", { n = level }
+-- Cette méthode permet d'écrire la ligne d'infos du classement (« FREE FOR ALL · RADOUB · 8 JOUEURS », maquette
+-- N-Classement) lorsqu'il se reconstruit : gabarit français et paramètres (Locale) ; sans map, le mode et le nombre.
+function HUDRules.leaderboardInfo(mapName: any, count: number): (string, { [string]: any })
+	if type(mapName) ~= "string" or mapName == "" then
+		return if count == 1 then "FREE FOR ALL · 1 JOUEUR" else "FREE FOR ALL · {n} JOUEURS", { n = count }
 	end
-	return "{weapon} · LUNETTE ×{n}", { weapon = HUDRules.weaponLabel(weapon), n = level }
+	local args = { map = string.upper(mapName), n = count }
+	return if count == 1 then "FREE FOR ALL · {map} · 1 JOUEUR" else "FREE FOR ALL · {map} · {n} JOUEURS", args
+end
+
+-- Cette méthode permet d'écrire les infos du mode sous le nom de la map à l'arrivée (« FREE FOR ALL · 5 MINUTES », maquette
+-- P-Arrivee) lorsque le titre s'affiche : durée de la manche en minutes. Le nombre de joueurs de la maquette n'est pas
+-- écrit : à l'arrivée, les scores ne comptent pas encore les bots (« 1 JOUEUR » mesuré en Studio pour 8).
+function HUDRules.mapTitleInfo(roundSeconds: number): (string, { [string]: any })
+	return "FREE FOR ALL · {m} MINUTES", { m = math.max(1, math.floor(roundSeconds / 60 + 0.5)) }
+end
+
+-- Cette méthode permet d'écrire la cause de la mort sous « ÉLIMINÉ » (maquette O-Elimine) lorsque l'annonce de mort
+-- arrive : « CHUTE » sans tueur, « PAR {name} · {weapon} » (nom en capitales, arme de HUDRules.killDetail) sinon ;
+-- renvoie aussi s'il faut l'icône du tir à la tête (#365).
+function HUDRules.deathCause(killer: string?, weapon: string?, headshot: boolean): (string, { [string]: any }?, boolean)
+	local detail, showHeadshot = HUDRules.killDetail(killer, weapon, headshot)
+	if not killer then
+		return detail, nil, false
+	end
+	if detail == "" then
+		return "PAR {name}", { name = string.upper(killer) }, showHeadshot
+	end
+	return "PAR {name} · {weapon}", { name = string.upper(killer), weapon = detail }, showHeadshot
 end
 
 -- Cette méthode permet de savoir si la barre d'armes s'affiche lorsque son service ou l'état du HUD change : en
--- service, HUD non masqué par le joueur, et hors lunette (la pastille de la lunette la remplace, maquette Q-Lunette).
+-- service, HUD ni masqué par le joueur ni effacé par la lunette (HUDRules.hudMasked).
 function HUDRules.weaponBarShown(inService: boolean, hud: HUDSnapshot): boolean
-	return inService and not HUDRules.hudHidden(hud) and not hud.scoped
+	return inService and not HUDRules.hudMasked(hud)
 end
 
 -- Cette méthode permet de formater un nombre de secondes en « m:ss » lorsque le timer de round est mis à jour.
@@ -248,6 +270,19 @@ function HUDRules.hudHidden(hud: HUDSnapshot): boolean
 	return hud.hidden == true and (hud.gameState == "IN_ROUND" or hud.gameState == "DEAD")
 end
 
+-- Cette méthode permet de savoir si les éléments du HUD de partie s'effacent lorsque l'état du HUD change : HUD masqué
+-- par le joueur (hudHidden), ou lunette affichée (décision de l'utilisateur, #792 : en lunette on ne voit que la
+-- lunette ; chrono, vitesse, armes, touches, kill feed, série, classement, chat et hitmarker reviennent à sa sortie).
+function HUDRules.hudMasked(hud: HUDSnapshot): boolean
+	return HUDRules.hudHidden(hud) or hud.scoped
+end
+
+-- Cette méthode permet de savoir si le hitmarker s'affiche lorsque l'état du HUD change : jamais masqué par la touche du
+-- HUD (#223), mais effacé en lunette comme le reste du HUD.
+function HUDRules.hitmarkerVisible(hud: HUDSnapshot): boolean
+	return not hud.scoped
+end
+
 -- Cette méthode permet de savoir si le crosshair de la visée simplifiée (#195) est affiché lorsque le réglage ou l'état du
 -- HUD changent : réglage actif, HUD de jeu visible (donc ni menu principal, ni mort, ni résultat), ni lunette ni menu ouvert.
 function HUDRules.crosshairVisible(hud: HUDSnapshot, enabled: boolean): boolean
@@ -349,12 +384,12 @@ end
 
 -- Cette méthode permet de savoir si l'affichage des touches est montré lorsque le réglage ou l'état du HUD changent : mode
 -- actif, HUD de jeu visible (donc ni menu, ni mort, ni résultat), menu en partie fermé, HUD non masqué par le joueur
--- (hudHidden) ; la lunette ne le masque pas.
+-- ni effacé par la lunette (hudMasked).
 function HUDRules.keyDisplayVisible(hud: HUDSnapshot, mode: string): boolean
 	return (mode == "simple" or mode == "full")
 		and HUDRules.gameHudVisible(hud.gameState)
 		and not hud.menuOpen
-		and not HUDRules.hudHidden(hud)
+		and not HUDRules.hudMasked(hud)
 end
 
 -- Affichage des touches : côté d'une touche et écart entre deux (px), marge au bas de l'écran

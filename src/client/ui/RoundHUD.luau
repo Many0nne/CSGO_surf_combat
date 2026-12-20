@@ -14,6 +14,7 @@ local EconomyRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChi
 local WalletRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WalletRules"))
 local KeyBindings = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("KeyBindings"))
 local MapSelection = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MapSelection"))
+local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
 local PerfMarkers = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PerfMarkers"))
 local UIKit = require(script.Parent.UIKit)
 local EffectClock = require(script.Parent.Parent.systems.game.EffectClock)
@@ -55,6 +56,8 @@ local LOW_BAND_CSS = 21
 local LOW_BAND_UNDER_STREAK = 12 -- écart sous la série de kills quand elle est affichée
 -- Menu en partie ouvert (#220) : le timer passe au-dessus de son voile (2) et de sa page (3), la partie continue
 local TIMER_OVER_MENU_ORDER = 4
+-- Classement ouvert : au-dessus des autres éléments du HUD (0), sous les menus (2 et plus)
+local LEADERBOARD_ORDER = 1
 -- Série de kills (#364) : crâne éclaté et nombre, sans mot ni cercle, centrés sous le timer (KillStreakRules.view).
 -- Crâne os, hachuré dès 5 kills ; nombre rouge d'impact dès 10. Pas de sang (règles Roblox sur le gore). À un palier
 -- annoncé à la voix, sans changer de taille : les éclats du hitmarker jaillissent autour du crâne, crâne en rouge d'impact et
@@ -78,28 +81,76 @@ local STREAK_GAP = 15
 local STREAK_FLASH_HOLD = 1.2
 -- Classement : largeur fixe (px), colonnes en px ; JOUEUR prend la place restante
 local LB_WIDTH = 620
-local LB_TOP = 118
-local LB_RULE_Y = 70
 local LB_ROW = 40
 local LB_VEIL_EXTRA = 420 -- largeur du voile au-delà du tableau, où il s'efface
-local LB_VEIL_TRANSPARENCY = 0.3
 local COL_RANK = 36
 local COL_NAME = 56
 local COL_STATS = { 80, 72, 64 } -- KILLS, MORTS, K/M
--- Réapparition : bloc en bas au centre sur un fondu de bord (une seule image, #247), scène désaturée sans voile plein
-local RESPAWN_SCRIM_SIZE = Vector2.new(520, 230)
-local RESPAWN_SCRIM_TRANSPARENCY = 0.2
-local RESPAWN_WIDTH = 400
-local RESPAWN_HEIGHT = 196
-local RESPAWN_BOTTOM = 40
--- Icône du tir à la tête (#365) après l'arme, sous le nom du tueur : un peu plus haute que les lettres (16 px)
-local RESPAWN_HEADSHOT_SIZE = 18
--- Conseil d'un débutant (#291) sous « RÉAPPARITION » : une ligne plus large que le bloc, fondu de bord agrandi d'autant
-local RESPAWN_TIP_GAP = 8
-local RESPAWN_TIP_HEIGHT = 24
-local RESPAWN_TIP_WIDTH = 680
-local RESPAWN_TIP_SIZE = 18
-local RESPAWN_TIP_SCRIM_SIZE = Vector2.new(780, 270)
+-- Classement de Tab, charte Podium (maquette N-Classement, px à 1080p dans la racine Podium) : tableau de 1050 px
+-- centré à 165 px du haut ; titre Oswald 66 et ligne d'infos à droite, 18 px, barre jaune des colonnes de 48 px, lignes
+-- de 69 px tous les 75 (réduites au-delà de 8, PodiumRules.fitRows), rappel de la touche 21 px sous la dernière
+local BOARD_TOP = 165
+local BOARD_WIDTH = 1050
+local BOARD_VEIL = 0.45 -- encre à 55 %
+local BOARD_TITLE_CSS = 66
+local BOARD_TITLE_HEIGHT = 66
+local BOARD_INFO_CSS = 20
+local BOARD_BAR_TOP = BOARD_TITLE_HEIGHT + 18
+local BOARD_BAR_HEIGHT = 48
+local BOARD_HEAD_CSS = 20
+local BOARD_PAD_LEFT = 33
+local BOARD_PAD_RIGHT = 27
+local BOARD_COL_RANK = 90
+local BOARD_COL_STAT = 135
+local BOARD_ROW_HEIGHT = 69
+local BOARD_ROW_GAP = 6
+local BOARD_ROW_MIN = 45
+local BOARD_ROWS_SHOWN = 8 -- lignes de la maquette avant réduction
+local BOARD_LIST_HEIGHT = BOARD_ROWS_SHOWN * (BOARD_ROW_HEIGHT + BOARD_ROW_GAP)
+local BOARD_ROW_INK = 0.1 -- lignes à 90 %
+local BOARD_ME_TINT = 0.86 -- ligne du joueur : jaune à 14 %
+local BOARD_ME_BORDER = 6
+local BOARD_RANK_CSS = 30
+local BOARD_RANK_BOX = 45
+local BOARD_NAME_CSS = 26
+local BOARD_BOT_CSS = 16
+local BOARD_YOU_CSS = 18
+local BOT_TEXT = Color3.fromRGB(138, 144, 155) -- #8A909B
+local BOARD_HINT_GAP = 15
+local BOARD_HINT_HEIGHT = 42
+local BOARD_HINT_CSS = 20
+local BOARD_HINT_TOP_GAP = 21
+-- Écran de mort, charte Podium (maquette O-Elimine) : bloc rouge de 144 px à y 375, ombre d'encre de 15 px, cause sur une
+-- pastille d'encre de 51 px 21 px dessous ; « RÉAPPARITION » et chiffre jaune Oswald 72 à y 705, barre de 390 x 12
+-- inclinée de 20° 15 px dessous ; vignettage rouge à 35 % sur les bords ; conseil d'un débutant (#291) sous la barre
+local DEATH_TITLE_TOP = 375
+local DEATH_TITLE_HEIGHT = 144
+local DEATH_TITLE_PAD = 72
+local DEATH_TITLE_CSS = 120
+local DEATH_SHADOW = 15
+local DEATH_GAP = 21
+local DEATH_CAUSE_HEIGHT = 51
+local DEATH_CAUSE_PAD = 27
+local DEATH_CAUSE_CSS = 27
+local DEATH_HEADSHOT = 30
+local DEATH_COUNT_TOP = 705
+local DEATH_COUNT_HEIGHT = 72
+local DEATH_COUNT_WIDTH = 48
+local DEATH_COUNT_GAP = 21
+local DEATH_COUNT_CSS = 72
+local DEATH_LABEL_CSS = 21
+local DEATH_BAR_GAP = 15
+local DEATH_BAR = Vector2.new(390, 12)
+local DEATH_BAR_ANGLE = 20
+local DEATH_BAR_BACK = 0.8 -- blanc à 20 %
+local DEATH_TIP_TOP = DEATH_COUNT_TOP + DEATH_COUNT_HEIGHT + DEATH_BAR_GAP + 12 + 30
+local DEATH_TIP_HEIGHT = 45
+local DEATH_TIP_PAD = 24
+local DEATH_TIP_CSS = 20
+local DEATH_TIP_INK = 0.22
+local DEATH_BRIGHTNESS = -0.12 -- scène grisée et assombrie (grayscale + brightness 0,75 de la maquette)
+local VIGNETTE_DEPTH = 0.3 -- part de l'écran couverte par chaque bande du vignettage
+local VIGNETTE_EDGE = 0.65 -- rouge à 35 % au bord
 -- Fin de round : même voile central que le classement, un peu plus dense ; sous le vainqueur, podium et ligne du joueur
 -- hors podium (#295) en lignes du classement, à `RESULT_BOARD_TOP` px du haut, ligne du joueur après un écart
 local RESULT_WIDTH = 720
@@ -124,11 +175,20 @@ local RESULT_HEIGHT = RESULT_BOARD_TOP
 	+ RESULT_CREDITS_HEIGHT
 	+ RESULT_NEXT_GAP
 	+ RESULT_NEXT_HEIGHT
--- Nom de la map à l'arrivée dans une manche sur une nouvelle map (#594) : « MAP » en ambre sur un filet, nom en os géant,
--- sous le timer, MAP_TITLE_HOLD secondes puis fondu
-local MAP_TITLE_TOP = 150
-local MAP_TITLE_WIDTH = 640
-local MAP_TITLE_SIZE = 64
+-- Nom de la map à l'arrivée dans une manche sur une nouvelle map (#594), charte Podium (maquette P-Arrivee, px à 1080p) :
+-- pastille jaune « MAP » de 39 px à y 177, nom Oswald 144 à ombre d'encre de 9 px, infos du mode dessous (9 px d'écart),
+-- MAP_TITLE_HOLD secondes puis fondu
+local MAP_TITLE_TOP = 177
+local MAP_TITLE_WIDTH = 1600
+local MAP_PILL_HEIGHT = 39
+local MAP_PILL_PAD = 18
+local MAP_PILL_CSS = 21
+local MAP_TITLE_GAP = 9
+local MAP_TITLE_CSS = 144
+local MAP_TITLE_HEIGHT = 137 -- 144 x 0,95
+local MAP_TITLE_SHADOW = 9
+local MAP_INFO_CSS = 21
+local MAP_INFO_HEIGHT = 30
 local MAP_TITLE_HOLD = 2.5
 
 local gui: ScreenGui
@@ -166,20 +226,19 @@ local leaderboardDirty = false
 local lastSorted: { HUDRules.Score }? = nil
 local rebuildLeaderboard: () -> ()
 local timedScores: (scores: { [number]: HUDRules.Score }) -> ()
+local leaderboardInfo: TextLabel -- « FREE FOR ALL · MAP · n JOUEURS »
+local leaderboardHint: Frame
+local podiumRoot: Frame -- racine Podium (1080p) : classement, écran de mort, nom de la map
 local respawnRoot: Frame
-local respawnScrim: ImageLabel
-local respawnTipScrim: ImageLabel
 local respawnPanel: Frame
 local respawnCount: TextLabel
-local respawnCountShadow: TextLabel
 local respawnCountScale: UIScale
 local respawnLabel: TextLabel
-local respawnTitle: TextLabel
-local respawnTitleShadow: TextLabel
-local respawnKiller: TextLabel
-local respawnKillerShadow: TextLabel
-local respawnDetail: TextLabel
+local respawnCause: Frame
+local respawnSub: TextLabel
 local respawnHeadshot: Frame
+local respawnBarFill: Frame
+local respawnTipBox: Frame
 local respawnTip: TextLabel
 local deathGrade: ColorCorrectionEffect
 local resultRoot: Frame
@@ -198,6 +257,7 @@ local resultNextName: { TextLabel }
 local resultVote: MapVotePanel.Panel? = nil
 local mapTitle: Frame
 local mapTitleName: { TextLabel }
+local mapTitleInfo: { TextLabel } -- « FREE FOR ALL · 5 MINUTES » et son ombre
 -- Transparences de repos des éléments du nom de map, rendues à chaque apparition (le fondu de sortie les met à 1)
 local mapTitleRest: { [Instance]: { [string]: number } } = {}
 local mapTitleTask: thread?
@@ -299,11 +359,12 @@ end
 
 -- Cette méthode permet d'afficher ou masquer l'indicateur de série lorsque la série ou le menu en partie change : visible
 -- dès le double kill, jamais sous le menu en partie (le titre « MENU » est juste sous le timer) ni HUD masqué par le
--- joueur (HUDRules.hudHidden). La bande de fin de manche suit la même règle et passe sous la série quand elle est là.
+-- joueur ou lunette affichée (HUDRules.hudMasked). La bande de fin de manche suit la même règle et passe sous la
+-- série quand elle est là.
 local function applyStreakVisible()
 	if streakRow then
 		local hud = HUDState.get()
-		local free = not HUDRules.roundTimerOverMenu(hud) and not HUDRules.hudHidden(hud)
+		local free = not HUDRules.roundTimerOverMenu(hud) and not HUDRules.hudMasked(hud)
 		streakRow.Visible = streakShown and free
 		if lowBand then
 			lowBand.Visible = lowTime and free
@@ -596,74 +657,168 @@ local function columnHeaders(parent: GuiObject, y: number)
 	fillColumns(columns, { "#", "JOUEUR", "KILLS", "MORTS", "K/M" }, { h, h, h, h, h }, { m, m, m, m, m }, 16)
 end
 
--- Cette méthode permet de construire le classement (voile sombre central sans panneau, titre sur un filet ambre,
--- en-têtes, liste) lorsque le HUD est initialisé.
+-- Cette méthode permet de poser les cellules d'une ligne du classement Podium (rang, joueur, KILLS, MORTS, K/M, colonnes
+-- de la maquette N-Classement) dans `row` lorsqu'un en-tête ou une ligne est construit ; `cells` donne texte, police,
+-- taille (px de maquette) et couleur de chaque cellule.
+local function podiumCells(
+	row: GuiObject,
+	cells: { { text: string, font: Font, css: number, color: Color3, rich: boolean? } }
+)
+	local name = BOARD_WIDTH - BOARD_PAD_LEFT - BOARD_PAD_RIGHT - BOARD_COL_RANK - 3 * BOARD_COL_STAT
+	local columns = {
+		{ x = BOARD_PAD_LEFT, width = BOARD_COL_RANK, align = Enum.TextXAlignment.Left },
+		{ x = BOARD_PAD_LEFT + BOARD_COL_RANK, width = name, align = Enum.TextXAlignment.Left },
+	}
+	for i = 1, 3 do
+		table.insert(columns, {
+			x = BOARD_WIDTH - BOARD_PAD_RIGHT - (4 - i) * BOARD_COL_STAT,
+			width = BOARD_COL_STAT,
+			align = Enum.TextXAlignment.Right,
+		})
+	end
+	for i, cell in cells do
+		local column = columns[i]
+		UIKit.podiumText({
+			Name = "Cell" .. i,
+			Text = cell.text,
+			RichText = cell.rich == true,
+			css = cell.css,
+			kind = if cell.font.Family == PF.Display.Family then "display" else "body",
+			FontFace = cell.font,
+			TextColor3 = cell.color,
+			TextXAlignment = column.align,
+			TextTruncate = if i == 2 then Enum.TextTruncate.AtEnd else Enum.TextTruncate.None,
+			Position = UDim2.fromOffset(column.x, 0),
+			Size = UDim2.new(0, column.width, 1, 0),
+			ZIndex = 3,
+			Parent = row,
+		})
+	end
+end
+
+-- Cette méthode permet de construire le classement de Tab, charte Podium (maquette N-Classement) lorsque le HUD est
+-- initialisé : voile d'encre, titre CLASSEMENT et ligne « FREE FOR ALL · MAP · n JOUEURS », barre jaune des colonnes,
+-- liste, rappel de la touche dessous.
 local function buildLeaderboard(root: Frame)
-	leaderboard = UIKit.create("Frame", {
+	leaderboard = UIKit.frame({
 		Name = "Leaderboard",
 		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
 		Size = UDim2.fromScale(1, 1),
 		Visible = false,
 		Parent = root,
 	})
-	local veil = UIKit.frame({
+	UIKit.frame({
 		Name = "Veil",
-		BackgroundColor3 = C.Scrim,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromScale(0.5, 0),
-		Size = UDim2.new(0, LB_WIDTH + LB_VEIL_EXTRA, 1, 0),
+		BackgroundColor3 = PC.Ink,
+		BackgroundTransparency = BOARD_VEIL,
+		Size = UDim2.fromScale(1, 1),
 		Parent = leaderboard,
 	})
-	UIKit.create("UIGradient", {
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.3, LB_VEIL_TRANSPARENCY),
-			NumberSequenceKeypoint.new(0.7, LB_VEIL_TRANSPARENCY),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-		Parent = veil,
-	})
-
-	local holder = UIKit.frame({
+	local board = UIKit.frame({
 		Name = "Board",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, LB_TOP),
-		Size = UDim2.new(0, LB_WIDTH, 1, -LB_TOP),
+		Position = UDim2.new(0.5, 0, 0, BOARD_TOP),
+		Size = UDim2.fromOffset(BOARD_WIDTH, 900),
+		ZIndex = 2,
 		Parent = leaderboard,
 	})
-	local head = UIKit.frame({
-		Name = "Title",
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(LB_WIDTH, 60),
-		Parent = holder,
-	})
-	shadowedText(head, {
+	UIKit.podiumText({
 		Name = "Title",
 		Text = "CLASSEMENT",
-		FontFace = F.Display,
-		TextSize = 46,
-		TextColor3 = C.Bone,
-		Size = UDim2.fromOffset(400, 52),
-	}, 3) -- à 5 px, l'ombre se lisait comme un second titre (#308)
-	UIKit.frame({
-		Name = "Rule",
-		BackgroundColor3 = C.Accent,
-		Position = UDim2.fromOffset(0, LB_RULE_Y),
-		Size = UDim2.fromOffset(LB_WIDTH, 3),
-		Parent = holder,
+		css = BOARD_TITLE_CSS,
+		kind = "display",
+		Size = UDim2.fromOffset(BOARD_WIDTH / 2, BOARD_TITLE_HEIGHT),
+		ZIndex = 3,
+		Parent = board,
 	})
-
-	columnHeaders(holder, LB_RULE_Y + 4)
-
+	leaderboardInfo = UIKit.podiumText({
+		Name = "Info",
+		Text = "",
+		css = BOARD_INFO_CSS,
+		FontFace = PF.BodyBold,
+		TextColor3 = PC.SubText,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextYAlignment = Enum.TextYAlignment.Bottom,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromOffset(BOARD_WIDTH, 0),
+		Size = UDim2.fromOffset(BOARD_WIDTH / 2, BOARD_TITLE_HEIGHT - 6),
+		ZIndex = 3,
+		Parent = board,
+	})
+	local bar = UIKit.frame({
+		Name = "Columns",
+		BackgroundColor3 = PC.Signal,
+		Position = UDim2.fromOffset(0, BOARD_BAR_TOP),
+		Size = UDim2.fromOffset(BOARD_WIDTH, BOARD_BAR_HEIGHT),
+		ZIndex = 2,
+		Parent = board,
+	})
+	local h = PF.DisplaySemi
+	local ink = PC.Ink
+	podiumCells(bar, {
+		{ text = "#", font = h, css = BOARD_HEAD_CSS, color = ink },
+		{ text = "JOUEUR", font = h, css = BOARD_HEAD_CSS, color = ink },
+		{ text = "KILLS", font = h, css = BOARD_HEAD_CSS, color = ink },
+		{ text = "MORTS", font = h, css = BOARD_HEAD_CSS, color = ink },
+		{ text = "K/M", font = h, css = BOARD_HEAD_CSS, color = ink },
+	})
 	leaderboardList = UIKit.frame({
 		Name = "Rows",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, LB_RULE_Y + 4 + LB_ROW),
-		Size = UDim2.new(1, 0, 1, -(LB_RULE_Y + 4 + LB_ROW)),
-		Parent = holder,
+		Position = UDim2.fromOffset(0, BOARD_BAR_TOP + BOARD_BAR_HEIGHT + BOARD_ROW_GAP),
+		Size = UDim2.fromOffset(BOARD_WIDTH, BOARD_LIST_HEIGHT),
+		ZIndex = 2,
+		Parent = board,
 	})
+	-- Rappel de la touche sous la dernière ligne (placé par rebuildLeaderboard)
+	leaderboardHint = UIKit.frame({
+		Name = "Hint",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(BOARD_WIDTH, BOARD_HINT_HEIGHT),
+		ZIndex = 2,
+		Parent = board,
+	})
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, BOARD_HINT_GAP),
+		Parent = leaderboardHint,
+	})
+	for order, part in { { text = "MAINTIENS" }, { key = "TAB" }, { text = "POUR GARDER LE CLASSEMENT" } } do
+		if part.key then
+			local cap = UIKit.podiumText({
+				Name = "Key",
+				Text = part.key,
+				css = BOARD_HINT_CSS,
+				kind = "display",
+				TextColor3 = PC.Ink,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				BackgroundTransparency = 0,
+				BackgroundColor3 = PC.Keycap,
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromOffset(0, BOARD_HINT_HEIGHT),
+				LayoutOrder = order,
+				ZIndex = 3,
+				Parent = leaderboardHint,
+			})
+			UIKit.padding(cap, 0, 14, 0, 14)
+		else
+			UIKit.podiumText({
+				Name = "Text" .. order,
+				Text = part.text,
+				css = BOARD_HINT_CSS,
+				FontFace = PF.BodyBold,
+				TextColor3 = PC.SubText,
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromOffset(0, BOARD_HINT_HEIGHT),
+				LayoutOrder = order,
+				ZIndex = 3,
+				Parent = leaderboardHint,
+			})
+		end
+	end
 end
 
 -- Cette méthode permet d'afficher le classement en fondu et de faire glisser ses lignes une à une lorsque Tab est enfoncé.
@@ -690,8 +845,103 @@ end
 
 -- ── Réapparition ───────────────────────────────────────────────────────────────
 
--- Cette méthode permet de construire l'écran de mort (fondu sombre en bas au centre, « ÉLIMINÉ » en rouge d'impact,
--- compte à rebours en chiffres os à ombre, libellé ambré) lorsque le HUD est initialisé ; la scène reste visible, désaturée.
+-- Cette méthode permet de poser une bande rouge en bord d'écran qui s'efface vers le centre (vignettage de la maquette
+-- O-Elimine, sans image : un dégradé radial n'existe pas dans Roblox) lorsque l'écran de mort est construit.
+local function vignetteBand(parent: Frame, side: "Left" | "Right" | "Top" | "Bottom")
+	local horizontal = side == "Left" or side == "Right"
+	local band = UIKit.frame({
+		Name = "Vignette" .. side,
+		BackgroundColor3 = PC.Eliminated,
+		BackgroundTransparency = 0,
+		AnchorPoint = Vector2.new(if side == "Right" then 1 else 0, if side == "Bottom" then 1 else 0),
+		Position = UDim2.fromScale(if side == "Right" then 1 else 0, if side == "Bottom" then 1 else 0),
+		Size = if horizontal then UDim2.fromScale(VIGNETTE_DEPTH, 1) else UDim2.fromScale(1, VIGNETTE_DEPTH),
+		Parent = parent,
+	})
+	-- Le dégradé va du bord (opaque à 35 %) vers l'intérieur (transparent)
+	UIKit.create("UIGradient", {
+		Rotation = if side == "Left" then 0 elseif side == "Right" then 180 elseif side == "Top" then 90 else -90,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, VIGNETTE_EDGE),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+		Parent = band,
+	})
+end
+
+-- Cette méthode permet de poser un bloc incliné à contenu droit centré (texte, puis icône du tir à la tête si `icon`)
+-- lorsque l'écran de mort est construit ; il se cale sur son contenu. Renvoie le bloc, son texte et l'icône.
+local function centeredSlant(
+	parent: GuiObject,
+	props: {
+		name: string,
+		top: number,
+		height: number,
+		pad: number,
+		color: Color3,
+		text: string,
+		css: number,
+		font: Font,
+		icon: number?,
+	}
+): (Frame, TextLabel, Frame?)
+	local box = UIKit.slant({
+		Name = props.name,
+		Color = props.color,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, props.top),
+		Size = UDim2.fromOffset(2 * props.pad, props.height),
+		ZIndex = 2,
+		Parent = parent,
+	})
+	local content = UIKit.frame({
+		Name = "Content",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, props.height),
+		ZIndex = 3,
+		Parent = box,
+	})
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 9),
+		Parent = content,
+	})
+	local label = UIKit.podiumText({
+		Name = "Label",
+		Text = props.text,
+		css = props.css,
+		kind = "display",
+		FontFace = props.font,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, props.height),
+		LayoutOrder = 1,
+		ZIndex = 3,
+		Parent = content,
+	})
+	local icon = if props.icon
+		then UIKit.headshotIcon(content, props.icon, 1, { LayoutOrder = 2, Visible = false, ZIndex = 3 })
+		else nil
+	-- Cette méthode permet de caler le bloc sur son contenu lorsqu'il change.
+	local function fit()
+		local units = box.AbsoluteSize.Y / props.height
+		if units > 0 then
+			box.Size = UDim2.fromOffset(content.AbsoluteSize.X / units + 2 * props.pad, props.height)
+		end
+	end
+	content:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	task.defer(fit)
+	return box, label, icon
+end
+
+-- Cette méthode permet de construire l'écran de mort, charte Podium (maquette O-Elimine) lorsque le HUD est initialisé :
+-- vignettage rouge, bloc rouge « ÉLIMINÉ » à ombre d'encre, pastille d'encre de la cause (CHUTE, ou PAR tueur · arme),
+-- « RÉAPPARITION » et décompte jaune, barre de progression, conseil d'un débutant (#291) dessous. La scène est grisée
+-- (`deathGrade`).
 local function buildRespawnOverlay(root: Frame)
 	respawnRoot = UIKit.frame({
 		Name = "Respawn",
@@ -700,135 +950,192 @@ local function buildRespawnOverlay(root: Frame)
 		Visible = false,
 		Parent = root,
 	})
-	respawnScrim = UIKit.cornerScrim(respawnRoot, "Bottom", RESPAWN_SCRIM_SIZE, 1)
-	-- Fondu agrandi, montré à la place du premier quand un conseil est affiché (#291)
-	respawnTipScrim = UIKit.cornerScrim(respawnRoot, "Bottom", RESPAWN_TIP_SCRIM_SIZE, 1)
-	respawnTipScrim.Visible = false
-	respawnPanel = UIKit.create("Frame", {
+	for _, side in { "Left", "Right", "Top", "Bottom" } do
+		vignetteBand(respawnRoot, side :: any)
+	end
+	respawnPanel = UIKit.frame({
 		Name = "Panel",
 		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -RESPAWN_BOTTOM),
-		Size = UDim2.fromOffset(RESPAWN_WIDTH, RESPAWN_HEIGHT),
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 2,
 		Parent = respawnRoot,
 	})
-	local centered = Enum.TextXAlignment.Center
-	respawnTitle, respawnTitleShadow = shadowedText(respawnPanel, {
-		Name = "Eliminated",
-		Text = "ÉLIMINÉ",
-		FontFace = F.Display,
-		TextSize = 30,
-		TextColor3 = C.HitRed,
-		TextXAlignment = centered,
-		Size = UDim2.new(1, 0, 0, 36),
-	}, 3)
-	-- Qui m'a tué (#102) : nom du tueur en os, arme et tir à la tête en ambre ; « CHUTE » sans tueur
-	respawnKiller, respawnKillerShadow = shadowedText(respawnPanel, {
-		Name = "Killer",
-		Text = "",
-		FontFace = F.Display,
-		TextSize = 30,
-		TextColor3 = C.Bone,
-		TextXAlignment = centered,
-		Position = UDim2.fromOffset(0, 36),
-		Size = UDim2.new(1, 0, 0, 34),
-	}, 3)
-	-- Arme puis icône du tir à la tête (#365, à la place du mot « TÊTE »), centrées ensemble
-	local detailRow = UIKit.frame({
-		Name = "Detail",
+	-- Ombre d'encre décalée de 15 px sous le bloc « ÉLIMINÉ », de la même largeur
+	local shadow = UIKit.slant({
+		Name = "TitleShadow",
+		Color = PC.Ink,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, DEATH_SHADOW, 0, DEATH_TITLE_TOP + DEATH_SHADOW),
+		Size = UDim2.fromOffset(2 * DEATH_TITLE_PAD, DEATH_TITLE_HEIGHT),
+		ZIndex = 1,
+		Parent = respawnPanel,
+	})
+	local titleBox = centeredSlant(respawnPanel, {
+		name = "Title",
+		top = DEATH_TITLE_TOP,
+		height = DEATH_TITLE_HEIGHT,
+		pad = DEATH_TITLE_PAD,
+		color = PC.Eliminated,
+		text = "ÉLIMINÉ",
+		css = DEATH_TITLE_CSS,
+		font = PF.Display,
+	})
+	titleBox:GetPropertyChangedSignal("Size"):Connect(function()
+		shadow.Size = titleBox.Size
+	end)
+	-- Cause : pastille d'encre, texte et icône du tir à la tête (#365) centrés ensemble
+	local icon
+	respawnCause, respawnSub, icon = centeredSlant(respawnPanel, {
+		name = "Cause",
+		top = DEATH_TITLE_TOP + DEATH_TITLE_HEIGHT + DEATH_GAP,
+		height = DEATH_CAUSE_HEIGHT,
+		pad = DEATH_CAUSE_PAD,
+		color = PC.Ink,
+		text = "",
+		css = DEATH_CAUSE_CSS,
+		font = PF.DisplaySemi,
+		icon = DEATH_HEADSHOT,
+	})
+	respawnHeadshot = icon :: Frame
+	-- Décompte : « RÉAPPARITION » et chiffre jaune centrés ensemble, puis la barre
+	local countRow = UIKit.frame({
+		Name = "CountRow",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 68),
-		Size = UDim2.new(1, 0, 0, 20),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, DEATH_COUNT_TOP),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, DEATH_COUNT_HEIGHT),
+		ZIndex = 2,
 		Parent = respawnPanel,
 	})
 	UIKit.create("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		VerticalAlignment = Enum.VerticalAlignment.Center,
 		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, 4),
-		Parent = detailRow,
+		Padding = UDim.new(0, DEATH_COUNT_GAP),
+		Parent = countRow,
 	})
-	respawnDetail = UIKit.text({
-		Name = "Text",
-		Text = "",
-		FontFace = F.DisplayMedium,
-		TextSize = UITheme.TextSize.Min,
-		TextColor3 = C.Accent,
+	respawnLabel = UIKit.podiumText({
+		Name = "Label",
+		Text = "RÉAPPARITION",
+		css = DEATH_LABEL_CSS,
+		FontFace = PF.BodyBold,
 		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromScale(0, 1),
+		Size = UDim2.fromOffset(0, DEATH_COUNT_HEIGHT),
 		LayoutOrder = 1,
-		Parent = detailRow,
+		ZIndex = 3,
+		Parent = countRow,
 	})
-	respawnHeadshot = UIKit.headshotIcon(detailRow, RESPAWN_HEADSHOT_SIZE, 1, { LayoutOrder = 2, Visible = false })
-	-- Chiffre et ombre dans un cadre commun : la pulsation les agrandit ensemble
 	local count = UIKit.frame({
 		Name = "Count",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 86),
-		Size = UDim2.new(1, 0, 0, 84),
-		Parent = respawnPanel,
+		Size = UDim2.fromOffset(DEATH_COUNT_WIDTH, DEATH_COUNT_HEIGHT),
+		LayoutOrder = 2,
+		ZIndex = 3,
+		Parent = countRow,
 	})
 	respawnCountScale = UIKit.create("UIScale", { Parent = count })
-	respawnCount, respawnCountShadow = shadowedText(count, {
+	respawnCount = UIKit.podiumText({
 		Name = "Count",
 		Text = "3",
-		FontFace = F.Display,
-		TextSize = 80,
-		TextColor3 = C.Bone,
-		TextXAlignment = centered,
-		Size = UDim2.fromScale(1, 1),
-	}, 4)
-	respawnLabel = UIKit.text({
-		Name = "Label",
-		Text = "RÉAPPARITION",
-		FontFace = F.DisplayMedium,
-		TextSize = UITheme.TextSize.Min,
-		TextColor3 = C.Accent,
-		TextXAlignment = centered,
-		Position = UDim2.fromOffset(0, 170),
-		Size = UDim2.new(1, 0, 0, 20),
+		css = DEATH_COUNT_CSS,
+		kind = "display",
+		TextColor3 = PC.Signal,
+		Size = UDim2.fromOffset(DEATH_COUNT_WIDTH, DEATH_COUNT_HEIGHT),
+		ZIndex = 3,
+		Parent = count,
+	})
+	local bar = UIKit.frame({
+		Name = "Bar",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, DEATH_COUNT_TOP + DEATH_COUNT_HEIGHT + DEATH_BAR_GAP),
+		Size = UDim2.fromOffset(DEATH_BAR.X, DEATH_BAR.Y),
+		ZIndex = 2,
 		Parent = respawnPanel,
 	})
-	-- Conseil d'un débutant (#291) : thème en ambre puis phrase en os, texte courant (Oswald regular) ; masqué sinon
-	respawnTip = UIKit.text({
+	UIKit.slant({
+		Name = "Back",
+		Color = PC.Text,
+		Transparency = DEATH_BAR_BACK,
+		Angle = DEATH_BAR_ANGLE,
+		Size = UDim2.fromOffset(DEATH_BAR.X, DEATH_BAR.Y),
+		Parent = bar,
+	})
+	local fillHolder = UIKit.frame({
+		Name = "FillClip",
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		Position = UDim2.fromOffset(-PodiumRules.skewShift(DEATH_BAR.Y, DEATH_BAR_ANGLE) / 2, 0),
+		Size = UDim2.fromOffset(0, DEATH_BAR.Y),
+		ZIndex = 2,
+		Parent = bar,
+	})
+	UIKit.slant({
+		Name = "Fill",
+		Color = PC.Signal,
+		Angle = DEATH_BAR_ANGLE,
+		Position = UDim2.fromOffset(PodiumRules.skewShift(DEATH_BAR.Y, DEATH_BAR_ANGLE) / 2, 0),
+		Size = UDim2.fromOffset(DEATH_BAR.X, DEATH_BAR.Y),
+		Parent = fillHolder,
+	})
+	respawnBarFill = fillHolder
+	-- Conseil d'un débutant (#291) : pastille d'encre sous la barre, thème en blanc puis la phrase ; masqué sinon
+	respawnTipBox = UIKit.slant({
 		Name = "Tip",
+		Color = PC.Ink,
+		Transparency = DEATH_TIP_INK,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, DEATH_TIP_TOP),
+		Size = UDim2.fromOffset(600, DEATH_TIP_HEIGHT),
+		Visible = false,
+		ZIndex = 2,
+		Parent = respawnPanel,
+	})
+	respawnTip = UIKit.podiumText({
+		Name = "Label",
 		Text = "",
 		RichText = true,
-		Visible = false,
-		FontFace = F.DisplayText,
-		TextSize = RESPAWN_TIP_SIZE,
-		TextColor3 = C.Bone,
-		TextXAlignment = centered,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, RESPAWN_HEIGHT + RESPAWN_TIP_GAP),
-		Size = UDim2.fromOffset(RESPAWN_TIP_WIDTH, RESPAWN_TIP_HEIGHT),
-		Parent = respawnPanel,
+		css = DEATH_TIP_CSS,
+		FontFace = PF.BodyBold,
+		TextColor3 = PC.SubText,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, DEATH_TIP_HEIGHT),
+		ZIndex = 3,
+		Parent = respawnTipBox,
 	})
+	-- Cette méthode permet de caler la pastille du conseil sur son texte lorsqu'il change.
+	local function fitTip()
+		local units = respawnTipBox.AbsoluteSize.Y / DEATH_TIP_HEIGHT
+		if units > 0 then
+			respawnTipBox.Size =
+				UDim2.fromOffset(respawnTip.AbsoluteSize.X / units + 2 * DEATH_TIP_PAD, DEATH_TIP_HEIGHT)
+		end
+	end
+	respawnTip:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitTip)
 end
 
--- Cette méthode permet d'écrire le titre, le nom et le détail de l'écran de mort lorsqu'ils changent (titre et nom
--- doublés de leur ombre).
-local function setRespawnLines(title: string, killer: string, detail: string, headshot: boolean?)
-	Locale.apply(respawnTitle, title)
-	Locale.apply(respawnTitleShadow, title)
-	respawnKiller.Text = killer
-	respawnKillerShadow.Text = killer
-	Locale.apply(respawnDetail, detail)
+-- Cette méthode permet d'écrire la cause de la mort (CHUTE, ou PAR tueur · arme, HUDRules.deathCause) et l'icône du tir
+-- à la tête lorsqu'elle est connue ; vide tant que l'annonce n'est pas arrivée.
+local function setRespawnCause(template: string, args: { [string]: any }?, headshot: boolean?)
+	if template == "" then
+		respawnSub.Text = ""
+	else
+		Locale.apply(respawnSub, template, args)
+	end
+	respawnCause.Visible = template ~= ""
 	respawnHeadshot.Visible = headshot == true
 end
 
 -- Cette méthode permet d'afficher le nouveau chiffre du compte à rebours avec une pulsation lorsqu'une seconde passe.
 local function popCount(value: number)
-	local text = tostring(value)
-	respawnCount.Text = text
-	respawnCountShadow.Text = text
+	respawnCount.Text = tostring(value)
 	respawnCount.TextTransparency = 1
-	respawnCountShadow.TextTransparency = 1
 	respawnCountScale.Scale = 1.4
 	UIKit.tween(respawnCount, Motion.Pop, { TextTransparency = 0 })
-	UIKit.tween(respawnCountShadow, Motion.Pop, { TextTransparency = 0.35 })
 	UIKit.tween(respawnCountScale, Motion.Pop, { Scale = 1 })
 end
 
@@ -1037,44 +1344,85 @@ local function buildResultBanner(root: Frame)
 	resultVote = MapVotePanel.build(resultContent, RESULT_WIDTH)
 end
 
--- Cette méthode permet de construire le nom de la map affiché à l'arrivée sur une nouvelle map (#594) lorsque le HUD est
--- initialisé : « MAP » en ambre, filet ambre, nom en os géant, sous le timer ; masqué au repos.
+-- Cette méthode permet de construire le nom de la map affiché à l'arrivée sur une nouvelle map (#594), charte Podium
+-- (maquette P-Arrivee), lorsque le HUD est initialisé : pastille jaune « MAP », nom en Oswald 144 à ombre d'encre, infos
+-- du mode dessous ; masqué au repos.
 local function buildMapTitle(root: Frame)
 	mapTitle = UIKit.frame({
 		Name = "MapTitle",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, MAP_TITLE_TOP),
-		Size = UDim2.fromOffset(MAP_TITLE_WIDTH, 34 + MAP_TITLE_SIZE),
+		Size = UDim2.fromOffset(
+			MAP_TITLE_WIDTH,
+			MAP_PILL_HEIGHT + 2 * MAP_TITLE_GAP + MAP_TITLE_HEIGHT + MAP_INFO_HEIGHT
+		),
 		Visible = false,
 		Parent = root,
 	})
-	UIKit.accentLabel(mapTitle, {
+	local pill = UIKit.slant({
 		Name = "Over",
-		Text = "MAP",
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.new(1, 0, 0, 20),
-	})
-	UIKit.frame({
-		Name = "Rule",
-		BackgroundColor3 = C.Accent,
+		Color = PC.Signal,
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 26),
-		Size = UDim2.fromOffset(160, 3),
+		Position = UDim2.fromScale(0.5, 0),
+		Size = UDim2.fromOffset(2 * MAP_PILL_PAD, MAP_PILL_HEIGHT),
 		Parent = mapTitle,
 	})
-	local nameText, nameShadow = shadowedText(mapTitle, {
-		Name = "MapName",
-		Text = "",
-		FontFace = F.Display,
-		TextSize = MAP_TITLE_SIZE,
-		TextColor3 = C.Bone,
+	local over = UIKit.podiumText({
+		Name = "Label",
+		Text = "MAP",
+		css = MAP_PILL_CSS,
+		kind = "display",
+		TextColor3 = PC.Ink,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		Position = UDim2.fromOffset(0, 32),
-		Size = UDim2.new(1, 0, 0, MAP_TITLE_SIZE + 4),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, MAP_PILL_HEIGHT),
 		ZIndex = 2,
-	}, 4)
-	mapTitleName = { nameText, nameShadow }
+		Parent = pill,
+	})
+	-- Cette méthode permet de caler la pastille sur son texte lorsqu'il est mesuré.
+	local function fitPill()
+		local units = pill.AbsoluteSize.Y / MAP_PILL_HEIGHT
+		if units > 0 then
+			pill.Size = UDim2.fromOffset(over.AbsoluteSize.X / units + 2 * MAP_PILL_PAD, MAP_PILL_HEIGHT)
+		end
+	end
+	over:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitPill)
+	task.defer(fitPill)
+	local nameTop = MAP_PILL_HEIGHT + MAP_TITLE_GAP
+	local names = {}
+	for _, layer in { { shadow = true, offset = MAP_TITLE_SHADOW }, { shadow = false, offset = 0 } } do
+		table.insert(
+			names,
+			UIKit.podiumText({
+				Name = if layer.shadow then "MapNameShadow" else "MapName",
+				Text = "",
+				css = MAP_TITLE_CSS,
+				kind = "display",
+				TextColor3 = if layer.shadow then PC.Ink else PC.Text,
+				TextTransparency = if layer.shadow then 0.25 else 0,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Position = UDim2.fromOffset(layer.offset, nameTop + layer.offset),
+				Size = UDim2.fromOffset(MAP_TITLE_WIDTH, MAP_TITLE_HEIGHT),
+				ZIndex = if layer.shadow then 1 else 2,
+				Parent = mapTitle,
+			})
+		)
+	end
+	mapTitleName = names
+	local info, infoShadow = UIKit.shadowedText(mapTitle, {
+		Name = "Info",
+		Text = "",
+		FontFace = PF.BodyBold,
+		TextSize = (PodiumRules.textSize(MAP_INFO_CSS, "body")),
+		TextColor3 = PC.Text,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromOffset(0, nameTop + MAP_TITLE_HEIGHT + MAP_TITLE_GAP),
+		Size = UDim2.fromOffset(MAP_TITLE_WIDTH, MAP_INFO_HEIGHT),
+	}, 2)
+	mapTitleInfo = { info, infoShadow }
 	for _, inst in mapTitle:GetDescendants() do
 		if inst:IsA("TextLabel") then
 			mapTitleRest[inst] = { TextTransparency = inst.TextTransparency }
@@ -1102,7 +1450,7 @@ end
 
 -- Cette méthode permet de poser le timer au-dessus du menu en partie, ou de le rendre au HUD, lorsque l'état du HUD
 -- (HUDState) change ou que le HUD de round s'affiche ou se masque (HUDRules.roundTimerOverMenu). Timer et rang absents
--- sur un serveur d'entraînement, et HUD masqué par le joueur (HUDRules.hudHidden) hors menu en partie.
+-- sur un serveur d'entraînement, et HUD masqué par le joueur ou lunette affichée (HUDRules.hudMasked) hors menu en partie.
 local function applyTimerLayer()
 	if not timerLayer then
 		return
@@ -1113,8 +1461,10 @@ local function applyTimerLayer()
 	if timerLayer.Parent ~= parent then
 		timerLayer.Parent = parent
 	end
-	timerLayer.Visible = not training and (overMenu or not HUDRules.hudHidden(hud))
+	timerLayer.Visible = not training and (overMenu or not HUDRules.hudMasked(hud))
 	timerOverMenuGui.Enabled = overMenu and gui.Enabled
+	-- Lunette affichée : classement et nom de la map s'effacent aussi (on ne voit que la lunette, #792)
+	podiumRoot.Visible = not hud.scoped
 	applyStreakVisible()
 end
 
@@ -1135,7 +1485,13 @@ function RoundHUD.init()
 		Enabled = false,
 		Parent = Lighting,
 	})
+	-- Racine Podium (cotes 1080p, sans Échelle du HUD) sous la racine 720 du timer et de l'écran de fin : le timer reste
+	-- au-dessus du voile du classement et de l'écran de mort, comme les maquettes
+	podiumRoot = UIKit.scaledRoot(gui, false, true)
+	podiumRoot.Name = "PodiumRoot"
+	podiumRoot.ZIndex = 0
 	local root = UIKit.scaledRoot(gui)
+	root.ZIndex = 1
 	hudRoot = root
 	-- Calque du timer quand le menu en partie est ouvert : même mise à l'échelle, au-dessus du voile et de la page
 	timerOverMenuGui = UIKit.create("ScreenGui", {
@@ -1149,15 +1505,15 @@ function RoundHUD.init()
 	})
 	timerOverMenuRoot = UIKit.scaledRoot(timerOverMenuGui)
 
-	buildRespawnOverlay(root)
+	buildRespawnOverlay(podiumRoot)
 	buildTimer(root)
 	-- Crânes de la série chargés d'avance : une image chargée à sa première apparition manquait au premier palier (#364)
 	task.spawn(function()
 		pcall(ContentProvider.PreloadAsync, ContentProvider, { STREAK_SKULL, STREAK_SKULL_HATCHED })
 	end)
-	buildLeaderboard(root)
+	buildLeaderboard(podiumRoot)
 	buildResultBanner(root)
-	buildMapTitle(root)
+	buildMapTitle(podiumRoot)
 	-- Gains de la manche publiés par le serveur après RoundResult (#394) : l'écran de fin se met à jour à leur arrivée
 	table.insert(
 		creditConns,
@@ -1209,6 +1565,9 @@ function RoundHUD.setLeaderboardHeld(held: boolean)
 			resultRoot.Visible = true
 		end
 	end
+	-- Classement ouvert : son voile passe au-dessus du reste du HUD (vitesse, armes, touches, kill feed), seul le timer
+	-- reste devant, comme la maquette N-Classement
+	gui.DisplayOrder = if leaderboard.Visible then LEADERBOARD_ORDER else 0
 end
 
 -- Cette méthode permet de tenir ou relâcher le classement depuis le bouton tactile SCORES (#276).
@@ -1382,22 +1741,127 @@ function renderRank()
 	rankLabel.Text = text
 end
 
+-- Cette méthode permet de composer le nom d'une ligne du classement Podium lorsqu'il est reconstruit : préfixe BOT en
+-- petit gris (décision 5 de #133, maquette N-Classement), nom du joueur local en jaune suivi de « (toi) » en gris.
+local function boardName(score: Score, isMe: boolean): string
+	local name = HUDRules.escapeRichText(score.name)
+	if isMe then
+		local you = (PodiumRules.textSize(BOARD_YOU_CSS, "body"))
+		return paint(PC.Signal, name)
+			.. " "
+			.. "<font"
+			.. ' size="'
+			.. you
+			.. '" color="#'
+			.. PC.Text2:ToHex()
+			.. '">'
+			.. Locale.t("(toi)")
+			.. "</font>"
+	end
+	if score.isBot then
+		local bot = (PodiumRules.textSize(BOARD_BOT_CSS, "body"))
+		return "<font"
+			.. ' size="'
+			.. bot
+			.. '" color="#'
+			.. BOT_TEXT:ToHex()
+			.. '">'
+			.. ParticipantRules.BOT_PREFIX
+			.. "</font>  "
+			.. name
+	end
+	return name
+end
+
+-- Cette méthode permet de poser une ligne du classement Podium (fond d'encre alterné, ligne du joueur en jaune à 14 %
+-- avec filet jaune, rang du premier dans un bloc jaune incliné) lorsque le classement est reconstruit ; `y` et
+-- `height` en px de maquette.
+local function boardRow(rank: number, score: Score, isMe: boolean, y: number, height: number): Frame
+	local row = UIKit.frame({
+		Name = "Row" .. rank,
+		BackgroundColor3 = if isMe then PC.Signal elseif rank % 2 == 1 then PC.Card else PC.Card2,
+		BackgroundTransparency = if isMe then BOARD_ME_TINT else BOARD_ROW_INK,
+		Position = UDim2.fromOffset(0, y),
+		Size = UDim2.fromOffset(BOARD_WIDTH, height),
+		ZIndex = 2,
+		Parent = leaderboardList,
+	})
+	if isMe then
+		UIKit.frame({
+			Name = "MeBorder",
+			BackgroundColor3 = PC.Signal,
+			Size = UDim2.new(0, BOARD_ME_BORDER, 1, 0),
+			ZIndex = 3,
+			Parent = row,
+		})
+	end
+	local content = UIKit.frame({
+		Name = "Content",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 3,
+		Parent = row,
+	})
+	local leader = rank == 1
+	podiumCells(content, {
+		{ text = if leader then "" else tostring(rank), font = PF.Display, css = BOARD_RANK_CSS, color = PC.Text },
+		{ text = boardName(score, isMe), font = PF.BodyBold, css = BOARD_NAME_CSS, color = PC.Text, rich = true },
+		{ text = tostring(score.kills), font = PF.BodyBold, css = BOARD_NAME_CSS, color = PC.Text },
+		{ text = tostring(score.deaths), font = PF.BodyBold, css = BOARD_NAME_CSS, color = PC.SubText },
+		{
+			text = HUDRules.formatKD(score.kills, score.deaths),
+			font = PF.Display,
+			css = BOARD_NAME_CSS,
+			color = PC.Text,
+		},
+	})
+	if leader then
+		local box = UIKit.slant({
+			Name = "LeaderBox",
+			Color = PC.Signal,
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, BOARD_PAD_LEFT, 0.5, 0),
+			Size = UDim2.fromOffset(BOARD_RANK_BOX, BOARD_RANK_BOX),
+			ZIndex = 3,
+			Parent = content,
+		})
+		UIKit.podiumText({
+			Name = "Rank",
+			Text = "1",
+			css = BOARD_RANK_CSS,
+			kind = "display",
+			TextColor3 = PC.Ink,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 4,
+			Parent = box,
+		})
+	end
+	return row
+end
+
 -- Cette méthode permet de reconstruire les lignes du classement d'après les derniers scores lorsqu'il s'ouvre (Tab)
--- ou qu'il est déjà affiché quand les scores changent ; fermé, il attend son ouverture (#606).
+-- ou qu'il est déjà affiché quand les scores changent ; fermé, il attend son ouverture (#606). Au-delà de 8 lignes, elles
+-- rapetissent pour tenir dans la hauteur de la maquette.
 function rebuildLeaderboard()
 	leaderboardDirty = false
 	for _, child in leaderboardList:GetChildren() do
 		child:Destroy()
 	end
-	if not lastSorted then
-		return
-	end
+	local sorted = lastSorted or {}
+	local template, args = HUDRules.leaderboardInfo(MapSelection.currentName(), #sorted)
+	Locale.apply(leaderboardInfo, template, args)
+	local pitch =
+		PodiumRules.fitRows(#sorted, BOARD_LIST_HEIGHT, BOARD_ROW_HEIGHT + BOARD_ROW_GAP, BOARD_ROW_MIN + BOARD_ROW_GAP)
 	local localName = Players.LocalPlayer.Name
-	for i, score in lastSorted do
+	for i, score in sorted do
 		local isMe = not score.isBot and score.name == localName
-		local row = scoreRow(leaderboardList, i, score, isMe, (i - 1) * LB_ROW, true)
+		local row = boardRow(i, score, isMe, (i - 1) * pitch, pitch - BOARD_ROW_GAP)
 		row:SetAttribute("Order", i)
 	end
+	local listTop = BOARD_BAR_TOP + BOARD_BAR_HEIGHT + BOARD_ROW_GAP
+	local listBottom = listTop + math.max(#sorted * pitch - BOARD_ROW_GAP, 0)
+	leaderboardHint.Position = UDim2.fromOffset(0, listBottom + BOARD_HINT_TOP_GAP)
 end
 
 -- Cette méthode permet de suivre les scores lorsque ScoreUpdate arrive : rang du timer tout de suite, lignes du
@@ -1424,21 +1888,28 @@ function RoundHUD.updateScores(scores: { [number]: Score })
 	timedScores(scores)
 end
 
+-- Cette méthode permet d'afficher l'écran de mort lorsque le joueur meurt : scène grisée et assombrie, vignettage, bloc
+-- « ÉLIMINÉ » (cause écrite par setDeathInfo à l'arrivée de l'annonce), décompte et barre qui se remplit en
+-- `delaySeconds` (un seul tween, rien recalculé à chaque image).
 function RoundHUD.showRespawning(delaySeconds: number)
 	if not respawnRoot then
 		return
 	end
 	respawnRoot.Visible = true
-	for _, scrim in { respawnScrim, respawnTipScrim } do
-		scrim.ImageTransparency = 1
-		UIKit.tween(scrim, Motion.Enter, { ImageTransparency = RESPAWN_SCRIM_TRANSPARENCY })
-	end
 	Locale.apply(respawnLabel, "RÉAPPARITION")
-	setRespawnLines("ÉLIMINÉ", "", "")
+	setRespawnCause("", nil, false)
 	UIKit.reveal(respawnPanel, 0, 16)
 	deathGrade.Enabled = true
 	deathGrade.Saturation = 0
-	UIKit.tween(deathGrade, Motion.Enter, { Saturation = -1 })
+	deathGrade.Brightness = 0
+	UIKit.tween(deathGrade, Motion.Enter, { Saturation = -1, Brightness = DEATH_BRIGHTNESS })
+	local fullWidth = DEATH_BAR.X + PodiumRules.skewShift(DEATH_BAR.Y, DEATH_BAR_ANGLE)
+	respawnBarFill.Size = UDim2.fromOffset(0, DEATH_BAR.Y)
+	UIKit.tween(
+		respawnBarFill,
+		TweenInfo.new(math.max(delaySeconds, 0.01), Enum.EasingStyle.Linear),
+		{ Size = UDim2.fromOffset(fullWidth, DEATH_BAR.Y) }
+	)
 
 	local endTime = os.clock() + delaySeconds
 	local shown = -1
@@ -1450,6 +1921,7 @@ function RoundHUD.showRespawning(delaySeconds: number)
 			local remaining = HUDRules.secondsLeft(endTime, os.clock())
 			if remaining <= 0 then
 				Locale.apply(respawnLabel, "RÉAPPARITION…")
+				respawnCount.Text = "" -- plus de chiffre une fois le décompte fini
 				break
 			end
 			if remaining ~= shown then
@@ -1461,18 +1933,13 @@ function RoundHUD.showRespawning(delaySeconds: number)
 	end)
 end
 
--- Cette méthode permet d'indiquer qui a tué le joueur sur l'écran de mort lorsque PlayerDied arrive (#102) :
--- « ÉLIMINÉ PAR », nom du tueur, arme et icône du tir à la tête ; sans tueur, « ÉLIMINÉ » et « CHUTE ».
+-- Cette méthode permet d'indiquer la cause de la mort sur l'écran de mort lorsque PlayerDied arrive (#102) : « PAR
+-- tueur · arme » et l'icône du tir à la tête, ou « CHUTE » sans tueur (HUDRules.deathCause).
 function RoundHUD.setDeathInfo(killer: string?, weapon: string?, headshot: boolean)
-	if not respawnTitle then
+	if not respawnSub then
 		return
 	end
-	if killer then
-		local detail, showHeadshot = HUDRules.killDetail(killer, weapon, headshot)
-		setRespawnLines("ÉLIMINÉ PAR", string.upper(killer), detail, showHeadshot)
-	else
-		setRespawnLines("ÉLIMINÉ", (HUDRules.killDetail(nil, weapon, headshot)), "")
-	end
+	setRespawnCause(HUDRules.deathCause(killer, weapon, headshot))
 end
 
 -- Cette méthode permet de traduire un conseil (gabarit français de InfosRules et ses touches) lorsqu'il s'affiche : les
@@ -1486,35 +1953,33 @@ local function tipText(fr: string, args: { [string]: any }?): string
 end
 
 -- Cette méthode permet d'afficher ou de retirer le conseil de l'écran de mort lorsque le joueur meurt ou que son état
--- débutant, ses réglages ou ses touches changent (#291) : le bloc remonte de la hauteur du conseil, le fondu s'agrandit.
+-- débutant, ses réglages ou ses touches changent (#291) : pastille d'encre sous la barre, thème en blanc puis la phrase.
 function RoundHUD.setTip(tip: { topic: string, text: string, args: { [string]: any }? }?)
 	if not respawnTip then
 		return
 	end
 	lastTip = tip
 	local text = if tip
-		then paint(C.Accent, Locale.t("{topic} :", { topic = HUDRules.escapeRichText(Locale.t(tip.topic)) }))
+		then paint(PC.Text, Locale.t("{topic} :", { topic = HUDRules.escapeRichText(Locale.t(tip.topic)) }))
 			.. " "
 			.. HUDRules.escapeRichText(tipText(tip.text, tip.args))
 		else ""
 	-- Réglage sans rapport changé (curseur glissé) : rien à redessiner
-	if text == respawnTip.Text and respawnTip.Visible == (tip ~= nil) then
+	if text == respawnTip.Text and respawnTipBox.Visible == (tip ~= nil) then
 		return
 	end
 	respawnTip.Text = text
-	respawnTip.Visible = tip ~= nil
-	respawnTipScrim.Visible = tip ~= nil
-	respawnScrim.Visible = tip == nil
-	local extra = if tip then RESPAWN_TIP_GAP + RESPAWN_TIP_HEIGHT else 0
-	respawnPanel.Size = UDim2.fromOffset(RESPAWN_WIDTH, RESPAWN_HEIGHT + extra)
+	respawnTipBox.Visible = tip ~= nil
 end
 
+-- Cette méthode permet de retirer l'écran de mort et de rendre ses couleurs à la scène lorsque le joueur réapparaît ou
+-- quitte la partie.
 function RoundHUD.hideRespawning()
 	if respawnRoot then
 		respawnRoot.Visible = false
 	end
 	if deathGrade then
-		UIKit.tween(deathGrade, Motion.Exit, { Saturation = 0 }).Completed:Connect(function()
+		UIKit.tween(deathGrade, Motion.Exit, { Saturation = 0, Brightness = 0 }).Completed:Connect(function()
 			if not (respawnRoot and respawnRoot.Visible) then
 				deathGrade.Enabled = false
 			end
@@ -1541,6 +2006,7 @@ function RoundHUD.showResult(data: any, vote: MapVoteRules.Opening?, onPick: ((s
 		rebuildLeaderboard()
 	end
 	leaderboard.Visible = tabHeld
+	gui.DisplayOrder = if tabHeld then LEADERBOARD_ORDER else 0
 	Locale.apply(resultName, view.title)
 	Locale.apply(resultNameShadow, view.title)
 	resultMeBand.Visible = view.meWins
@@ -1600,6 +2066,11 @@ function RoundHUD.showMapTitle(name: string)
 	for _, label in mapTitleName do
 		label.Text = name
 	end
+	-- Infos du mode : durée de la manche (HUDRules.mapTitleInfo)
+	local infoTemplate, infoArgs = HUDRules.mapTitleInfo(GameConfig.ROUND_DURATION)
+	for _, label in mapTitleInfo do
+		Locale.apply(label, infoTemplate, infoArgs)
+	end
 	for inst, values in mapTitleRest do
 		for prop, value in values do
 			(inst :: any)[prop] = value
@@ -1653,7 +2124,7 @@ Locale.onChanged(function()
 	if lastScores then
 		RoundHUD.updateScores(lastScores)
 	end
-	if lastTip and respawnTip and respawnTip.Visible then
+	if lastTip and respawnTipBox and respawnTipBox.Visible then
 		respawnTip.Text = ""
 		RoundHUD.setTip(lastTip)
 	end

@@ -3,8 +3,8 @@
 Référence pour tout nouvel écran. **Transition en cours vers la charte « Podium »** (décembre 2026, section suivante),
 écran par écran, chacun validé en jeu par l'utilisateur avant le suivant. Déjà en Podium : la barre du haut du menu,
 l'Inventaire, le Lobby (JOUER, page d'arrivée du menu), les Réglages du menu principal, Infos, Apprendre, Feedback, le
-menu en partie et ses Réglages, le HUD de partie et la lunette. Encore en « Ligne de mire » (sections plus bas, valables pour eux jusqu'à leur tour) :
-Shop, classement, réapparition, titre de la map, fin de round.
+menu en partie et ses Réglages, le HUD de partie, la lunette, le classement, l'écran de mort et le titre de la map. Encore en « Ligne de mire » (sections plus bas, valables pour eux jusqu'à leur tour) :
+Shop, fin de round.
 
 ## Charte « Podium » (étape 1 : socle et Inventaire)
 
@@ -286,8 +286,8 @@ Maquettes `G-HUD`, `Q-Lunette` (et l'état de fin de manche de `R-Couteau-Fin`),
 1080p : racines de bord `UIKit.scaledRoot(gui, true, true)` (option `podium` : échelle min(largeur / 1920, hauteur /
 1080) au lieu de hauteur / 720), multipliée par l'**Échelle du HUD** (#250, inchangée) ; le timer garde son ancre
 (`TimerAnchor`) dont l'`UIScale` convertit le repère 720 de `RoundHUD` en repère 1080 (x Échelle du HUD). Règles de
-visibilité inchangées (`HUDRules.gameHudVisible`, `hudHidden`, lunette, menu) ; nouvelles règles pures testées :
-`speedSegments`, `scopeLabel`, `weaponBarShown`, `speedOverMenu`, `killFeedParts`.
+visibilité inchangées (`HUDRules.gameHudVisible`, `hudHidden`, menu) **sauf en lunette** (ci-dessous) ; nouvelles règles
+pures testées : `speedSegments`, `weaponBarShown`, `speedOverMenu`, `killFeedParts`, `hudMasked`, `hitmarkerVisible`.
 
 - **Chrono et rang** (`RoundHUD.buildTimer`) : pastille d'encre à 78 % inclinée de 66 px à y 21, filet bas jaune de 4 px,
   chrono et rang Oswald 45 séparés d'un filet blanc à 25 %, total « /8 » en gris secondaire (texte riche) ; dessous
@@ -306,7 +306,7 @@ visibilité inchangées (`HUDRules.gameHudVisible`, `hudHidden`, lunette, menu) 
   180 x 48, nom Oswald 700 27), au repos 51 px (encre à 55 %, case blanche à 20 %, rendu 108 x 33, nom Oswald 600 22
   `#C9CDD4`, tout à 85 %). Rendu : `UIKit.weaponSilhouette` texturé avec le **skin équipé** (LocalInventory), canon à
   gauche, couteau couché, sans ciel (coût). Libellé de la case = touche réglée (1, 2 par défaut). Estompe après 2,5 s
-  gardée ; cachée sous la lunette (`HUDRules.weaponBarShown`).
+  gardée ; effacée en lunette (`HUDRules.weaponBarShown`).
 - **Kill feed** (`KillFeed`) : pastilles inclinées de 39 px tous les 45 (encre à 60 %, 72 % pour celles du joueur avec
   filet jaune de 4 px à gauche), à 36 px du bord droit et 24 du haut ; Roboto 700 20 : tueur blanc, victime gris clair,
   nom du joueur local en jaune ; arme en texte gris 16 (la maquette met une image de l'arme : une `ViewportFrame` par
@@ -316,9 +316,14 @@ visibilité inchangées (`HUDRules.gameHudVisible`, `hudHidden`, lunette, menu) 
   Construite puis retirée : le kill est déjà signalé par le hitmarker, les sons, l'effet de kill et le kill feed.
 - **Lunette** (`ScopeOverlay`) : cercle de 960 px de diamètre (cotes 1080p, échelle de l'écran : 89 % de la hauteur en
   16:9, au lieu de toute la hauteur avant), masque noir, fils noirs à 85 % de 3 px sur tout le cercle, point central
-  jaune de 12 px (plus d'estompe des branches) ; pastille « AWP · LUNETTE ×2 » en bas à droite (niveau de zoom 1 ou 2,
-  passé par `ScopeSystem`, `HUDRules.scopeLabel`), à l'Échelle du HUD, masquée avec le HUD. Chrono, vitesse et kill feed
-  restent au-dessus.
+  jaune de 12 px (plus d'estompe des branches). **On ne voit que la lunette** (décision de l'utilisateur, 20/12, contre la
+  maquette Q-Lunette) : `HUDState.scoped` efface chrono, rang, série, bande de fin de manche, vitesse, barre d'armes,
+  affichage des touches, kill feed (`HUDRules.hudMasked`, appliquée par `GameStateController.applyHudHidden`,
+  `keyDisplayVisible` et `RoundHUD.applyTimerLayer`), classement et nom de la map (racine Podium de `RoundHUD`),
+  hitmarker (`HUDRules.hitmarkerVisible`, le son reste) et le fil du chat (`canShow` d'`init.client`) ; tout revient à la
+  sortie de la lunette. La pastille « AWP · LUNETTE ×2 » de la maquette n'existe pas (construite à l'étape 2 puis
+  retirée). Avant : chrono, vitesse, kill feed, touches et hitmarker restaient affichés, la barre d'armes et la pastille
+  aussi selon l'étape. Gardés : les commandes tactiles (entrées, pas affichage).
 - **Piège : `Position` d'un bloc ancré à droite.** Les emplacements de la barre sont posés à chaque changement d'arme :
   `UDim2.fromOffset(0, y)` effaçait leur `Scale` x de 1 et les collait à gauche de la barre (mesuré x 1186 à 1438 au lieu
   de finir à 1878) ; garder `UDim2.new(1, 0, 0, y)`.
@@ -336,6 +341,50 @@ visibilité inchangées (`HUDRules.gameHudVisible`, `hudHidden`, lunette, menu) 
 - Écarts connus avec la maquette : pas d'interlettrage ; chiffre de vitesse droit ; pas d'ombre floue ; arme du kill feed
   en texte ; « FREE FOR ALL » au lieu de « CHACUN POUR SOI » ; segment de 30 U/S ; série de kills et affichage des
   touches (#197, hors DA) en plus ; libellé de la case = touche réglée.
+
+## Classement, écran de mort et arrivée sur la map (charte Podium)
+
+Maquettes `N-Classement`, `O-Elimine`, `P-Arrivee` (`.png`, `.html`). Code : `RoundHUD` (logique inchangée : Tab ou croix
+bas maintenus, `ScoreUpdate`, `PlayerDied`, décompte de réapparition, `HUDRules.mapTitle`). Ces trois écrans vivent dans
+une **racine Podium** de `RoundHUD` (`PodiumRoot`, `UIKit.scaledRoot(gui, false, true)` : cotes 1080p, sans Échelle du
+HUD, comme avant), sous la racine 720 du timer et de l'écran de fin (ZIndex 0 / 1) : le timer reste devant leurs
+voiles. L'écran de fin de manche garde ses lignes « Ligne de mire » (`scoreRow`, étape 6). Règles pures testées :
+`leaderboardInfo`, `mapTitleInfo`, `deathCause`.
+
+- **Classement** : voile d'encre à 55 % sur tout l'écran ; tableau de 1050 px centré à y 165 : « CLASSEMENT » (Oswald 66)
+  et à droite « FREE FOR ALL · DIZZY · 8 JOUEURS » (Roboto 700 20 `#C9CDD4`, map jouée et nombre de lignes du classement,
+  joueurs et bots) ; barre jaune des colonnes (# JOUEUR KILLS MORTS K/M, Oswald 600 20, 48 px) ; lignes de 69 px tous
+  les 75, encre `Card` / `Card2` à 90 % alternées, rang Oswald 30 (le premier dans un bloc jaune incliné de 45 px), nom
+  Roboto 700 26 (préfixe BOT en petit gris, #133), KILLS blancs, MORTS `#C9CDD4`, K/M Oswald ; ligne du joueur en jaune à
+  14 % avec filet jaune de 6 px, nom jaune et « (toi) » gris ; au-delà de 8 lignes elles rapetissent
+  (`PodiumRules.fitRows`, 45 px au moins). Dessous : « MAINTIENS [TAB] POUR GARDER LE CLASSEMENT ». Classement ouvert,
+  le `ScreenGui` passe en DisplayOrder 1 : vitesse, armes, touches et kill feed sous le voile, seul le timer devant
+  (comme la maquette).
+- **Écran de mort** : scène grise et assombrie (`deathGrade` : saturation −1, luminosité −0,12) ; vignettage rouge
+  `#D7263D` à 35 % par quatre bandes en dégradé sur 30 % de chaque bord (pas de dégradé radial dans Roblox, coins plus
+  denses) ; bloc rouge incliné de 144 px à y 375 « ÉLIMINÉ » (Oswald 120) à ombre d'encre décalée de 15 px ; pastille
+  d'encre de 51 px (Oswald 600 27) : « CHUTE », ou « PAR BOT SIMONE · AWP » suivi de l'icône du tir à la tête
+  (`HUDRules.deathCause` : plus de titre « ÉLIMINÉ PAR » ni de nom en grand) ; « RÉAPPARITION » (Roboto 700 21) et
+  chiffre jaune Oswald 72 à y 705, pulsation à chaque seconde, puis « RÉAPPARITION… » sans chiffre ; barre de 390 x 12
+  inclinée de 20° qui se remplit en un seul tween sur le délai de réapparition. Conseil d'un débutant (#291) : pastille
+  d'encre sous la barre, thème en blanc puis la phrase `#C9CDD4` (absent de la maquette). Kill feed et timer restent
+  devant.
+- **Arrivée sur la map** : pastille jaune « MAP » de 39 px à y 177, nom de la map en Oswald 144 à ombre d'encre décalée de
+  9 px, puis « FREE FOR ALL · 5 MINUTES » (durée `GameConfig.ROUND_DURATION`) ; 2,5 s puis fondu, comme avant. **Pas de
+  nombre de joueurs** : à l'arrivée, les scores ne comptent pas encore les bots (mesuré : « 1 JOUEUR » pour 8 en jeu).
+- **Studio** : écran de mort tenu par `workspace:SetAttribute("DebugSpawnFail", true)` (le client abandonne et revient au
+  lobby au bout de quelques secondes : capturer tout de suite) ; conseils : `DebugBeginner` ; cause avec tueur :
+  `PlayerDied:FireAllClients({ victimId = <UserId>, killerName = "Simone", killerIsBot = true, weapon = "AWP",
+  headshot = true, ... })` juste après la mort ; nom de la map : il ne s'affiche qu'au changement de map, pour une
+  capture remettre à la main les transparences du cadre `PodiumRoot.MapTitle` (textes et pastille posés par le jeu).
+- **Mesures** (simulateur 1920 x 1080, `AbsolutePosition` + 58 px) : tableau x 435 à 1485, titre y 165 à 231 (336 px de
+  large, maquette 338), barre y 249 à 297, lignes y 303 à 372 … 828 à 897, rappel y 918 à 960, bloc du premier x 468 à
+  513 (= maquette) ; bloc « ÉLIMINÉ » y 375 à 519 (x 700 à 1220, maquette 677 à 1245 : interlettrage), cause y 540 à 591,
+  décompte y 705 à 777, barre x 765 à 1155 y 792 à 804 (= maquette) ; « MAP » y 177 à 216, nom (glyphes) y 240 à 361,
+  infos y 371 à 401. 16:10 et 21:9 : écrans centrés, voile et vignettage sur toute la surface.
+- Écarts connus avec la maquette : pas d'interlettrage ; « FREE FOR ALL » au lieu de « CHACUN POUR SOI » ; vignettage
+  en bandes ; conseil en plus ; « CHUTE » sans la phrase « TU ES TOMBÉ DE LA RAMPE » ; rappel « TAB » même à la manette ;
+  pas de nombre de joueurs à l'arrivée.
 
 ## La direction précédente : « Ligne de mire »
 
@@ -595,7 +644,7 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   Vérifié en Studio avec `user_keyboard_input` (`keyDown` W/D/S/Espace/Ctrl/R passent en partie et enfoncent les touches) ; le clic de
   souris M1/M2 n'a pas été simulé. Coordonnées de clic des onglets du menu : y négatif (`AbsolutePosition` du bouton).
 - `src/client/ui/RoundHUD.luau` : timer et rang en haut au centre (charte Podium depuis #792, section « HUD en partie (charte Podium) » ; avant : chiffres os droits avec ombre, libellés ambrés, fondu
-  sombre de bord (`cornerScrim` « Top »), timer en rouge d'impact sous 30 s) ; classement sous Tab : pas de panneau, voile sombre
+  sombre de bord (`cornerScrim` « Top »), timer en rouge d'impact sous 30 s) ; classement sous Tab (charte Podium depuis #792, section « Classement, écran de mort et arrivée sur la map ») ; avant : pas de panneau, voile sombre
   central qui s'efface vers les côtés, titre « CLASSEMENT » sur un filet ambre, colonnes KILLS / MORTS / K/M (les mots de la fiche de statistiques,
   #308), ligne du joueur
   sur une bande rouge d'impact **droite** (penchée, elle se lisait mal en face des colonnes).
@@ -603,7 +652,7 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   `TimerLayer`) passent dans un `ScreenGui` à part (`RoundTimerOverMenu`, DisplayOrder 4, au-dessus du voile 2 et de la
   page 3), selon `HUDRules.roundTimerOverMenu` ; le titre « MENU » / « RÉGLAGES » est dessous. Menu fermé, le calque
   revient dans `RoundHUD` en ZIndex 0, sous les voiles du classement et du résultat comme avant.
-  Réapparition : la scène reste visible, désaturée (`ColorCorrectionEffect`), sans voile plein ; en bas au centre, sur
+  Réapparition (charte Podium depuis #792, même section ; avant) : la scène reste visible, désaturée (`ColorCorrectionEffect`), sans voile plein ; en bas au centre, sur
   un fondu de bord (`cornerScrim` « Bottom »), « ÉLIMINÉ » en rouge d'impact (le joueur a été touché), compte à rebours en gros
   chiffres os à ombre, libellé ambré « RÉAPPARITION ». Au-dessus du compte à rebours (#102) : « ÉLIMINÉ PAR », nom du
   tueur en os, arme en ambre suivie de l'icône du tir à la tête (18 px, voir kill feed) ; sans tueur, « ÉLIMINÉ » puis
@@ -686,7 +735,7 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   scores de `RoundResult`) ; ordre et issue de la manche dans `src/shared/ScoreRules.luau`, communs au serveur.
   Rotation des maps (#594) : sous les gains (« +N $ »), à place fixe (rien ne saute quand les gains arrivent), « PROCHAINE MAP »
   ambré puis le nom en os (`HUDRules.nextMapName`, absent si la map ne change pas). À l'arrivée dans une manche sur une
-  map pas encore annoncée : « MAP » ambré sur un filet et le nom en os géant sous le timer, 2,5 s puis fondu
+  map pas encore annoncée (charte Podium depuis #792, même section ; avant) : « MAP » ambré sur un filet et le nom en os géant sous le timer, 2,5 s puis fondu
   (`RoundHUD.showMapTitle`, `HUDRules.mapTitle`).
   **Vote de la map suivante (#721)** : `MapVotePanel`, construit dans le contenu du bandeau de fin à la place de
   « PROCHAINE MAP » (`RoundHUD.showResult`, `resultVote`). Libellé ambré « VOTE · PROCHAINE MAP » + décompte, puis trois
