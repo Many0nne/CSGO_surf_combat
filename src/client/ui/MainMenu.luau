@@ -33,10 +33,9 @@ MainMenu.LANDING = "lobby" :: Page
 
 local EDGE = MenuPage.Edge -- marge de la maquette (px à 720 de haut), pour la récompense du jour
 local NOTICE_TIME = 5 -- s d'affichage du message sous la barre (apparition impossible, #219)
--- Récompense du jour (#616), sous le solde sur toutes les pages ; au shop, sous « + CRÉDITS » (ShopScreen, 100 à 134).
--- Encore en cotes de 720 px de haut (charte d'avant Podium), dans sa propre racine
+-- Récompense du jour (#616), sous le solde sur toutes les pages (le « + » des packs est dans la barre depuis le Shop
+-- Podium). Encore en cotes de 720 px de haut (charte d'avant Podium), dans sa propre racine
 local REWARD_Y = 68
-local REWARD_SHOP_Y = 148
 local BALANCE_COUNT_TIME = 0.6 -- s pour compter jusqu'au nouveau solde à l'arrivée des jetons
 -- Onglets, de gauche à droite ; JOUER (le lobby, page d'arrivée) est l'appel à l'action, APPRENDRE juste avant (#285 :
 -- on apprend le geste, puis on joue), SHOP à côté d'INVENTAIRE (#347 : les caisses donnent les skins).
@@ -66,7 +65,6 @@ local bar: PodiumBar.Bar
 local callbacks: { [string]: (() -> ())? } = {}
 local currentPage: Page = MainMenu.LANDING
 local noticeGeneration = 0
-local rewardBlock: DailyRewardBlock.Block?
 -- Solde affiché (#616) : figé pendant le vol des jetons de la récompense, puis compté jusqu'à la valeur reçue
 local balanceScale: UIScale?
 local balanceHeld = false
@@ -166,7 +164,7 @@ end
 -- Cette méthode permet de construire le bloc de la récompense du jour (#616) sous le solde lorsque le menu est
 -- initialisé (shop ouvert) ; il garde les cotes de 720 px de haut, dans sa propre racine.
 local function buildReward(root: Frame)
-	rewardBlock = DailyRewardBlock.build(root, EDGE, REWARD_Y, {
+	DailyRewardBlock.build(root, EDGE, REWARD_Y, {
 		root = root,
 		target = function()
 			return bar.dollarIcon
@@ -263,12 +261,13 @@ function MainMenu.setPage(page: Page)
 	currentPage = page
 	content.Visible = page == "inventory"
 	bar.setActive(page)
-	if rewardBlock then
-		rewardBlock.setTop(if page == "shop" then REWARD_SHOP_Y else REWARD_Y)
+	if page ~= "shop" then
+		bar.setGemPlus(false)
 	end
-	-- Pages Podium (toutes sauf le shop) : fond opaque, la scène n'est plus rendue ; au shop, sa salle
+	-- Pages Podium (toutes, le shop compris depuis sa charte Podium) : fond opaque, la scène n'est plus rendue ; la salle
+	-- du shop (#792) a laissé place à une roulette 2D dans la page (ShopRoulette)
 	MenuScene.setCentered(page ~= "inventory")
-	MenuScene.setHidden(page ~= "shop")
+	MenuScene.setHidden(true)
 	-- Quitter l'Inventaire : la remise à zéro reste en attente (aucune grille reconstruite), repeinte au retour
 	InventoryScreen.setActive(false)
 	if page ~= "inventory" then
@@ -292,6 +291,20 @@ function MainMenu.showNotice(text: string, args: { [string]: any }?)
 			PodiumBar.setNotice(bar, nil)
 		end
 	end)
+end
+
+-- Cette méthode permet d'ouvrir une page du menu comme si le joueur touchait son onglet (l'écran ouvert se ferme)
+-- lorsque un écran mène ailleurs (VOIR L'INVENTAIRE du résultat d'une caisse).
+function MainMenu.open(page: Page)
+	goTo(page)
+end
+
+-- Cette méthode permet de montrer ou masquer le « + » des packs de gemmes de la barre (et son action) lorsque la page Shop
+-- s'affiche, se ferme ou que les packs deviennent disponibles ou non.
+function MainMenu.setGemPlus(visible: boolean, action: (() -> ())?)
+	if bar then
+		bar.setGemPlus(visible, action)
+	end
 end
 
 -- Cette méthode permet de lire la page active lorsque l'orchestrateur doit décider où mène une touche.

@@ -1,5 +1,5 @@
 -- Traductions anglaises (#518, cf. Locale) : texte français affiché -> texte anglais.
--- Shop et achats : ShopScreen, ShopScene, ShopCatalog (raretés, noms de caisses), packs de crédits, états d'achat.
+-- Shop et achats : ShopScreen, ShopResult, ShopRoulette, ShopCatalog (raretés, noms de caisses), packs de crédits, états d'achat.
 -- Les noms de skins sont des noms propres, gardés tels quels (hors table).
 return {
 	-- Raretés (ShopCatalog.RARITIES ; aussi lues par l'écran ARMES)
@@ -22,31 +22,12 @@ return {
 	["Un ruban de chantier orange et noir se déroule du canon jusqu'à la cible."] = "An orange and black hazard tape unrolls from the barrel to the target.",
 	["Une piste de circuit imprimé magenta se trace jusqu'à la cible, parcourue d'une impulsion."] = "A magenta circuit trace draws itself to the target, a pulse racing along it.",
 
-	-- Vitrine et vue détail (ShopScreen)
-	["CAISSES"] = "CRATES",
-	["{n} EN VENTE  ·  SKINS ET EFFETS DE TIR"] = "{n} ON SALE  ·  SKINS AND SHOT EFFECTS",
-	["{n} EN VENTE  ·  UNE PAR ARME ET PAR SÉRIE"] = "{n} ON SALE  ·  ONE PER WEAPON AND SERIES",
-	["VOIR LE CONTENU ET ACHETER"] = "VIEW CONTENTS AND BUY",
-	["‹  SHOP"] = "‹  SHOP",
-	["CAISSE  {n} / {total}"] = "CRATE  {n} / {total}",
-	["CHANCE"] = "ODDS",
-	["SI DOUBLON"] = "IF DUPLICATE",
-	["SURVOL"] = "HOVER",
-	["VOIR UN APERÇU"] = "PREVIEW",
-	["LE GARDER"] = "KEEP IT",
-	["GLISSER"] = "DRAG",
-	["LE TOURNER"] = "ROTATE IT",
-
 	-- Achat et ouverture
 	["ACHETER"] = "BUY",
 	["ACHAT…"] = "BUYING…",
 	["ACHAT ÉCRIT"] = "PURCHASE RECORDED",
-	["OUVERTURE DE TEST  ·  GRATUITE"] = "TEST OPENING  ·  FREE",
 	["TOUT OBTENU"] = "ALL OWNED",
-	["OBTENU"] = "OBTAINED",
 	["DOUBLON"] = "DUPLICATE",
-	["DOUBLON  ·  +{amount} $"] = "DUPLICATE  ·  +{amount} $",
-	["CONTINUER"] = "CONTINUE",
 
 	-- Refus d'achat (ShopScreen, CreditPackWindow, PurchaseStatus)
 	["ACHAT DÉJÀ EN COURS"] = "PURCHASE ALREADY IN PROGRESS",
@@ -65,16 +46,7 @@ return {
 	["PAS EN VENTE"] = "NOT FOR SALE",
 	["DÉJÀ POSSÉDÉE"] = "ALREADY OWNED",
 
-	-- Portant des tenues et vue détail d'une tenue (#543, ShopScreen, OutfitShopPanel, OutfitRack)
-	["TENUES"] = "OUTFITS",
-	["{n} EN VENTE  ·  ACHAT DIRECT, SANS TIRAGE"] = "{n} ON SALE  ·  DIRECT PURCHASE, NO DRAW",
-	["VOIR LA TENUE ET ACHETER"] = "VIEW OUTFIT AND BUY",
-	["TENUE DE PERSONNAGE"] = "CHARACTER OUTFIT",
-	["S'ÉQUIPE DANS ÉQUIPEMENT  ·  TENUE"] = "EQUIP IT IN LOADOUT  ·  OUTFIT",
-	["TENUE  {n} / {total}"] = "OUTFIT  {n} / {total}",
-	["POSSÉDÉE"] = "OWNED",
-	["ACHETÉE  ·  À ÉQUIPER DANS ÉQUIPEMENT"] = "BOUGHT  ·  EQUIP IT IN LOADOUT",
-	["LA TOURNER"] = "ROTATE IT",
+	-- Descriptions des tenues (InventoryRules.ITEMS, #521)
 	["Chrome liquide sur tout le corps, reflet du ciel peint dans la matière."] = "Liquid chrome over the whole body, the sky's reflection painted into the material.",
 	["Casque fermé à visière, plastron et tablier de protection, épaulières à liseré laiton."] = "Closed visor helmet, protective breastplate and apron, brass-trimmed shoulder pads.",
 	["Combinaison étanche moutarde, masque à gaz à deux filtres, gants et bottes scellés au ruban."] = "Mustard sealed suit, twin-filter gas mask, gloves and boots taped shut.",
@@ -94,4 +66,32 @@ return {
 	["2 400 crédits"] = "2,400 credits",
 	["5 000 crédits"] = "5,000 credits",
 	["3 000 crédits"] = "3,000 credits",
+
+	-- Page Shop en charte Podium (ShopScreen, ShopScreenRules)
+	["CAISSE"] = "CRATE",
+	["Caisses de skins"] = "Skin crates",
+	["CAISSES EN DOLLARS"] = "DOLLAR CRATES",
+	["CAISSES EN GEMMES"] = "GEM CRATES",
+	["CAISSE EN DOLLARS"] = "DOLLAR CRATE",
+	["CAISSE EN GEMMES"] = "GEM CRATE",
+	["VOIR →"] = "VIEW →",
+	["OUVERTURE DE TEST"] = "TEST OPENING",
+	["CONTENU"] = "CONTENTS",
+	["· {n} / {total} POSSÉDÉS"] = "· {n} / {total} OWNED",
+	["1 skin au hasard · un doublon rend {low} à {high} $"] = "1 random skin · a duplicate refunds {low} to {high} $",
+
+	-- Résultat d'une ouverture en charte Podium (ShopResult, ShopScreenRules.result)
+	["NOUVEAU"] = "NEW",
+	["Ajouté à ton inventaire"] = "Added to your inventory",
+	["Le skin est dans ton inventaire"] = "The skin is in your inventory",
+	["Tu l'avais déjà · +{amount} $ remboursés"] = "You already had it · +{amount} $ refunded",
+	["Tu l'avais déjà, il reste dans ton inventaire"] = "You already had it, it stays in your inventory",
+	["{n} / {total} skins de la caisse"] = "{n} / {total} skins from this crate",
+	["VOIR L'INVENTAIRE"] = "VIEW INVENTORY",
+	["ROUVRIR"] = "OPEN AGAIN",
+	["ROUVRIR (TEST)"] = "OPEN AGAIN (TEST)",
+	["RETOUR AU SHOP"] = "BACK TO SHOP",
+	-- Roulette d'ouverture (ShopRoulette)
+	["OUVERTURE"] = "OPENING",
+	["CLIC · PASSER"] = "CLICK · SKIP",
 }

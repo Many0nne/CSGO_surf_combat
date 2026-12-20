@@ -4,12 +4,14 @@
 -- par un ViewportFrame, son nom, sa rareté et ÉQUIPÉ ou le bouton ÉQUIPER. Un clic sur une carte la regarde, ÉQUIPER
 -- l'équipe (remote EquipItem) ; l'écran ne change qu'à la réponse du serveur. Seuls les items possédés apparaissent.
 -- Emplacement COUTEAU : une carte d'origine par couteau possédé, nommée par le modèle, puis leurs skins. TENUE (#521) en
--- 3e emplacement tant que `InventoryRules.OUTFITS_ENABLED`.
+-- 3e emplacement tant que `InventoryRules.OUTFITS_ENABLED`. EFFET (effets de tir, #566) en dernier emplacement tant que
+-- `EconomyRules.SHOP_ENABLED` (les effets viennent des caisses) : une carte AUCUN puis les effets possédés.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local EconomyRules = require(Shared:WaitForChild("EconomyRules"))
 local InventoryRules = require(Shared:WaitForChild("InventoryRules"))
 local Locale = require(Shared:WaitForChild("Locale"))
 local PlayerSettings = require(Shared:WaitForChild("PlayerSettings"))
@@ -105,8 +107,14 @@ local EQUIPPED_FILL = 0.45 -- encre à 55 %
 local EQUIP_HEIGHT = 84
 local EQUIP_PAD = 60
 local EQUIP_CSS = 33
-local SLOT_LABELS = { sniper = "SNIPER", knife = "COUTEAU", outfit = "TENUE" }
+local SLOT_LABELS = { sniper = "SNIPER", knife = "COUTEAU", outfit = "TENUE", effect = "EFFET" }
 local OUTFIT = "outfit" -- arme fictive des cartes de tenue
+local EFFECT = "effect" -- arme fictive des cartes d'effet de tir (#566)
+local NO_EFFECT = "AUCUN" -- carte et emplacement sans effet (rayon ordinaire)
+local EFFECT_WEAPON = "weapon.awp" -- arme qui montre un effet (dans le skin qui l'inspire), comme le shop
+-- À partir de trois emplacements (EFFET avec le shop), un emplacement ne fait plus que 225 px : son rendu n'y tient plus
+-- à côté du nom, seuls le nom et l'équipé restent
+local SLOTS_WITH_ART = 2
 
 type Card = { tile: Rules.Tile, button: TextButton, stroke: UIStroke, top: number }
 type Slot = {
@@ -121,6 +129,9 @@ type Slot = {
 local slotNames: { string } = table.clone(InventoryRules.SLOTS) :: { string }
 if InventoryRules.OUTFITS_ENABLED then
 	table.insert(slotNames, InventoryRules.OUTFIT_SLOT)
+end
+if EconomyRules.SHOP_ENABLED then
+	table.insert(slotNames, InventoryRules.EFFECT_SLOT)
 end
 
 local catalogOrder: { [string]: number } = {}
@@ -166,6 +177,9 @@ local function equippedAt(index: number): Rules.Loadout?
 	if slot == InventoryRules.OUTFIT_SLOT then
 		return { weapon = OUTFIT, skin = InventoryRules.outfitOf(equipped) }
 	end
+	if slot == InventoryRules.EFFECT_SLOT then
+		return { weapon = EFFECT, skin = InventoryRules.effectOf(equipped) }
+	end
 	local loadout = equipped[slot]
 	return if loadout then { weapon = loadout.weapon, skin = loadout.skin } else nil
 end
@@ -195,6 +209,21 @@ local function collectTiles(index: number): { Rules.Tile }
 		end
 		return Rules.sort(list, equippedAt(index))
 	end
+	if slot == InventoryRules.EFFECT_SLOT then
+		weaponCount = 1
+		table.insert(list, { weapon = EFFECT, skin = nil, rarity = "origin", order = 0 })
+		for _, effect in InventoryRules.effects() do
+			if owned[effect.id] then
+				table.insert(list, {
+					weapon = EFFECT,
+					skin = effect.id,
+					rarity = rarityOf(effect.id),
+					order = catalogOrder[effect.id] or 0,
+				})
+			end
+		end
+		return Rules.sort(list, equippedAt(index))
+	end
 	local weapons = InventoryRules.weaponsForSlot(owned, slot :: InventoryRules.Slot)
 	weaponCount = math.max(#weapons, 1)
 	for _, weapon in weapons do
@@ -218,6 +247,9 @@ local function tileName(tile: Rules.Loadout): string
 	local skinName = item and item.name or nil
 	if tile.weapon == OUTFIT then
 		return skinName or Locale.t("D'ORIGINE")
+	end
+	if tile.weapon == EFFECT then
+		return skinName or Locale.t(NO_EFFECT)
 	end
 	return Locale.t(Rules.tileName(skinName, weaponName(tile.weapon or ""), weaponCount))
 end
@@ -243,8 +275,17 @@ local function drawArt(parent: GuiObject, tile: Rules.Loadout, aspect: number, s
 	if tile.weapon == OUTFIT then
 		return UIKit.outfitPortrait(parent, tile.skin, aspect)
 	end
+	local weapon, skin = tile.weapon or "", tile.skin
+	if tile.weapon == EFFECT then
+		-- Effet de tir (#566) : l'AWP dans le skin qui l'inspire, comme le shop ; AUCUN n'a pas de rendu
+		local item = tile.skin and InventoryRules.item(tile.skin)
+		if not item then
+			return UIKit.frame({ Name = "NoEffect", BackgroundTransparency = 1, Parent = parent })
+		end
+		weapon, skin = EFFECT_WEAPON, item.inspiredBy
+	end
 	-- Canon à gauche, comme les rendus de la maquette
-	local viewport = UIKit.weaponSilhouette(parent, viewmodelOf(tile.weapon or ""), aspect, true, tile.skin, true, lie)
+	local viewport = UIKit.weaponSilhouette(parent, viewmodelOf(weapon), aspect, true, skin, true, lie)
 	if sky then
 		UIKit.addEnvironmentSky(viewport)
 	end
@@ -310,10 +351,14 @@ local function paintSheet()
 	local slot = slotNames[selectedSlot]
 	local kind = if slot == InventoryRules.OUTFIT_SLOT
 		then Locale.t("TENUE")
+		elseif slot == InventoryRules.EFFECT_SLOT then Locale.t("EFFET DE TIR")
 		elseif tile then string.upper(weaponName(tile.weapon))
 		else ""
 	UIKit.diamonds(chipDiamonds, rarity.diamonds, rarity.text, CHIP_DIAMOND_CSS)
-	chipLabel.Text = Locale.t(rarity.label) .. " · " .. kind
+	-- AUCUN (pas d'effet de tir) n'a pas de rareté : la pastille ne dit que « EFFET DE TIR »
+	local noEffect = slot == InventoryRules.EFFECT_SLOT and tile ~= nil and tile.skin == nil
+	chipDiamonds.Visible = not noEffect
+	chipLabel.Text = if noEffect then kind else Locale.t(rarity.label) .. " · " .. kind
 	local equipped = tile ~= nil and Rules.isEquipped(tile, equippedAt(selectedSlot))
 	equippedBox.Visible = tile ~= nil and equipped
 	equipBox.Visible = tile ~= nil and not equipped
@@ -474,10 +519,16 @@ local function paintCounts()
 		then Locale.t(SLOT_LABELS[slot] or string.upper(slot))
 		elseif equipped and equipped.weapon then weaponName(equipped.weapon)
 		else ""
-	Locale.apply(meta, if counts.all == 1 then "{n} skin · {weapon}" else "{n} skins · {weapon}", {
-		n = counts.all,
-		weapon = subject,
-	})
+	if slot == InventoryRules.EFFECT_SLOT then
+		-- Effets possédés, sans la carte AUCUN
+		local owned = counts.all - 1
+		Locale.apply(meta, if owned == 1 then "{n} effet de tir" else "{n} effets de tir", { n = owned })
+	else
+		Locale.apply(meta, if counts.all == 1 then "{n} skin · {weapon}" else "{n} skins · {weapon}", {
+			n = counts.all,
+			weapon = subject,
+		})
+	end
 	for key, entry in filterButtons do
 		local active = key == filterKey
 		entry.count.Text = tostring(counts[key] or 0)
@@ -497,15 +548,17 @@ local function paintSlots()
 		slot.sub.TextColor3 = if active then PC.Ink else PC.SubText
 		local equipped = equippedAt(index)
 		local slotName = slotNames[index]
-		local count = if slotName == InventoryRules.OUTFIT_SLOT
+		local fictive = slotName == InventoryRules.OUTFIT_SLOT or slotName == InventoryRules.EFFECT_SLOT
+		local count = if fictive
 			then 1
 			else #InventoryRules.weaponsForSlot(LocalInventory.owned(), slotName :: InventoryRules.Slot)
 		if equipped then
 			local item = equipped.skin and InventoryRules.item(equipped.skin)
-			local model = if equipped.weapon == OUTFIT then "" else weaponName(equipped.weapon or "")
-			slot.sub.Text = Rules.slotLine(item and item.name or nil, Locale.t("D'ORIGINE"), model, count)
+			local model = if fictive then "" else weaponName(equipped.weapon or "")
+			local origin = if slotName == InventoryRules.EFFECT_SLOT then Locale.t(NO_EFFECT) else Locale.t("D'ORIGINE")
+			slot.sub.Text = Rules.slotLine(item and item.name or nil, origin, model, count)
 			local key = (equipped.weapon or "") .. "|" .. (equipped.skin or "")
-			if not slot.arts[key] then
+			if slot.art.Visible and not slot.arts[key] then
 				local holder = UIKit.frame({
 					Name = "Art",
 					BackgroundTransparency = 1,
@@ -606,6 +659,8 @@ end
 local function buildSlots(column: Frame)
 	local count = #slotNames
 	local width = (P.ColumnWidth - SLOT_INSET - (count - 1) * SLOT_GAP) / count
+	local withArt = count <= SLOTS_WITH_ART
+	local artRoom = if withArt then SLOT_ART.X + SLOT_ART_RIGHT else SLOT_PAD
 	for index, slotName in slotNames do
 		local holder, fill = UIKit.slant({
 			Name = "Slot" .. index,
@@ -642,12 +697,7 @@ local function buildSlots(column: Frame)
 			FontFace = PF.BodyMedium,
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.new(0, SLOT_TEXT_LEFT, 0.5, 15),
-			Size = UDim2.new(
-				1,
-				-(SLOT_TEXT_LEFT + SLOT_ART.X + SLOT_ART_RIGHT),
-				0,
-				PodiumRules.lineHeight(SLOT_SUB_CSS, "body")
-			),
+			Size = UDim2.new(1, -(SLOT_TEXT_LEFT + artRoom), 0, PodiumRules.lineHeight(SLOT_SUB_CSS, "body")),
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			Parent = holder,
 		})
@@ -657,6 +707,7 @@ local function buildSlots(column: Frame)
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.new(1, -SLOT_ART_RIGHT, 0.5, 0),
 			Size = UDim2.fromOffset(SLOT_ART.X, SLOT_ART.Y),
+			Visible = withArt,
 			Parent = holder,
 		})
 		local hit = UIKit.create("TextButton", {
@@ -943,6 +994,8 @@ local function buildSheet(root: Frame)
 		-- Pas d'affichage optimiste : l'écran suit la réponse du serveur (LocalInventory.onChanged)
 		if tile.weapon == OUTFIT then
 			LocalInventory.equip(InventoryRules.OUTFIT_SLOT :: any, tile.skin or "", nil)
+		elseif tile.weapon == EFFECT then
+			LocalInventory.equip(InventoryRules.EFFECT_SLOT :: any, tile.skin or InventoryRules.EFFECT_NONE, nil)
 		else
 			LocalInventory.equip(slotNames[selectedSlot] :: InventoryRules.Slot, tile.weapon, tile.skin)
 		end
@@ -1026,6 +1079,30 @@ function InventoryScreen.onInput(input: InputObject)
 		-- Manette (#276) : R1 / L1 passent à l'emplacement suivant / précédent, comme la barre d'armes en partie
 		local step = if input.KeyCode == Enum.KeyCode.ButtonR1 then 1 else -1
 		selectSlot((selectedSlot - 1 + step) % #slotNames + 1)
+	end
+end
+
+-- Cette méthode permet d'ouvrir l'emplacement d'un item possédé (skin d'une arme, ou effet de tir) et d'en regarder la
+-- carte lorsque un autre écran y mène (VOIR L'INVENTAIRE du résultat d'une caisse) ; sans effet pour un item inconnu.
+function InventoryScreen.focus(itemId: string)
+	local item = InventoryRules.item(itemId)
+	if not (item and scroller) then
+		return
+	end
+	local slot, weapon
+	if item.type == InventoryRules.Type.EFFECT then
+		slot, weapon = InventoryRules.EFFECT_SLOT, EFFECT
+	else
+		local weaponItem = item.weapon and InventoryRules.item(item.weapon)
+		slot, weapon = weaponItem and weaponItem.slot, item.weapon
+	end
+	local index = slot and table.find(slotNames, slot)
+	if not (index and weapon) then
+		return
+	end
+	selectSlot(index)
+	if selectedSlot == index then
+		look({ weapon = weapon, skin = item.id, rarity = rarityOf(item.id), order = 0 })
 	end
 end
 

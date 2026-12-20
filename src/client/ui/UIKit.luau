@@ -937,6 +937,9 @@ local CSS_ATTR = "PodiumCss" -- taille de la maquette d'un texte Podium (px CSS)
 local KIND_ATTR = "PodiumKind" -- famille du texte : « display » (Oswald) ou « body » (Roboto Condensed)
 -- Rectangle tourné du grand bloc : assez large et haut pour couvrir un écran 32:9 et un 4:3 une fois tourné
 local SLAB_RECT = Vector2.new(3600, 6000)
+-- Fond plein écran : pied loin à gauche, assez large pour couvrir un 32:9 de bord à bord et le haut d'un 4:3
+local SLAB_FULL_RECT = Vector2.new(6000, 6000)
+local SLAB_FULL_LEFT = -2000
 local SLAB_WORDS = 3 -- le mot géant est répété trois fois
 
 export type PodiumSlab = {
@@ -1303,20 +1306,23 @@ end
 
 -- Cette méthode permet de construire le grand bloc coloré incliné des menus Podium (sous la barre du haut jusqu'en bas,
 -- pied à SlabLeft, s'étire jusqu'au bord droit), avec ses rayures, le filet jaune à sa gauche et le mot géant en contour
--- répété trois fois, lorsqu'une page Podium se construit ; renvoie de quoi changer sa couleur et son mot.
-function UIKit.podiumSlab(parent: GuiObject, color: Color3): PodiumSlab
+-- répété trois fois, lorsqu'une page Podium se construit ; renvoie de quoi changer sa couleur et son mot. `fullScreen` :
+-- le même fond sur tout l'écran (barre comprise, sans filet, mot centré en hauteur), roulette d'ouverture du shop.
+function UIKit.podiumSlab(parent: GuiObject, color: Color3, fullScreen: boolean?): PodiumSlab
+	local top = if fullScreen then 0 else P.HeaderHeight
 	local clip = UIKit.frame({
 		Name = "Slab",
 		BackgroundTransparency = 1,
 		ClipsDescendants = true,
-		Position = UDim2.fromOffset(0, P.HeaderHeight),
-		Size = UDim2.new(1, 0, 1, -P.HeaderHeight),
+		Position = UDim2.fromOffset(0, top),
+		Size = UDim2.new(1, 0, 1, -top),
 		ZIndex = 0,
 		Parent = parent,
 	})
-	local fill = slabRect(clip, "Fill", P.SlabLeft, SLAB_RECT, color)
+	local rect = if fullScreen then SLAB_FULL_RECT else SLAB_RECT
+	local fill = slabRect(clip, "Fill", if fullScreen then SLAB_FULL_LEFT else P.SlabLeft, rect, color)
 	-- Rayures dans le repère du bloc : parallèles à son bord, StripePitch px d'écart mesurés à l'horizontale
-	for i = 0, math.ceil(SLAB_RECT.X / (P.StripePitch * COS_SKEW)) do
+	for i = 0, math.ceil(rect.X / (P.StripePitch * COS_SKEW)) do
 		UIKit.frame({
 			Name = "Stripe",
 			BackgroundColor3 = C.Black,
@@ -1327,16 +1333,27 @@ function UIKit.podiumSlab(parent: GuiObject, color: Color3): PodiumSlab
 			Parent = fill,
 		})
 	end
-	slabRect(clip, "SignalStripe", P.SlabStripeLeft, Vector2.new(P.SlabStripeWidth * COS_SKEW, SLAB_RECT.Y), PC.Signal)
+	if not fullScreen then
+		slabRect(
+			clip,
+			"SignalStripe",
+			P.SlabStripeLeft,
+			Vector2.new(P.SlabStripeWidth * COS_SKEW, SLAB_RECT.Y),
+			PC.Signal
+		)
+	end
+	local lineHeight = P.OutlineSize * P.OutlineLineHeight
+	-- Plein écran : les trois lignes centrées sur l'écran (la roulette se compose autour du centre)
 	local words = UIKit.frame({
 		Name = "Words",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(PodiumRules.outlineLeft(), 0),
-		Size = UDim2.fromScale(1, 1),
+		AnchorPoint = if fullScreen then Vector2.new(0.5, 0.5) else Vector2.zero,
+		Position = if fullScreen then UDim2.fromScale(0.5, 0.5) else UDim2.fromOffset(PodiumRules.outlineLeft(), 0),
+		Size = if fullScreen then UDim2.new(1, 0, 0, SLAB_WORDS * lineHeight) else UDim2.fromScale(1, 1),
 		ZIndex = 1,
 		Parent = clip,
 	})
-	local lineHeight = P.OutlineSize * P.OutlineLineHeight
+	local wordsTop = if fullScreen then 0 else PodiumRules.OUTLINE_TOP
 	local labels: { TextLabel } = {}
 	for i = 1, SLAB_WORDS do
 		local label = UIKit.podiumText({
@@ -1346,7 +1363,11 @@ function UIKit.podiumSlab(parent: GuiObject, color: Color3): PodiumSlab
 			Text = "",
 			TextTransparency = 1,
 			TextYAlignment = Enum.TextYAlignment.Center,
-			Position = UDim2.fromOffset(0, PodiumRules.OUTLINE_TOP + (i - 1) * lineHeight),
+			TextXAlignment = if fullScreen then Enum.TextXAlignment.Center else nil,
+			AnchorPoint = if fullScreen then Vector2.new(0.5, 0) else nil,
+			Position = if fullScreen
+				then UDim2.new(0.5, 0, 0, (i - 1) * lineHeight)
+				else UDim2.fromOffset(0, wordsTop + (i - 1) * lineHeight),
 			Size = UDim2.fromOffset(4000, lineHeight),
 			Parent = words,
 		})

@@ -23,4 +23,7 @@ return {
 	["✓ ÉQUIPÉ"] = "✓ EQUIPPED",
 	["{n} skins · {weapon}"] = "{n} skins · {weapon}",
 	["{n} skin · {weapon}"] = "{n} skin · {weapon}",
+	-- Emplacement EFFET (avec le shop, #566)
+	["{n} effet de tir"] = "{n} shot effect",
+	["{n} effets de tir"] = "{n} shot effects",
 }
