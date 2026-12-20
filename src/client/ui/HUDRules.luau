@@ -23,10 +23,15 @@ HUDRules.SPEED_TIERS = {
 -- Vitesse à laquelle la ligne du speedometer est pleine (entrée du dernier palier)
 HUDRules.SPEED_FILL_MAX = 180
 
-HUDRules.LOW_TIME_THRESHOLD = 30
+-- Fin de manche : chrono et filet en rouge, bande « DERNIÈRES 20 SECONDES » (charte Podium, maquette R-Couteau-Fin ;
+-- 30 s jusqu'à #792)
+HUDRules.LOW_TIME_THRESHOLD = 20
 
 -- Secondes sans changement d'arme avant que la barre ne garde que l'arme en main
 HUDRules.WEAPON_BAR_FADE_DELAY = 2.5
+
+-- Compteur de vitesse Podium : segments inclinés sous le chiffre, allumés à mesure que la ligne se remplit
+HUDRules.SPEED_SEGMENTS = 6
 
 export type Score = ScoreRules.Score
 
@@ -44,6 +49,38 @@ end
 -- Cette méthode permet de calculer la part remplie (0 à 1) de la ligne du speedometer lorsque la vitesse change.
 function HUDRules.speedFill(speed: number): number
 	return math.clamp(speed / HUDRules.SPEED_FILL_MAX, 0, 1)
+end
+
+-- Cette méthode permet de compter les segments allumés du compteur de vitesse lorsque la vitesse change : la ligne
+-- (speedFill) découpée en `count` segments, un segment entamé est allumé, aucun à l'arrêt.
+function HUDRules.speedSegments(speed: number, count: number?): number
+	local total = count or HUDRules.SPEED_SEGMENTS
+	return math.clamp(math.ceil(HUDRules.speedFill(speed) * total - 1e-6), 0, total)
+end
+
+-- Cette méthode permet d'écrire la pastille de la lunette (« AWP · LUNETTE ×2 ») lorsque le niveau de zoom change :
+-- gabarit français et ses paramètres (Locale) ; sans arme connue, « LUNETTE ×n » seul.
+function HUDRules.scopeLabel(weapon: string?, level: number): (string, { [string]: any })
+	if type(weapon) ~= "string" or weapon == "" then
+		return "LUNETTE ×{n}", { n = level }
+	end
+	return "{weapon} · LUNETTE ×{n}", { weapon = HUDRules.weaponLabel(weapon), n = level }
+end
+
+-- Cette méthode permet d'écrire la confirmation d'un kill du joueur local sous le viseur (« +1 · BOT GASTON ») lorsque
+-- l'annonce de mort arrive : nom de la victime en capitales, préfixe BOT pour un bot ; texte non traduit (nom propre).
+function HUDRules.killConfirmText(victim: string, victimIsBot: boolean?): string
+	local name = string.upper(victim)
+	if victimIsBot then
+		name = ParticipantRules.BOT_PREFIX .. " " .. name
+	end
+	return "+1 · " .. name
+end
+
+-- Cette méthode permet de savoir si la barre d'armes s'affiche lorsque son service ou l'état du HUD change : en
+-- service, HUD non masqué par le joueur, et hors lunette (la pastille de la lunette la remplace, maquette Q-Lunette).
+function HUDRules.weaponBarShown(inService: boolean, hud: HUDSnapshot): boolean
+	return inService and not HUDRules.hudHidden(hud) and not hud.scoped
 end
 
 -- Cette méthode permet de formater un nombre de secondes en « m:ss » lorsque le timer de round est mis à jour.
@@ -202,6 +239,8 @@ end
 export type HUDSnapshot = {
 	gameState: string,
 	menuOpen: boolean,
+	-- Vue du menu en partie (« closed », « main » : accueil, « settings » : Réglages), nil s'il ne s'est jamais ouvert
+	menuView: string?,
 	scoped: boolean,
 	replay: boolean?,
 	hidden: boolean?,
@@ -373,6 +412,12 @@ function HUDRules.roundTimerOverMenu(hud: HUDSnapshot): boolean
 	return hud.menuOpen
 end
 
+-- Cette méthode permet de savoir si le compteur de vitesse passe au-dessus du menu en partie lorsque l'état du HUD
+-- change : seulement sur l'accueil du menu (maquette L-Pause, posé sur la colonne), pas sous ses Réglages.
+function HUDRules.speedOverMenu(hud: HUDSnapshot): boolean
+	return hud.menuOpen and hud.menuView ~= "settings"
+end
+
 -- Cette méthode permet de savoir si le kill feed est affiché lorsque l'état client change : en partie, vivant ou mort
 -- (le joueur tué y voit sa propre ligne), pas au menu ni au résultat.
 function HUDRules.killFeedVisible(state: string): boolean
@@ -391,8 +436,39 @@ export type KillFeedEntry = {
 	weapon: string?,
 	headshot: boolean,
 	mine: boolean, -- le joueur local est le tueur ou la victime
+	killerIsMe: boolean?, -- le tueur est le joueur local (son nom s'écrit en jaune)
+	victimIsMe: boolean?,
 	at: number,
 }
+
+-- Morceau d'une ligne du kill feed, de gauche à droite : un nom (tueur ou victime) ou le détail (arme, CHUTE)
+export type KillFeedPart = {
+	kind: "name" | "detail",
+	text: string,
+	isBot: boolean?,
+	isMe: boolean?,
+	role: "killer" | "victim" | "detail",
+	headshot: boolean?,
+}
+
+-- Cette méthode permet de donner les morceaux d'une ligne du kill feed dans l'ordre de lecture lorsqu'elle est construite
+-- (charte Podium, maquette G-HUD) : tueur, arme (icône du tir à la tête après), victime ; mort sans tueur : victime puis
+-- « CHUTE ».
+function HUDRules.killFeedParts(entry: KillFeedEntry): { KillFeedPart }
+	local detail, headshot = HUDRules.killDetail(entry.killer, entry.weapon, entry.headshot)
+	local victim: KillFeedPart =
+		{ kind = "name", text = entry.victim, isBot = entry.victimIsBot, isMe = entry.victimIsMe, role = "victim" }
+	local detailPart: KillFeedPart = { kind = "detail", text = detail, role = "detail", headshot = headshot }
+	if not entry.killer then
+		return { victim, detailPart }
+	end
+	local killer: KillFeedPart =
+		{ kind = "name", text = entry.killer, isBot = entry.killerIsBot, isMe = entry.killerIsMe, role = "killer" }
+	if detail == "" and not headshot then
+		return { killer, victim }
+	end
+	return { killer, detailPart, victim }
+end
 
 -- Cette méthode permet d'échapper un nom de joueur ou de bot avant de l'insérer dans un texte RichText.
 function HUDRules.escapeRichText(text: string): string

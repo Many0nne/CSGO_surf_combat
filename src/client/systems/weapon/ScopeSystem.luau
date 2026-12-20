@@ -50,13 +50,13 @@ function ScopeSystem.toggle(cfg): string
 		cameraRef.setFOV(cfg.ScopeFov1, cfg.ScopeTweenTime)
 		cameraRef.setScoped(true, cfg.ScopeFov1)
 		viewmodelRef.setVisible(false)
-		ScopeOverlay.setVisible(true)
+		ScopeOverlay.setVisible(true, 1)
 		viewmodelRef.playSound("ZoomIn")
 		return "SCOPED"
 	else
 		cameraRef.setFOV(cfg.ScopeFov2, cfg.ScopeTweenTime)
 		cameraRef.setScoped(true, cfg.ScopeFov2)
-		ScopeOverlay.setVisible(true)
+		ScopeOverlay.setVisible(true, 2)
 		viewmodelRef.playSound("ZoomIn")
 		return "SCOPED"
 	end

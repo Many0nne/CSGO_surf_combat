@@ -4,6 +4,11 @@ return {
 	-- Haut de l'écran et classement
 	["FREE FOR ALL"] = "FREE FOR ALL",
 	["RANG"] = "RANK",
+	["FREE FOR ALL · RANG"] = "FREE FOR ALL · RANK",
+	["DERNIÈRES {n} SECONDES"] = "LAST {n} SECONDS",
+	-- Lunette
+	["LUNETTE ×{n}"] = "SCOPE ×{n}",
+	["{weapon} · LUNETTE ×{n}"] = "{weapon} · SCOPE ×{n}",
 	["JOUEUR"] = "PLAYER",
 	["CLASSEMENT"] = "LEADERBOARD",
 	["(toi)"] = "(you)",

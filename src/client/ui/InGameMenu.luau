@@ -138,11 +138,10 @@ local function releaseMouse()
 	UserInputService.MouseIconEnabled = wantedIcon
 end
 
--- Cette méthode permet de poser ou retirer tout ce qui couvre la partie (voile, souris, touches de jeu ; via HUDState,
--- crosshair et affichage des touches masqués) lorsque le menu s'ouvre ou se ferme.
+-- Cette méthode permet de poser ou retirer tout ce qui couvre la partie (voile, souris, touches de jeu) lorsque le menu
+-- s'ouvre ou se ferme ; crosshair et affichage des touches suivent HUDState (setView).
 local function applyOverlay(isOpen: boolean)
 	InputModule.setSuspended(isOpen)
-	HUDState.setMenuOpen(isOpen)
 	GamepadCursor.request("inGameMenu", isOpen)
 	backdropGui.Enabled = isOpen
 	if isOpen then
@@ -173,6 +172,8 @@ local function setView(newView: View)
 	if isOpen ~= InGameMenuRules.isOpen(previous) then
 		applyOverlay(isOpen)
 	end
+	-- Menu ouvert et sa vue (le compteur de vitesse passe au-dessus de l'accueil seulement) en un instantané
+	HUDState.setMenuView(newView)
 	if isOpen then
 		UIKit.tween(backdrop, Motion.Enter, { BackgroundTransparency = InGameMenuRules.backdropTransparency(newView) })
 	end

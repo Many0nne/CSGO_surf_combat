@@ -321,9 +321,94 @@ return function(T, Loader)
 			T.expectEqual(HUDRules.formatTimer(-3), "0:00")
 		end)
 
-		T.it("passe en alerte à 30 s et moins", function()
-			T.expectEqual(HUDRules.isLowTime(31), false)
-			T.expectEqual(HUDRules.isLowTime(30), true)
+		T.it("passe en fin de manche à 20 s et moins (bande « DERNIÈRES 20 SECONDES »)", function()
+			T.expectEqual(HUDRules.isLowTime(21), false)
+			T.expectEqual(HUDRules.isLowTime(20), true)
+		end)
+	end)
+
+	T.describe("HUDRules.speedSegments", function()
+		T.it("allume un segment entamé, aucun à l'arrêt, six au plus", function()
+			T.expectEqual(HUDRules.speedSegments(0), 0)
+			T.expectEqual(HUDRules.speedSegments(1), 1)
+			T.expectEqual(HUDRules.speedSegments(30), 1, "un segment plein")
+			T.expectEqual(HUDRules.speedSegments(31), 2)
+			T.expectEqual(HUDRules.speedSegments(90), 3, "la moitié de la ligne")
+			T.expectEqual(HUDRules.speedSegments(180), 6)
+			T.expectEqual(HUDRules.speedSegments(1000), 6)
+			T.expectEqual(HUDRules.speedSegments(-5), 0)
+		end)
+	end)
+
+	T.describe("HUDRules.scopeLabel", function()
+		T.it("écrit l'arme et le niveau de zoom, ou le zoom seul sans arme", function()
+			local template, args = HUDRules.scopeLabel("AWP", 2)
+			T.expectEqual(template, "{weapon} · LUNETTE ×{n}")
+			T.expectEqual(args.weapon, HUDRules.weaponLabel("AWP"))
+			T.expectEqual(args.n, 2)
+			local alone, aloneArgs = HUDRules.scopeLabel(nil, 1)
+			T.expectEqual(alone, "LUNETTE ×{n}")
+			T.expectEqual(aloneArgs.n, 1)
+		end)
+	end)
+
+	T.describe("HUDRules.killConfirmText", function()
+		T.it("écrit « +1 · » et la victime en capitales, préfixe BOT pour un bot", function()
+			T.expectEqual(HUDRules.killConfirmText("Gaston", true), "+1 · BOT GASTON")
+			T.expectEqual(HUDRules.killConfirmText("manyonne", false), "+1 · MANYONNE")
+		end)
+	end)
+
+	T.describe("HUDRules.weaponBarShown", function()
+		T.it("montre la barre en service, sauf HUD masqué ou lunette", function()
+			T.expectEqual(HUDRules.weaponBarShown(true, hud()), true)
+			T.expectEqual(HUDRules.weaponBarShown(false, hud()), false, "hors service")
+			T.expectEqual(HUDRules.weaponBarShown(true, hud({ scoped = true })), false, "lunette")
+			T.expectEqual(HUDRules.weaponBarShown(true, hud({ hidden = true })), false, "HUD masqué")
+		end)
+	end)
+
+	T.describe("HUDRules.speedOverMenu", function()
+		T.it("passe le compteur au-dessus de l'accueil du menu en partie, pas de ses Réglages", function()
+			T.expectEqual(HUDRules.speedOverMenu(hud()), false, "menu fermé")
+			T.expectEqual(HUDRules.speedOverMenu(hud({ menuOpen = true, menuView = "main" })), true)
+			T.expectEqual(HUDRules.speedOverMenu(hud({ menuOpen = true, menuView = "settings" })), false)
+		end)
+	end)
+
+	T.describe("HUDRules.killFeedParts", function()
+		-- Cette méthode permet de composer une ligne de kill feed lorsqu'un test en a besoin.
+		local function entry(fields: { [string]: any }): HUDRules.KillFeedEntry
+			local result = { victim = "Lucien", victimIsBot = true, headshot = false, mine = false, at = 0 }
+			for key, value in fields do
+				(result :: any)[key] = value
+			end
+			return result :: any
+		end
+
+		T.it("lit tueur, arme puis victime, le joueur local repéré", function()
+			local parts = HUDRules.killFeedParts(entry({ killer = "manyonne", killerIsMe = true, weapon = "AWP" }))
+			T.expectEqual(#parts, 3)
+			T.expectEqual(parts[1].role, "killer")
+			T.expectEqual(parts[1].isMe, true)
+			T.expectEqual(parts[2].kind, "detail")
+			T.expectEqual(parts[3].role, "victim")
+			T.expectEqual(parts[3].isBot, true)
+		end)
+
+		T.it("écrit la victime puis CHUTE pour une mort sans tueur", function()
+			local parts = HUDRules.killFeedParts(entry({}))
+			T.expectEqual(#parts, 2)
+			T.expectEqual(parts[1].role, "victim")
+			T.expectEqual(parts[2].text, "CHUTE")
+		end)
+
+		T.it("garde l'icône du tir à la tête même sans libellé d'arme", function()
+			local parts = HUDRules.killFeedParts(entry({ killer = "x", headshot = true }))
+			T.expectEqual(#parts, 3)
+			T.expectEqual(parts[2].headshot, true)
+			local plain = HUDRules.killFeedParts(entry({ killer = "x" }))
+			T.expectEqual(#plain, 2, "ni arme ni tête : tueur puis victime")
 		end)
 	end)
 

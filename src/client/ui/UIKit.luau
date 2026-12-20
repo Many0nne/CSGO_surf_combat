@@ -687,7 +687,9 @@ end
 -- Cette méthode permet de créer le cadre racine d'un ScreenGui mis à l'échelle de la résolution lorsque l'écran est construit :
 -- les maquettes sont en 720 px de haut, le contenu est agrandi ou réduit en gardant le cadre plein écran. `edge` : racine
 -- d'éléments de bord du HUD, qui suit en plus l'échelle du HUD (#250) ; l'attribut Scale vaut alors l'échelle totale.
-function UIKit.scaledRoot(gui: ScreenGui, edge: boolean?): Frame
+-- `podium` (HUD en charte Podium, #792) : cotes de la maquette 1080p, échelle min(largeur / 1920, hauteur / 1080)
+-- (PodiumRules.scale) au lieu de la hauteur / 720.
+function UIKit.scaledRoot(gui: ScreenGui, edge: boolean?, podium: boolean?): Frame
 	local root = UIKit.frame({ Name = "Root", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = gui })
 	local scale = UIKit.create("UIScale", { Parent = root })
 	local floorTexts: (() -> ())? = nil
@@ -695,6 +697,11 @@ function UIKit.scaledRoot(gui: ScreenGui, edge: boolean?): Frame
 		local camera = workspace.CurrentCamera
 		local height = camera and camera.ViewportSize.Y or UITheme.Layout.ReferenceHeight
 		local s = math.clamp(height / UITheme.Layout.ReferenceHeight, 0.75, 1.6)
+		if podium then
+			local artboard = UITheme.Podium
+			local view = if camera then camera.ViewportSize else Vector2.new(artboard.Width, artboard.Height)
+			s = PodiumRules.scale(view.X, view.Y)
+		end
 		if edge then
 			s *= hudFactor
 		end

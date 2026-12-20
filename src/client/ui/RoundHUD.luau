@@ -22,19 +22,37 @@ local MapVotePanel = require(script.Parent.MapVotePanel)
 local MapVoteRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MapVoteRules"))
 local HUDRules = require(script.Parent.HUDRules)
 local HUDState = require(script.Parent.HUDState)
+local PodiumRules = require(script.Parent.PodiumRules)
 local KillStreakRules = require(script.Parent.Parent.systems.game.KillStreakRules)
 
 local C = UITheme.Colors
 local F = UITheme.Fonts
 local Motion = UITheme.Motion
+local PC = UITheme.Podium.Colors
+local PF = UITheme.Podium.Fonts
 
 local RoundHUD = {}
 
--- Fond du timer : fondu de bord (une seule image, #247) au milieu du haut de l'écran
-local TOP_SCRIM_SIZE = Vector2.new(440, 110)
-local TOP_SCRIM_TRANSPARENCY = 0.3
-local TIMER_TOP = 10
-local TIMER_HEIGHT = 84
+-- Chrono et rang, charte Podium (maquette G-HUD, px à 1080p dans l'ancre du timer) : pastille d'encre à 78 % inclinée
+-- de 66 px à 21 px du haut, filet bas jaune de 4 px (rouge en fin de manche), chrono et rang Oswald 45 séparés d'un
+-- filet, total en Oswald 24 gris ; libellé dessous en Roboto 700 16 ; bande rouge « DERNIÈRES 20 SECONDES » à y 144
+local TIMER_TOP = 21
+local TIMER_HEIGHT = 66
+local TIMER_INK = 0.22
+local TIMER_PAD = 27
+local TIMER_GAP = 21
+local TIMER_BORDER = 4
+local TIMER_CSS = 45
+local RANK_TOTAL_CSS = 24
+local TIMER_DIVIDER = Vector2.new(1.5, 36)
+local TIMER_LABEL_GAP = 6
+local TIMER_LABEL_CSS = 16
+local TIMER_LABEL_HEIGHT = 22
+local LOW_BAND_TOP = 144
+local LOW_BAND_HEIGHT = 42
+local LOW_BAND_PAD = 21
+local LOW_BAND_CSS = 21
+local LOW_BAND_UNDER_STREAK = 12 -- écart sous la série de kills quand elle est affichée
 -- Menu en partie ouvert (#220) : le timer passe au-dessus de son voile (2) et de sa page (3), la partie continue
 local TIMER_OVER_MENU_ORDER = 4
 -- Série de kills (#364) : crâne éclaté et nombre, sans mot ni cercle, centrés sous le timer (KillStreakRules.view).
@@ -45,17 +63,18 @@ local TIMER_OVER_MENU_ORDER = 4
 -- 77308507647947) ; ci-dessous les ids des images de ces Decals
 local STREAK_SKULL = "rbxassetid://99336092680581"
 local STREAK_SKULL_HATCHED = "rbxassetid://72136449871345"
-local STREAK_TOP = TIMER_TOP + TIMER_HEIGHT + 2
-local STREAK_SKULL_SIZE = 40
-local STREAK_HEIGHT = STREAK_SKULL_SIZE + 4
+-- Cotes de #364 (repère 720 px) passées au repère 1080p du timer Podium (x 1,5), sous le libellé du chrono
+local STREAK_TOP = TIMER_TOP + TIMER_HEIGHT + TIMER_LABEL_GAP + TIMER_LABEL_HEIGHT + 6
+local STREAK_SKULL_SIZE = 60
+local STREAK_HEIGHT = STREAK_SKULL_SIZE + 6
 -- Éclats du hitmarker (HitShards) autour du crâne : distance de la pointe au centre, longueur, écart parcouru (px) et
 -- tenue (s). Ils partent du bord du crâne : posée dessus, l'ancienne croix cachait les orbites
-local STREAK_SHARD_INNER = 21
-local STREAK_SHARD_LENGTH = 12
-local STREAK_SHARD_SPREAD = 4
+local STREAK_SHARD_INNER = 32
+local STREAK_SHARD_LENGTH = 18
+local STREAK_SHARD_SPREAD = 6
 local STREAK_SHARD_HOLD = 0.6
-local STREAK_TEXT_SIZE = 30
-local STREAK_GAP = 10
+local STREAK_TEXT_SIZE = 45
+local STREAK_GAP = 15
 local STREAK_FLASH_HOLD = 1.2
 -- Classement : largeur fixe (px), colonnes en px ; JOUEUR prend la place restante
 local LB_WIDTH = 620
@@ -118,14 +137,14 @@ local timerLayer: Frame
 local timerOverMenuGui: ScreenGui
 local timerOverMenuRoot: Frame
 local timerLabel: TextLabel
-local timerShadow: TextLabel
+local timerBorder: Frame -- filet bas de la pastille (jaune, rouge en fin de manche)
+local lowBand: Frame -- bande « DERNIÈRES 20 SECONDES »
 local blinkTween: Tween?
 local lowTime = false
 local rankLabel: TextLabel
-local rankShadow: TextLabel
--- Rang affiché (nil : « — ») et taille du total dans le texte riche, px du repère du timer
+-- Rang affiché (nil : « — ») et taille du total dans le texte riche (TextSize du repère du timer)
 local rankShown: { rank: number, total: number }? = nil
-local RANK_TOTAL_SIZE = 18
+local RANK_TOTAL_SIZE = PodiumRules.textSize(RANK_TOTAL_CSS, "display")
 local renderRank: () -> ()
 -- Derniers scores et dernier conseil reçus : réaffichés quand la langue change (textes composés, pas liés par Locale.bind)
 local lastScores: { [number]: any }? = nil
@@ -280,11 +299,17 @@ end
 
 -- Cette méthode permet d'afficher ou masquer l'indicateur de série lorsque la série ou le menu en partie change : visible
 -- dès le double kill, jamais sous le menu en partie (le titre « MENU » est juste sous le timer) ni HUD masqué par le
--- joueur (HUDRules.hudHidden).
+-- joueur (HUDRules.hudHidden). La bande de fin de manche suit la même règle et passe sous la série quand elle est là.
 local function applyStreakVisible()
 	if streakRow then
 		local hud = HUDState.get()
-		streakRow.Visible = streakShown and not HUDRules.roundTimerOverMenu(hud) and not HUDRules.hudHidden(hud)
+		local free = not HUDRules.roundTimerOverMenu(hud) and not HUDRules.hudHidden(hud)
+		streakRow.Visible = streakShown and free
+		if lowBand then
+			lowBand.Visible = lowTime and free
+			local top = if streakRow.Visible then STREAK_TOP + STREAK_HEIGHT + LOW_BAND_UNDER_STREAK else LOW_BAND_TOP
+			lowBand.Position = UDim2.fromOffset(0, top)
+		end
 	end
 end
 
@@ -315,8 +340,9 @@ local function pulseStreak()
 	end)
 end
 
--- Cette méthode permet de construire le timer et le rang en haut au centre (chiffres os droits sur un fondu sombre,
--- sans panneau) lorsque le HUD est initialisé ; le tout dans un calque qui passe au-dessus du menu en partie (#220).
+-- Cette méthode permet de construire le chrono et le rang en haut au centre (pastille Podium inclinée, filet bas, libellé
+-- dessous, bande de fin de manche) lorsque le HUD est initialisé ; le tout dans un calque qui passe au-dessus du menu en
+-- partie (#220). Cotes en px de maquette 1080p : l'UIScale de l'ancre convertit le repère de `root` (720 px).
 local function buildTimer(root: Frame)
 	-- ZIndex 0 : sous le classement et le résultat (voiles centraux), quel que soit l'ordre des enfants après un
 	-- passage au-dessus du menu
@@ -328,8 +354,8 @@ local function buildTimer(root: Frame)
 		Parent = root,
 	})
 	timerLayer = layer
-	-- Échelle du HUD (#250) : ancre sans taille au milieu du bord haut, dont l'UIScale réduit le fondu et le bloc vers ce
-	-- point (le calque plein écran, lui, ne change pas : il porte aussi le passage au-dessus du menu)
+	-- Échelle du HUD (#250) : ancre sans taille au milieu du bord haut, dont l'UIScale réduit le bloc vers ce point (le
+	-- calque plein écran, lui, ne change pas : il porte aussi le passage au-dessus du menu)
 	local anchor = UIKit.frame({
 		Name = "TimerAnchor",
 		BackgroundTransparency = 1,
@@ -338,88 +364,169 @@ local function buildTimer(root: Frame)
 		Parent = layer,
 	})
 	local anchorScale = UIKit.create("UIScale", { Parent = anchor })
+	local hudFactor = 1
 	-- #282 : textes au plancher à l'échelle vue (écran du calque x HUD ; les deux calques du timer ont celle de `root`),
 	-- et timer masqué tant que l'échelle sauvegardée n'est pas connue
 	local floorTexts = UIKit.floorHudText(anchor, function()
 		local screen = root:GetAttribute("Scale")
 		return (if type(screen) == "number" then screen else 1) * anchorScale.Scale
 	end)
-	root:GetAttributeChangedSignal("Scale"):Connect(floorTexts)
+	-- Cette méthode permet de convertir le repère de `root` (720 px de haut) en repère de la maquette 1080p, Échelle du
+	-- HUD comprise, lorsque l'écran ou le réglage change.
+	local function rescale()
+		local screen = root:GetAttribute("Scale")
+		local camera = workspace.CurrentCamera
+		local view = if camera then camera.ViewportSize else Vector2.new(1920, 1080)
+		local podium = PodiumRules.scale(view.X, view.Y)
+		anchorScale.Scale = hudFactor * podium / (if type(screen) == "number" and screen > 0 then screen else 1)
+		floorTexts()
+	end
+	root:GetAttributeChangedSignal("Scale"):Connect(rescale)
 	UIKit.hideUntilHudShown(anchor)
 	UIKit.onHudScale(anchor, function(factor)
-		anchorScale.Scale = factor
-		floorTexts()
+		hudFactor = factor
+		rescale()
 	end)
-	UIKit.cornerScrim(anchor, "Top", TOP_SCRIM_SIZE, TOP_SCRIM_TRANSPARENCY)
 
-	local block = UIKit.frame({
-		Name = "TimerBlock",
-		BackgroundTransparency = 1,
+	local pill = UIKit.slant({
+		Name = "TimerPill",
+		Color = PC.Ink,
+		Transparency = TIMER_INK,
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromOffset(0, TIMER_TOP),
 		Size = UDim2.fromOffset(240, TIMER_HEIGHT),
 		Parent = anchor,
 	})
-	timerLabel, timerShadow = shadowedText(block, {
+	-- Filet bas : le bas du parallélogramme est décalé à gauche de la moitié de son décalage
+	local bottomShift = PodiumRules.skewShift(TIMER_HEIGHT) / 2 - PodiumRules.skewShift(TIMER_BORDER) / 2
+	local _, borderFill = UIKit.slant({
+		Name = "Border",
+		Color = PC.Signal,
+		Position = UDim2.new(0, -bottomShift, 1, -TIMER_BORDER),
+		Size = UDim2.new(1, 0, 0, TIMER_BORDER),
+		ZIndex = 1,
+		Parent = pill,
+	})
+	timerBorder = borderFill
+	local content = UIKit.frame({
+		Name = "Content",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, TIMER_HEIGHT),
+		ZIndex = 2,
+		Parent = pill,
+	})
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, TIMER_GAP),
+		Parent = content,
+	})
+	timerLabel = UIKit.podiumText({
 		Name = "Timer",
 		Text = "5:00",
-		FontFace = F.Display,
-		TextSize = 50,
-		TextColor3 = C.Bone,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Size = UDim2.fromOffset(130, 54),
-	}, 4)
-	UIKit.text({
-		Text = "FREE FOR ALL",
-		FontFace = F.DisplayMedium,
-		TextSize = UITheme.TextSize.Min,
-		TextColor3 = C.Accent,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Position = UDim2.fromOffset(0, 54),
-		Size = UDim2.fromOffset(130, 20),
-		Parent = block,
+		css = TIMER_CSS,
+		kind = "display",
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, TIMER_HEIGHT),
+		LayoutOrder = 1,
+		ZIndex = 2,
+		Parent = content,
 	})
 	UIKit.frame({
 		Name = "Divider",
-		BackgroundColor3 = C.Bone,
-		BackgroundTransparency = 0.4,
-		Position = UDim2.fromOffset(142, 12),
-		Size = UDim2.fromOffset(2, 50),
-		Parent = block,
+		BackgroundColor3 = PC.Text,
+		BackgroundTransparency = 0.75,
+		Size = UDim2.fromOffset(TIMER_DIVIDER.X, TIMER_DIVIDER.Y),
+		LayoutOrder = 2,
+		ZIndex = 2,
+		Parent = content,
 	})
-	rankLabel, rankShadow = shadowedText(block, {
+	rankLabel = UIKit.podiumText({
 		Name = "Rank",
 		Text = "—",
 		RichText = true,
-		FontFace = F.Display,
-		TextSize = 34,
-		TextColor3 = C.Bone,
-		Position = UDim2.fromOffset(156, 10),
-		Size = UDim2.fromOffset(84, 40),
-	}, 3)
+		css = TIMER_CSS,
+		kind = "display",
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, TIMER_HEIGHT),
+		LayoutOrder = 3,
+		ZIndex = 2,
+		Parent = content,
+	})
 	rankLabel:GetAttributeChangedSignal("HudTextScale"):Connect(function()
 		renderRank()
 	end)
-	UIKit.text({
-		Text = "RANG",
-		FontFace = F.DisplayMedium,
-		TextSize = UITheme.TextSize.Min,
-		TextColor3 = C.Accent,
-		Position = UDim2.fromOffset(156, 54),
-		Size = UDim2.fromOffset(84, 20),
-		Parent = block,
+	-- Largeur de la pastille sur son contenu (rapport écran / maquette de sa hauteur)
+	local function fitPill()
+		local units = pill.AbsoluteSize.Y / TIMER_HEIGHT
+		if units > 0 then
+			pill.Size = UDim2.fromOffset(content.AbsoluteSize.X / units + 2 * TIMER_PAD, TIMER_HEIGHT)
+		end
+	end
+	content:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitPill)
+	task.defer(fitPill)
+	-- Libellé sous la pastille, ombre décalée à la place de l'ombre floue de la maquette
+	UIKit.shadowedText(anchor, {
+		Name = "Mode",
+		Text = "FREE FOR ALL · RANG",
+		FontFace = PF.BodyBold,
+		TextSize = (PodiumRules.textSize(TIMER_LABEL_CSS, "body")),
+		TextColor3 = PC.Text,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromOffset(0, TIMER_TOP + TIMER_HEIGHT + TIMER_LABEL_GAP),
+		Size = UDim2.fromOffset(400, TIMER_LABEL_HEIGHT),
+	}, 1)
+	-- Bande de fin de manche, cachée hors des dernières secondes
+	lowBand = UIKit.slant({
+		Name = "LowTimeBand",
+		Color = PC.Danger,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromOffset(0, LOW_BAND_TOP),
+		Size = UDim2.fromOffset(300, LOW_BAND_HEIGHT),
+		Visible = false,
+		Parent = anchor,
 	})
+	local bandText = UIKit.podiumText({
+		Name = "Label",
+		Text = "DERNIÈRES {n} SECONDES",
+		TextArgs = { n = HUDRules.LOW_TIME_THRESHOLD },
+		css = LOW_BAND_CSS,
+		kind = "display",
+		TextXAlignment = Enum.TextXAlignment.Center,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, LOW_BAND_HEIGHT),
+		ZIndex = 2,
+		Parent = lowBand,
+	})
+	-- Cette méthode permet de caler la bande sur son texte lorsqu'il est mesuré (langue).
+	local function fitBand()
+		local units = lowBand.AbsoluteSize.Y / LOW_BAND_HEIGHT
+		if units > 0 then
+			lowBand.Size = UDim2.fromOffset(bandText.AbsoluteSize.X / units + 2 * LOW_BAND_PAD, LOW_BAND_HEIGHT)
+		end
+	end
+	bandText:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitBand)
+	task.defer(fitBand)
 	buildStreak(anchor)
+	rescale()
 end
 
--- Cette méthode permet de passer le timer en alerte (rouge d'impact + clignotement) ou de l'en sortir lorsque le seuil
--- des 30 s est franchi.
+-- Cette méthode permet de passer le chrono en fin de manche (chiffres et filet rouges, clignotement, bande des dernières
+-- secondes) ou de l'en sortir lorsque le seuil (HUDRules.LOW_TIME_THRESHOLD) est franchi.
 local function setLowTime(low: boolean)
 	if low == lowTime then
 		return
 	end
 	lowTime = low
-	UIKit.tween(timerLabel, Motion.Color, { TextColor3 = low and C.HitRed or C.Bone })
+	UIKit.tween(timerLabel, Motion.Color, { TextColor3 = if low then PC.Danger else PC.Text })
+	UIKit.tween(timerBorder, Motion.Color, { BackgroundColor3 = if low then PC.Danger else PC.Signal })
 	if blinkTween then
 		blinkTween:Cancel()
 		blinkTween = nil
@@ -428,6 +535,7 @@ local function setLowTime(low: boolean)
 	if low then
 		blinkTween = UIKit.tween(timerLabel, Motion.Blink, { TextTransparency = 0.65 })
 	end
+	applyStreakVisible()
 end
 
 -- ── Classement ─────────────────────────────────────────────────────────────────
@@ -1173,9 +1281,7 @@ function RoundHUD.updateTimer(seconds: number)
 	if not timerLabel then
 		return
 	end
-	local text = HUDRules.formatTimer(seconds)
-	timerLabel.Text = text
-	timerShadow.Text = text
+	timerLabel.Text = HUDRules.formatTimer(seconds)
 	setLowTime(HUDRules.isLowTime(seconds))
 end
 
@@ -1267,12 +1373,13 @@ function renderRank()
 			.. ' size="'
 			.. size
 			.. '"'
-			.. ' transparency="0.4">/'
+			.. ' color="#'
+			.. PC.Text2:ToHex()
+			.. '">/'
 			.. rankShown.total
 			.. "</font>"
 	end
 	rankLabel.Text = text
-	rankShadow.Text = text
 end
 
 -- Cette méthode permet de reconstruire les lignes du classement d'après les derniers scores lorsqu'il s'ouvre (Tab)

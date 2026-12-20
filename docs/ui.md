@@ -3,8 +3,8 @@
 Référence pour tout nouvel écran. **Transition en cours vers la charte « Podium »** (décembre 2026, section suivante),
 écran par écran, chacun validé en jeu par l'utilisateur avant le suivant. Déjà en Podium : la barre du haut du menu,
 l'Inventaire, le Lobby (JOUER, page d'arrivée du menu), les Réglages du menu principal, Infos, Apprendre, Feedback, le
-menu en partie et ses Réglages. Encore en « Ligne de mire » (sections plus bas, valables pour eux jusqu'à leur tour) :
-Shop, HUD de partie, lunette, classement, réapparition, titre de la map, fin de round.
+menu en partie et ses Réglages, le HUD de partie et la lunette. Encore en « Ligne de mire » (sections plus bas, valables pour eux jusqu'à leur tour) :
+Shop, classement, réapparition, titre de la map, fin de round.
 
 ## Charte « Podium » (étape 1 : socle et Inventaire)
 
@@ -276,8 +276,67 @@ l'échelle, **sans fond** : la partie continue et se voit autour). Maquettes : `
   RÉTABLIR x 1245 à 1422 (maquette 1215 à 1415), RETOUR 1446 à 1608 (maquette 1433 à 1612).
 - Écarts connus avec la maquette : pas d'interlettrage (onglets, boutons et notes 5 à 18 % moins larges : VISEUR finit
   à x 1381 au lieu de 1430) ; viseur de l'aperçu à sa vraie taille (la maquette le grossit 4,5 fois, comme sur la page
-  du menu principal) ; mots du jeu (« COUPÉE », palette du viseur) ; le chrono et le compteur de vitesse au-dessus du
-  menu restent ceux du HUD « Ligne de mire » jusqu'à son tour (la maquette dessine le compteur par-dessus la colonne).
+  du menu principal) ; mots du jeu (« COUPÉE », palette du viseur). Chrono (calque `RoundTimerOverMenu`) et compteur
+  de vitesse (accueil seulement, `HUDRules.speedOverMenu`) passent au-dessus du menu, comme la maquette (section
+  suivante).
+
+## HUD en partie (charte Podium)
+
+Maquettes `G-HUD`, `Q-Lunette` (et l'état de fin de manche de `R-Couteau-Fin`), `.png` et `.html`. Cotes de la maquette
+1080p : racines de bord `UIKit.scaledRoot(gui, true, true)` (option `podium` : échelle min(largeur / 1920, hauteur /
+1080) au lieu de hauteur / 720), multipliée par l'**Échelle du HUD** (#250, inchangée) ; le timer garde son ancre
+(`TimerAnchor`) dont l'`UIScale` convertit le repère 720 de `RoundHUD` en repère 1080 (x Échelle du HUD). Règles de
+visibilité inchangées (`HUDRules.gameHudVisible`, `hudHidden`, lunette, menu) ; nouvelles règles pures testées :
+`speedSegments`, `scopeLabel`, `killConfirmText`, `weaponBarShown`, `speedOverMenu`, `killFeedParts`.
+
+- **Chrono et rang** (`RoundHUD.buildTimer`) : pastille d'encre à 78 % inclinée de 66 px à y 21, filet bas jaune de 4 px,
+  chrono et rang Oswald 45 séparés d'un filet blanc à 25 %, total « /8 » en gris secondaire (texte riche) ; dessous
+  « FREE FOR ALL · RANG » (Roboto 700 16, mot du jeu à la place de « CHACUN POUR SOI »). **Fin de manche à 20 s**
+  (`HUDRules.LOW_TIME_THRESHOLD`, 30 avant) : chrono et filet en `#FF4D4D`, clignotement gardé, bande rouge
+  « DERNIÈRES 20 SECONDES » à y 144, sous la série de kills quand elle est affichée. Série de kills (#364) gardée,
+  cotes x 1,5 (crâne 60 px). Au-dessus du menu en partie ouvert comme avant (`RoundTimerOverMenu`).
+- **Vitesse** (`Speedometer`) : chiffre blanc Oswald 87 **droit** (la maquette le penche de −8° : texte droit, règle de la
+  charte), ombre décalée de 3 px vers le bas (l'ombre floue n'existe pas), « U/S » Oswald 600 22 à 12 px du chiffre sur
+  sa ligne de base ; six segments de 45 x 10 inclinés de 20°, jaunes une fois allumés (`HUDRules.speedSegments` : la
+  ligne `speedFill` du jeu, pleine à 180, soit 30 U/S par segment, pas les 70 de la maquette, dont les chiffres sont
+  ceux de CS). Plus de nom de palier ni de rouge au dernier palier. Au-dessus de la colonne du menu en partie ouvert sur
+  son accueil (`HUDRules.speedOverMenu`, `HUDState.menuView`), sous le voile des Réglages.
+- **Armes** (`WeaponBar`) : un bloc incliné par arme, dans l'ordre des emplacements (1 en haut), à 42 px du bord droit et
+  du bas, 9 px d'écart ; arme en main 69 px (encre à 80 %, filet jaune de 6 px, touche sur case jaune 30 px, rendu
+  180 x 48, nom Oswald 700 27), au repos 51 px (encre à 55 %, case blanche à 20 %, rendu 108 x 33, nom Oswald 600 22
+  `#C9CDD4`, tout à 85 %). Rendu : `UIKit.weaponSilhouette` texturé avec le **skin équipé** (LocalInventory), canon à
+  gauche, couteau couché, sans ciel (coût). Libellé de la case = touche réglée (1, 2 par défaut). Estompe après 2,5 s
+  gardée ; cachée sous la lunette (`HUDRules.weaponBarShown`).
+- **Kill feed** (`KillFeed`) : pastilles inclinées de 39 px tous les 45 (encre à 60 %, 72 % pour celles du joueur avec
+  filet jaune de 4 px à gauche), à 36 px du bord droit et 24 du haut ; Roboto 700 20 : tueur blanc, victime gris clair,
+  nom du joueur local en jaune ; arme en texte gris 16 (la maquette met une image de l'arme : une `ViewportFrame` par
+  ligne coûterait à la frame du kill, #606), icône du tir à la tête gardée ; mort sans tueur : victime puis « CHUTE ».
+  Préfixe BOT atténué gardé (#133). Les clips (#534, #586) montent le même feed réduit de 720 / 1080.
+- **Confirmation d'élimination** (`KillConfirm`, nouveau) : pastille jaune « +1 · BOT GASTON » (Oswald 700 22, texte
+  d'encre) 48 px sous le centre (y 588 à 1080p), à chaque kill du joueur local vivant, tenue 1,5 s puis fondu ; une
+  seule pastille réécrite, retirée à la mort et hors partie. Pas à l'Échelle du HUD (centre, comme le hitmarker).
+- **Lunette** (`ScopeOverlay`) : cercle de 960 px de diamètre (cotes 1080p, échelle de l'écran : 89 % de la hauteur en
+  16:9, au lieu de toute la hauteur avant), masque noir, fils noirs à 85 % de 3 px sur tout le cercle, point central
+  jaune de 12 px (plus d'estompe des branches) ; pastille « AWP · LUNETTE ×2 » en bas à droite (niveau de zoom 1 ou 2,
+  passé par `ScopeSystem`, `HUDRules.scopeLabel`), à l'Échelle du HUD, masquée avec le HUD. Chrono, vitesse et kill feed
+  restent au-dessus.
+- **Piège : `Position` d'un bloc ancré à droite.** Les emplacements de la barre sont posés à chaque changement d'arme :
+  `UDim2.fromOffset(0, y)` effaçait leur `Scale` x de 1 et les collait à gauche de la barre (mesuré x 1186 à 1438 au lieu
+  de finir à 1878) ; garder `UDim2.new(1, 0, 0, y)`.
+- **Studio** : attribut joueur `DebugHudHidden` (true / false, contexte `Server` ou `Client`) pour masquer le HUD, la
+  touche H ne passant pas par le MCP ; fin de manche : `RoundState` envoyé en boucle (`{ state = "active", timeLeft =
+  19 }`, toutes les 0,05 s, le serveur renvoie le vrai temps chaque seconde). Le compte de test a l'Échelle du HUD à
+  75 % : comparer à la maquette après avoir forcé les racines de bord à 1 (affichage seulement).
+- **Mesures** (Studio, simulateur 1920 x 1080, Échelle 100 % forcée à l'affichage, `AbsolutePosition` + 58 px) : chrono
+  y 21 à 87 ; segments y 1028 à 1038 (maquette 1028 à 1038) ; arme en main y 909 à 978, au repos y 987 à 1038, bord
+  droit x 1878 (= 1920 − 42) ; feed en haut à droite y 24 ; confirmation y 588 à 627 (maquette 588). **Performance**
+  (même parcours, 12 s en avançant et sautant, puis 3 bilans de l'overlay F3) : instances du HUD 265 avant, 314 après
+  (+49 : vitesse 14 → 27, armes 36 → 58, timer 116 → 124, confirmation 6) ; **0 instance créée en 12 s** avant comme
+  après ; image médiane 16,7 ms les deux fois (60 i/s), p99 18,5 → 18,3 ms ; CPU 4,0 à 4,7 → 3,9 à 5,0 ms ; script
+  `mouvement` (qui pousse la vitesse) 0,16 à 0,18 → 0,14 à 0,15 ms. Écart dans le bruit de Studio.
+- Écarts connus avec la maquette : pas d'interlettrage ; chiffre de vitesse droit ; pas d'ombre floue ; arme du kill feed
+  en texte ; « FREE FOR ALL » au lieu de « CHACUN POUR SOI » ; segment de 30 U/S ; série de kills et affichage des
+  touches (#197, hors DA) en plus ; libellé de la case = touche réglée.
 
 ## La direction précédente : « Ligne de mire »
 
@@ -446,8 +505,8 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
 - CoreGui Roblox désactivés dans `init.client.luau` : `PlayerList`, `Backpack`, `Health` (#307 : la barre de vie native
   apparaissait au premier dégât, au-dessus du kill feed, et restait jusqu'au menu). Pas d'affichage de la vie dans le HUD
   pour l'instant (choix de l'utilisateur) ; s'il en faut un, le brancher sur `HUDRules.gameHudVisible`.
-- `src/client/ui/Speedometer.luau` : compteur de vitesse, en bas à gauche : chiffres os droits de 72 px avec ombre noire décalée, alignés à droite d'une case fixe (le palier et l'unité ne bougent pas), nom du palier et « U/S » ambrés à droite, bande ambrée horizontale crantée aux seuils, tout passe au rouge d'impact au dernier palier (`HUDRules.speedTier`, `speedFill`). Sur un fond sombre sans bord : image de dégradé de coin (`tools/ui/make_corner_scrim.py`, `assets/ui/hud/`) teintée par `ImageColor3`. Jusqu'à #308 : piste « Titrage », chiffres de 92 px penchés de -6° et bande en biais (`UITheme.Layout.HudLean`, retiré).
-- `src/client/ui/WeaponBar.luau` : barre d'armes en bas à droite ; remplace le Backpack Roblox
+- `src/client/ui/Speedometer.luau` : compteur de vitesse, en bas à gauche, **charte Podium depuis #792** (section « HUD en partie (charte Podium) ») ; avant : chiffres os droits de 72 px avec ombre noire décalée, alignés à droite d'une case fixe (le palier et l'unité ne bougent pas), nom du palier et « U/S » ambrés à droite, bande ambrée horizontale crantée aux seuils, tout passe au rouge d'impact au dernier palier (`HUDRules.speedTier`, `speedFill`). Sur un fond sombre sans bord : image de dégradé de coin (`tools/ui/make_corner_scrim.py`, `assets/ui/hud/`) teintée par `ImageColor3`. Jusqu'à #308 : piste « Titrage », chiffres de 92 px penchés de -6° et bande en biais (`UITheme.Layout.HudLean`, retiré).
+- `src/client/ui/WeaponBar.luau` : barre d'armes en bas à droite (charte Podium depuis #792, section « HUD en partie (charte Podium) » ; l'aspect décrit ci-dessous est l'ancien) ; remplace le Backpack Roblox
   (`CoreGuiType.Backpack` désactivé dans `init.client.luau`). Par arme : silhouette plate tirée des MeshParts de son viewmodel
   (bras exclus) dans un `ViewportFrame` blanc teinté par `ImageColor3`, nom et touche. L'arme en main est en os, avec son
   numéro et un trait en rouge d'impact, les autres sont grisées ; toute la barre (fond compris) disparaît 2,5 s après le dernier changement d'arme
@@ -536,7 +595,7 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   `HUDRules.keyDisplayMode`), le réglage sauvegardé restant intact.
   Vérifié en Studio avec `user_keyboard_input` (`keyDown` W/D/S/Espace/Ctrl/R passent en partie et enfoncent les touches) ; le clic de
   souris M1/M2 n'a pas été simulé. Coordonnées de clic des onglets du menu : y négatif (`AbsolutePosition` du bouton).
-- `src/client/ui/RoundHUD.luau` : timer et rang en haut au centre (chiffres os droits avec ombre, libellés ambrés, fondu
+- `src/client/ui/RoundHUD.luau` : timer et rang en haut au centre (charte Podium depuis #792, section « HUD en partie (charte Podium) » ; avant : chiffres os droits avec ombre, libellés ambrés, fondu
   sombre de bord (`cornerScrim` « Top »), timer en rouge d'impact sous 30 s) ; classement sous Tab : pas de panneau, voile sombre
   central qui s'efface vers les côtés, titre « CLASSEMENT » sur un filet ambre, colonnes KILLS / MORTS / K/M (les mots de la fiche de statistiques,
   #308), ligne du joueur
@@ -605,7 +664,7 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   de variantes) au commit `12d8b023`, à reprendre si on y revient.
   **Piège de test :** un `Humanoid` mort ne revient pas à la vie en remettant `Health` à 1 (il retombe à 0) : pour
   enchaîner des kills sur la cible `DebugDummy`, relancer `DebugPlaytest` (cible neuve) ou tuer des bots figés.
-- `src/client/ui/KillFeed.luau` (#102) : en haut à droite, sans fond, une ligne par mort (tueur et victime en os, arme
+- `src/client/ui/KillFeed.luau` (#102) : en haut à droite (charte Podium depuis #792, section « HUD en partie (charte Podium) » ; avant : sans fond, une ligne par mort (tueur et victime en os, arme
   en ambre plus petite), 4 lignes, 5 s chacune ; les lignes du joueur sont sur une bande rouge d'impact droite qui
   s'efface vers la gauche, comme sa ligne au classement. Affiché vivant ou mort (`HUDRules.killFeedVisible`), pas au
   menu ni au résultat. Le clip de la partie a son propre feed (#534), même rendu, sous la bande noire du haut : sans
