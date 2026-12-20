@@ -209,7 +209,7 @@ et limites serveur (`FeedbackService`).
   colonne de 210 px, action en Roboto 700 24 ; lignes de 84 px réduites pour tenir sans défilement
   (`PodiumRules.fitRows`, 62 px pour 12, 56 au moins). CRÉDITS : carte à filet vert « PHYSIQUE » + la phrase du jeu.
   À PROPOS : la phrase du jeu, puis l'adresse du Discord en texte sélectionnable (`TextBox` non éditable) : Roblox
-  n'ouvre pas de lien externe, pas de bouton « REJOINDRE LE DISCORD » (question posée à la relecture).
+  n'ouvre pas de lien externe, pas de bouton « REJOINDRE LE DISCORD » (décision de l'utilisateur).
 - **Apprendre** (`LearnScreen`) : « APPRENDRE · Le bhop en 3 temps » ; trois étapes (numéro incliné 81 px, titre
   Oswald 600 30, phrase 21) écrites depuis la légende de la démo aux touches du joueur (`InfosRules.learnSteps`, sans
   auto-bhop la première dit d'appuyer à chaque atterrissage). **L'étape allumée suit la démo** (`InfosRules.stepFor` :
@@ -224,7 +224,7 @@ et limites serveur (`FeedbackService`).
   « Ton message… ») jusqu'à la ligne d'état (envoi, refus du serveur en rouge) ; ENVOYER (300 px, atténué tant que le
   message est trop court ou pendant l'envoi) et ANNULER (240 px). Envoi réussi : bandeau vert (message du serveur) à la
   place des boutons, puis retour seul à l'accueil après 2 s comme avant. **Pas de TYPE Bug / Idée / Autre** : le
-  serveur ne reçoit que le texte (question posée à la relecture). Carte « ON LIT TOUT · SUIS LA SUITE SUR LE DISCORD »
+  serveur ne reçoit que le texte (décision de l'utilisateur, à ajouter plus tard : voir #795). Carte « ON LIT TOUT · SUIS LA SUITE SUR LE DISCORD »
   (780 x 215, ancrée à droite 90, haut 570, coin coupé de 36) avec l'adresse sélectionnable.
 - **Piège : un enfant en Scale dans un cadre à taille automatique** (filet `Size = (0, 6, 1, 0)`, coin coupé de
   `UIKit.cutCorner`) le fait grandir sans fin, et un `UIListLayout` range aussi le coin coupé avec les textes (carte
