@@ -1,16 +1,12 @@
 -- Lunette des armes à scope, charte « Podium » (maquette Q-Lunette, docs/ui.md « HUD en partie (charte Podium) »),
 -- dessinée sans image pour rester nette à toutes les résolutions : un cercle transparent de 960 px de diamètre (cotes
--- 1080p, échelle de l'écran) dont le contour noir couvre le reste de l'écran, deux fils noirs et un point central jaune.
+-- 1080p, échelle de l'écran) dont le contour noir couvre le reste de l'écran, deux fils noirs en croix, rien au centre.
 -- Seule la lunette reste à l'écran (décision de l'utilisateur, #792) : HUDState.scoped efface le reste du HUD
 -- (HUDRules.hudMasked, hitmarkerVisible), la pastille « AWP · LUNETTE ×2 » de la maquette n'existe pas.
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local UITheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("UITheme"))
 local HUDState = require(script.Parent.HUDState)
 local UIKit = require(script.Parent.UIKit)
-
-local PC = UITheme.Podium.Colors
 
 -- Cotes de la maquette (px à 1080p, Q-Lunette.html)
 local DIAMETER = 960
@@ -19,7 +15,6 @@ local MASK_COLOR = Color3.new(0, 0, 0)
 local MASK_THICKNESS = 4096
 local THREAD = 3
 local THREAD_TRANSPARENCY = 0.15 -- noir à 85 %
-local DOT_SIZE = 12
 
 local ScopeOverlay = {}
 
@@ -58,15 +53,6 @@ local function build(): ScreenGui
 			Parent = lens,
 		})
 	end
-	UIKit.frame({
-		Name = "Dot",
-		BackgroundColor3 = PC.Signal,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(DOT_SIZE, DOT_SIZE),
-		ZIndex = 2,
-		Parent = lens,
-	})
 	return screenGui
 end
 
