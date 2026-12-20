@@ -27,8 +27,7 @@ local SUB_CSS = 21
 local SUB_GAP = 18
 local SUB_CENTER = 38 -- même ligne de base que le titre
 PodiumPage.ListTop = 75 -- titre (51) + 24
-local ROW_MARK = 8
-local ROW_NAME_X = 29 -- filet (8) + 21
+local ROW_NAME_X = 29 -- place du filet d'encre de la maquette (8) + 21, gardée sans le filet (#802)
 local ROW_SUB_CSS = 18
 local ROW_PAD_RIGHT = 27
 local ROW_HOVER = Color3.fromRGB(34, 37, 46) -- #22252E (décision de l'utilisateur : survol bien visible)
@@ -65,7 +64,7 @@ export type ListRow = {
 	name: TextLabel,
 	sub: TextLabel,
 	hit: TextButton,
-	-- Cette méthode permet de marquer la ligne comme ouverte (fond jaune, filet d'encre) ou non lorsque la rubrique change.
+	-- Cette méthode permet de marquer la ligne comme ouverte (fond jaune sur toute la ligne) ou non lorsque la rubrique change.
 	setActive: (active: boolean) -> (),
 }
 
@@ -198,8 +197,9 @@ function PodiumPage.button(
 end
 
 -- Cette méthode permet de poser une ligne de liste de la colonne (catégorie des Réglages, rubrique d'Infos) lorsque la
--- page se construit : fond `Card`, nom Oswald 600, texte d'appoint à droite ; ouverte : fond jaune, texte d'encre et
--- filet d'encre de 8 px à gauche ; survolée : `#22252E` (ou jaune clair si elle est ouverte).
+-- page se construit : fond `Card`, nom Oswald 600, texte d'appoint à droite ; ouverte : fond jaune sur toute la ligne
+-- et texte d'encre (#802 : le filet d'encre de 8 px à gauche la faisait rétrécir d'un seul côté) ; survolée : `#22252E`
+-- (ou jaune clair si elle est ouverte).
 function PodiumPage.listRow(
 	page: Page,
 	props: { name: string, top: number, height: number, css: number, parent: GuiObject? }
@@ -211,13 +211,6 @@ function PodiumPage.listRow(
 		Position = UDim2.fromOffset(0, props.top),
 		Size = UDim2.fromOffset(PodiumPage.ColumnWidth, props.height),
 		Parent = props.parent or page.column,
-	})
-	local mark = UIKit.frame({
-		Name = "Mark",
-		BackgroundColor3 = PC.Ink,
-		BackgroundTransparency = 1,
-		Size = UDim2.new(0, ROW_MARK, 1, 0),
-		Parent = box,
 	})
 	local name = UIKit.podiumText({
 		Name = "Name",
@@ -246,7 +239,6 @@ function PodiumPage.listRow(
 		box.BackgroundColor3 = if active
 			then (if hovered then PC.SignalHover else PC.Signal)
 			else (if hovered then ROW_HOVER else PC.Card)
-		mark.BackgroundTransparency = if active then 0 else 1
 		name.TextColor3 = if active then PC.Ink else PC.Text
 		sub.TextColor3 = if active then PC.Ink else PC.Text3
 	end

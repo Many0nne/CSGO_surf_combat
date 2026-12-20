@@ -123,4 +123,14 @@ return function(T, Loader)
 			end
 		)
 	end)
+
+	T.describe("WeaponProfile.mirrorOf", function()
+		-- #802 : vue de l'autre flanc, MIASMA montrait son dos nu (« retournée ») ; sa face à l'œil reste montrée
+		T.it("MIASMA garde sa face à l'œil, les autres armes passent sur l'autre flanc", function()
+			T.expectEqual(WeaponProfile.mirrorOf("Miasma"), "front")
+			T.expectEqual(WeaponProfile.mirrorOf("AWP"), "back")
+			T.expectEqual(WeaponProfile.mirrorOf("Karambit"), "back")
+			T.expectEqual(WeaponProfile.mirrorOf("Inconnue"), "back")
+		end)
+	end)
 end

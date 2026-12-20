@@ -347,10 +347,16 @@ function UIKit.weaponSilhouette(
 	local profile, _, extents = WeaponProfile.of(model, viewmodelName)
 	local width, height = extents.X, extents.Y
 	local roll = 0
+	-- Arme dont l'autre flanc est nu (MIASMA, #802) : sa face reste montrée, pointe à droite ou image tournée
+	local mirrorMode = if mirrored then WeaponProfile.mirrorOf(viewmodelName) else "back"
+	if mirrorMode ~= "back" then
+		mirrored = false
+		roll = if mirrorMode == "roll" then 180 else 0
+	end
 	if lie and height > width then
 		-- Quart de tour de la caméra autour de sa visée : l'image tourne d'autant, la hauteur devient la longueur
 		width, height = height, width
-		roll = if mirrored then -90 else 90
+		roll += if mirrored then -90 else 90
 	end
 	local halfHeight = math.max(width / 2 / aspect, height / 2) * 1.08
 	local distance = halfHeight / math.tan(math.rad(fov / 2)) + extents.Z
@@ -1317,6 +1323,23 @@ function UIKit.cutCorner(frame: GuiObject, size: number, color: Color3): Frame
 		Size = UDim2.fromOffset(side, side),
 		Rotation = 45,
 		ZIndex = 50,
+		Parent = frame,
+	})
+end
+
+-- Cette méthode permet de tracer le contour (filet de `thickness` px, intérieur) le long du biais d'un coin coupé par
+-- `cutCorner` lorsqu'un cadre cerné d'un UIStroke intérieur doit garder son contour fermé (carte sélectionnée de
+-- l'Inventaire) : barre tournée de 45° posée sur le coin, ses bouts débordent et sont coupés par le cadre.
+function UIKit.cutCornerEdge(frame: GuiObject, size: number, thickness: number, color: Color3): Frame
+	local inset = thickness / 2 / math.sqrt(2) -- milieu du filet, décalé du biais vers l'intérieur du cadre
+	return UIKit.frame({
+		Name = "CutCornerEdge",
+		BackgroundColor3 = color,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -size / 2 - inset, 0, size / 2 + inset),
+		Size = UDim2.fromOffset(size * math.sqrt(2) + 4 * thickness, thickness),
+		Rotation = 45,
+		ZIndex = 51,
 		Parent = frame,
 	})
 end

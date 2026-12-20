@@ -103,6 +103,25 @@ local TITLE_BIG_CSS = 168
 local TITLE_BIG_HEIGHT = math.floor(TITLE_BIG_CSS * 0.9 + 0.5)
 local TITLE_BIG_BOTTOM = SUBTITLE_BOTTOM + SUBTITLE_HEIGHT + 6
 local TITLE_BIG_SHADOW = 6
+-- « SURF FFA » en image (#802) : Roblox ne dessine pas un texte au-delà d'environ 100 px, l'agrandir par une UIScale
+-- étirait une image de 100 px (flou). Image publiée (assets/ui/lobby/titre_surf_ffa.png, Decal 97465250971967), faite
+-- par tools/ui/make_title_image.py : Oswald 700 blanc, 3 fois la maquette, les deux mots empilés (1024 px au plus) ;
+-- chaque lettre posée dans la ligne du titre (px de maquette) où le TextLabel d'avant la dessinait.
+local TITLE_IMAGE = "rbxassetid://95959383440610"
+local TITLE_WORDS = {
+	{
+		rect = Vector2.new(0, 0),
+		rectSize = Vector2.new(1020, 411),
+		position = Vector2.new(288, 15),
+		size = Vector2.new(340, 137),
+	}, -- SURF
+	{
+		rect = Vector2.new(0, 423),
+		rectSize = Vector2.new(648, 402),
+		position = Vector2.new(682, 16),
+		size = Vector2.new(216, 134),
+	}, -- FFA
+}
 local CHIP_CSS = 20
 local CHIP_HEIGHT = 36
 local CHIP_PAD = 18
@@ -1088,23 +1107,26 @@ local function buildMode()
 	Locale.apply(chipLabel, "MODE · FREE FOR ALL")
 	UIKit.fitWidth(chip, chipLabel, 2 * CHIP_PAD)
 	local titleRow = modeAnchor("ModeTitle", TITLE_BIG_BOTTOM, TITLE_BIG_HEIGHT)
-	-- Ombre portée de la maquette (0 6px 0 noir à 25 %), sous le titre
+	-- Ombre portée de la maquette (0 6px 0 noir à 25 %), sous le titre : la même image teinte d'encre
 	for _, shadow in { true, false } do
-		local label = UIKit.podiumText({
-			Name = if shadow then "TitleShadow" else "Title",
-			Text = "",
-			css = TITLE_BIG_CSS,
-			kind = "display",
-			TextColor3 = if shadow then PC.Ink else PC.Text,
-			TextTransparency = if shadow then 0.75 else 0,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, 0, 0.5, if shadow then TITLE_BIG_SHADOW else 0),
-			Size = UDim2.fromOffset(MODE_WIDTH, TITLE_BIG_HEIGHT),
-			ZIndex = if shadow then 1 else 2,
-			Parent = titleRow,
-		})
-		Locale.apply(label, "SURF FFA")
+		for index, word in TITLE_WORDS do
+			UIKit.create("ImageLabel", {
+				Name = (if shadow then "TitleShadow" else "Title") .. index,
+				Image = TITLE_IMAGE,
+				ImageRectOffset = word.rect,
+				ImageRectSize = word.rectSize,
+				ImageColor3 = if shadow then PC.Ink else PC.Text,
+				ImageTransparency = if shadow then 0.75 else 0,
+				BackgroundTransparency = 1,
+				Position = UDim2.fromOffset(
+					word.position.X,
+					word.position.Y + (if shadow then TITLE_BIG_SHADOW else 0)
+				),
+				Size = UDim2.fromOffset(word.size.X, word.size.Y),
+				ZIndex = if shadow then 1 else 2,
+				Parent = titleRow,
+			})
+		end
 	end
 	local subtitle = UIKit.podiumText({
 		Name = "Subtitle",

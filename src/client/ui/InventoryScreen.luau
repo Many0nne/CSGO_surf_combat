@@ -409,6 +409,13 @@ local function buildCard(tile: Rules.Tile, x: number, y: number, width: number, 
 		(stroke :: any).BorderStrokePosition = (Enum :: any).BorderStrokePosition.Inner
 	end)
 	UIKit.cutCorner(button, CARD_CUT, PC.Ink)
+	-- Anneau de la carte regardée prolongé le long du coin coupé (retour de l'utilisateur, #802 : les deux bouts se
+	-- rejoignent), allumé avec lui
+	local cutEdge = UIKit.cutCornerEdge(button, CARD_CUT, RING, PC.Text)
+	cutEdge.Visible = false
+	stroke:GetPropertyChangedSignal("Enabled"):Connect(function()
+		cutEdge.Visible = stroke.Enabled
+	end)
 	UIKit.frame({
 		Name = "RarityBar",
 		BackgroundColor3 = rarity.text,
