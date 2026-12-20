@@ -58,6 +58,11 @@ local RULE_TRANSPARENCY = 0.92
 local CREDIT_PAD = 33
 local CREDIT_LABEL_CSS = 20
 local CREDIT_TEXT_CSS = 33
+-- Hauteur fixe de la carte (33 + libellé 30 + 12 + texte 44 + 33) : un filet en Scale dans un cadre à taille
+-- automatique le fait grandir sans fin (piège de docs/ui.md)
+local CREDIT_LABEL_HEIGHT = 30
+local CREDIT_TEXT_HEIGHT = 44
+local CREDIT_HEIGHT = 2 * CREDIT_PAD + CREDIT_LABEL_HEIGHT + 12 + CREDIT_TEXT_HEIGHT
 local ABOUT_TEXT_CSS = 33
 local ABOUT_ADDRESS_CSS = 26
 local SLAB_WORD = "INFOS"
@@ -151,8 +156,7 @@ local function renderCredits()
 	local card = UIKit.frame({
 		Name = "Credit",
 		BackgroundColor3 = PC.Card,
-		AutomaticSize = Enum.AutomaticSize.Y,
-		Size = UDim2.fromOffset(CONTENT_WIDTH, 0),
+		Size = UDim2.fromOffset(CONTENT_WIDTH, CREDIT_HEIGHT),
 		Parent = content,
 	})
 	UIKit.frame({
@@ -161,8 +165,6 @@ local function renderCredits()
 		Size = UDim2.new(0, CARD_RULE, 1, 0),
 		Parent = card,
 	})
-	UIKit.padding(card, CREDIT_PAD, CREDIT_PAD, CREDIT_PAD, CREDIT_PAD + CARD_RULE)
-	UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 12), Parent = card })
 	addText({
 		Name = "Label",
 		Text = "PHYSIQUE",
@@ -170,8 +172,8 @@ local function renderCredits()
 		kind = "display",
 		FontFace = PF.DisplaySemi,
 		TextColor3 = PC.Text2,
-		Size = UDim2.new(1, 0, 0, 30),
-		LayoutOrder = 1,
+		Position = UDim2.fromOffset(CARD_RULE + CREDIT_PAD, CREDIT_PAD),
+		Size = UDim2.new(1, -(CARD_RULE + 2 * CREDIT_PAD), 0, CREDIT_LABEL_HEIGHT),
 		Parent = card,
 	})
 	addText({
@@ -179,10 +181,8 @@ local function renderCredits()
 		Text = "Physique inspirée du Source SDK (surf de CS:GO).",
 		css = CREDIT_TEXT_CSS,
 		FontFace = PF.BodyBold,
-		LineHeight = 1.15,
-		AutomaticSize = Enum.AutomaticSize.Y,
-		Size = UDim2.fromScale(1, 0),
-		LayoutOrder = 2,
+		Position = UDim2.fromOffset(CARD_RULE + CREDIT_PAD, CREDIT_PAD + CREDIT_LABEL_HEIGHT + 12),
+		Size = UDim2.new(1, -(CARD_RULE + 2 * CREDIT_PAD), 0, CREDIT_TEXT_HEIGHT),
 		Parent = card,
 	})
 end

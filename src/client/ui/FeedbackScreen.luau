@@ -48,6 +48,13 @@ local CARD_PAD = Vector2.new(42, 36)
 local CARD_LABEL_CSS = 20
 local CARD_TITLE_CSS = 45
 local CARD_LINK_CSS = 24
+-- Hauteur fixe (570 à 785 dans la maquette) : le coin coupé et une mise en page dans un cadre à taille automatique
+-- le feraient grandir sans fin
+local CARD_HEIGHT = 215
+local CARD_LABEL_HEIGHT = 30
+local CARD_TITLE_HEIGHT = 50
+local CARD_LINK_HEIGHT = 32
+local CARD_GAP = 18
 local SLAB_WORD = "FEEDBACK"
 local DISCORD = "discord.gg/ZwWrnVG2ar"
 
@@ -273,11 +280,9 @@ local function buildCard()
 		Name = "Community",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -CARD_RIGHT, 0, CARD_TOP),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		Size = UDim2.fromOffset(CARD_WIDTH, 0),
+		Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT),
 	}, CARD_CUT)
-	UIKit.padding(card, CARD_PAD.Y, CARD_PAD.X, CARD_PAD.Y, CARD_PAD.X)
-	UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 18), Parent = card })
+	local inner = CARD_WIDTH - 2 * CARD_PAD.X
 	UIKit.podiumText({
 		Name = "Label",
 		Text = "ON LIT TOUT",
@@ -285,8 +290,8 @@ local function buildCard()
 		kind = "display",
 		FontFace = PF.DisplaySemi,
 		TextColor3 = PC.Text2,
-		Size = UDim2.new(1, 0, 0, 30),
-		LayoutOrder = 1,
+		Position = UDim2.fromOffset(CARD_PAD.X, CARD_PAD.Y),
+		Size = UDim2.fromOffset(inner, CARD_LABEL_HEIGHT),
 		Parent = card,
 	})
 	UIKit.podiumText({
@@ -294,10 +299,8 @@ local function buildCard()
 		Text = "SUIS LA SUITE SUR LE DISCORD",
 		css = CARD_TITLE_CSS,
 		kind = "display",
-		TextWrapped = true,
-		AutomaticSize = Enum.AutomaticSize.Y,
-		Size = UDim2.fromScale(1, 0),
-		LayoutOrder = 2,
+		Position = UDim2.fromOffset(CARD_PAD.X, CARD_PAD.Y + CARD_LABEL_HEIGHT + CARD_GAP),
+		Size = UDim2.fromOffset(inner, CARD_TITLE_HEIGHT),
 		Parent = card,
 	})
 	-- Adresse sélectionnable (TextBox non éditable) : le joueur peut la copier
@@ -309,8 +312,8 @@ local function buildCard()
 		FontFace = PF.BodyBold,
 		ClearTextOnFocus = false,
 		TextEditable = false,
-		Size = UDim2.new(1, 0, 0, 32),
-		LayoutOrder = 3,
+		Position = UDim2.fromOffset(CARD_PAD.X, CARD_PAD.Y + CARD_LABEL_HEIGHT + 2 * CARD_GAP + CARD_TITLE_HEIGHT),
+		Size = UDim2.fromOffset(inner, CARD_LINK_HEIGHT),
 		Parent = card,
 	})
 end

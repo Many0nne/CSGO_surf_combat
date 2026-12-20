@@ -2,8 +2,8 @@
 
 Référence pour tout nouvel écran. **Transition en cours vers la charte « Podium »** (décembre 2026, section suivante),
 écran par écran, chacun validé en jeu par l'utilisateur avant le suivant. Déjà en Podium : la barre du haut du menu,
-l'Inventaire, le Lobby (JOUER, page d'arrivée du menu) et les Réglages du menu principal. Encore en « Ligne de mire »
-(sections plus bas, valables pour eux jusqu'à leur tour) : Infos, Apprendre, Feedback, Shop, menu en partie (et les
+l'Inventaire, le Lobby (JOUER, page d'arrivée du menu), les Réglages du menu principal, Infos, Apprendre et Feedback.
+Encore en « Ligne de mire » (sections plus bas, valables pour eux jusqu'à leur tour) : Shop, menu en partie (et les
 Réglages ouverts depuis lui), HUD de partie, classement, réapparition, fin de round.
 
 ## Charte « Podium » (étape 1 : socle et Inventaire)
@@ -155,15 +155,18 @@ M-Reglages-Partie). Règles pures `SettingsRules` (ordre des catégories, compte
 position d'un curseur ; testées). Maquette : `H-Reglages.png`, cotes `H-Reglages.html`. Chaque habillage relit les
 réglages en cours à son ouverture : un changement fait dans l'autre s'y voit.
 
-- **Fond opaque**, scène 3D masquée (`MenuScene.setHidden` sur `settings`) ; grand bloc violet `P.Slab.Settings`
+- **Fond opaque**, scène 3D masquée (`MenuScene.setHidden` sur toutes les pages sauf le shop) ; grand bloc violet `P.Slab.Settings`
   (`#6A2EE8`), mot géant « RÉGLAGES » (traduit).
 - **Colonne** (x 48, y 126, 720 px) : « RÉGLAGES » (Oswald 51) et « Enregistré aussitôt » ; une ligne de 75 px par
   catégorie tous les 84 px, dans l'ordre de la maquette (GÉNÉRAL, GRAPHISMES, MOUVEMENT, SOURIS, MANETTE, SON, TOUCHES,
   VISEUR) : nom Oswald 600 28, compte « n options » (lignes montrées : TOUCHES suit les armes équipées) en Roboto 700
-  18 ; ouverte en jaune à texte d'encre avec filet d'encre de 8 px à gauche, survol éclairci. RÉTABLIR (bouton fantôme
+  18 ; ouverte en jaune à texte d'encre avec filet d'encre de 8 px à gauche, survol `#22252E` (décision de
+  l'utilisateur : bien visible ; la maquette éclaircit seulement de 12 %, invisible). RÉTABLIR (bouton fantôme
   incliné, contour blanc à 40 %) en bas de la colonne : remet la catégorie ouverte. **Pas de RETOUR** (la maquette n'en
   a pas) : on quitte par la barre du haut, Échap ou la touche du menu, qui ramènent au lobby comme avant.
-- **Panneau** posé sur le bloc (ancré à droite 60, haut 144, bas 36, 918 px ; encre à 92 %, coin haut droit coupé de
+- **Panneau** posé sur le bloc (ancré à droite 60, haut 144, bas 36, 918 px ; **opaque**, couleur de l'encre à 92 % sur
+  le bloc, `PodiumRules.panelColor`, retour de relecture : translucide, le mot géant se lisait derrière les lignes ;
+  coin haut droit coupé de
   42) : titre de la catégorie (Oswald 42), aide à droite (« CLIC SUR ‹ › POUR CHANGER » s'il y a un choix, « CLIC SUR
   UNE TOUCHE POUR CHANGER » dans TOUCHES, rien pour des curseurs seuls), lignes de 72 px à filet blanc à 8 %, nom en
   Roboto 700 24. Curseur : rail de 315 x 9 incliné de 20° (comme la maquette, pas 12°), blanc à 18 %, partie remplie
@@ -185,8 +188,59 @@ réglages en cours à son ouverture : un changement fait dans l'autre s'y voit.
   géant se voit entre le filet et le panneau (règle d'ancrage, comme le lobby).
 - Écarts connus avec la maquette : pas d'interlettrage (aide « CLIC SUR ‹ › » 1614 à 1818 au lieu de 1565) ; mots du jeu
   gardés (« COUPÉE » au lieu de « Désactivée », « MOLETTE BAS » au lieu de « MOLETTE ↑ », couleurs du viseur de la
-  palette du jeu) ; aide masquée sur une catégorie sans choix (la maquette l'écrit partout) ; survol d'une catégorie à
-  peine visible (maquette : luminosité x 1,12 sur `#17191F`) ; ombre des keycaps invisible sur le panneau sombre.
+  palette du jeu) ; aide masquée sur une catégorie sans choix (la maquette l'écrit partout) ; ombre des keycaps
+  invisible sur le panneau sombre.
+
+## Infos, Apprendre, Feedback (charte Podium)
+
+Mêmes règles que les Réglages (section précédente) : fond opaque, colonne, grand bloc à la couleur de la page
+(`P.Slab.Infos` vert, `Learn` bleu, `Feedback` rouge), panneaux opaques, pas de RETOUR (on quitte par la barre du
+haut ; ANNULER de Feedback ramène au lobby). Gabarit commun **`PodiumPage`** (`src/client/ui/PodiumPage.luau`, aussi
+utilisé par `SettingsPodium`) : page (ScreenGui DisplayOrder 2, racine, encre, bloc et mot géant, colonne avec titre et
+sous-titre), ligne de liste (`listRow`), boutons inclinés (`button` : principal jaune ou fantôme, atténuable), panneau
+opaque à coin coupé (`panel`), touche (`keycap`). Maquettes : `I-Infos`, `J-Apprendre`, `K-Feedback` (`.png`, `.html`).
+Logique inchangée : textes à touches recomposés (`InfosRules`, `InfosContext`), démo (`DemoPlayer`), envoi du feedback
+et limites serveur (`FeedbackService`).
+
+- **Infos** (`InfosScreen`) : « INFOS · Tout sur Surf FFA » ; rubriques de 87 px tous les 96 (Oswald 600 32) :
+  COMMANDES (« n raccourcis »), CRÉDITS (« Physique »), À PROPOS (« Discord ») ; carte « SURF FFA · COMBAT DE SURF » à
+  filet jaune en bas de la colonne. Panneau 918 px (ancré à droite 60, haut 144, bas 36). COMMANDES : toutes les lignes
+  du jeu (12 aujourd'hui : la maquette en montre 8, sans molette, HUD, classement ni menu), keycap à gauche dans une
+  colonne de 210 px, action en Roboto 700 24 ; lignes de 84 px réduites pour tenir sans défilement
+  (`PodiumRules.fitRows`, 62 px pour 12, 56 au moins). CRÉDITS : carte à filet vert « PHYSIQUE » + la phrase du jeu.
+  À PROPOS : la phrase du jeu, puis l'adresse du Discord en texte sélectionnable (`TextBox` non éditable) : Roblox
+  n'ouvre pas de lien externe, pas de bouton « REJOINDRE LE DISCORD » (question posée à la relecture).
+- **Apprendre** (`LearnScreen`) : « APPRENDRE · Le bhop en 3 temps » ; trois étapes (numéro incliné 81 px, titre
+  Oswald 600 30, phrase 21) écrites depuis la légende de la démo aux touches du joueur (`InfosRules.learnSteps`, sans
+  auto-bhop la première dit d'appuyer à chaque atterrissage). **L'étape allumée suit la démo** (`InfosRules.stepFor` :
+  gauche tenue = 2, droite = 3, gardée entre deux virages, 1 quand la boucle repart ; `DemoPlayer.new(…, onFrame)`) :
+  fond blanc, numéro jaune. S'ENTRAÎNER (principal) et REJOUER LE TUTORIEL (fantôme) en bas. Panneau 885 px (ancré à
+  droite 75, haut 165) : « DÉMO · étape » et pastille rouge « EN BOUCLE », puis **la vraie démo rejouée** (le lecteur
+  640 x 360 agrandi à 795 px, mode `compact`) à la place de l'illustration fixe de la maquette (grosse vitesse,
+  segments, touches, souris : le lecteur les montre déjà, en direct) ; la hauteur du panneau suit la démo (591 px au
+  lieu de 840), le mot géant « BHOP » se voit dessous.
+- **Feedback** (`FeedbackScreen`) : « FEEDBACK · Signale un bug ou partage une idée » ; MESSAGE et, à droite, « 10 À 500
+  CARACTÈRES » champ vide puis « n / 500 » (gris sous 10) ; champ (fond `Card`, filet jaune de 6 px, Roboto 26,
+  « Ton message… ») jusqu'à la ligne d'état (envoi, refus du serveur en rouge) ; ENVOYER (300 px, atténué tant que le
+  message est trop court ou pendant l'envoi) et ANNULER (240 px). Envoi réussi : bandeau vert (message du serveur) à la
+  place des boutons, puis retour seul à l'accueil après 2 s comme avant. **Pas de TYPE Bug / Idée / Autre** : le
+  serveur ne reçoit que le texte (question posée à la relecture). Carte « ON LIT TOUT · SUIS LA SUITE SUR LE DISCORD »
+  (780 x 215, ancrée à droite 90, haut 570, coin coupé de 36) avec l'adresse sélectionnable.
+- **Piège : un enfant en Scale dans un cadre à taille automatique** (filet `Size = (0, 6, 1, 0)`, coin coupé de
+  `UIKit.cutCorner`) le fait grandir sans fin, et un `UIListLayout` range aussi le coin coupé avec les textes (carte
+  CRÉDITS pleine hauteur, carré rouge en tête de la carte Discord, vus en Studio). Cartes Podium à hauteur fixe,
+  contenu placé à la main.
+- **Piège de test : Studio a le webhook du feedback.** Un ENVOYER en playtest poste vraiment dans le salon (et compte
+  dans le quota de la semaine). Pour voir succès ou refus sans rien poster : en contexte `Server`,
+  `ReplicatedStorage.FeedbackAck:FireClient(player, true, "Merci pour ton feedback !")` (ou `false` et un message du
+  serveur, « Réessaie dans {n} s. »).
+- Mesures (Studio, simulateur 1920 x 1080) : rubriques d'Infos à y 201, 297, 393 (maquette 205, 301, 397) ; lignes de
+  COMMANDES 62 px ; carte Discord y 570 à 785 (maquette 570 à 785) ; démo 795 x 447 (cote calculée, non mesurée). 21:9 : panneaux collés au bord
+  droit, bloc allongé ; 16:10 : colonne et champ du feedback prolongés en bas.
+- Écarts connus avec la maquette : pas d'interlettrage ; numéros des étapes droits (la maquette les penche avec leur
+  case) ; démo rejouée au lieu de l'illustration ; panneau d'Apprendre plus court ; 12 raccourcis au lieu de 8 ;
+  adresse du Discord sans bouton, en blanc ; pas de choix de TYPE ; pas de « Nouveau message » après l'envoi (l'écran
+  se ferme seul).
 
 ## La direction précédente : « Ligne de mire »
 
@@ -296,7 +350,8 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   les kills, sans décimale à partir de 100), compteurs en chiffres complets sous 10 000 (espace des milliers dès 1 000)
   puis abrégés et tronqués (« 12.3k », « 1.2M »). Les kills et morts face aux bots ne comptent pas
   (`ParticipantRules.killCountsInStats`) : la fiche ne suit donc pas le classement d'une manche jouée contre des bots.
-- `src/client/ui/MenuPage.luau` : gabarit des écrans secondaires (Réglages, Infos, Feedback, menu en partie), sans
+- `src/client/ui/MenuPage.luau` : gabarit des écrans « Ligne de mire » (menu en partie et ses Réglages ; Réglages,
+  Infos, Apprendre et Feedback du menu principal sont passés sur `PodiumPage`), sans
   panneau : bloc centré de 780 px (`page.block`, cotes exportées : `BlockWidth`, `PageTitleY`, `TabsY`, `ContentTop`,
   `ContentBottom`) sur le voile du classement. Choix de l'utilisateur en #117, confirmé en #308. Titre centré (Oswald
   gras 40 px à ombre), toujours affiché : au menu sous les onglets, en partie sous le timer du round, resté visible
@@ -570,10 +625,11 @@ return model:FindFirstChildWhichIsA("Decal", true).Texture
 ## Démos rejouées (écran Apprendre, #285)
 
 **Où :** écran Apprendre (`LearnScreen`), onglet APPRENDRE du menu principal, juste avant JOUER (on apprend le geste,
-puis on joue ; JOUER n'est plus pile au centre avec six onglets). Rien au premier lancement. Le lecteur 640x360 (16:9)
-seul, sa légende en une ligne dessus ; pas de texte dessous : l'ancien texte de SURFER (`surfLines`) expliquait le surf,
-pas le bhop montré, il a été retiré (2026-11-14). Pas d'onglets : le contenu commence à leur hauteur. Page du menu comme Feedback, pas un état de jeu comme Infos ; le lecteur est libéré à RETOUR, à un autre onglet
-et au départ en partie (`SPAWNING`, `IN_ROUND`).
+puis on joue). Rien au premier lancement. Disposition Podium depuis #792 (section « Infos, Apprendre, Feedback (charte
+Podium) ») : le lecteur, en mode `compact`, dans le panneau de droite, les trois étapes du geste à gauche ; l'ancien
+texte de SURFER (`surfLines`) expliquait le surf, pas le bhop montré, il a été retiré (2026-11-14). Page du menu comme
+Feedback, pas un état de jeu comme Infos ; le lecteur est libéré à un autre onglet et au départ en partie (`SPAWNING`,
+`IN_ROUND`).
 - Déplacé d'Infos (onglet SURFER retiré, Infos s'ouvre sur COMMANDES) : Infos sert de référence, pas de tuto.
 - L'écran de mort renvoie à la démo : les conseils BHOP et AIR STRAFE finissent par « Démo : APPRENDRE. »
   (`InfosRules.DEMO_POINTER`), en texte (souris verrouillée pendant la mort ; une mini-démo sur l'écran de mort coûterait
