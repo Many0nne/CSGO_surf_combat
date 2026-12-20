@@ -38,6 +38,7 @@ local BADGE_CSS = 24
 local WEAPON_TOP = 207
 local WEAPON_CSS = 24
 local NAME_TOP = 238 -- 207 + 28 + 18 − 15
+local ACCENT_DROP = 14 -- nom à capitale accentuée (ÉPURE) : mesuré dans Studio, l'accent touchait « AWP »
 local NAME_CSS = 144
 local NAME_LINE = 0.92
 local NAME_MAX = 720
@@ -67,6 +68,7 @@ local HERO_LEFT = 900
 local HERO_TOP = 255
 local HERO_SIZE = Vector2.new(960, 450)
 local HERO_SHADOW = Vector2.new(24, 27)
+local HERO_GROW = 1.09
 local HERO_SHADOW_TRANSPARENCY = 0.55
 local EQUIPPED_FILL = 0.45 -- ✓ ÉQUIPÉ : encre à 55 % cernée de blanc, comme l'Inventaire
 
@@ -489,8 +491,12 @@ function ShopResult.init(callbacks: Actions)
 	heroHolder = UIKit.frame({
 		Name = "Hero",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(HERO_LEFT, HERO_TOP),
-		Size = UDim2.fromOffset(HERO_SIZE.X, HERO_SIZE.Y),
+		-- Cadre agrandi de HERO_GROW autour de celui de la maquette : le rendu garde une marge (comme l'Inventaire)
+		Position = UDim2.fromOffset(
+			HERO_LEFT - HERO_SIZE.X * (HERO_GROW - 1) / 2,
+			HERO_TOP - HERO_SIZE.Y * (HERO_GROW - 1) / 2
+		),
+		Size = UDim2.fromOffset(HERO_SIZE.X * HERO_GROW, HERO_SIZE.Y * HERO_GROW),
 		ZIndex = 2,
 		Parent = page.root,
 	})
@@ -577,6 +583,9 @@ function ShopResult.show(shown: Data)
 		weaponLabel.Text = weaponText
 	end
 	nameLabel.Text = name
+	-- L'accent d'une capitale (ÉPURE) monte au-dessus des capitales et touchait la ligne de l'arme : nom descendu d'autant
+	local drop = if Rules.hasAccentedCapital(name) then ACCENT_DROP else 0
+	nameLabel.Position = UDim2.fromOffset(0, NAME_TOP + drop)
 	fitName(name)
 	rarityFill.BackgroundColor3 = rarity.text
 	Locale.apply(rarityLabel, rarity.label)

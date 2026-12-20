@@ -120,7 +120,7 @@ local CARD_TEXT_INSET = 9
 local CARD_NAME_GAP = 6 -- entre le nom et la chance
 -- Rendu des cartes (retour de relecture : armes plus petites et plus sombres que la maquette, 121 x 25 px contre
 -- 135 x 40 sur TREMPE) : cadre agrandi, calé à droite, plus clair
-local CARD_ART_ZOOM = 1.3
+local CARD_ART_ZOOM = 1.5
 local CARD_ART_SHIFT = 0
 local CARD_AMBIENT = Color3.fromRGB(215, 215, 215)
 local CARD_LIGHT = Color3.fromRGB(255, 255, 255)
@@ -318,6 +318,7 @@ end
 local function packsAvailable(): boolean
 	return shown
 		and not opening
+		and not ShopResult.isShown() -- maquette U-Ouverture : pas de « + » sur le résultat
 		and requesting == nil
 		and (GemPacks.isReady() or RunService:IsStudio())
 		and LocalWallet.restricted() == false
@@ -1346,7 +1347,7 @@ local function debugOpening()
 	end
 	local reason = string.match(value, "^status:(.+)$")
 	if reason then
-		showStatus(PurchaseStatus.text(REFUSALS, reason))
+		notify(PurchaseStatus.text(REFUSALS, reason))
 		return
 	end
 	local direct = string.match(value, "^result:(.+)$")

@@ -131,6 +131,12 @@ function ShopScreenRules.chanceOnNameLine(
 	return nameWidth + gap + chanceWidth <= available
 end
 
+-- Cette méthode permet de savoir si un nom en capitales a une capitale accentuée (UTF-8 À à Þ : ÉPURE, ÉMAIL) lorsque
+-- le grand nom du résultat se place (son accent monte au-dessus des capitales).
+function ShopScreenRules.hasAccentedCapital(text: string): boolean
+	return string.find(text, "\195[\128-\158]") ~= nil
+end
+
 export type Result = {
 	badge: string,
 	signal: boolean, -- pastille jaune (NOUVEAU), sinon blanche

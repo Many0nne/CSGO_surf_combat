@@ -1,12 +1,9 @@
 # Direction artistique de l'interface
 
-Référence pour tout nouvel écran. **Transition en cours vers la charte « Podium »** (décembre 2026, section suivante),
-écran par écran, chacun validé en jeu par l'utilisateur avant le suivant. Déjà en Podium : la barre du haut du menu,
-l'Inventaire, le Lobby (JOUER, page d'arrivée du menu), les Réglages du menu principal, Infos, Apprendre, Feedback, le
-menu en partie et ses Réglages, le HUD de partie, la lunette, le classement, l'écran de mort, le titre de la map, la
-fin de round avec son vote, la meilleure action, l'écran de chargement, les volets « DÉPLOIEMENT » et la page Shop.
-Encore en « Ligne de mire » (sections plus bas, valables pour eux jusqu'à leur tour) : le résultat d'ouverture de
-caisse (maquette U-Ouverture : étape 7.2), la fenêtre des packs de gemmes et la récompense du jour (sans maquette).
+Référence pour tout nouvel écran. **Charte « Podium »** (refonte #792, décembre 2026, section suivante) : tous les
+écrans des 19 maquettes y sont passés, chacun validé en jeu par l'utilisateur. Deux éléments du shop sans maquette
+gardent l'habillage d'avant, en attendant #800 : la fenêtre des packs de gemmes et la récompense du jour. La section
+« Ligne de mire » plus bas garde l'historique et les pièges encore valables (salle du shop, ouverture 3D, achat).
 
 ## Charte « Podium » (étape 1 : socle et Inventaire)
 
@@ -480,15 +477,54 @@ restriction (#395), de réponse gardée (#400) et d'ouverture de test inchangée
   (encre à 72 %, coin coupé de 15, barre de rareté, arme habillée, nom, chance du skin, coche jaune si possédé, rendu à
   55 % sinon), du plus rare au plus courant. Odds toujours visibles, joueur restreint compris (règle des objets
   aléatoires payants).
+- **Rendu des cartes** (retour de relecture) : cadre agrandi de 1,5 et calé à droite, plus clair (`Ambient` 215) ; une
+  arme de profil est bien plus longue que haute, elle déborde donc à gauche (bout du canon coupé par la carte) pour
+  atteindre la hauteur des images de la maquette. Mesuré sur TREMPE : 121 x 25 px avant, ~138 x 36 après (maquette
+  135 x 40). **Noms longs** : la chance reste sur la ligne du nom quand les deux tiennent (mesure `GetTextBoundsAsync`,
+  `ShopScreenRules.chanceOnNameLine`), sinon elle monte d'une ligne, calée à droite ; vérifié sur les 40 skins des
+  4 caisses : CUIR DE CORDOUE et PIED-DE-POULE montent, aucun nom coupé.
 - **Ouverture** : ACHETER réussi → la page laisse place à la salle (`ShopScene.start(index)`, directement sur le socle,
-  voile noir 0,3 s puis fondu), l'ouverture de #332 se joue, le clic après la révélation ramène à la page avec la ligne du
-  résultat (« OBTENU · ORAGE », « DOUBLON · +4 000 $ · ORAGE ») en attendant l'écran U-Ouverture (étape 7.2).
+  voile noir 0,3 s puis fondu), l'ouverture de #332 se joue (décision de l'utilisateur, 20/12 : animation gardée), puis
+  l'écran de résultat ci-dessous, 1,5 s après la révélation (`REVEAL_HOLD`, réglé à l'œil) ou au clic.
+
+## Résultat d'une ouverture (charte Podium)
+
+Maquette `U-Ouverture` (`.png`, `.html`). Code : `src/client/ui/ShopResult.luau` (gabarit `PodiumPage`, ScreenGui
+`ShopResult`), mené par `ShopScreen` ; règles pures `ShopScreenRules.result` et `hasAccentedCapital` (testées).
+
+- **Bloc** à la couleur de la rareté obtenue (`P.Rarity[…].slab`), nom du skin en mot géant ; arme habillée en grand
+  (cadre de la maquette 960 x 450 à x 900, y 255, agrandi de 9 % comme l'Inventaire, canon à gauche, ciel neutre) et
+  son ombre d'encre à 45 % décalée de 24 / 27 (silhouette non texturée, le drop-shadow de la maquette). Un effet de tir
+  se montre sur l'AWP dans le skin qui l'inspire.
+- **Colonne** (x 48, y 126) : caisse ouverte 81 px et « CAISSE AWP · SÉRIE 1 » ; pastille inclinée NOUVEAU (jaune) ou
+  DOUBLON (blanche) ; arme (« AWP », « EFFET DE TIR ») ; nom Oswald 144, rétréci pour tenir en 720 px, descendu de
+  14 px quand une capitale est accentuée (l'accent d'ÉPURE touchait « AWP ») ; trait et rareté dans sa couleur ;
+  « Ajouté à ton inventaire », « Tu l'avais déjà · +4 000 $ remboursés » (doublon acheté), « Tu l'avais déjà, il reste
+  dans ton inventaire » (ouverture de test) ; « n / N skins de la caisse ». Achat rejoué au verdict inconnu (#400) :
+  pastille ACHAT ÉCRIT, « Le skin est dans ton inventaire ».
+- **Boutons** : ÉQUIPER (nouveau ; remote `EquipItem`, devient « ✓ ÉQUIPÉ » à la réponse du serveur) ou VOIR
+  L'INVENTAIRE (doublon : `MainMenu.open("inventory")` puis `InventoryScreen.focus(id)`, son emplacement et sa carte
+  regardée) ; ROUVRIR · prix + icône (refait la même demande, achat ou ouverture de test « ROUVRIR (TEST) » ;
+  « ACHAT… » pendant la demande ; atténué comme ACHETER : tout possédé, joueur restreint) ; RETOUR AU SHOP. Refus de
+  ROUVRIR : pastille rouge au-dessus des boutons, 3 s. Pas de « + » des gemmes dans la barre (maquette).
+- Le sélecteur APERÇU NOUVEAU / DOUBLON de la maquette est un outil de maquette : absent du jeu.
+- **Studio** : `DebugCrateOpening = "result:skinId|rareté[|N]"` montre l'écran tout de suite (avec N : doublon remboursé
+  de N dollars), sans la salle ni le serveur.
+- **Mesures** (simulateur 1920 x 1080, `AbsolutePosition` + 58) : caisse x 48 à 129 y 126 à 207, libellé x 147, pastille
+  y 270 à 315, arme y 333, nom y 364 à 495, rareté y 515 à 559, ligne y 577, compte y 623, ÉQUIPER y 873 à 963, ROUVRIR et
+  RETOUR y 981 à 1056 (x 48 à 399 et 417 à 768), rendu x 900 à 1860 y 255 à 705 avant l'agrandissement : = maquette.
+  Page affichée : 296 instances, 3 ViewportFrame, 0 créée en 4 s, image médiane 16,7 ms, p99 18,3 ms. 16:10 : colonne
+  et boutons ancrés en bas ; 21:9 : bloc allongé, rendu ancré à gauche comme l'Inventaire.
+- Écarts connus avec la maquette : arme moins haute que l'image de la maquette (rendu aux vraies proportions de l'AWP, la
+  maquette raccourcit le canon) ; pastille NOUVEAU droite (la maquette penche le texte) ; pas d'interlettrage ; remboursement
+  écrit sur un doublon (la maquette n'en parle pas) ; ROUVRIR suivi de l'icône de la monnaie.
 - **Performance** : 15 ViewportFrame (4 lignes, la grande caisse, 10 cartes), faits à la première ouverture de la page
   et gardés par caisse (cartes d'une autre caisse faites quand on la choisit) ; un changement d'inventaire ne repeint que
   les coches. Mesuré dans Studio (1920 x 1080, 5 s sur la page) : 680 instances, 0 créée, image médiane 16,7 ms, p99
   18,4 ms. Ancien shop non mesuré.
 - **Studio** : `DebugCrateOpening` (contexte Client, page ouverte) : `crate:N` choisit la caisse N, `status:motif`
-  affiche un refus (`insufficient`, `region`…) sans rien acheter, `skinId|rareté[|N]` joue l'ouverture sans le serveur.
+  affiche un refus (`insufficient`, `region`…) sans rien acheter (sur le résultat s'il est affiché), `skinId|rareté[|N]`
+  joue l'ouverture sans le serveur, `result:skinId|rareté[|N]` montre le résultat tout de suite.
   ACHETER actif avec le compte propriétaire : `DebugInventory = "default"` (Server) ; restreint : attribut
   `PaidRandomRestricted` (Server).
 - **Mesures** (simulateur 1920 x 1080, `AbsolutePosition` + 58) : libellé du groupe y 201, lignes y 243 / 339 / 435 / 531
@@ -498,12 +534,16 @@ restriction (#395), de réponse gardée (#400) et d'ouverture de test inchangée
 - Écarts connus avec la maquette : pas d'interlettrage ; pas de caisse en dollars (bloc bleu, pas orange) ; pas de
   « OUVRIR LA TIENNE (n) » ni de « tu en as déjà n » (pas de stock de caisses) ; pas de pastille « 3 » sur INVENTAIRE
   (pas de compteur de nouveautés) ; pas d'ombre floue sous la caisse ; caisse vue de face-droite (la maquette, de
-  face-gauche) ; armes des cartes plus petites et plus sombres que les images ; un nom long (CUIR DE CORDOUE) est coupé ;
-  récompense du jour (charte d'avant) posée sur le haut du bloc.
+  face-gauche) ; canon des armes des cartes coupé à gauche ; récompense du jour (charte d'avant, #800) posée sur le haut
+  du bloc.
 
 ## La direction précédente : « Ligne de mire »
 
-Encore valable pour les écrans pas encore passés en Podium (liste en tête de ce document).
+Remplacée par la charte Podium (en tête de ce document) ; gardée pour l'historique, les pistes rejetées et les pièges
+encore valables. Seules la fenêtre des packs et la récompense du jour en portent encore l'habillage (#800). Pour le shop,
+les sections « Shop : salle de présentation », « Ouverture d'une caisse » et « Achat d'une caisse » décrivent la salle,
+l'animation et les règles d'achat, toujours en service ; leur colonne d'interface (vitrine, vue détail, révélation
+« OBTENU ») a laissé place aux pages Podium « Shop » et « Résultat d'une ouverture ».
 
 **Principe : l'interface est faite de la matière du jeu.** Le déclic est venu d'un exemple de jeu de samouraï, dont la roue
 d'armes est faite d'encre, de sang et de vrais sabres. Ici, la matière est le canyon de rampes, l'AWP et le tir.
