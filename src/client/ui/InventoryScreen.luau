@@ -1082,6 +1082,30 @@ function InventoryScreen.onInput(input: InputObject)
 	end
 end
 
+-- Cette méthode permet d'ouvrir l'emplacement d'un item possédé (skin d'une arme, ou effet de tir) et d'en regarder la
+-- carte lorsque un autre écran y mène (VOIR L'INVENTAIRE du résultat d'une caisse) ; sans effet pour un item inconnu.
+function InventoryScreen.focus(itemId: string)
+	local item = InventoryRules.item(itemId)
+	if not (item and scroller) then
+		return
+	end
+	local slot, weapon
+	if item.type == InventoryRules.Type.EFFECT then
+		slot, weapon = InventoryRules.EFFECT_SLOT, EFFECT
+	else
+		local weaponItem = item.weapon and InventoryRules.item(item.weapon)
+		slot, weapon = weaponItem and weaponItem.slot, item.weapon
+	end
+	local index = slot and table.find(slotNames, slot)
+	if not (index and weapon) then
+		return
+	end
+	selectSlot(index)
+	if selectedSlot == index then
+		look({ weapon = weapon, skin = item.id, rarity = rarityOf(item.id), order = 0 })
+	end
+end
+
 -- Cette méthode permet de savoir à l'écran s'il est affiché lorsque le menu change de page ou se ferme ; en le
 -- ré-affichant, il se repeint une seule fois si l'inventaire, la langue ou la sélection ont changé entre-temps.
 function InventoryScreen.setActive(value: boolean)

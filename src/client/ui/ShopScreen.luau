@@ -9,6 +9,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TextService = game:GetService("TextService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AnalyticsRules = require(Shared:WaitForChild("AnalyticsRules"))
@@ -23,10 +24,12 @@ local ShopScene = require(script.Parent.Parent.systems.game.ShopScene)
 local LocalInventory = require(script.Parent.Parent.systems.inventory.LocalInventory)
 local LocalWallet = require(script.Parent.Parent.systems.inventory.LocalWallet)
 local CreditPackWindow = require(script.Parent.CreditPackWindow)
+local InventoryScreen = require(script.Parent.InventoryScreen)
 local MainMenu = require(script.Parent.MainMenu)
 local PodiumPage = require(script.Parent.PodiumPage)
 local PodiumRules = require(script.Parent.PodiumRules)
 local PurchaseStatus = require(script.Parent.PurchaseStatus)
+local ShopResult = require(script.Parent.ShopResult)
 local Rules = require(script.Parent.ShopScreenRules)
 local UIKit = require(script.Parent.UIKit)
 
@@ -115,6 +118,12 @@ local CARD_ART_HEIGHT = 45
 local CARD_TEXT_CSS = 16
 local CARD_TEXT_INSET = 9
 local CARD_NAME_GAP = 6 -- entre le nom et la chance
+-- Rendu des cartes (retour de relecture : armes plus petites et plus sombres que la maquette, 121 x 25 px contre
+-- 135 x 40 sur TREMPE) : cadre agrandi, calé à droite, plus clair
+local CARD_ART_ZOOM = 1.3
+local CARD_ART_SHIFT = 0
+local CARD_AMBIENT = Color3.fromRGB(215, 215, 215)
+local CARD_LIGHT = Color3.fromRGB(255, 255, 255)
 local CARD_PCT_COLOR = Color3.fromRGB(201, 205, 212) -- #C9CDD4
 local CARD_MISSING = 0.45 -- skin pas encore possédé : rendu à 55 %
 local CHECK_SIZE = 18
@@ -123,12 +132,14 @@ local CHECK_TOP = 6
 -- Voile de la salle (#480) : noir au passage dans la salle de l'ouverture, le temps que son éclairage Future s'installe
 local ROOM_VEIL_HOLD = 0.3
 local ROOM_VEIL_FADE = TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+-- s pendant lesquels l'arme révélée reste dans la salle avant l'écran de résultat (un clic y va tout de suite). Non
+-- mesuré sur une référence : à régler à l'œil
+local REVEAL_HOLD = 1.5
 
 local DEBUG_ATTRIBUTE = "DebugCrateOpening" -- Studio seulement, voir debugOpening
 local BUY_TEXT = "ACHETER"
 local BUYING_TEXT = "ACHAT…"
 local TEST_TEXT = "OUVERTURE DE TEST"
-local REPLAYED_TEXT = "ACHAT ÉCRIT" -- en-tête d'un achat rejoué au verdict inconnu (#400)
 local TAG_TEXT = { dollars = "CAISSE EN DOLLARS", gems = "CAISSE EN GEMMES" }
 local SLAB_COLOR = { dollars = P.Slab.Shop, gems = P.Slab.ShopGems }
 -- Motifs de refus du serveur (CrateService), affichés sous ACHETER
@@ -179,6 +190,8 @@ local veilGui: ScreenGui
 local veil: Frame
 local veilShow = 0
 local requesting: string? = nil -- remote de la demande en vol (achat ou ouverture de test)
+-- Remote de la dernière demande (ROUVRIR refait la même : achat, ou ouverture de test gratuite)
+local lastRemote: string = NetworkProtocol.Names.BUY_CRATE
 local opening = false -- ouverture jouée dans la salle (page masquée, barre du menu au-dessus)
 -- Numéro de la vue affichée, augmenté à chaque changement (caisse, shop fermé) : une réponse arrivée après un
 -- changement n'est plus jouée
@@ -363,6 +376,9 @@ local function paintBuy()
 	end
 	testBox.Visible = canOpen()
 	testHit.Active = requesting == nil
+	-- ROUVRIR du résultat : même état qu'ACHETER, ou libre hors demande après une ouverture de test
+	local test = lastRemote == NetworkProtocol.Names.OPEN_CRATE
+	ShopResult.setReopen(if test then requesting == nil else state.enabled, requesting ~= nil)
 	paintPacks()
 end
 
@@ -396,6 +412,32 @@ end
 
 -- Cette méthode permet de construire la grille des cartes d'une caisse (barre de rareté, rendu de l'arme habillée,
 -- nom, chance, coche) lorsque cette caisse s'affiche la première fois ; gardée ensuite.
+-- Cette méthode permet de mesurer la largeur d'un texte d'une carte (px de maquette : sa taille de police est celle de
+-- la racine à l'échelle) lorsque la carte place son nom et sa chance ; 0 si la mesure échoue.
+local function textWidth(label: TextLabel): number
+	local params = Instance.new("GetTextBoundsParams")
+	params.Text = label.Text
+	params.Font = label.FontFace
+	params.Size = label.TextSize
+	params.Width = 100000
+	local ok, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
+	return if ok then bounds.X else 0
+end
+
+-- Cette méthode permet de poser la chance d'une carte sur la ligne du nom (maquette) quand les deux y tiennent, sinon
+-- sur la ligne au-dessus, calée à droite (CUIR DE CORDOUE, PIED-DE-POULE) : le nom n'est jamais coupé ; refait au
+-- changement de langue (la chance change d'écriture).
+local function placeChance(name: TextLabel, chance: TextLabel, available: number, lineHeight: number)
+	local function place()
+		task.spawn(function()
+			local inline = Rules.chanceOnNameLine(textWidth(name), textWidth(chance), available, CARD_NAME_GAP)
+			chance.Position = UDim2.new(1, -CARD_TEXT_INSET, 1, -CARD_TEXT_INSET - (if inline then 0 else lineHeight))
+		end)
+	end
+	chance:GetPropertyChangedSignal("Text"):Connect(place)
+	place()
+end
+
 local function buildContent(index: number): Content
 	local crate = ShopCatalog.CRATES[index]
 	local frame = UIKit.frame({
@@ -442,27 +484,28 @@ local function buildContent(index: number): Content
 			ZIndex = 4,
 			Parent = card,
 		})
+		-- Rendu agrandi de CARD_ART_ZOOM autour de la place de la maquette, calé à droite (crosse au bord droit) : une arme
+		-- de profil est bien plus longue que haute, il faut qu'elle déborde à gauche (bout du canon coupé par la carte)
+		-- pour atteindre la hauteur des images de la maquette
+		local artWidth = (width - CARD_ART_LEFT - CARD_TEXT_INSET) * CARD_ART_ZOOM
+		local artHeight = CARD_ART_HEIGHT * CARD_ART_ZOOM
 		local art = UIKit.frame({
 			Name = "Art",
 			BackgroundTransparency = 1,
-			Position = UDim2.fromOffset(CARD_ART_LEFT, CARD_ART_TOP),
-			Size = UDim2.fromOffset(width - CARD_ART_LEFT - CARD_TEXT_INSET, CARD_ART_HEIGHT),
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -CARD_TEXT_INSET + CARD_ART_SHIFT, 0, CARD_ART_TOP + CARD_ART_HEIGHT / 2),
+			Size = UDim2.fromOffset(artWidth, artHeight),
 			ZIndex = 4,
 			Parent = card,
 		})
 		-- Un effet de tir (#566) montre l'AWP dans le skin qui l'inspire ; canon à gauche comme la maquette
 		local item = InventoryRules.item(row.skin)
 		local artSkin = if item and item.type == InventoryRules.Type.EFFECT then item.inspiredBy else row.skin
-		local viewport = UIKit.weaponSilhouette(
-			art,
-			row.viewmodel,
-			(width - CARD_ART_LEFT - CARD_TEXT_INSET) / CARD_ART_HEIGHT,
-			true,
-			artSkin,
-			true,
-			true
-		)
+		local viewport = UIKit.weaponSilhouette(art, row.viewmodel, artWidth / artHeight, true, artSkin, true, true)
 		viewport.ZIndex = 4
+		-- Plus clair que les cartes de l'Inventaire : sur l'encre à 72 % posée sur le bloc, les skins sortaient sombres
+		viewport.Ambient = CARD_AMBIENT
+		viewport.LightColor = CARD_LIGHT
 		local textHeight = PodiumRules.lineHeight(CARD_TEXT_CSS, "body")
 		local pct = UIKit.podiumText({
 			Name = "Chance",
@@ -481,7 +524,6 @@ local function buildContent(index: number): Content
 		Locale.bind(pct, function()
 			return Locale.number(Locale.get(), ShopCatalog.chanceLabel(chances[i] or 0))
 		end)
-		local nameLeft = CARD_ART_LEFT + CARD_TEXT_INSET + CARD_NAME_GAP
 		local skinName = UIKit.podiumText({
 			Name = "Name",
 			Text = string.upper(row.name),
@@ -489,20 +531,12 @@ local function buildContent(index: number): Content
 			FontFace = PF.BodyBold,
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(0, CARD_ART_LEFT, 1, -CARD_TEXT_INSET),
-			Size = UDim2.new(1, -nameLeft, 0, textHeight),
+			Size = UDim2.new(1, -(CARD_ART_LEFT + CARD_TEXT_INSET), 0, textHeight),
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			ZIndex = 5,
 			Parent = card,
 		})
-		-- Le nom prend toute la place laissée par la chance (« 2 % » est plus court que « 21,25 % »)
-		UIKit.fitWidth(
-			UIKit.frame({ Name = "ChanceWidth", BackgroundTransparency = 1, Parent = card }),
-			pct,
-			0,
-			function(w)
-				skinName.Size = UDim2.new(1, -(nameLeft + w), 0, textHeight)
-			end
-		)
+		placeChance(skinName, pct, width - CARD_ART_LEFT - CARD_TEXT_INSET, textHeight)
 		local check = UIKit.frame({
 			Name = "Owned",
 			BackgroundColor3 = PC.Signal,
@@ -646,31 +680,26 @@ local function selectCrate(index: number, byPlayer: boolean)
 	paintCrate()
 end
 
--- Cette méthode permet d'écrire la ligne d'un skin obtenu lorsque l'ouverture se termine (en attendant l'écran de
--- résultat) : « OBTENU · ORAGE », « DOUBLON · +4 000 $ · ORAGE » ou « ACHAT ÉCRIT · ORAGE » (#400).
-local function resultLine(skinId: string, added: boolean?, refund: number): (string, { [string]: any })
-	local item = InventoryRules.item(skinId)
-	local name = if item and item.name then item.name else skinId
-	if added == nil then
-		return REPLAYED_TEXT .. " · {name}", { name = name }
-	elseif added then
-		return "OBTENU · {name}", { name = name }
-	elseif refund > 0 then
-		return "DOUBLON · +{amount} $ · {name}", { amount = WalletRules.format(refund), name = name }
+-- Cette méthode permet d'afficher un refus là où le joueur regarde (sous ACHETER, ou au-dessus des boutons du
+-- résultat après ROUVRIR) lorsque le serveur répond sans que l'ouverture se joue.
+local function notify(text: string)
+	if ShopResult.isShown() then
+		ShopResult.showStatus(text)
+	else
+		showStatus(text)
 	end
-	return "DOUBLON · {name}", { name = name }
 end
 
--- Cette méthode permet de quitter la salle de l'ouverture (scène arrêtée, voile retiré, page rendue) lorsque
--- l'ouverture se termine, ne peut pas se jouer ou que le shop se ferme.
-local function leaveRoom()
+-- Cette méthode permet de quitter la salle de l'ouverture (scène arrêtée, voile retiré) lorsque l'ouverture se
+-- termine, ne peut pas se jouer ou que le shop se ferme ; `showPage` rend la page du shop (sinon le résultat suit).
+local function leaveRoom(showPage: boolean)
 	veilShow += 1
 	veilGui.Enabled = false
 	if opening then
 		opening = false
 		ShopScene.stop()
 	end
-	if shown then
+	if shown and showPage then
 		page.show()
 	end
 	paintBuy()
@@ -678,8 +707,8 @@ end
 
 -- Cette méthode permet de jouer l'ouverture de la caisse affichée dans la salle de présentation (#332) avec le skin
 -- `skinId` de rareté `rarityId` lorsque le serveur l'a tiré (ou que Studio la joue) : la page laisse place à la salle,
--- noire le temps que son éclairage s'installe ; `onDone` au clic qui suit la révélation. Faux si elle ne peut pas se
--- jouer (la page reste).
+-- noire le temps que son éclairage s'installe ; `onDone` une fois l'arme révélée et tenue REVEAL_HOLD s, ou au clic qui
+-- suit la révélation. Faux si elle ne peut pas se jouer (la page reste).
 local function playInRoom(skinId: string, rarityId: string, onDone: () -> ()): boolean
 	if opening or not shown then
 		return false
@@ -690,14 +719,22 @@ local function playInRoom(skinId: string, rarityId: string, onDone: () -> ()): b
 	veil.BackgroundTransparency = 0
 	veilGui.Enabled = true
 	page.hide()
+	ShopResult.hide()
 	paintPacks()
 	ShopScene.start(current)
-	local started = ShopScene.playOpening(skinId, rarityId, function() end, function()
-		leaveRoom()
+	-- Fin de l'ouverture une seule fois : clic après la révélation, ou révélation tenue REVEAL_HOLD s
+	local function finish()
+		if myShow ~= veilShow or not opening then
+			return
+		end
+		leaveRoom(false)
 		onDone()
-	end)
+	end
+	local started = ShopScene.playOpening(skinId, rarityId, function()
+		task.delay(REVEAL_HOLD, finish)
+	end, finish)
 	if not started then
-		leaveRoom()
+		leaveRoom(true)
 		return false
 	end
 	task.delay(ROOM_VEIL_HOLD, function()
@@ -709,19 +746,34 @@ local function playInRoom(skinId: string, rarityId: string, onDone: () -> ()): b
 	return true
 end
 
--- Cette méthode permet de jouer une réponse d'achat réussie (ouverture dans la salle, puis la ligne du skin obtenu sous
--- ACHETER ; sans la scène, la ligne tout de suite) lorsque la page de la caisse payée est affichée.
-local function presentResult(result: any)
-	-- `replayed` : rejeu au verdict inconnu (#400), en-tête neutre ; sinon `added` (absent : obtenu)
-	local added: boolean? = if result.replayed == true then nil else result.added ~= false
-	local refund = if type(result.refund) == "number" then result.refund else 0
-	local text, args = resultLine(result.skinId, added, refund)
+-- Cette méthode permet d'afficher l'écran de résultat (U-Ouverture) d'un skin tiré lorsque l'ouverture se termine, ou
+-- tout de suite si elle n'a pas pu se jouer (le serveur a déjà donné le skin ou remboursé).
+local function showResultPage(result: ShopResult.Data)
+	if not shown then
+		return
+	end
+	page.hide()
+	ShopResult.show(result)
+	paintBuy()
+end
+
+-- Cette méthode permet de jouer une réponse réussie (achat ou ouverture de test `test`) : ouverture dans la salle,
+-- puis l'écran de résultat, lorsque la page de la caisse payée est affichée.
+local function presentResult(result: any, test: boolean)
+	-- `replayed` : rejeu au verdict inconnu (#400), ni NOUVEAU ni DOUBLON ; sinon `added` (absent : obtenu)
+	local data: ShopResult.Data = {
+		crateIndex = current,
+		skinId = result.skinId,
+		rarityId = result.rarity,
+		added = if result.replayed == true then nil else result.added ~= false,
+		refund = if type(result.refund) == "number" then result.refund else 0,
+		test = test,
+	}
 	local started = playInRoom(result.skinId, result.rarity, function()
-		showStatus(text, true, args)
+		showResultPage(data)
 	end)
 	if not started then
-		-- Le serveur a déjà donné le skin (ou remboursé) : le dire, même sans la scène
-		showStatus(text, true, args)
+		showResultPage(data)
 	end
 end
 
@@ -738,7 +790,7 @@ local function flushPending()
 			current = index
 			view += 1
 			paintCrate()
-			presentResult(kept.result)
+			presentResult(kept.result, false)
 			return
 		end
 	end
@@ -753,6 +805,7 @@ local function requestCrate(remoteName: string)
 		return
 	end
 	requesting = remoteName
+	lastRemote = remoteName
 	local seen = view
 	paintBuy()
 	task.spawn(function()
@@ -776,14 +829,14 @@ local function requestCrate(remoteName: string)
 			return
 		end
 		if not (ok and type(result) == "table") then
-			showStatus(PurchaseStatus.text(REFUSALS, nil))
+			notify(PurchaseStatus.text(REFUSALS, nil))
 			return
 		end
 		if not result.ok then
-			showStatus(PurchaseStatus.text(REFUSALS, result.reason))
+			notify(PurchaseStatus.text(REFUSALS, result.reason))
 			return
 		end
-		presentResult(result)
+		presentResult(result, remoteName == NetworkProtocol.Names.OPEN_CRATE)
 	end)
 end
 
@@ -1274,7 +1327,7 @@ end
 -- Cette méthode permet, dans Studio, de piloter le shop par l'attribut DebugCrateOpening du joueur (MCP, docs/ui.md) :
 -- « crate:N » choisit la caisse N, « status:motif » affiche le refus du serveur pour ce motif (« insufficient »…),
 -- « skinId|rareté » joue l'ouverture sans passer par le serveur (rien n'est gagné), « skinId|rareté|N » comme un
--- doublon remboursé de N dollars (#393).
+-- doublon remboursé de N dollars (#393) ; préfixe « result: » : l'écran de résultat tout de suite, sans la salle.
 local function debugOpening()
 	local player = Players.LocalPlayer
 	local value = player:GetAttribute(DEBUG_ATTRIBUTE)
@@ -1296,20 +1349,54 @@ local function debugOpening()
 		showStatus(PurchaseStatus.text(REFUSALS, reason))
 		return
 	end
-	local skinId, rarityId, refundText = string.match(value, "^([^|]+)|([^|]+)|(%d+)$")
+	local direct = string.match(value, "^result:(.+)$")
+	local spec = direct or value
+	local skinId, rarityId, refundText = string.match(spec, "^([^|]+)|([^|]+)|(%d+)$")
 	if not skinId then
-		skinId, rarityId = string.match(value, "^([^|]+)|([^|]+)$")
+		skinId, rarityId = string.match(spec, "^([^|]+)|([^|]+)$")
 	end
 	if not (skinId and rarityId) then
 		warn("[DebugCrateOpening] valeur invalide : " .. value)
 		return
 	end
-	local refund = if refundText then tonumber(refundText) or 0 else 0
-	local text, args = resultLine(skinId, refundText == nil, refund)
-	local started = playInRoom(skinId, rarityId, function()
-		showStatus(text, true, args)
-	end)
-	print("[DebugCrateOpening] " .. value .. " : " .. tostring(started))
+	-- Comme une réponse d'achat : sans montant, un skin nouveau ; avec, un doublon remboursé de N dollars
+	local result = {
+		skinId = skinId,
+		rarity = rarityId,
+		added = refundText == nil,
+		refund = if refundText then tonumber(refundText) or 0 else 0,
+	}
+	if direct then
+		showResultPage({
+			crateIndex = current,
+			skinId = skinId,
+			rarityId = rarityId,
+			added = result.added,
+			refund = result.refund,
+			test = false,
+		})
+	else
+		presentResult(result, false)
+	end
+	print("[DebugCrateOpening] " .. value)
+end
+
+-- Cette méthode permet de revenir de l'écran de résultat à la page du shop (caisse ouverte toujours choisie) lorsque le
+-- joueur clique RETOUR AU SHOP.
+local function backToShop()
+	ShopResult.hide()
+	if shown then
+		page.show()
+		paintCrate()
+	end
+end
+
+-- Cette méthode permet d'ouvrir l'Inventaire sur l'item obtenu (son emplacement, sa carte regardée) lorsque le joueur
+-- clique VOIR L'INVENTAIRE sur le résultat d'un doublon.
+local function openInInventory(itemId: string)
+	ShopResult.hide()
+	MainMenu.open("inventory")
+	InventoryScreen.focus(itemId)
 end
 
 -- Cette méthode permet de construire la page Shop (encre, grand bloc, colonne, rendu de la caisse, fiche, contenu, voile
@@ -1339,6 +1426,13 @@ function ShopScreen.init()
 		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
 	})
 	veil = UIKit.frame({ Name = "Veil", BackgroundColor3 = PC.Ink, Size = UDim2.fromScale(1, 1), Parent = veilGui })
+	ShopResult.init({
+		reopen = function()
+			requestCrate(lastRemote)
+		end,
+		back = backToShop,
+		inventory = openInInventory,
+	})
 	CreditPackWindow.init(closePacks)
 	Players.LocalPlayer:GetAttributeChangedSignal("Role"):Connect(paintBuy)
 	-- Skin obtenu (achat, ouverture de test, autre serveur) : coches, compte et TOUT OBTENU suivent, sans refaire les rendus
@@ -1389,7 +1483,9 @@ function ShopScreen.analyticsScreen(): string?
 	if not shown then
 		return nil
 	end
-	local key = Rules.analyticsKey(CreditPackWindow.isOpen(), opening or ShopScene.isOpening(), picked)
+	-- L'écran de résultat fait partie de l'ouverture
+	local inOpening = opening or ShopScene.isOpening() or ShopResult.isShown()
+	local key = Rules.analyticsKey(CreditPackWindow.isOpen(), inOpening, picked)
 	return (AnalyticsRules.Screen :: any)[key]
 end
 
@@ -1402,8 +1498,9 @@ function ShopScreen.hide()
 	shown = false
 	view += 1
 	page.hide()
+	ShopResult.hide()
 	closePacks()
-	leaveRoom()
+	leaveRoom(false)
 	statusBox.Visible = false
 	MainMenu.setGemPlus(false)
 end

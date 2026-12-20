@@ -293,6 +293,12 @@ function MainMenu.showNotice(text: string, args: { [string]: any }?)
 	end)
 end
 
+-- Cette méthode permet d'ouvrir une page du menu comme si le joueur touchait son onglet (l'écran ouvert se ferme)
+-- lorsque un écran mène ailleurs (VOIR L'INVENTAIRE du résultat d'une caisse).
+function MainMenu.open(page: Page)
+	goTo(page)
+end
+
 -- Cette méthode permet de montrer ou masquer le « + » des packs de gemmes de la barre (et son action) lorsque la page Shop
 -- s'affiche, se ferme ou que les packs deviennent disponibles ou non.
 function MainMenu.setGemPlus(visible: boolean, action: (() -> ())?)

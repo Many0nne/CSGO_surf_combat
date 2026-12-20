@@ -119,6 +119,46 @@ function ShopScreenRules.buyState(input: BuyInput): BuyState
 	}
 end
 
+-- Cette méthode permet de savoir si la chance d'une carte tient sur la ligne de son nom (maquette) lorsque la carte se
+-- construit : largeurs mesurées du nom et de la chance, place disponible et écart, en px de maquette ; sinon la chance
+-- monte d'une ligne et le nom n'est pas coupé.
+function ShopScreenRules.chanceOnNameLine(
+	nameWidth: number,
+	chanceWidth: number,
+	available: number,
+	gap: number
+): boolean
+	return nameWidth + gap + chanceWidth <= available
+end
+
+export type Result = {
+	badge: string,
+	signal: boolean, -- pastille jaune (NOUVEAU), sinon blanche
+	line: string,
+	lineArgs: { [string]: any }?,
+	equip: boolean, -- bouton principal ÉQUIPER (skin nouveau), sinon VOIR L'INVENTAIRE
+}
+
+-- Cette méthode permet de composer l'écran de résultat d'une ouverture (maquette U-Ouverture) lorsque le skin tiré
+-- s'affiche : `added` vrai (nouveau), faux (doublon, `refund` dollars rendus par un achat, 0 pour l'ouverture de test)
+-- ou nil (achat rejoué au verdict inconnu, #400 : ni NOUVEAU ni DOUBLON affirmés). `refundText` : montant mis en forme.
+function ShopScreenRules.result(added: boolean?, refund: number, refundText: string): Result
+	if added == nil then
+		return { badge = "ACHAT ÉCRIT", signal = false, line = "Le skin est dans ton inventaire", equip = false }
+	elseif added then
+		return { badge = "NOUVEAU", signal = true, line = "Ajouté à ton inventaire", equip = true }
+	elseif refund > 0 then
+		return {
+			badge = "DOUBLON",
+			signal = false,
+			line = "Tu l'avais déjà · +{amount} $ remboursés",
+			lineArgs = { amount = refundText },
+			equip = false,
+		}
+	end
+	return { badge = "DOUBLON", signal = false, line = "Tu l'avais déjà, il reste dans ton inventaire", equip = false }
+end
+
 -- Cette méthode permet de choisir l'écran analytics du shop lorsque le client relève son écran (#527) : fenêtre des
 -- packs, ouverture, puis détail d'une caisse dès que le joueur en a choisi une (la page s'ouvre sur la première).
 -- Renvoie la clé de `AnalyticsRules.Screen`.

@@ -107,8 +107,16 @@ return {
 	["CONTENU"] = "CONTENTS",
 	["· {n} / {total} POSSÉDÉS"] = "· {n} / {total} OWNED",
 	["1 skin au hasard · un doublon rend {low} à {high} $"] = "1 random skin · a duplicate refunds {low} to {high} $",
-	["OBTENU · {name}"] = "OBTAINED · {name}",
-	["DOUBLON · +{amount} $ · {name}"] = "DUPLICATE · +{amount} $ · {name}",
-	["DOUBLON · {name}"] = "DUPLICATE · {name}",
-	["ACHAT ÉCRIT · {name}"] = "PURCHASE SAVED · {name}",
+
+	-- Résultat d'une ouverture en charte Podium (ShopResult, ShopScreenRules.result)
+	["NOUVEAU"] = "NEW",
+	["Ajouté à ton inventaire"] = "Added to your inventory",
+	["Le skin est dans ton inventaire"] = "The skin is in your inventory",
+	["Tu l'avais déjà · +{amount} $ remboursés"] = "You already had it · +{amount} $ refunded",
+	["Tu l'avais déjà, il reste dans ton inventaire"] = "You already had it, it stays in your inventory",
+	["{n} / {total} skins de la caisse"] = "{n} / {total} skins from this crate",
+	["VOIR L'INVENTAIRE"] = "VIEW INVENTORY",
+	["ROUVRIR"] = "OPEN AGAIN",
+	["ROUVRIR (TEST)"] = "OPEN AGAIN (TEST)",
+	["RETOUR AU SHOP"] = "BACK TO SHOP",
 }
