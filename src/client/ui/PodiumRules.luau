@@ -99,6 +99,22 @@ function PodiumRules.outlineLeft(): number
 	return P.SlabLeft + PodiumRules.OUTLINE_INSET + PodiumRules.skewShift(slabHeight - blockCenter)
 end
 
+-- Cette méthode permet de donner la couleur opaque d'un panneau d'encre posé sur le grand bloc lorsqu'une page Podium
+-- le construit : l'encre à `opacity` (0,92 dans la maquette) mélangée à la couleur du bloc, sans transparence (le mot
+-- géant ne se voit pas au travers).
+function PodiumRules.panelColor(slab: Color3, ink: Color3, opacity: number): Color3
+	return slab:Lerp(ink, math.clamp(opacity, 0, 1))
+end
+
+-- Cette méthode permet de donner la hauteur des lignes d'une liste lorsqu'elle doit tenir dans `available` px sans
+-- défilement : `maxHeight` (cote de la maquette) tant que tout tient, sinon réduite, jamais sous `minHeight`.
+function PodiumRules.fitRows(count: number, available: number, maxHeight: number, minHeight: number): number
+	if count <= 0 then
+		return maxHeight
+	end
+	return math.clamp(math.floor(available / count), minHeight, maxHeight)
+end
+
 -- Cette méthode permet de donner la clé de rareté Podium (`origin` sans rareté) lorsqu'un skin est affiché : id de
 -- ShopCatalog.RARITIES, connu de UITheme.Podium.Rarity, sinon d'origine.
 function PodiumRules.rarityKey(rarity: { id: string }?): string

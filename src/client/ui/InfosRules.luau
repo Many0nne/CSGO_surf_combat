@@ -173,6 +173,59 @@ function InfosRules.demoClips(ctx: Context): { DemoClip }
 	}
 end
 
+-- Étape du bhop de l'écran Apprendre (charte Podium, maquette J-Apprendre) : `title` et `text` sont des gabarits
+-- français `{nom}` remplis par `args` (les touches du joueur)
+export type LearnStep = { title: string, text: string, args: { [string]: any } }
+
+-- Cette méthode permet de découper le geste de la démo en trois étapes (garder le saut, gauche, droite) lorsque l'écran
+-- Apprendre s'ouvre : mêmes gestes que la légende de la démo (`demoClips`), touches telles qu'imprimées sur le clavier
+-- du joueur ; sans auto-bhop, la première étape dit d'appuyer à chaque atterrissage.
+function InfosRules.learnSteps(ctx: Context): { LearnStep }
+	local args = {
+		jump = jumpLabel(ctx),
+		left = actionKey(ctx, "left"),
+		right = actionKey(ctx, "right"),
+		forward = actionKey(ctx, "forward"),
+	}
+	local first = if ctx.autoBhop == false
+		then {
+			title = "APPUIE SUR {jump}",
+			text = "À chaque atterrissage (la démo est en auto-bhop).",
+			args = args,
+		}
+		else {
+			title = "GARDE {jump}",
+			text = "L'auto-bhop enchaîne les sauts tout seul. Ne lâche pas.",
+			args = args,
+		}
+	return {
+		first,
+		{
+			title = "EN L'AIR, {left} + SOURIS À GAUCHE",
+			text = "Tourne la souris en même temps que tu appuies sur {left}.",
+			args = args,
+		},
+		{
+			title = "PUIS {right} + SOURIS À DROITE",
+			text = "Alterne les côtés, sans jamais toucher {forward}.",
+			args = args,
+		},
+	}
+end
+
+-- Cette méthode permet de choisir l'étape allumée pendant la démo lorsqu'une image est rendue : gauche tenue = 2, droite
+-- tenue = 3, sinon l'étape précédente est gardée (entre deux virages) ; la boucle qui repart revient à la 1.
+function InfosRules.stepFor(leftHeld: boolean, rightHeld: boolean, previous: number, restarted: boolean): number
+	if leftHeld and not rightHeld then
+		return 2
+	elseif rightHeld and not leftHeld then
+		return 3
+	elseif restarted then
+		return 1
+	end
+	return previous
+end
+
 -- Contexte des conseils de l'écran de mort (#291) : entrées d'actions, libellé d'une touche, auto-bhop réglé (le conseil
 -- de bhop en dépend)
 export type TipContext = {

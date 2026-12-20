@@ -104,4 +104,26 @@ return function(T, Loader)
 			T.expectEqual(Rules.rarityKey({ id = "mythique" }), "origin")
 		end)
 	end)
+
+	T.describe("PodiumRules.panelColor", function()
+		T.it("donne l'encre à 92 % posée sur le bloc, opaque", function()
+			local Color3 = (require :: any)("@lune/roblox").Color3
+			local color = Rules.panelColor(Color3.fromRGB(106, 46, 232), Color3.fromRGB(15, 16, 21), 0.92)
+			T.expectEqual(math.floor(color.R * 255 + 0.5), 22)
+			T.expectEqual(math.floor(color.G * 255 + 0.5), 18)
+			T.expectEqual(math.floor(color.B * 255 + 0.5), 38)
+		end)
+	end)
+
+	T.describe("PodiumRules.fitRows", function()
+		T.it(
+			"garde la cote de la maquette tant que tout tient, réduit sinon, sans descendre sous le minimum",
+			function()
+				T.expectEqual(Rules.fitRows(8, 745, 84, 56), 84)
+				T.expectEqual(Rules.fitRows(12, 745, 84, 56), 62)
+				T.expectEqual(Rules.fitRows(20, 745, 84, 56), 56)
+				T.expectEqual(Rules.fitRows(0, 745, 84, 56), 84)
+			end
+		)
+	end)
 end

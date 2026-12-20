@@ -4,13 +4,12 @@
 -- panneau d'encre à coin coupé posé dessus : titre de la catégorie, aide, lignes de 72 px (curseur à rail incliné,
 -- choix « ‹ VALEUR › », touche en keycap + CHANGER). La logique (valeurs, enregistrement, saisie des touches) est dans
 -- SettingsMenu ; ce module ne fait que dessiner (SettingsRules.Skin).
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Locale = require(Shared:WaitForChild("Locale"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
-local PodiumRules = require(script.Parent.PodiumRules)
+local PodiumPage = require(script.Parent.PodiumPage)
 local SettingsRules = require(script.Parent.SettingsRules)
 local UIKit = require(script.Parent.UIKit)
 
@@ -20,34 +19,19 @@ local PF = P.Fonts
 
 local SettingsPodium = {}
 
--- Cotes de la maquette (px à 1080p, H-Reglages.html). Colonne : relatives à son haut (x 48, y 126), 720 de large
-local COLUMN_WIDTH = 720
-local COLUMN_BOTTOM = 24 -- la colonne finit à 24 px du bas (126 + 930 = 1056)
-local TITLE_CSS = 51
-local TITLE_CENTER = 26 -- centre des capitales de RÉGLAGES (interligne 1)
-local SUB_CSS = 21
-local SUB_GAP = 18
-local SUB_CENTER = 38 -- même ligne de base que le titre
-local LIST_TOP = 75 -- titre (51) + 24
+-- Cotes de la maquette (px à 1080p, H-Reglages.html). Colonne : relatives à son haut (x 48, y 126)
 local CAT_HEIGHT = 75
 local CAT_PITCH = 84 -- 75 + 9
-local CAT_MARK = 8
-local CAT_NAME_X = 29 -- filet (8) + 21
 local CAT_NAME_CSS = 28
-local CAT_COUNT_CSS = 18
-local CAT_PAD_RIGHT = 27
-local CAT_HOVER = Color3.fromRGB(26, 28, 35) -- #17191F éclairci de 12 % (survol de la maquette)
 local RESET_HEIGHT = 69
 local RESET_PAD = 42
 local RESET_CSS = 26
-local GHOST_HOVER = 0.92 -- fond blanc à 8 % au survol d'un bouton fantôme
 -- Panneau posé sur le bloc : ancré au bord droit (60 px, comme x 942 + 918 = 1860), du haut (144) au bas (36)
 local PANEL_RIGHT = 60
 local PANEL_TOP = 144
 local PANEL_BOTTOM = 36
 local PANEL_WIDTH = 918
 local PANEL_CUT = 42
-local PANEL_TRANSPARENCY = 0.08 -- encre à 92 %
 local PAD_X = 42
 local PAD_Y = 36
 local HEAD_HEIGHT = 62 -- titre Oswald 42, interligne normal
@@ -85,8 +69,6 @@ local KEY_HEIGHT = 45
 local KEY_MIN = 66
 local KEY_PAD = 18
 local KEY_CSS = 21
-local KEY_SHADOW = 4
-local KEY_SHADOW_TRANSPARENCY = 0.55
 local CHANGE_WIDTH = 90
 local CHANGE_CSS = 18
 local REFUSAL_CSS = 18
@@ -100,118 +82,19 @@ local PREVIEW_PANES = {
 }
 local SLAB_WORD = "RÉGLAGES"
 
--- Cette méthode permet de poser un bouton invisible sur toute la surface d'un élément lorsqu'il doit répondre au clic
--- et au survol (les éléments inclinés ne sont pas eux-mêmes des boutons).
-local function hitButton(parent: GuiObject, zIndex: number?): TextButton
-	return UIKit.create("TextButton", {
-		Name = "Hit",
-		Text = "",
-		BackgroundTransparency = 1,
-		AutoButtonColor = false,
-		Size = UDim2.fromScale(1, 1),
-		ZIndex = zIndex or 5,
-		Parent = parent,
-	})
-end
-
--- Cette méthode permet de poser un bouton fantôme incliné (fond transparent, contour blanc, fond blanc à 8 % au survol)
--- lorsqu'une flèche ‹ › ou RÉTABLIR est construite ; renvoie le cadre, son bouton et de quoi oublier le survol.
-local function ghost(
-	props: { [string]: any },
-	stroke: number,
-	strokeTransparency: number
-): (Frame, TextButton, () -> ())
-	props.Color = PC.Text
-	props.Transparency = 1
-	props.Stroke = { Color = PC.Text, Thickness = stroke, Transparency = strokeTransparency }
-	local box, fill = UIKit.slant(props)
-	local hit = hitButton(box)
-	hit.MouseEnter:Connect(function()
-		fill.BackgroundTransparency = GHOST_HOVER
-	end)
-	hit.MouseLeave:Connect(function()
-		fill.BackgroundTransparency = 1
-	end)
-	return box, hit, function()
-		fill.BackgroundTransparency = 1
-	end
-end
-
 -- Cette méthode permet de construire l'habillage Podium des Réglages (son ScreenGui sous la barre du menu,
 -- DisplayOrder 2 comme le lobby) lorsque SettingsMenu s'initialise.
 function SettingsPodium.new(): SettingsRules.Skin
-	local gui = UIKit.create("ScreenGui", {
-		Name = "SettingsPage",
-		ResetOnSpawn = false,
-		IgnoreGuiInset = true,
-		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		DisplayOrder = 2,
-		Enabled = false,
-		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
-	})
-	local root = UIKit.podiumRoot(gui)
-	UIKit.frame({ Name = "Ink", BackgroundColor3 = PC.Ink, Size = UDim2.fromScale(1, 1), ZIndex = 0, Parent = root })
-	local slab = UIKit.podiumSlab(root, P.Slab.Settings)
-	slab.setWord(Locale.t(SLAB_WORD))
-	Locale.onChanged(function()
-		slab.setWord(Locale.t(SLAB_WORD))
-	end)
+	local page = PodiumPage.new("SettingsPage", P.Slab.Settings, SLAB_WORD, "RÉGLAGES", "Enregistré aussitôt")
+	local root = page.root
+	local column = page.column
 
-	-- Survols à oublier à la fermeture : un bouton quitté pendant que l'écran est masqué resterait allumé
-	local resets: { () -> () } = {}
-
-	-- Colonne : titre, sous-titre, catégories, RÉTABLIR
-	local column = UIKit.frame({
-		Name = "Column",
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(P.Edge, P.ColumnTop),
-		Size = UDim2.new(0, COLUMN_WIDTH, 1, -(P.ColumnTop + COLUMN_BOTTOM)),
-		ZIndex = 3,
-		Parent = root,
-	})
-	local title = UIKit.podiumText({
-		Name = "Title",
-		Text = "RÉGLAGES",
-		css = TITLE_CSS,
-		kind = "display",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.fromOffset(0, TITLE_CENTER),
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, PodiumRules.lineHeight(TITLE_CSS, "display")),
-		Parent = column,
-	})
-	local sub = UIKit.podiumText({
-		Name = "Subtitle",
-		Text = "Enregistré aussitôt",
-		css = SUB_CSS,
-		TextColor3 = PC.Text2,
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.fromOffset(0, SUB_CENTER),
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, PodiumRules.lineHeight(SUB_CSS, "body")),
-		Parent = column,
-	})
-	UIKit.fitWidth(
-		UIKit.frame({ Name = "TitleWidth", BackgroundTransparency = 1, Parent = column }),
-		title,
-		0,
-		function(width: number)
-			sub.Position = UDim2.fromOffset(width + SUB_GAP, SUB_CENTER)
-		end
-	)
-
-	-- Panneau d'encre posé sur le bloc, coin haut droit coupé
-	local panel = UIKit.frame({
-		Name = "Panel",
-		BackgroundColor3 = PC.Ink,
-		BackgroundTransparency = PANEL_TRANSPARENCY,
+	-- Panneau opaque posé sur le bloc, coin haut droit coupé
+	local panel = PodiumPage.panel(page, {
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -PANEL_RIGHT, 0, PANEL_TOP),
 		Size = UDim2.new(0, PANEL_WIDTH, 1, -(PANEL_TOP + PANEL_BOTTOM)),
-		ZIndex = 2,
-		Parent = root,
-	})
-	UIKit.cutCorner(panel, PANEL_CUT, P.Slab.Settings)
+	}, PANEL_CUT)
 	local heading = UIKit.podiumText({
 		Name = "Heading",
 		Text = "",
@@ -424,47 +307,15 @@ function SettingsPodium.new(): SettingsRules.Skin
 			LayoutOrder = 1,
 			Parent = group,
 		})
-		-- La keycap s'élargit avec son texte ; l'ombre (bande de 4 px sous la touche) suit sa largeur
-		local holder = UIKit.frame({
-			Name = "Cap",
-			BackgroundTransparency = 1,
-			Size = UDim2.fromOffset(KEY_MIN, KEY_HEIGHT),
-			LayoutOrder = 2,
-			Parent = group,
-		})
-		local shadow = UIKit.frame({
-			Name = "Shadow",
-			BackgroundColor3 = PC.Ink,
-			BackgroundTransparency = KEY_SHADOW_TRANSPARENCY,
-			Position = UDim2.fromOffset(0, KEY_HEIGHT),
-			Size = UDim2.fromOffset(KEY_MIN, KEY_SHADOW),
-			Parent = holder,
-		})
-		local cap = UIKit.podiumText({
-			className = "TextButton",
-			Name = "Face",
-			Text = "",
+		local _, capLabel = PodiumPage.keycap(group, {
 			css = KEY_CSS,
-			kind = "display",
-			TextColor3 = PC.Ink,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			BackgroundTransparency = 0,
-			BackgroundColor3 = PC.Keycap,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, KEY_HEIGHT),
-			ZIndex = 2,
-			Parent = holder,
-		}) :: any
-		UIKit.padding(cap, 0, KEY_PAD, 0, KEY_PAD)
-		-- Piège (mesuré dans Studio) : la taille automatique ajoute la marge intérieure après le minimum, qui porte donc
-		-- sur le texte seul (66 - 2 x 18 = 30 px)
-		UIKit.create("UISizeConstraint", {
-			MinSize = Vector2.new(KEY_MIN - 2 * KEY_PAD, KEY_HEIGHT),
-			Parent = cap,
+			height = KEY_HEIGHT,
+			pad = KEY_PAD,
+			min = KEY_MIN,
+			className = "TextButton",
+			layoutOrder = 2,
 		})
-		UIKit.fitWidth(holder, cap, 0, function(width: number)
-			shadow.Size = UDim2.fromOffset(width, KEY_SHADOW)
-		end)
+		local cap = capLabel :: any
 		local change = UIKit.podiumText({
 			className = "TextButton",
 			Name = "Change",
@@ -486,7 +337,7 @@ function SettingsPodium.new(): SettingsRules.Skin
 				change.TextColor3 = PC.Text2
 			end)
 		end
-		table.insert(resets, function()
+		page.onHide(function()
 			change.TextColor3 = PC.Text2
 		end)
 		return cap, change, refusal
@@ -525,7 +376,7 @@ function SettingsPodium.new(): SettingsRules.Skin
 				{ text = "›", step = 1, x = ARROW + CHOICE_GAP * 2 + CHOICE_WIDTH },
 			}
 		do
-			local box, hit, reset = ghost({
+			local box, hit, reset = PodiumPage.ghost({
 				Name = if arrow.step < 0 then "Previous" else "Next",
 				Position = UDim2.fromOffset(arrow.x, 0),
 				Size = UDim2.fromOffset(ARROW, ARROW),
@@ -544,7 +395,7 @@ function SettingsPodium.new(): SettingsRules.Skin
 			hit.Activated:Connect(function()
 				onStep(arrow.step)
 			end)
-			table.insert(resets, reset)
+			page.onHide(reset)
 		end
 		local value = UIKit.podiumText({
 			Name = "Value",
@@ -628,74 +479,23 @@ function SettingsPodium.new(): SettingsRules.Skin
 	-- créées ; la fonction renvoyée marque la catégorie ouverte (fond jaune, filet d'encre) et écrit son titre et son
 	-- aide en tête du panneau.
 	function skin.tabs(titles: { string }, onSelect: (number) -> ()): (number, string?) -> ()
-		local painters: { [number]: (boolean, boolean) -> () } = {}
-		local active = 0
+		local rows: { [number]: PodiumPage.ListRow } = {}
 		for order, index in SettingsRules.order(titles) do
-			local box = UIKit.frame({
-				Name = titles[index],
-				BackgroundColor3 = PC.Card,
-				Position = UDim2.fromOffset(0, LIST_TOP + (order - 1) * CAT_PITCH),
-				Size = UDim2.fromOffset(COLUMN_WIDTH, CAT_HEIGHT),
-				Parent = column,
-			})
-			local mark = UIKit.frame({
-				Name = "Mark",
-				BackgroundColor3 = PC.Ink,
-				BackgroundTransparency = 1,
-				Size = UDim2.new(0, CAT_MARK, 1, 0),
-				Parent = box,
-			})
-			local name = UIKit.podiumText({
-				Name = "Name",
-				Text = titles[index],
+			local row = PodiumPage.listRow(page, {
+				name = titles[index],
+				top = PodiumPage.ListTop + (order - 1) * CAT_PITCH,
+				height = CAT_HEIGHT,
 				css = CAT_NAME_CSS,
-				kind = "display",
-				FontFace = PF.DisplaySemi,
-				Position = UDim2.fromOffset(CAT_NAME_X, 0),
-				Size = UDim2.new(1, -CAT_NAME_X, 1, 0),
-				Parent = box,
 			})
-			local count = UIKit.podiumText({
-				Name = "Count",
-				Text = "",
-				css = CAT_COUNT_CSS,
-				FontFace = PF.BodyBold,
-				TextColor3 = PC.Text3,
-				TextXAlignment = Enum.TextXAlignment.Right,
-				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, -CAT_PAD_RIGHT, 0, 0),
-				Size = UDim2.new(0, 200, 1, 0),
-				Parent = box,
-			})
-			countLabels[index] = count
-			-- Cette méthode permet de peindre la ligne selon son état (ouverte, survolée) lorsqu'il change.
-			local function paint(on: boolean, hovered: boolean)
-				box.BackgroundColor3 = if on
-					then (if hovered then PC.SignalHover else PC.Signal)
-					else (if hovered then CAT_HOVER else PC.Card)
-				mark.BackgroundTransparency = if on then 0 else 1
-				name.TextColor3 = if on then PC.Ink else PC.Text
-				count.TextColor3 = if on then PC.Ink else PC.Text3
-			end
-			painters[index] = paint
-			local hit = hitButton(box)
-			hit.MouseEnter:Connect(function()
-				paint(active == index, true)
-			end)
-			hit.MouseLeave:Connect(function()
-				paint(active == index, false)
-			end)
-			hit.Activated:Connect(function()
+			rows[index] = row
+			countLabels[index] = row.sub
+			row.hit.Activated:Connect(function()
 				onSelect(index)
-			end)
-			table.insert(resets, function()
-				paint(active == index, false)
 			end)
 		end
 		return function(index: number, hintText: string?)
-			active = index
-			for i, paint in painters do
-				paint(i == index, false)
+			for i, row in rows do
+				row.setActive(i == index)
 			end
 			Locale.apply(heading, titles[index] or "")
 			if hintText then
@@ -719,43 +519,18 @@ function SettingsPodium.new(): SettingsRules.Skin
 	-- Cette méthode permet de poser RÉTABLIR (bouton fantôme incliné) en bas de la colonne lorsque l'écran est construit ;
 	-- pas de RETOUR : on quitte la page par la barre du haut (JOUER ramène au lobby), la touche du menu ou Échap.
 	function skin.actions(onReset: () -> (), _onBack: () -> ())
-		local box, hit, reset = ghost({
-			Name = "Reset",
-			AnchorPoint = Vector2.new(0, 1),
-			Position = UDim2.fromScale(0, 1),
-			Size = UDim2.fromOffset(2 * RESET_PAD, RESET_HEIGHT),
-			Parent = column,
-		}, 3, 0.6)
-		local label = UIKit.podiumText({
-			Name = "Label",
-			Text = "RÉTABLIR",
+		local reset = PodiumPage.button(page, column, "ghost", "RÉTABLIR", {
 			css = RESET_CSS,
-			kind = "display",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, RESET_HEIGHT),
-			ZIndex = 2,
-			Parent = box,
+			height = RESET_HEIGHT,
+			pad = RESET_PAD,
+			anchor = Vector2.new(0, 1),
+			position = UDim2.fromScale(0, 1),
 		})
-		UIKit.fitWidth(box, label, 2 * RESET_PAD)
-		hit.Activated:Connect(onReset)
-		table.insert(resets, reset)
+		reset.hit.Activated:Connect(onReset)
 	end
 
-	-- Cette méthode permet d'afficher la page lorsqu'elle s'ouvre.
-	function skin.show()
-		gui.Enabled = true
-	end
-
-	-- Cette méthode permet de masquer la page et d'éteindre ses survols lorsqu'elle se ferme.
-	function skin.hide()
-		gui.Enabled = false
-		for _, reset in resets do
-			reset()
-		end
-	end
-
+	skin.show = page.show
+	skin.hide = page.hide
 	return skin :: any
 end
 
