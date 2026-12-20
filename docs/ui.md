@@ -490,7 +490,7 @@ restriction (#395), de réponse gardée (#400) et d'ouverture de test inchangée
 
 **Décision de l'utilisateur (20/12/2026)** : la salle 3D et son ouverture (#332) sont retirées (« ça ne colle pas avec
 le style du design ») ; à la place, une roulette de skins en 2D. Code : `src/client/ui/ShopRoulette.luau`, règles pures
-dans `ShopScreenRules` (`rouletteStrip`, `rouletteDistance`, `rouletteOffset`, `rouletteReach`, `rouletteDone`, testées).
+dans `ShopScreenRules` (`rouletteStrip`, `rouletteDistance`, `rouletteOffset`, `rouletteReach`, `rouletteSettle`, `rouletteDone`, testées).
 Pas de maquette : composée avec les pièces de la charte.
 
 - **Place : plein écran** (retour de l'utilisateur, 20/12 : « on n'est pas dans l'ambiance si ça ne prend pas tout
@@ -510,13 +510,19 @@ Pas de maquette : composée avec les pièces de la charte.
   repère au départ, 6 après le gagnant : la bande couvre la moitié d'un 32:9 de chaque côté (`rouletteReach`,
   testé). Repère jaune droit de 6 px sur toute la hauteur du rail ; au-dessus, « OUVERTURE » (Roboto 700 24 gris) et
   le nom de la caisse (Oswald 72), centrés ; « CLIC · PASSER » dessous.
-- **Mouvement** : 2,6 s de défilement en sortie d'ordre 4 (départ rapide, ralentissement continu), arrêt de la carte
-  gagnante sous le repère décalé au hasard de 35 % de sa largeur au plus ; puis 0,4 s d'arrêt (anneau jaune de 4 px,
-  carte agrandie de 10 % et passée devant ses voisines, découpe à la hauteur du rail : elle n'est pas rognée) et
-  l'écran de résultat, dans la page. 3 s au total (mesuré : 3,01 à 3,02 s). Un clic, un toucher, une touche ou A
-  passent tout de suite au résultat (mesuré : clic sur l'onglet INVENTAIRE à 1,55 s, la page reste SHOP ; Échap à
-  2,20 s, le menu Roblox s'ouvre aussi, rien ne reste bloqué). Shop fermé pendant la roulette (partie lancée par
-  `DebugPlaytest` à 2,25 s) : couche éteinte, bande vidée.
+- **Mouvement** (retour de l'utilisateur, 20/12 : « elle s'arrête assez vite sur le dernier » ; 4 s, 5 s au plus) :
+  courbe en sortie d'ordre 5 (4 avant) longue de 4,08 s, arrêtée à l'écran à ~3,5 s : la fin du ralentissement
+  s'allonge plutôt que la course entière (approche de la dernière carte en 1,6 s au lieu de 0,9 s, 90 % de la course
+  en 1,5 s au lieu de 1,1 s). Arrêt de la carte gagnante sous le repère, décalé au hasard de 35 % de sa largeur au
+  plus ; à l'arrêt visible (`rouletteSettle` : reste < 0,5 px), anneau jaune de 4 px, carte agrandie de 10 % et passée
+  devant ses voisines (découpe à la hauteur du rail : elle n'est pas rognée), 0,5 s, puis l'écran de résultat dans
+  la page. Mesuré (flux réel, 1920 x 1080) : 4,02 s au total, bande immobile à 3,49-3,54 s, anneau à 3,51 s.
+  Un clic, un toucher, une touche ou A passent tout de suite au résultat (mesuré : clic à 1,87 s ; clic sur l'onglet
+  INVENTAIRE à 1,55 s, la page reste SHOP ; Échap à 2,20 s, le menu Roblox s'ouvre aussi, rien ne reste bloqué).
+  Shop fermé pendant la roulette (partie lancée par `DebugPlaytest` à 2,25 s) : couche éteinte, bande vidée.
+- **Piège : la fin d'une courbe d'arrêt ne se voit pas.** Un décalage d'UDim est entier : à l'ordre 5 sur 3,5 s,
+  la bande ne bougeait plus dès ~3,0 s alors que l'anneau attendait 3,5 s (0,5 s de temps mort, vu en Studio).
+  L'anneau et la fin se calent sur l'arrêt visible (`rouletteSettle`), pas sur la longueur de la courbe.
 - **Piège : coin coupé et anneau.** Le carré tourné du coin coupé (`UIKit.cutCorner`, ZIndex 50) entaillait l'anneau
   jaune du gagnant en haut à droite : il est masqué sur le gagnant à l'arrêt.
 - **Rendus** : faits pendant la demande, couche éteinte ; un ViewportFrame ne se dessine qu'affiché, la première
@@ -524,8 +530,9 @@ Pas de maquette : composée avec les pièces de la charte.
 - **Serveur** : rien n'est décidé côté client. La bande se fait pendant la demande (`prepare`, au clic) ; la carte du
   gagnant est peinte à la réponse (`play`). Refus (SOLDE INSUFFISANT, restriction, échec) : bande retirée, message comme
   avant ; réponse gardée shop fermé (#400) : la roulette se joue au retour sur le shop.
-- **Performance** (Studio, simulateur, ouverture de test et ROUVRIR par le serveur) : 180 images par roulette,
-  médiane 16,6 à 16,7 ms, p99 17,9 à 18,5 ms, max 18,2 à 23,4 ms en 16:9, 16:10 et 21:9 ; une seule instance créée
+- **Performance** (Studio, simulateur, ouverture de test et ROUVRIR par le serveur) : 180 images par roulette de 3 s,
+  médiane 16,6 à 16,7 ms, p99 17,9 à 18,5 ms, max 18,2 à 23,4 ms en 16:9, 16:10 et 21:9 ; à 4 s (1920 x 1080) :
+  240 images, médiane 16,6 ms, p99 18,4 à 18,6 ms, max 21,7 ms ; une seule instance créée
   pendant l'animation (l'UIScale du gagnant), rien reconstruit à chaque image ; la bande (~950 instances, 32 rendus)
   est libérée à la fin. Un premier passage a relevé une image à 74 ms (non reproduite sur les cinq suivants).
 - **Studio** : `DebugCrateOpening = "skinId|rareté[|N]"` (contexte Client, page ouverte) joue la roulette sans le serveur.

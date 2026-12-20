@@ -157,11 +157,47 @@ return function(T, Loader)
 			T.expectEqual(Rules.ROULETTE_WINNER > Rules.ROULETTE_LEAD + 1, true)
 			T.expectEqual(Rules.ROULETTE_WINNER < Rules.ROULETTE_COUNT, true)
 		end)
-		T.it("dure environ 3 s, résultat ensuite", function()
-			T.expectEqual(Rules.ROULETTE_ROLL + Rules.ROULETTE_HOLD, 3)
-			T.expectEqual(Rules.rouletteDone(2.9), false)
-			T.expectEqual(Rules.rouletteDone(3), true)
+		T.it("dure 4 s (5 s au plus) jusqu'au résultat, anneau à l'arrêt visible de la bande", function()
+			-- Cotes de ShopRoulette (cartes de 408 px tous les 424), gagnant centré et décalé au plus
+			for _, jitter in { 0, -1, 1 } do
+				local d = Rules.rouletteDistance(424, 408, jitter)
+				local settle = Rules.rouletteSettle(d)
+				local total = settle + Rules.ROULETTE_HOLD
+				T.expectEqual(math.abs(total - 4) <= 0.05, true, "total " .. total)
+				T.expectEqual(total <= 5, true)
+				T.expectEqual(d - Rules.rouletteOffset(settle, d) <= Rules.ROULETTE_SETTLE_PX + 1e-6, true, "immobile")
+				T.expectEqual(
+					d - Rules.rouletteOffset(settle - 0.1, d) > Rules.ROULETTE_SETTLE_PX,
+					true,
+					"bouge encore"
+				)
+				T.expectEqual(Rules.rouletteDone(total - 0.01, d), false)
+				T.expectEqual(Rules.rouletteDone(total, d), true)
+			end
 		end)
+		T.it(
+			"allonge l'approche du gagnant : la dernière carte prend au moins 1,5 s, le départ reste rapide",
+			function()
+				-- Temps où il reste moins d'une carte, puis où 90 % de la course sont faits (ordre 4 sur 2,6 s : 0,9 s et
+				-- 1,1 s, arrêt jugé trop rapide par l'utilisateur)
+				local pitch = 424
+				local d = Rules.rouletteDistance(pitch, 408, 0)
+				local settle = Rules.rouletteSettle(d)
+				local lastCard, ninety = nil, nil
+				for step = 0, math.floor(settle * 100) do
+					local t = step / 100
+					local offset = Rules.rouletteOffset(t, d)
+					if not ninety and offset >= 0.9 * d then
+						ninety = t
+					end
+					if not lastCard and d - offset <= pitch then
+						lastCard = t
+					end
+				end
+				T.expectEqual(settle - (lastCard or settle) >= 1.5, true, "dernière carte")
+				T.expectEqual((ninety or settle) <= 1.6, true, "90 % de la course en 1,6 s au plus")
+			end
+		)
 	end)
 
 	T.describe("ShopScreenRules.hasAccentedCapital", function()

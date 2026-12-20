@@ -354,8 +354,8 @@ function ShopRoulette.prepare(index: number, color: Color3)
 end
 
 -- Cette méthode permet de lancer la roulette sur le skin tiré par le serveur (`skinId`) lorsque la réponse arrive :
--- couche plein écran affichée, carte du gagnant peinte, défilement de ROULETTE_ROLL s, arrêt sur le gagnant (anneau
--- jaune), puis `onDone` ; un clic ou une touche y va tout de suite. Faux si la bande n'est pas prête pour cette caisse
+-- couche plein écran affichée, carte du gagnant peinte, défilement jusqu'à l'arrêt visible, arrêt sur le gagnant
+-- (anneau jaune), puis `onDone` ; un clic ou une touche y va tout de suite. Faux si la bande n'est pas prête pour cette caisse
 -- (`index`).
 function ShopRoulette.play(index: number, skinId: string, onDone: () -> ()): boolean
 	local winner = cards[Rules.ROULETTE_WINNER]
@@ -367,6 +367,8 @@ function ShopRoulette.play(index: number, skinId: string, onDone: () -> ()): boo
 	onFinished = onDone
 	distance = Rules.rouletteDistance(PITCH, CARD.X, random:NextNumber(-1, 1) * Rules.ROULETTE_JITTER)
 	started = os.clock()
+	-- Anneau du gagnant à l'arrêt visible de la bande, pas au bout de la courbe
+	local settle = Rules.rouletteSettle(distance)
 	place(0)
 	gui.Enabled = true
 	local ringShown = false
@@ -382,7 +384,7 @@ function ShopRoulette.play(index: number, skinId: string, onDone: () -> ()): boo
 	stepConnection = RunService.RenderStepped:Connect(function()
 		local t = os.clock() - started
 		place(Rules.rouletteOffset(t, distance))
-		if t >= Rules.ROULETTE_ROLL and not ringShown then
+		if t >= settle and not ringShown then
 			ringShown = true
 			winner.ring.Enabled = true
 			-- Coin coupé retiré du gagnant : il entaillait l'anneau jaune en haut à droite (vu en Studio)
@@ -391,7 +393,7 @@ function ShopRoulette.play(index: number, skinId: string, onDone: () -> ()): boo
 			local grow = UIKit.create("UIScale", { Parent = winner.frame })
 			UIKit.tween(grow, WIN_TWEEN, { Scale = WIN_GROW })
 		end
-		if Rules.rouletteDone(t) then
+		if Rules.rouletteDone(t, distance) then
 			finish()
 		end
 	end)

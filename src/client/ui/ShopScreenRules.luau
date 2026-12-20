@@ -132,16 +132,23 @@ function ShopScreenRules.chanceOnNameLine(
 end
 
 -- Roulette d'ouverture (décision de l'utilisateur, 20/12 : à la place de la salle 3D) : une bande de cartes défile,
--- ralentit et s'arrête sur le skin tiré par le serveur. ~3 s au total : ROULETTE_ROLL de défilement, ROULETTE_HOLD
--- d'arrêt sur le gagnant, puis l'écran de résultat
+-- ralentit et s'arrête sur le skin tiré par le serveur. 4 s au total : défilement jusqu'à l'arrêt visible
+-- (rouletteSettle), ROULETTE_HOLD d'arrêt sur le gagnant, puis l'écran de résultat
 -- Plein écran (retour de l'utilisateur, 20/12) : assez de cartes de chaque côté du repère pour couvrir la moitié d'un
 -- écran 32:9 au départ comme à l'arrêt (ShopScreenRules.rouletteReach)
 ShopScreenRules.ROULETTE_COUNT = 33 -- cartes de la bande
 ShopScreenRules.ROULETTE_WINNER = 27 -- place du gagnant : des cartes restent visibles après lui à l'arrêt
 ShopScreenRules.ROULETTE_LEAD = 5 -- cartes à gauche du repère au départ
-ShopScreenRules.ROULETTE_ROLL = 2.6
-ShopScreenRules.ROULETTE_HOLD = 0.4
+-- 4 s au total (retour de l'utilisateur, 20/12 : « elle s'arrête assez vite sur le dernier ») : la fin du ralentissement
+-- s'allonge (courbe d'ordre 5 au lieu de 4 : approche de la dernière carte en ~1,6 s au lieu de ~0,9 s), la course
+-- ne s'étire pas uniformément ; 5 s au plus. ROULETTE_ROLL est la longueur de la courbe : ses dernières fractions de
+-- pixel ne se voient pas (un décalage d'UDim est entier, vu en Studio : bande immobile 0,5 s avant la fin), l'arrêt
+-- visible vient à rouletteSettle (~3,5 s)
+ShopScreenRules.ROULETTE_ROLL = 4.08
+ShopScreenRules.ROULETTE_HOLD = 0.5
+ShopScreenRules.ROULETTE_EASE = 5 -- ordre de la courbe en sortie (4 avant : arrêt trop vite sur le gagnant)
 ShopScreenRules.ROULETTE_JITTER = 0.35 -- arrêt décalé du centre de la carte gagnante, en part de sa largeur au plus
+ShopScreenRules.ROULETTE_SETTLE_PX = 0.5 -- reste à parcourir sous lequel la bande ne bouge plus à l'écran
 
 -- Cette méthode permet de composer la bande de la roulette lorsque l'ouverture commence : chaque place reçoit un skin de
 -- la caisse tiré au hasard selon les poids (`weights[i]` pour `pool[i]`, les chances affichées), sauf la place du
@@ -182,10 +189,10 @@ end
 
 -- Cette méthode permet de donner la distance déjà parcourue par la bande au temps `t` (s) de la roulette lorsque elle
 -- est peinte à chaque image : départ rapide, ralentissement continu jusqu'à l'arrêt à ROULETTE_ROLL (courbe en sortie
--- d'ordre 4), puis immobile.
+-- d'ordre ROULETTE_EASE), puis immobile.
 function ShopScreenRules.rouletteOffset(t: number, distance: number): number
 	local x = math.clamp(t / ShopScreenRules.ROULETTE_ROLL, 0, 1)
-	return distance * (1 - (1 - x) ^ 4)
+	return distance * (1 - (1 - x) ^ ShopScreenRules.ROULETTE_EASE)
 end
 
 -- Cette méthode permet de donner jusqu'où la bande couvre l'écran de part et d'autre du repère (px de maquette) lorsque
@@ -199,10 +206,20 @@ function ShopScreenRules.rouletteReach(pitch: number, cardWidth: number): (numbe
 	return left, right
 end
 
--- Cette méthode permet de savoir si la roulette est finie (défilement et arrêt sur le gagnant écoulés) au temps `t`
--- lorsque l'écran de résultat doit prendre la suite.
-function ShopScreenRules.rouletteDone(t: number): boolean
-	return t >= ShopScreenRules.ROULETTE_ROLL + ShopScreenRules.ROULETTE_HOLD
+-- Cette méthode permet de donner le temps (s) où la bande s'arrête à l'écran (il lui reste moins de ROULETTE_SETTLE_PX
+-- à parcourir sur `distance`) lorsque la roulette montre l'anneau du gagnant ; ROULETTE_ROLL au plus.
+function ShopScreenRules.rouletteSettle(distance: number): number
+	if distance <= ShopScreenRules.ROULETTE_SETTLE_PX then
+		return 0
+	end
+	local left = (ShopScreenRules.ROULETTE_SETTLE_PX / distance) ^ (1 / ShopScreenRules.ROULETTE_EASE)
+	return ShopScreenRules.ROULETTE_ROLL * (1 - left)
+end
+
+-- Cette méthode permet de savoir si la roulette est finie (arrêt visible de la bande sur `distance`, puis ROULETTE_HOLD
+-- sur le gagnant) au temps `t` lorsque l'écran de résultat doit prendre la suite.
+function ShopScreenRules.rouletteDone(t: number, distance: number): boolean
+	return t >= ShopScreenRules.rouletteSettle(distance) + ShopScreenRules.ROULETTE_HOLD
 end
 
 -- Cette méthode permet de savoir si un nom en capitales a une capitale accentuée (UTF-8 À à Þ : ÉPURE, ÉMAIL) lorsque
