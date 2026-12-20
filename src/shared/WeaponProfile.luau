@@ -12,8 +12,9 @@ local WeaponProfile = {}
 -- Chaque viewmodel doit avoir sa référence, MeshPart visible enfant direct (contrôlé par tools/rbxm/verify_place.luau) :
 -- sans elle, le sens dépend des axes de la première pièce clonée.
 -- `mirror` : comment montrer l'arme dans un rendu « vu de l'autre face » (UIKit.weaponSilhouette `mirrored`, pointe
--- à gauche) : « back » (défaut) tourne la caméra sur l'autre flanc ; « front » garde la face montrée, pointe à droite
--- (arme dont l'autre flanc est nu : MIASMA, #802) ; « roll » garde la face et tourne l'image d'un demi-tour.
+-- à gauche) : « back » (défaut) tourne la caméra sur l'autre flanc ; « front » garde la face montrée, pointe à
+-- droite ; « roll » garde la face et tourne l'image d'un demi-tour, pointe à gauche (arme dont l'autre flanc est nu :
+-- MIASMA, #802).
 export type Mirror = "back" | "front" | "roll"
 export type Reference = { part: string, tip: Vector3, up: Vector3, mirror: Mirror? }
 WeaponProfile.REFERENCES = {
@@ -24,8 +25,9 @@ WeaponProfile.REFERENCES = {
 	Karambit = { part = "Handle", tip = Vector3.new(0, 0, -1), up = Vector3.new(0, 1, 0) },
 	M9Bayonet = { part = "Handle", tip = Vector3.new(0, 0, 1), up = Vector3.new(1, 0, 0) },
 	-- MIASMA (#694) : repère de l'arme (miasma.json), Handle = Bande du manche ; pointe à -Y, dos à +X : face de l'œil vue
-	-- Retour de l'utilisateur (#802) : vue de l'autre flanc, l'épée était « retournée » (dos nu, sans l'œil)
-	Miasma = { part = "Handle", tip = Vector3.new(0, -1, 0), up = Vector3.new(1, 0, 0), mirror = "front" },
+	-- Retour de l'utilisateur (#802) : vue de l'autre flanc, l'épée était « retournée » (dos nu, sans l'œil) ; choix de
+	-- l'utilisateur : face à l'œil, pointe à gauche comme les autres armes, image tournée d'un demi-tour
+	Miasma = { part = "Handle", tip = Vector3.new(0, -1, 0), up = Vector3.new(1, 0, 0), mirror = "roll" },
 } :: { [string]: Reference }
 
 local warned: { [string]: boolean } = {} -- viewmodels déjà signalés sans pièce de référence (un avertissement chacun)

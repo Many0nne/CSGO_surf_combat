@@ -88,9 +88,9 @@ Onglet INVENTAIRE (ex-ARMES ; page d'accueil du menu jusqu'à l'étape Lobby, qu
   l'utilisateur : debout, il paraissait plus petit et plus loin que les autres couteaux) : une arme plus haute que longue
   dans `WeaponProfile` est tournée d'un quart de tour à l'image, lame à gauche et anneau à droite comme le manche des
   autres ; le grand rendu le garde debout (validé tel quel), `WeaponProfile` n'est pas touché. **MIASMA vu de sa face à
-  l'œil** (#802 : vue de l'autre flanc, l'épée paraissait « retournée », dos nu) : `mirror = "front"` dans
-  `WeaponProfile.REFERENCES`, pointe à droite sur tous les rendus pointe à gauche (Inventaire, lobby, shop, barre
-  d'armes) ; `"roll"` garderait la pointe à gauche, image tournée d'un demi-tour.
+  l'œil** (#802 : vue de l'autre flanc, l'épée paraissait « retournée », dos nu) : `mirror = "roll"` dans
+  `WeaponProfile.REFERENCES` : sur tous les rendus pointe à gauche (Inventaire, lobby, shop, barre d'armes), même face
+  que le viewmodel, image tournée d'un demi-tour (choix de l'utilisateur ; `"front"`, pointe à droite, écarté).
 - **Logique** : seuls les items possédés ; un clic regarde, ÉQUIPER équipe (remote `EquipItem`, l'écran suit la
   réponse du serveur, pas d'affichage optimiste) ; touches des emplacements (1 et 2, réglables), R1 / L1 à la manette,
   molette (sur la grille, ou une rangée par cran ailleurs sur la page). Quitter la page ramène SNIPER, Tous, l'équipé.
