@@ -37,13 +37,22 @@ local PANEL_OPACITY = 0.92 -- encre à 92 % de la maquette, rendue opaque (Podiu
 local KEY_SHADOW = 4
 local KEY_SHADOW_TRANSPARENCY = 0.55
 
+-- Surface Podium : un ScreenGui et sa racine à l'échelle 1920 x 1080 (page du menu ou surcouche en partie)
+export type Surface = {
+	gui: ScreenGui,
+	root: Frame,
+	-- Cette méthode permet d'oublier un survol à la fermeture (un bouton quitté pendant que la page est masquée
+	-- resterait allumé).
+	onHide: (reset: () -> ()) -> (),
+	show: () -> (),
+	hide: () -> (),
+}
+
 export type Page = {
 	gui: ScreenGui,
 	root: Frame,
 	column: Frame,
 	slabColor: Color3,
-	-- Cette méthode permet d'oublier un survol à la fermeture (un bouton quitté pendant que la page est masquée
-	-- resterait allumé).
 	onHide: (reset: () -> ()) -> (),
 	show: () -> (),
 	hide: () -> (),
@@ -107,7 +116,7 @@ end
 -- texte d'encre, survol plus clair) ou « ghost » (contour blanc à 40 %) ; `width` fixe sa largeur, sinon le libellé et
 -- `pad` de chaque côté. Atténué (`setEnabled(false)`), il ne répond plus.
 function PodiumPage.button(
-	page: Page,
+	page: Surface,
 	parent: GuiObject,
 	kind: "primary" | "ghost",
 	text: string,
@@ -407,6 +416,38 @@ function PodiumPage.new(name: string, slabColor: Color3, word: string, title: st
 		end
 	end
 	return page :: any
+end
+
+-- Cette méthode permet de construire une surcouche Podium en partie (menu en partie, ses Réglages : un ScreenGui
+-- `displayOrder` au-dessus du voile, racine à l'échelle, sans fond ni bloc, le jeu reste visible autour) lorsque son
+-- écran s'initialise.
+function PodiumPage.overlay(name: string, displayOrder: number): Surface
+	local gui = UIKit.create("ScreenGui", {
+		Name = name,
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = displayOrder,
+		Enabled = false,
+		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
+	})
+	local resets: { () -> () } = {}
+	local surface = { gui = gui, root = UIKit.podiumRoot(gui) }
+	function surface.onHide(reset: () -> ())
+		table.insert(resets, reset)
+	end
+	-- Cette méthode permet d'afficher la surcouche lorsqu'elle s'ouvre.
+	function surface.show()
+		gui.Enabled = true
+	end
+	-- Cette méthode permet de masquer la surcouche et d'éteindre ses survols lorsqu'elle se ferme.
+	function surface.hide()
+		gui.Enabled = false
+		for _, reset in resets do
+			reset()
+		end
+	end
+	return surface :: any
 end
 
 return PodiumPage

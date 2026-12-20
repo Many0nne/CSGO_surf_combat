@@ -2,9 +2,9 @@
 
 Référence pour tout nouvel écran. **Transition en cours vers la charte « Podium »** (décembre 2026, section suivante),
 écran par écran, chacun validé en jeu par l'utilisateur avant le suivant. Déjà en Podium : la barre du haut du menu,
-l'Inventaire, le Lobby (JOUER, page d'arrivée du menu), les Réglages du menu principal, Infos, Apprendre et Feedback.
-Encore en « Ligne de mire » (sections plus bas, valables pour eux jusqu'à leur tour) : Shop, menu en partie (et les
-Réglages ouverts depuis lui), HUD de partie, classement, réapparition, fin de round.
+l'Inventaire, le Lobby (JOUER, page d'arrivée du menu), les Réglages du menu principal, Infos, Apprendre, Feedback, le
+menu en partie et ses Réglages. Encore en « Ligne de mire » (sections plus bas, valables pour eux jusqu'à leur tour) :
+Shop, HUD de partie, lunette, classement, réapparition, titre de la map, fin de round.
 
 ## Charte « Podium » (étape 1 : socle et Inventaire)
 
@@ -150,8 +150,9 @@ des amis, de l'invitation, du suivi et du lancement inchangée (section « Lobby
 Onglet RÉGLAGES du menu principal. Code : logique dans `src/client/ui/SettingsMenu.luau` (valeurs, enregistrement,
 saisie des touches, inchangés), dessin par deux habillages (`SettingsRules.Skin`) qui portent chacun leurs lignes :
 `SettingsPodium` (cette page, son `ScreenGui` `SettingsPage`, DisplayOrder 2) et `SettingsModal` (Réglages ouverts
-depuis le menu en partie, rendu « Ligne de mire » gardé jusqu'à la refonte du menu en partie, maquette
-M-Reglages-Partie). Règles pures `SettingsRules` (ordre des catégories, compte d'options, ton d'une valeur, aide,
+depuis le menu en partie, section « Menu en partie et ses Réglages (charte Podium) »). Les lignes (curseur, choix,
+touche, case d'aperçu du viseur) sont communes aux deux : `SettingsRows`, seules la hauteur des lignes et la place du
+nom changent. Règles pures `SettingsRules` (ordre des catégories, compte d'options, ton d'une valeur, aide,
 position d'un curseur ; testées). Maquette : `H-Reglages.png`, cotes `H-Reglages.html`. Chaque habillage relit les
 réglages en cours à son ouverture : un changement fait dans l'autre s'y voit.
 
@@ -241,6 +242,42 @@ et limites serveur (`FeedbackService`).
   case) ; démo rejouée au lieu de l'illustration ; panneau d'Apprendre plus court ; 12 raccourcis au lieu de 8 ;
   adresse du Discord sans bouton, en blanc ; pas de choix de TYPE ; pas de « Nouveau message » après l'envoi (l'écran
   se ferme seul).
+
+## Menu en partie et ses Réglages (charte Podium)
+
+Touche P en partie (vivant ou mort). Code : `src/client/ui/InGameMenu.luau` (habillage et routage des touches, logique
+inchangée, voir « Menu en partie » dans « Comment c'est construit ») et `SettingsModal.luau` (habillage des Réglages
+en partie, logique dans `SettingsMenu`) ; surcouches `PodiumPage.overlay` (ScreenGui DisplayOrder 3 et racine à
+l'échelle, **sans fond** : la partie continue et se voit autour). Maquettes : `L-Pause`, `M-Reglages-Partie`
+(`.png`, `.html`). Règles pures `InGameMenuRules` (`backdropTransparency`, `kicker`, testées).
+
+- **Voile** (`InGameMenuBackdrop`, DisplayOrder 2, actif : retient les clics) : encre à 45 % sur l'accueil du menu,
+  74 % sous les Réglages (`InGameMenuRules.backdropTransparency`), en fondu entre les deux.
+- **Accueil (L)** : colonne d'encre à 92 % et filet jaune de 12 px **inclinés de 8°** (pas 12° : `skewX(-8deg)` de la
+  maquette, origine en bas à gauche), pieds à x −90 (780 px) et 678 : `UIKit.tiltedBand`, rectangle tourné dont le
+  bord gauche passe par son pied, posé depuis le bas de l'écran, donc toute hauteur (16:10 : la colonne descend).
+  « PAUSE · DIZZY » (Oswald 600 21, gris, map jouée `MapSelection.currentName`, « PAUSE » seul sans map) à x 60, y 255 ;
+  MENU (Oswald 700 96) ; choix de 510 x 96 inclinés tous les 114 px (REPRENDRE jaune, les autres `Card2`, survol
+  `#22252E`), libellé Oswald 45 à 39 px du bord ; rappel « P REPRENDRE · LA PARTIE CONTINUE » (keycap claire, Roboto
+  700 20) ancré à 180 px du bas. Entraînement : MASQUER / AFFICHER LA DÉMO en choix de plus après RÉGLAGES, QUITTER
+  L'ENTRAÎNEMENT à la place de MENU PRINCIPAL ; tutoriel : la sortie est masquée. Plus d'écart avant MENU PRINCIPAL
+  (la maquette espace les trois choix pareil).
+- **Réglages (M)** : panneau d'encre à 90 % de 1380 x 900, centré à l'horizontale et 54 px sous le centre (x 270, y 144
+  à 1080p, sous le chrono), filet jaune de 6 px en haut ; RÉGLAGES (Oswald 45) puis les catégories en onglets inclinés
+  de 45 px (Oswald 600 20, `Card` au repos, jaune ouvert, survol `#22252E`), ordre de la maquette ; lignes de 69 px
+  sur 1296 px (999 dans VISEUR) ; VISEUR : cases CLAIR et SOMBRE de 255 x 180 l'une sous l'autre à droite des lignes ;
+  pied : « LA PARTIE CONTINUE PENDANT LES RÉGLAGES » (Roboto 700 18) à gauche, RÉTABLIR (fantôme) et RETOUR (jaune),
+  66 px, à droite. RETOUR ramène à l'accueil du menu, Échap et P ferment tout. 21:9 : panneau centré, la partie se
+  voit des deux côtés ; 16:10 : échelle 1, panneau descendu de 60 px.
+- **Mesures** (Studio, simulateur 1920 x 1080, `AbsolutePosition` + 58 px de barre Roblox) : « PAUSE » y 255 à 286,
+  MENU y 304 (216 px de large, maquette 216), choix y 435, 549, 663 (maquette 435, 549, 663), rappel y 858 à 900 ;
+  panneau des Réglages x 270 à 1650, y 144 à 1044 ; onglets y 192 à 238, GÉNÉRAL à x 526 (maquette 528) ; lignes tous les
+  69 px depuis y 269 (maquette 271 ; interligne du titre porté de 65 à 67 px ensuite, 271 calculé, non remesuré) ; rails x 876 à 1191 (maquette 875 à 1190), choix x 948 à 1311 ; aperçu x 1353 à 1608, y 271 et 466 ;
+  RÉTABLIR x 1245 à 1422 (maquette 1215 à 1415), RETOUR 1446 à 1608 (maquette 1433 à 1612).
+- Écarts connus avec la maquette : pas d'interlettrage (onglets, boutons et notes 5 à 18 % moins larges : VISEUR finit
+  à x 1381 au lieu de 1430) ; viseur de l'aperçu à sa vraie taille (la maquette le grossit 4,5 fois, comme sur la page
+  du menu principal) ; mots du jeu (« COUPÉE », palette du viseur) ; le chrono et le compteur de vitesse au-dessus du
+  menu restent ceux du HUD « Ligne de mire » jusqu'à son tour (la maquette dessine le compteur par-dessus la colonne).
 
 ## La direction précédente : « Ligne de mire »
 
@@ -350,8 +387,8 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   les kills, sans décimale à partir de 100), compteurs en chiffres complets sous 10 000 (espace des milliers dès 1 000)
   puis abrégés et tronqués (« 12.3k », « 1.2M »). Les kills et morts face aux bots ne comptent pas
   (`ParticipantRules.killCountsInStats`) : la fiche ne suit donc pas le classement d'une manche jouée contre des bots.
-- `src/client/ui/MenuPage.luau` : gabarit des écrans « Ligne de mire » (menu en partie et ses Réglages ; Réglages,
-  Infos, Apprendre et Feedback du menu principal sont passés sur `PodiumPage`), sans
+- `src/client/ui/MenuPage.luau` : gabarit des écrans « Ligne de mire » (fenêtre des packs de gemmes ; menu en partie et Réglages,
+  Infos, Apprendre et Feedback sont passés sur `PodiumPage`), sans
   panneau : bloc centré de 780 px (`page.block`, cotes exportées : `BlockWidth`, `PageTitleY`, `TabsY`, `ContentTop`,
   `ContentBottom`) sur le voile du classement. Choix de l'utilisateur en #117, confirmé en #308. Titre centré (Oswald
   gras 40 px à ombre), toujours affiché : au menu sous les onglets, en partie sous le timer du round, resté visible
@@ -359,20 +396,20 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   marquer l'actif ; `page.action(texte, action)` : actions en bas au centre, dans l'ordre des appels ; `page.choice` :
   choix en texte, os atténué au repos, os vif une fois choisi (`setSelected`), rouge d'impact au survol.
   `MenuPage.followTopbar` et les cotes `Edge`, `TitleY`, `TitleSize` servent à la colonne de gauche de l'accueil.
-- Réglages en partie (`SettingsModal.luau`, logique dans `SettingsMenu.luau` ; ceux du menu principal sont en Podium,
-  section « Réglages (charte Podium) ») : catégories en onglets en boîte sous le titre (#308 ; avant, colonne à gauche avec
-  barre ambrée sur l'active, disposition C de #117), lignes de 46 px sur toute la largeur du bloc (nom, contrôle,
-  valeur os à ombre, filet). Place : 9 lignes au plus par catégorie avant les actions (`MenuPage.ContentBottom`), pas de
+- Réglages en partie (`SettingsModal.luau`, logique dans `SettingsMenu.luau`) : habillage Podium depuis #792, section
+  « Menu en partie et ses Réglages (charte Podium) ». Avant : onglets en boîte de `MenuPage` (#308), lignes de 46 px.
+  Règles communes aux deux habillages :
+  9 lignes au plus par catégorie avant les actions, pas de
   défilement ; une section qui ne tient pas devient une catégorie (VISEUR, #251). Un curseur sans décimale donne des
   entiers (px du viseur) ; les autres gardent leur précision (ne pas arrondir : les sensibilités déjà sauvegardées
-  changeraient au chargement). Contrôles : curseur (trace continue, poignée en pastille os, rouge au survol ; une barre segmentée ferait perdre
+  changeraient au chargement). Contrôles : curseur (rail continu ; une barre segmentée ferait perdre
   la précision de la sensibilité) et choix fermé « ‹ VALEUR › ». RÉTABLIR remet la catégorie affichée à ses valeurs par
   défaut. Ajouter un réglage : une ligne dans `buildCategories` (avec son champ dans `PlayerSettings` pour qu'il soit
   conservé), elle apparaît dans les deux habillages ; une catégorie sans réglage n'est pas créée.
   TOUCHES (#100) : chaque ligne nomme l'action et la valeur donne le geste (choix de l'utilisateur : « Arme suivante :
   MOLETTE BAS », pas « Molette vers le haut : PRÉCÉDENTE »). « Arme suivante » (MOLETTE BAS par défaut) et « Arme
   précédente » (MOLETTE HAUT) portent le même réglage et se suivent ; AUCUNE coupe la molette. Les gestes de molette
-  s'affichent en icônes (#254, `UIKit.mouseIcon`, option `icon` de `addPicker`) : souris dessinée en Frames (contour,
+  s'affichaient en icônes dans l'ancienne modale (#254, `UIKit.mouseIcon`, option `icon` de `addPicker`, gardée sans usage ; les deux habillages Podium écrivent « MOLETTE BAS » en keycap) : souris dessinée en Frames (contour,
   molette pleine), chevron au-dessus (vers le haut) ou en dessous (vers le bas), en os à ombre de 1 px (à 2 ou 3 px le
   chevron se lit en double ; corps de 14x20 px : plus large, la souris passait pour un œuf) ; AUCUNE reste en texte. L'icône
   « clic molette » (`wheelClick`, sans chevron) existe mais ne sert pas : le clic molette n'est pas une touche proposée.
@@ -384,10 +421,10 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   d'impact sur la ligne. Seules les lettres, les chiffres du haut et les touches F sont proposées : libellés courts dans
   la barre d'armes. RÉTABLIR remet molette et touches ensemble.
 - Menu en partie (`InGameMenu.luau`, #157) : la touche `PlayerSettings.MENU_KEY` (P, seule constante de cette touche :
-  réservée pour la barre d'armes, rappelée dans Infos) ouvre en partie un écran `MenuPage` titré « MENU » : colonne
+  réservée pour la barre d'armes, rappelée dans Infos) ouvre en partie le menu (habillage Podium depuis #792, section « Menu en partie et ses Réglages (charte Podium) » ; avant, écran `MenuPage` : colonne
   centrée de choix en texte (taille 40) REPRENDRE (os vif), RÉGLAGES, puis MENU PRINCIPAL écarté ; aide en bas au
-  centre, touche en boîte : « P REPRENDRE », puis « LA PARTIE CONTINUE ». RÉGLAGES remplace l'accueil par l'écran Réglages (présentation `modal`,
-  même écran que celui du menu principal, sans copie) dont RETOUR revient à l'accueil du menu. P referme tout, Échap
+  centre). RÉGLAGES remplace l'accueil par l'écran Réglages (présentation `modal`,
+  même logique `SettingsMenu` que celui du menu principal, son propre habillage `SettingsModal`) dont RETOUR revient à l'accueil du menu. P referme tout, Échap
   aussi (Roblox ouvre son menu par-dessus ; `GuiService.MenuOpened` ferme tout). Le jeu n'est pas en pause (FFA) : le
   menu est une surcouche, sur un voile noir à part (`InGameMenuBackdrop`, DisplayOrder 2, actif : il retient les clics
   pour qu'ils ne partent pas en tirs) qui reste posé quand les Réglages remplacent l'accueil. Tant qu'il est ouvert :
@@ -773,7 +810,7 @@ l'écran d'équipement ne montre que les tenues possédées, comme pour les arme
 ## Règles des écrans secondaires
 
 - Rien ne se tire (#130) : souris système, un clic agit tout de suite. Un curseur de réglage se place d'un clic, puis se glisse.
-- Réglages en partie (menu en partie, touche P) : même écran sur un voile sombre.
+- Réglages en partie (menu en partie, touche P) : mêmes réglages en surcouche Podium sur le voile du menu (`SettingsModal`).
 - Piste rejetée (#130) : un impact de balle laissé sur chaque élément cliqué, et le hitmarker comme curseur partout. Peu beau et peu lisible.
 
 ## Pièges connus

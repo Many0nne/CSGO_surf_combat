@@ -18,6 +18,9 @@ return {
 	["REPRENDRE"] = "RESUME",
 	["LA PARTIE CONTINUE"] = "THE GAME GOES ON",
 	["MENU PRINCIPAL"] = "MAIN MENU",
+	["PAUSE"] = "PAUSE",
+	["PAUSE · {map}"] = "PAUSE · {map}",
+	["LA PARTIE CONTINUE PENDANT LES RÉGLAGES"] = "THE GAME GOES ON WHILE IN SETTINGS",
 
 	-- Transition vers la partie
 	["DÉPLOIEMENT"] = "DEPLOYING",

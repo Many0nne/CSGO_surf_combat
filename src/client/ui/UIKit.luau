@@ -1243,20 +1243,55 @@ function UIKit.cutCorner(frame: GuiObject, size: number, color: Color3): Frame
 	})
 end
 
--- Cette méthode permet de poser un rectangle tourné de 12° dont le bord gauche passe par le point x du bas de `clip`
--- lorsque le grand bloc ou son filet est construit (le cadre découpe le haut et le bas).
-local function slabRect(clip: Frame, name: string, left: number, size: Vector2, color: Color3): Frame
-	local x, y = PodiumRules.slabCenter(left, 0, size.X)
+-- Cette méthode permet de poser un rectangle tourné de 12° (ou `angle` degrés) dont le bord gauche passe par le point x
+-- du bas de `clip` lorsque le grand bloc, son filet ou une bande inclinée est construit (le cadre découpe le haut et le
+-- bas).
+local function slabRect(clip: Frame, name: string, left: number, size: Vector2, color: Color3, angle: number?): Frame
+	local x, y = PodiumRules.slabCenter(left, 0, size.X, angle)
 	return UIKit.frame({
 		Name = name,
 		BackgroundColor3 = color,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0, x, 1, y),
 		Size = UDim2.fromOffset(size.X, size.Y),
-		Rotation = P.Skew,
+		Rotation = angle or P.Skew,
 		ZIndex = 0,
 		Parent = clip,
 	})
+end
+
+-- Cette méthode permet de poser une bande inclinée sur toute la hauteur de `parent` (pied à `left` px de maquette,
+-- largeur horizontale `width`, haut décalé vers la droite de `angle` degrés, comme un skewX CSS d'origine « left
+-- bottom ») lorsqu'une colonne ou un filet de surcouche est construit (menu en partie : colonne d'encre et filet jaune
+-- à 8°) ; elle suit la hauteur de l'écran. Renvoie le rectangle (couleur, transparence).
+function UIKit.tiltedBand(
+	parent: GuiObject,
+	props: {
+		name: string,
+		left: number,
+		width: number,
+		angle: number,
+		color: Color3,
+		zIndex: number?,
+	}
+): Frame
+	local clip = UIKit.frame({
+		Name = props.name,
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = props.zIndex or 0,
+		Parent = parent,
+	})
+	local cosAngle = math.cos(math.rad(props.angle))
+	return slabRect(
+		clip,
+		"Fill",
+		props.left,
+		Vector2.new(props.width * cosAngle, SLAB_RECT.Y),
+		props.color,
+		props.angle
+	)
 end
 
 -- Cette méthode permet de construire le grand bloc coloré incliné des menus Podium (sous la barre du haut jusqu'en bas,

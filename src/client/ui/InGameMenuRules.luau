@@ -60,4 +60,29 @@ function InGameMenuRules.isOpen(view: View): boolean
 	return view ~= "closed"
 end
 
+-- Voile d'encre sous le menu (charte Podium, maquettes L-Pause et M-Reglages-Partie) : 45 % sur l'accueil du menu, la
+-- partie se voit nettement ; 74 % sous les Réglages, qui couvrent le centre de l'écran
+InGameMenuRules.BACKDROP_MAIN = 0.55
+InGameMenuRules.BACKDROP_SETTINGS = 0.26
+
+-- Cette méthode permet de donner la transparence du voile d'encre lorsqu'une vue est appliquée : plus léger sur
+-- l'accueil du menu que sous les Réglages, absent menu fermé.
+function InGameMenuRules.backdropTransparency(view: View): number
+	if view == "main" then
+		return InGameMenuRules.BACKDROP_MAIN
+	elseif view == "settings" then
+		return InGameMenuRules.BACKDROP_SETTINGS
+	end
+	return 1
+end
+
+-- Cette méthode permet d'écrire la ligne au-dessus du titre MENU (« PAUSE · RADOUB ») lorsque le menu s'ouvre : gabarit
+-- français et ses paramètres (Locale), le nom de la map en majuscules, « PAUSE » seul sans map connue.
+function InGameMenuRules.kicker(mapName: any): (string, { [string]: any }?)
+	if type(mapName) ~= "string" or mapName == "" then
+		return "PAUSE", nil
+	end
+	return "PAUSE · {map}", { map = string.upper(mapName) }
+end
+
 return InGameMenuRules
