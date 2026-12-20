@@ -4,6 +4,19 @@ return {
 	-- Haut de l'écran et classement
 	["FREE FOR ALL"] = "FREE FOR ALL",
 	["RANG"] = "RANK",
+	["FREE FOR ALL · RANG"] = "FREE FOR ALL · RANK",
+	["DERNIÈRES {n} SECONDES"] = "LAST {n} SECONDS",
+	-- Classement et arrivée sur la map (charte Podium)
+	["FREE FOR ALL · 1 JOUEUR"] = "FREE FOR ALL · 1 PLAYER",
+	["FREE FOR ALL · {n} JOUEURS"] = "FREE FOR ALL · {n} PLAYERS",
+	["FREE FOR ALL · {map} · 1 JOUEUR"] = "FREE FOR ALL · {map} · 1 PLAYER",
+	["FREE FOR ALL · {map} · {n} JOUEURS"] = "FREE FOR ALL · {map} · {n} PLAYERS",
+	["FREE FOR ALL · {m} MINUTES"] = "FREE FOR ALL · {m} MINUTES",
+	["MAINTIENS"] = "HOLD",
+	["POUR GARDER LE CLASSEMENT"] = "TO KEEP THE LEADERBOARD",
+	-- Cause de la mort
+	["PAR {name}"] = "BY {name}",
+	["PAR {name} · {weapon}"] = "BY {name} · {weapon}",
 	["JOUEUR"] = "PLAYER",
 	["CLASSEMENT"] = "LEADERBOARD",
 	["(toi)"] = "(you)",

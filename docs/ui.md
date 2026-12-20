@@ -2,9 +2,9 @@
 
 Référence pour tout nouvel écran. **Transition en cours vers la charte « Podium »** (décembre 2026, section suivante),
 écran par écran, chacun validé en jeu par l'utilisateur avant le suivant. Déjà en Podium : la barre du haut du menu,
-l'Inventaire, le Lobby (JOUER, page d'arrivée du menu), les Réglages du menu principal, Infos, Apprendre et Feedback.
-Encore en « Ligne de mire » (sections plus bas, valables pour eux jusqu'à leur tour) : Shop, menu en partie (et les
-Réglages ouverts depuis lui), HUD de partie, classement, réapparition, fin de round.
+l'Inventaire, le Lobby (JOUER, page d'arrivée du menu), les Réglages du menu principal, Infos, Apprendre, Feedback, le
+menu en partie et ses Réglages, le HUD de partie, la lunette, le classement, l'écran de mort et le titre de la map. Encore en « Ligne de mire » (sections plus bas, valables pour eux jusqu'à leur tour) :
+Shop, fin de round.
 
 ## Charte « Podium » (étape 1 : socle et Inventaire)
 
@@ -150,8 +150,9 @@ des amis, de l'invitation, du suivi et du lancement inchangée (section « Lobby
 Onglet RÉGLAGES du menu principal. Code : logique dans `src/client/ui/SettingsMenu.luau` (valeurs, enregistrement,
 saisie des touches, inchangés), dessin par deux habillages (`SettingsRules.Skin`) qui portent chacun leurs lignes :
 `SettingsPodium` (cette page, son `ScreenGui` `SettingsPage`, DisplayOrder 2) et `SettingsModal` (Réglages ouverts
-depuis le menu en partie, rendu « Ligne de mire » gardé jusqu'à la refonte du menu en partie, maquette
-M-Reglages-Partie). Règles pures `SettingsRules` (ordre des catégories, compte d'options, ton d'une valeur, aide,
+depuis le menu en partie, section « Menu en partie et ses Réglages (charte Podium) »). Les lignes (curseur, choix,
+touche, case d'aperçu du viseur) sont communes aux deux : `SettingsRows`, seules la hauteur des lignes et la place du
+nom changent. Règles pures `SettingsRules` (ordre des catégories, compte d'options, ton d'une valeur, aide,
 position d'un curseur ; testées). Maquette : `H-Reglages.png`, cotes `H-Reglages.html`. Chaque habillage relit les
 réglages en cours à son ouverture : un changement fait dans l'autre s'y voit.
 
@@ -241,6 +242,149 @@ et limites serveur (`FeedbackService`).
   case) ; démo rejouée au lieu de l'illustration ; panneau d'Apprendre plus court ; 12 raccourcis au lieu de 8 ;
   adresse du Discord sans bouton, en blanc ; pas de choix de TYPE ; pas de « Nouveau message » après l'envoi (l'écran
   se ferme seul).
+
+## Menu en partie et ses Réglages (charte Podium)
+
+Touche P en partie (vivant ou mort). Code : `src/client/ui/InGameMenu.luau` (habillage et routage des touches, logique
+inchangée, voir « Menu en partie » dans « Comment c'est construit ») et `SettingsModal.luau` (habillage des Réglages
+en partie, logique dans `SettingsMenu`) ; surcouches `PodiumPage.overlay` (ScreenGui DisplayOrder 3 et racine à
+l'échelle, **sans fond** : la partie continue et se voit autour). Maquettes : `L-Pause`, `M-Reglages-Partie`
+(`.png`, `.html`). Règles pures `InGameMenuRules` (`backdropTransparency`, `kicker`, testées).
+
+- **Voile** (`InGameMenuBackdrop`, DisplayOrder 2, actif : retient les clics) : encre à 45 % sur l'accueil du menu,
+  74 % sous les Réglages (`InGameMenuRules.backdropTransparency`), en fondu entre les deux.
+- **Accueil (L)** : colonne d'encre à 92 % et filet jaune de 12 px **inclinés de 8°** (pas 12° : `skewX(-8deg)` de la
+  maquette, origine en bas à gauche), pieds à x −90 (780 px) et 678 : `UIKit.tiltedBand`, rectangle tourné dont le
+  bord gauche passe par son pied, posé depuis le bas de l'écran, donc toute hauteur (16:10 : la colonne descend).
+  « PAUSE · DIZZY » (Oswald 600 21, gris, map jouée `MapSelection.currentName`, « PAUSE » seul sans map) à x 60, y 255 ;
+  MENU (Oswald 700 96) ; choix de 510 x 96 inclinés tous les 114 px (REPRENDRE jaune, les autres `Card2`, survol
+  `#22252E`), libellé Oswald 45 à 39 px du bord ; rappel « P REPRENDRE · LA PARTIE CONTINUE » (keycap claire, Roboto
+  700 20) ancré à 180 px du bas. Entraînement : MASQUER / AFFICHER LA DÉMO en choix de plus après RÉGLAGES, QUITTER
+  L'ENTRAÎNEMENT à la place de MENU PRINCIPAL ; tutoriel : la sortie est masquée. Plus d'écart avant MENU PRINCIPAL
+  (la maquette espace les trois choix pareil).
+- **Réglages (M)** : panneau d'encre à 90 % de 1380 x 900, centré à l'horizontale et 54 px sous le centre (x 270, y 144
+  à 1080p, sous le chrono), filet jaune de 6 px en haut ; RÉGLAGES (Oswald 45) puis les catégories en onglets inclinés
+  de 45 px (Oswald 600 20, `Card` au repos, jaune ouvert, survol `#22252E`), ordre de la maquette ; lignes de 69 px
+  sur 1296 px (999 dans VISEUR) ; VISEUR : cases CLAIR et SOMBRE de 255 x 180 l'une sous l'autre à droite des lignes ;
+  pied : « LA PARTIE CONTINUE PENDANT LES RÉGLAGES » (Roboto 700 18) à gauche, RÉTABLIR (fantôme) et RETOUR (jaune),
+  66 px, à droite. RETOUR ramène à l'accueil du menu, Échap et P ferment tout. 21:9 : panneau centré, la partie se
+  voit des deux côtés ; 16:10 : échelle 1, panneau descendu de 60 px.
+- **Mesures** (Studio, simulateur 1920 x 1080, `AbsolutePosition` + 58 px de barre Roblox) : « PAUSE » y 255 à 286,
+  MENU y 304 (216 px de large, maquette 216), choix y 435, 549, 663 (maquette 435, 549, 663), rappel y 858 à 900 ;
+  panneau des Réglages x 270 à 1650, y 144 à 1044 ; onglets y 192 à 238, GÉNÉRAL à x 526 (maquette 528) ; lignes tous les
+  69 px depuis y 269 (maquette 271 ; interligne du titre porté de 65 à 67 px ensuite, 271 calculé, non remesuré) ; rails x 876 à 1191 (maquette 875 à 1190), choix x 948 à 1311 ; aperçu x 1353 à 1608, y 271 et 466 ;
+  RÉTABLIR x 1245 à 1422 (maquette 1215 à 1415), RETOUR 1446 à 1608 (maquette 1433 à 1612).
+- Écarts connus avec la maquette : pas d'interlettrage (onglets, boutons et notes 5 à 18 % moins larges : VISEUR finit
+  à x 1381 au lieu de 1430) ; viseur de l'aperçu à sa vraie taille (la maquette le grossit 4,5 fois, comme sur la page
+  du menu principal) ; mots du jeu (« COUPÉE », palette du viseur). Chrono (calque `RoundTimerOverMenu`) et compteur
+  de vitesse (accueil seulement, `HUDRules.speedOverMenu`) passent au-dessus du menu, comme la maquette (section
+  suivante).
+
+## HUD en partie (charte Podium)
+
+Maquettes `G-HUD`, `Q-Lunette` (et l'état de fin de manche de `R-Couteau-Fin`), `.png` et `.html`. Cotes de la maquette
+1080p : racines de bord `UIKit.scaledRoot(gui, true, true)` (option `podium` : échelle min(largeur / 1920, hauteur /
+1080) au lieu de hauteur / 720), multipliée par l'**Échelle du HUD** (#250, inchangée) ; le timer garde son ancre
+(`TimerAnchor`) dont l'`UIScale` convertit le repère 720 de `RoundHUD` en repère 1080 (x Échelle du HUD). Règles de
+visibilité inchangées (`HUDRules.gameHudVisible`, `hudHidden`, menu) **sauf en lunette** (ci-dessous) ; nouvelles règles
+pures testées : `speedSegments`, `weaponBarShown`, `speedOverMenu`, `killFeedParts`, `hudMasked`, `hitmarkerVisible`.
+
+- **Chrono et rang** (`RoundHUD.buildTimer`) : pastille d'encre à 78 % inclinée de 66 px à y 21, filet bas jaune de 4 px,
+  chrono et rang Oswald 45 séparés d'un filet blanc à 25 %, total « /8 » en gris secondaire (texte riche) ; dessous
+  « FREE FOR ALL · RANG » (Roboto 700 16, mot du jeu à la place de « CHACUN POUR SOI »). **Fin de manche à 20 s**
+  (`HUDRules.LOW_TIME_THRESHOLD`, 30 avant) : chrono et filet en `#FF4D4D`, clignotement gardé, bande rouge
+  « DERNIÈRES 20 SECONDES » à y 144, sous la série de kills quand elle est affichée. Série de kills (#364) gardée,
+  cotes x 1,5 (crâne 60 px). Au-dessus du menu en partie ouvert comme avant (`RoundTimerOverMenu`).
+- **Vitesse** (`Speedometer`) : chiffre blanc Oswald 87 **droit** (la maquette le penche de −8° : texte droit, règle de la
+  charte), ombre décalée de 3 px vers le bas (l'ombre floue n'existe pas), « U/S » Oswald 600 22 à 12 px du chiffre sur
+  sa ligne de base ; six segments de 45 x 10 inclinés de 20°, jaunes une fois allumés (`HUDRules.speedSegments` : la
+  ligne `speedFill` du jeu, pleine à 180, soit 30 U/S par segment, pas les 70 de la maquette, dont les chiffres sont
+  ceux de CS). Plus de nom de palier ni de rouge au dernier palier. Au-dessus de la colonne du menu en partie ouvert sur
+  son accueil (`HUDRules.speedOverMenu`, `HUDState.menuView`), sous le voile des Réglages.
+- **Armes** (`WeaponBar`) : un bloc incliné par arme, dans l'ordre des emplacements (1 en haut), à 42 px du bord droit et
+  du bas, 9 px d'écart ; arme en main 69 px (encre à 80 %, filet jaune de 6 px, touche sur case jaune 30 px, rendu
+  180 x 48, nom Oswald 700 27), au repos 51 px (encre à 55 %, case blanche à 20 %, rendu 108 x 33, nom Oswald 600 22
+  `#C9CDD4`, tout à 85 %). Rendu : `UIKit.weaponSilhouette` texturé avec le **skin équipé** (LocalInventory), canon à
+  gauche, couteau couché, sans ciel (coût). Libellé de la case = touche réglée (1, 2 par défaut). Estompe après 2,5 s
+  gardée ; effacée en lunette (`HUDRules.weaponBarShown`).
+- **Kill feed** (`KillFeed`) : pastilles inclinées de 39 px tous les 45 (encre à 60 %, 72 % pour celles du joueur avec
+  filet jaune de 4 px à gauche), à 36 px du bord droit et 24 du haut ; Roboto 700 20 : tueur blanc, victime gris clair,
+  nom du joueur local en jaune ; arme en texte gris 16 (la maquette met une image de l'arme : une `ViewportFrame` par
+  ligne coûterait à la frame du kill, #606), icône du tir à la tête gardée ; mort sans tueur : victime puis « CHUTE ».
+  Préfixe BOT atténué gardé (#133). Les clips (#534, #586) montent le même feed réduit de 720 / 1080.
+- **Piste écartée (décision de l'utilisateur, 20/12) : la confirmation « +1 · NOM » sous le viseur de la maquette.**
+  Construite puis retirée : le kill est déjà signalé par le hitmarker, les sons, l'effet de kill et le kill feed.
+- **Lunette** (`ScopeOverlay`) : cercle de 960 px de diamètre (cotes 1080p, échelle de l'écran : 89 % de la hauteur en
+  16:9, au lieu de toute la hauteur avant), masque noir, fils noirs à 85 % de 3 px sur tout le cercle, point central
+  jaune de 12 px (plus d'estompe des branches). **On ne voit que la lunette** (décision de l'utilisateur, 20/12, contre la
+  maquette Q-Lunette) : `HUDState.scoped` efface chrono, rang, série, bande de fin de manche, vitesse, barre d'armes,
+  affichage des touches, kill feed (`HUDRules.hudMasked`, appliquée par `GameStateController.applyHudHidden`,
+  `keyDisplayVisible` et `RoundHUD.applyTimerLayer`), classement et nom de la map (racine Podium de `RoundHUD`),
+  hitmarker (`HUDRules.hitmarkerVisible`, le son reste) et le fil du chat (`canShow` d'`init.client`) ; tout revient à la
+  sortie de la lunette. La pastille « AWP · LUNETTE ×2 » de la maquette n'existe pas (construite à l'étape 2 puis
+  retirée). Avant : chrono, vitesse, kill feed, touches et hitmarker restaient affichés, la barre d'armes et la pastille
+  aussi selon l'étape. Gardés : les commandes tactiles (entrées, pas affichage).
+- **Piège : `Position` d'un bloc ancré à droite.** Les emplacements de la barre sont posés à chaque changement d'arme :
+  `UDim2.fromOffset(0, y)` effaçait leur `Scale` x de 1 et les collait à gauche de la barre (mesuré x 1186 à 1438 au lieu
+  de finir à 1878) ; garder `UDim2.new(1, 0, 0, y)`.
+- **Studio** : attribut joueur `DebugHudHidden` (true / false, contexte `Server` ou `Client`) pour masquer le HUD, la
+  touche H ne passant pas par le MCP ; fin de manche : `RoundState` envoyé en boucle (`{ state = "active", timeLeft =
+  19 }`, toutes les 0,05 s, le serveur renvoie le vrai temps chaque seconde). Le compte de test a l'Échelle du HUD à
+  75 % : comparer à la maquette après avoir forcé les racines de bord à 1 (affichage seulement).
+- **Mesures** (Studio, simulateur 1920 x 1080, Échelle 100 % forcée à l'affichage, `AbsolutePosition` + 58 px) : chrono
+  y 21 à 87 ; segments y 1028 à 1038 (maquette 1028 à 1038) ; arme en main y 909 à 978, au repos y 987 à 1038, bord
+  droit x 1878 (= 1920 − 42) ; feed en haut à droite y 24. **Performance**
+  (même parcours, 12 s en avançant et sautant, puis 3 bilans de l'overlay F3) : instances du HUD 265 avant, 314 après (308 sans la confirmation retirée ensuite)
+  (+49 : vitesse 14 → 27, armes 36 → 58, timer 116 → 124) ; **0 instance créée en 12 s** avant comme
+  après ; image médiane 16,7 ms les deux fois (60 i/s), p99 18,5 → 18,3 ms ; CPU 4,0 à 4,7 → 3,9 à 5,0 ms ; script
+  `mouvement` (qui pousse la vitesse) 0,16 à 0,18 → 0,14 à 0,15 ms. Écart dans le bruit de Studio.
+- Écarts connus avec la maquette : pas d'interlettrage ; chiffre de vitesse droit ; pas d'ombre floue ; arme du kill feed
+  en texte ; « FREE FOR ALL » au lieu de « CHACUN POUR SOI » ; segment de 30 U/S ; série de kills et affichage des
+  touches (#197, hors DA) en plus ; libellé de la case = touche réglée.
+
+## Classement, écran de mort et arrivée sur la map (charte Podium)
+
+Maquettes `N-Classement`, `O-Elimine`, `P-Arrivee` (`.png`, `.html`). Code : `RoundHUD` (logique inchangée : Tab ou croix
+bas maintenus, `ScoreUpdate`, `PlayerDied`, décompte de réapparition, `HUDRules.mapTitle`). Ces trois écrans vivent dans
+une **racine Podium** de `RoundHUD` (`PodiumRoot`, `UIKit.scaledRoot(gui, false, true)` : cotes 1080p, sans Échelle du
+HUD, comme avant), sous la racine 720 du timer et de l'écran de fin (ZIndex 0 / 1) : le timer reste devant leurs
+voiles. L'écran de fin de manche garde ses lignes « Ligne de mire » (`scoreRow`, étape 6). Règles pures testées :
+`leaderboardInfo`, `mapTitleInfo`, `deathCause`.
+
+- **Classement** : voile d'encre à 55 % sur tout l'écran ; tableau de 1050 px centré à y 165 : « CLASSEMENT » (Oswald 66)
+  et à droite « FREE FOR ALL · DIZZY · 8 JOUEURS » (Roboto 700 20 `#C9CDD4`, map jouée et nombre de lignes du classement,
+  joueurs et bots) ; barre jaune des colonnes (# JOUEUR KILLS MORTS K/M, Oswald 600 20, 48 px) ; lignes de 69 px tous
+  les 75, encre `Card` / `Card2` à 90 % alternées, rang Oswald 30 (le premier dans un bloc jaune incliné de 45 px), nom
+  Roboto 700 26 (préfixe BOT en petit gris, #133), KILLS blancs, MORTS `#C9CDD4`, K/M Oswald ; ligne du joueur en jaune à
+  14 % avec filet jaune de 6 px, nom jaune et « (toi) » gris ; au-delà de 8 lignes elles rapetissent
+  (`PodiumRules.fitRows`, 45 px au moins). Dessous : « MAINTIENS [TAB] POUR GARDER LE CLASSEMENT ». Classement ouvert,
+  le `ScreenGui` passe en DisplayOrder 1 : vitesse, armes, touches et kill feed sous le voile, seul le timer devant
+  (comme la maquette).
+- **Écran de mort** : scène grise et assombrie (`deathGrade` : saturation −1, luminosité −0,12) ; vignettage rouge
+  `#D7263D` à 35 % par quatre bandes en dégradé sur 30 % de chaque bord (pas de dégradé radial dans Roblox, coins plus
+  denses) ; bloc rouge incliné de 144 px à y 375 « ÉLIMINÉ » (Oswald 120) à ombre d'encre décalée de 15 px ; pastille
+  d'encre de 51 px (Oswald 600 27) : « CHUTE », ou « PAR BOT SIMONE · AWP » suivi de l'icône du tir à la tête
+  (`HUDRules.deathCause` : plus de titre « ÉLIMINÉ PAR » ni de nom en grand) ; « RÉAPPARITION » (Roboto 700 21) et
+  chiffre jaune Oswald 72 à y 705, pulsation à chaque seconde, puis « RÉAPPARITION… » sans chiffre ; barre de 390 x 12
+  inclinée de 20° qui se remplit en un seul tween sur le délai de réapparition. Conseil d'un débutant (#291) : pastille
+  d'encre sous la barre, thème en blanc puis la phrase `#C9CDD4` (absent de la maquette). Kill feed et timer restent
+  devant.
+- **Arrivée sur la map** : pastille jaune « MAP » de 39 px à y 177, nom de la map en Oswald 144 à ombre d'encre décalée de
+  9 px, puis « FREE FOR ALL · 5 MINUTES » (durée `GameConfig.ROUND_DURATION`) ; 2,5 s puis fondu, comme avant. **Pas de
+  nombre de joueurs** : à l'arrivée, les scores ne comptent pas encore les bots (mesuré : « 1 JOUEUR » pour 8 en jeu).
+- **Studio** : écran de mort tenu par `workspace:SetAttribute("DebugSpawnFail", true)` (le client abandonne et revient au
+  lobby au bout de quelques secondes : capturer tout de suite) ; conseils : `DebugBeginner` ; cause avec tueur :
+  `PlayerDied:FireAllClients({ victimId = <UserId>, killerName = "Simone", killerIsBot = true, weapon = "AWP",
+  headshot = true, ... })` juste après la mort ; nom de la map : il ne s'affiche qu'au changement de map, pour une
+  capture remettre à la main les transparences du cadre `PodiumRoot.MapTitle` (textes et pastille posés par le jeu).
+- **Mesures** (simulateur 1920 x 1080, `AbsolutePosition` + 58 px) : tableau x 435 à 1485, titre y 165 à 231 (336 px de
+  large, maquette 338), barre y 249 à 297, lignes y 303 à 372 … 828 à 897, rappel y 918 à 960, bloc du premier x 468 à
+  513 (= maquette) ; bloc « ÉLIMINÉ » y 375 à 519 (x 700 à 1220, maquette 677 à 1245 : interlettrage), cause y 540 à 591,
+  décompte y 705 à 777, barre x 765 à 1155 y 792 à 804 (= maquette) ; « MAP » y 177 à 216, nom (glyphes) y 240 à 361,
+  infos y 371 à 401. 16:10 et 21:9 : écrans centrés, voile et vignettage sur toute la surface.
+- Écarts connus avec la maquette : pas d'interlettrage ; « FREE FOR ALL » au lieu de « CHACUN POUR SOI » ; vignettage
+  en bandes ; conseil en plus ; « CHUTE » sans la phrase « TU ES TOMBÉ DE LA RAMPE » ; rappel « TAB » même à la manette ;
+  pas de nombre de joueurs à l'arrivée.
 
 ## La direction précédente : « Ligne de mire »
 
@@ -350,8 +494,8 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   les kills, sans décimale à partir de 100), compteurs en chiffres complets sous 10 000 (espace des milliers dès 1 000)
   puis abrégés et tronqués (« 12.3k », « 1.2M »). Les kills et morts face aux bots ne comptent pas
   (`ParticipantRules.killCountsInStats`) : la fiche ne suit donc pas le classement d'une manche jouée contre des bots.
-- `src/client/ui/MenuPage.luau` : gabarit des écrans « Ligne de mire » (menu en partie et ses Réglages ; Réglages,
-  Infos, Apprendre et Feedback du menu principal sont passés sur `PodiumPage`), sans
+- `src/client/ui/MenuPage.luau` : gabarit des écrans « Ligne de mire » (fenêtre des packs de gemmes ; menu en partie et Réglages,
+  Infos, Apprendre et Feedback sont passés sur `PodiumPage`), sans
   panneau : bloc centré de 780 px (`page.block`, cotes exportées : `BlockWidth`, `PageTitleY`, `TabsY`, `ContentTop`,
   `ContentBottom`) sur le voile du classement. Choix de l'utilisateur en #117, confirmé en #308. Titre centré (Oswald
   gras 40 px à ombre), toujours affiché : au menu sous les onglets, en partie sous le timer du round, resté visible
@@ -359,20 +503,20 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   marquer l'actif ; `page.action(texte, action)` : actions en bas au centre, dans l'ordre des appels ; `page.choice` :
   choix en texte, os atténué au repos, os vif une fois choisi (`setSelected`), rouge d'impact au survol.
   `MenuPage.followTopbar` et les cotes `Edge`, `TitleY`, `TitleSize` servent à la colonne de gauche de l'accueil.
-- Réglages en partie (`SettingsModal.luau`, logique dans `SettingsMenu.luau` ; ceux du menu principal sont en Podium,
-  section « Réglages (charte Podium) ») : catégories en onglets en boîte sous le titre (#308 ; avant, colonne à gauche avec
-  barre ambrée sur l'active, disposition C de #117), lignes de 46 px sur toute la largeur du bloc (nom, contrôle,
-  valeur os à ombre, filet). Place : 9 lignes au plus par catégorie avant les actions (`MenuPage.ContentBottom`), pas de
+- Réglages en partie (`SettingsModal.luau`, logique dans `SettingsMenu.luau`) : habillage Podium depuis #792, section
+  « Menu en partie et ses Réglages (charte Podium) ». Avant : onglets en boîte de `MenuPage` (#308), lignes de 46 px.
+  Règles communes aux deux habillages :
+  9 lignes au plus par catégorie avant les actions, pas de
   défilement ; une section qui ne tient pas devient une catégorie (VISEUR, #251). Un curseur sans décimale donne des
   entiers (px du viseur) ; les autres gardent leur précision (ne pas arrondir : les sensibilités déjà sauvegardées
-  changeraient au chargement). Contrôles : curseur (trace continue, poignée en pastille os, rouge au survol ; une barre segmentée ferait perdre
+  changeraient au chargement). Contrôles : curseur (rail continu ; une barre segmentée ferait perdre
   la précision de la sensibilité) et choix fermé « ‹ VALEUR › ». RÉTABLIR remet la catégorie affichée à ses valeurs par
   défaut. Ajouter un réglage : une ligne dans `buildCategories` (avec son champ dans `PlayerSettings` pour qu'il soit
   conservé), elle apparaît dans les deux habillages ; une catégorie sans réglage n'est pas créée.
   TOUCHES (#100) : chaque ligne nomme l'action et la valeur donne le geste (choix de l'utilisateur : « Arme suivante :
   MOLETTE BAS », pas « Molette vers le haut : PRÉCÉDENTE »). « Arme suivante » (MOLETTE BAS par défaut) et « Arme
   précédente » (MOLETTE HAUT) portent le même réglage et se suivent ; AUCUNE coupe la molette. Les gestes de molette
-  s'affichent en icônes (#254, `UIKit.mouseIcon`, option `icon` de `addPicker`) : souris dessinée en Frames (contour,
+  s'affichaient en icônes dans l'ancienne modale (#254, `UIKit.mouseIcon`, option `icon` de `addPicker`, gardée sans usage ; les deux habillages Podium écrivent « MOLETTE BAS » en keycap) : souris dessinée en Frames (contour,
   molette pleine), chevron au-dessus (vers le haut) ou en dessous (vers le bas), en os à ombre de 1 px (à 2 ou 3 px le
   chevron se lit en double ; corps de 14x20 px : plus large, la souris passait pour un œuf) ; AUCUNE reste en texte. L'icône
   « clic molette » (`wheelClick`, sans chevron) existe mais ne sert pas : le clic molette n'est pas une touche proposée.
@@ -384,10 +528,10 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   d'impact sur la ligne. Seules les lettres, les chiffres du haut et les touches F sont proposées : libellés courts dans
   la barre d'armes. RÉTABLIR remet molette et touches ensemble.
 - Menu en partie (`InGameMenu.luau`, #157) : la touche `PlayerSettings.MENU_KEY` (P, seule constante de cette touche :
-  réservée pour la barre d'armes, rappelée dans Infos) ouvre en partie un écran `MenuPage` titré « MENU » : colonne
+  réservée pour la barre d'armes, rappelée dans Infos) ouvre en partie le menu (habillage Podium depuis #792, section « Menu en partie et ses Réglages (charte Podium) » ; avant, écran `MenuPage` : colonne
   centrée de choix en texte (taille 40) REPRENDRE (os vif), RÉGLAGES, puis MENU PRINCIPAL écarté ; aide en bas au
-  centre, touche en boîte : « P REPRENDRE », puis « LA PARTIE CONTINUE ». RÉGLAGES remplace l'accueil par l'écran Réglages (présentation `modal`,
-  même écran que celui du menu principal, sans copie) dont RETOUR revient à l'accueil du menu. P referme tout, Échap
+  centre). RÉGLAGES remplace l'accueil par l'écran Réglages (présentation `modal`,
+  même logique `SettingsMenu` que celui du menu principal, son propre habillage `SettingsModal`) dont RETOUR revient à l'accueil du menu. P referme tout, Échap
   aussi (Roblox ouvre son menu par-dessus ; `GuiService.MenuOpened` ferme tout). Le jeu n'est pas en pause (FFA) : le
   menu est une surcouche, sur un voile noir à part (`InGameMenuBackdrop`, DisplayOrder 2, actif : il retient les clics
   pour qu'ils ne partent pas en tirs) qui reste posé quand les Réglages remplacent l'accueil. Tant qu'il est ouvert :
@@ -409,8 +553,8 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
 - CoreGui Roblox désactivés dans `init.client.luau` : `PlayerList`, `Backpack`, `Health` (#307 : la barre de vie native
   apparaissait au premier dégât, au-dessus du kill feed, et restait jusqu'au menu). Pas d'affichage de la vie dans le HUD
   pour l'instant (choix de l'utilisateur) ; s'il en faut un, le brancher sur `HUDRules.gameHudVisible`.
-- `src/client/ui/Speedometer.luau` : compteur de vitesse, en bas à gauche : chiffres os droits de 72 px avec ombre noire décalée, alignés à droite d'une case fixe (le palier et l'unité ne bougent pas), nom du palier et « U/S » ambrés à droite, bande ambrée horizontale crantée aux seuils, tout passe au rouge d'impact au dernier palier (`HUDRules.speedTier`, `speedFill`). Sur un fond sombre sans bord : image de dégradé de coin (`tools/ui/make_corner_scrim.py`, `assets/ui/hud/`) teintée par `ImageColor3`. Jusqu'à #308 : piste « Titrage », chiffres de 92 px penchés de -6° et bande en biais (`UITheme.Layout.HudLean`, retiré).
-- `src/client/ui/WeaponBar.luau` : barre d'armes en bas à droite ; remplace le Backpack Roblox
+- `src/client/ui/Speedometer.luau` : compteur de vitesse, en bas à gauche, **charte Podium depuis #792** (section « HUD en partie (charte Podium) ») ; avant : chiffres os droits de 72 px avec ombre noire décalée, alignés à droite d'une case fixe (le palier et l'unité ne bougent pas), nom du palier et « U/S » ambrés à droite, bande ambrée horizontale crantée aux seuils, tout passe au rouge d'impact au dernier palier (`HUDRules.speedTier`, `speedFill`). Sur un fond sombre sans bord : image de dégradé de coin (`tools/ui/make_corner_scrim.py`, `assets/ui/hud/`) teintée par `ImageColor3`. Jusqu'à #308 : piste « Titrage », chiffres de 92 px penchés de -6° et bande en biais (`UITheme.Layout.HudLean`, retiré).
+- `src/client/ui/WeaponBar.luau` : barre d'armes en bas à droite (charte Podium depuis #792, section « HUD en partie (charte Podium) » ; l'aspect décrit ci-dessous est l'ancien) ; remplace le Backpack Roblox
   (`CoreGuiType.Backpack` désactivé dans `init.client.luau`). Par arme : silhouette plate tirée des MeshParts de son viewmodel
   (bras exclus) dans un `ViewportFrame` blanc teinté par `ImageColor3`, nom et touche. L'arme en main est en os, avec son
   numéro et un trait en rouge d'impact, les autres sont grisées ; toute la barre (fond compris) disparaît 2,5 s après le dernier changement d'arme
@@ -499,8 +643,8 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   `HUDRules.keyDisplayMode`), le réglage sauvegardé restant intact.
   Vérifié en Studio avec `user_keyboard_input` (`keyDown` W/D/S/Espace/Ctrl/R passent en partie et enfoncent les touches) ; le clic de
   souris M1/M2 n'a pas été simulé. Coordonnées de clic des onglets du menu : y négatif (`AbsolutePosition` du bouton).
-- `src/client/ui/RoundHUD.luau` : timer et rang en haut au centre (chiffres os droits avec ombre, libellés ambrés, fondu
-  sombre de bord (`cornerScrim` « Top »), timer en rouge d'impact sous 30 s) ; classement sous Tab : pas de panneau, voile sombre
+- `src/client/ui/RoundHUD.luau` : timer et rang en haut au centre (charte Podium depuis #792, section « HUD en partie (charte Podium) » ; avant : chiffres os droits avec ombre, libellés ambrés, fondu
+  sombre de bord (`cornerScrim` « Top »), timer en rouge d'impact sous 30 s) ; classement sous Tab (charte Podium depuis #792, section « Classement, écran de mort et arrivée sur la map ») ; avant : pas de panneau, voile sombre
   central qui s'efface vers les côtés, titre « CLASSEMENT » sur un filet ambre, colonnes KILLS / MORTS / K/M (les mots de la fiche de statistiques,
   #308), ligne du joueur
   sur une bande rouge d'impact **droite** (penchée, elle se lisait mal en face des colonnes).
@@ -508,7 +652,7 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   `TimerLayer`) passent dans un `ScreenGui` à part (`RoundTimerOverMenu`, DisplayOrder 4, au-dessus du voile 2 et de la
   page 3), selon `HUDRules.roundTimerOverMenu` ; le titre « MENU » / « RÉGLAGES » est dessous. Menu fermé, le calque
   revient dans `RoundHUD` en ZIndex 0, sous les voiles du classement et du résultat comme avant.
-  Réapparition : la scène reste visible, désaturée (`ColorCorrectionEffect`), sans voile plein ; en bas au centre, sur
+  Réapparition (charte Podium depuis #792, même section ; avant) : la scène reste visible, désaturée (`ColorCorrectionEffect`), sans voile plein ; en bas au centre, sur
   un fondu de bord (`cornerScrim` « Bottom »), « ÉLIMINÉ » en rouge d'impact (le joueur a été touché), compte à rebours en gros
   chiffres os à ombre, libellé ambré « RÉAPPARITION ». Au-dessus du compte à rebours (#102) : « ÉLIMINÉ PAR », nom du
   tueur en os, arme en ambre suivie de l'icône du tir à la tête (18 px, voir kill feed) ; sans tueur, « ÉLIMINÉ » puis
@@ -568,7 +712,7 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   de variantes) au commit `12d8b023`, à reprendre si on y revient.
   **Piège de test :** un `Humanoid` mort ne revient pas à la vie en remettant `Health` à 1 (il retombe à 0) : pour
   enchaîner des kills sur la cible `DebugDummy`, relancer `DebugPlaytest` (cible neuve) ou tuer des bots figés.
-- `src/client/ui/KillFeed.luau` (#102) : en haut à droite, sans fond, une ligne par mort (tueur et victime en os, arme
+- `src/client/ui/KillFeed.luau` (#102) : en haut à droite (charte Podium depuis #792, section « HUD en partie (charte Podium) » ; avant : sans fond, une ligne par mort (tueur et victime en os, arme
   en ambre plus petite), 4 lignes, 5 s chacune ; les lignes du joueur sont sur une bande rouge d'impact droite qui
   s'efface vers la gauche, comme sa ligne au classement. Affiché vivant ou mort (`HUDRules.killFeedVisible`), pas au
   menu ni au résultat. Le clip de la partie a son propre feed (#534), même rendu, sous la bande noire du haut : sans
@@ -591,7 +735,7 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   scores de `RoundResult`) ; ordre et issue de la manche dans `src/shared/ScoreRules.luau`, communs au serveur.
   Rotation des maps (#594) : sous les gains (« +N $ »), à place fixe (rien ne saute quand les gains arrivent), « PROCHAINE MAP »
   ambré puis le nom en os (`HUDRules.nextMapName`, absent si la map ne change pas). À l'arrivée dans une manche sur une
-  map pas encore annoncée : « MAP » ambré sur un filet et le nom en os géant sous le timer, 2,5 s puis fondu
+  map pas encore annoncée (charte Podium depuis #792, même section ; avant) : « MAP » ambré sur un filet et le nom en os géant sous le timer, 2,5 s puis fondu
   (`RoundHUD.showMapTitle`, `HUDRules.mapTitle`).
   **Vote de la map suivante (#721)** : `MapVotePanel`, construit dans le contenu du bandeau de fin à la place de
   « PROCHAINE MAP » (`RoundHUD.showResult`, `resultVote`). Libellé ambré « VOTE · PROCHAINE MAP » + décompte, puis trois
@@ -773,7 +917,7 @@ l'écran d'équipement ne montre que les tenues possédées, comme pour les arme
 ## Règles des écrans secondaires
 
 - Rien ne se tire (#130) : souris système, un clic agit tout de suite. Un curseur de réglage se place d'un clic, puis se glisse.
-- Réglages en partie (menu en partie, touche P) : même écran sur un voile sombre.
+- Réglages en partie (menu en partie, touche P) : mêmes réglages en surcouche Podium sur le voile du menu (`SettingsModal`).
 - Piste rejetée (#130) : un impact de balle laissé sur chaque élément cliqué, et le hitmarker comme curseur partout. Peu beau et peu lisible.
 
 ## Pièges connus

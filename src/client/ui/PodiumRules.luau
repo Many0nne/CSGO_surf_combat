@@ -70,10 +70,12 @@ function PodiumRules.rotatedHeight(width: number, height: number, angle: number?
 end
 
 -- Cette méthode permet de placer le centre du rectangle tourné dont le bord gauche passe par le point (x, y) du bas du
--- grand bloc, lorsque le bloc ou son filet jaune est posé ; `width` est la largeur du rectangle (non tourné).
-function PodiumRules.slabCenter(x: number, y: number, width: number): (number, number)
+-- grand bloc, lorsque le bloc ou son filet jaune est posé ; `width` est la largeur du rectangle (non tourné), `angle`
+-- son inclinaison en degrés (12° par défaut ; 8° pour la colonne du menu en partie).
+function PodiumRules.slabCenter(x: number, y: number, width: number, angle: number?): (number, number)
 	local half = width / 2
-	return x + half * COS, y + half * math.sin(math.rad(P.Skew))
+	local rad = math.rad(angle or P.Skew)
+	return x + half * math.cos(rad), y + half * math.sin(rad)
 end
 
 -- Cette méthode permet de placer le groupe d'onglets de la barre lorsque sa largeur, celle du solde ou de l'écran change

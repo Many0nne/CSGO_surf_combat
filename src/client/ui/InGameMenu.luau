@@ -1,9 +1,11 @@
 -- Menu en partie (#157, touche PlayerSettings.MENU_KEY) : REPRENDRE, RÉGLAGES (l'écran SettingsMenu, ouvert par-dessus en
 -- présentation « modal ») et MENU PRINCIPAL. La partie ne se met pas en pause (FFA multijoueur) : le menu est une
--- surcouche sur un voile sombre qui retient les clics ; tant qu'il est ouvert, la souris est libre, les touches de jeu
+-- surcouche sur un voile d'encre qui retient les clics ; tant qu'il est ouvert, la souris est libre, les touches de jeu
 -- sont coupées (InputModule), le crosshair et l'affichage des touches sont masqués. Il route aussi la touche du menu et
 -- Échap pour tout le client : saisie de touche des Réglages d'abord, menu en partie, puis Réglages du menu principal.
--- Vues et règles : InGameMenuRules (testées).
+-- Habillage en charte « Podium » (maquette L-Pause, docs/ui.md « Menu en partie et ses Réglages (charte Podium) ») :
+-- colonne d'encre inclinée à gauche et filet jaune, « PAUSE · MAP », titre MENU, choix en blocs inclinés, rappel de
+-- la touche en bas ; la partie se voit à droite. Vues et règles : InGameMenuRules (testées).
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,6 +13,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Locale = require(ReplicatedStorage.Shared.Locale)
+local MapSelection = require(ReplicatedStorage.Shared.MapSelection)
 local PlayerSettings = require(ReplicatedStorage.Shared.PlayerSettings)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
 local GamepadCursor = require(script.Parent.Parent.input.GamepadCursor)
@@ -19,11 +22,13 @@ local KeyBindings = require(ReplicatedStorage.Shared.KeyBindings)
 local LocalSettings = require(script.Parent.Parent.systems.settings.LocalSettings)
 local HUDState = require(script.Parent.HUDState)
 local InGameMenuRules = require(script.Parent.InGameMenuRules)
-local MenuPage = require(script.Parent.MenuPage)
+local PodiumPage = require(script.Parent.PodiumPage)
 local SettingsMenu = require(script.Parent.SettingsMenu)
 local UIKit = require(script.Parent.UIKit)
 
-local C = UITheme.Colors
+local P = UITheme.Podium
+local PC = P.Colors
+local PF = P.Fonts
 local Motion = UITheme.Motion
 
 type View = InGameMenuRules.View
@@ -34,14 +39,40 @@ local MENU_KEY = Enum.KeyCode[PlayerSettings.MENU_KEY]
 -- Manette (#276) : bouton du menu (croix haut, Start est pris par Roblox) et retour (B, comme Échap)
 local PAD_MENU = (Enum.KeyCode :: any)[KeyBindings.GAMEPAD_BUTTONS.menu]
 local PAD_BACK = (Enum.KeyCode :: any)[KeyBindings.GAMEPAD_BUTTONS.back]
-local TITLE = "MENU"
--- Colonne de choix centrée sous le titre (px à 720 de haut), MENU PRINCIPAL écarté des deux autres
-local COLUMN_TOP = MenuPage.ContentTop
-local CHOICE_SIZE = 40
-local CHOICE_GAP = 18
-local LEAVE_GAP = 40
-local BACKDROP_TRANSPARENCY = 0.45
 local BACKDROP_ORDER = 2 -- sous la page (3, comme SettingsMenu), au-dessus du HUD (0)
+local PAGE_ORDER = 3
+-- Cotes de la maquette (px à 1080p, L-Pause.html). Colonne d'encre à 92 % et filet jaune, inclinés de 8° depuis leur
+-- pied (skewX(-8deg), origine en bas à gauche) : ils suivent toute la hauteur de l'écran
+local COLUMN_LEFT = -90
+local COLUMN_WIDTH = 780
+local COLUMN_TRANSPARENCY = 0.08
+local STRIPE_LEFT = 678
+local STRIPE_WIDTH = 12
+local TILT = 8
+-- Colonne des choix : x 60, y 255, 510 px ; « PAUSE · MAP » (Oswald 600 21), 18 px, MENU (Oswald 700 96, interligne
+-- 0,9), 27 + 18 px, puis les choix de 96 px tous les 114 (18 d'écart)
+local NAV_LEFT = 60
+local NAV_TOP = 255
+local NAV_WIDTH = 510
+local KICKER_CSS = 21
+local KICKER_HEIGHT = 31 -- interligne normal d'Oswald à 21 px
+local NAV_GAP = 18
+local TITLE_CSS = 96
+local TITLE_HEIGHT = 86.4 -- 96 x 0,9
+local TITLE_TOP = NAV_TOP + KICKER_HEIGHT + NAV_GAP
+local CHOICES_TOP = TITLE_TOP + TITLE_HEIGHT + 27 + NAV_GAP
+local CHOICE_HEIGHT = 96
+local CHOICE_PITCH = CHOICE_HEIGHT + NAV_GAP
+local CHOICE_PAD = 39
+local CHOICE_CSS = 45
+local CHOICE_HOVER = Color3.fromRGB(34, 37, 46) -- #22252E, survol des lignes Podium
+-- Rappel de la touche : x 60, bas à 180 px ; keycap de 42 px (Oswald 20, 14 px de marge), textes Roboto 700 20 à 15 px
+local HINT_LEFT = 60
+local HINT_BOTTOM = 180
+local HINT_HEIGHT = 42
+local HINT_GAP = 15
+local HINT_CSS = 20
+local KEY_PAD = 14
 -- Studio seulement : la touche P ne passe pas par l'input simulé du MCP en partie, cet attribut joueur ouvre (true) ou
 -- ferme (false) le menu à sa place (cf. docs/ui.md « Touche P au MCP »)
 local DEBUG_ATTRIBUTE = "DebugInGameMenu"
@@ -56,16 +87,17 @@ export type Deps = {
 	toggle: { label: () -> string, action: () -> () }?,
 }
 
+type Choice = { frame: Frame, label: TextLabel }
+
 local deps: Deps?
-local page: MenuPage.Page?
+local page: PodiumPage.Surface?
 local backdropGui: ScreenGui
 local backdrop: Frame
-local resumeChoice
+local kicker: TextLabel
 local view: View = "closed"
 local refreshToggle: () -> () = function() end -- relit le libellé du choix de plus (Deps.toggle)
--- Action qui quitte la partie et son écart, masqués pendant le tutoriel (#702)
-local leaveChoice: any = nil
-local leaveGap: Frame? = nil
+-- Action qui quitte la partie, masquée pendant le tutoriel (#702)
+local leaveChoice: Choice? = nil
 local leaveVisible = true
 -- Souris voulue par le jeu (FPSCamera, mort, réapparition) pendant que le menu la tient libre, rendue à la fermeture
 local wantedBehavior = Enum.MouseBehavior.LockCenter
@@ -106,20 +138,25 @@ local function releaseMouse()
 	UserInputService.MouseIconEnabled = wantedIcon
 end
 
--- Cette méthode permet de poser ou retirer tout ce qui couvre la partie (voile, souris, touches de jeu ; via HUDState,
--- crosshair et affichage des touches masqués) lorsque le menu s'ouvre ou se ferme.
+-- Cette méthode permet de poser ou retirer tout ce qui couvre la partie (voile, souris, touches de jeu) lorsque le menu
+-- s'ouvre ou se ferme ; crosshair et affichage des touches suivent HUDState (setView).
 local function applyOverlay(isOpen: boolean)
 	InputModule.setSuspended(isOpen)
-	HUDState.setMenuOpen(isOpen)
 	GamepadCursor.request("inGameMenu", isOpen)
 	backdropGui.Enabled = isOpen
 	if isOpen then
 		holdMouse()
 		backdrop.BackgroundTransparency = 1
-		UIKit.tween(backdrop, Motion.Enter, { BackgroundTransparency = BACKDROP_TRANSPARENCY })
 	else
 		releaseMouse()
 	end
+end
+
+-- Cette méthode permet d'écrire « PAUSE · MAP » avec la map jouée lorsque le menu s'ouvre (la map change d'une manche à
+-- l'autre).
+local function refreshKicker()
+	local template, args = InGameMenuRules.kicker(MapSelection.currentName())
+	Locale.apply(kicker, template, args)
 end
 
 -- Cette méthode permet de passer à une vue (fermé, accueil du menu, Réglages) lorsque le joueur agit ou que l'état du
@@ -135,10 +172,15 @@ local function setView(newView: View)
 	if isOpen ~= InGameMenuRules.isOpen(previous) then
 		applyOverlay(isOpen)
 	end
+	-- Menu ouvert et sa vue (le compteur de vitesse passe au-dessus de l'accueil seulement) en un instantané
+	HUDState.setMenuView(newView)
+	if isOpen then
+		UIKit.tween(backdrop, Motion.Enter, { BackgroundTransparency = InGameMenuRules.backdropTransparency(newView) })
+	end
 	if newView == "main" then
 		refreshToggle()
+		refreshKicker()
 		built.show()
-		resumeChoice.setSelected(true)
 	else
 		built.hide()
 	end
@@ -204,92 +246,170 @@ function InGameMenu.pressMenuKey()
 	end
 end
 
--- Cette méthode permet de construire la colonne de choix (et le rappel de la touche) lorsque l'écran est construit.
-local function buildChoices(
-	built: MenuPage.Page,
+-- Cette méthode permet de poser un choix du menu (bloc incliné de 510 x 96, libellé Oswald 45 à 39 px du bord) au rang
+-- `index` (0 en tête) lorsque le menu se construit : REPRENDRE en jaune (action principale), les autres sur `Card2`
+-- (survol `#22252E`).
+local function addChoice(
+	surface: PodiumPage.Surface,
+	index: number,
+	text: string,
+	primary: boolean,
+	action: () -> ()
+): Choice
+	local box, fill = UIKit.slant({
+		Name = text,
+		Color = if primary then PC.Signal else PC.Card2,
+		Position = UDim2.fromOffset(NAV_LEFT, CHOICES_TOP + index * CHOICE_PITCH),
+		Size = UDim2.fromOffset(NAV_WIDTH, CHOICE_HEIGHT),
+		ZIndex = 3,
+		Parent = surface.root,
+	})
+	local label = UIKit.podiumText({
+		Name = "Label",
+		Text = text,
+		css = CHOICE_CSS,
+		kind = "display",
+		TextColor3 = if primary then PC.Ink else PC.Text,
+		Position = UDim2.fromOffset(CHOICE_PAD, 0),
+		Size = UDim2.fromOffset(NAV_WIDTH - 2 * CHOICE_PAD, CHOICE_HEIGHT),
+		ZIndex = 2,
+		Parent = box,
+	})
+	-- Cette méthode permet de peindre le choix au repos ou survolé lorsque la souris entre, sort, ou que le menu se ferme.
+	local function paint(hovered: boolean)
+		fill.BackgroundColor3 = if primary
+			then (if hovered then PC.SignalHover else PC.Signal)
+			else (if hovered then CHOICE_HOVER else PC.Card2)
+	end
+	local hit = PodiumPage.hitButton(box)
+	hit.MouseEnter:Connect(function()
+		paint(true)
+	end)
+	hit.MouseLeave:Connect(function()
+		paint(false)
+	end)
+	hit.Activated:Connect(action)
+	surface.onHide(function()
+		paint(false)
+	end)
+	return { frame = box, label = label }
+end
+
+-- Cette méthode permet de construire la colonne du menu (bande d'encre et filet inclinés, « PAUSE · MAP », MENU, choix,
+-- rappel de la touche) lorsque l'écran est construit.
+local function buildPage(
+	surface: PodiumPage.Surface,
 	leaveLabel: string,
 	toggle: { label: () -> string, action: () -> () }?
 )
-	local column = UIKit.frame({
-		Name = "Choices",
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, COLUMN_TOP),
-		Size = UDim2.fromOffset(500, 300),
-		Parent = built.block,
+	local root = surface.root
+	local column = UIKit.tiltedBand(root, {
+		name = "Column",
+		left = COLUMN_LEFT,
+		width = COLUMN_WIDTH,
+		angle = TILT,
+		color = PC.Ink,
 	})
-	UIKit.create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Vertical,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, CHOICE_GAP),
-		Parent = column,
+	column.BackgroundTransparency = COLUMN_TRANSPARENCY
+	UIKit.tiltedBand(root, {
+		name = "Stripe",
+		left = STRIPE_LEFT,
+		width = STRIPE_WIDTH,
+		angle = TILT,
+		color = PC.Signal,
+		zIndex = 1,
 	})
-	resumeChoice = built.choice({
-		text = "REPRENDRE",
-		size = CHOICE_SIZE,
-		layoutOrder = 1,
-		parent = column,
-		action = function()
-			choose("resume")
-		end,
+	kicker = UIKit.podiumText({
+		Name = "Kicker",
+		Text = "PAUSE",
+		css = KICKER_CSS,
+		kind = "display",
+		FontFace = PF.DisplaySemi,
+		TextColor3 = PC.Text2,
+		Position = UDim2.fromOffset(NAV_LEFT, NAV_TOP),
+		Size = UDim2.fromOffset(NAV_WIDTH, KICKER_HEIGHT),
+		ZIndex = 3,
+		Parent = root,
 	})
-	built.choice({
-		text = "RÉGLAGES",
-		size = CHOICE_SIZE,
-		layoutOrder = 2,
-		parent = column,
-		action = function()
-			choose("settings")
-		end,
+	UIKit.podiumText({
+		Name = "Title",
+		Text = "MENU",
+		css = TITLE_CSS,
+		kind = "display",
+		Position = UDim2.fromOffset(NAV_LEFT, TITLE_TOP),
+		Size = UDim2.fromOffset(NAV_WIDTH, TITLE_HEIGHT),
+		ZIndex = 3,
+		Parent = root,
 	})
+
+	local index = 0
+	addChoice(surface, index, "REPRENDRE", true, function()
+		choose("resume")
+	end)
+	index += 1
+	addChoice(surface, index, "RÉGLAGES", false, function()
+		choose("settings")
+	end)
 	if toggle then
-		local toggleChoice = built.choice({
-			text = toggle.label(),
-			size = CHOICE_SIZE,
-			layoutOrder = 3,
-			parent = column,
-			action = function()
-				toggle.action()
-				refreshToggle()
-			end,
-		})
-		-- Cette méthode permet de réécrire le libellé du choix de plus (texte et ombre) lorsque le menu s'ouvre ou qu'il
-		-- vient d'être cliqué.
+		index += 1
+		local toggleChoice = addChoice(surface, index, toggle.label(), false, function()
+			toggle.action()
+			refreshToggle()
+		end)
+		-- Cette méthode permet de réécrire le libellé du choix de plus lorsque le menu s'ouvre ou qu'il vient d'être cliqué.
 		refreshToggle = function()
-			local text = toggle.label()
-			for _, child in toggleChoice.button:GetChildren() do
-				if child:IsA("TextLabel") then
-					Locale.apply(child, text)
-				end
-			end
+			Locale.apply(toggleChoice.label, toggle.label())
 		end
 	end
-	-- Écart avant l'action qui quitte la partie
-	leaveGap = UIKit.frame({
-		Name = "Gap",
+	index += 1
+	leaveChoice = addChoice(surface, index, leaveLabel, false, function()
+		choose("leave")
+	end)
+
+	-- Rappel de la touche en bas de la colonne ; la partie n'est pas en pause : le joueur reste exposé menu ouvert
+	local hint = UIKit.frame({
+		Name = "Hint",
 		BackgroundTransparency = 1,
-		LayoutOrder = 4,
-		Size = UDim2.fromOffset(1, LEAVE_GAP - CHOICE_GAP * 2),
-		Parent = column,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, HINT_LEFT, 1, -HINT_BOTTOM),
+		Size = UDim2.fromOffset(NAV_WIDTH, HINT_HEIGHT),
+		ZIndex = 3,
+		Parent = root,
 	})
-	leaveChoice = built.choice({
-		text = leaveLabel,
-		size = CHOICE_SIZE,
-		layoutOrder = 5,
-		parent = column,
-		action = function()
-			choose("leave")
-		end,
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, HINT_GAP),
+		Parent = hint,
 	})
-	-- Aide en bas au centre, touche en boîte comme sur l'écran d'équipement ; la partie n'est pas en pause : le joueur
-	-- reste exposé tant que le menu est ouvert
-	local hints = UIKit.hintRow(built.group, {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -MenuPage.HintBottom),
+	local _, cap = PodiumPage.keycap(hint, {
+		css = HINT_CSS,
+		height = HINT_HEIGHT,
+		pad = KEY_PAD,
+		min = 0,
+		layoutOrder = 1,
 	})
-	UIKit.keyHint(hints, 1, LocalSettings.keyText(PlayerSettings.MENU_KEY), "REPRENDRE")
-	UIKit.keyHint(hints, 2, nil, "LA PARTIE CONTINUE")
+	cap.Text = LocalSettings.keyText(PlayerSettings.MENU_KEY)
+	for order, part in
+		{
+			{ text = "REPRENDRE", color = PC.SubText },
+			{ text = "·", color = PC.Faint },
+			{ text = "LA PARTIE CONTINUE", color = PC.SubText },
+		}
+	do
+		UIKit.podiumText({
+			Name = "Hint" .. order,
+			Text = part.text,
+			css = HINT_CSS,
+			FontFace = PF.BodyBold,
+			TextColor3 = part.color,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, HINT_HEIGHT),
+			LayoutOrder = order + 1,
+			Parent = hint,
+		})
+	end
 end
 
 -- Cette méthode permet de construire le menu et de brancher la touche du menu et Échap lorsque le client démarre.
@@ -312,13 +432,13 @@ function InGameMenu.init(newDeps: Deps)
 		Name = "Backdrop",
 		Active = true,
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = C.Black,
-		BackgroundTransparency = BACKDROP_TRANSPARENCY,
+		BackgroundColor3 = PC.Ink,
+		BackgroundTransparency = InGameMenuRules.BACKDROP_MAIN,
 		Parent = backdropGui,
 	})
-	local built = MenuPage.new("InGameMenu", 3, TITLE)
-	page = built
-	buildChoices(built, newDeps.leaveLabel or "MENU PRINCIPAL", newDeps.toggle)
+	local surface = PodiumPage.overlay("InGameMenu", PAGE_ORDER)
+	page = surface
+	buildPage(surface, newDeps.leaveLabel or "MENU PRINCIPAL", newDeps.toggle)
 	InGameMenu.setLeaveVisible(leaveVisible)
 
 	UserInputService.InputBegan:Connect(onInputBegan)
@@ -351,10 +471,7 @@ end
 function InGameMenu.setLeaveVisible(visible: boolean)
 	leaveVisible = visible
 	if leaveChoice then
-		leaveChoice.button.Visible = visible
-	end
-	if leaveGap then
-		leaveGap.Visible = visible
+		leaveChoice.frame.Visible = visible
 	end
 end
 

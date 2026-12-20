@@ -72,6 +72,16 @@ return function(T, Loader)
 			T.expectEqual(near(y - 1800 * s, 0), true)
 		end)
 
+		T.it(
+			"fait passer par son pied le bord gauche d'une bande inclinée d'un autre angle (colonne du menu en partie)",
+			function()
+				local x, y = Rules.slabCenter(-90, 0, 3000, 8)
+				local s, c = math.sin(math.rad(8)), math.cos(math.rad(8))
+				T.expectEqual(near(x - 1500 * c, -90), true)
+				T.expectEqual(near(y - 1500 * s, 0), true)
+			end
+		)
+
 		T.it("place le mot géant à droite du bord incliné du bloc, comme la maquette", function()
 			local left = Rules.outlineLeft()
 			T.expectEqual(left > 840 + Rules.skewShift(984 - Rules.OUTLINE_TOP), true) -- à droite du bord, à son haut

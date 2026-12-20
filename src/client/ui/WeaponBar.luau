@@ -1,7 +1,9 @@
--- WeaponBar (direction « Ligne de mire ») : barre d'armes maison en bas à droite, en miroir du compteur de vitesse.
--- Remplace le Backpack Roblox (désactivé dans init.client) : par arme, silhouette tirée de son viewmodel, nom et touche.
--- L'arme en main est en os avec son numéro et un trait rouge
--- d'impact. Toute la barre s'estompe peu après un changement d'arme et revient au suivant.
+-- WeaponBar, charte « Podium » (maquette G-HUD, docs/ui.md « HUD en partie (charte Podium) ») : barre d'armes maison en
+-- bas à droite. Remplace le Backpack Roblox (désactivé dans init.client) : un bloc incliné par arme, dans l'ordre des
+-- emplacements (1 en haut). Arme en main : 69 px de haut, encre à 80 %, filet jaune à gauche, touche sur fond jaune,
+-- rendu de l'arme avec son skin équipé, nom Oswald 27 ; les autres : 51 px, encre à 55 %, atténuées à 85 %. Toute la
+-- barre s'estompe peu après un changement d'arme et revient au suivant ; elle laisse la place à la pastille de la
+-- lunette (HUDRules.weaponBarShown).
 -- Deux emplacements (#280) : le sac ne contient que l'arme équipée du SNIPER et du COUTEAU, rangées dans cet ordre
 -- (HUDRules.slotOrder). Équipement : touches des emplacements et molette réglables (#100, LocalSettings), toucher d'un
 -- emplacement (tactile), L1/R1 (manette). Rien ne change d'arme pendant que l'écran Réglages est ouvert.
@@ -13,38 +15,45 @@ local UserInputService = game:GetService("UserInputService")
 local UITheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("UITheme"))
 local PlayerSettings = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PlayerSettings"))
 local PerfMarkers = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PerfMarkers"))
+local InventoryRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("InventoryRules"))
 local UIKit = require(script.Parent.UIKit)
 local EffectClock = require(script.Parent.Parent.systems.game.EffectClock)
+local LocalInventory = require(script.Parent.Parent.systems.inventory.LocalInventory)
 local HUDRules = require(script.Parent.HUDRules)
+local PodiumRules = require(script.Parent.PodiumRules)
+local HUDState = require(script.Parent.HUDState)
 local InGameMenu = require(script.Parent.InGameMenu)
 local LocalSettings = require(script.Parent.Parent.systems.settings.LocalSettings)
 
-local C = UITheme.Colors
-local F = UITheme.Fonts
+local P = UITheme.Podium
+local PC = P.Colors
+local PF = P.Fonts
 local Motion = UITheme.Motion
 
-local SLOT_SIZE = Vector2.new(300, 60)
-local SLOT_STEP = 64
-local KEY_WIDTH = 34 -- colonne du numéro, à droite de la silhouette et du nom
-local ICON_ACTIVE = Vector2.new(170, 50)
-local ICON_IDLE = Vector2.new(130, 40)
-local ICON_ASPECT = ICON_ACTIVE.X / ICON_ACTIVE.Y
-local IDLE_TRANSPARENCY = 0.3 -- silhouette, nom et numéro d'une arme pas en main
-local SCRIM_SIZE = Vector2.new(460, 250)
-local SCRIM_SHOWN = 0.15
-local MARGIN = Vector2.new(44, 40)
--- Taille du libellé de touche (en main, au repos) : un caractère, ou plusieurs (« F10 ») pour tenir dans sa colonne
-local KEY_SIZE_SHORT = Vector2.new(30, 20)
-local KEY_SIZE_LONG = Vector2.new(18, 13)
+-- Cotes de la maquette (px à 1080p, G-HUD.html) : barre à 42 px du bord droit et du bas, 9 px entre deux armes
+local MARGIN = Vector2.new(42, 42)
+local SLOT_GAP = 9
+local PAD_LEFT = 15
+local PAD_RIGHT = 21
+local PART_GAP = 18
+local BORDER = 6 -- filet jaune de l'arme en main
+-- Arme en main / au repos : hauteur, case de la touche, rendu, nom (Oswald 700 27 / 600 22), fond d'encre
+local ACTIVE = { height = 69, key = 30, keyCss = 20, icon = Vector2.new(180, 48), nameCss = 27, ink = 0.2 }
+local IDLE = { height = 51, key = 27, keyCss = 18, icon = Vector2.new(108, 33), nameCss = 22, ink = 0.45 }
+local IDLE_FADE = 0.15 -- arme au repos à 85 %
+local KEY_IDLE_TRANSPARENCY = 0.8 -- case de la touche au repos : blanc à 20 %
+local NAME_WIDTH = 140 -- place du nom (AWP, KARAMBIT…), aligné à gauche après le rendu
 
 type Slot = {
 	tool: Tool,
 	frame: Frame,
+	fill: Frame,
+	border: Frame,
+	keyBox: Frame,
 	icon: Frame,
 	silhouette: ViewportFrame,
 	name: TextLabel,
 	key: TextLabel,
-	tick: Frame,
 }
 
 local WeaponBar = {}
@@ -53,7 +62,6 @@ local player = Players.LocalPlayer
 local gui: ScreenGui?
 local root: Frame
 local bar: Frame
-local scrim: ImageLabel
 local slots: { Slot } = {}
 local alive = false
 local hudVisible = false -- règle « HUD de jeu visible » (HUDRules), posée par GameStateController
@@ -106,10 +114,27 @@ local function equippedTool(): Tool?
 	return character and character:FindFirstChildOfClass("Tool")
 end
 
--- Cette méthode permet de dessiner la silhouette d'une arme (UIKit.weaponSilhouette) lorsqu'un emplacement est créé.
+-- Cette méthode permet de retrouver le skin équipé d'un outil (équipement du joueur, LocalInventory) lorsqu'un
+-- emplacement est dessiné ; nil : d'origine (rejeu, arme hors équipement).
+local function skinOf(tool: Tool): string?
+	if replay then
+		return nil
+	end
+	for _, loadout in LocalInventory.equipped() do
+		local item = InventoryRules.item(loadout.weapon)
+		if item and item.tool == tool.Name then
+			return loadout.skin
+		end
+	end
+	return nil
+end
+
+-- Cette méthode permet de dessiner le rendu d'une arme (UIKit.weaponSilhouette, textures et skin équipé, canon à gauche
+-- comme la maquette, couteau couché) lorsqu'un emplacement est créé.
 local function buildSilhouette(tool: Tool, parent: Frame): ViewportFrame
 	local viewmodel = tool:GetAttribute("ViewmodelName")
-	return UIKit.weaponSilhouette(parent, if type(viewmodel) == "string" then viewmodel else tool.Name, ICON_ASPECT)
+	local name = if type(viewmodel) == "string" then viewmodel else tool.Name
+	return UIKit.weaponSilhouette(parent, name, ACTIVE.icon.X / ACTIVE.icon.Y, true, skinOf(tool), true, true)
 end
 
 -- Cette méthode permet d'équiper l'arme d'un emplacement lorsque le joueur la choisit (touche, molette, toucher, manette).
@@ -135,65 +160,77 @@ local function cycle(step: number)
 	equipSlot(HUDRules.cycleSlot(current, #slots, step))
 end
 
--- Cette méthode permet de construire un emplacement (silhouette, nom, numéro, trait, zone de toucher) lorsque la liste
--- des armes change.
+-- Cette méthode permet de construire un emplacement (bloc incliné, filet, case de la touche, rendu, nom, zone de toucher)
+-- lorsque la liste des armes change ; tailles et couleurs sont posées par applySlots.
 local function buildSlot(tool: Tool, index: number): Slot
 	-- Pas de CanvasGroup : sa GroupTransparency est ignorée quand Roblox retombe sur le rendu simple (qualité, mémoire)
-	local group = UIKit.frame({
+	local frame, fill = UIKit.slant({
 		Name = "Slot" .. index,
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, (index - 1) * SLOT_STEP),
-		Size = UDim2.fromOffset(SLOT_SIZE.X, SLOT_SIZE.Y),
+		Color = PC.Ink,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.fromOffset(300, ACTIVE.height),
 		Parent = bar,
+	})
+	local border = UIKit.slant({
+		Name = "Border",
+		Color = PC.Signal,
+		Size = UDim2.fromOffset(BORDER, ACTIVE.height),
+		ZIndex = 1,
+		Parent = frame,
+	})
+	local keyBox = UIKit.frame({
+		Name = "KeyBox",
+		AnchorPoint = Vector2.new(0, 0.5),
+		BackgroundColor3 = PC.Signal,
+		ZIndex = 2,
+		Parent = frame,
+	})
+	local key = UIKit.podiumText({
+		Name = "Key",
+		Text = LocalSettings.keyText(LocalSettings.get().slotKeys[index]),
+		css = ACTIVE.keyCss,
+		kind = "display",
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 3,
+		Parent = keyBox,
 	})
 	local icon = UIKit.frame({
 		Name = "Icon",
 		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -KEY_WIDTH, 0, 0),
-		Size = UDim2.fromOffset(ICON_IDLE.X, ICON_IDLE.Y),
-		Parent = group,
+		AnchorPoint = Vector2.new(0, 0.5),
+		ZIndex = 2,
+		Parent = frame,
+	})
+	local name = UIKit.podiumText({
+		Name = "Name",
+		Text = HUDRules.weaponLabel(tool.Name),
+		css = ACTIVE.nameCss,
+		kind = "display",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Size = UDim2.fromOffset(NAME_WIDTH, ACTIVE.height),
+		ZIndex = 2,
+		Parent = frame,
 	})
 	local slot: Slot = {
 		tool = tool,
-		frame = group,
+		frame = frame,
+		fill = fill,
+		border = border,
+		keyBox = keyBox,
 		icon = icon,
 		silhouette = buildSilhouette(tool, icon),
-		name = UIKit.text({
-			Name = "Name",
-			Text = HUDRules.weaponLabel(tool.Name),
-			FontFace = F.DisplayMedium,
-			TextSize = 16,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			AnchorPoint = Vector2.new(1, 0),
-			Size = UDim2.fromOffset(ICON_ACTIVE.X, 22),
-			Parent = group,
-		}),
-		key = UIKit.text({
-			Name = "Key",
-			Text = LocalSettings.keyText(LocalSettings.get().slotKeys[index]),
-			FontFace = F.Display,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			AnchorPoint = Vector2.new(1, 0),
-			Size = UDim2.fromOffset(KEY_WIDTH - 8, 32),
-			Parent = group,
-		}),
-		tick = UIKit.frame({
-			Name = "Tick",
-			BackgroundColor3 = C.HitRed,
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, 0, 0, 46),
-			Size = UDim2.fromOffset(KEY_WIDTH - 8, 4),
-			Parent = group,
-		}),
+		name = name,
+		key = key,
 	}
 	local touch = UIKit.create("TextButton", {
 		Name = "Touch",
 		Text = "",
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
-		ZIndex = 2,
-		Parent = group,
+		ZIndex = 4,
+		Parent = frame,
 	})
 	touch.Activated:Connect(function()
 		equipSlot(index)
@@ -201,44 +238,69 @@ local function buildSlot(tool: Tool, index: number): Slot
 	return slot
 end
 
--- Cette méthode permet d'appliquer l'aspect de chaque emplacement (actif, au repos, ou masqué une fois la barre estompée)
--- lorsque l'arme en main change ou que la barre s'estompe ; `animate` fait glisser tailles et transparences.
+-- Cette méthode permet de donner la largeur d'un nom en px de maquette lorsque son bloc est dimensionné (texte mesuré à
+-- l'écran, échelle de la racine retirée).
+local function nameWidth(label: TextLabel): number
+	local scale = root:GetAttribute("Scale")
+	local s = if type(scale) == "number" and scale > 0 then scale else 1
+	return math.min(label.TextBounds.X / s, NAME_WIDTH)
+end
+
+-- Cette méthode permet d'appliquer l'aspect de chaque emplacement (en main, au repos, ou masqué une fois la barre
+-- estompée) et de les empiler lorsque l'arme en main change ou que la barre s'estompe ; `animate` fait glisser les
+-- transparences. Rien n'est créé ici.
 local function applySlots(animate: boolean)
 	local tool = equippedTool()
+	local y = 0
 	for _, slot in slots do
 		local active = slot.tool == tool
-		local color = active and C.Bone or C.BoneMuted
-		local transparency = faded and 1 or (active and 0 or IDLE_TRANSPARENCY)
-		local iconSize = active and ICON_ACTIVE or ICON_IDLE
-		local info = faded and Motion.Exit or Motion.Hover
+		local spec = if active then ACTIVE else IDLE
+		local fade = if active then 0 else IDLE_FADE
+		-- Tailles et police par UIKit.setHudTextSize : plancher de lisibilité du HUD réduit (#282)
+		slot.name.FontFace = if active then PF.Display else PF.DisplaySemi
+		UIKit.setHudTextSize(slot.key, (PodiumRules.textSize(spec.keyCss, "display")))
+		UIKit.setHudTextSize(slot.name, (PodiumRules.textSize(spec.nameCss, "display")))
+		local left = PAD_LEFT + (if active then BORDER else 0)
+		local iconX = left + spec.key + PART_GAP
+		local nameX = iconX + spec.icon.X + PART_GAP
+		slot.keyBox.Size = UDim2.fromOffset(spec.key, spec.key)
+		slot.keyBox.Position = UDim2.new(0, left, 0.5, 0)
+		slot.icon.Size = UDim2.fromOffset(spec.icon.X, spec.icon.Y)
+		slot.icon.Position = UDim2.new(0, iconX, 0.5, 0)
+		slot.name.Position = UDim2.new(0, nameX, 0.5, 0)
+		slot.name.Size = UDim2.fromOffset(NAME_WIDTH, spec.height)
+		slot.frame.Size = UDim2.fromOffset(nameX + nameWidth(slot.name) + PAD_RIGHT, spec.height)
+		slot.frame.Position = UDim2.new(1, 0, 0, y)
+		y += spec.height + SLOT_GAP
+		slot.border.Visible = active
+		slot.keyBox.BackgroundColor3 = if active then PC.Signal else PC.Text
+		slot.key.TextColor3 = if active then PC.Ink else PC.Text
+		slot.name.TextColor3 = if active then PC.Text else PC.SubText
+		local info = if faded then Motion.Exit else Motion.Hover
 		local goals: { [Instance]: { [string]: any } } = {
-			[slot.icon] = { Size = UDim2.fromOffset(iconSize.X, iconSize.Y) },
-			[slot.silhouette] = { ImageTransparency = transparency },
-			[slot.name] = { TextTransparency = transparency },
-			[slot.key] = { TextTransparency = transparency },
-			[slot.tick] = { BackgroundTransparency = faded and 1 or 0 },
+			[slot.fill] = { BackgroundTransparency = if faded then 1 else spec.ink + fade * (1 - spec.ink) },
+			[slot.keyBox] = {
+				BackgroundTransparency = if faded then 1 elseif active then 0 else KEY_IDLE_TRANSPARENCY,
+			},
+			[slot.key] = { TextTransparency = if faded then 1 else fade },
+			[slot.silhouette] = { ImageTransparency = if faded then 1 else fade },
+			[slot.name] = { TextTransparency = if faded then 1 else fade },
 		}
+		local borderFill = slot.border:FindFirstChild("Fill", true)
+		if borderFill then
+			goals[borderFill] = { BackgroundTransparency = if faded then 1 else 0 }
+		end
 		for inst, goal in goals do
 			if animate then
 				UIKit.tween(inst, info, goal)
 			else
-				for key, value in goal do
-					(inst :: any)[key] = value
+				for property, value in goal do
+					(inst :: any)[property] = value
 				end
 			end
 		end
-		slot.silhouette.ImageColor3 = color
-		slot.name.FontFace = active and F.Display or F.DisplayMedium
-		-- Tailles par UIKit.setHudTextSize : plancher de lisibilité du HUD réduit (#282)
-		UIKit.setHudTextSize(slot.name, active and 22 or 16)
-		slot.name.TextColor3 = color
-		slot.name.Position = UDim2.new(1, -KEY_WIDTH, 0, iconSize.Y - 10)
-		local keySize = if utf8.len(slot.key.Text) == 1 then KEY_SIZE_SHORT else KEY_SIZE_LONG
-		UIKit.setHudTextSize(slot.key, active and keySize.X or keySize.Y)
-		slot.key.TextColor3 = active and C.HitRed or color
-		slot.key.Position = UDim2.new(1, 0, 0, active and 10 or 12)
-		slot.tick.Visible = active
 	end
+	bar.Size = UDim2.fromOffset(bar.Size.X.Offset, math.max(y - SLOT_GAP, 0))
 end
 
 -- Cette méthode permet de montrer toute la barre puis de la masquer entièrement après un délai sans changement
@@ -248,15 +310,21 @@ local function wake(animate: boolean)
 	local token = fadeToken
 	faded = false
 	applySlots(animate)
-	UIKit.tween(scrim, Motion.Hover, { ImageTransparency = SCRIM_SHOWN })
 	EffectClock.delay(HUDRules.WEAPON_BAR_FADE_DELAY, function()
 		if token ~= fadeToken then
 			return
 		end
 		faded = true
 		applySlots(true)
-		UIKit.tween(scrim, Motion.Exit, { ImageTransparency = 1 })
 	end)
+end
+
+-- Cette méthode permet d'afficher ou de cacher la barre lorsque son service, le HUD masqué ou la lunette change
+-- (HUDRules.weaponBarShown).
+local function applyEnabled()
+	if gui then
+		gui.Enabled = HUDRules.weaponBarShown(inService, HUDState.get()) and not hudHidden
+	end
 end
 
 -- Cette méthode permet de reconstruire les emplacements si les outils ont changé (autres noms, ou nouvelles instances après
@@ -280,11 +348,18 @@ local function refreshNow()
 		for i, tool in tools do
 			slots[i] = buildSlot(tool, i)
 		end
-		bar.Size = UDim2.fromOffset(SLOT_SIZE.X, math.max(#tools, 1) * SLOT_STEP)
 	end
 	inService = hudVisible and (alive or replay ~= nil) and #slots > 0
-	gui.Enabled = inService and not hudHidden
+	applyEnabled()
 	wake(not rebuilt)
+	if rebuilt then
+		-- Largeur des noms connue une fois les textes mesurés
+		task.defer(function()
+			if gui then
+				applySlots(false)
+			end
+		end)
+	end
 end
 
 -- Cette méthode permet de rafraîchir la barre sous un repère du MicroProfiler (« barre d'armes ») lorsque les outils
@@ -379,8 +454,6 @@ function WeaponBar.cycleNext()
 	end
 end
 
--- Cette méthode permet de masquer la barre hors partie lorsque le HUD de jeu change de visibilité ; elle ne se masque pas
--- seule à la fin d'un round, car le serveur détruit le personnage sans déclencher CharacterRemoving.
 -- Cette méthode permet au rejeu d'une partie (#586) de montrer les armes du joueur enregistré (noms des outils, arme en
 -- main) lorsqu'il en change ; nil rend la barre au sac du joueur (fin du rejeu).
 function WeaponBar.setReplay(state: { tools: { string }, equipped: string? }?)
@@ -414,6 +487,8 @@ function WeaponBar.setReplay(state: { tools: { string }, equipped: string? }?)
 	end
 end
 
+-- Cette méthode permet de masquer la barre hors partie lorsque le HUD de jeu change de visibilité ; elle ne se masque pas
+-- seule à la fin d'un round, car le serveur détruit le personnage sans déclencher CharacterRemoving.
 function WeaponBar.setVisible(show: boolean)
 	hudVisible = show
 	refresh()
@@ -423,11 +498,11 @@ end
 -- (touche `hudKey`) ; les touches et la molette continuent de changer d'arme.
 function WeaponBar.setHidden(isHidden: boolean)
 	hudHidden = isHidden
-	if gui then
-		gui.Enabled = inService and not hudHidden
-	end
+	applyEnabled()
 end
 
+-- Cette méthode permet de construire la barre (racine de bord du HUD à l'échelle 1080p) et de brancher les entrées
+-- lorsque le client démarre.
 function WeaponBar.init()
 	if gui then
 		return
@@ -436,24 +511,26 @@ function WeaponBar.init()
 		Name = "WeaponBar",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		Enabled = false,
 		Parent = player:WaitForChild("PlayerGui"),
 	})
 	gui = screenGui
-	root = UIKit.scaledRoot(screenGui, true)
-	scrim = UIKit.cornerScrim(root, "BottomRight", SCRIM_SIZE, SCRIM_SHOWN)
+	root = UIKit.scaledRoot(screenGui, true, true)
 	bar = UIKit.frame({
 		Name = "Bar",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 1),
 		Position = UDim2.new(1, -MARGIN.X, 1, -MARGIN.Y),
-		Size = UDim2.fromOffset(SLOT_SIZE.X, SLOT_STEP),
+		Size = UDim2.fromOffset(600, ACTIVE.height),
 		Parent = root,
 	})
 
 	UserInputService.InputBegan:Connect(onInputBegan)
 	UserInputService.InputChanged:Connect(onInputChanged)
 	LocalSettings.onChanged(refreshKeyLabels)
+	HUDState.onChanged(applyEnabled)
+	-- Skin changé (Inventaire) : les rendus sont refaits au prochain personnage, qui recrée les outils
 	player.CharacterAdded:Connect(watchCharacter)
 	-- Le sac est recréé à chaque apparition : suivre le nouveau s'il arrive après le personnage
 	player.ChildAdded:Connect(function(child)
