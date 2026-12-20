@@ -27,7 +27,13 @@ LocaleScan.FILES = {
 }
 -- Sous-chemins ignorés : outils de debug (overlay F3, routes de perf, enregistreurs), jamais vus d'un joueur
 -- LoadingRules : table bilingue propre à ReplicatedFirst (tourne avant Locale), vérifiée par LoadingRules.spec
-LocaleScan.SKIP = { "src/client/debug/", "src/client/ui/DemoClipRules.luau", "src/first/LoadingRules.luau" }
+-- PodiumGlyphs : lettres et paires de la police bitmap des gros titres (#803), pas des textes affichés
+LocaleScan.SKIP = {
+	"src/client/debug/",
+	"src/client/ui/DemoClipRules.luau",
+	"src/first/LoadingRules.luau",
+	"src/client/ui/PodiumGlyphs.luau",
+}
 
 -- Textes affichés tels quels dans les deux langues
 LocaleScan.ALLOWED = {

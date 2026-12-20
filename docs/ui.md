@@ -28,9 +28,8 @@ jeu ») a été annulée par #791 ; son code reste sur `origin/archive/refonte-u
   dessine un texte à sa taille finale à l'écran (TextSize 50 sous une UIScale de 2 = net comme TextSize 100), mais jamais
   au-delà d'environ 100 px ; au-dessus, la UIScale étire une image de 100 px (bords de 2 à 3 px au lieu de 1).
   `TextScaled`, `UITextSizeConstraint` et `<font size>` en RichText plafonnent pareil. Un gros titre fixe se pose donc en
-  image : « SURF FFA » du lobby (`tools/ui/make_title_image.py`, ci-dessous). Les gros titres dynamiques (nom de skin,
-  vainqueur, map, ÉLIMINÉ, de x 1,4 à x 2,3) restent agrandis, flous mais moins visibles sur fond sombre : #803 (pistes
-  écartées pour l'instant : police bitmap publiée une fois, ou plafond à TextSize 100, plus petit que la maquette). Pas d'interlettrage dans Roblox : les textes à +0,04 à +0,12 em sont 5 à 8 % moins larges que la
+  image : « SURF FFA » du lobby (`tools/ui/make_title_image.py`, ci-dessous). Les gros titres dynamiques passent par la
+  police bitmap de `UIKit.podiumTitle` (#803, section « Gros titres en image » ci-dessous). Pas d'interlettrage dans Roblox : les textes à +0,04 à +0,12 em sont 5 à 8 % moins larges que la
   maquette (accepté). Plancher : sous l'échelle 0,7, un texte de 16 px ne descend plus sous 11,2 px réels
   (`PodiumRules.flooredCss`, sans saut de taille à 0,7).
 - **Inclinaison** (`UIKit.slant`) : un rectangle tourné de 12° dans un cadre `ClipsDescendants` qui le coupe en haut et en
@@ -56,6 +55,49 @@ jeu ») a été annulée par #791 ; son code reste sur `origin/archive/refonte-u
   ouvert. Dollars à droite, liasse de billets d'avant la refonte (#752, 36 px, `UIKit.podiumCurrency` ; retour de
   l'utilisateur #802 : le rectangle vert 24 x 16 de la maquette « n'est pas l'icône d'avant ») ; gemmes seulement avec `SHOP_ENABLED` (décision de l'utilisateur). Message ponctuel
   (`MainMenu.showNotice`) sous la barre, sur une pastille d'encre. Écart accepté : pas d'interlettrage.
+
+## Gros titres en image (#803)
+
+Un texte Podium qui peut dépasser 100 px à l'écran se pose par `UIKit.podiumTitle` (mêmes props que `podiumText`) :
+au-delà du plafond, une ImageLabel par lettre, découpée dans une police bitmap ; en dessous, texte natif inchangé.
+Utilisé par : nom du skin de l'Inventaire (x 2,26) et son ombre, vainqueur de fin de round (x 2,26), nom de la map à
+l'arrivée et son ombre (x 2,09), nom du skin du résultat d'ouverture (x 2,09), nom de la caisse du shop et son ombre
+(x 1,74), « ÉLIMINÉ » de l'écran de mort (x 1,74), « MENU » du menu en partie (x 1,39), nom de la caisse de la
+roulette (x 1,04), nom du tueur et map suivante des rejeux (`HighlightPlayer`, x 1,57 et x 1,22). Le compte à rebours
+de mort (x 1,04) reste en texte natif : sa pulsation (UIScale 1,4 → 1 chaque seconde) le ferait basculer d'un rendu à
+l'autre en pleine animation près du plafond.
+
+- **Planche** : `tools/ui/make_glyph_sheet.py` (Oswald 700 de Studio, 312 px par em = 2 fois le plus gros titre 1080p,
+  net jusqu'en 4K) écrit `assets/ui/glyphs/glyphs-N.png` (4 planches de 1024 px, Roblox réduit au-delà) et
+  `src/client/ui/PodiumGlyphs.luau` (rectangles, avances, 1196 paires crénées relevées par HarfBuzz : Pillow ignore le
+  crénage d'Oswald, Roblox l'applique). 80 caractères : A-Z, 0-9, accents du français, ponctuation des titres, espaces.
+  Pas de minuscules (titres en capitales). Planches publiées en Decal, ids des images reportés à la main dans
+  `PodiumGlyphs.sheets` (régénérer remet des 0 : les recopier ou republier, docs/assets.md).
+- **Mise en page** : `PodiumGlyphRules` (règle pure, `PodiumGlyphRules.spec`) : avances, crénage, troncature en « … »
+  (`TextTruncate`), alignement comme un TextLabel. **em Roblox = 0,6805 x TextSize** (avances de `GetTextBoundsAsync` à
+  TextSize 50, 73 et 100, constantes à 0,05 % près ; ni 1 / (ascendante − descendante) = 0,675, ni 1 / 1,45) ; la
+  hauteur ascendante + descendante de la police est centrée sur la ligne (bas du « H » à 80,8 % du TextSize). Contrôle :
+  « H » natif et en image superposés au px près à x 2,26.
+- **Bascule** : seulement si TextSize x agrandissement total (racine Podium x PodiumGrow, lu sur un côté de taille fixe
+  en Offset, `AutomaticSize` X accepté) dépasse 100 **unités d'interface** (mesuré à l'échelle Windows 125 % : un « I »
+  à TextSize 100, soit 125 px physiques, a des bords de 1 px ; flou dès x 1,1). Aussi : police Oswald 700 droite, pas de
+  RichText ni de TextWrapped, toutes les lettres dans la planche, et planches chargées (`ContentProvider:PreloadAsync`
+  au premier titre posé : sans cela, le titre resterait vide le temps du téléchargement). Sinon, texte natif, sans
+  erreur (minuscule, « ™ », U+202F…). Le texte natif est masqué par un `UIGradient` entièrement transparent (« PodiumGlyphMask »), pas par sa
+  transparence (les fondus la pilotent) ni par `MaxVisibleGraphemes` (taille automatique). Les lettres suivent
+  `TextColor3` et `TextTransparency` du label ; `UIKit.fadeIn` les saute (attribut `PodiumGlyph`).
+- **Piège : un Offset de UDim2 est entier.** `UDim2.fromOffset(3,49 ; 24,92)` pose (3 ; 24) : les lettres glissaient
+  d'1 px avant agrandissement (2,8 px à l'écran). Elles sont posées en Scale de la boîte du label.
+- **Écart accepté** : un mot en image fait 0,4 à 1,4 % de plus en largeur que l'ancien texte natif étiré (le natif est
+  un rendu de 100 px agrandi, l'image suit le dessin de la police) : 3 px sur 430 pour l'Inventaire.
+- **Coût** : 40 µs par mise en page d'un titre (lettres posées), 0,2 ms à la création ; 1 cadre, 1 UIGradient et 1
+  ImageLabel par lettre (réutilisées) par label, 42 instances pour 12 titres au lancement. Ouverture de l'Inventaire
+  (240 frames, Studio) : pire frame 20,0 ms en image contre 20,1 ms en natif, médiane 16,7 ms dans les deux cas.
+  `FrameProbe` ne mesure rien au menu (il attend le personnage) : relevé des frames par `RenderStepped`.
+- **Debug** : `workspace:SetAttribute("DebugNativeTitles", true)` (contexte Client) rend tous les gros titres au texte
+  natif agrandi, pour les captures avant/après ; nil pour revenir aux images.
+- **Reste flou** : le mot géant en contour du grand bloc (x 4,6, `UIStroke` sur texte transparent), la planche n'ayant
+  que des lettres pleines : #807.
 
 ## Inventaire (charte Podium)
 

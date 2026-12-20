@@ -251,7 +251,7 @@ function ShopRoulette.init()
 
 	-- Titre au-dessus du rail : « OUVERTURE » puis le nom de la caisse en grand, centrés
 	local nameHeight = PodiumRules.lineHeight(NAME_CSS, "display")
-	nameLabel = UIKit.podiumText({
+	nameLabel = UIKit.podiumTitle({
 		Name = "CrateName",
 		Text = "",
 		css = NAME_CSS,

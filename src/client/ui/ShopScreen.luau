@@ -1105,7 +1105,7 @@ local function buildInfo()
 	UIKit.fitWidth(tagBox, tagLabel, 2 * TAG_PAD)
 	-- Ombre de la maquette (0 6px 0 noir à 25 %), sous le nom
 	for _, isShadow in { true, false } do
-		local label = UIKit.podiumText({
+		local label = UIKit.podiumTitle({
 			Name = if isShadow then "NameShadow" else "Name",
 			Text = "",
 			css = NAME_CSS,

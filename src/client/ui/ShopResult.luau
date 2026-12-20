@@ -320,7 +320,7 @@ local function buildColumn(column: Frame)
 		ZIndex = 3,
 		Parent = column,
 	})
-	nameLabel = UIKit.podiumText({
+	nameLabel = UIKit.podiumTitle({
 		Name = "Name",
 		Text = "",
 		css = NAME_CSS,
