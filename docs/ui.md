@@ -143,7 +143,7 @@ des amis, de l'invitation, du suivi et du lancement inchangée (section « Lobby
   sur le loadout ouvre l'Inventaire.
 - **Mode et lancement** (ancrés en bas à droite : 66 / 54, 900 px) : pastille « MODE · FREE FOR ALL » (mot du HUD),
   « SURF FFA » Oswald 168 à ombre (**en image** depuis #802, texte agrandi flou : `assets/ui/lobby/titre_surf_ffa.png`,
-  Decal 97465250971967, faite par `tools/ui/make_title_image.py` à 3 fois la maquette, les deux mots empilés car Roblox
+  Decal 97465250971967 (son image : 95959383440610, l'id posé dans le code), faite par `tools/ui/make_title_image.py` à 3 fois la maquette, les deux mots empilés car Roblox
   réduit une image à 1024 px ; police à 164 px et place de chaque lettre relevées sur une capture du TextLabel d'avant,
   au pixel ; Pillow sans raqm ignore le crénage d'Oswald, d'où une lettre à la fois), « COMBAT DE SURF », 5 statistiques (KILLS, MORTS, K/M, ROUNDS, VICTOIRES, ordre et
   mots d'avant, « — » tant qu'inconnues) en cases inclinées d'encre à 55 %, puis la ligne d'état et LANCER (jaune, 96 px,

@@ -617,7 +617,7 @@ function ShopResult.setReopen(enabled: boolean, busy: boolean)
 	reopenEnabled = enabled
 	reopenHit.Active = enabled
 	reopenLabel.TextColor3 = if enabled then PC.Text else PC.Text3
-	UIKit.setPodiumCurrencyColor(reopenIcon, reopenLabel.TextColor3)
+	UIKit.setPodiumCurrencyColor(reopenIcon, reopenLabel.TextColor3, not enabled)
 	reopenIcon.Visible = not (busy or shown.test)
 	if crate then
 		UIKit.setPodiumCurrency(reopenIcon, ShopCatalog.currencyOf(crate))

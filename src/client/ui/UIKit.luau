@@ -1005,12 +1005,22 @@ function UIKit.podiumCurrency(parent: Instance, currency: string, props: { [stri
 	return holder
 end
 
--- Cette méthode permet de repeindre le losange des gemmes d'une icône de monnaie Podium lorsqu'un bouton qui la porte
--- change d'état (encre sur jaune, gris atténué) ; la liasse des dollars garde ses couleurs.
-function UIKit.setPodiumCurrencyColor(holder: Frame, color: Color3)
+-- Cette méthode permet de repeindre une icône de monnaie Podium lorsqu'un bouton qui la porte change d'état : losange
+-- des gemmes à la couleur du libellé (encre sur jaune, gris atténué), liasse des dollars en couleur, à demi effacée
+-- si `dimmed`.
+function UIKit.setPodiumCurrencyColor(holder: Frame, color: Color3, dimmed: boolean?)
 	local shape = holder:FindFirstChild("Shape") :: Frame?
 	if shape then
 		shape.BackgroundColor3 = color
+	end
+	local dollar = holder:FindFirstChild("Dollar")
+	if dollar then
+		for _, image in dollar:GetChildren() do
+			if image:IsA("ImageLabel") then
+				local base = if image.Name == "IconShadow" then 0.35 else 0
+				image.ImageTransparency = if dimmed then 1 - (1 - base) * 0.4 else base
+			end
+		end
 	end
 end
 local SLAB_FULL_LEFT = -2000

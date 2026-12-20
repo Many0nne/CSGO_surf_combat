@@ -104,9 +104,11 @@ local TITLE_BIG_HEIGHT = math.floor(TITLE_BIG_CSS * 0.9 + 0.5)
 local TITLE_BIG_BOTTOM = SUBTITLE_BOTTOM + SUBTITLE_HEIGHT + 6
 local TITLE_BIG_SHADOW = 6
 -- « SURF FFA » en image (#802) : Roblox ne dessine pas un texte au-delà d'environ 100 px, l'agrandir par une UIScale
--- étirait une image de 100 px (flou). Image publiée (assets/ui/lobby/titre_surf_ffa.png, Decal 97465250971967), faite
+-- étirait une image de 100 px (flou). Image publiée (assets/ui/lobby/titre_surf_ffa.png, Decal 97465250971967 dont
+-- l'image, seule affichable par une ImageLabel, est 95959383440610), faite
 -- par tools/ui/make_title_image.py : Oswald 700 blanc, 3 fois la maquette, les deux mots empilés (1024 px au plus) ;
--- chaque lettre posée dans la ligne du titre (px de maquette) où le TextLabel d'avant la dessinait.
+-- chaque lettre posée dans la ligne du titre (px de maquette) où le TextLabel d'avant la dessinait : cotes liées à
+-- MODE_WIDTH (900) et TITLE_BIG_HEIGHT, à regénérer s'ils changent (le titre déborde la ligne de 7 px en bas, ombre comprise).
 local TITLE_IMAGE = "rbxassetid://95959383440610"
 local TITLE_WORDS = {
 	{

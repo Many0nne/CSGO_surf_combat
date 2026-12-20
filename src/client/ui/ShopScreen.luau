@@ -319,7 +319,7 @@ local function paintBuy()
 	buyFill.BackgroundColor3 = if state.enabled then PC.Signal else PC.Card2
 	local ink = if state.enabled then PC.Ink else PC.Text3
 	buyLabel.TextColor3 = ink
-	UIKit.setPodiumCurrencyColor(buyIcon, ink)
+	UIKit.setPodiumCurrencyColor(buyIcon, ink, not state.enabled)
 	buyIcon.Visible = not state.buying
 	Locale.bind(buyLabel, function()
 		if state.buying then
