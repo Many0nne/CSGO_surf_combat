@@ -148,6 +148,7 @@ def main() -> None:
 	lines += [f'\t\t"rbxassetid://0", -- glyphs-{i + 1}.png' for i in range(pages)]
 	lines += ["\t},", "\tglyphs = {"]
 
+	# Cette méthode permet d'échapper une lettre en clé de table Luau lorsque le module est écrit.
 	def key(char: str) -> str:
 		return '"' + char.replace("\\", "\\\\").replace('"', '\\"') + '"'
 

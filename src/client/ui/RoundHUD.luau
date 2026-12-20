@@ -998,7 +998,9 @@ local function buildRespawnOverlay(root: Frame)
 		Parent = countRow,
 	})
 	respawnCountScale = UIKit.create("UIScale", { Parent = count })
-	respawnCount = UIKit.podiumTitle({
+	-- Texte natif (pas UIKit.podiumTitle) : x 1,04 seulement, et la pulsation de chaque seconde (UIScale 1,4 → 1)
+	-- ferait passer le chiffre de l'image au texte en pleine animation près du plafond (#803)
+	respawnCount = UIKit.podiumText({
 		Name = "Count",
 		Text = "3",
 		css = DEATH_COUNT_CSS,

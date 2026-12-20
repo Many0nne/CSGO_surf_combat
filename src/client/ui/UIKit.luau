@@ -2,6 +2,7 @@
 -- mise à l'échelle selon la résolution. Les valeurs de style viennent toutes de UITheme.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local ContentProvider = game:GetService("ContentProvider")
 
 local UITheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("UITheme"))
 local WalletRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WalletRules"))
@@ -1132,6 +1133,41 @@ local function isGlyphFont(font: Font): boolean
 		and font.Style == Enum.FontStyle.Normal
 end
 
+-- Titres en image vivants (#803) et leur mise en page : refaite tous ensemble quand les planches arrivent ou que
+-- DebugNativeTitles change (une seule connexion ; table faible en clés et en valeurs : la mise en page n'est retenue
+-- que par les connexions de son label, coupées à sa destruction)
+local liveTitles: { [TextLabel]: () -> () } = setmetatable({}, { __mode = "kv" }) :: any
+local sheetsPublished = PodiumGlyphs.sheets[1] ~= nil and PodiumGlyphs.sheets[1] ~= "rbxassetid://0"
+local sheetsLoaded = false
+local glyphsWatched = false
+
+-- Cette méthode permet de refaire la mise en page de tous les gros titres en image lorsque leurs conditions communes
+-- changent (planches chargées, attribut de debug).
+local function relayoutTitles()
+	for _, relayout in liveTitles do
+		relayout()
+	end
+end
+
+-- Cette méthode permet de lancer une seule fois le préchargement des planches et l'écoute de DebugNativeTitles
+-- lorsque le premier gros titre est posé : tant que les planches ne sont pas chargées, le texte natif reste affiché
+-- (sinon le titre serait vide le temps du téléchargement).
+local function watchGlyphs()
+	if glyphsWatched then
+		return
+	end
+	glyphsWatched = true
+	workspace:GetAttributeChangedSignal(NATIVE_TITLES_ATTR):Connect(relayoutTitles)
+	if not sheetsPublished then
+		return
+	end
+	task.spawn(function()
+		pcall(ContentProvider.PreloadAsync, ContentProvider, PodiumGlyphs.sheets)
+		sheetsLoaded = true
+		relayoutTitles()
+	end)
+end
+
 -- Cette méthode permet de doubler un texte Podium par la police bitmap lorsqu'il dépasse le plafond de TextSize à
 -- l'écran (#803) : une ImageLabel par lettre, recalée à chaque changement du texte, de sa taille ou de sa boîte, et qui
 -- suit sa couleur et sa transparence ; le texte natif est alors masqué par un UIGradient transparent (sans toucher à
@@ -1152,7 +1188,6 @@ local function attachGlyphs(label: TextLabel)
 	})
 	local pool: { ImageLabel } = {}
 	local used = 0
-	local sheetsReady = PodiumGlyphs.sheets[1] ~= nil and PodiumGlyphs.sheets[1] ~= "rbxassetid://0"
 
 	-- Cette méthode permet de recopier couleur et transparence du texte sur les lettres lorsqu'elles changent (fondus).
 	local function paint()
@@ -1180,7 +1215,7 @@ local function attachGlyphs(label: TextLabel)
 		local box = if ratio > 0 then label.AbsoluteSize / ratio else Vector2.zero
 		local layout = nil
 		if
-			sheetsReady
+			sheetsLoaded
 			and not workspace:GetAttribute(NATIVE_TITLES_ATTR)
 			and ratio > 0
 			and box.X > 0
@@ -1202,6 +1237,7 @@ local function attachGlyphs(label: TextLabel)
 			return
 		end
 		mask.Enabled = true
+		holder.ZIndex = label.ZIndex
 		local left = PodiumGlyphRules.alignOffset(label.TextXAlignment.Name, box.X, layout.width)
 		local top = PodiumGlyphRules.alignOffset(label.TextYAlignment.Name, box.Y, layout.height)
 		for i, item in layout.items do
@@ -1242,13 +1278,15 @@ local function attachGlyphs(label: TextLabel)
 			"Size",
 			"AbsoluteSize",
 			"AutomaticSize",
+			"ZIndex",
 		}
 	do
 		label:GetPropertyChangedSignal(prop):Connect(relayout)
 	end
-	workspace:GetAttributeChangedSignal(NATIVE_TITLES_ATTR):Connect(relayout)
 	label:GetPropertyChangedSignal("TextColor3"):Connect(paint)
 	label:GetPropertyChangedSignal("TextTransparency"):Connect(paint)
+	liveTitles[label] = relayout
+	watchGlyphs()
 	relayout()
 end
 

@@ -121,7 +121,8 @@ local function truncate(list: { string }, font: Font, maxWidth: number): { strin
 	for n = #list - 1, 0, -1 do
 		local kern = if n > 0 then font.kerning[list[n] .. ellipsis] or 0 else 0
 		local stop = if n > 0 then widths[n] + font.glyphs[list[n]].advance else 0
-		if n == 0 or (list[n] ~= " " and stop + kern + dots.advance <= maxWidth) then
+		local space = n > 0 and font.glyphs[list[n]].sheet == nil -- espace ou espace insécable : pas avant « … »
+		if n == 0 or (not space and stop + kern + dots.advance <= maxWidth) then
 			local cut = table.move(list, 1, n, 1, {})
 			table.insert(cut, ellipsis)
 			return cut

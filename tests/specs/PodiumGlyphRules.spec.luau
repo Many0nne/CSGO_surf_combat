@@ -15,6 +15,7 @@ return function(T, Loader)
 			V = { sheet = 1, x = 70, y = 0, w = 60, h = 90, left = -0.02, top = -0.72, advance = 0.5 },
 			["É"] = { sheet = 1, x = 140, y = 0, w = 50, h = 110, left = 0.03, top = -0.92, advance = 0.45 },
 			[" "] = { advance = 0.25 },
+			["\u{A0}"] = { advance = 0.25 },
 			["…"] = { sheet = 1, x = 200, y = 0, w = 70, h = 20, left = 0, top = -0.1, advance = 0.6 },
 		},
 		kerning = { AV = -0.1, VA = -0.1 },
@@ -84,6 +85,8 @@ return function(T, Loader)
 		T.it("ne laisse pas d'espace avant les points de suite", function()
 			local layout = Rules.layout("A AAA", font, 100, 160)
 			T.expectEqual(layout.text, "A…")
+			-- Espace insécable : même règle
+			T.expectEqual(Rules.layout("A\u{A0}AAA", font, 100, 160).text, "A…")
 		end)
 	end)
 

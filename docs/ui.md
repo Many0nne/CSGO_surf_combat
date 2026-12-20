@@ -62,8 +62,10 @@ Un texte Podium qui peut dépasser 100 px à l'écran se pose par `UIKit.podiumT
 au-delà du plafond, une ImageLabel par lettre, découpée dans une police bitmap ; en dessous, texte natif inchangé.
 Utilisé par : nom du skin de l'Inventaire (x 2,26) et son ombre, vainqueur de fin de round (x 2,26), nom de la map à
 l'arrivée et son ombre (x 2,09), nom du skin du résultat d'ouverture (x 2,09), nom de la caisse du shop et son ombre
-(x 1,74), « ÉLIMINÉ » et compte à rebours de l'écran de mort (x 1,74, x 1,04), « MENU » du menu en partie (x 1,39),
-nom de la caisse de la roulette (x 1,04), nom du tueur et map suivante des rejeux (`HighlightPlayer`, x 1,57 et x 1,22).
+(x 1,74), « ÉLIMINÉ » de l'écran de mort (x 1,74), « MENU » du menu en partie (x 1,39), nom de la caisse de la
+roulette (x 1,04), nom du tueur et map suivante des rejeux (`HighlightPlayer`, x 1,57 et x 1,22). Le compte à rebours
+de mort (x 1,04) reste en texte natif : sa pulsation (UIScale 1,4 → 1 chaque seconde) le ferait basculer d'un rendu à
+l'autre en pleine animation près du plafond.
 
 - **Planche** : `tools/ui/make_glyph_sheet.py` (Oswald 700 de Studio, 312 px par em = 2 fois le plus gros titre 1080p,
   net jusqu'en 4K) écrit `assets/ui/glyphs/glyphs-N.png` (4 planches de 1024 px, Roblox réduit au-delà) et
@@ -79,8 +81,9 @@ nom de la caisse de la roulette (x 1,04), nom du tueur et map suivante des rejeu
 - **Bascule** : seulement si TextSize x agrandissement total (racine Podium x PodiumGrow, lu sur un côté de taille fixe
   en Offset, `AutomaticSize` X accepté) dépasse 100 **unités d'interface** (mesuré à l'échelle Windows 125 % : un « I »
   à TextSize 100, soit 125 px physiques, a des bords de 1 px ; flou dès x 1,1). Aussi : police Oswald 700 droite, pas de
-  RichText ni de TextWrapped, toutes les lettres dans la planche. Sinon, texte natif, sans erreur (minuscule, « ™ »,
-  U+202F…). Le texte natif est masqué par un `UIGradient` entièrement transparent (« PodiumGlyphMask »), pas par sa
+  RichText ni de TextWrapped, toutes les lettres dans la planche, et planches chargées (`ContentProvider:PreloadAsync`
+  au premier titre posé : sans cela, le titre resterait vide le temps du téléchargement). Sinon, texte natif, sans
+  erreur (minuscule, « ™ », U+202F…). Le texte natif est masqué par un `UIGradient` entièrement transparent (« PodiumGlyphMask »), pas par sa
   transparence (les fondus la pilotent) ni par `MaxVisibleGraphemes` (taille automatique). Les lettres suivent
   `TextColor3` et `TextTransparency` du label ; `UIKit.fadeIn` les saute (attribut `PodiumGlyph`).
 - **Piège : un Offset de UDim2 est entier.** `UDim2.fromOffset(3,49 ; 24,92)` pose (3 ; 24) : les lettres glissaient
