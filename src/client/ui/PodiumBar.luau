@@ -26,6 +26,9 @@ export type Bar = {
 	dollars: TextLabel,
 	dollarIcon: Frame,
 	gems: TextLabel?,
+	-- Bouton « + » jaune après les gemmes (packs de gemmes, page Shop seulement : F-Shop), absent sans les gemmes
+	gemPlus: Frame?,
+	setGemPlus: (visible: boolean, action: (() -> ())?) -> (),
 	notice: TextLabel,
 	noticeBox: Frame,
 }
@@ -48,6 +51,9 @@ local WALLET_ICON_GAP = 12
 local WALLET_CSS = 26
 local DOLLAR_ICON = Vector2.new(24, 16)
 local GEM_ICON = 16
+local PLUS_SIZE = Vector2.new(51, 45) -- « + » des packs de gemmes (F-Shop.html), Oswald 700 30
+local PLUS_CSS = 30
+local PLUS_GAP = 27 -- écart des monnaies sur la page Shop (F-Shop : 27, les autres maquettes : 30)
 local BORDER = 1.5 -- filet bas, blanc à 6 %
 local NOTICE_TOP = P.HeaderHeight + 12
 local NOTICE_CSS = 20
@@ -227,6 +233,60 @@ local function wallet(row: Frame, name: string, order: number, gem: boolean): (T
 	return amount, icon
 end
 
+-- Cette méthode permet de poser le « + » jaune incliné des packs de gemmes après les gemmes lorsque la barre se
+-- construit avec les gemmes ; masqué jusqu'à ce que la page Shop le montre. Renvoie le bouton et de quoi le régler.
+local function gemPlus(row: Frame, layout: UIListLayout): (Frame, (boolean, (() -> ())?) -> ())
+	local box, fill = UIKit.slant({
+		Name = "GemPlus",
+		Color = PC.Signal,
+		Size = UDim2.fromOffset(PLUS_SIZE.X, PLUS_SIZE.Y),
+		LayoutOrder = 3,
+		Visible = false,
+		Parent = row,
+	})
+	UIKit.podiumText({
+		Name = "Label",
+		Text = "+",
+		css = PLUS_CSS,
+		kind = "display",
+		TextColor3 = PC.Ink,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 2,
+		Parent = box,
+	})
+	local hit = UIKit.create("TextButton", {
+		Name = "Hit",
+		Text = "",
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 3,
+		Parent = box,
+	})
+	local action: (() -> ())? = nil
+	hit.MouseEnter:Connect(function()
+		fill.BackgroundColor3 = PC.SignalHover
+	end)
+	hit.MouseLeave:Connect(function()
+		fill.BackgroundColor3 = PC.Signal
+	end)
+	hit.Activated:Connect(function()
+		if action then
+			action()
+		end
+	end)
+	return box,
+		function(visible: boolean, onClick: (() -> ())?)
+			action = onClick
+			box.Visible = visible
+			layout.Padding = UDim.new(0, if visible then PLUS_GAP else WALLET_GAP)
+			if not visible then
+				fill.BackgroundColor3 = PC.Signal
+			end
+		end
+end
+
 -- Cette méthode permet de construire la barre du haut dans une racine Podium lorsque le menu s'initialise : `tabs` dans
 -- l'ordre d'affichage (clé « lobby » = JOUER), `onSelect(clé)` au clic, `withGems` pour afficher les gemmes.
 function PodiumBar.build(root: Frame, tabs: { Tab }, onSelect: (string) -> (), withGems: boolean): Bar
@@ -276,7 +336,7 @@ function PodiumBar.build(root: Frame, tabs: { Tab }, onSelect: (string) -> (), w
 		Size = UDim2.fromOffset(0, NAV_HEIGHT),
 		Parent = bar,
 	})
-	UIKit.create("UIListLayout", {
+	local rowLayout = UIKit.create("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
 		HorizontalAlignment = Enum.HorizontalAlignment.Right,
 		VerticalAlignment = Enum.VerticalAlignment.Center,
@@ -286,6 +346,10 @@ function PodiumBar.build(root: Frame, tabs: { Tab }, onSelect: (string) -> (), w
 	})
 	local dollars, dollarIcon = wallet(row, "Dollars", 1, false)
 	local gems = if withGems then (wallet(row, "Gems", 2, true)) else nil
+	local plus: Frame?, setPlus: ((boolean, (() -> ())?) -> ())? = nil, nil
+	if withGems then
+		plus, setPlus = gemPlus(row, rowLayout)
+	end
 	-- Groupe d'onglets centré sur l'écran (choix de l'utilisateur : la maquette le pose à x 402), décalé du minimum
 	-- pour laisser libres les boutons Roblox et ne pas toucher le solde
 	local function placeNav()
@@ -343,6 +407,14 @@ function PodiumBar.build(root: Frame, tabs: { Tab }, onSelect: (string) -> (), w
 		dollars = dollars,
 		dollarIcon = dollarIcon,
 		gems = gems,
+		gemPlus = plus,
+		-- Cette méthode permet de montrer ou masquer le « + » des packs de gemmes (et son action) lorsque la page Shop
+		-- s'ouvre, se ferme ou que les packs deviennent disponibles ; sans effet sans les gemmes.
+		setGemPlus = function(visible: boolean, action: (() -> ())?)
+			if setPlus then
+				setPlus(visible, action)
+			end
+		end,
 		notice = notice,
 		noticeBox = noticeBox,
 	}

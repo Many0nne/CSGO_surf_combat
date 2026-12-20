@@ -53,6 +53,8 @@ export type Page = {
 	root: Frame,
 	column: Frame,
 	slabColor: Color3,
+	-- Grand bloc de la page (couleur et mot changeables : Shop selon la monnaie de la caisse choisie)
+	slab: UIKit.PodiumSlab,
 	onHide: (reset: () -> ()) -> (),
 	show: () -> (),
 	hide: () -> (),
@@ -400,7 +402,7 @@ function PodiumPage.new(name: string, slabColor: Color3, word: string, title: st
 	)
 
 	local resets: { () -> () } = {}
-	local page = { gui = gui, root = root, column = column, slabColor = slabColor }
+	local page = { gui = gui, root = root, column = column, slabColor = slabColor, slab = slab }
 	function page.onHide(reset: () -> ())
 		table.insert(resets, reset)
 	end

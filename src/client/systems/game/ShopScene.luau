@@ -1439,9 +1439,24 @@ local function clickOpening()
 	current.fx:jump(target)
 end
 
+-- Cette méthode permet de poser une copie de la caisse `index` du catalogue (bande et pochoir de sa collection, pivot à
+-- l'origine) lorsque la page Shop la rend dans un ViewportFrame ; nil si la caisse est inconnue. Le pochoir (SurfaceGui)
+-- n'est pas dessiné par un ViewportFrame.
+function ShopScene.crateModel(index: number): Model?
+	local def = ShopCatalog.CRATES[index]
+	if not def then
+		return nil
+	end
+	local stripe = Color3.fromRGB(def.stripe[1], def.stripe[2], def.stripe[3])
+	local model = crate(Instance.new("Folder"), CFrame.identity, stripe, nil, ShopCatalog.stencil(def))
+	model.Parent = nil
+	return model
+end
+
 -- Cette méthode permet de lancer le shop (construction au premier appel, scène de l'accueil suspendue, ambiance de la
--- salle fermée, caméra et survol) lorsque l'écran Shop s'ouvre, sur la vitrine.
-function ShopScene.start()
+-- salle fermée, caméra et survol) lorsque l'écran Shop s'ouvre, sur la vitrine ; avec `crateIndex` (page Shop Podium :
+-- la salle ne sert qu'à l'ouverture), directement sur le plan détail de cette caisse, sans glissement.
+function ShopScene.start(crateIndex: number?)
 	if running then
 		return
 	end
@@ -1463,6 +1478,15 @@ function ShopScene.start()
 	if shownCrate == 0 and #ShopCatalog.CRATES > 0 then
 		shownCrate = 1
 		dressCrate(1)
+	end
+	if crateIndex and ShopCatalog.CRATES[crateIndex] then
+		if crateIndex ~= shownCrate or not podiumCrate then
+			shownCrate = crateIndex
+			dressCrate(crateIndex)
+		end
+		glideTo("detail")
+		glideFrom = CAMERAS.detail
+		glideStart = -math.huge
 	end
 	paintRack()
 	-- Tenue achetée (ici ou sur un autre serveur) : son étiquette passe à POSSÉDÉE

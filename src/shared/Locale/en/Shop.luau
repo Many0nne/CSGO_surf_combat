@@ -94,4 +94,21 @@ return {
 	["2 400 crédits"] = "2,400 credits",
 	["5 000 crédits"] = "5,000 credits",
 	["3 000 crédits"] = "3,000 credits",
+
+	-- Page Shop en charte Podium (ShopScreen, ShopScreenRules)
+	["CAISSE"] = "CRATE",
+	["Caisses de skins"] = "Skin crates",
+	["CAISSES EN DOLLARS"] = "DOLLAR CRATES",
+	["CAISSES EN GEMMES"] = "GEM CRATES",
+	["CAISSE EN DOLLARS"] = "DOLLAR CRATE",
+	["CAISSE EN GEMMES"] = "GEM CRATE",
+	["VOIR →"] = "VIEW →",
+	["OUVERTURE DE TEST"] = "TEST OPENING",
+	["CONTENU"] = "CONTENTS",
+	["· {n} / {total} POSSÉDÉS"] = "· {n} / {total} OWNED",
+	["1 skin au hasard · un doublon rend {low} à {high} $"] = "1 random skin · a duplicate refunds {low} to {high} $",
+	["OBTENU · {name}"] = "OBTAINED · {name}",
+	["DOUBLON · +{amount} $ · {name}"] = "DUPLICATE · +{amount} $ · {name}",
+	["DOUBLON · {name}"] = "DUPLICATE · {name}",
+	["ACHAT ÉCRIT · {name}"] = "PURCHASE SAVED · {name}",
 }

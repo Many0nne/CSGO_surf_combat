@@ -1,0 +1,136 @@
+-- Règles pures de l'écran Shop en charte « Podium » (maquette F-Shop, docs/ui.md « Shop (charte Podium) ») : groupes de
+-- caisses par monnaie et leur place dans la colonne, compte des skins possédés, chances par rareté de la légende,
+-- remboursement d'un doublon, état d'ACHETER. Testées dans ShopScreenRules.spec.
+local ShopScreenRules = {}
+
+export type Group = { currency: string, label: string, indices: { number } }
+export type GroupLayout = { labelTop: number, rows: { number } }
+export type Odds = { rarity: string, hundredths: number }
+export type BuyInput = { busy: boolean, buying: boolean, complete: boolean, region: boolean }
+export type BuyState = { enabled: boolean, buying: boolean, tag: string? }
+
+-- Cotes de la liste (px à 1080p, F-Shop.html), relatives au haut de la colonne (y 126) : titre (51) + 9 + 15 d'écart
+ShopScreenRules.LIST_TOP = 75
+ShopScreenRules.LABEL_HEIGHT = 33 -- libellé du groupe (Oswald 600 21, interligne normal)
+ShopScreenRules.LABEL_GAP = 9
+ShopScreenRules.ROW_HEIGHT = 87
+ShopScreenRules.ROW_GAP = 9
+ShopScreenRules.GROUP_GAP = 27 -- marge du groupe (12) + écart de la colonne (15)
+
+-- Ordre de la maquette : caisses en dollars, puis en gemmes
+local GROUPS = {
+	{ currency = "dollars", label = "CAISSES EN DOLLARS" },
+	{ currency = "gems", label = "CAISSES EN GEMMES" },
+}
+-- Raretés de la légende, de la plus rare à la plus courante (maquette : ◆◆◆◆ 0,5 % … ◆ 85 %)
+local ODDS_ORDER = { "legendary", "exceptional", "rare", "common" }
+
+ShopScreenRules.ALL_OWNED = "TOUT OBTENU"
+ShopScreenRules.REGION = "INDISPONIBLE DANS TA RÉGION"
+
+-- Cette méthode permet de ranger les caisses en vente par monnaie (dollars puis gemmes, ordre du catalogue dans chaque
+-- groupe) lorsque la colonne du shop se construit ; un groupe sans caisse n'est pas affiché. `currencyOf(i)` donne la
+-- monnaie de la caisse `i`.
+function ShopScreenRules.groups(count: number, currencyOf: (number) -> string): { Group }
+	local result = {}
+	for _, def in GROUPS do
+		local indices = {}
+		for i = 1, count do
+			if currencyOf(i) == def.currency then
+				table.insert(indices, i)
+			end
+		end
+		if #indices > 0 then
+			table.insert(result, { currency = def.currency, label = def.label, indices = indices })
+		end
+	end
+	return result
+end
+
+-- Cette méthode permet de placer les libellés et les lignes des groupes dans la colonne (haut de chaque élément, px
+-- depuis le haut de la colonne) lorsque la colonne du shop se construit.
+function ShopScreenRules.layout(groups: { Group }): { GroupLayout }
+	local result = {}
+	local y = ShopScreenRules.LIST_TOP
+	for _, group in groups do
+		local rows = {}
+		local rowY = y + ShopScreenRules.LABEL_HEIGHT + ShopScreenRules.LABEL_GAP
+		for k in group.indices do
+			rows[k] = rowY + (k - 1) * (ShopScreenRules.ROW_HEIGHT + ShopScreenRules.ROW_GAP)
+		end
+		table.insert(result, { labelTop = y, rows = rows })
+		y = rows[#rows] + ShopScreenRules.ROW_HEIGHT + ShopScreenRules.GROUP_GAP
+	end
+	return result
+end
+
+-- Cette méthode permet de compter les skins d'une caisse déjà possédés lorsque l'en-tête du contenu (« 8 / 10 POSSÉDÉS »)
+-- se peint ; renvoie le nombre possédé et le total.
+function ShopScreenRules.ownedCount(skins: { string }, owned: { [string]: boolean }): (number, number)
+	local n = 0
+	for _, skin in skins do
+		if owned[skin] then
+			n += 1
+		end
+	end
+	return n, #skins
+end
+
+-- Cette méthode permet de donner la chance de chaque rareté présente dans une caisse (somme des chances de ses skins, en
+-- centièmes de pour cent) de la plus rare à la plus courante lorsque la légende du contenu se peint ; `rarities[i]` et
+-- `hundredths[i]` décrivent le skin `i`.
+function ShopScreenRules.rarityOdds(rarities: { string }, hundredths: { number }): { Odds }
+	local totals: { [string]: number } = {}
+	for i, rarity in rarities do
+		totals[rarity] = (totals[rarity] or 0) + (hundredths[i] or 0)
+	end
+	local result = {}
+	for _, rarity in ODDS_ORDER do
+		if totals[rarity] then
+			table.insert(result, { rarity = rarity, hundredths = totals[rarity] })
+		end
+	end
+	return result
+end
+
+-- Cette méthode permet de donner le plus petit et le plus grand remboursement d'un doublon (dollars) parmi les raretés
+-- d'une caisse lorsque la ligne sous son nom l'écrit ; 0, 0 sans rareté.
+function ShopScreenRules.refundRange(amounts: { number }): (number, number)
+	local low, high = math.huge, 0
+	for _, amount in amounts do
+		low = math.min(low, amount)
+		high = math.max(high, amount)
+	end
+	if #amounts == 0 then
+		return 0, 0
+	end
+	return low, high
+end
+
+-- Cette méthode permet de décider l'état d'ACHETER lorsque la caisse, l'inventaire, la restriction ou une demande change :
+-- actif sauf pendant une demande, tout le contenu possédé ou joueur restreint ; étiquette « TOUT OBTENU » ou de la
+-- région (prioritaire), jamais pendant l'achat (le bouton dit alors « ACHAT… »).
+function ShopScreenRules.buyState(input: BuyInput): BuyState
+	local tag = if input.region then ShopScreenRules.REGION elseif input.complete then ShopScreenRules.ALL_OWNED else nil
+	return {
+		enabled = not (input.busy or input.complete or input.region),
+		buying = input.buying,
+		tag = if input.buying then nil else tag,
+	}
+end
+
+-- Cette méthode permet de choisir l'écran analytics du shop lorsque le client relève son écran (#527) : fenêtre des
+-- packs, ouverture, puis détail d'une caisse dès que le joueur en a choisi une (la page s'ouvre sur la première).
+-- Renvoie la clé de `AnalyticsRules.Screen`.
+function ShopScreenRules.analyticsKey(packsOpen: boolean, opening: boolean, picked: boolean): string
+	if packsOpen then
+		return "CREDIT_PACKS"
+	elseif opening then
+		return "CRATE_OPENING"
+	elseif picked then
+		return "SHOP_DETAIL"
+	end
+	return "SHOP"
+end
+
+return ShopScreenRules
