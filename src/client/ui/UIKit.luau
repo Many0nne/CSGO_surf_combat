@@ -939,6 +939,74 @@ local KIND_ATTR = "PodiumKind" -- famille du texte : « display » (Oswald) ou �
 local SLAB_RECT = Vector2.new(3600, 6000)
 -- Fond plein écran : pied loin à gauche, assez large pour couvrir un 32:9 de bord à bord et le haut d'un 4:3
 local SLAB_FULL_RECT = Vector2.new(6000, 6000)
+-- Icônes de monnaie Podium (#802) : liasse de billets d'avant la refonte (#752, 36 px, validée par l'utilisateur) pour les
+-- dollars, losange bleu de la maquette (carré de 16 px tourné de 45°) pour les gemmes
+local CURRENCY_DOLLAR_SIZE = 36
+local CURRENCY_GEM_SIZE = 16
+local CURRENCY_GEM_BOX = CURRENCY_GEM_SIZE * math.sqrt(2)
+
+-- Cette méthode permet d'afficher dans une icône de monnaie Podium la liasse (dollars) ou le losange (gemmes) lorsque
+-- l'icône est posée ou que la monnaie du prix change ; le cadre prend la taille de la forme montrée.
+function UIKit.setPodiumCurrency(holder: Frame, currency: string)
+	local gem = currency == WalletRules.GEMS
+	holder.Size = if gem
+		then UDim2.fromOffset(CURRENCY_GEM_BOX, CURRENCY_GEM_BOX)
+		else UDim2.fromOffset(CURRENCY_DOLLAR_SIZE, CURRENCY_DOLLAR_SIZE)
+	local shape = holder:FindFirstChild("Shape") :: GuiObject?
+	local dollar = holder:FindFirstChild("Dollar") :: GuiObject?
+	if shape then
+		shape.Visible = gem
+	end
+	if dollar then
+		dollar.Visible = not gem
+	end
+end
+
+-- Cette méthode permet de poser l'icône d'une monnaie dans un écran Podium (solde, prix, gain) lorsqu'il se construit :
+-- liasse en couleur pour les dollars, losange pour les gemmes (`gemColor`, défaut bleu des gemmes, se repeint par
+-- `setPodiumCurrencyColor`). Renvoie le cadre, à passer à `setPodiumCurrency` si la monnaie change.
+function UIKit.podiumCurrency(parent: Instance, currency: string, props: { [string]: any }?, gemColor: Color3?): Frame
+	local holder = UIKit.frame({ Name = "Currency", BackgroundTransparency = 1 })
+	local zIndex = 1
+	if props then
+		for key, value in props do
+			(holder :: any)[key] = value
+		end
+		zIndex = props.ZIndex or zIndex
+	end
+	UIKit.frame({
+		Name = "Shape",
+		BackgroundColor3 = gemColor or PC.Gems,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(CURRENCY_GEM_SIZE, CURRENCY_GEM_SIZE),
+		Rotation = 45,
+		ZIndex = zIndex,
+		Parent = holder,
+	})
+	local dollar = walletIcon("Dollar", WalletRules.DOLLAR_ICON, holder, CURRENCY_DOLLAR_SIZE, 2, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		ZIndex = zIndex,
+	})
+	for _, image in dollar:GetChildren() do
+		if image:IsA("ImageLabel") then
+			image.ZIndex += zIndex - 1
+		end
+	end
+	UIKit.setPodiumCurrency(holder, currency)
+	holder.Parent = parent
+	return holder
+end
+
+-- Cette méthode permet de repeindre le losange des gemmes d'une icône de monnaie Podium lorsqu'un bouton qui la porte
+-- change d'état (encre sur jaune, gris atténué) ; la liasse des dollars garde ses couleurs.
+function UIKit.setPodiumCurrencyColor(holder: Frame, color: Color3)
+	local shape = holder:FindFirstChild("Shape") :: Frame?
+	if shape then
+		shape.BackgroundColor3 = color
+	end
+end
 local SLAB_FULL_LEFT = -2000
 local SLAB_WORDS = 3 -- le mot géant est répété trois fois
 

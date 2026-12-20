@@ -53,8 +53,6 @@ local ROW_PRICE_CSS = 24
 local ROW_HOVER = Color3.fromRGB(34, 37, 46) -- #22252E, survol des lignes de liste (comme les Réglages)
 local GROUP_LABEL_CSS = 21
 local ICON_GAP = 12
-local DOLLAR_ICON = Vector2.new(24, 16)
-local GEM_ICON = 16
 local PACKS_HEIGHT = 69
 local PACKS_INSET = 9
 local PACKS_PAD = 27
@@ -172,7 +170,6 @@ local headerBox: Frame
 local buyFill: Frame
 local buyLabel: TextLabel
 local buyIcon: Frame
-local buyShape: Frame
 local buyHit: TextButton
 local buyTag: Frame
 local buyTagLabel: TextLabel
@@ -200,42 +197,6 @@ local pendingPurchase: { crateId: string, result: any }? = nil
 local function currencyOf(index: number): string
 	local crate = ShopCatalog.CRATES[index]
 	return if crate then ShopCatalog.currencyOf(crate) else WalletRules.GEMS
-end
-
--- Cette méthode permet de poser l'icône Podium d'une monnaie (rectangle vert des dollars, losange bleu des gemmes, comme
--- la barre du menu) dans une rangée lorsque un prix est affiché ; renvoie le cadre et la forme (couleur).
-local function currencyShape(parent: GuiObject, currency: string, order: number, color: Color3?): (Frame, Frame)
-	local gem = currency == WalletRules.GEMS
-	local diagonal = GEM_ICON * math.sqrt(2)
-	local holder = UIKit.frame({
-		Name = "Currency",
-		BackgroundTransparency = 1,
-		Size = if gem then UDim2.fromOffset(diagonal, diagonal) else UDim2.fromOffset(DOLLAR_ICON.X, DOLLAR_ICON.Y),
-		LayoutOrder = order,
-		ZIndex = 2,
-		Parent = parent,
-	})
-	local shape = UIKit.frame({
-		Name = "Shape",
-		BackgroundColor3 = color or (if gem then PC.Gems else PC.Dollars),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = if gem then UDim2.fromOffset(GEM_ICON, GEM_ICON) else UDim2.fromScale(1, 1),
-		Rotation = if gem then 45 else 0,
-		ZIndex = 2,
-		Parent = holder,
-	})
-	return holder, shape
-end
-
--- Cette méthode permet de changer la forme d'une icône de monnaie (rectangle ou losange) lorsque la caisse choisie
--- change de monnaie.
-local function setCurrencyShape(holder: Frame, shape: Frame, currency: string)
-	local gem = currency == WalletRules.GEMS
-	local diagonal = GEM_ICON * math.sqrt(2)
-	holder.Size = if gem then UDim2.fromOffset(diagonal, diagonal) else UDim2.fromOffset(DOLLAR_ICON.X, DOLLAR_ICON.Y)
-	shape.Size = if gem then UDim2.fromOffset(GEM_ICON, GEM_ICON) else UDim2.fromScale(1, 1)
-	shape.Rotation = if gem then 45 else 0
 end
 
 -- Cette méthode permet de rendre une caisse du catalogue dans un ViewportFrame (vue de trois quarts, de haut, comme les
@@ -358,7 +319,7 @@ local function paintBuy()
 	buyFill.BackgroundColor3 = if state.enabled then PC.Signal else PC.Card2
 	local ink = if state.enabled then PC.Ink else PC.Text3
 	buyLabel.TextColor3 = ink
-	buyShape.BackgroundColor3 = ink
+	UIKit.setPodiumCurrencyColor(buyIcon, ink)
 	buyIcon.Visible = not state.buying
 	Locale.bind(buyLabel, function()
 		if state.buying then
@@ -646,7 +607,7 @@ local function paintCrate()
 		low = WalletRules.format(low),
 		high = WalletRules.format(high),
 	})
-	setCurrencyShape(buyIcon, buyShape, currency)
+	UIKit.setPodiumCurrency(buyIcon, currency)
 	paintOdds(crate)
 	if not contents[current] then
 		contents[current] = buildContent(current)
@@ -873,7 +834,7 @@ local function buildRow(index: number, top: number)
 		Padding = UDim.new(0, ICON_GAP),
 		Parent = price,
 	})
-	currencyShape(price, currencyOf(index), 1)
+	UIKit.podiumCurrency(price, currencyOf(index), { LayoutOrder = 1, ZIndex = 2 })
 	local amount = UIKit.podiumText({
 		Name = "Amount",
 		Text = ShopCatalog.priceLabel(crate),
@@ -1013,9 +974,7 @@ local function buildBuy(row: Frame)
 		ZIndex = 5,
 		Parent = content,
 	})
-	buyIcon, buyShape = currencyShape(content, WalletRules.GEMS, 2, PC.Ink)
-	buyIcon.ZIndex = 5
-	buyShape.ZIndex = 5
+	buyIcon = UIKit.podiumCurrency(content, WalletRules.GEMS, { LayoutOrder = 2, ZIndex = 5 }, PC.Ink)
 	UIKit.fitWidth(holder, content, 2 * BUY_PAD, function(width: number)
 		-- `width` : le contenu seul, sans les marges
 		box.Size = UDim2.fromOffset(width + 2 * BUY_PAD, BUTTON_HEIGHT)

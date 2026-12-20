@@ -179,7 +179,6 @@ local RESULT_ME_TINT = 0.88 -- ligne du joueur : jaune à 12 %
 local RESULT_DOLLARS_GAP = 21
 local RESULT_DOLLARS_HEIGHT = 36
 local RESULT_DOLLARS_CSS = 26
-local RESULT_DOLLAR_ICON = Vector2.new(24, 16) -- liasse de la barre du menu (PodiumBar)
 local RESULT_VOTE_RIGHT = 42
 local RESULT_VOTE_TOP = 156
 local RESULT_VOTE_BOTTOM = 24
@@ -1226,14 +1225,7 @@ local function buildResultBanner(root: Frame)
 		Parent = resultCredits,
 	})
 	UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, RESULT_COLUMNS.padLeft), Parent = resultCredits })
-	UIKit.frame({
-		Name = "Icon",
-		BackgroundColor3 = PC.Dollars,
-		Size = UDim2.fromOffset(RESULT_DOLLAR_ICON.X, RESULT_DOLLAR_ICON.Y),
-		LayoutOrder = 1,
-		ZIndex = 3,
-		Parent = resultCredits,
-	})
+	UIKit.podiumCurrency(resultCredits, WalletRules.DOLLARS, { Name = "Icon", LayoutOrder = 1, ZIndex = 3 })
 	resultCreditsAmount = UIKit.podiumText({
 		Name = "Amount",
 		Text = "",
