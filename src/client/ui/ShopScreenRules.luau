@@ -134,9 +134,11 @@ end
 -- Roulette d'ouverture (décision de l'utilisateur, 20/12 : à la place de la salle 3D) : une bande de cartes défile,
 -- ralentit et s'arrête sur le skin tiré par le serveur. ~3 s au total : ROULETTE_ROLL de défilement, ROULETTE_HOLD
 -- d'arrêt sur le gagnant, puis l'écran de résultat
-ShopScreenRules.ROULETTE_COUNT = 30 -- cartes de la bande
-ShopScreenRules.ROULETTE_WINNER = 26 -- place du gagnant : des cartes restent visibles après lui à l'arrêt
-ShopScreenRules.ROULETTE_LEAD = 2 -- cartes à gauche du repère au départ
+-- Plein écran (retour de l'utilisateur, 20/12) : assez de cartes de chaque côté du repère pour couvrir la moitié d'un
+-- écran 32:9 au départ comme à l'arrêt (ShopScreenRules.rouletteReach)
+ShopScreenRules.ROULETTE_COUNT = 33 -- cartes de la bande
+ShopScreenRules.ROULETTE_WINNER = 27 -- place du gagnant : des cartes restent visibles après lui à l'arrêt
+ShopScreenRules.ROULETTE_LEAD = 5 -- cartes à gauche du repère au départ
 ShopScreenRules.ROULETTE_ROLL = 2.6
 ShopScreenRules.ROULETTE_HOLD = 0.4
 ShopScreenRules.ROULETTE_JITTER = 0.35 -- arrêt décalé du centre de la carte gagnante, en part de sa largeur au plus
@@ -186,19 +188,15 @@ function ShopScreenRules.rouletteOffset(t: number, distance: number): number
 	return distance * (1 - (1 - x) ^ 4)
 end
 
--- Cette méthode permet de donner le bord gauche de la bande de la roulette (px de maquette) juste après le filet jaune du
--- bloc lorsque la roulette se place : le filet part de `stripeLeft` en bas de l'écran et penche de `angle`° vers la
--- droite en montant, la bande est centrée sur la hauteur `rootHeight` ; `margin` d'air après le filet.
-function ShopScreenRules.rouletteLeft(
-	stripeLeft: number,
-	stripeWidth: number,
-	angle: number,
-	rootHeight: number,
-	cardHeight: number,
-	margin: number
-): number
-	local rise = rootHeight / 2 + cardHeight / 2 -- du bas de l'écran au haut des cartes
-	return stripeLeft + stripeWidth + math.tan(math.rad(angle)) * rise + margin
+-- Cette méthode permet de donner jusqu'où la bande couvre l'écran de part et d'autre du repère (px de maquette) lorsque
+-- ses cotes sont choisies : à gauche au départ, à droite à l'arrêt (décalage du gagnant le plus défavorable compris).
+-- Chaque valeur doit dépasser la demi-largeur de l'écran le plus large visé, sinon un vide se voit au bord.
+function ShopScreenRules.rouletteReach(pitch: number, cardWidth: number): (number, number)
+	local left = ShopScreenRules.ROULETTE_LEAD * pitch + cardWidth / 2
+	local right = (ShopScreenRules.ROULETTE_COUNT - ShopScreenRules.ROULETTE_WINNER) * pitch
+		+ cardWidth / 2
+		- ShopScreenRules.ROULETTE_JITTER * cardWidth
+	return left, right
 end
 
 -- Cette méthode permet de savoir si la roulette est finie (défilement et arrêt sur le gagnant écoulés) au temps `t`

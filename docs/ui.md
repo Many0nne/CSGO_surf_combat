@@ -483,33 +483,51 @@ restriction (#395), de réponse gardée (#400) et d'ouverture de test inchangée
   135 x 40). **Noms longs** : la chance reste sur la ligne du nom quand les deux tiennent (mesure `GetTextBoundsAsync`,
   `ShopScreenRules.chanceOnNameLine`), sinon elle monte d'une ligne, calée à droite ; vérifié sur les 40 skins des
   4 caisses : CUIR DE CORDOUE et PIED-DE-POULE montent, aucun nom coupé.
-- **Ouverture** : ACHETER (ou l'ouverture de test) réussi → la roulette 2D dans le bloc (section suivante), puis l'écran
-  de résultat.
+- **Ouverture** : ACHETER (ou l'ouverture de test) réussi → la roulette 2D en plein écran (section suivante), puis
+  l'écran de résultat dans la page.
 
 ## Roulette d'ouverture (charte Podium)
 
 **Décision de l'utilisateur (20/12/2026)** : la salle 3D et son ouverture (#332) sont retirées (« ça ne colle pas avec
 le style du design ») ; à la place, une roulette de skins en 2D. Code : `src/client/ui/ShopRoulette.luau`, règles pures
-dans `ShopScreenRules` (`rouletteStrip`, `rouletteDistance`, `rouletteOffset`, `rouletteLeft`, `rouletteDone`, testées).
+dans `ShopScreenRules` (`rouletteStrip`, `rouletteDistance`, `rouletteOffset`, `rouletteReach`, `rouletteDone`, testées).
 Pas de maquette : composée avec les pièces de la charte.
 
-- **Place** : dans le grand bloc de la page Shop, à mi-hauteur de l'écran ; la fiche, la caisse et le contenu se masquent
-  le temps de la roulette, la colonne reste (choix de la caisse figé). Bord gauche juste après le filet jaune, calculé
-  d'après la hauteur de l'écran (le filet penche et part du bas : à bord fixe, les cartes passaient dessus en 16:10).
-- **Bande** : 30 cartes de 237 x 144 (les cartes du contenu agrandies de 1,5 : encre à 72 %, coin coupé, barre et
-  losanges de rareté, arme habillée cadrée comme le contenu, nom), 14 px d'écart. Les places sont tirées au hasard parmi
-  les skins de la caisse selon les chances affichées (décor) ; la 26e attend le skin du serveur. Repère jaune incliné
-  au centre de la zone, pastille « OUVERTURE · AWP · SÉRIE 1 » au-dessus, « CLIC · PASSER » dessous.
+- **Place : plein écran** (retour de l'utilisateur, 20/12 : « on n'est pas dans l'ambiance si ça ne prend pas tout
+  l'écran », « ça devrait même masquer la barre en haut ») : ScreenGui `ShopRoulette` (DisplayOrder 6, au-dessus de
+  la barre du menu 4, des packs 3 et du chat 5, sous le fondu 50) activé le temps de la roulette ; rien du menu ne se
+  voit (barre, colonne, caisse, fiche, contenu, récompense du jour). Un bouton invisible plein écran capte les clics :
+  le clic qui passe n'atteint pas un onglet dessous. Seuls les boutons Roblox (coin haut gauche) restent.
+- **Fond** : celui du bloc étendu à tout l'écran (`UIKit.podiumSlab(root, couleur, true)` : barre comprise, sans le
+  filet jaune incliné, rayures et mot géant « CAISSE » en trois lignes centrées sur l'écran), à la couleur du bloc de
+  la caisse.
+- **Bande droite** (l'inclinaison de -12° est retirée : « je ne vois pas ce que ça apporte ») : rail opaque sur toute
+  la largeur (encre à 82 % mêlée à la couleur du bloc, 344 px de haut, centré), 33 cartes de 408 x 248 tous les 424
+  (les cartes du contenu agrandies de 4,25 : encre à 72 %, coin coupé de 36, barre de 10 et losanges de rareté, arme
+  habillée cadrée comme le contenu, nom Roboto 700 30 calé avant les losanges), un peu moins de cinq cartes en 16:9
+  (à 356 x 216, vu en Studio, le rail ne prenait que 28 % de la hauteur). Les places sont tirées au hasard parmi les
+  skins de la caisse selon les chances affichées (décor) ; la 27e attend le skin du serveur ; 5 cartes à gauche du
+  repère au départ, 6 après le gagnant : la bande couvre la moitié d'un 32:9 de chaque côté (`rouletteReach`,
+  testé). Repère jaune droit de 6 px sur toute la hauteur du rail ; au-dessus, « OUVERTURE » (Roboto 700 24 gris) et
+  le nom de la caisse (Oswald 72), centrés ; « CLIC · PASSER » dessous.
 - **Mouvement** : 2,6 s de défilement en sortie d'ordre 4 (départ rapide, ralentissement continu), arrêt de la carte
-  gagnante sous le repère décalé au hasard de 35 % de sa largeur au plus ; puis 0,4 s d'arrêt (anneau jaune de 3 px,
-  carte agrandie de 8 %) et l'écran de résultat. 3 s au total (mesuré : 3,01 s). Un clic, un toucher, une touche ou A
-  passent tout de suite au résultat (mesuré : 1,69 s pour un clic en cours de roulette).
+  gagnante sous le repère décalé au hasard de 35 % de sa largeur au plus ; puis 0,4 s d'arrêt (anneau jaune de 4 px,
+  carte agrandie de 10 % et passée devant ses voisines, découpe à la hauteur du rail : elle n'est pas rognée) et
+  l'écran de résultat, dans la page. 3 s au total (mesuré : 3,01 à 3,02 s). Un clic, un toucher, une touche ou A
+  passent tout de suite au résultat (mesuré : clic sur l'onglet INVENTAIRE à 1,55 s, la page reste SHOP ; Échap à
+  2,20 s, le menu Roblox s'ouvre aussi, rien ne reste bloqué). Shop fermé pendant la roulette (partie lancée par
+  `DebugPlaytest` à 2,25 s) : couche éteinte, bande vidée.
+- **Piège : coin coupé et anneau.** Le carré tourné du coin coupé (`UIKit.cutCorner`, ZIndex 50) entaillait l'anneau
+  jaune du gagnant en haut à droite : il est masqué sur le gagnant à l'arrêt.
+- **Rendus** : faits pendant la demande, couche éteinte ; un ViewportFrame ne se dessine qu'affiché, la première
+  image de la roulette montre donc des cartes sans arme (une image de la vidéo à 30 i/s, invisible à cette vitesse).
 - **Serveur** : rien n'est décidé côté client. La bande se fait pendant la demande (`prepare`, au clic) ; la carte du
   gagnant est peinte à la réponse (`play`). Refus (SOLDE INSUFFISANT, restriction, échec) : bande retirée, message comme
   avant ; réponse gardée shop fermé (#400) : la roulette se joue au retour sur le shop.
-- **Performance** (Studio, 1920 x 1080, parcours réel par le serveur) : 181 images, médiane 16,7 ms, p99 18,3 ms, max
-  18,4 ms pendant la roulette ; 1 604 instances au départ comme à la fin (une image ne fait que déplacer la bande) ;
-  image du clic, bande et ses 29 rendus faits : 31,8 ms au plus.
+- **Performance** (Studio, simulateur, ouverture de test et ROUVRIR par le serveur) : 180 images par roulette,
+  médiane 16,6 à 16,7 ms, p99 17,9 à 18,5 ms, max 18,2 à 23,4 ms en 16:9, 16:10 et 21:9 ; une seule instance créée
+  pendant l'animation (l'UIScale du gagnant), rien reconstruit à chaque image ; la bande (~950 instances, 32 rendus)
+  est libérée à la fin. Un premier passage a relevé une image à 74 ms (non reproduite sur les cinq suivants).
 - **Studio** : `DebugCrateOpening = "skinId|rareté[|N]"` (contexte Client, page ouverte) joue la roulette sans le serveur.
 - Pistes non retenues : la salle 3D de #332 (rejetée par l'utilisateur) ; un compteur de vitesse ou un son par carte
   (non demandés).

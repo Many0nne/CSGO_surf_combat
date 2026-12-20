@@ -4,7 +4,8 @@
 -- géant « CAISSE », la caisse rendue (ViewportFrame), sa fiche (monnaie, nom, ligne des doublons, ACHETER et l'ouverture
 -- de test) et son contenu (un skin par carte, chance, coche des skins possédés, légende des chances par rareté).
 -- ACHETER (#393, remote `BuyCrate`) : le serveur débite, tire et donne le skin (ou rembourse le doublon) en une écriture,
--- puis la roulette 2D (ShopRoulette, dans le bloc) s'arrête sur le skin tiré et l'écran de résultat (ShopResult) suit.
+-- puis la roulette 2D (ShopRoulette, en plein écran par-dessus tout le menu) s'arrête sur le skin tiré et l'écran de
+-- résultat (ShopResult, dans la page) suit.
 -- Logique d'achat, de refus, de joueur restreint (#395), de réponse gardée (#400) et d'ouverture de test (remote
 -- `OpenCrate`) inchangée.
 local Players = game:GetService("Players")
@@ -685,8 +686,8 @@ local function notify(text: string)
 	end
 end
 
--- Cette méthode permet de passer la page en mode roulette (fiche, caisse et contenu masqués, la bande à leur place) ou
--- de la rendre lorsque la roulette commence ou se termine.
+-- Cette méthode permet de passer la page en mode roulette (commandes figées ; fiche, caisse et contenu masqués sous la
+-- couche plein écran, leurs rendus ne coûtent rien) ou de la rendre lorsque la roulette commence ou se termine.
 local function setRolling(value: boolean)
 	opening = value
 	infoFrame.Visible = not value
@@ -701,7 +702,7 @@ local function prepareRoulette()
 	ShopRoulette.prepare(current, SLAB_COLOR[currencyOf(current)] or P.Slab.ShopGems)
 end
 
--- Cette méthode permet de jouer la roulette sur le skin tiré par le serveur dans le bloc de la page Shop (le résultat
+-- Cette méthode permet de jouer la roulette plein écran sur le skin tiré par le serveur, page Shop dessous (le résultat
 -- éventuellement affiché laisse place à la page) lorsque la réponse arrive ; `onDone` à l'arrêt ou au clic qui passe.
 -- Faux si elle ne peut pas se jouer (le résultat suit alors tout de suite).
 local function playRoulette(skinId: string, onDone: () -> ()): boolean
@@ -1399,7 +1400,7 @@ function ShopScreen.init()
 	buildColumn()
 	buildInfo()
 	buildContentFrame()
-	ShopRoulette.init(page.root)
+	ShopRoulette.init()
 	ShopResult.init({
 		reopen = function()
 			requestCrate(lastRemote)
