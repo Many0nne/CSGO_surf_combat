@@ -954,9 +954,9 @@ local function buildSheet(root: Frame)
 		Size = UDim2.fromOffset(NAME_MAX, NAME_CSS * NAME_LINE),
 		Parent = sheet,
 	})
-	-- Ombre portée de la maquette (0 6px 0 noir à 25 %), sous le nom
+	-- Ombre portée de la maquette (0 6px 0 noir à 25 %), sous le nom ; lettres en image au-delà de 100 px (#803)
 	for _, shadow in { true, false } do
-		local label = UIKit.podiumText({
+		local label = UIKit.podiumTitle({
 			Name = if shadow then "NameShadow" else "Name",
 			Text = "",
 			css = NAME_CSS,

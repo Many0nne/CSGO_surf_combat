@@ -11,6 +11,8 @@ local CharacterAppearance = require(ReplicatedStorage:WaitForChild("Shared"):Wai
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local HUDRules = require(script.Parent.HUDRules)
 local PodiumRules = require(script.Parent.PodiumRules)
+local PodiumGlyphRules = require(script.Parent.PodiumGlyphRules)
+local PodiumGlyphs: PodiumGlyphRules.Font = require(script.Parent.PodiumGlyphs) :: any
 local EffectClock = require(script.Parent.Parent.systems.game.EffectClock)
 
 local C = UITheme.Colors
@@ -795,7 +797,8 @@ function UIKit.fadeIn(root: Instance, info: TweenInfo, delay: number?)
 		rest = {}
 		for _, inst in root:GetDescendants() do
 			local props = FADE_PROPS[inst.ClassName]
-			if props then
+			-- Les lettres d'un gros titre en image (#803) suivent la transparence de leur texte, déjà animée
+			if props and not inst:GetAttribute("PodiumGlyph") then
 				local values = {}
 				for _, prop in props do
 					values[prop] = (inst :: any)[prop]
@@ -941,6 +944,7 @@ local PF = P.Fonts
 local COS_SKEW = math.cos(math.rad(P.Skew))
 local CSS_ATTR = "PodiumCss" -- taille de la maquette d'un texte Podium (px CSS)
 local KIND_ATTR = "PodiumKind" -- famille du texte : « display » (Oswald) ou « body » (Roboto Condensed)
+local GLYPH_ATTR = "PodiumGlyph" -- lettre d'un gros titre en image (#803) : suit son texte, pas les fondus
 -- Rectangle tourné du grand bloc : assez large et haut pour couvrir un écran 32:9 et un 4:3 une fois tourné
 local SLAB_RECT = Vector2.new(3600, 6000)
 -- Fond plein écran : pied loin à gauche, assez large pour couvrir un 32:9 de bord à bord et le haut d'un 4:3
@@ -1115,6 +1119,115 @@ function UIKit.podiumText(props: { [string]: any }): TextLabel
 		UIKit.create("UIScale", { Name = "PodiumGrow", Scale = grow, Parent = label })
 	end
 	label.Parent = parent
+	return label
+end
+
+-- Cette méthode permet de dire si la police d'un titre est celle de la planche (Oswald 700 droit) lorsqu'il choisit
+-- entre l'image et le texte natif.
+local function isGlyphFont(font: Font): boolean
+	return font.Family == PF.Display.Family
+		and font.Weight == Enum.FontWeight.Bold
+		and font.Style == Enum.FontStyle.Normal
+end
+
+-- Cette méthode permet de doubler un texte Podium par la police bitmap lorsqu'il dépasse le plafond de TextSize à
+-- l'écran (#803) : une ImageLabel par lettre, recalée à chaque changement du texte, de sa taille ou de sa boîte, et qui
+-- suit sa couleur et sa transparence ; le texte natif est alors masqué (MaxVisibleGraphemes 0), sinon il reste affiché.
+local function attachGlyphs(label: TextLabel)
+	local holder = UIKit.frame({
+		Name = "PodiumGlyphs",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = label.ZIndex,
+		Parent = label,
+	})
+	local pool: { ImageLabel } = {}
+	local used = 0
+	local sheetsReady = PodiumGlyphs.sheets[1] ~= nil and PodiumGlyphs.sheets[1] ~= "rbxassetid://0"
+
+	-- Cette méthode permet de recopier couleur et transparence du texte sur les lettres lorsqu'elles changent (fondus).
+	local function paint()
+		for i = 1, used do
+			local glyph = pool[i]
+			glyph.ImageColor3 = label.TextColor3
+			glyph.ImageTransparency = label.TextTransparency
+		end
+	end
+
+	-- Cette méthode permet de poser les lettres, ou de rendre la main au texte natif, lorsque le titre change.
+	local function relayout()
+		local size = label.Size
+		local box = Vector2.new(size.X.Offset, size.Y.Offset)
+		-- Agrandissement total jusqu'à l'écran (racine Podium x PodiumGrow) : boîte en Offset seulement
+		local offsetOnly = size.X.Scale == 0 and size.Y.Scale == 0 and box.X > 0 and box.Y > 0
+		local ratio = if offsetOnly then label.AbsoluteSize.X / box.X else 0
+		local layout = nil
+		if
+			sheetsReady
+			and ratio > 0
+			and label.TextSize * ratio > P.MaxTextSize
+			and not label.RichText
+			and not label.TextWrapped
+			and isGlyphFont(label.FontFace)
+		then
+			local maxWidth = if label.TextTruncate == Enum.TextTruncate.None then nil else box.X
+			layout = PodiumGlyphRules.layout(label.Text, PodiumGlyphs, label.TextSize, maxWidth)
+		end
+		if not layout then
+			label.MaxVisibleGraphemes = -1
+			for i = 1, used do
+				pool[i].Visible = false
+			end
+			used = 0
+			return
+		end
+		label.MaxVisibleGraphemes = 0
+		local left = PodiumGlyphRules.alignOffset(label.TextXAlignment.Name, box.X, layout.width)
+		local top = PodiumGlyphRules.alignOffset(label.TextYAlignment.Name, box.Y, layout.height)
+		for i, item in layout.items do
+			local glyph = pool[i]
+			if not glyph then
+				glyph = UIKit.create("ImageLabel", {
+					Name = "Glyph",
+					BackgroundTransparency = 1,
+					Parent = holder,
+				})
+				glyph:SetAttribute(GLYPH_ATTR, true)
+				pool[i] = glyph
+			end
+			glyph.Image = PodiumGlyphs.sheets[item.sheet]
+			glyph.ImageRectOffset = Vector2.new(item.rectX, item.rectY)
+			glyph.ImageRectSize = Vector2.new(item.rectW, item.rectH)
+			-- En Scale de la boîte : un Offset de UDim2 est entier, il décalait les lettres d'un px avant agrandissement
+			glyph.Position = UDim2.fromScale((left + item.x) / box.X, (top + item.y) / box.Y)
+			glyph.Size = UDim2.fromScale(item.w / box.X, item.h / box.Y)
+			glyph.ZIndex = label.ZIndex
+			glyph.Visible = true
+		end
+		for i = #layout.items + 1, used do
+			pool[i].Visible = false
+		end
+		used = #layout.items
+		paint()
+	end
+
+	for _, prop in
+		{ "Text", "TextSize", "FontFace", "TextXAlignment", "TextYAlignment", "TextTruncate", "Size", "AbsoluteSize" }
+	do
+		label:GetPropertyChangedSignal(prop):Connect(relayout)
+	end
+	label:GetPropertyChangedSignal("TextColor3"):Connect(paint)
+	label:GetPropertyChangedSignal("TextTransparency"):Connect(paint)
+	relayout()
+end
+
+-- Cette méthode permet de poser un gros titre Podium (même props que `UIKit.podiumText`, `Size` en Offset) lorsqu'il
+-- peut dépasser le plafond de TextSize à l'écran (#803) : au-delà, ses lettres sont des images d'une planche Oswald 700
+-- rendue à 2x, nettes à toute taille ; en dessous, ou pour une lettre absente de la planche, texte natif inchangé.
+-- Le titre reste un TextLabel : texte, taille (ajustement à la largeur), couleur et fondus se pilotent comme avant.
+function UIKit.podiumTitle(props: { [string]: any }): TextLabel
+	local label = UIKit.podiumText(props)
+	attachGlyphs(label)
 	return label
 end
 
