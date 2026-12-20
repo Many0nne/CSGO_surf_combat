@@ -126,6 +126,7 @@ local PodiumColors = {
 	Faint        = rgb(90, 96, 107),   -- place libre du groupe (« + Libre »)
 	Offline      = rgb(138, 144, 155), -- statut HORS LIGNE d'un ami
 	OfflineRule  = rgb(58, 63, 74),    -- filet d'une ligne d'ami hors ligne
+	Keycap       = rgb(230, 232, 236), -- touche (keycap) : fond clair, texte d'encre
 	Signal       = rgb(255, 214, 10),  -- jaune : actif, sélection, action principale (jamais décoratif)
 	SignalHover  = rgb(255, 228, 92),
 	Danger       = rgb(255, 77, 77),

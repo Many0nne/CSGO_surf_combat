@@ -50,9 +50,9 @@ function PodiumRules.lineHeight(css: number, kind: TextKind): number
 end
 
 -- Cette méthode permet de donner le décalage horizontal d'un élément incliné de hauteur `height` (haut décalé vers la
--- droite de height x tan 12°) lorsque sa forme ou son cadre de découpe est calculé.
-function PodiumRules.skewShift(height: number): number
-	return height * TAN
+-- droite de height x tan 12°, ou de l'angle `angle` en degrés) lorsque sa forme ou son cadre de découpe est calculé.
+function PodiumRules.skewShift(height: number, angle: number?): number
+	return height * (if angle then math.tan(math.rad(angle)) else TAN)
 end
 
 -- Cette méthode permet de donner la largeur du rectangle tourné de 12° qui, découpé en haut et en bas, dessine un
@@ -62,9 +62,11 @@ function PodiumRules.rotatedWidth(width: number): number
 end
 
 -- Cette méthode permet de donner la hauteur du rectangle tourné qui couvre toute la hauteur `height` du cadre de
--- découpe, sur une largeur `width`, lorsqu'un élément incliné est construit (marge comprise).
-function PodiumRules.rotatedHeight(width: number, height: number): number
-	return (height + width * math.sin(math.rad(P.Skew))) / COS + 2 * height + 8
+-- découpe, sur une largeur `width`, lorsqu'un élément incliné (de 12°, ou de `angle` degrés) est construit (marge
+-- comprise).
+function PodiumRules.rotatedHeight(width: number, height: number, angle: number?): number
+	local rad = math.rad(angle or P.Skew)
+	return (height + width * math.sin(rad)) / math.cos(rad) + 2 * height + 8
 end
 
 -- Cette méthode permet de placer le centre du rectangle tourné dont le bord gauche passe par le point (x, y) du bas du

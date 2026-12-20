@@ -985,14 +985,17 @@ end
 
 -- Cette méthode permet de poser un texte Podium lorsqu'un écran se construit : `css` = taille de la maquette (px à 1080p),
 -- `kind` = « display » (Oswald, défaut Oswald 700) ou « body » (Roboto Condensed, défaut 400). Au-delà du plafond de
--- TextSize, une UIScale agrandit le texte : sa taille (`Size`) doit alors être en Offset seulement.
+-- TextSize, une UIScale agrandit le texte : sa taille (`Size`) doit alors être en Offset seulement. `className` :
+-- « TextButton » ou « TextBox » au lieu d'un TextLabel (valeur éditable, touche cliquable).
 function UIKit.podiumText(props: { [string]: any }): TextLabel
 	local css: number = props.css
 	local kind = props.kind or "body"
 	local parent = props.Parent
+	local className = props.className or "TextLabel"
 	local textProps = table.clone(props)
 	textProps.css = nil
 	textProps.kind = nil
+	textProps.className = nil
 	textProps.Parent = nil
 	textProps.FontFace = textProps.FontFace or (if kind == "display" then PF.Display else PF.Body)
 	textProps.TextColor3 = textProps.TextColor3 or PC.Text
@@ -1002,7 +1005,16 @@ function UIKit.podiumText(props: { [string]: any }): TextLabel
 	if grow > 1 and typeof(boxSize) == "UDim2" then
 		textProps.Size = UDim2.fromOffset(boxSize.X.Offset / grow, boxSize.Y.Offset / grow)
 	end
-	local label = UIKit.text(textProps)
+	local label: TextLabel
+	if className == "TextLabel" then
+		label = UIKit.text(textProps)
+	else
+		textProps.BackgroundTransparency = textProps.BackgroundTransparency or 1
+		textProps.BorderSizePixel = 0
+		textProps.TextXAlignment = textProps.TextXAlignment or Enum.TextXAlignment.Left
+		textProps.AutoButtonColor = if className == "TextButton" then false else nil
+		label = UIKit.create(className, textProps)
+	end
 	label:SetAttribute(CSS_ATTR, css)
 	label:SetAttribute(KIND_ATTR, kind)
 	if grow > 1 then
@@ -1016,10 +1028,13 @@ end
 -- `Size` donne la boîte droite (hauteur en Offset), le parallélogramme la déborde de la moitié de son décalage à gauche
 -- en bas et à droite en haut, comme un skewX(-12deg) CSS centré. Renvoie la boîte (le contenu, droit, s'y pose) et le
 -- remplissage (couleur, transparence, contour). `Stroke` = { Color, Thickness, Transparency } : contour intérieur.
+-- `Angle` : autre inclinaison que 12° (rail et poignée des curseurs des Réglages, 20°).
 function UIKit.slant(props: { [string]: any }): (Frame, Frame)
 	local size: UDim2 = props.Size
 	local height = size.Y.Offset
-	local shift = PodiumRules.skewShift(height)
+	local angle: number = props.Angle or P.Skew
+	local cosAngle = math.cos(math.rad(angle))
+	local shift = PodiumRules.skewShift(height, angle)
 	local holder = UIKit.frame({
 		Name = props.Name or "Slant",
 		BackgroundTransparency = 1,
@@ -1046,8 +1061,8 @@ function UIKit.slant(props: { [string]: any }): (Frame, Frame)
 		BackgroundTransparency = props.Transparency or 0,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Rotation = P.Skew,
-		Size = UDim2.new(COS_SKEW, -shift * COS_SKEW, 0, PodiumRules.rotatedHeight(P.Width * 1.5, height)),
+		Rotation = angle,
+		Size = UDim2.new(cosAngle, -shift * cosAngle, 0, PodiumRules.rotatedHeight(P.Width * 1.5, height, angle)),
 		ZIndex = 0,
 		Parent = clip,
 	})

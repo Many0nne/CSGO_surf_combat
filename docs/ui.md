@@ -2,9 +2,9 @@
 
 Référence pour tout nouvel écran. **Transition en cours vers la charte « Podium »** (décembre 2026, section suivante),
 écran par écran, chacun validé en jeu par l'utilisateur avant le suivant. Déjà en Podium : la barre du haut du menu,
-l'Inventaire et le Lobby (JOUER, page d'arrivée du menu). Encore en « Ligne de mire » (sections plus bas, valables pour
-eux jusqu'à leur tour) : Réglages, Infos, Apprendre, Feedback, Shop, menu en partie, HUD de partie, classement,
-réapparition, fin de round.
+l'Inventaire, le Lobby (JOUER, page d'arrivée du menu) et les Réglages du menu principal. Encore en « Ligne de mire »
+(sections plus bas, valables pour eux jusqu'à leur tour) : Infos, Apprendre, Feedback, Shop, menu en partie (et les
+Réglages ouverts depuis lui), HUD de partie, classement, réapparition, fin de round.
 
 ## Charte « Podium » (étape 1 : socle et Inventaire)
 
@@ -145,6 +145,41 @@ des amis, de l'invitation, du suivi et du lancement inchangée (section « Lobby
   « CHACUN POUR SOI » ; avatars au lieu d'initiales colorées ; pas d'ombre floue sous les armes ; en 21:9, grand vide
   bleu entre le filet et le loadout (règle d'ancrage du LISEZMOI).
 
+## Réglages (charte Podium)
+
+Onglet RÉGLAGES du menu principal. Code : logique dans `src/client/ui/SettingsMenu.luau` (valeurs, enregistrement,
+saisie des touches, inchangés), dessin par deux habillages (`SettingsRules.Skin`) qui portent chacun leurs lignes :
+`SettingsPodium` (cette page, son `ScreenGui` `SettingsPage`, DisplayOrder 2) et `SettingsModal` (Réglages ouverts
+depuis le menu en partie, rendu « Ligne de mire » gardé jusqu'à la refonte du menu en partie, maquette
+M-Reglages-Partie). Règles pures `SettingsRules` (ordre des catégories, compte d'options, ton d'une valeur, aide,
+position d'un curseur ; testées). Maquette : `H-Reglages.png`, cotes `H-Reglages.html`. Chaque habillage relit les
+réglages en cours à son ouverture : un changement fait dans l'autre s'y voit.
+
+- **Fond opaque**, scène 3D masquée (`MenuScene.setHidden` sur `settings`) ; grand bloc violet `P.Slab.Settings`
+  (`#6A2EE8`), mot géant « RÉGLAGES » (traduit).
+- **Colonne** (x 48, y 126, 720 px) : « RÉGLAGES » (Oswald 51) et « Enregistré aussitôt » ; une ligne de 75 px par
+  catégorie tous les 84 px, dans l'ordre de la maquette (GÉNÉRAL, GRAPHISMES, MOUVEMENT, SOURIS, MANETTE, SON, TOUCHES,
+  VISEUR) : nom Oswald 600 28, compte « n options » (lignes montrées : TOUCHES suit les armes équipées) en Roboto 700
+  18 ; ouverte en jaune à texte d'encre avec filet d'encre de 8 px à gauche, survol éclairci. RÉTABLIR (bouton fantôme
+  incliné, contour blanc à 40 %) en bas de la colonne : remet la catégorie ouverte. **Pas de RETOUR** (la maquette n'en
+  a pas) : on quitte par la barre du haut, Échap ou la touche du menu, qui ramènent au lobby comme avant.
+- **Panneau** posé sur le bloc (ancré à droite 60, haut 144, bas 36, 918 px ; encre à 92 %, coin haut droit coupé de
+  42) : titre de la catégorie (Oswald 42), aide à droite (« CLIC SUR ‹ › POUR CHANGER » s'il y a un choix, « CLIC SUR
+  UNE TOUCHE POUR CHANGER » dans TOUCHES, rien pour des curseurs seuls), lignes de 72 px à filet blanc à 8 %, nom en
+  Roboto 700 24. Curseur : rail de 315 x 9 incliné de 20° (comme la maquette, pas 12°), blanc à 18 %, partie remplie
+  jaune, poignée blanche 15 x 30 cernée d'encre ; valeur Oswald 30 sur 96 px, éditable au clavier (filet jaune
+  pendant la saisie). Choix : boutons fantômes 45 x 45 inclinés, valeur Oswald 26 sur 255 px, en blanc, en gris
+  secondaire pour un état coupé, dans sa teinte pour une couleur du viseur. TOUCHES : keycap claire (`Keycap`
+  `#E6E8EC`, texte d'encre, ombre de 4 px) + « CHANGER » ; en saisie la keycap passe en jaune (« APPUIE… »), un refus
+  s'écrit en rouge à sa gauche ; les gestes de molette sont des keycaps qui passent au geste suivant au clic (texte
+  « MOLETTE BAS », pas l'icône de #254, gardée dans la modale). VISEUR : aperçu CLAIR / SOMBRE (225 x 99) en tête,
+  viseur à sa taille réelle en px (la maquette le dessine 3 fois plus grand).
+- `UIKit.slant` prend un `Angle` (rail et poignée à 20°) ; `UIKit.podiumText` un `className` (`TextBox` de la valeur,
+  `TextButton` de la keycap).
+- Écarts connus avec la maquette : pas d'interlettrage ; mots du jeu gardés (« COUPÉE » au lieu de « Désactivée »,
+  « MOLETTE BAS » au lieu de « MOLETTE ↑ », couleurs du viseur de la palette du jeu) ; aide masquée sur une catégorie
+  sans choix (la maquette l'écrit partout).
+
 ## La direction précédente : « Ligne de mire »
 
 Encore valable pour les écrans pas encore passés en Podium (liste en tête de ce document).
@@ -261,7 +296,8 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   marquer l'actif ; `page.action(texte, action)` : actions en bas au centre, dans l'ordre des appels ; `page.choice` :
   choix en texte, os atténué au repos, os vif une fois choisi (`setSelected`), rouge d'impact au survol.
   `MenuPage.followTopbar` et les cotes `Edge`, `TitleY`, `TitleSize` servent à la colonne de gauche de l'accueil.
-- Réglages (`SettingsMenu.luau`) : catégories en onglets en boîte sous le titre (#308 ; avant, colonne à gauche avec
+- Réglages en partie (`SettingsModal.luau`, logique dans `SettingsMenu.luau` ; ceux du menu principal sont en Podium,
+  section « Réglages (charte Podium) ») : catégories en onglets en boîte sous le titre (#308 ; avant, colonne à gauche avec
   barre ambrée sur l'active, disposition C de #117), lignes de 46 px sur toute la largeur du bloc (nom, contrôle,
   valeur os à ombre, filet). Place : 9 lignes au plus par catégorie avant les actions (`MenuPage.ContentBottom`), pas de
   défilement ; une section qui ne tient pas devient une catégorie (VISEUR, #251). Un curseur sans décimale donne des
@@ -269,7 +305,7 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   changeraient au chargement). Contrôles : curseur (trace continue, poignée en pastille os, rouge au survol ; une barre segmentée ferait perdre
   la précision de la sensibilité) et choix fermé « ‹ VALEUR › ». RÉTABLIR remet la catégorie affichée à ses valeurs par
   défaut. Ajouter un réglage : une ligne dans `buildCategories` (avec son champ dans `PlayerSettings` pour qu'il soit
-  conservé) ; une catégorie sans réglage n'est pas créée.
+  conservé), elle apparaît dans les deux habillages ; une catégorie sans réglage n'est pas créée.
   TOUCHES (#100) : chaque ligne nomme l'action et la valeur donne le geste (choix de l'utilisateur : « Arme suivante :
   MOLETTE BAS », pas « Molette vers le haut : PRÉCÉDENTE »). « Arme suivante » (MOLETTE BAS par défaut) et « Arme
   précédente » (MOLETTE HAUT) portent le même réglage et se suivent ; AUCUNE coupe la molette. Les gestes de molette

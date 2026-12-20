@@ -11,6 +11,16 @@ return {
 	["VISEUR"] = "CROSSHAIR",
 	["APERÇU"] = "PREVIEW",
 
+	-- Page Podium (maquette H-Reglages)
+	["Enregistré aussitôt"] = "Saved instantly",
+	["{n} option"] = "{n} option",
+	["{n} options"] = "{n} options",
+	["CLIC SUR ‹ › POUR CHANGER"] = "CLICK ‹ › TO CHANGE",
+	["CLIC SUR UNE TOUCHE POUR CHANGER"] = "CLICK A KEY TO CHANGE",
+	["CHANGER"] = "CHANGE",
+	["CLAIR"] = "LIGHT",
+	["SOMBRE"] = "DARK",
+
 	-- Lignes
 	["Sensibilité"] = "Sensitivity",
 	["Multiplicateur lunette"] = "Scope multiplier",

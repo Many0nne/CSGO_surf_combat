@@ -266,9 +266,10 @@ function MainMenu.setPage(page: Page)
 	if rewardBlock then
 		rewardBlock.setTop(if page == "shop" then REWARD_SHOP_Y else REWARD_Y)
 	end
-	-- Inventaire et lobby : fond opaque, la scène n'est plus rendue ; ailleurs, le personnage au centre derrière le bloc
+	-- Pages Podium (Inventaire, lobby, Réglages) : fond opaque, la scène n'est plus rendue ; ailleurs, le personnage au
+	-- centre derrière le bloc
 	MenuScene.setCentered(page ~= "inventory")
-	MenuScene.setHidden(page == "inventory" or page == "lobby")
+	MenuScene.setHidden(page == "inventory" or page == "lobby" or page == "settings")
 	-- Quitter l'Inventaire : la remise à zéro reste en attente (aucune grille reconstruite), repeinte au retour
 	InventoryScreen.setActive(false)
 	if page ~= "inventory" then
