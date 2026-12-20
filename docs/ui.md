@@ -334,8 +334,8 @@ pures testées : `speedSegments`, `weaponBarShown`, `speedOverMenu`, `killFeedPa
 - **Piste écartée (décision de l'utilisateur, 20/12) : la confirmation « +1 · NOM » sous le viseur de la maquette.**
   Construite puis retirée : le kill est déjà signalé par le hitmarker, les sons, l'effet de kill et le kill feed.
 - **Lunette** (`ScopeOverlay`) : cercle de 960 px de diamètre (cotes 1080p, échelle de l'écran : 89 % de la hauteur en
-  16:9, au lieu de toute la hauteur avant), masque noir, fils noirs à 85 % de 3 px sur tout le cercle, point central
-  jaune de 12 px (plus d'estompe des branches). **On ne voit que la lunette** (décision de l'utilisateur, 20/12, contre la
+  16:9, au lieu de toute la hauteur avant), masque noir, fils noirs à 85 % de 3 px sur tout le cercle, rien au
+  centre (point jaune retiré, #805 ; plus d'estompe des branches). **On ne voit que la lunette** (décision de l'utilisateur, 20/12, contre la
   maquette Q-Lunette) : `HUDState.scoped` efface chrono, rang, série, bande de fin de manche, vitesse, barre d'armes,
   affichage des touches, kill feed (`HUDRules.hudMasked`, appliquée par `GameStateController.applyHudHidden`,
   `keyDisplayVisible` et `RoundHUD.applyTimerLayer`), classement et nom de la map (racine Podium de `RoundHUD`),
