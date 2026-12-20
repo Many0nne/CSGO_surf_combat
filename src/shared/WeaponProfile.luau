@@ -11,7 +11,12 @@ local WeaponProfile = {}
 -- celle de l'aperçu (marquages des skins lisibles), ses vignettes ont changé de flanc.
 -- Chaque viewmodel doit avoir sa référence, MeshPart visible enfant direct (contrôlé par tools/rbxm/verify_place.luau) :
 -- sans elle, le sens dépend des axes de la première pièce clonée.
-export type Reference = { part: string, tip: Vector3, up: Vector3 }
+-- `mirror` : comment montrer l'arme dans un rendu « vu de l'autre face » (UIKit.weaponSilhouette `mirrored`, pointe
+-- à gauche) : « back » (défaut) tourne la caméra sur l'autre flanc ; « front » garde la face montrée, pointe à
+-- droite ; « roll » garde la face et tourne l'image d'un demi-tour, pointe à gauche (arme dont l'autre flanc est nu :
+-- MIASMA, #802).
+export type Mirror = "back" | "front" | "roll"
+export type Reference = { part: string, tip: Vector3, up: Vector3, mirror: Mirror? }
 WeaponProfile.REFERENCES = {
 	AWP = { part = "Barrel", tip = Vector3.new(1, 0, 0), up = Vector3.new(0, 1, 0) },
 	-- Balisong (#725) : Model publié (pointe à -Z local, dos à +Y) ; Handle invisible au pivot, d'où la lame
@@ -20,10 +25,19 @@ WeaponProfile.REFERENCES = {
 	Karambit = { part = "Handle", tip = Vector3.new(0, 0, -1), up = Vector3.new(0, 1, 0) },
 	M9Bayonet = { part = "Handle", tip = Vector3.new(0, 0, 1), up = Vector3.new(1, 0, 0) },
 	-- MIASMA (#694) : repère de l'arme (miasma.json), Handle = Bande du manche ; pointe à -Y, dos à +X : face de l'œil vue
-	Miasma = { part = "Handle", tip = Vector3.new(0, -1, 0), up = Vector3.new(1, 0, 0) },
+	-- Retour de l'utilisateur (#802) : vue de l'autre flanc, l'épée était « retournée » (dos nu, sans l'œil) ; choix de
+	-- l'utilisateur : face à l'œil, pointe à gauche comme les autres armes, image tournée d'un demi-tour
+	Miasma = { part = "Handle", tip = Vector3.new(0, -1, 0), up = Vector3.new(1, 0, 0), mirror = "roll" },
 } :: { [string]: Reference }
 
 local warned: { [string]: boolean } = {} -- viewmodels déjà signalés sans pièce de référence (un avertissement chacun)
+
+-- Cette méthode permet de donner la façon de montrer une arme vue « de l'autre face » (« back », « front » ou « roll »,
+-- voir Reference) lorsqu'un rendu pointe à gauche est posé.
+function WeaponProfile.mirrorOf(viewmodelName: string): Mirror
+	local reference = WeaponProfile.REFERENCES[viewmodelName]
+	return reference and reference.mirror or "back"
+end
 
 -- Cette méthode permet de donner le repère de profil et l'étendue (X longueur, Y hauteur, Z épaisseur) d'une arme de boîte
 -- `box`, `size` lorsqu'un rendu la pose ; sans référence : axes triés par longueur, X = Y × Z (vignettes d'avant #429).

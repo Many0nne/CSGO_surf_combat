@@ -24,7 +24,13 @@ jeu ») a été annulée par #791 ; son code reste sur `origin/archive/refonte-u
 - **Un px CSS n'est pas un TextSize** (mesuré dans Studio, `GetTextBoundsAsync` contre la maquette) : Roblox dessine
   Oswald 1,45 fois plus petit et Roboto Condensed 1,13 fois. `UIKit.podiumText({ css = …, kind = "display" | "body" })`
   convertit ; au-delà de TextSize 100 (plafond Roblox), une `UIScale` « PodiumGrow » agrandit le texte (sa `Size` doit
-  être en Offset). Pas d'interlettrage dans Roblox : les textes à +0,04 à +0,12 em sont 5 à 8 % moins larges que la
+  être en Offset). **Piège : un texte agrandi est flou** (#802, mesuré sur les bords d'un « I » Oswald 700) : Roblox
+  dessine un texte à sa taille finale à l'écran (TextSize 50 sous une UIScale de 2 = net comme TextSize 100), mais jamais
+  au-delà d'environ 100 px ; au-dessus, la UIScale étire une image de 100 px (bords de 2 à 3 px au lieu de 1).
+  `TextScaled`, `UITextSizeConstraint` et `<font size>` en RichText plafonnent pareil. Un gros titre fixe se pose donc en
+  image : « SURF FFA » du lobby (`tools/ui/make_title_image.py`, ci-dessous). Les gros titres dynamiques (nom de skin,
+  vainqueur, map, ÉLIMINÉ, de x 1,4 à x 2,3) restent agrandis, flous mais moins visibles sur fond sombre : #803 (pistes
+  écartées pour l'instant : police bitmap publiée une fois, ou plafond à TextSize 100, plus petit que la maquette). Pas d'interlettrage dans Roblox : les textes à +0,04 à +0,12 em sont 5 à 8 % moins larges que la
   maquette (accepté). Plancher : sous l'échelle 0,7, un texte de 16 px ne descend plus sous 11,2 px réels
   (`PodiumRules.flooredCss`, sans saut de taille à 0,7).
 - **Inclinaison** (`UIKit.slant`) : un rectangle tourné de 12° dans un cadre `ClipsDescendants` qui le coupe en haut et en
@@ -47,7 +53,8 @@ jeu ») a été annulée par #791 ; son code reste sur `origin/archive/refonte-u
   large, cela n'arrive pas en 16:9, 16:10, 4:3 ni 21:9 aujourd'hui. Mesuré dans Studio (centre du groupe / largeur de
   l'écran) : 50,0 % en 16:9, 49,9 % en 16:10, 50,0 % en 21:9 (44,7 %, 45,1 % et 34,1 % à x 402). Onglet ouvert en blanc
   souligné d'un trait jaune incliné de 6 px ; JOUER en bloc jaune, cerné d'encre puis de blanc quand le lobby est
-  ouvert. Dollars à droite ; gemmes seulement avec `SHOP_ENABLED` (décision de l'utilisateur). Message ponctuel
+  ouvert. Dollars à droite, liasse de billets d'avant la refonte (#752, 36 px, `UIKit.podiumCurrency` ; retour de
+  l'utilisateur #802 : le rectangle vert 24 x 16 de la maquette « n'est pas l'icône d'avant ») ; gemmes seulement avec `SHOP_ENABLED` (décision de l'utilisateur). Message ponctuel
   (`MainMenu.showNotice`) sous la barre, sur une pastille d'encre. Écart accepté : pas d'interlettrage.
 
 ## Inventaire (charte Podium)
@@ -64,7 +71,8 @@ Onglet INVENTAIRE (ex-ARMES ; page d'accueil du menu jusqu'à l'étape Lobby, qu
   numéro, nom, skin équipé (« Irezumi » ; plusieurs couteaux : « M9 Bayonet Couchant ») et son rendu ; filtres Tous puis
   ◆◆◆◆ à ◆ avec leur compteur, trait jaune sous l'actif ; grille de 3 cartes de 135 px qui défile (coin haut droit coupé de
   24 px, barre de rareté de 6 px à gauche, rendu, nom, losanges, pastille ÉQUIPÉ jaune ; regardée : fond plus clair et
-  anneau blanc de 3 px ; survol : fond `CardHover`, carte levée de 3 px). Pas de bandeau CAISSES tant que `SHOP_ENABLED`
+  anneau blanc de 3 px, prolongé le long du coin coupé par `UIKit.cutCornerEdge` (#802 : les deux bouts se rejoignent) ;
+  survol : fond `CardHover`, carte levée de 3 px). Pas de bandeau CAISSES tant que `SHOP_ENABLED`
   est faux.
 - **Ordre** (décision de l'utilisateur) : les d'origine, l'équipée, puis du plus rare au plus courant, ordre du catalogue
   à rareté égale. **Couteaux** (décision du 18/12) : une seule grille, une carte d'origine par couteau possédé, nommée par
@@ -79,7 +87,10 @@ Onglet INVENTAIRE (ex-ARMES ; page d'accueil du menu jusqu'à l'étape Lobby, qu
   cartes n'en ont pas (coût par image). **Karambit couché sur les cartes et l'emplacement** (`lie`, retour de
   l'utilisateur : debout, il paraissait plus petit et plus loin que les autres couteaux) : une arme plus haute que longue
   dans `WeaponProfile` est tournée d'un quart de tour à l'image, lame à gauche et anneau à droite comme le manche des
-  autres ; le grand rendu le garde debout (validé tel quel), `WeaponProfile` n'est pas touché.
+  autres ; le grand rendu le garde debout (validé tel quel), `WeaponProfile` n'est pas touché. **MIASMA vu de sa face à
+  l'œil** (#802 : vue de l'autre flanc, l'épée paraissait « retournée », dos nu) : `mirror = "roll"` dans
+  `WeaponProfile.REFERENCES` : sur tous les rendus pointe à gauche (Inventaire, lobby, shop, barre d'armes), même face
+  que le viewmodel, image tournée d'un demi-tour (choix de l'utilisateur ; `"front"`, pointe à droite, écarté).
 - **Logique** : seuls les items possédés ; un clic regarde, ÉQUIPER équipe (remote `EquipItem`, l'écran suit la
   réponse du serveur, pas d'affichage optimiste) ; touches des emplacements (1 et 2, réglables), R1 / L1 à la manette,
   molette (sur la grille, ou une rangée par cran ailleurs sur la page). Quitter la page ramène SNIPER, Tous, l'équipé.
@@ -131,7 +142,10 @@ des amis, de l'invitation, du suivi et du lancement inchangée (section « Lobby
   Bandeau « TON LOADOUT · AWP IREZUMI · KARAMBIT · MODIFIER → » (noms du catalogue, `LobbyRules.loadoutLine`) ; un clic
   sur le loadout ouvre l'Inventaire.
 - **Mode et lancement** (ancrés en bas à droite : 66 / 54, 900 px) : pastille « MODE · FREE FOR ALL » (mot du HUD),
-  « SURF FFA » Oswald 168 à ombre, « COMBAT DE SURF », 5 statistiques (KILLS, MORTS, K/M, ROUNDS, VICTOIRES, ordre et
+  « SURF FFA » Oswald 168 à ombre (**en image** depuis #802, texte agrandi flou : `assets/ui/lobby/titre_surf_ffa.png`,
+  Decal 97465250971967 (son image : 95959383440610, l'id posé dans le code), faite par `tools/ui/make_title_image.py` à 3 fois la maquette, les deux mots empilés car Roblox
+  réduit une image à 1024 px ; police à 164 px et place de chaque lettre relevées sur une capture du TextLabel d'avant,
+  au pixel ; Pillow sans raqm ignore le crénage d'Oswald, d'où une lettre à la fois), « COMBAT DE SURF », 5 statistiques (KILLS, MORTS, K/M, ROUNDS, VICTOIRES, ordre et
   mots d'avant, « — » tant qu'inconnues) en cases inclinées d'encre à 55 %, puis la ligne d'état et LANCER (jaune, 96 px,
   Oswald 45, ombre d'encre décalée de 9 px ; gris `Card2` quand on attend l'hôte ou pendant l'entrée en partie).
 - **Navigation** (`GameStateController`) : chaque onglet ferme l'écran ouvert (`closeScreens`) puis ouvre le sien ; un
@@ -165,7 +179,8 @@ réglages en cours à son ouverture : un changement fait dans l'autre s'y voit.
 - **Colonne** (x 48, y 126, 720 px) : « RÉGLAGES » (Oswald 51) et « Enregistré aussitôt » ; une ligne de 75 px par
   catégorie tous les 84 px, dans l'ordre de la maquette (GÉNÉRAL, GRAPHISMES, MOUVEMENT, SOURIS, MANETTE, SON, TOUCHES,
   VISEUR) : nom Oswald 600 28, compte « n options » (lignes montrées : TOUCHES suit les armes équipées) en Roboto 700
-  18 ; ouverte en jaune à texte d'encre avec filet d'encre de 8 px à gauche, survol `#22252E` (décision de
+  18 ; ouverte en jaune à texte d'encre sur toute la ligne (#802 : le filet d'encre de 8 px à gauche de la maquette
+  la faisait « rétrécir d'un seul côté » ; aussi pour les rubriques d'Infos, même `listRow`), survol `#22252E` (décision de
   l'utilisateur : bien visible ; la maquette éclaircit seulement de 12 %, invisible). RÉTABLIR (bouton fantôme
   incliné, contour blanc à 40 %) en bas de la colonne : remet la catégorie ouverte. **Pas de RETOUR** (la maquette n'en
   a pas) : on quitte par la barre du haut, Échap ou la touche du menu, qui ramènent au lobby comme avant.
@@ -458,7 +473,7 @@ restriction (#395), de réponse gardée (#400) et d'ouverture de test inchangée
 - **Colonne** (x 48, y 126, 732 px) : « SHOP · Caisses de skins » ; un groupe par monnaie (CAISSES EN DOLLARS puis EN
   GEMMES, groupe vide masqué : il n'y a pas de caisse en dollars) ; lignes de 87 px tous les 96 (fond `Card`, choisie en
   blanc à texte d'encre, survol `#22252E`) : caisse rendue 108 x 69, nom Oswald 28, prix Roboto 700 24 et l'icône
-  Podium de la monnaie (rectangle vert, losange bleu, comme la barre). PACKS DE GEMMES · VOIR → en bas (fantôme incliné,
+  Podium de la monnaie (liasse des dollars, losange bleu des gemmes, comme la barre). PACKS DE GEMMES · VOIR → en bas (fantôme incliné,
   contour blanc à 25 %), seulement si les packs sont ouvrables (joueur connu non restreint, vrais ids ou Studio).
 - **Barre du haut** : « + » jaune incliné 51 x 45 après les gemmes, seulement sur la page Shop et aux mêmes conditions
   (`MainMenu.setGemPlus`) ; il ouvre aussi la fenêtre des packs. La récompense du jour ne se décale plus au shop.

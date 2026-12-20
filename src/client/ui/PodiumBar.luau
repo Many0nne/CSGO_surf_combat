@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Locale = require(Shared:WaitForChild("Locale"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
+local WalletRules = require(Shared:WaitForChild("WalletRules"))
 local PodiumRules = require(script.Parent.PodiumRules)
 local UIKit = require(script.Parent.UIKit)
 
@@ -49,8 +50,6 @@ local WALLET_RIGHT = 42
 local WALLET_GAP = 30
 local WALLET_ICON_GAP = 12
 local WALLET_CSS = 26
-local DOLLAR_ICON = Vector2.new(24, 16)
-local GEM_ICON = 16
 local PLUS_SIZE = Vector2.new(51, 45) -- « + » des packs de gemmes (F-Shop.html), Oswald 700 30
 local PLUS_CSS = 30
 local PLUS_GAP = 27 -- écart des monnaies sur la page Shop (F-Shop : 27, les autres maquettes : 30)
@@ -203,23 +202,12 @@ local function wallet(row: Frame, name: string, order: number, gem: boolean): (T
 		Padding = UDim.new(0, WALLET_ICON_GAP),
 		Parent = item,
 	})
-	local diagonal = GEM_ICON * math.sqrt(2)
-	local icon = UIKit.frame({
-		Name = "Icon",
-		BackgroundTransparency = 1,
-		Size = if gem then UDim2.fromOffset(diagonal, diagonal) else UDim2.fromOffset(DOLLAR_ICON.X, DOLLAR_ICON.Y),
-		LayoutOrder = 1,
-		Parent = item,
-	})
-	UIKit.frame({
-		Name = "Shape",
-		BackgroundColor3 = if gem then PC.Gems else PC.Dollars,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = if gem then UDim2.fromOffset(GEM_ICON, GEM_ICON) else UDim2.fromScale(1, 1),
-		Rotation = if gem then 45 else 0,
-		Parent = icon,
-	})
+	-- Liasse de billets d'avant la refonte pour les dollars (retour de l'utilisateur, #802), losange bleu pour les gemmes
+	local icon = UIKit.podiumCurrency(
+		item,
+		if gem then WalletRules.GEMS else WalletRules.DOLLARS,
+		{ Name = "Icon", LayoutOrder = 1 }
+	)
 	local amount = UIKit.podiumText({
 		Name = "Amount",
 		Text = "",

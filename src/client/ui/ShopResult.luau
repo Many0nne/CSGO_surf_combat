@@ -107,7 +107,6 @@ local inventoryBox: Frame
 local reopenFill: Frame
 local reopenLabel: TextLabel
 local reopenIcon: Frame
-local reopenShape: Frame
 local reopenHit: TextButton
 local reopenEnabled = true
 local statusBox: Frame
@@ -421,25 +420,8 @@ local function buildButtons(column: Frame)
 	local secondSize = Vector2.new(SECOND_WIDTH, SECOND_HEIGHT)
 	local _, rFill, rHit, rLabel = slantButton(column, "Reopen", "ROUVRIR", "ghost", secondTop, secondSize, SECOND_CSS)
 	reopenFill, reopenHit, reopenLabel = rFill, rHit, rLabel
-	local diagonal = 16 * math.sqrt(2)
-	reopenIcon = UIKit.frame({
-		Name = "Currency",
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(diagonal, diagonal),
-		LayoutOrder = 2,
-		ZIndex = 4,
-		Parent = reopenLabel.Parent,
-	})
-	reopenShape = UIKit.frame({
-		Name = "Shape",
-		BackgroundColor3 = PC.Text,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(16, 16),
-		Rotation = 45,
-		ZIndex = 4,
-		Parent = reopenIcon,
-	})
+	reopenIcon =
+		UIKit.podiumCurrency(reopenLabel.Parent :: Instance, WalletRules.GEMS, { LayoutOrder = 2, ZIndex = 4 }, PC.Text)
 	reopenHit.Activated:Connect(function()
 		if reopenEnabled then
 			actions.reopen()
@@ -635,14 +617,10 @@ function ShopResult.setReopen(enabled: boolean, busy: boolean)
 	reopenEnabled = enabled
 	reopenHit.Active = enabled
 	reopenLabel.TextColor3 = if enabled then PC.Text else PC.Text3
-	reopenShape.BackgroundColor3 = reopenLabel.TextColor3
+	UIKit.setPodiumCurrencyColor(reopenIcon, reopenLabel.TextColor3, not enabled)
 	reopenIcon.Visible = not (busy or shown.test)
 	if crate then
-		local gem = ShopCatalog.currencyOf(crate) == WalletRules.GEMS
-		local diagonal = 16 * math.sqrt(2)
-		reopenIcon.Size = if gem then UDim2.fromOffset(diagonal, diagonal) else UDim2.fromOffset(24, 16)
-		reopenShape.Size = if gem then UDim2.fromOffset(16, 16) else UDim2.fromScale(1, 1)
-		reopenShape.Rotation = if gem then 45 else 0
+		UIKit.setPodiumCurrency(reopenIcon, ShopCatalog.currencyOf(crate))
 	end
 	if not enabled then
 		reopenFill.BackgroundTransparency = 1
