@@ -128,12 +128,17 @@ try {
       elseif (Test-RecentSession $s) { $recentUnresolved = $true }
     }
     # Session qui tient le verrou Studio de la branche, inscrite ou non (relecteur, thread lance dans un worktree existant) :
-    # comptee comme utilisatrice. Transcript recent : elle travaille, meme si T3 montre son thread au repos entre deux runs (#718).
+    # elle epargne la branche tant qu'elle travaille (thread actif, ou transcript recent si T3 la montre au repos entre deux
+    # runs). Elle ne fait que garder : ses threads ne comptent pas dans la decision d'arreter ou de supprimer (#718).
     $lock = Get-StudioLock
     if ($lock -and $lock.branch -eq $branch) {
       if ($lock.session -and (Test-RecentSession $lock.session)) { continue }
-      $held = @(@($lock.thread) + @(if ($lock.session) { Invoke-T3Threads thread-of $lock.session }))
-      foreach ($t in $held) { if ($t -and $t -notin $threads) { $threads += $t } }
+      $held = @(@($lock.thread) + @(if ($lock.session) { Invoke-T3Threads thread-of $lock.session }) | Where-Object { $_ } | Select-Object -Unique)
+      if ($held) {
+        $heldStates = Invoke-T3Threads status @held | ConvertFrom-Json
+        # Statut illisible : detenteur considere actif, comme les threads inscrits (#697).
+        if (-not $heldStates -or @($held | Where-Object { $heldStates.$_ -eq 'active' })) { continue }
+      }
     }
     # Thread T3 tout juste lance : le lien session -> thread n'est ecrit qu'apres son premier tour.
     if ($recentUnresolved) { continue }

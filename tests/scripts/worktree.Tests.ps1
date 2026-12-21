@@ -450,8 +450,10 @@ Describe 'csgo-worktree-cleanup.ps1 : decisions' {
 # delegue au repos (settled) y figurait.
 Describe 'csgo-worktree-cleanup.ps1 : verrou Studio tenu pendant le nettoyage (#718)' {
   $sb = New-Sandbox
-  $sessions = @{ 'S-del' = 'T-del'; 'S-rev' = 'T-rev'; 'S-old' = 'T-old'; 'S-oth' = 'T-oth' }
-  Set-FakeT3 $sb -Sessions $sessions -Threads @{ 'T-del' = 'settled'; 'T-rev' = 'active'; 'T-old' = 'settled'; 'T-oth' = 'active' }
+  $sessions = @{ 'S-del' = 'T-del'; 'S-rev' = 'T-rev'; 'S-old' = 'T-old'; 'S-oth' = 'T-oth'; 'S-fin' = 'T-fin' }
+  Set-FakeT3 $sb -Sessions $sessions -Threads @{
+    'T-del' = 'settled'; 'T-rev' = 'active'; 'T-old' = 'settled'; 'T-oth' = 'active'; 'T-fin' = 'settled'
+  }
   $relu = Get-SbPaths $sb 'feature/9-relu'
   $rel = Get-SbPaths $sb 'feature/9-relance'
   $neuve = Get-SbPaths $sb 'feature/9-neuve'
@@ -472,10 +474,23 @@ Describe 'csgo-worktree-cleanup.ps1 : verrou Studio tenu pendant le nettoyage (#
     (Invoke-Wt $sb @('feature/9-autre', '-AcquireStudio') 'S-oth').Code | Should Be 2
   }
 
-  It 'thread inscrit, au repos plusieurs jours, relance pendant une reservation : Rojo et verrou gardes' {
-    (Invoke-Wt $sb @('feature/9-relu', '-ReleaseStudio')).Code | Should Be 0
-    # Relance : la session relance Rojo et reecrit son transcript, mais T3 montre encore le thread settled entre deux runs.
+  It 'Rojo du detenteur mort : une autre branche reprend le verrou, meme si son thread travaille' {
+    Stop-Process -Id $rojoRelu -Force; Start-Sleep -Milliseconds 300
+    $r = Invoke-Wt $sb @('feature/9-autre', '-AcquireStudio') 'S-oth'
+    $r.Code | Should Be 0
+    $r.Output | Should Match 'Rojo arrete'
+  }
+
+  It 'la session qui tient le verrou le deplace sur une autre de ses branches' {
     $script:rojoRel = Start-Dummy $sb; Set-Content $rel.Pid $script:rojoRel
+    $r = Invoke-Wt $sb @('feature/9-relance', '-AcquireStudio') 'S-oth'
+    $r.Code | Should Be 0
+    (Get-Content $rel.Lock -Raw | ConvertFrom-Json).branch | Should Be 'feature/9-relance'
+  }
+
+  It 'thread inscrit, au repos plusieurs jours, relance pendant une reservation : Rojo et verrou gardes' {
+    # Relance : la session reecrit son transcript et reprend le verrou de sa branche, mais T3 montre encore son thread
+    # settled entre deux runs.
     Set-SbTranscript $sb 'S-old' 0
     (Invoke-Wt $sb @('feature/9-relance', '-AcquireStudio') 'S-old').Code | Should Be 0
     Invoke-Cleanup $sb | Out-Null
@@ -498,6 +513,19 @@ Describe 'csgo-worktree-cleanup.ps1 : verrou Studio tenu pendant le nettoyage (#
     Set-SbTranscript $sb 'S-neuve' 0
     Invoke-Cleanup $sb | Out-Null
     Test-Alive $rojoNeuve | Should Be $true
+  }
+
+  It 'worktree d''une session hors T3, verrou laisse par un thread termine, PR mergee : rien n''est supprime' {
+    $term = Get-SbPaths $sb 'feature/9-terminal'
+    Invoke-Wt $sb @('feature/9-terminal', '-NoUp', '-Slot', '634') 'S-term' | Out-Null
+    Set-SbTranscript $sb 'S-term' 120
+    $rojoTerm = Start-Dummy $sb; Set-Content $term.Pid $rojoTerm
+    (Invoke-Wt $sb @('feature/9-terminal', '-AcquireStudio') 'S-fin').Code | Should Be 0
+    $sha = Add-SbCommit $sb 'feature/9-terminal' -Push
+    Set-FakeGh $sb -Prs @{ 'feature/9-terminal' = @(@{ number = 9; state = 'MERGED'; headRefOid = $sha }) }
+    Invoke-Cleanup $sb | Out-Null
+    $term.Dir | Should Exist
+    Test-Alive $rojoTerm | Should Be $true
   }
 
   Remove-Sandbox $sb

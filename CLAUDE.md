@@ -166,9 +166,10 @@ par un verrou, `worktrees/.run/studio.lock`. Faire d'abord tout ce qui se passe 
   Sinon (plugin officiel, Studio en Play), la réservation indique s'il faut faire Disconnect et le port à saisir.
   Il ne suit que la place publiée de CSGO (ouverte depuis Roblox, pas un `.rbxlx` local) : cf. son README.
 - Le verrou retient la session qui l'a pris (et son thread T3) : tant qu'elle travaille (thread actif, ou transcript
-  écrit depuis moins de 30 min), ni une autre branche ni le nettoyage n'y touchent. Sinon, il est repris d'office si son
-  détenteur n'a plus de worktree, plus de Rojo ou plus de thread T3 actif : un agent qui s'arrête sans libérer ne bloque
-  pas les autres.
+  écrit depuis moins de 30 min), le nettoyage n'arrête pas son Rojo et une autre branche ne le reprend pas. Il est repris
+  d'office si son worktree est supprimé ou son Rojo arrêté, ou si ni elle ni les threads inscrits de la branche ne sont
+  plus actifs : un agent qui s'arrête sans libérer ne bloque pas les autres. La session qui le tient peut le déplacer
+  sur une autre branche.
 - Une tâche qui attend l'avis de l'utilisateur garde le verrou jusqu'à son retour : regrouper ces demandes.
 - Blender : la session avec interface (MCP `blender`) est unique et sert une tâche à la fois. Les traitements par
   script passent par `blender -b --factory-startup` (un processus par commande, parallélisable), cf. `docs/maps.md` et

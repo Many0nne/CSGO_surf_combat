@@ -38,8 +38,9 @@
   .\scripts\csgo-worktree.ps1 feature/x -ReleaseStudio                # libere (aussi fait par -Stop et -Remove)
   .\scripts\csgo-worktree.ps1 feature/x -StudioStatus                 # detenteur actuel et port auquel Studio est connecte
   Le verrou retient la session Claude qui l'a pris (et son thread T3) : tant qu'elle travaille (thread actif, ou transcript
-  ecrit depuis moins de 30 min), ni le nettoyage ni une autre branche n'y touchent, meme si elle n'est pas inscrite (#718).
-  Sinon, il est repris d'office si son detenteur n'a plus de worktree, plus de Rojo, ou plus de thread T3 actif.
+  ecrit depuis moins de 30 min), le nettoyage n'arrete pas son Rojo et une autre branche ne le reprend pas, meme si elle
+  n'est pas inscrite (#718). Il est repris d'office si son worktree est supprime ou son Rojo arrete, ou si ni elle ni les
+  threads inscrits de la branche ne sont plus actifs. La session qui le tient peut le deplacer sur une autre branche.
 #>
 param(
   [Parameter(Position = 0, Mandatory = $true)][string]$Branch,
@@ -237,12 +238,14 @@ function Test-StudioHolderActive($Lock) {
 function Get-StudioLockStaleReason($Lock) {
   $holderSlug = $Lock.branch -replace '[^A-Za-z0-9._-]', '-'
   if (-not (Test-Path (Join-Path $worktrees "csgo-$holderSlug"))) { return 'worktree supprime' }
-  # Session qui a pris le verrou encore au travail, inscrite ou non au registre : verrou garde (#718).
-  if (Test-StudioHolderActive $Lock) { return $null }
+  # La session qui demande Studio tient deja le verrou (pour une autre branche) : elle le deplace.
+  if ($env:CLAUDE_CODE_SESSION_ID -and $Lock.session -eq $env:CLAUDE_CODE_SESSION_ID) { return 'meme session' }
   $holderPid = Join-Path $runDir "$holderSlug.pid"
   if (-not ((Test-Path $holderPid) -and (Get-Process -Id ([int](Get-Content $holderPid)) -ErrorAction SilentlyContinue))) {
     return 'Rojo arrete'
   }
+  # Session qui a pris le verrou encore au travail, inscrite ou non au registre : verrou garde (#718).
+  if (Test-StudioHolderActive $Lock) { return $null }
   $entry = Get-Owners | Where-Object { $_.branch -eq $Lock.branch } | Select-Object -First 1
   $threads = @($entry.threads | Where-Object { $_ })
   if ($threads) {
