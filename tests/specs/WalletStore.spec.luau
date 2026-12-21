@@ -260,6 +260,7 @@ return function(T, Loader)
 			Daily = loader:require("src/server/DailyRewardService"),
 			Policy = loader:require("src/server/PaidRandomPolicy"),
 			Catalog = loader:require("src/shared/ShopCatalog"),
+			Rules = loader:require("src/shared/InventoryRules"),
 		}
 		server.Inventory.init({ Name = "EquipItem", OnServerEvent = makeSignal() }, function()
 			return false
@@ -1206,9 +1207,11 @@ return function(T, Loader)
 		end)
 	end)
 
-	-- Tirages de la caisse AWP série 1 (chances 72 / 20 / 6 / 2, #554) : le roll 72 tire MUE (RARE), un roll de 10 MAQUIS (COMMUN)
-	local AWP1 = "crate.awp.serie1"
-	local ROLL_IMPACT = 72
+	-- Tirages de la caisse premium de la saison 1 (#730, chances 72 / 20 / 6 / 2) : le roll 72,5 tire MUE (RARE), un roll
+	-- de 10 TARTAN (COMMUN)
+	local PREMIUM = "crate.season1.premium"
+	local BASIC = "crate.season1.basic"
+	local ROLL_IMPACT = 72.5
 
 	-- Cette méthode permet de savoir si un skin est dans les items stockés d'un joueur lorsqu'un test vérifie un achat.
 	local function storedHas(ds, userId: number, id: string): boolean
@@ -1229,7 +1232,7 @@ return function(T, Loader)
 				local server = makeServer(sched, ds)
 				local alice = server.join(1)
 				ds.latency = 1
-				local buy = server.buy(alice, AWP1, ROLL_IMPACT)
+				local buy = server.buy(alice, PREMIUM, ROLL_IMPACT)
 				T.expect(not buy.done, "attend l'écriture")
 				sched.advance(1)
 				T.expect(buy.done)
@@ -1253,7 +1256,7 @@ return function(T, Loader)
 			seed(ds, 1, 0, 600, { "skin.awp.mue" })
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
-			local buy = server.buy(alice, AWP1, ROLL_IMPACT)
+			local buy = server.buy(alice, PREMIUM, ROLL_IMPACT)
 			T.expectEqual(buy.reply.ok, true)
 			T.expectEqual(buy.reply.added, false)
 			T.expectEqual(buy.reply.refund, REFUND_RARE)
@@ -1270,7 +1273,7 @@ return function(T, Loader)
 			seed(ds, 1, 1000000, 99)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
-			local buy = server.buy(alice, AWP1, ROLL_IMPACT)
+			local buy = server.buy(alice, PREMIUM, ROLL_IMPACT)
 			T.expectEqual(buy.reply.ok, false)
 			T.expectEqual(buy.reply.reason, "insufficient")
 			T.expectEqual(ds.writes, 0)
@@ -1285,7 +1288,7 @@ return function(T, Loader)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			seed(ds, 1, 0, 50)
-			local buy = server.buy(alice, AWP1, ROLL_IMPACT)
+			local buy = server.buy(alice, PREMIUM, ROLL_IMPACT)
 			T.expectEqual(buy.reply.reason, "insufficient")
 			T.expectEqual(alice.attributes.Gems, 50, "copie locale recalée")
 		end)
@@ -1299,8 +1302,8 @@ return function(T, Loader)
 			local onA = serverA.join(1)
 			local onB = serverB.join(1)
 			ds.latency = 1
-			local buyA = serverA.buy(onA, AWP1, 10)
-			local buyB = serverB.buy(onB, "crate.m9.serie1", 10)
+			local buyA = serverA.buy(onA, PREMIUM, 10)
+			local buyB = serverB.buy(onB, PREMIUM, 10)
 			sched.advance(5)
 			T.expect(buyA.done and buyB.done)
 			local passed = (if buyA.reply.ok then 1 else 0) + (if buyB.reply.ok then 1 else 0)
@@ -1318,7 +1321,7 @@ return function(T, Loader)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			ds.failures = 4 -- trois essais d'écriture, puis la lecture de vérification
-			local buy = server.buy(alice, AWP1, ROLL_IMPACT)
+			local buy = server.buy(alice, PREMIUM, ROLL_IMPACT)
 			sched.advance(10)
 			T.expect(buy.done)
 			T.expectEqual(buy.reply.ok, false)
@@ -1337,7 +1340,7 @@ return function(T, Loader)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			ds.commitThenFail = 1
-			local buy = server.buy(alice, AWP1, ROLL_IMPACT)
+			local buy = server.buy(alice, PREMIUM, ROLL_IMPACT)
 			sched.advance(10)
 			T.expect(buy.done)
 			T.expectEqual(buy.reply.ok, true)
@@ -1357,7 +1360,7 @@ return function(T, Loader)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			ds.commitThenFail = 1
-			local buy = server.buy(alice, AWP1, ROLL_IMPACT)
+			local buy = server.buy(alice, PREMIUM, ROLL_IMPACT)
 			sched.advance(10)
 			T.expectEqual(buy.reply.ok, true)
 			T.expectEqual(buy.reply.added, false)
@@ -1373,15 +1376,15 @@ return function(T, Loader)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			ds.latency = 1
-			local first = server.buy(alice, AWP1, ROLL_IMPACT)
-			local second = server.buy(alice, AWP1, ROLL_IMPACT)
+			local first = server.buy(alice, PREMIUM, ROLL_IMPACT)
+			local second = server.buy(alice, PREMIUM, ROLL_IMPACT)
 			T.expect(second.done, "refusé tout de suite")
 			T.expectEqual(second.reply.reason, "busy")
 			sched.advance(2)
 			T.expectEqual(first.reply.ok, true)
 			T.expectEqual(storedBalance(ds, 1, "gems"), 1900, "un seul débit")
 			-- Le tour est rendu : un achat suivant passe
-			local third = server.buy(alice, AWP1, 10)
+			local third = server.buy(alice, PREMIUM, 10)
 			sched.advance(2)
 			T.expectEqual(third.reply.ok, true)
 			T.expectEqual(storedBalance(ds, 1, "gems"), 1800)
@@ -1390,25 +1393,21 @@ return function(T, Loader)
 		T.it("tout le contenu déjà possédé : refus `owned` avant tout tirage, rien d'écrit", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 0, 600, {
-				"skin.awp.balise",
-				"skin.awp.maquis",
-				"skin.awp.trempe",
-				"skin.awp.epure",
-				"skin.awp.tartan",
-				"skin.awp.banche",
-				"skin.awp.orage",
-				"skin.awp.mue",
-				"skin.awp.circuit",
-				"skin.awp.pan",
-			})
 			local server = makeServer(sched, ds)
+			-- Tous les skins de la saison sauf les légendaires : la basique (sans légendaire, #730) est complète
+			local skins = {}
+			for _, row in server.Catalog.contents(server.Catalog.crate(PREMIUM), server.Rules.ITEMS) do
+				if row.rarity.id ~= "legendary" then
+					table.insert(skins, row.skin)
+				end
+			end
+			seed(ds, 1, 30000, 600, skins)
 			local alice = server.join(1)
-			local buy = server.buy(alice, AWP1, ROLL_IMPACT)
+			local buy = server.buy(alice, BASIC, ROLL_IMPACT)
 			T.expectEqual(buy.reply.reason, "owned")
 			T.expectEqual(ds.writes, 0)
-			T.expectEqual(storedBalance(ds, 1, "gems"), 600)
-			T.expectEqual(server.buy(alice, "crate.m9.serie1", 10).reply.ok, true, "l'autre arme reste en vente")
+			T.expectEqual(storedBalance(ds, 1), 30000)
+			T.expectEqual(server.buy(alice, PREMIUM, 99.5).reply.ok, true, "la premium donne encore un légendaire")
 		end)
 
 		T.it("inventaire pas chargé, caisse inconnue : refus sans écriture", function()
@@ -1418,7 +1417,7 @@ return function(T, Loader)
 			ds.latency = 5
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
-			local early = server.buy(alice, AWP1, ROLL_IMPACT)
+			local early = server.buy(alice, PREMIUM, ROLL_IMPACT)
 			T.expectEqual(early.reply.reason, "loading")
 			sched.advance(5)
 			local unknown = server.buy(alice, "crate.inconnue", ROLL_IMPACT)
@@ -1432,7 +1431,7 @@ return function(T, Loader)
 			ds.data["1"] = { schemaVersion = 99, items = {}, wallet = { dollars = 0, gems = 600 } }
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
-			local buy = server.buy(alice, AWP1, ROLL_IMPACT)
+			local buy = server.buy(alice, PREMIUM, ROLL_IMPACT)
 			T.expectEqual(buy.reply.reason, "loading")
 			T.expectEqual(ds.data["1"].schemaVersion, 99, "rien de réécrit")
 		end)
@@ -1444,23 +1443,23 @@ return function(T, Loader)
 				local ds = makeDataStore(sched)
 				seed(ds, 1, 25000, 500)
 				local server = makeServer(sched, ds)
-				-- Caisse basique de test : même contenu que la série 1 de l'AWP, payée 20 000 $
-				local basic = table.clone(server.Catalog.crate(AWP1))
-				basic.id = "crate.awp.basique"
-				basic.range = "basic"
-				basic.price = server.Catalog.BASIC_PRICE
-				table.insert(server.Catalog.CRATES, basic)
 				server.policy.restricted[1] = true
 				local alice = server.join(1)
-				local premium = server.buy(alice, AWP1, ROLL_IMPACT)
+				local premium = server.buy(alice, PREMIUM, ROLL_IMPACT)
 				sched.advance(1)
 				T.expectEqual(premium.reply.reason, "region", "premium : objet aléatoire payant")
-				local buy = server.buy(alice, basic.id, ROLL_IMPACT)
+				T.expectEqual(ds.writes, 0, "refus avant tout tirage, rien d'écrit")
+				local buy = server.buy(alice, BASIC, ROLL_IMPACT)
 				sched.advance(1)
 				T.expectEqual(buy.reply.ok, true, "basique : pas un objet aléatoire payant")
+				T.expectEqual(
+					buy.reply.skinId,
+					"skin.m9bayonet.piedpoule",
+					"basique : 72,5 tombe dans les communs (80 %)"
+				)
+				T.expectEqual(buy.reply.rarity, "common")
 				T.expectEqual(storedWallet(ds, 1).dollars, 5000)
 				T.expectEqual(storedWallet(ds, 1).gems, 500, "gemmes intactes")
-				table.remove(server.Catalog.CRATES)
 			end
 		)
 
@@ -1470,7 +1469,7 @@ return function(T, Loader)
 			seed(ds, 1, 0, 600, { "skin.awp.mue" })
 			local server = makeServer(sched, ds, { studio = true })
 			local alice = server.join(1)
-			local opened = server.open(alice, AWP1, ROLL_IMPACT)
+			local opened = server.open(alice, PREMIUM, ROLL_IMPACT)
 			T.expectEqual(opened.ok, true)
 			T.expectEqual(opened.added, false, "doublon : rien de plus")
 			T.expectEqual(opened.refund, nil, "pas de remboursement")
@@ -1484,7 +1483,7 @@ return function(T, Loader)
 			local ds = makeDataStore(sched)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
-			T.expectEqual(server.open(alice, AWP1, ROLL_IMPACT).reason, "forbidden")
+			T.expectEqual(server.open(alice, PREMIUM, ROLL_IMPACT).reason, "forbidden")
 		end)
 
 		T.it("Studio sans accès aux API : achat appliqué au portefeuille de session, jamais écrit", function()
@@ -1497,7 +1496,7 @@ return function(T, Loader)
 			alice.attributes.DebugGems = 700
 			server.Wallet.applyDebug(alice)
 			T.expectEqual(alice.attributes.Gems, 700)
-			local buy = server.buy(alice, AWP1, ROLL_IMPACT)
+			local buy = server.buy(alice, PREMIUM, ROLL_IMPACT)
 			T.expectEqual(buy.reply.ok, true)
 			T.expectEqual(alice.attributes.Gems, 600)
 			T.expectEqual(server.Inventory.owned(alice)["skin.awp.mue"], true)
@@ -2035,7 +2034,7 @@ return function(T, Loader)
 				T.expectEqual(receipt.verdict, "granted", "Robux jamais remboursés : crédits accordés")
 				T.expect(string.find(receipt.extra, "restreint", 1, true) ~= nil, "signalé dans le journal")
 				local writes = ds.writes
-				local buy = server.buy(alice, AWP1, ROLL_IMPACT)
+				local buy = server.buy(alice, PREMIUM, ROLL_IMPACT)
 				T.expectEqual(buy.reply.ok, false)
 				T.expectEqual(buy.reply.reason, "region")
 				T.expectEqual(ds.writes, writes, "rien d'écrit")
@@ -2114,16 +2113,20 @@ return function(T, Loader)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			server.policy.fail = true
-			T.expectEqual(server.buy(alice, AWP1, ROLL_IMPACT).reply.reason, "region")
+			T.expectEqual(server.buy(alice, PREMIUM, ROLL_IMPACT).reply.reason, "region")
 			T.expect(hasWarning(server, "PolicyService"), "échec signalé")
 			server.policy.fail = false
-			T.expectEqual(server.buy(alice, AWP1, ROLL_IMPACT).reply.reason, "region", "pas redemandé tout de suite")
+			T.expectEqual(
+				server.buy(alice, PREMIUM, ROLL_IMPACT).reply.reason,
+				"region",
+				"pas redemandé tout de suite"
+			)
 			T.expectEqual(server.policy.calls, 1)
 			sched.advance(31)
-			T.expectEqual(server.buy(alice, AWP1, ROLL_IMPACT).reply.ok, true)
+			T.expectEqual(server.buy(alice, PREMIUM, ROLL_IMPACT).reply.ok, true)
 			-- Réponse lue : gardée pour la session, plus redemandée
 			sched.advance(100)
-			server.buy(alice, AWP1, 10)
+			server.buy(alice, PREMIUM, 10)
 			T.expectEqual(server.policy.calls, 2)
 		end)
 
@@ -2191,7 +2194,7 @@ return function(T, Loader)
 				seed(ds, 1, 0, 600, { "skin.awp.mue" })
 				local server = makeServer(sched, ds)
 				local alice = server.join(1)
-				local buy = server.buy(alice, AWP1, ROLL_IMPACT)
+				local buy = server.buy(alice, PREMIUM, ROLL_IMPACT)
 				T.expectEqual(buy.reply.refund, 8000)
 				T.expectEqual(storedWallet(ds, 1).gems, 500)
 				T.expectEqual(storedWallet(ds, 1).dollars, 8000)

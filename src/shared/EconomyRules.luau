@@ -10,11 +10,11 @@
 -- décroissance dans la manche suffit à ce que farmer ne paie pas (simulation : docs/economie.md, « Deux monnaies »).
 local EconomyRules = {}
 
--- Interrupteur du shop (#744), coupé en attendant la caisse de saison (#730) : ni onglet SHOP, ni tenues, ni récompense
--- du jour, ni packs de gemmes (client) ; `BuyCrate`, `BuyOutfit`, `ClaimDailyReward`, `BuyCreditPack` refusés
+-- Interrupteur du shop (#744), rallumé avec les caisses de saison (#730). Coupé : ni onglet SHOP, ni tenues, ni
+-- récompense du jour, ni packs de gemmes (client) ; `BuyCrate`, `BuyOutfit`, `ClaimDailyReward`, `BuyCreditPack` refusés
 -- `disabled` (serveur). Un reçu Robux déjà payé reste accordé (ProcessReceipt inchangé). Les gains en dollars ont leur
--- propre interrupteur (EARNING_ENABLED). Cf. docs/economie.md.
-EconomyRules.SHOP_ENABLED   = false
+-- propre interrupteur (EARNING_ENABLED), les tenues aussi (InventoryRules.OUTFITS_ENABLED). Cf. docs/economie.md.
+EconomyRules.SHOP_ENABLED   = true
 -- Interrupteur des gains en dollars en jouant (#736) : kills et fin de manche crédités, solde en dollars au menu et
 -- « +N $ » sur le bandeau de fin de manche. Indépendant du shop.
 EconomyRules.EARNING_ENABLED = true

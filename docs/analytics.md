@@ -145,6 +145,10 @@ Deux monnaies (`AnalyticsRules.CURRENCIES`) : `Dollars` (gagnés en jouant, remb
 Solde final : `WalletStore.balance` de la monnaie après l'opération (pour la dépense en dollars d'une caisse remboursée :
 solde final moins le remboursement, le flux réel étant débit puis remboursement).
 
+Ids de caisse depuis #730 : `crate.season1.basic` et `crate.season1.premium` (caisses de saison). Les anciens SKU
+`crate.awp.serie1`, `crate.m9.serie1`, `crate.awp.serie2` et `crate.m9.serie2` ne sont plus émis ; comparer les périodes
+par gamme (monnaie du flux), pas par id.
+
 ## Événements personnalisés (`LogCustomEvent`)
 
 | Événement | Valeur | Champ 1 | Champ 2 | Champ 3 |

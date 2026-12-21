@@ -4,10 +4,11 @@ return function(T, Loader)
 	local effectsLoader = Loader.new()
 	local ShotEffectRules = effectsLoader:require("src/shared/ShotEffectRules")
 	-- Effets de tir masqués avec le shop (#744) : coupé, aucun tireur n'a d'effet ; le reste rallume l'interrupteur
+	-- (allumé dans le jeu depuis #730)
 	local Economy = effectsLoader:require("src/shared/EconomyRules")
+	Economy.SHOP_ENABLED = false
 	T.describe("ShotEffectRules : effets masqués avec le shop (#744)", function()
 		T.it("shop coupé : un effet équipé et possédé ne donne aucun style", function()
-			T.expectEqual(Economy.SHOP_ENABLED, false)
 			local equipped = "weapon.awp:skin.awp.maquis,weapon.m9bayonet,,effect.pan"
 			T.expectEqual(ShotEffectRules.styleOfPlayer(equipped, "effect.pan"), nil)
 		end)

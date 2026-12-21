@@ -14,7 +14,7 @@ Remplacent les crédits (#391 à #744). Décisions de l'utilisateur :
 - **Deux gammes de caisses**, plus de double prix : **basiques en dollars** (`ShopCatalog.BASIC_PRICE` = 20 000 $,
   environ une par manche, peu de très bons skins) et **premium en gemmes** (`PREMIUM_PRICE` = 100 gemmes = 99 R$, les
   meilleurs skins, objet aléatoire payant). Gamme d'une caisse : champ `range` (`ShopCatalog.currencyOf`,
-  `isPaidRandom`). Contenu et chances des deux gammes : #730. En attendant, les caisses existantes sont premium.
+  `isPaidRandom`). Contenu et chances des deux gammes : « Caisses de saison » ci-dessous (#730).
 - **Doublon remboursé en dollars**, en part du prix d'une caisse **basique** (20 / 40 / 70 / 100 % de 20 000 $ =
   4 000 / 8 000 / 14 000 / 20 000 $), même pour une caisse premium : un doublon premium ne rend jamais plus qu'une caisse
   basique, sinon payer des gemmes deviendrait le moyen le plus rapide d'avoir des dollars.
@@ -30,8 +30,8 @@ Remplacent les crédits (#391 à #744). Décisions de l'utilisateur :
   Les rendements décroissants dans la manche et le plafond de manche suffisent à ce que farmer ne paie pas ; 3 h de jeu
   rapportent trois fois 1 h, voulu.
 - Interrupteurs séparés : `EconomyRules.EARNING_ENABLED` (gains, solde au menu, « +N $ » : **actifs**) et
-  `SHOP_ENABLED` (shop, tenues, récompense du jour, packs : **coupés** jusqu'à #730). Gemmes invisibles tant que rien
-  ne s'achète.
+  `SHOP_ENABLED` (shop, récompense du jour, packs : coupés de #744 à #730, **actifs** depuis #730). Les tenues ont
+  leur propre interrupteur, toujours coupé (`InventoryRules.OUTFITS_ENABLED`, #704).
 - Developer Products inchangés sur le dashboard (noms « N crédits » gardés dans `GemPacks.PACKS.name`) : à renommer avec
   l'utilisateur quand le shop revient.
 
@@ -105,11 +105,71 @@ Méthode suivie pour #736 (contexte Server, avant tout gain) :
 
 Les statistiques (`StatsStore`) ne sont pas restaurées par cette méthode.
 
-## Shop masqué (#744, 15/12/2026 ; dollars rendus visibles par #736)
+## Caisses de saison (#730, 21/12/2026)
 
-En attendant la caisse de saison (#730), le shop est coupé par **`EconomyRules.SHOP_ENABLED = false`**
-(`src/shared/EconomyRules.luau`). Les gains en dollars, le solde au menu et le « +N $ » de fin de manche ont leur propre
-interrupteur, actif (`EARNING_ENABLED`, voir « Deux monnaies »). Coupé :
+Remplacent les quatre caisses « une arme, une série » (AWP et M9, séries 1 et 2) et la direction FILM de #631
+(abandonnée). Décisions de l'utilisateur (15 et 21/12/2026) :
+
+- **Une saison = une caisse basique et une caisse premium**, qui mélangent les armes (AWP et M9 baïonnette). Le tirage
+  choisit la rareté selon les chances de la caisse (`odds`), puis un skin de cette rareté parmi toutes les armes de la
+  saison, à parts égales ; la révélation montre l'arme tirée.
+- **Pas de durée ni d'horloge** : la saison 1 reste en vente jusqu'à ce qu'une saison 2 soit prête. Données :
+  `ShopCatalog.SEASONS` (id, numéro du pochoir, ordre des armes, skins par arme puis rareté) et deux entrées de `CRATES`
+  qui y renvoient (`season`). Ajouter une saison = une entrée de `SEASONS`, ses deux caisses dans `CRATES`, celles de la
+  saison d'avant déplacées dans `OFF_SALE` ; la liste de l'ancienne saison reste (`rarityOf` la lit pour qui en
+  possède les skins). Pas de rotation automatique.
+- **Rareté d'un skin inchangée** : la saison 1 reprend les 40 skins des quatre caisses et les 7 de la réserve
+  (LOGOGRAMME, REMORQUEUR, REQUIEM, MOSAÏQUE ; SPHINX, HÔTE, ZONE), chacun à sa rareté d'avant (relevé figé dans
+  `tests/specs/ShopCatalog.spec.luau`) : un doublon rend toujours ce qu'il rendait.
+- La caisse d'effets de tir reste hors vente (`OFF_SALE`).
+
+| Caisse (saison 1) | Prix | Contenu | Chances commun / rare / exceptionnel / légendaire |
+|---|---|---|---|
+| Basique `crate.season1.basic` | 20 000 $ | 41 skins : 17 / 14 / 10 / **0** | 80 / 17 / 3 / **0** % |
+| Premium `crate.season1.premium` | 100 gemmes | 47 skins : 17 / 14 / 10 / 6 | 72 / 20 / 6 / 2 % |
+
+Par arme : AWP 9 communs, 6 rares, 6 exceptionnels, 3 légendaires ; M9 8, 8, 4, 3. Par skin (premium) : 4,24 / 1,43 /
+0,6 / **0,33 %** ; un légendaire précis passe de 2 % (caisse d'une arme, 1 légendaire) à 2 % / 6. Le shop affiche les
+chances **par rareté** (`ShopCatalog.rarityChances`, somme exacte 100 %), pas par skin.
+
+### Simulation des caisses (`tools/economy/simulate_crates.luau`)
+
+`lune run tools/economy/simulate_crates.luau` (~7 min) : 4 000 joueurs par objectif, graine 730, tirés avec les vraies
+règles (`ShopCatalog.draw`, `refund`). Chaque joueur part de zéro et ouvre une seule gamme jusqu'à son objectif ; un
+doublon est remboursé en dollars. Coût net en dollars = débits − remboursements ; en manches : divisé par les 21 819 $
+d'une partie moyenne (« Barème en dollars »). Un remboursement premium n'est pas déduit des gemmes.
+
+| Objectif | Ouvertures (moy. / médiane / 9 sur 10) | Coût brut | Rendu en $ | Coût net | Manches moyennes |
+|---|---|---|---|---|---|
+| Basique : un exceptionnel précis | 334 / 237 / 772 | 6 671 670 $ | 1 431 352 $ | 5 240 318 $ | 240 |
+| Basique : un exceptionnel quelconque | 34 / 23 / 77 | 672 980 $ | 79 648 $ | 593 332 $ | 27 |
+| Basique : tous les rares | 270 / 253 / 408 | 5 402 345 $ | 1 090 099 $ | 4 312 247 $ | 198 |
+| Basique : collection complète (41) | 982 / 905 / 1 510 | 19 630 195 $ | 4 566 532 $ | 15 063 664 $ | 690 |
+| Premium : un légendaire précis | 287 / 204 / 651 | 28 710 gemmes | 1 333 466 $ | — | — |
+| Premium : un légendaire quelconque | 49 / 34 / 111 | 4 871 gemmes | 134 980 $ | — | — |
+| Premium : collection complète (47) | 805 / 726 / 1 269 | 80 458 gemmes | 4 163 775 $ | — | — |
+
+Rendu moyen d'une ouverture quand tout est déjà possédé : basique 4 980 $ (24,9 % de son prix), premium 5 720 $ (28,6 %
+d'une basique).
+
+- Comparaison avec les caisses par arme (#554, 10 skins, 72 / 20 / 6 / 2) : un légendaire précis demandait ~50
+  ouvertures (5 000 gemmes, ~50 €) ; il en faut ~290 (~29 000 gemmes, ~290 €). Un légendaire quelconque reste à ~50
+  ouvertures. Effet attendu de la décision (un légendaire précis à 2 % / 6), signalé à l'utilisateur.
+- **Choix validé par l'utilisateur (21/12/2026)** : la premium garde 72 / 20 / 6 / 2, soit 0,33 % par légendaire précis
+  (simulation : ~287 ouvertures et ~28 700 gemmes en moyenne, 651 pour 9 joueurs sur 10 ; un légendaire quelconque en
+  ~49 ouvertures). Piste écartée : monter le légendaire à 3 % en premium.
+- Refaire la simulation avant de changer chances, remboursements, prix ou contenu d'une saison.
+
+## Interrupteur du shop (#744, coupé du 15/12/2026 au 21/12/2026 ; rallumé par #730)
+
+**Actif depuis #730** (`EconomyRules.SHOP_ENABLED = true`, `src/shared/EconomyRules.luau`) : onglet SHOP, les deux
+caisses de saison, récompense du jour, packs de gemmes (`ProcessReceipt`), effets de tir résolus. Les tenues restent
+coupées par leur propre interrupteur (`InventoryRules.OUTFITS_ENABLED`, #704). Le blocage régional des caisses premium
+(`PaidRandomPolicy`) est actif : vérifié dans Studio le 21/12/2026 (`DebugPaidRandomRestricted`, achat premium refusé
+`region` avant tout tirage, soldes inchangés, pastille INDISPONIBLE DANS TA RÉGION).
+
+Les gains en dollars, le solde au menu et le « +N $ » de fin de manche ont leur propre interrupteur, actif
+(`EARNING_ENABLED`, voir « Deux monnaies »). Remettre `SHOP_ENABLED = false` coupe à nouveau, comme pendant #744 :
 
 - **Remotes refusés `disabled`**, sans écriture ni analytics : `BuyCrate` et `BuyOutfit` (`PurchaseRemote.connect`, avant
   l'achat et `onBought`), `ClaimDailyReward` (`DailyRewardService.claim`), `BuyCreditPack` (`ReceiptService.promptFor`,
@@ -123,14 +183,16 @@ interrupteur, actif (`EARNING_ENABLED`, voir « Deux monnaies »). Coupé :
   `ShotEffectRules.styleOfPlayer`) et `equipEffect` refuse `disabled` (hors `SUSPECT_REFUSALS`, rien dans le journal
   anti-triche). Pas d'onglet EFFET à l'équipement.
 - Soldes : attributs `Dollars` (affiché au menu) et `Gems` (pas affiché) publiés par le serveur.
-- Côté client : voir `docs/ui.md`, « Shop masqué ». Tenues : interrupteur à part (`InventoryRules.OUTFITS_ENABLED`, #704).
+- Côté client : voir `docs/ui.md`, « Shop masqué » (état coupé). Tenues : interrupteur à part (`InventoryRules.OUTFITS_ENABLED`, #704).
 - Funnels `Shop`, `Tenues` et `PacksRobux` (`docs/analytics.md`) : plus aucune étape émise tant que c'est coupé ; les
   funnels Onboarding, Session et Tutoriel ne passent pas par le shop.
-- Tests : `tests/specs/EconomyRules.spec.luau` (interrupteurs), `DollarGains.spec.luau` (gains coupés),
-  `PurchaseRemote.spec.luau`, `WalletStore.spec.luau` (« Shop coupé ») vérifient les cas coupés ; les autres specs rallument l'interrupteur sur leur
-  exemplaire des règles pour garder le mécanisme testé.
+- Tests : `tests/specs/EconomyRules.spec.luau` (interrupteur livré allumé, gains actifs shop coupé),
+  `DollarGains.spec.luau` (gains coupés), `PurchaseRemote.spec.luau`, `WalletStore.spec.luau` (« Shop coupé »),
+  `InventoryRules.spec.luau` et `LightningRules.spec.luau` (effets masqués) coupent l'interrupteur sur leur exemplaire
+  des règles pour garder le cas coupé testé.
 
-Réactiver : `SHOP_ENABLED = true` avec #730, puis revoir les sections ci-dessous (récompense, packs, tenues).
+Réactivé par #730 (21/12/2026). Reste à faire à la main sur le dashboard : réactiver les Developer Products s'ils
+avaient été désactivés pendant #744, et les renommer en gemmes (« Deux monnaies »).
 
 ## Solde de départ
 
@@ -140,7 +202,7 @@ l'arrivée, le joueur devant d'abord jouer avec le couteau de base.
 
 ## Récompense du jour (#616)
 
-**Coupée avec le shop.** Depuis #736 : **10 000 $** (`DailyRewardRules.AMOUNT`, moitié d'une caisse basique comme
+**Active avec le shop** (coupée de #744 à #730). Depuis #736 : **10 000 $** (`DailyRewardRules.AMOUNT`, moitié d'une caisse basique comme
 les 250 crédits d'avant pour une caisse à 500 ; à revoir quand elle revient), à récupérer une fois par jour UTC, par
 un clic sur RÉCUPÉRER sous le solde du menu (`docs/ui.md`, « Récompense du jour »). Choix de l'utilisateur (29/11/2026), pour la rétention :
 
@@ -209,7 +271,8 @@ doublons remboursés 20 / 40 / 70 / 100 %), coût net = débits moins remboursem
   18 / 6,67 / 3 / 2). Pour un légendaire plus rare sans renchérir la caisse, il faudrait une garantie (légendaire assuré
   après N ouvertures), non retenue pour l'instant.
 - Refaire la simulation avant de changer chances, remboursements ou composition (script Python d'une trentaine de lignes :
-  tirage pondéré, remboursement d'un skin déjà possédé, arrêt quand l'objectif est atteint). Depuis #736 le
+  tirage pondéré, remboursement d'un skin déjà possédé, arrêt quand l'objectif est atteint ; remplacé depuis #730 par
+  `tools/economy/simulate_crates.luau`, « Caisses de saison »). Depuis #736 le
   remboursement est en dollars, sur le prix d'une caisse basique : les coûts nets en gemmes ne déduisent plus rien.
 
 ## Manche jouée : activité réelle (#401)

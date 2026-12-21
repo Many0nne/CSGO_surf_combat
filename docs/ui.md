@@ -510,10 +510,15 @@ restriction (#395), de réponse gardée (#400) et d'ouverture de test inchangée
 « Packs de gemmes » plus bas). La salle de présentation 3D (#347) et son ouverture (#332) sont retirées (#792).
 
 - **Fond opaque**, scène 3D masquée comme les autres pages ; grand bloc à la couleur de la monnaie de la caisse
-  choisie (`P.Slab.Shop` orange pour les dollars, `ShopGems` bleu pour les gemmes ; aujourd'hui toutes les caisses sont
-  premium, donc bleu), mot géant « CAISSE ».
+  choisie (`P.Slab.Shop` orange pour les dollars, `ShopGems` bleu pour les gemmes), mot géant « CAISSE ».
+- **Caisses de saison (#730)** : deux caisses « SAISON 1 », même modèle, une par gamme (basique en dollars, premium en
+  gemmes, `docs/economie.md` « Caisses de saison ») ; la bande du couvercle prend la couleur de la monnaie (vert
+  dollars 61/190/106, cyan gemmes 76/201/255). **Pochoir invisible depuis #792** : « S1 » est une SurfaceGui, qu'un
+  ViewportFrame ne dessine pas ; les deux caisses se distinguent par la bande et le fond de la fiche (choix de
+  l'utilisateur, variante A). Piste rejetée (21/12/2026) : l'icône de la monnaie (liasse, diamant) en Decal sur le
+  dessus du couvercle (variante B).
 - **Colonne** (x 48, y 126, 732 px) : « SHOP · Caisses de skins » ; un groupe par monnaie (CAISSES EN DOLLARS puis EN
-  GEMMES, groupe vide masqué : il n'y a pas de caisse en dollars) ; lignes de 87 px tous les 96 (fond `Card`, choisie en
+  GEMMES, groupe vide masqué) ; lignes de 87 px tous les 96 (fond `Card`, choisie en
   blanc à texte d'encre, survol `#22252E`) : caisse rendue 108 x 69, nom Oswald 28, prix Roboto 700 24 et l'icône
   Podium de la monnaie (liasse des dollars, losange bleu des gemmes, comme la barre). PACKS DE GEMMES · VOIR → en bas (fantôme incliné,
   contour blanc à 25 %), seulement si les packs sont ouvrables (joueur connu non restreint, vrais ids ou Studio).
@@ -530,16 +535,26 @@ restriction (#395), de réponse gardée (#400) et d'ouverture de test inchangée
   cheval sur son coin). Refus et résultat : pastille d'encre sous les boutons, 3 s (rouge `#FF4D4D`, blanc pour un
   résultat).
 - **Contenu** (ancré à droite 66, en bas 36, 825 px) : « CONTENU · n / N POSSÉDÉS », légende des chances par rareté
-  (◆◆◆◆ 2 % … ◆ 72 %, somme des chances des skins, `ShopScreenRules.rarityOdds`), deux rangées de cinq cartes de 96 px
-  (encre à 72 %, coin coupé de 15, barre de rareté, arme habillée, nom, chance du skin, coche jaune si possédé, rendu à
-  55 % sinon), du plus rare au plus courant. Odds toujours visibles, joueur restreint compris (règle des objets
-  aléatoires payants).
+  (◆◆◆◆ 2 % … ◆ 72 % en premium, ◆◆◆ 3 % … ◆ 80 % en basique), calculées sur la caisse (`ShopCatalog.rarityChances`,
+  somme exacte 100 %, #730 ; additionner les chances arrondies des skins donnait 72,01 % avec 17 communs), ordonnées
+  par `ShopScreenRules.rarityOdds`. Cartes de 96 px, cinq par rangée, du plus rare au plus courant (encre à 72 %, coin
+  coupé de 15, barre de rareté, arme habillée, nom, coche jaune si possédé, rendu à 55 % sinon) ; **plus de chance par
+  skin sur les cartes** (#730 : chances par rareté seulement). Deux rangées visibles ; au-delà (41 et 47 skins), la
+  grille défile verticalement (ScrollingFrame, molette, barre blanche de 6 px dans la marge de droite) ; calée sur
+  une rangée entière à l'arrêt (`ShopScreenRules.snapRow` : 0,12 s sans mouvement ni doigt posé, puis glissement de
+  0,18 s ; au moins une rangée dans le sens du mouvement, un cran de molette = une rangée en 1080p comme en 720p ; pas
+  et borne relus sur les tailles absolues, UIScale de la page) : jamais de rangée coupée au repos. **Piège :**
+  `CanvasPosition` est en px de l'écran, pas en px de maquette (720p : rangée de 70 px, un cran de molette en fait
+  plus) ; un pas fixe de 105 tombait entre deux rangées. Odds toujours visibles, joueur restreint compris (règle des
+  objets aléatoires payants).
 - **Rendu des cartes** (retour de relecture) : cadre agrandi de 1,5 et calé à droite, plus clair (`Ambient` 215) ; une
   arme de profil est bien plus longue que haute, elle déborde donc à gauche (bout du canon coupé par la carte) pour
   atteindre la hauteur des images de la maquette. Mesuré sur TREMPE : 121 x 25 px avant, ~138 x 36 après (maquette
-  135 x 40). **Noms longs** : la chance reste sur la ligne du nom quand les deux tiennent (mesure `GetTextBoundsAsync`,
-  `ShopScreenRules.chanceOnNameLine`), sinon elle monte d'une ligne, calée à droite ; vérifié sur les 40 skins des
-  4 caisses : CUIR DE CORDOUE et PIED-DE-POULE montent, aucun nom coupé.
+  135 x 40). Noms longs : sans la chance, CUIR DE CORDOUE et PIED-DE-POULE tiennent sur leur ligne (vu en Studio).
+- **Coût de construction** (#730, Studio, temps Lua mesuré par `os.clock`, instrumentation retirée) : grille faite au
+  premier affichage d'une caisse, 41 cartes en 28,5 ms, 47 en 32,9 ms (10 cartes avant : 5,4 à 10,5 ms) ; bande de la
+  roulette 17,9 à 22,3 ms (avant 8,9 à 26,0 ms : toujours 33 cartes). Durées d'image non mesurables dans ce Studio
+  (pics à 60 ms au repos pendant les appels MCP).
 - **Ouverture** : ACHETER (ou l'ouverture de test) réussi → la roulette 2D en plein écran (section suivante), puis
   l'écran de résultat dans la page.
 
@@ -605,7 +620,8 @@ Maquette `U-Ouverture` (`.png`, `.html`). Code : `src/client/ui/ShopResult.luau`
   (cadre de la maquette 960 x 450 à x 900, y 255, agrandi de 9 % comme l'Inventaire, canon à gauche, ciel neutre) et
   son ombre d'encre à 45 % décalée de 24 / 27 (silhouette non texturée, le drop-shadow de la maquette). Un effet de tir
   se montre sur l'AWP dans le skin qui l'inspire.
-- **Colonne** (x 48, y 126) : caisse ouverte 81 px et « CAISSE AWP · SÉRIE 1 » ; pastille inclinée NOUVEAU (jaune) ou
+- **Colonne** (x 48, y 126) : caisse ouverte 81 px et « CAISSE SAISON 1 » ; arme tirée lue dans la ligne du contenu
+  (« AWP » ou « M9 », une caisse de saison mêle les armes, #730) ; pastille inclinée NOUVEAU (jaune) ou
   DOUBLON (blanche) ; arme (« AWP », « EFFET DE TIR ») ; nom Oswald 144, rétréci pour tenir en 720 px, descendu de
   14 px quand une capitale est accentuée (l'accent d'ÉPURE touchait « AWP ») ; trait et rareté dans sa couleur ;
   « Ajouté à ton inventaire », « Tu l'avais déjà · +4 000 $ remboursés » (doublon acheté), « Tu l'avais déjà, il reste
@@ -627,10 +643,11 @@ Maquette `U-Ouverture` (`.png`, `.html`). Code : `src/client/ui/ShopResult.luau`
 - Écarts connus avec la maquette : arme moins haute que l'image de la maquette (rendu aux vraies proportions de l'AWP, la
   maquette raccourcit le canon) ; pastille NOUVEAU droite (la maquette penche le texte) ; pas d'interlettrage ; remboursement
   écrit sur un doublon (la maquette n'en parle pas) ; ROUVRIR suivi de l'icône de la monnaie.
-- **Performance** : 15 ViewportFrame (4 lignes, la grande caisse, 10 cartes), faits à la première ouverture de la page
-  et gardés par caisse (cartes d'une autre caisse faites quand on la choisit) ; un changement d'inventaire ne repeint que
-  les coches. Mesuré dans Studio (1920 x 1080, 5 s sur la page) : 680 instances, 0 créée, image médiane 16,7 ms, p99
-  18,4 ms. Ancien shop non mesuré.
+- **Performance** : ViewportFrame faits à la première ouverture de la page (lignes de la colonne, grande caisse, cartes
+  de la caisse affichée) et gardés par caisse (cartes d'une autre caisse faites quand on la choisit) ; un changement
+  d'inventaire ne repeint que les coches. Mesuré dans Studio avant #730 (4 caisses de 10 cartes, 1920 x 1080, 5 s sur
+  la page) : 680 instances, 0 créée, image médiane 16,7 ms, p99 18,4 ms. Avec les caisses de saison (2 lignes, 41 et 47
+  cartes) : coût de construction dans « Contenu » ci-dessus, durées d'image non mesurées.
 - **Studio** : `DebugCrateOpening` (contexte Client, page ouverte) : `crate:N` choisit la caisse N, `status:motif`
   affiche un refus (`insufficient`, `region`…) sans rien acheter (sur le résultat s'il est affiché), `skinId|rareté[|N]`
   joue l'ouverture sans le serveur, `result:skinId|rareté[|N]` montre le résultat tout de suite.
@@ -640,7 +657,7 @@ Maquette `U-Ouverture` (`.png`, `.html`). Code : `src/client/ui/ShopResult.luau`
   (= maquette), rendu x 60 à 168, nom à x 189, prix fini à 756 ; caisse x 1245 à 1815, y 123 à 453 ; pastille y 468,
   ligne des doublons y 630, boutons y 677 à 752 (maquette 681 à 756) ; contenu x 1029 à 1854, en-tête y 795, cartes
   y 843 et 948 (= maquette) ; « + » x 1827 à 1878.
-- Écarts connus avec la maquette : pas d'interlettrage ; pas de caisse en dollars (bloc bleu, pas orange) ; pas de
+- Écarts connus avec la maquette : pas d'interlettrage ; pas de
   « OUVRIR LA TIENNE (n) » ni de « tu en as déjà n » (pas de stock de caisses) ; pas de pastille « 3 » sur INVENTAIRE
   (pas de compteur de nouveautés) ; pas d'ombre floue sous la caisse ; caisse vue de face-droite (la maquette, de
   face-gauche) ; canon des armes des cartes coupé à gauche ; récompense du jour (charte d'avant, #800) posée sur le haut
@@ -1419,8 +1436,10 @@ workspace pendant la partie) :
 
 ## Shop masqué (#744)
 
-**Masqué depuis le 15/12/2026**, en attendant la caisse de saison (#730) : interrupteur
-`EconomyRules.SHOP_ENABLED = false` (`src/shared/EconomyRules.luau`). Coupé, le menu n'a plus d'onglet SHOP (ARMES ·
+**Masqué du 15/12/2026 au 21/12/2026, rallumé par #730** (caisses de saison) : interrupteur
+`EconomyRules.SHOP_ENABLED`, aujourd'hui `true`. Onglet SHOP, récompense du jour, « + » des gemmes et onglet EFFET
+reviennent ; les tenues restent masquées (`InventoryRules.OUTFITS_ENABLED`, #704). Ce qui suit décrit l'état coupé, à
+retrouver en remettant l'interrupteur à `false`. Coupé, le menu n'a plus d'onglet SHOP (ARMES ·
 INFOS · APPRENDRE · JOUER · RÉGLAGES · FEEDBACK), ni récompense du jour, ni « + GEMMES » (inaccessibles avec le shop).
 Le solde en dollars en haut à droite et le « +N $ » de fin de manche restent visibles depuis #736 (interrupteur
 `EARNING_ENABLED`, voir « Dollars ») ; les gemmes ne s'affichent nulle part. Les tenues restent masquées par leur
@@ -1479,7 +1498,9 @@ l'étiquette BIENTÔT jusqu'à #393 (voir « Achat d'une caisse »).
 
 ![Vue d'ensemble validée](ui/shop/vue_ensemble_ui.png)
 
-- **Composition d'une caisse (choix de l'utilisateur, 17/11/2026) : 4 COMMUNS, 3 RARES, 2 EXCEPTIONNELS, 1 LÉGENDAIRE**
+- **Historique, remplacé par les caisses de saison (#730, `docs/economie.md` « Caisses de saison ») :** ce qui suit
+  décrit les caisses par arme vendues jusqu'au 21/12/2026.
+  **Composition d'une caisse (choix de l'utilisateur, 17/11/2026) : 4 COMMUNS, 3 RARES, 2 EXCEPTIONNELS, 1 LÉGENDAIRE**
   (`perCrate` de `ShopCatalog.RARITIES`), et un skin n'est que dans une caisse. Une caisse qu'on ne peut pas remplir
   n'est pas en vente : ses skins attendent dans `ShopCatalog.RESERVE` (rareté gardée pour qui les possède déjà) jusqu'à
   ce qu'une arme en ait assez. En vente : trois caisses, une par arme et par série, dans l'ordre de la vitrine série 1

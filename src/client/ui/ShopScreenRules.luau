@@ -93,6 +93,25 @@ function ShopScreenRules.rarityOdds(rarities: { string }, hundredths: { number }
 	return result
 end
 
+-- Cette méthode permet de caler le défilement de la grille du contenu sur une rangée entière (#730) lorsqu'il s'arrête :
+-- la rangée la plus proche, mais au moins une rangée dans le sens du mouvement depuis la dernière position de repos
+-- `rest` (un cran de molette plus court qu'une rangée avance quand même, un cran plus long n'en saute pas deux) ;
+-- bornée à [0, maxY].
+function ShopScreenRules.snapRow(y: number, rest: number, pitch: number, maxY: number): number
+	if pitch <= 0 then
+		return math.clamp(y, 0, math.max(maxY, 0))
+	end
+	local nearest = math.floor(y / pitch + 0.5)
+	local restRow = math.floor(rest / pitch + 0.5)
+	local target = nearest
+	if y > rest + 0.5 then
+		target = math.max(nearest, restRow + 1)
+	elseif y < rest - 0.5 then
+		target = math.min(nearest, restRow - 1)
+	end
+	return math.clamp(target * pitch, 0, math.max(maxY, 0))
+end
+
 -- Cette méthode permet de donner le plus petit et le plus grand remboursement d'un doublon (dollars) parmi les raretés
 -- d'une caisse lorsque la ligne sous son nom l'écrit ; 0, 0 sans rareté.
 function ShopScreenRules.refundRange(amounts: { number }): (number, number)
@@ -117,18 +136,6 @@ function ShopScreenRules.buyState(input: BuyInput): BuyState
 		buying = input.buying,
 		tag = if input.buying then nil else tag,
 	}
-end
-
--- Cette méthode permet de savoir si la chance d'une carte tient sur la ligne de son nom (maquette) lorsque la carte se
--- construit : largeurs mesurées du nom et de la chance, place disponible et écart, en px de maquette ; sinon la chance
--- monte d'une ligne et le nom n'est pas coupé.
-function ShopScreenRules.chanceOnNameLine(
-	nameWidth: number,
-	chanceWidth: number,
-	available: number,
-	gap: number
-): boolean
-	return nameWidth + gap + chanceWidth <= available
 end
 
 -- Roulette d'ouverture (décision de l'utilisateur, 20/12 : à la place de la salle 3D) : une bande de cartes défile,

@@ -8,11 +8,8 @@ return {
 	["EXCEPTIONNEL"] = "EXCEPTIONAL",
 	["LÉGENDAIRE"] = "LEGENDARY",
 
-	-- Noms de caisses (ShopCatalog.CRATES)
-	["AWP · SÉRIE 1"] = "AWP · SERIES 1",
-	["AWP · SÉRIE 2"] = "AWP · SERIES 2",
-	["M9 · SÉRIE 1"] = "M9 · SERIES 1",
-	["M9 · SÉRIE 2"] = "M9 · SERIES 2",
+	-- Noms de caisses (ShopCatalog.CRATES, saisons ShopCatalog.SEASONS, #730)
+	["SAISON 1"] = "SEASON 1",
 	["CAISSE  ·  {n} SKINS  ·  UN PAR OUVERTURE"] = "CRATE  ·  {n} SKINS  ·  ONE PER OPENING",
 	-- Caisse d'effets de tir (#566) et descriptions de ses effets (InventoryRules.ITEMS)
 	["EFFETS · SÉRIE 1"] = "EFFECTS · SERIES 1",
