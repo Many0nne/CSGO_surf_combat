@@ -513,10 +513,10 @@ restriction (#395), de réponse gardée (#400) et d'ouverture de test inchangée
   choisie (`P.Slab.Shop` orange pour les dollars, `ShopGems` bleu pour les gemmes), mot géant « CAISSE ».
 - **Caisses de saison (#730)** : deux caisses « SAISON 1 », même modèle, une par gamme (basique en dollars, premium en
   gemmes, `docs/economie.md` « Caisses de saison ») ; la bande du couvercle prend la couleur de la monnaie (vert
-  dollars 61/190/106, bleu gemmes 76/201/255). **Le pochoir n'est plus visible depuis #792** : c'est une SurfaceGui, qu'un
-  ViewportFrame ne dessine pas (« S1 » pour les deux caisses, sans effet à l'écran). Variante B à comparer (non retenue,
-  Studio seulement) : `workspace:SetAttribute("DebugCrateMark", "B")` en Edit avant le Play pose l'icône de la monnaie
-  (liasse, diamant) sur le dessus du couvercle par un Decal, dessiné par un ViewportFrame (`CrateModel`).
+  dollars 61/190/106, cyan gemmes 76/201/255). **Pochoir invisible depuis #792** : « S1 » est une SurfaceGui, qu'un
+  ViewportFrame ne dessine pas ; les deux caisses se distinguent par la bande et le fond de la fiche (choix de
+  l'utilisateur, variante A). Piste rejetée (21/12/2026) : l'icône de la monnaie (liasse, diamant) en Decal sur le
+  dessus du couvercle (variante B).
 - **Colonne** (x 48, y 126, 732 px) : « SHOP · Caisses de skins » ; un groupe par monnaie (CAISSES EN DOLLARS puis EN
   GEMMES, groupe vide masqué) ; lignes de 87 px tous les 96 (fond `Card`, choisie en
   blanc à texte d'encre, survol `#22252E`) : caisse rendue 108 x 69, nom Oswald 28, prix Roboto 700 24 et l'icône
