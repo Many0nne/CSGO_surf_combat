@@ -30,8 +30,8 @@ Remplacent les crédits (#391 à #744). Décisions de l'utilisateur :
   Les rendements décroissants dans la manche et le plafond de manche suffisent à ce que farmer ne paie pas ; 3 h de jeu
   rapportent trois fois 1 h, voulu.
 - Interrupteurs séparés : `EconomyRules.EARNING_ENABLED` (gains, solde au menu, « +N $ » : **actifs**) et
-  `SHOP_ENABLED` (shop, tenues, récompense du jour, packs : **coupés** jusqu'à #730). Gemmes invisibles tant que rien
-  ne s'achète.
+  `SHOP_ENABLED` (shop, récompense du jour, packs : coupés de #744 à #730, **actifs** depuis #730). Les tenues ont
+  leur propre interrupteur, toujours coupé (`InventoryRules.OUTFITS_ENABLED`, #704).
 - Developer Products inchangés sur le dashboard (noms « N crédits » gardés dans `GemPacks.PACKS.name`) : à renommer avec
   l'utilisateur quand le shop revient.
 
@@ -157,11 +157,16 @@ d'une basique).
   ouvertures. Effet attendu de la décision (un légendaire précis à 2 % / 6), signalé à l'utilisateur.
 - Refaire la simulation avant de changer chances, remboursements, prix ou contenu d'une saison.
 
-## Shop masqué (#744, 15/12/2026 ; dollars rendus visibles par #736)
+## Interrupteur du shop (#744, coupé du 15/12/2026 au 21/12/2026 ; rallumé par #730)
 
-En attendant la caisse de saison (#730), le shop est coupé par **`EconomyRules.SHOP_ENABLED = false`**
-(`src/shared/EconomyRules.luau`). Les gains en dollars, le solde au menu et le « +N $ » de fin de manche ont leur propre
-interrupteur, actif (`EARNING_ENABLED`, voir « Deux monnaies »). Coupé :
+**Actif depuis #730** (`EconomyRules.SHOP_ENABLED = true`, `src/shared/EconomyRules.luau`) : onglet SHOP, les deux
+caisses de saison, récompense du jour, packs de gemmes (`ProcessReceipt`), effets de tir résolus. Les tenues restent
+coupées par leur propre interrupteur (`InventoryRules.OUTFITS_ENABLED`, #704). Le blocage régional des caisses premium
+(`PaidRandomPolicy`) est actif : vérifié dans Studio le 21/12/2026 (`DebugPaidRandomRestricted`, achat premium refusé
+`region` avant tout tirage, soldes inchangés, pastille INDISPONIBLE DANS TA RÉGION).
+
+Les gains en dollars, le solde au menu et le « +N $ » de fin de manche ont leur propre interrupteur, actif
+(`EARNING_ENABLED`, voir « Deux monnaies »). Remettre `SHOP_ENABLED = false` coupe à nouveau, comme pendant #744 :
 
 - **Remotes refusés `disabled`**, sans écriture ni analytics : `BuyCrate` et `BuyOutfit` (`PurchaseRemote.connect`, avant
   l'achat et `onBought`), `ClaimDailyReward` (`DailyRewardService.claim`), `BuyCreditPack` (`ReceiptService.promptFor`,
@@ -175,14 +180,16 @@ interrupteur, actif (`EARNING_ENABLED`, voir « Deux monnaies »). Coupé :
   `ShotEffectRules.styleOfPlayer`) et `equipEffect` refuse `disabled` (hors `SUSPECT_REFUSALS`, rien dans le journal
   anti-triche). Pas d'onglet EFFET à l'équipement.
 - Soldes : attributs `Dollars` (affiché au menu) et `Gems` (pas affiché) publiés par le serveur.
-- Côté client : voir `docs/ui.md`, « Shop masqué ». Tenues : interrupteur à part (`InventoryRules.OUTFITS_ENABLED`, #704).
+- Côté client : voir `docs/ui.md`, « Shop masqué » (état coupé). Tenues : interrupteur à part (`InventoryRules.OUTFITS_ENABLED`, #704).
 - Funnels `Shop`, `Tenues` et `PacksRobux` (`docs/analytics.md`) : plus aucune étape émise tant que c'est coupé ; les
   funnels Onboarding, Session et Tutoriel ne passent pas par le shop.
-- Tests : `tests/specs/EconomyRules.spec.luau` (interrupteurs), `DollarGains.spec.luau` (gains coupés),
-  `PurchaseRemote.spec.luau`, `WalletStore.spec.luau` (« Shop coupé ») vérifient les cas coupés ; les autres specs rallument l'interrupteur sur leur
-  exemplaire des règles pour garder le mécanisme testé.
+- Tests : `tests/specs/EconomyRules.spec.luau` (interrupteur livré allumé, gains actifs shop coupé),
+  `DollarGains.spec.luau` (gains coupés), `PurchaseRemote.spec.luau`, `WalletStore.spec.luau` (« Shop coupé »),
+  `InventoryRules.spec.luau` et `LightningRules.spec.luau` (effets masqués) coupent l'interrupteur sur leur exemplaire
+  des règles pour garder le cas coupé testé.
 
-Réactiver : `SHOP_ENABLED = true` avec #730, puis revoir les sections ci-dessous (récompense, packs, tenues).
+Réactivé par #730 (21/12/2026). Reste à faire à la main sur le dashboard : réactiver les Developer Products s'ils
+avaient été désactivés pendant #744, et les renommer en gemmes (« Deux monnaies »).
 
 ## Solde de départ
 
@@ -192,7 +199,7 @@ l'arrivée, le joueur devant d'abord jouer avec le couteau de base.
 
 ## Récompense du jour (#616)
 
-**Coupée avec le shop.** Depuis #736 : **10 000 $** (`DailyRewardRules.AMOUNT`, moitié d'une caisse basique comme
+**Active avec le shop** (coupée de #744 à #730). Depuis #736 : **10 000 $** (`DailyRewardRules.AMOUNT`, moitié d'une caisse basique comme
 les 250 crédits d'avant pour une caisse à 500 ; à revoir quand elle revient), à récupérer une fois par jour UTC, par
 un clic sur RÉCUPÉRER sous le solde du menu (`docs/ui.md`, « Récompense du jour »). Choix de l'utilisateur (29/11/2026), pour la rétention :
 
