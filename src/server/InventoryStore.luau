@@ -457,6 +457,7 @@ local function noteRefused(player: Player, profile: Profile)
 		player:SetAttribute(WalletRules.GEMS_ATTRIBUTE, nil)
 		-- Niveau (#728) : plus rien ne s'écrit, la jauge et les caisses de palier disparaissent aussi
 		player:SetAttribute(LevelRules.XP_ATTRIBUTE, nil)
+		player:SetAttribute(LevelRules.LEVEL_ATTRIBUTE, nil)
 		for _, kind in LevelRules.KINDS do
 			player:SetAttribute(LevelRules.CRATE_ATTRIBUTES[kind], nil)
 		end

@@ -1135,9 +1135,6 @@ end
 
 -- ── Fin de round ───────────────────────────────────────────────────────────────
 
--- Cette méthode permet de construire l'écran de fin de round, charte Podium (maquette S-Fin-Round) lorsque le HUD est
--- initialisé : page d'encre opaque et grand bloc bleu « ROUND », colonne (pastille ROUND TERMINÉ, BOT, nom du
--- vainqueur, sous-titre et kills, tableau du podium et du joueur, dollars de la manche), vote de la map à droite.
 -- Cette méthode permet de construire le niveau de compte de l'écran de fin (#728 : bloc jaune incliné « NIV. n », titre,
 -- « +N XP » en jaune, jauge de la largeur du tableau, note du passage de niveau) dans la colonne lorsque l'écran se
 -- construit ; placé par showResult sous les dollars.
@@ -1332,6 +1329,10 @@ local function paintLevel()
 	end)
 end
 
+-- Cette méthode permet de construire l'écran de fin de round, charte Podium (maquette S-Fin-Round) lorsque le HUD est
+-- initialisé : page d'encre opaque et grand bloc bleu « ROUND », colonne (pastille ROUND TERMINÉ, BOT, nom du
+-- vainqueur, sous-titre et kills, tableau du podium et du joueur, dollars et niveau de compte de la manche), vote de la
+-- map à droite.
 local function buildResultBanner(root: Frame)
 	resultRoot = UIKit.frame({
 		Name = "Result",

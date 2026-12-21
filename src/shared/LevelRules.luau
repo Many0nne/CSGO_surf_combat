@@ -237,14 +237,21 @@ function LevelRules.applyRound(raw: any, key: any, gain: any): (Progress?, any)
 	progress.xp += gained
 	local levelAfter = LevelRules.levelOf(progress.xp)
 	local granted: { CrateKind } = {}
+	-- Au plafond de caisses en attente, le palier n'est pas marqué récompensé : sa caisse est donnée plus tard, après
+	-- une ouverture, au lieu d'être perdue
+	local rewardedTo = levelAfter
 	for level = progress.rewarded + 1, levelAfter do
 		local kind = LevelRules.crateAt(level)
-		if kind and progress.crates[kind] < LevelRules.MAX_CRATES then
+		if kind then
+			if progress.crates[kind] >= LevelRules.MAX_CRATES then
+				rewardedTo = level - 1
+				break
+			end
 			progress.crates[kind] += 1
 			table.insert(granted, kind)
 		end
 	end
-	progress.rewarded = math.max(progress.rewarded, levelAfter)
+	progress.rewarded = math.max(progress.rewarded, rewardedTo)
 	table.insert(progress.rounds, key)
 	while #progress.rounds > LevelRules.MAX_ROUND_KEYS do
 		table.remove(progress.rounds, 1)

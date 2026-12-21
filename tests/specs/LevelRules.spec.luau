@@ -234,6 +234,20 @@ return function(T, Loader)
 			T.expectEqual(p.rewarded, 10)
 		end)
 
+		T.it("au plafond de caisses en attente : palier différé, caisse donnée après une ouverture", function()
+			local full = { xp = Rules.totalFor(4), rewarded = 4, crates = { basic = Rules.MAX_CRATES, premium = 0 } }
+			local p, applied = Rules.applyRound(full, "a", Rules.totalFor(6) - Rules.totalFor(4))
+			assert(p)
+			T.expectEqual(p.crates.basic, Rules.MAX_CRATES)
+			T.expectEqual(#applied.crates, 0)
+			T.expectEqual(p.rewarded, 4, "niveau 5 pas marqué récompensé")
+			local opened = Rules.takeCrate(p, "basic")
+			local after = Rules.applyRound(opened, "b", 1)
+			assert(after)
+			T.expectEqual(after.crates.basic, Rules.MAX_CRATES, "caisse du niveau 5 donnée à la manche suivante")
+			T.expectEqual(after.rewarded, 6)
+		end)
+
 		T.it("clés de manche gardées aux 20 dernières", function()
 			local p = nil
 			for i = 1, 25 do

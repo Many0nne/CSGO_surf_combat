@@ -154,7 +154,13 @@ end
 -- Cette méthode permet de savoir si un gain en jouant est permis lorsqu'un kill ou une fin de manche arrive : jamais
 -- gains coupés (EARNING_ENABLED), sur un serveur d'entraînement (#345) ni hors d'une manche active.
 function EconomyRules.canEarn(training: boolean, roundActive: boolean): boolean
-	return EconomyRules.EARNING_ENABLED and not training and roundActive
+	return EconomyRules.EARNING_ENABLED and EconomyRules.canTrack(training, roundActive)
+end
+
+-- Cette méthode permet de savoir si un kill ou une vie se compte dans le bilan de la manche lorsqu'il arrive : hors
+-- entraînement et dans une manche active, même gains en dollars coupés (le niveau de compte, #728, en dépend).
+function EconomyRules.canTrack(training: boolean, roundActive: boolean): boolean
+	return not training and roundActive
 end
 
 -- Cette méthode permet de décider le montant que montre le bandeau de fin de manche (« +N $ ») lorsqu'il s'affiche ; nil

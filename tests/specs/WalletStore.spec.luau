@@ -2312,6 +2312,22 @@ return function(T, Loader)
 			end
 		)
 
+		T.it("XP écrite après la réapparition dans la manche suivante : stockée, RoundXp pas publié", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			ds.latency = 3
+			server.Levels.onRoundEnd({ { player = alice, played = true, playerKills = 0, botKills = 0, beaten = 0 } })
+			-- Manche suivante : réapparition avant la fin de l'écriture
+			sched.advance(1)
+			server.Levels.onSpawn(alice)
+			sched.advance(10)
+			T.expectEqual(storedProgress(ds, 1).xp, 100)
+			T.expectEqual(alice.attributes.AccountXp, 100)
+			T.expectEqual(alice.attributes.RoundXp, nil, "pas rejouée sur l'écran de fin suivant")
+		end)
+
 		T.it("AFK (manche non jouée) : aucune XP, aucune écriture", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)

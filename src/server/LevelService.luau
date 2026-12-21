@@ -48,6 +48,9 @@ local options: Options = {}
 -- Id de ce serveur dans les clés de manche (unique entre serveurs), et numéro de la dernière manche terminée
 local serverKey = ""
 local roundCount = 0
+-- Nombre de manches terminées quand chaque joueur est apparu pour la dernière fois dans une manche active : l'XP d'une
+-- manche écrite après une réapparition dans la suivante n'est plus montrée (elle reviendrait sur l'écran de fin d'après)
+local spawnedAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
 local random = Random.new()
 
 -- Cette méthode permet de refuser une ouverture de caisse de palier avec son motif lorsqu'elle ne peut pas aboutir.
@@ -62,10 +65,11 @@ local function log(message: string)
 	end
 end
 
--- Cette méthode permet de créditer l'XP d'une manche (`key` unique) à un joueur lorsqu'elle se termine : transaction
--- idempotente, retentée en cas d'échec d'écriture, puis `RoundXp` publié et passage de niveau signalé. Bloquante ;
--- rend l'issue de la dernière écriture et son résultat (LevelRules.Applied si elle a crédité).
-function LevelService.creditRound(player: Player, key: string, gain: number): (string, any)
+-- Cette méthode permet de créditer l'XP d'une manche (`key` unique, `round` : son numéro sur ce serveur, nil pour le
+-- debug) à un joueur lorsqu'elle se termine : transaction idempotente, retentée en cas d'échec d'écriture, puis
+-- `RoundXp` publié (sauf si le joueur est déjà réapparu dans la manche suivante) et passage de niveau signalé.
+-- Bloquante ; rend l'issue de la dernière écriture et son résultat (LevelRules.Applied si elle a crédité).
+function LevelService.creditRound(player: Player, key: string, gain: number, round: number?): (string, any)
 	if gain <= 0 then
 		return "rejected", "invalid"
 	end
@@ -92,7 +96,8 @@ function LevelService.creditRound(player: Player, key: string, gain: number): (s
 	-- `duplicate` : manche déjà comptée (fin de manche rejouée, ou essai précédent écrit mais signalé en échec) : l'XP est
 	-- stockée, rien n'est recrédité
 	local credited = status == "ok" or (status == "rejected" and result == "duplicate")
-	if credited and player.Parent then
+	local stale = round ~= nil and (spawnedAt[player] or -1) >= round
+	if credited and player.Parent and not stale then
 		player:SetAttribute(LevelRules.ROUND_ATTRIBUTE, gain)
 	end
 	if status == "ok" then
@@ -127,7 +132,7 @@ function LevelService.onRoundEnd(summaries: { Summary })
 	for _, summary in summaries do
 		local gain = LevelRules.roundXp(summary)
 		if gain > 0 then
-			task.spawn(LevelService.creditRound, summary.player, key, gain)
+			task.spawn(LevelService.creditRound, summary.player, key, gain, roundCount)
 		else
 			log(string.format("%s : manche non jouée, pas d'XP", summary.player.Name))
 		end
@@ -159,6 +164,7 @@ end
 -- Cette méthode permet d'effacer l'XP de la manche précédente lorsque le personnage d'un joueur apparaît (la jauge de fin
 -- de manche ne la remontre pas à la manche suivante).
 function LevelService.onSpawn(player: Player)
+	spawnedAt[player] = roundCount
 	player:SetAttribute(LevelRules.ROUND_ATTRIBUTE, nil)
 end
 

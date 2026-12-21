@@ -294,7 +294,11 @@ Une caisse de palier, basique ou premium, peut donc être donnée et ouverte par
   caisse retirée, jauge) ; serveur : `src/server/LevelService.luau` ; bilan de manche mesuré par `DollarGains.onRoundEnd`
   (manche jouée #401, kills de joueurs et de bots, humains battus dont la manche est jouée), même au plafond de dollars.
   L'XP ne dépend d'aucune déclaration du client. Rien sur un serveur d'entraînement. Le suivi des kills et du temps en
-  vie est celui des dollars : couper `EconomyRules.EARNING_ENABLED` coupe aussi l'XP.
+  vie (`EconomyRules.canTrack`) ne dépend pas de `EARNING_ENABLED` : gains en dollars coupés, l'XP continue. Une erreur
+  en créditant les dollars d'un joueur (`pcall` par joueur) ne prive personne de son bilan. Une caisse de palier qui
+  tomberait au-delà de 999 caisses en attente est différée (palier non marqué récompensé), jamais perdue. `RoundXp`
+  n'est pas publié si le joueur est déjà réapparu dans la manche suivante (écriture lente) : l'XP est stockée, mais
+  l'écran de fin d'après ne la rejoue pas.
 - **Enregistrement** : clé `progress` de `PlayerInventory_v1` (`xp` totale, `rewarded`, `crates.basic`,
   `crates.premium`, `rounds` : clés des 20 dernières manches créditées), **schéma 5** (`InventoryRules.SCHEMA_VERSION`).
   Un enregistrement 4 se relit avec la progression de départ et se réécrit en 5. Une progression mal formée coupe la
