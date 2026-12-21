@@ -6,6 +6,7 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local UITheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("UITheme"))
@@ -13,6 +14,8 @@ local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Lo
 local ParticipantRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ParticipantRules"))
 local EconomyRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("EconomyRules"))
 local WalletRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WalletRules"))
+local LevelRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("LevelRules"))
+local LocalLevel = require(script.Parent.Parent.systems.inventory.LocalLevel)
 local KeyBindings = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("KeyBindings"))
 local MapSelection = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MapSelection"))
 local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
@@ -179,6 +182,22 @@ local RESULT_ME_TINT = 0.88 -- ligne du joueur : jaune à 12 %
 local RESULT_DOLLARS_GAP = 21
 local RESULT_DOLLARS_HEIGHT = 36
 local RESULT_DOLLARS_CSS = 26
+-- Niveau de compte (#728) sous les dollars : bloc incliné et titre, jauge de la largeur du tableau, note dessous
+local RESULT_LEVEL_GAP = 15
+local RESULT_LEVEL_HEIGHT = 39
+local RESULT_LEVEL_PAD = 15
+local RESULT_LEVEL_CSS = 22
+local RESULT_LEVEL_TITLE_CSS = 24
+local RESULT_LEVEL_GAIN_CSS = 22
+local RESULT_GAUGE_TOP = 51 -- 39 + 12
+local RESULT_GAUGE_HEIGHT = 12
+local RESULT_GAUGE_EMPTY = 0.85 -- fond de la jauge : blanc à 15 %
+local RESULT_NOTE_TOP = 75 -- 51 + 12 + 12
+local RESULT_NOTE_CSS = 18
+local RESULT_NOTE_HEIGHT = 24
+local RESULT_LEVEL_TOTAL = RESULT_NOTE_TOP + RESULT_NOTE_HEIGHT
+local RESULT_GAUGE_TIME = 0.8 -- s de remplissage de la jauge (réparti sur les niveaux traversés)
+local RESULT_GAUGE_DELAY = 0.4 -- s avant le remplissage, le temps que l'écran apparaisse
 local RESULT_VOTE_RIGHT = 42
 local RESULT_VOTE_TOP = 156
 local RESULT_VOTE_BOTTOM = 24
@@ -258,6 +277,15 @@ local resultLabel: TextLabel
 local resultRows: Frame
 local resultCredits: Frame
 local resultCreditsAmount: TextLabel
+-- Niveau de compte (#728) sous les dollars : bloc « NIV. n », titre, « +N XP », jauge animée et note du passage de niveau
+local resultLevel: Frame
+local resultLevelLabel: TextLabel
+local resultLevelTitle: TextLabel
+local resultLevelGain: TextLabel
+local resultGaugeFill: Frame
+local resultLevelNote: TextLabel
+local levelPaintToken = 0 -- jeton de la dernière animation de la jauge (une animation dépassée s'arrête)
+local levelAnimatedGain: number? = nil -- gain déjà animé sur cet écran de fin (pas rejoué à chaque repeinte)
 -- Vote de la map suivante (#721), ou la map suivante seule sans vote, sur le grand bloc
 local resultVote: MapVotePanel.Panel? = nil
 local mapTitle: Frame
@@ -1109,6 +1137,178 @@ end
 -- Cette méthode permet de construire l'écran de fin de round, charte Podium (maquette S-Fin-Round) lorsque le HUD est
 -- initialisé : page d'encre opaque et grand bloc bleu « ROUND », colonne (pastille ROUND TERMINÉ, BOT, nom du
 -- vainqueur, sous-titre et kills, tableau du podium et du joueur, dollars de la manche), vote de la map à droite.
+-- Cette méthode permet de construire le niveau de compte de l'écran de fin (#728 : bloc jaune incliné « NIV. n », titre,
+-- « +N XP » en jaune, jauge de la largeur du tableau, note du passage de niveau) dans la colonne lorsque l'écran se
+-- construit ; placé par showResult sous les dollars.
+local function buildResultLevel(column: Frame)
+	resultLevel = UIKit.frame({
+		Name = "Level",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(RESULT_WIDTH, RESULT_LEVEL_TOTAL),
+		Visible = false,
+		ZIndex = 2,
+		Parent = column,
+	})
+	local head = UIKit.frame({
+		Name = "Head",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(RESULT_WIDTH, RESULT_LEVEL_HEIGHT),
+		ZIndex = 2,
+		Parent = resultLevel,
+	})
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 15),
+		Parent = head,
+	})
+	UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, RESULT_COLUMNS.padLeft), Parent = head })
+	local block = UIKit.slant({
+		Name = "Block",
+		Color = PC.Signal,
+		Size = UDim2.fromOffset(2 * RESULT_LEVEL_PAD, RESULT_LEVEL_HEIGHT),
+		LayoutOrder = 1,
+		ZIndex = 2,
+		Parent = head,
+	})
+	resultLevelLabel = UIKit.podiumText({
+		Name = "Label",
+		Text = "",
+		css = RESULT_LEVEL_CSS,
+		kind = "display",
+		TextColor3 = PC.Ink,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, RESULT_LEVEL_HEIGHT),
+		ZIndex = 3,
+		Parent = block,
+	})
+	UIKit.fitWidth(block, resultLevelLabel, 2 * RESULT_LEVEL_PAD)
+	resultLevelTitle = UIKit.podiumText({
+		Name = "Title",
+		Text = "",
+		css = RESULT_LEVEL_TITLE_CSS,
+		kind = "display",
+		FontFace = PF.DisplaySemi,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, RESULT_LEVEL_HEIGHT),
+		LayoutOrder = 2,
+		ZIndex = 3,
+		Parent = head,
+	})
+	resultLevelGain = UIKit.podiumText({
+		Name = "Gain",
+		Text = "",
+		css = RESULT_LEVEL_GAIN_CSS,
+		FontFace = PF.BodyBold,
+		TextColor3 = PC.Signal,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, RESULT_LEVEL_HEIGHT),
+		LayoutOrder = 3,
+		ZIndex = 3,
+		Parent = head,
+	})
+	local gauge = UIKit.frame({
+		Name = "Gauge",
+		BackgroundColor3 = PC.Text,
+		BackgroundTransparency = RESULT_GAUGE_EMPTY,
+		Position = UDim2.fromOffset(RESULT_COLUMNS.padLeft, RESULT_GAUGE_TOP),
+		Size = UDim2.fromOffset(RESULT_WIDTH - RESULT_COLUMNS.padLeft - RESULT_COLUMNS.padRight, RESULT_GAUGE_HEIGHT),
+		ZIndex = 2,
+		Parent = resultLevel,
+	})
+	resultGaugeFill = UIKit.frame({
+		Name = "Fill",
+		BackgroundColor3 = PC.Signal,
+		Size = UDim2.fromScale(0, 1),
+		ZIndex = 3,
+		Parent = gauge,
+	})
+	resultLevelNote = UIKit.podiumText({
+		Name = "Note",
+		Text = "",
+		css = RESULT_NOTE_CSS,
+		FontFace = PF.BodyBold,
+		TextColor3 = PC.Signal,
+		Position = UDim2.fromOffset(RESULT_COLUMNS.padLeft, RESULT_NOTE_TOP),
+		Size = UDim2.fromOffset(RESULT_WIDTH, RESULT_NOTE_HEIGHT),
+		Visible = false,
+		ZIndex = 3,
+		Parent = resultLevel,
+	})
+end
+
+-- Cette méthode permet d'afficher un niveau dans le bloc et le titre de l'écran de fin lorsque la jauge s'anime ou se
+-- peint.
+local function setResultLevel(level: number)
+	Locale.apply(resultLevelLabel, LevelRules.SHORT_LABEL, { n = level })
+	Locale.apply(resultLevelTitle, LevelRules.titleOf(level))
+end
+
+-- Cette méthode permet de peindre le niveau de compte de l'écran de fin (#728) lorsque l'écran s'affiche ou que le
+-- serveur publie l'XP de la manche : jauge figée sans gain écrit, sinon remplie une fois de l'XP d'avant à celle
+-- d'après, niveau par niveau, puis la note du passage de niveau (caisse à ouvrir au shop). Masqué sans XP chargée.
+local function paintLevel()
+	if not resultLevel then
+		return
+	end
+	local xp = LocalLevel.xp()
+	resultLevel.Visible = xp ~= nil
+	if xp == nil then
+		return
+	end
+	local gain = LocalLevel.roundXp()
+	if gain == nil then
+		levelPaintToken += 1
+		local level, part = LevelRules.gauge(xp)
+		setResultLevel(level)
+		resultGaugeFill.Size = UDim2.fromScale(part, 1)
+		resultLevelGain.Visible = false
+		resultLevelNote.Visible = false
+		return
+	end
+	-- Même gain déjà animé sur cet écran (attribut republié) : rien à rejouer
+	if levelAnimatedGain == gain then
+		return
+	end
+	levelAnimatedGain = gain
+	levelPaintToken += 1
+	local mine = levelPaintToken
+	local before = math.max(xp - gain, 0)
+	local steps = LevelRules.gaugeSteps(before, xp)
+	local levelBefore, levelAfter = LevelRules.levelOf(before), LevelRules.levelOf(xp)
+	local note = RoundEndRules.levelNote(levelBefore, levelAfter, LevelRules.cratesBetween(before, xp))
+	Locale.apply(resultLevelGain, "+{n} XP", { n = WalletRules.format(gain) })
+	resultLevelGain.Visible = true
+	resultLevelNote.Visible = false
+	setResultLevel(steps[1].level)
+	resultGaugeFill.Size = UDim2.fromScale(steps[1].from, 1)
+	task.spawn(function()
+		task.wait(RESULT_GAUGE_DELAY)
+		local stepTime = RESULT_GAUGE_TIME / #steps
+		for _, step in steps do
+			if mine ~= levelPaintToken then
+				return
+			end
+			setResultLevel(step.level)
+			resultGaugeFill.Size = UDim2.fromScale(step.from, 1)
+			local tween = TweenService:Create(
+				resultGaugeFill,
+				TweenInfo.new(stepTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ Size = UDim2.fromScale(step.to, 1) }
+			)
+			tween:Play()
+			task.wait(stepTime)
+		end
+		if mine == levelPaintToken and note then
+			Locale.apply(resultLevelNote, note.text, note.args)
+			resultLevelNote.Visible = true
+		end
+	end)
+end
+
 local function buildResultBanner(root: Frame)
 	resultRoot = UIKit.frame({
 		Name = "Result",
@@ -1242,6 +1442,7 @@ local function buildResultBanner(root: Frame)
 		ZIndex = 3,
 		Parent = resultCredits,
 	})
+	buildResultLevel(column)
 	-- Vote de la map suivante (#721) sur le grand bloc, ancré au bord droit
 	resultVote = MapVotePanel.build(
 		resultRoot,
@@ -1430,6 +1631,17 @@ function RoundHUD.init()
 			end
 		end)
 	)
+	-- XP de la manche (#728) publiée après son écriture : la jauge se remplit à son arrivée
+	for _, name in { LevelRules.ROUND_ATTRIBUTE, LevelRules.XP_ATTRIBUTE } do
+		table.insert(
+			creditConns,
+			Players.LocalPlayer:GetAttributeChangedSignal(name):Connect(function()
+				if resultShown then
+					paintLevel()
+				end
+			end)
+		)
+	end
 	hudStateConn = HUDState.onChanged(applyTimerLayer)
 	applyTimerLayer()
 
@@ -1583,9 +1795,26 @@ function renderRank()
 end
 
 -- Cette méthode permet de composer le nom d'une ligne du classement Podium lorsqu'il est reconstruit : préfixe BOT en
--- petit gris (décision 5 de #133, maquette N-Classement), nom du joueur local en jaune suivi de « (toi) » en gris.
-local function boardName(score: Score, isMe: boolean): string
+-- petit gris (décision 5 de #133, maquette N-Classement), nom du joueur local en jaune suivi de « (toi) » en gris ;
+-- `withLevel` (classement Tab seulement, #728) : niveau de compte en petit gris après le nom.
+local function boardName(score: Score, isMe: boolean, withLevel: boolean?): string
 	local name = HUDRules.escapeRichText(score.name)
+	-- Niveau de compte (#728), discret après le nom d'un joueur (petit, gris) : attribut publié par son serveur
+	local levelText = ""
+	if withLevel and not score.isBot then
+		local player = Players:GetPlayerByUserId(score.id)
+		local level = if player then LevelRules.decode(player:GetAttribute(LevelRules.LEVEL_ATTRIBUTE)) else nil
+		if level and level > 0 then
+			levelText = "  <font"
+				.. ' size="'
+				.. (PodiumRules.textSize(BOARD_BOT_CSS, "body"))
+				.. '" color="#'
+				.. BOT_TEXT:ToHex()
+				.. '">'
+				.. Locale.t(LevelRules.SHORT_LABEL, { n = level })
+				.. "</font>"
+		end
+	end
 	if isMe then
 		local you = (PodiumRules.textSize(BOARD_YOU_CSS, "body"))
 		return paint(PC.Signal, name)
@@ -1598,6 +1827,7 @@ local function boardName(score: Score, isMe: boolean): string
 			.. '">'
 			.. Locale.t("(toi)")
 			.. "</font>"
+			.. levelText
 	end
 	if score.isBot then
 		local bot = (PodiumRules.textSize(BOARD_BOT_CSS, "body"))
@@ -1611,7 +1841,7 @@ local function boardName(score: Score, isMe: boolean): string
 			.. "</font>  "
 			.. name
 	end
-	return name
+	return name .. levelText
 end
 
 -- Cette méthode permet de poser une ligne du classement Podium (fond d'encre alterné, ligne du joueur en jaune à 14 %
@@ -1646,7 +1876,7 @@ local function boardRow(rank: number, score: Score, isMe: boolean, y: number, he
 	local leader = rank == 1
 	podiumCells(content, BOARD_COLUMNS, {
 		{ text = if leader then "" else tostring(rank), font = PF.Display, css = BOARD_RANK_CSS, color = PC.Text },
-		{ text = boardName(score, isMe), font = PF.BodyBold, css = BOARD_NAME_CSS, color = PC.Text, rich = true },
+		{ text = boardName(score, isMe, true), font = PF.BodyBold, css = BOARD_NAME_CSS, color = PC.Text, rich = true },
 		{ text = tostring(score.kills), font = PF.BodyBold, css = BOARD_NAME_CSS, color = PC.Text },
 		{ text = tostring(score.deaths), font = PF.BodyBold, css = BOARD_NAME_CSS, color = PC.SubText },
 		{
@@ -1947,9 +2177,13 @@ function RoundHUD.showResult(data: any, vote: MapVoteRules.Opening?, onPick: ((s
 		count += 1
 	end
 	local rowsTop = RESULT_TABLE_TOP + RESULT_HEAD_HEIGHT + RESULT_ROW_GAP
-	resultCredits.Position =
-		UDim2.fromOffset(0, rowsTop + math.max(count * pitch - RESULT_ROW_GAP, 0) + RESULT_DOLLARS_GAP)
+	local dollarsTop = rowsTop + math.max(count * pitch - RESULT_ROW_GAP, 0) + RESULT_DOLLARS_GAP
+	resultCredits.Position = UDim2.fromOffset(0, dollarsTop)
 	paintCredits()
+	-- Niveau de compte (#728) sous les dollars ; un nouvel écran de fin rejoue le remplissage de la jauge
+	resultLevel.Position = UDim2.fromOffset(0, dollarsTop + RESULT_DOLLARS_HEIGHT + RESULT_LEVEL_GAP)
+	levelAnimatedGain = nil
+	paintLevel()
 	-- Map du round suivant sur le grand bloc : vote (#721), sinon la map suivante seule (#594)
 	if resultVote then
 		if vote and onPick then

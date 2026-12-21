@@ -126,4 +126,27 @@ return function(T, Loader)
 			T.expectEqual(caption.detailArgs.victim, "GASTON")
 		end)
 	end)
+
+	T.describe("RoundEndRules.levelNote (#728)", function()
+		T.it("sans passage de niveau : pas de note", function()
+			T.expectEqual(Rules.levelNote(3, 3, {}), nil)
+		end)
+
+		T.it("niveau atteint, sans caisse, avec une caisse basique ou premium, ou plusieurs", function()
+			local plain = Rules.levelNote(3, 4, {})
+			T.expectEqual(plain.text, "NIVEAU {n} ATTEINT")
+			T.expectEqual(plain.args.n, 4)
+			T.expectEqual(
+				Rules.levelNote(4, 5, { "basic" }).text,
+				"NIVEAU {n} ATTEINT · CAISSE BASIQUE À OUVRIR AU SHOP"
+			)
+			T.expectEqual(
+				Rules.levelNote(24, 25, { "premium" }).text,
+				"NIVEAU {n} ATTEINT · CAISSE PREMIUM À OUVRIR AU SHOP"
+			)
+			local many = Rules.levelNote(1, 10, { "basic", "basic" })
+			T.expectEqual(many.args.count, 2)
+			T.expectEqual(many.args.n, 10)
+		end)
+	end)
 end

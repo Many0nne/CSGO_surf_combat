@@ -270,6 +270,50 @@ function LevelRules.decode(value: any): number?
 	return if isCount(value, LevelRules.MAX_XP) then value else nil
 end
 
+-- Cette méthode permet de donner le niveau d'une XP totale et la part de la jauge déjà remplie (0 à 1) lorsque la barre
+-- du menu ou la fin de manche dessinent la jauge.
+function LevelRules.gauge(xp: any): (number, number)
+	local level, into, cost = LevelRules.levelOf(xp)
+	return level, math.clamp(into / cost, 0, 1)
+end
+
+-- Segment de l'animation de la jauge : niveau affiché pendant le segment, remplissage de départ et d'arrivée (0 à 1)
+export type GaugeStep = { level: number, from: number, to: number }
+
+-- Cette méthode permet de découper le remplissage de la jauge de `before` à `after` XP en segments, un par niveau
+-- traversé (jauge pleine, puis vide au niveau suivant), lorsque l'écran de fin de manche anime le gain ; au plus
+-- `maxSteps` segments (les premiers niveaux d'un très gros gain sont sautés, le dernier est toujours joué).
+function LevelRules.gaugeSteps(before: number, after: number, maxSteps: number?): { GaugeStep }
+	local startLevel, startFill = LevelRules.gauge(before)
+	local endLevel, endFill = LevelRules.gauge(math.max(after, before))
+	local steps: { GaugeStep } = {}
+	for level = startLevel, endLevel do
+		table.insert(steps, {
+			level = level,
+			from = if level == startLevel then startFill else 0,
+			to = if level == endLevel then endFill else 1,
+		})
+	end
+	local limit = math.max(maxSteps or 4, 1)
+	while #steps > limit do
+		table.remove(steps, 1)
+	end
+	return steps
+end
+
+-- Cette méthode permet de lister les caisses de palier gagnées entre deux XP (gammes, dans l'ordre des niveaux)
+-- lorsque l'écran de fin de manche annonce les caisses de la manche.
+function LevelRules.cratesBetween(before: number, after: number): { CrateKind }
+	local kinds: { CrateKind } = {}
+	for level = LevelRules.levelOf(before) + 1, LevelRules.levelOf(after) do
+		local kind = LevelRules.crateAt(level)
+		if kind then
+			table.insert(kinds, kind)
+		end
+	end
+	return kinds
+end
+
 -- Cette méthode permet de donner le libellé court d'un niveau (« NIV. 12 ») lorsque le classement Tab ou la barre du
 -- menu l'affichent ; texte français à traduire par Locale (gabarit « NIV. {n} »).
 LevelRules.SHORT_LABEL = "NIV. {n}"

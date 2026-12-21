@@ -1,7 +1,8 @@
 -- Barre du haut des menus, charte « Podium » (docs/ui.md, maquettes D-Podium et E-Accueil) : bande d'encre de 96 px
 -- sur toute la largeur, zone des boutons Roblox laissée libre à gauche (jusqu'à x ≈ 285), groupe d'onglets centré sur
 -- l'écran (choix de l'utilisateur ; la maquette le pose à x 402), onglet ouvert en blanc souligné d'un trait jaune
--- incliné, JOUER en bloc jaune incliné (cerné de blanc quand sa page est ouverte), monnaies à droite. Sous la barre, un
+-- incliné, JOUER en bloc jaune incliné (cerné de blanc quand sa page est ouverte), niveau de compte (#728, LevelBadge)
+-- puis monnaies à droite. Sous la barre, un
 -- message ponctuel (MainMenu.showNotice).
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,6 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Locale = require(Shared:WaitForChild("Locale"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local WalletRules = require(Shared:WaitForChild("WalletRules"))
+local LevelBadge = require(script.Parent.LevelBadge)
 local PodiumRules = require(script.Parent.PodiumRules)
 local UIKit = require(script.Parent.UIKit)
 
@@ -332,6 +334,8 @@ function PodiumBar.build(root: Frame, tabs: { Tab }, onSelect: (string) -> (), w
 		Padding = UDim.new(0, WALLET_GAP),
 		Parent = row,
 	})
+	-- Niveau de compte (#728) devant les monnaies : bloc « NIV. n », titre et jauge (masqué tant que l'XP n'est pas chargée)
+	LevelBadge.build(row, 0)
 	local dollars, dollarIcon = wallet(row, "Dollars", 1, false)
 	local gems = if withGems then (wallet(row, "Gems", 2, true)) else nil
 	local plus: Frame?, setPlus: ((boolean, (() -> ())?) -> ())? = nil, nil
