@@ -654,6 +654,42 @@ Analytics.dailyReward = guarded("dailyReward", function(d: Deps, player: Player,
 	economy(d, player, true, "dollars", amount, balance or amount, R.Transaction.TIMED_REWARD, R.DAILY_REWARD_SKU)
 end)
 
+-- Cette méthode permet de compter les niveaux de compte atteints (#728) lorsque l'XP d'une manche est écrite : un
+-- événement NiveauAtteint par niveau franchi (valeur = niveau), avec la caisse de palier qu'il donne et sa classe.
+-- `crateAt` : gamme de la caisse d'un niveau (LevelRules.crateAt). Rien sur un serveur d'entraînement.
+Analytics.levelUp = guarded(
+	"levelUp",
+	function(d: Deps, player: Player, levelBefore: number, levelAfter: number, crateAt: (number) -> string?)
+		if d.training then
+			return
+		end
+		for level = levelBefore + 1, levelAfter do
+			custom(d, player, R.Event.LEVEL_UP, level, {
+				[F.ONE] = R.tierCrateLabel(crateAt(level)),
+				[F.TWO] = R.levelBucket(level),
+			})
+		end
+	end
+)
+
+-- Cette méthode permet de compter les dollars rendus par le doublon d'une caisse de palier (#728, gratuite) lorsque son
+-- ouverture est écrite ; rien pour un skin neuf ou un refus.
+Analytics.tierCrateOpened = guarded("tierCrateOpened", function(d: Deps, player: Player, result: any, balance: number?)
+	if type(result) ~= "table" or result.ok ~= true or type(result.refund) ~= "number" then
+		return
+	end
+	economy(
+		d,
+		player,
+		true,
+		"dollars",
+		result.refund,
+		balance or result.refund,
+		R.Transaction.GAMEPLAY,
+		R.TIER_CRATE_SKU
+	)
+end)
+
 -- Cette méthode permet de compter des dollars gagnés en jouant lorsqu'ils sont crédités (kill, manche, victoire, place).
 Analytics.playGain = guarded("playGain", function(d: Deps, player: Player, amount: number, balance: number?)
 	economy(d, player, true, "dollars", amount, balance or amount, R.Transaction.GAMEPLAY, R.PLAY_GAIN_SKU)

@@ -258,19 +258,54 @@ local function standingOf(
 	return { humans = humans, beaten = beaten }
 end
 
+-- Bilan de la manche d'un joueur rendu par `onRoundEnd` pour le niveau de compte (#728, LevelService) : mesuré ici
+-- par le serveur, indépendant des dollars crédités (plafond de manche compris)
+export type RoundSummary = {
+	player: Player,
+	played: boolean,
+	playerKills: number,
+	botKills: number,
+	beaten: number,
+}
+
 -- Cette méthode permet de créditer manche jouée, victoire et place des joueurs en jeu et de publier leurs gains
 -- (`RoundDollars`) lorsque RoundManager termine une manche, avant la destruction des personnages ; toutes les manches
--- repartent de zéro.
-function DollarGains.onRoundEnd(participants: { Participant }, winner: Participant?, scores: { ScoreRules.Score }?)
+-- repartent de zéro. Rend le bilan de chaque joueur (#728) pour l'XP, même au plafond de dollars ; aucun en
+-- entraînement.
+function DollarGains.onRoundEnd(
+	participants: { Participant },
+	winner: Participant?,
+	scores: { ScoreRules.Score }?
+): { RoundSummary }
 	local d = deps
+	local summaries: { RoundSummary } = {}
 	if not d then
-		return
+		return summaries
 	end
 	local finished = rounds
 	rounds = {}
-	-- Entraînement, ou gains coupés : aucun gain ni `RoundDollars` publié
-	if d.training or not EconomyRules.EARNING_ENABLED then
-		return
+	-- Entraînement : ni gain, ni `RoundDollars`, ni XP
+	if d.training then
+		return summaries
+	end
+	for _, participant in participants do
+		local player = participant.player
+		if player and not participant.isBot then
+			local state = finished[player.UserId] or newRound()
+			local alive, activity = summarize(d, state)
+			local standing = standingOf(d, participant, participants, scores, finished)
+			table.insert(summaries, {
+				player = player,
+				played = EconomyRules.played(state.kills, alive, activity),
+				playerKills = state.playerKills,
+				botKills = state.botKills,
+				beaten = standing.beaten,
+			})
+		end
+	end
+	-- Gains coupés : aucun gain ni `RoundDollars` publié (le bilan reste rendu)
+	if not EconomyRules.EARNING_ENABLED then
+		return summaries
 	end
 	for _, participant in participants do
 		local player = participant.player
@@ -307,6 +342,7 @@ function DollarGains.onRoundEnd(participants: { Participant }, winner: Participa
 			end
 		end
 	end
+	return summaries
 end
 
 -- Cette méthode permet de clore la vie en cours d'un joueur lorsqu'il quitte le serveur, en gardant sa manche (rang des

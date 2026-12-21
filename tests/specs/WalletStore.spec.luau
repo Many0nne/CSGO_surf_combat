@@ -258,6 +258,8 @@ return function(T, Loader)
 			Outfits = loader:require("src/server/OutfitService"),
 			Receipts = loader:require("src/server/ReceiptService"),
 			Daily = loader:require("src/server/DailyRewardService"),
+			-- Niveau de compte (#728) : XP de fin de manche et caisses de palier
+			Levels = loader:require("src/server/LevelService"),
 			Policy = loader:require("src/server/PaidRandomPolicy"),
 			Catalog = loader:require("src/shared/ShopCatalog"),
 			Rules = loader:require("src/shared/InventoryRules"),
@@ -265,6 +267,13 @@ return function(T, Loader)
 		server.Inventory.init({ Name = "EquipItem", OnServerEvent = makeSignal() }, function()
 			return false
 		end)
+		-- Niveaux atteints signalés (#728), pour vérifier le rappel des analytics
+		server.levelUps = {}
+		server.Levels.init(nil, {
+			onLevelUp = function(_player, applied)
+				table.insert(server.levelUps, applied)
+			end,
+		})
 		-- Cette méthode permet de faire arriver un joueur lorsqu'un test en a besoin (inscription puis chargement lancé
 		-- comme init.server).
 		function server.join(userId: number)
@@ -525,7 +534,7 @@ return function(T, Loader)
 				T.expect(server.Wallet.add(alice, 25))
 				sched.advance(10)
 				local record = ds.data["1"]
-				T.expectEqual(record.schemaVersion, 4)
+				T.expectEqual(record.schemaVersion, 5)
 				T.expectEqual(table.concat(record.items, ","), "skin.awp.balise,weapon.m9bayonet")
 				T.expectEqual(record.equipped.knife.weapon, "weapon.m9bayonet")
 				T.expectEqual(record.wallet.dollars, START + 25)
@@ -1776,35 +1785,38 @@ return function(T, Loader)
 			T.expectEqual(ds.writes, 0)
 		end)
 
-		T.it("enregistrement de crédits (schéma 3) : achetés en gemmes, réécrit en 4, reçus gardés", function()
-			local sched = makeScheduler()
-			local ds = makeDataStore(sched)
-			ds.data["1"] = {
-				schemaVersion = 3,
-				items = { "skin.awp.balise" },
-				wallet = {
-					earned = 400,
-					purchased = 500,
-					day = 20407,
-					dayEarned = 60,
-					rewardDay = 0,
-					receipts = { "achat-ancien" },
-				},
-			}
-			local server = makeServer(sched, ds)
-			local alice = server.join(1)
-			T.expectEqual(alice.attributes.Dollars, 0)
-			T.expectEqual(alice.attributes.Gems, 100, "500 crédits achetés = 100 gemmes")
-			server.Wallet.addDollars(alice, 5000)
-			sched.advance(10)
-			local record = ds.data["1"]
-			T.expectEqual(record.schemaVersion, 4)
-			T.expectEqual(record.wallet.gems, 100, "les gemmes converties sont écrites, pas perdues")
-			T.expectEqual(record.wallet.dollars, 5000)
-			T.expectEqual(record.wallet.earned, nil, "anciens champs retirés")
-			T.expectEqual(record.wallet.receipts[1], "achat-ancien")
-			T.expectEqual(record.items[1], "skin.awp.balise")
-		end)
+		T.it(
+			"enregistrement de crédits (schéma 3) : achetés en gemmes, réécrit au schéma courant, reçus gardés",
+			function()
+				local sched = makeScheduler()
+				local ds = makeDataStore(sched)
+				ds.data["1"] = {
+					schemaVersion = 3,
+					items = { "skin.awp.balise" },
+					wallet = {
+						earned = 400,
+						purchased = 500,
+						day = 20407,
+						dayEarned = 60,
+						rewardDay = 0,
+						receipts = { "achat-ancien" },
+					},
+				}
+				local server = makeServer(sched, ds)
+				local alice = server.join(1)
+				T.expectEqual(alice.attributes.Dollars, 0)
+				T.expectEqual(alice.attributes.Gems, 100, "500 crédits achetés = 100 gemmes")
+				server.Wallet.addDollars(alice, 5000)
+				sched.advance(10)
+				local record = ds.data["1"]
+				T.expectEqual(record.schemaVersion, 5)
+				T.expectEqual(record.wallet.gems, 100, "les gemmes converties sont écrites, pas perdues")
+				T.expectEqual(record.wallet.dollars, 5000)
+				T.expectEqual(record.wallet.earned, nil, "anciens champs retirés")
+				T.expectEqual(record.wallet.receipts[1], "achat-ancien")
+				T.expectEqual(record.items[1], "skin.awp.balise")
+			end
+		)
 
 		T.it("deux serveurs en même temps : leurs gains s'additionnent", function()
 			local sched = makeScheduler()
@@ -2235,6 +2247,269 @@ return function(T, Loader)
 			local receipt = server.receipt(1, PACK.productId, "achat-avant-744")
 			T.expectEqual(receipt.verdict, "granted", "Robux jamais gardés sans rien donner")
 			T.expectEqual(storedWallet(ds, 1).gems, 100)
+		end)
+	end)
+
+	T.describe("Niveau de compte (#728, LevelService)", function()
+		local Level = Loader.new({}):require("src/shared/LevelRules")
+
+		-- Cette méthode permet de lancer le crédit d'une manche (bloquant) dans sa propre coroutine lorsqu'un test le
+		-- demande ; renvoie un état rempli à la fin (`done`, `status`, `result`).
+		local function credit(server, sched, player, key: string, gain: number)
+			local state = { done = false, status = nil, result = nil }
+			sched.task.spawn(function()
+				state.status, state.result = server.Levels.creditRound(player, key, gain)
+				state.done = true
+			end)
+			return state
+		end
+
+		-- Cette méthode permet de lancer l'ouverture d'une caisse de palier dans sa propre coroutine lorsqu'un test la
+		-- demande ; renvoie un état rempli à la fin (`done`, `reply`).
+		local function openTier(server, sched, player, crateId: string, roll: number?)
+			server.rolls.value = roll or 0
+			local state = { done = false, reply = nil }
+			sched.task.spawn(function()
+				state.reply = server.Levels.openTierCrate(player, crateId)
+				state.done = true
+			end)
+			return state
+		end
+
+		-- Cette méthode permet de lire la progression stockée d'un joueur dans le faux DataStore lorsqu'un test la vérifie.
+		local function storedProgress(ds, userId: number)
+			local record = ds.data[tostring(userId)]
+			return record and record.progress
+		end
+
+		T.it(
+			"fin de manche : XP écrite côté serveur, attributs publiés, gardée entre sessions et serveurs",
+			function()
+				local sched = makeScheduler()
+				local ds = makeDataStore(sched)
+				seed(ds, 1, 1000)
+				local server = makeServer(sched, ds)
+				local alice = server.join(1)
+				T.expectEqual(alice.attributes.AccountXp, 0, "enregistrement v4 : progression de départ")
+				T.expectEqual(alice.attributes.AccountLevel, 1)
+				server.Levels.onRoundEnd({
+					{ player = alice, played = true, playerKills = 2, botKills = 1, beaten = 1 },
+				})
+				sched.advance(1)
+				-- 100 + 20 + 18 + 10 + 25
+				T.expectEqual(storedProgress(ds, 1).xp, 173)
+				T.expectEqual(ds.data["1"].schemaVersion, 5, "schéma relevé à l'écriture")
+				T.expectEqual(storedWallet(ds, 1).dollars, 1000, "dollars intacts")
+				T.expectEqual(alice.attributes.RoundXp, 173)
+				T.expectEqual(alice.attributes.AccountXp, 173)
+				-- Session suivante, autre serveur : relu
+				server.leave(alice)
+				sched.advance(60)
+				local other = makeServer(sched, ds)
+				local again = other.join(1)
+				T.expectEqual(again.attributes.AccountXp, 173)
+				T.expectEqual(again.attributes.AccountLevel, 1)
+			end
+		)
+
+		T.it("AFK (manche non jouée) : aucune XP, aucune écriture", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			server.Levels.onRoundEnd({ { player = alice, played = false, playerKills = 0, botKills = 0, beaten = 0 } })
+			sched.advance(60)
+			T.expectEqual(ds.writes, 0)
+			T.expectEqual(alice.attributes.RoundXp, nil)
+			T.expectEqual(alice.attributes.AccountXp, 0)
+		end)
+
+		T.it("fin de manche rejouée (même clé) : XP comptée une seule fois", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			local first = credit(server, sched, alice, "srv:1", 300)
+			local second = credit(server, sched, alice, "srv:1", 300)
+			sched.advance(1)
+			T.expect(first.done and second.done)
+			T.expectEqual(first.status, "ok")
+			T.expectEqual(second.status, "rejected")
+			T.expectEqual(second.result, "duplicate")
+			T.expectEqual(storedProgress(ds, 1).xp, 300)
+			T.expectEqual(alice.attributes.AccountXp, 300)
+			-- Deux manches différentes s'additionnent
+			credit(server, sched, alice, "srv:2", 300)
+			sched.advance(1)
+			T.expectEqual(storedProgress(ds, 1).xp, 600)
+		end)
+
+		T.it("deux serveurs créditent la même manche : une seule fois", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local a = makeServer(sched, ds)
+			local b = makeServer(sched, ds)
+			local onA = a.join(1)
+			local onB = b.join(1)
+			credit(a, sched, onA, "srv:9", 250)
+			credit(b, sched, onB, "srv:9", 250)
+			sched.advance(1)
+			T.expectEqual(storedProgress(ds, 1).xp, 250)
+		end)
+
+		T.it("écriture passée mais signalée en échec : XP comptée une fois, RoundXp publié", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			ds.commitThenFail = 1
+			local state = credit(server, sched, alice, "srv:1", 300)
+			sched.advance(30)
+			T.expect(state.done)
+			T.expectEqual(state.status, "ok")
+			T.expectEqual(storedProgress(ds, 1).xp, 300)
+			T.expectEqual(alice.attributes.RoundXp, 300)
+		end)
+
+		T.it("écriture en échec : retentée plus tard, XP gardée", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			-- Trois essais de withRetry échouent (une transaction), puis le DataStore revient
+			ds.failures = 4
+			local state = credit(server, sched, alice, "srv:1", 300)
+			sched.advance(60)
+			T.expect(state.done)
+			T.expectEqual(state.status, "ok")
+			T.expectEqual(storedProgress(ds, 1).xp, 300)
+		end)
+
+		T.it("niveau 5 atteint : une caisse basique en attente, passage de niveau signalé", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			credit(server, sched, alice, "srv:1", Level.totalFor(5))
+			sched.advance(1)
+			T.expectEqual(storedProgress(ds, 1).crates.basic, 1)
+			T.expectEqual(alice.attributes.TierCratesBasic, 1)
+			T.expectEqual(alice.attributes.TierCratesPremium, 0)
+			T.expectEqual(alice.attributes.AccountLevel, 5)
+			T.expectEqual(#server.levelUps, 1)
+			T.expectEqual(server.levelUps[1].levelBefore, 1)
+			T.expectEqual(server.levelUps[1].levelAfter, 5)
+		end)
+
+		T.it("caisse de palier ouverte : skin donné et caisse retirée en une écriture, sans débit", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			seed(ds, 1, 700, 3)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			credit(server, sched, alice, "srv:1", Level.totalFor(5))
+			sched.advance(1)
+			local writes = ds.writes
+			local open = openTier(server, sched, alice, BASIC, 0)
+			sched.advance(1)
+			T.expect(open.done)
+			T.expectEqual(open.reply.ok, true, tostring(open.reply.reason))
+			T.expectEqual(open.reply.added, true)
+			T.expectEqual(ds.writes, writes + 1, "une seule écriture")
+			T.expect(storedHas(ds, 1, open.reply.skinId), "skin écrit")
+			T.expectEqual(storedProgress(ds, 1).crates.basic, 0, "caisse retirée")
+			T.expectEqual(storedWallet(ds, 1).dollars, 700, "rien débité")
+			T.expectEqual(storedWallet(ds, 1).gems, 3)
+			T.expectEqual(alice.attributes.TierCratesBasic, 0)
+			-- Plus de caisse : refus sans écriture
+			local again = openTier(server, sched, alice, BASIC, 0)
+			sched.advance(1)
+			T.expectEqual(again.reply.ok, false)
+			T.expectEqual(again.reply.reason, "none")
+			T.expectEqual(ds.writes, writes + 1)
+		end)
+
+		T.it("caisse de palier : doublon remboursé en dollars, caisse retirée", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local probe = server.join(9)
+			-- Skin tiré avec ce tirage, puis le même joueur le possède déjà
+			credit(server, sched, probe, "p:1", Level.totalFor(5))
+			sched.advance(1)
+			local first = openTier(server, sched, probe, BASIC, 0)
+			sched.advance(1)
+			local skin = first.reply.skinId
+			seed(ds, 1, 0, 0, { skin })
+			local alice = server.join(1)
+			credit(server, sched, alice, "srv:1", Level.totalFor(5))
+			sched.advance(1)
+			local open = openTier(server, sched, alice, BASIC, 0)
+			sched.advance(1)
+			T.expectEqual(open.reply.ok, true)
+			T.expectEqual(open.reply.skinId, skin)
+			T.expectEqual(open.reply.added, false)
+			T.expect(open.reply.refund > 0)
+			T.expectEqual(storedWallet(ds, 1).dollars, open.reply.refund)
+			T.expectEqual(storedProgress(ds, 1).crates.basic, 0)
+		end)
+
+		T.it("caisse de palier de l'autre gamme : refus `none` (premium sans palier de 25)", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			credit(server, sched, alice, "srv:1", Level.totalFor(5))
+			sched.advance(1)
+			local open = openTier(server, sched, alice, PREMIUM, 0)
+			sched.advance(1)
+			T.expectEqual(open.reply.reason, "none")
+			T.expectEqual(storedProgress(ds, 1).crates.basic, 1, "basique gardée")
+		end)
+
+		T.it(
+			"caisse premium de palier (niveau 25) : ouverte aussi par un joueur restreint (gagnée, pas payée)",
+			function()
+				local sched = makeScheduler()
+				local ds = makeDataStore(sched)
+				local server = makeServer(sched, ds)
+				server.policy.restricted[1] = true
+				local alice = server.join(1)
+				credit(server, sched, alice, "srv:1", Level.totalFor(25))
+				sched.advance(1)
+				T.expectEqual(storedProgress(ds, 1).crates.premium, 1)
+				T.expectEqual(storedProgress(ds, 1).crates.basic, 4)
+				local calls = server.policy.calls
+				local open = openTier(server, sched, alice, PREMIUM, 0)
+				sched.advance(1)
+				T.expectEqual(open.reply.ok, true, tostring(open.reply.reason))
+				T.expectEqual(storedProgress(ds, 1).crates.premium, 0)
+				T.expectEqual(storedWallet(ds, 1).gems, 0, "aucune gemme débitée")
+				T.expectEqual(server.policy.calls, calls, "PolicyService pas consulté pour une caisse gagnée")
+			end
+		)
+
+		T.it("caisse ouverte sur un autre serveur entre-temps : refus `none`, rien d'écrit", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local a = makeServer(sched, ds)
+			local onA = a.join(1)
+			credit(a, sched, onA, "srv:1", Level.totalFor(5))
+			sched.advance(1)
+			local b = makeServer(sched, ds)
+			local onB = b.join(1)
+			T.expectEqual(onB.attributes.TierCratesBasic, 1)
+			local first = openTier(b, sched, onB, BASIC, 0)
+			sched.advance(1)
+			T.expectEqual(first.reply.ok, true)
+			local writes = ds.writes
+			-- Le serveur A croit encore avoir la caisse : l'écriture relit le stocké et refuse
+			local second = openTier(a, sched, onA, BASIC, 0)
+			sched.advance(1)
+			T.expectEqual(second.reply.ok, false)
+			T.expectEqual(second.reply.reason, "none")
+			T.expectEqual(ds.writes, writes)
+			T.expectEqual(storedProgress(ds, 1).crates.basic, 0)
 		end)
 	end)
 end

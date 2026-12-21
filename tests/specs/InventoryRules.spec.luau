@@ -795,7 +795,7 @@ return function(T, Loader)
 				assert(written)
 				T.expectEqual(status, "merged")
 				T.expectEqual(written.schemaVersion, Rules.SCHEMA_VERSION)
-				T.expectEqual(written.schemaVersion, 4)
+				T.expectEqual(written.schemaVersion, 5)
 				T.expectEqual(written.items[1], "weapon.m9bayonet", "items intacts")
 				T.expectEqual(written.equipped.knife.weapon, "weapon.m9bayonet", "équipement intact")
 				T.expectEqual(Wallet.balance(written.wallet, "dollars"), Wallet.STARTING_BALANCE)
@@ -803,7 +803,7 @@ return function(T, Loader)
 		)
 
 		T.it(
-			"enregistrement v3 de crédits : achetés convertis en gemmes, réécrit en v4 sans les anciens champs (#736)",
+			"enregistrement v3 de crédits : achetés convertis en gemmes, réécrit au schéma courant sans les anciens champs (#736)",
 			function()
 				local v3 = {
 					schemaVersion = 3,
@@ -835,7 +835,7 @@ return function(T, Loader)
 					{ session = "a", batches = { { seq = 1, dollars = 5000 } }, upTo = 1 }
 				)
 				assert(written)
-				T.expectEqual(written.schemaVersion, 4)
+				T.expectEqual(written.schemaVersion, 5)
 				T.expectEqual(written.wallet.dollars, 5000)
 				T.expectEqual((written.wallet :: any).earned, nil, "anciens champs non réécrits")
 				T.expectEqual(written.wallet.rewardDay, 20400)
@@ -977,6 +977,129 @@ return function(T, Loader)
 			T.expectEqual(#old.wallet.writes, 0)
 			T.expectEqual(seen.wallet.dollars, 0, "copie modifiée par l'opération seulement")
 			T.expectEqual(#change.batches, 1)
+		end)
+	end)
+
+	T.describe("InventoryRules : niveau de compte, schéma 5 (#728)", function()
+		local Wallet = Loader.new({}):require("src/shared/WalletRules")
+		local Level = Loader.new({}):require("src/shared/LevelRules")
+
+		-- Cette méthode permet de construire un enregistrement de schéma 4 (sans progression) lorsqu'un test part d'un
+		-- joueur d'avant #728.
+		local function v4(dollars: number, items: { string }?)
+			local w = Wallet.empty()
+			w.dollars = dollars
+			return { schemaVersion = 4, items = items or { "skin.awp.balise" }, wallet = w }
+		end
+
+		-- Cette méthode permet de construire l'opération qui crédite une manche lorsqu'un test simule LevelService.
+		local function credit(key: string, gain: number)
+			return function(rec)
+				local progress, why = Level.applyRound(rec.progress, key, gain)
+				if not progress then
+					return nil, why
+				end
+				rec.progress = progress
+				return rec, why
+			end
+		end
+
+		T.it("schéma relevé à 5", function()
+			T.expectEqual(Rules.SCHEMA_VERSION, 5)
+		end)
+
+		T.it(
+			"enregistrement v4 : progression de départ, réécrivable, réécrit en 5 avec soldes et items intacts",
+			function()
+				local stored, canSave, _, wallet, progress = Rules.loadOutcome(true, v4(30000))
+				T.expect(canSave)
+				T.expectEqual(table.concat(stored, ","), "skin.awp.balise")
+				T.expectEqual(wallet.dollars, 30000)
+				T.expectEqual(progress.xp, 0)
+				T.expectEqual(progress.crates.basic, 0)
+				local written, status = Rules.mergeForSave(v4(30000), {}, nil)
+				assert(written)
+				T.expectEqual(status, "merged")
+				T.expectEqual(written.schemaVersion, 5)
+				T.expectEqual(written.wallet.dollars, 30000)
+				T.expectEqual(written.items[1], "skin.awp.balise")
+				T.expectEqual(written.progress.xp, 0)
+			end
+		)
+
+		T.it("v4 puis crédit d'une manche : l'XP s'écrit en 5 dans la même UpdateAsync", function()
+			local change = { session = "a", batches = { { seq = 1, dollars = 500 } }, upTo = 2 }
+			local written, status, applied = Rules.mergeForSave(v4(100), {}, nil, change, credit("srv:1", 450))
+			assert(written)
+			T.expectEqual(status, "applied")
+			T.expectEqual(written.schemaVersion, 5)
+			T.expectEqual(written.progress.xp, 450)
+			T.expectEqual(applied.levelAfter, 2)
+			T.expectEqual(written.wallet.dollars, 600, "lots de gains appliqués avec")
+		end)
+
+		T.it("sauvegarde ordinaire : la progression stockée (écrite par un autre serveur) est recopiée", function()
+			local stored = v4(0)
+			stored.schemaVersion = 5
+			stored.progress = { xp = 5000, rewarded = 10, crates = { basic = 2, premium = 0 }, rounds = { "x:1" } }
+			local written = Rules.mergeForSave(stored, { "weapon.m9bayonet" }, nil)
+			assert(written)
+			T.expectEqual(written.progress.xp, 5000)
+			T.expectEqual(written.progress.crates.basic, 2)
+			T.expectEqual(written.progress.rounds[1], "x:1")
+		end)
+
+		T.it("une manche déjà écrite (même clé) est refusée, rien n'est réécrit", function()
+			local change = { session = "a", batches = {}, upTo = 1 }
+			local first = Rules.mergeForSave(v4(0), {}, nil, change, credit("srv:1", 450))
+			assert(first)
+			local again, status, why = Rules.mergeForSave(
+				first,
+				{},
+				nil,
+				{ session = "b", batches = {}, upTo = 1 },
+				credit("srv:1", 450)
+			)
+			T.expectEqual(again, nil)
+			T.expectEqual(status, "rejected")
+			T.expectEqual(why, "duplicate")
+		end)
+
+		T.it("progression mal formée stockée : sauvegarde coupée, jamais écrasée", function()
+			local bad = v4(0)
+			bad.schemaVersion = 5
+			(bad :: any).progress = { xp = -3 }
+			local _, canSave = Rules.loadOutcome(true, bad)
+			T.expect(not canSave)
+			local written, status = Rules.mergeForSave(bad, {}, nil)
+			T.expectEqual(written, nil)
+			T.expectEqual(status, "refused")
+		end)
+
+		T.it("schéma 6 (plus récent) : refusé", function()
+			local newer = v4(0)
+			newer.schemaVersion = 6
+			local _, canSave = Rules.loadOutcome(true, newer)
+			T.expect(not canSave)
+		end)
+
+		T.it("une opération qui rend une progression invalide ou l'efface est refusée", function()
+			local change = { session = "a", batches = {}, upTo = 1 }
+			for _, broken in { { xp = -1 }, "texte" } do
+				local written, status, why = Rules.mergeForSave(v4(0), {}, nil, change, function(rec)
+					rec.progress = broken
+					return rec, nil
+				end)
+				T.expectEqual(written, nil)
+				T.expectEqual(status, "rejected")
+				T.expectEqual(why, "invalid")
+			end
+			local erased, status = Rules.mergeForSave(v4(0), {}, nil, change, function(rec)
+				rec.progress = nil
+				return rec, nil
+			end)
+			T.expectEqual(erased, nil)
+			T.expectEqual(status, "rejected")
 		end)
 	end)
 end

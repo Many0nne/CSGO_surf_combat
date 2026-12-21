@@ -252,6 +252,8 @@ RemoteGuard.RULES = {
 	[N.OPEN_CRATE] = { rate = 1, burst = 3, args = { RemoteGuard.string(InventoryRules.MAX_ID_LENGTH) } },
 	-- Id de la caisse à acheter (#393) ; existence, prix, solde et achat déjà en vol vérifiés ensuite par CrateService
 	[N.BUY_CRATE] = { rate = 1, burst = 3, args = { RemoteGuard.string(InventoryRules.MAX_ID_LENGTH) } },
+	-- Caisse de palier (#728) : un clic sur OUVRIR au shop, suivi de la même animation qu'un achat
+	[N.OPEN_TIER_CRATE] = { rate = 1, burst = 3, args = { RemoteGuard.string(InventoryRules.MAX_ID_LENGTH) } },
 	-- Id de la tenue à acheter (#543) ; tenue en vente, possession, solde et achat déjà en vol vérifiés par OutfitService
 	[N.BUY_OUTFIT] = { rate = 1, burst = 3, args = { RemoteGuard.string(InventoryRules.MAX_ID_LENGTH) } },
 	-- Id du pack de crédits (#395) ; pack connu et joueur non restreint vérifiés ensuite par ReceiptService

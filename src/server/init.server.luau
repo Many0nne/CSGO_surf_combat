@@ -19,6 +19,7 @@ local ParticipantRules = require(Shared:WaitForChild("ParticipantRules"))
 local CollisionGroups = require(Shared:WaitForChild("CollisionGroups"))
 local AnalyticsRules = require(Shared:WaitForChild("AnalyticsRules"))
 local WalletRules = require(Shared:WaitForChild("WalletRules"))
+local LevelRules = require(Shared:WaitForChild("LevelRules"))
 local MovementPresets = require(Shared:WaitForChild("MovementPresets"))
 
 local SpawnManager = require(script.SpawnManager)
@@ -34,6 +35,7 @@ local OutfitService = require(script.OutfitService)
 local PaidRandomPolicy = require(script.PaidRandomPolicy)
 local ReceiptService = require(script.ReceiptService)
 local DailyRewardService = require(script.DailyRewardService)
+local LevelService = require(script.LevelService)
 local Roles = require(script.Roles)
 local Validator = require(script.Validator)
 local Participants = require(script.Participants)
@@ -133,6 +135,10 @@ buyCrateRmt.Parent = ReplicatedStorage
 local buyOutfitRmt = Instance.new("RemoteFunction")
 buyOutfitRmt.Name = N.BUY_OUTFIT
 buyOutfitRmt.Parent = ReplicatedStorage
+-- Caisse de palier du niveau de compte (#728) : RemoteFunction, le client attend l'écriture avant de jouer l'ouverture
+local openTierCrateRmt = Instance.new("RemoteFunction")
+openTierCrateRmt.Name = N.OPEN_TIER_CRATE
+openTierCrateRmt.Parent = ReplicatedStorage
 -- Pack de crédits en Robux (#395) : RemoteFunction, le serveur ouvre le prompt Roblox (refusé à un joueur restreint)
 local buyCreditPackRmt = Instance.new("RemoteFunction")
 buyCreditPackRmt.Name = N.BUY_CREDIT_PACK
@@ -204,6 +210,21 @@ end)
 DailyRewardService.init(claimDailyRewardRmt, function(player, amount)
 	Analytics.dailyReward(player, amount, WalletStore.balance(player, WalletRules.DOLLARS))
 end)
+-- Niveau de compte (#728) : XP de fin de manche (bilans de DollarGains, branché dans onRoundEnd), caisses de palier
+-- ouvertes au shop ; analytics des niveaux atteints et des doublons remboursés ; lignes [LevelService] dans Studio
+LevelService.init(openTierCrateRmt, {
+	onLevelUp = function(player, applied)
+		Analytics.levelUp(player, applied.levelBefore, applied.levelAfter, LevelRules.crateAt)
+	end,
+	onTierCrate = function(player, _crateId, result)
+		Analytics.tierCrateOpened(player, result, WalletStore.balance(player, WalletRules.DOLLARS))
+	end,
+	log = if RunService:IsStudio()
+		then function(message: string)
+			print("[LevelService] " .. message)
+		end
+		else nil,
+})
 -- Packs de gemmes en Robux (#395, #736) : seul callback ProcessReceipt du jeu, prompt d'achat ouvert par le serveur
 ReceiptService.init(buyCreditPackRmt, {
 	onPrompted = Analytics.packPrompted,
@@ -234,8 +255,11 @@ RoundManager.init({
 	-- dollars (#394, #736) : manche jouée, victoire et place, gains de la manche publiés pour le bandeau de fin
 	onRoundEnd = function(participants, winner, scores)
 		-- À part : une erreur des gains ne prive pas les joueurs de leurs stats de manche (sans attente, il s'exécute
-		-- tout de suite, avant la destruction des personnages)
-		task.spawn(DollarGains.onRoundEnd, participants, winner, scores)
+		-- tout de suite, avant la destruction des personnages). Niveau de compte (#728) : XP d'après le bilan de chaque
+		-- joueur mesuré par DollarGains, même au plafond de dollars
+		task.spawn(function()
+			LevelService.onRoundEnd(DollarGains.onRoundEnd(participants, winner, scores))
+		end)
 		for _, participant in participants do
 			if participant.player then
 				StatsStore.recordRoundEnd(participant.player, winner ~= nil and winner.id == participant.id)
@@ -680,6 +704,11 @@ local function onCharacterAdded(player: Player, char: Model)
 	-- Temps en vie dans la manche (#394, manche jouée sans kill) : de l'apparition à la mort (onParticipantCharacter) ou
 	-- à la disparition du personnage (retour au menu, fin de manche)
 	DollarGains.onSpawn(player, char)
+	-- XP de la manche précédente effacée à l'apparition dans une manche active (#728) ; pendant la bannière de fin, la
+	-- jauge la garde
+	if RoundManager.isActive() then
+		LevelService.onSpawn(player)
+	end
 	-- Analytics (#527) : apparition comptée si le personnage est gardé (une arrivée pendant la bannière de fin est
 	-- détruite tout de suite par SpawnManager)
 	task.defer(function()

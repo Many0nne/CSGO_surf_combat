@@ -585,4 +585,96 @@ return function(T, Loader)
 			T.expectEqual(env.credited.alice, 5000, "seconde manche AFK : rien de plus")
 		end)
 	end)
+
+	T.describe("DollarGains : bilan de manche pour le niveau de compte (#728)", function()
+		-- Cette méthode permet de trouver le bilan d'un joueur parmi ceux rendus par onRoundEnd.
+		local function summaryOf(summaries, player)
+			for _, s in summaries do
+				if s.player == player then
+					return s
+				end
+			end
+			return nil
+		end
+
+		T.it("kills par type, manche jouée et humains battus ; bots sans bilan", function()
+			local env = setup()
+			local a, b = participant(makePlayer("alice")), participant(makePlayer("bob"))
+			local bot = participant(nil)
+			env.Gains.onKill(a, b)
+			env.Gains.onKill(a, bot)
+			env.Gains.onKill(a, participant(nil))
+			env.Gains.onKill(b, participant(nil))
+			local summaries = env.Gains.onRoundEnd({ a, b, bot }, a, {
+				{ id = a.id, isBot = false, kills = 3, deaths = 0 },
+				{ id = b.id, isBot = false, kills = 1, deaths = 1 },
+				{ id = bot.id, isBot = true, kills = 9, deaths = 0 },
+			})
+			T.expectEqual(#summaries, 2, "un bilan par humain")
+			local s = summaryOf(summaries, a.player)
+			assert(s)
+			T.expectEqual(s.played, true)
+			T.expectEqual(s.playerKills, 1)
+			T.expectEqual(s.botKills, 2)
+			T.expectEqual(s.beaten, 1, "bob battu ; le bot devant ne compte pas")
+		end)
+
+		T.it("seul contre des bots : aucun humain battu (place sans 2 vrais joueurs)", function()
+			local env = setup()
+			local a = participant(makePlayer("alice"))
+			local bot = participant(nil)
+			env.Gains.onKill(a, bot)
+			local summaries = env.Gains.onRoundEnd({ a, bot }, a, {
+				{ id = a.id, isBot = false, kills = 1, deaths = 0 },
+				{ id = bot.id, isBot = true, kills = 0, deaths = 1 },
+			})
+			T.expectEqual(summaryOf(summaries, a.player).beaten, 0)
+		end)
+
+		T.it("AFK : manche non jouée ; un AFK classé derrière n'est pas un humain battu", function()
+			local env = setup()
+			local a, afk = participant(makePlayer("alice")), participant(makePlayer("afk"))
+			env.Gains.onSpawn(afk.player)
+			env.Gains.onKill(a, participant(nil))
+			env.clock = 300
+			local summaries = env.Gains.onRoundEnd({ a, afk }, a, {
+				{ id = a.id, isBot = false, kills = 1, deaths = 0 },
+				{ id = afk.id, isBot = false, kills = 0, deaths = 0 },
+			})
+			T.expectEqual(summaryOf(summaries, afk.player).played, false)
+			T.expectEqual(summaryOf(summaries, a.player).beaten, 0)
+		end)
+
+		T.it("au plafond de dollars : le bilan compte tous les kills (l'XP continue)", function()
+			local env = setup()
+			local a = participant(makePlayer("alice"))
+			local list = { a }
+			local scores = { { id = a.id, isBot = false, kills = 40, deaths = 0 } }
+			for i = 1, 3 do
+				local other = participant(makePlayer("p" .. i))
+				env.Gains.onKill(other, participant(nil))
+				table.insert(list, other)
+				table.insert(scores, { id = other.id, isBot = false, kills = 1, deaths = 9 })
+			end
+			for _ = 1, 40 do
+				env.Gains.onKill(a, participant(makePlayer("x")))
+			end
+			local summaries = env.Gains.onRoundEnd(list, a, scores)
+			T.expectEqual(env.credited.alice, env.Economy.ROUND_CAP, "dollars au plafond")
+			T.expectEqual(summaryOf(summaries, a.player).playerKills, 40)
+			T.expectEqual(summaryOf(summaries, a.player).beaten, 3)
+		end)
+
+		T.it("gains en dollars coupés : bilan rendu quand même ; entraînement : aucun bilan", function()
+			local off = setup({ earningOff = true })
+			local a = participant(makePlayer("alice"))
+			off.Gains.onSpawn(a.player)
+			off.clock = 200
+			walk(off, a.player, nil, 300)
+			T.expectEqual(#off.Gains.onRoundEnd({ a }, nil), 1)
+			local training = setup({ training = true })
+			local b = participant(makePlayer("bob"))
+			T.expectEqual(#training.Gains.onRoundEnd({ b }, nil), 0)
+		end)
+	end)
 end

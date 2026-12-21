@@ -17,6 +17,9 @@
 -- l'enregistrement stocké et rend son résultat après l'écriture. Les écritures d'un joueur (sauvegarde ou transaction)
 -- passent une à la fois, dans l'ordre d'arrivée. Façade : WalletStore. Contrat de `transact` : docs/architecture.md
 -- (« Monnaies »).
+-- Niveau de compte (#728) : la progression (`progress`, LevelRules) suit le même chemin que le portefeuille : relue au
+-- chargement, changée seulement par une transaction (LevelService), adoptée après chaque écriture et publiée dans les
+-- attributs informatifs `AccountXp`, `AccountLevel`, `TierCratesBasic` et `TierCratesPremium`.
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -27,6 +30,7 @@ local StarterPack = game:GetService("StarterPack")
 
 local DailyRewardRules = require(ReplicatedStorage.Shared.DailyRewardRules)
 local InventoryRules = require(ReplicatedStorage.Shared.InventoryRules)
+local LevelRules = require(ReplicatedStorage.Shared.LevelRules)
 local TutorialRules = require(ReplicatedStorage.Shared.TutorialRules)
 local WalletRules = require(ReplicatedStorage.Shared.WalletRules)
 local CheatLog = require(ServerScriptService.Server.CheatLog)
@@ -62,6 +66,7 @@ local GAINS_SAVE_DELAY = 6
 -- donné ; batches, lots de gains envoyés et pas encore confirmés (renvoyés tels quels) ; gains, dollars gagnés depuis
 -- le dernier lot ; sessionOnly, solde de session de Studio (DebugDollars sans accès aux API), jamais écrit ; loadFailed, la
 -- lecture DataStore a échoué (seul cas où ce solde de session est permis).
+-- progress : dernière progression stockée connue (#728), comme `wallet`.
 -- saving : une écriture du profil est en cours ; waiters : transactions en attente de leur tour (FIFO).
 type Profile = {
 	stored: { string },
@@ -83,6 +88,7 @@ type Profile = {
 	gains: number,
 	sessionOnly: boolean,
 	loadFailed: boolean,
+	progress: LevelRules.Progress,
 }
 
 -- Issue d'une transaction : écrite (`ok`, opération appliquée ou déjà appliquée par un essai signalé en échec), refusée
@@ -283,12 +289,21 @@ local function publishWallet(player: Player, profile: Profile)
 		player:SetAttribute(WalletRules.ATTRIBUTE, walletBalance(profile, WalletRules.DOLLARS))
 		player:SetAttribute(WalletRules.GEMS_ATTRIBUTE, walletBalance(profile, WalletRules.GEMS))
 		player:SetAttribute(DailyRewardRules.ATTRIBUTE, profile.wallet.rewardDay)
+		-- Niveau de compte (#728) : XP totale, niveau (classement Tab des autres joueurs), caisses de palier à ouvrir
+		local progress = profile.progress
+		player:SetAttribute(LevelRules.XP_ATTRIBUTE, progress.xp)
+		player:SetAttribute(LevelRules.LEVEL_ATTRIBUTE, (LevelRules.levelOf(progress.xp)))
+		for _, kind in LevelRules.KINDS do
+			player:SetAttribute(LevelRules.CRATE_ATTRIBUTES[kind], progress.crates[kind])
+		end
 	end
 end
 
 -- Cette méthode permet d'adopter le portefeuille stocké relu ou écrit lorsqu'une écriture se termine : les lots que
--- sa marque de session couvre y sont déjà, ils ne sont plus à renvoyer.
-local function adoptWallet(profile: Profile, raw: any)
+-- sa marque de session couvre y sont déjà, ils ne sont plus à renvoyer. `progress` (#728) : la progression stockée du
+-- même enregistrement, adoptée telle quelle.
+local function adoptWallet(profile: Profile, raw: any, progress: any)
+	profile.progress = LevelRules.read(progress)
 	profile.wallet = WalletRules.read(raw)
 	local applied = WalletRules.appliedSeq(profile.wallet, profile.session)
 	local remaining: { WalletRules.Batch } = {}
@@ -440,6 +455,11 @@ local function noteRefused(player: Player, profile: Profile)
 	if profiles[player] == profile and player.Parent then
 		player:SetAttribute(WalletRules.ATTRIBUTE, nil)
 		player:SetAttribute(WalletRules.GEMS_ATTRIBUTE, nil)
+		-- Niveau (#728) : plus rien ne s'écrit, la jauge et les caisses de palier disparaissent aussi
+		player:SetAttribute(LevelRules.XP_ATTRIBUTE, nil)
+		for _, kind in LevelRules.KINDS do
+			player:SetAttribute(LevelRules.CRATE_ATTRIBUTES[kind], nil)
+		end
 	end
 end
 
@@ -529,7 +549,11 @@ local function runWrite(
 		-- DataStore joignable : les échecs d'avant ne retardent plus la sauvegarde de ce qui reste (#408)
 		profile.failures = 0
 		-- Rien d'écrit : l'état stocké relu remplace la copie locale ; ce qui a changé pendant l'attente reste à écrire
-		adoptWallet(profile, if type(seen) == "table" then seen.wallet else nil)
+		adoptWallet(
+			profile,
+			if type(seen) == "table" then seen.wallet else nil,
+			if type(seen) == "table" then seen.progress else nil
+		)
 		profile.dirty = profile.dirty or wasDirty or #profile.batches > 0 or profile.gains > 0
 		profile.lastSaveAt = lastSaveAt
 		if opError ~= nil then
@@ -538,7 +562,7 @@ local function runWrite(
 		return "rejected", result
 	elseif ok then
 		profile.failures = 0
-		adoptWallet(profile, written and written.wallet)
+		adoptWallet(profile, written and written.wallet, written and written.progress)
 		if op then
 			adoptItems(player, profile, written and written.items)
 		end
@@ -585,7 +609,7 @@ end
 local function transactSession(player: Player, profile: Profile, op: InventoryRules.Operation): (TransactStatus, any)
 	profile.seq += 1
 	local change = { session = profile.session, batches = {}, upTo = profile.seq }
-	local record = InventoryRules.payload(profile.stored, nil, profile.wallet)
+	local record = InventoryRules.payload(profile.stored, nil, profile.wallet, profile.progress)
 	local okOp, written, status, result = pcall(InventoryRules.mergeForSave, record, profile.stored, nil, change, op)
 	if not okOp then
 		warn("[InventoryStore] opération en erreur pour", player.Name, ":", written)
@@ -595,6 +619,7 @@ local function transactSession(player: Player, profile: Profile, op: InventoryRu
 		return "rejected", result
 	end
 	profile.wallet = WalletRules.read(written.wallet)
+	profile.progress = LevelRules.read(written.progress)
 	adoptItems(player, profile, written.items)
 	publishWallet(player, profile)
 	return "ok", result
@@ -653,6 +678,7 @@ function InventoryStore.setup(player: Player)
 		gains = 0,
 		sessionOnly = false,
 		loadFailed = false,
+		progress = LevelRules.empty(),
 	}
 	profiles[player] = profile
 	refresh(player, profile)
@@ -688,10 +714,11 @@ function InventoryStore.load(player: Player)
 	if profiles[player] ~= profile then
 		return -- parti pendant le chargement
 	end
-	local stored, canSave, equipped, wallet = InventoryRules.loadOutcome(ok, data)
+	local stored, canSave, equipped, wallet, progress = InventoryRules.loadOutcome(ok, data)
 	profile.stored = stored
 	profile.canSave = canSave
 	profile.wallet = wallet
+	profile.progress = progress
 	profile.loadFailed = not ok
 	-- Rien d'enregistré : nil, pour qu'une sauvegarde garde l'équipement qu'un autre serveur aurait écrit entre-temps
 	profile.equipped = if next(equipped) ~= nil then equipped else nil
@@ -718,6 +745,16 @@ function InventoryStore.balance(player: Player, currency: WalletRules.Currency):
 		return nil
 	end
 	return walletBalance(profile :: Profile, currency)
+end
+
+-- Cette méthode permet de lire la progression stockée connue d'un joueur (#728, copie) lorsqu'un système serveur la
+-- consulte (caisses de palier à ouvrir) ; nil tant qu'elle n'est pas chargée ou ne peut pas changer.
+function InventoryStore.progress(player: Player): LevelRules.Progress?
+	local profile = profiles[player]
+	if not walletReady(profile) then
+		return nil
+	end
+	return LevelRules.read((profile :: Profile).progress)
 end
 
 -- Cette méthode permet de savoir si la lecture de l'inventaire d'un joueur est terminée (réussie ou non) lorsqu'un reçu

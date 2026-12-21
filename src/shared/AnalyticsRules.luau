@@ -170,6 +170,9 @@ AnalyticsRules.Event = {
 	DEATH_STREAK = "MortsSansKill",
 	-- Mort d'un joueur en partie ; champs : zone de la map, cause
 	DEATH = "Mort",
+	-- Passage de niveau de compte (#728), un par niveau atteint ; valeur = niveau atteint ; champs : caisse de palier
+	-- gagnée, classe du niveau
+	LEVEL_UP = "NiveauAtteint",
 }
 
 -- Clés des champs personnalisés (Enum.AnalyticsCustomFieldKeys.CustomField0N.Name), trois au plus par événement
@@ -192,6 +195,8 @@ AnalyticsRules.Transaction = {
 AnalyticsRules.DAILY_REWARD_SKU = "recompense_jour"
 -- Objet d'un gain en dollars en jouant (kill, manche, victoire, place : non distingués par WalletStore.addDollars)
 AnalyticsRules.PLAY_GAIN_SKU = "jeu"
+-- Objet des dollars rendus par le doublon d'une caisse de palier (#728, gagnée en jouant, gratuite)
+AnalyticsRules.TIER_CRATE_SKU = "caisse_palier"
 
 -- Paliers de morts d'affilée sans kill signalés une fois chacun par série
 AnalyticsRules.DEATH_STREAK_MARKS = { 3, 5, 10 }
@@ -219,6 +224,33 @@ function AnalyticsRules.roundsBucket(rounds: number): string
 		return "4-9"
 	end
 	return "10+"
+end
+
+-- Cette méthode permet de ranger un niveau de compte (#728) dans une classe bornée lorsqu'il part dans un champ.
+function AnalyticsRules.levelBucket(level: number): string
+	if level < 5 then
+		return "2-4"
+	elseif level < 10 then
+		return "5-9"
+	elseif level < 20 then
+		return "10-19"
+	elseif level < 50 then
+		return "20-49"
+	elseif level < 100 then
+		return "50-99"
+	end
+	return "100+"
+end
+
+-- Cette méthode permet de nommer la caisse de palier gagnée en atteignant un niveau (#728, gamme ou nil) lorsqu'elle
+-- part dans un champ.
+function AnalyticsRules.tierCrateLabel(kind: string?): string
+	if kind == "basic" then
+		return "basique"
+	elseif kind == "premium" then
+		return "premium"
+	end
+	return "aucune"
 end
 
 -- Cette méthode permet de nommer l'ancienneté d'un joueur lorsqu'elle part dans un champ : nouveau (aucune

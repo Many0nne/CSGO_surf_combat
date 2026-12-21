@@ -63,6 +63,10 @@ Protocol.Names = {
 	-- Achat d'une caisse du shop (#393), cf. server/CrateService : RemoteFunction client → serveur (id de la caisse),
 	-- réponse après l'écriture { ok, reason?, skinId?, rarity?, added?, refund? } ; prix et tirage décidés par le serveur
 	BUY_CRATE = "BuyCrate",
+	-- Ouverture d'une caisse de palier du niveau de compte (#728), cf. server/LevelService : RemoteFunction client →
+	-- serveur (id de la caisse affichée au shop), réponse après l'écriture comme BuyCrate, ou { ok = false, reason =
+	-- "none" } sans caisse de cette gamme à ouvrir ; gratuite, tirage décidé par le serveur
+	OPEN_TIER_CRATE = "OpenTierCrate",
 	-- Achat d'une tenue de personnage au portant du shop (#543), cf. server/OutfitService : RemoteFunction client →
 	-- serveur (id de la tenue), réponse après l'écriture { ok, reason?, outfitId?, rarity?, price? } ; prix lu par le serveur
 	BUY_OUTFIT = "BuyOutfit",
