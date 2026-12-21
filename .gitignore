@@ -31,3 +31,4 @@ __pycache__/
 
 # copies de mise au point servies par Rojo (ancienne map, ancien mouvement, sonde) : jamais commitées (#672)
 assets/rbx/**/_tmp_*.rbxm
+src/shared/__Poses.json
