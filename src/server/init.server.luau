@@ -1189,6 +1189,10 @@ local function setupPlayer(player: Player)
 				WalletStore.applyDebug(player)
 			end)
 		end
+		-- Niveau de compte (#728) : XP de debug créditée par la vraie transaction
+		player:GetAttributeChangedSignal(LevelService.DEBUG_ATTRIBUTE):Connect(function()
+			LevelService.applyDebug(player)
+		end)
 	end
 	task.spawn(SettingsStore.load, player)
 	RoundManager.addParticipant(Participants.fromPlayer(player))

@@ -134,6 +134,28 @@ function LevelService.onRoundEnd(summaries: { Summary })
 	end
 end
 
+-- Attribut de debug de Studio (Player, contexte serveur) : XP créditée par la vraie transaction, puis remis à nil
+LevelService.DEBUG_ATTRIBUTE = "DebugXp"
+
+-- Cette méthode permet, dans Studio, de créditer l'XP posée dans `DebugXp` (nombre entier positif, contexte serveur)
+-- par la même transaction qu'une fin de manche (clé de debug unique, `RoundXp` publié), puis de remettre l'attribut à
+-- nil ; sert à atteindre un palier sans jouer les manches.
+function LevelService.applyDebug(player: Player)
+	local value = player:GetAttribute(LevelService.DEBUG_ATTRIBUTE)
+	if value == nil then
+		return
+	end
+	player:SetAttribute(LevelService.DEBUG_ATTRIBUTE, nil)
+	if type(value) ~= "number" or value <= 0 or value ~= math.floor(value) then
+		warn("[" .. LevelService.DEBUG_ATTRIBUTE .. "] valeur invalide :", value)
+		return
+	end
+	-- Sans accès aux API (chargement en échec) : progression de session, jamais écrite (comme DebugDollars)
+	InventoryStore.startSessionWallet(player)
+	local status, result = LevelService.creditRound(player, "debug:" .. HttpService:GenerateGUID(false), value)
+	print("[" .. LevelService.DEBUG_ATTRIBUTE .. "]", player.Name, value, status, tostring(result))
+end
+
 -- Cette méthode permet d'effacer l'XP de la manche précédente lorsque le personnage d'un joueur apparaît (la jauge de fin
 -- de manche ne la remontre pas à la manche suivante).
 function LevelService.onSpawn(player: Player)
