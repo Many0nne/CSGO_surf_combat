@@ -160,6 +160,121 @@ d'une basique).
   ~49 ouvertures). Piste écartée : monter le légendaire à 3 % en premium.
 - Refaire la simulation avant de changer chances, remboursements, prix ou contenu d'une saison.
 
+## Niveau de compte (#728, barème proposé le 21/12/2026, à valider)
+
+**Proposition de l'étape 1, pas encore validée par l'utilisateur, pas encore codée.** Principe validé le 15/12/2026 :
+séparer **progresser** (XP sans plafond) et **gagner de la monnaie** (dollars, plafonnés par manche). Le niveau ne donne
+aucun avantage de jeu (dégâts, armement, plafonds de dollars inchangés). Décisions déjà prises : une caisse gratuite tous
+les 5 niveaux plus un titre (pas de bordure de nom) ; place en fin de manche comptée seulement avec au moins 2 vrais
+joueurs, bots exclus du classement (réutilisée par #729).
+
+### Sources d'XP (proposées)
+
+| Source | XP | Note |
+|---|---|---|
+| Manche jouée | 100 | même règle que les dollars (`EconomyRules.played`, #401) : AFK = 0 XP, rien d'autre n'est compté |
+| n-ième kill de joueur de la manche | 20 × 0,9^(n−1) | même décroissance que les dollars |
+| n-ième kill de bot de la manche | 10 × 0,85^(n−1) | moitié d'un kill de joueur, ~67 XP au plus par manche |
+| Place | 25 par humain fini derrière soi (7 au plus, serveur de 8) | seuls les humains dont la manche est jouée comptent (comme `DollarGains.standingOf`) : 0 sans un autre vrai joueur ; la victoire est comprise dans la place |
+| Missions (#731) | réservé | à ajouter avec #731, puis refaire la simulation |
+
+**Pas de plafond d'XP**, ni par manche ni par jour : une manche jouée rapporte toujours, même quand les dollars de la
+manche sont au plafond (`ROUND_CAP`). Les kills sont décroissants dans la manche, ce qui suffit à ce que farmer des bots
+ne paie pas plus qu'une partie contre des joueurs.
+
+XP moyenne par manche (simulation ci-dessous) : AFK 0 ; seul contre des bots 155 (moyen) à 164 (expert) ; partie
+faible 173 ; partie moyenne 264 ; très bonne partie 371.
+
+### Courbe : XP pour passer du niveau n à n + 1 (recommandée : B)
+
+| Courbe | Coût du niveau n → n + 1 | XP cumulée niv. 5 / 10 / 20 / 50 / 100 | Verdict |
+|---|---|---|---|
+| A géométrique +10 %/niveau | 400 × 1,1^(n−1) | 1 850 / 5 430 / 20 460 / 422 900 / 50 millions | **mur** : au niveau 50 un niveau coûte ~15 h de jeu |
+| **B linéaire +40 XP/niveau** | 400 + 40 (n−1) | 1 840 / 5 040 / 14 440 / 66 640 / 233 640 | pente douce sans mur : niveau 100 → 101 ≈ 16 manches (1,5 h) |
+| C linéaire plafonnée | min(400 + 40 (n−1), 2 000) | 1 840 / 5 040 / 14 440 / 65 200 / 165 200 | rythme constant (~8 manches par niveau) : trop de caisses aux gros joueurs |
+
+Manches pour atteindre un niveau (on commence au niveau 1 ; heures à 11 manches/h). Joueur mixte = 20 % de parties
+faibles, 60 % moyennes, 20 % très bonnes ; occasionnel = 40 % faibles, 40 % moyennes, 20 % seul contre des bots.
+
+| Profil | Courbe | Niv. 2 | Niv. 5 | Niv. 10 | Niv. 20 | Niv. 50 | Niv. 100 |
+|---|---|---|---|---|---|---|---|
+| Occasionnel | A | 2 | 10 (0,9 h) | 27 | 100 (9 h) | jamais en 1 an | jamais |
+| Occasionnel | **B** | 2 | 10 (0,9 h) | 25 (2,3 h) | 71 (6,4 h) | 325 (30 h) | > 1 an à 1 h/sem. |
+| Occasionnel | C | 2 | 10 | 25 | 71 | 318 | > 1 an à 1 h/sem. |
+| Mixte (1 h ou 3 h par jour) | A | 2 | 7 (0,7 h) | 21 | 77 (7 h) | 1 585 (144 h) | jamais en 1 an |
+| Mixte | **B** | 2 | 7 (0,7 h) | 19 (1,8 h) | 55 (5 h) | 250 (23 h) | 876 (80 h) |
+| Mixte | C | 2 | 7 | 19 | 55 | 245 | 619 (56 h) |
+| Farmeur de bots (expert) | A | 3 | 12 (1,1 h) | 34 | 125 | 2 580 | jamais en 1 an |
+| Farmeur de bots | **B** | 3 | 12 (1,1 h) | 31 (2,8 h) | 89 (8 h) | 407 (37 h) | 1 425 (130 h) |
+| Farmeur de bots | C | 3 | 12 | 31 | 89 | 398 | 1 008 |
+
+En calendrier, courbe B : occasionnel (1 h/semaine) niveau 5 dès la 1re heure, 14 en 4 semaines, 68 en un an ;
+quotidien (1 h/jour) 24 la 1re semaine, 102 en 12 semaines, 222 en un an ; régulier (3 h/jour) 47 la 1re semaine, 391
+en un an. Cibles du brief tenues : 1er niveau en 2 manches, niveau 5 (première caisse) en 7 à 10 manches.
+
+### Paliers (proposés)
+
+- **Caisse gratuite tous les 5 niveaux** (décision). Question ouverte : laquelle (voir « Impact » : une basique ne vaut
+  qu'une manche de dollars). Proposition : **basique** aux niveaux 5, 10, 15, 20, **premium** aux multiples de 25 (à la
+  place de la basique).
+- **Titre** (décision) : un titre tous les 10 niveaux, montré sous le niveau ; liste à valider avec l'utilisateur
+  (textes visibles, FR et EN).
+- **Plafond des caisses de palier** : pas de plafond explicite, la courbe B le fait (au plus une caisse par manche : un
+  palier coûte 5 niveaux, jamais atteints en une manche après le niveau 5). Une caisse de palier est donnée une seule
+  fois par niveau atteint (idempotent, étape 2).
+
+### Impact sur l'économie (`tools/economy/simulate_levels.luau`)
+
+`lune run tools/economy/simulate_levels.luau` (~4 min) : 400 joueurs par profil sur 52 semaines, graine 728, manches
+types de `simulate_dollars.luau` (kills en loi de Poisson, **non mesurés**), dollars avec les vraies règles
+(`EconomyRules`), barème d'XP et courbes candidats écrits dans le script (à remplacer par `LevelRules` à l'étape 2).
+
+Le repère du brief (« ~500 crédits, ~1 € » et plafond de 250 crédits par jour) date d'avant #736 : il n'y a plus de
+crédits ni de plafond du jour. Comparaison faite avec les deux gammes d'aujourd'hui :
+
+| Profil (1 an, courbe B) | Caisses de palier | dont multiples de 25 | Basiques payables avec les dollars gagnés | Gemmes par semaine si premium aux multiples de 25 |
+|---|---|---|---|---|
+| Occasionnel (1 h/semaine) | 13 | 2 | 431 | ~4 |
+| Quotidien (1 h/jour) | 44 | 8 | 4 516 | ~15 |
+| Régulier (3 h/jour) | 78 | 15 | 13 553 | ~29 |
+| Farmeur de bots (3 h/jour) | 61 | 12 | 7 388 | ~23 |
+| Script qui contourne #401 (24 h/24) | 136 | 27 | 24 024 | ~52 |
+
+- **Caisse de palier basique** (20 000 $) : 0,6 à 3 % des caisses basiques qu'un joueur paie déjà avec ses dollars
+  selon le profil ; sans effet sur l'économie, mais une récompense faible (≈ une manche de dollars).
+- **Caisse de palier premium tous les 5 niveaux** (100 gemmes ≈ 1 €) : 44 à 78 par an pour un joueur assidu, soit 85 à
+  150 gemmes gratuites par semaine, 2 à 4 fois le budget de gemmes gratuites (~35 à 50 par semaine, toutes sources,
+  missions #731 comprises) : **déconseillé**.
+- **Premium aux seuls multiples de 25** : 4 à 29 gemmes par semaine selon le profil, sous le budget, avec de la place
+  pour #731. Le pire cas est un script qui contourne #401 24 h/24 : ~27 caisses premium par an (~27 €) par compte.
+- Courbe C avec premium aux multiples de 25 : 64 caisses premium par an pour un joueur à 3 h/jour, 192 pour le script :
+  rejetée. Courbe A : 7 à 16 caisses par an, presque toutes dans le premier mois, puis plus rien (mur) : rejetée.
+
+### Objet aléatoire payant ? (`PaidRandomPolicy`)
+
+**Non, tant que l'XP ne s'achète pas.** Doc Roblox
+([Paid random items](https://create.roblox.com/docs/production/monetization/paid-random-items), mise à jour le
+18/12/2026, relue le 21/12/2026) :
+
+- « If your game offers randomized virtual rewards in exchange for completing an action that does not involve the
+  payment of Robux or other in-game currency, you aren't required to disclose the odds. »
+- Parmi les traitements admis pour un joueur restreint : « Offering an unpaid, earnable path to acquiring the random
+  item — Mystery eggs are granted for free at milestones of gameplay ».
+- Limite : « If a sequence of paid purchases ends in a random item, the entire sequence is a paid random item, even if
+  the final item is described as free. » Donc **jamais de boost d'XP ni de niveau vendu** (Robux ou gemmes) : sinon la
+  caisse de palier redevient un objet payant.
+
+Une caisse de palier, basique ou premium, peut donc être donnée et ouverte par un joueur restreint
+(`ArePaidRandomItemsRestricted`), sans passer par le blocage `region`.
+
+### Risques
+
+- Kills par manche et manches par heure supposés (comme #736), non mesurés : refaire la simulation avec les analytics.
+- Script qui contourne #401 (limite connue, « Manche jouée ») : niveaux et caisses de palier sans jouer ; borné par la
+  courbe B (~27 premium par an), à surveiller avec l'événement de passage de niveau.
+- Paliers rapides au début (régulier : 9 caisses la 1re semaine) : voulu pour l'accroche, peu coûteux en basiques.
+- Missions (#731) qui donneraient de l'XP : rapprochent les paliers ; refaire la simulation avant.
+
 ## Interrupteur du shop (#744, coupé du 15/12/2026 au 21/12/2026 ; rallumé par #730)
 
 **Actif depuis #730** (`EconomyRules.SHOP_ENABLED = true`, `src/shared/EconomyRules.luau`) : onglet SHOP, les deux
