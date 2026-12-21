@@ -7,7 +7,8 @@
 -- puis la roulette 2D (ShopRoulette, en plein écran par-dessus tout le menu) s'arrête sur le skin tiré et l'écran de
 -- résultat (ShopResult, dans la page) suit.
 -- Logique d'achat, de refus, de joueur restreint (#395), de réponse gardée (#400) et d'ouverture de test (remote
--- `OpenCrate`) inchangée.
+-- `OpenCrate`) inchangée. Caisse de palier du niveau de compte (#728, remote `OpenTierCrate`) : gratuite, de la gamme de
+-- la caisse affichée, même roulette et même résultat qu'un achat ; pastille « n GAGNÉE » sur la ligne de la colonne.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -24,6 +25,8 @@ local WalletRules = require(Shared:WaitForChild("WalletRules"))
 local CrateModel = require(script.Parent.Parent.systems.game.CrateModel)
 local LocalInventory = require(script.Parent.Parent.systems.inventory.LocalInventory)
 local LocalWallet = require(script.Parent.Parent.systems.inventory.LocalWallet)
+local LocalLevel = require(script.Parent.Parent.systems.inventory.LocalLevel)
+local LevelRules = require(Shared:WaitForChild("LevelRules"))
 local CreditPackWindow = require(script.Parent.CreditPackWindow)
 local InventoryScreen = require(script.Parent.InventoryScreen)
 local MainMenu = require(script.Parent.MainMenu)
@@ -139,6 +142,10 @@ local DEBUG_ATTRIBUTE = "DebugCrateOpening" -- Studio seulement, voir debugOpeni
 local BUY_TEXT = "ACHETER"
 local BUYING_TEXT = "ACHAT…"
 local TEST_TEXT = "OUVERTURE DE TEST"
+-- Caisse de palier du niveau de compte (#728) : bouton d'ouverture et pastille de la ligne de la colonne
+local TIER_TEXT = "OUVRIR GRATUITEMENT · {n}"
+local TIER_CHIP_TEXT = "{n} GAGNÉE"
+local TIER_CHIP_PLURAL = "{n} GAGNÉES"
 local TAG_TEXT = { dollars = "CAISSE EN DOLLARS", gems = "CAISSE EN GEMMES" }
 local SLAB_COLOR = { dollars = P.Slab.Shop, gems = P.Slab.ShopGems }
 -- Motifs de refus du serveur (CrateService), affichés sous ACHETER
@@ -147,9 +154,18 @@ local REFUSALS = PurchaseStatus.labels({
 	unknown = "CAISSE INCONNUE",
 	empty = "CAISSE VIDE",
 	owned = Rules.ALL_OWNED,
+	none = "AUCUNE CAISSE GAGNÉE À OUVRIR", -- caisse de palier (#728) déjà ouverte, ici ou sur un autre serveur
 })
 
-type Row = { frame: Frame, name: TextLabel, amount: TextLabel, thumb: Frame, art: GuiObject? }
+type Row = {
+	frame: Frame,
+	name: TextLabel,
+	amount: TextLabel,
+	thumb: Frame,
+	art: GuiObject?,
+	tier: Frame,
+	tierLabel: TextLabel,
+}
 type Card = { skin: string, art: ViewportFrame?, check: Frame }
 type Content = { frame: ScrollingFrame, cards: { Card }, cuts: { Frame }, skins: { string } }
 
@@ -184,6 +200,10 @@ local statusBox: Frame
 local statusLabel: TextLabel
 local statusToken = 0
 local packsLink: Frame
+-- Ouverture d'une caisse de palier gagnée (#728) : bouton à gauche d'ACHETER, visible s'il en reste de la gamme affichée
+local tierBox: Frame
+local tierHit: TextButton
+local tierLabel: TextLabel
 local infoFrame: Frame -- fiche de la caisse, masquée pendant la roulette
 local requesting: string? = nil -- remote de la demande en vol (achat ou ouverture de test)
 -- Remote de la dernière demande (ROUVRIR refait la même : achat, ou ouverture de test gratuite)
@@ -194,7 +214,7 @@ local opening = false -- roulette en cours (fiche, caisse et contenu masqués, c
 local view = 0
 -- Dernière réponse d'achat réussie arrivée sans que sa vue soit affichée (menu quitté pendant l'achat) : montrée une
 -- fois au retour sur le shop, puis effacée (#400)
-local pendingPurchase: { crateId: string, result: any }? = nil
+local pendingPurchase: { crateId: string, result: any, tier: boolean }? = nil
 
 -- Cette méthode permet de lire la monnaie (« dollars » ou « gems ») de la caisse `index` lorsque la page la groupe ou
 -- la peint.
@@ -298,6 +318,15 @@ local function paintPacks()
 	MainMenu.setGemPlus(available, openPacks)
 end
 
+-- Cette méthode permet de compter les caisses de palier gagnées (#728) que le joueur peut ouvrir avec une caisse en
+-- vente lorsque le shop peint son bouton ou la colonne : celles de la gamme de la caisse (basique ou premium).
+local function tierCount(crate: any): number
+	if not crate or not LevelRules.isKind(crate.range) then
+		return 0
+	end
+	return LocalLevel.crates(crate.range)
+end
+
 -- Cette méthode permet de peindre ACHETER (actif, « ACHAT… » pendant un achat, atténué avec TOUT OBTENU ou la région),
 -- l'ouverture de test et les packs lorsque la caisse s'affiche, qu'une demande part ou revient, ou que l'inventaire ou
 -- la restriction change.
@@ -337,10 +366,41 @@ local function paintBuy()
 	end
 	testBox.Visible = canOpen()
 	testHit.Active = requesting == nil
-	-- ROUVRIR du résultat : même état qu'ACHETER, ou libre hors demande après une ouverture de test
-	local test = lastRemote == NetworkProtocol.Names.OPEN_CRATE
-	ShopResult.setReopen(if test then requesting == nil else state.enabled, requesting ~= nil)
+	-- Caisse de palier gagnée (#728) de la gamme de cette caisse : bouton visible tant qu'il en reste
+	local tiers = tierCount(crate)
+	tierBox.Visible = tiers > 0
+	tierHit.Active = requesting == nil
+	Locale.apply(tierLabel, TIER_TEXT, { n = tiers })
+	-- ROUVRIR du résultat : même état qu'ACHETER, libre hors demande après une ouverture de test, et tant qu'il reste
+	-- une caisse gagnée après l'ouverture d'une caisse de palier
+	local reopen = state.enabled
+	if lastRemote == NetworkProtocol.Names.OPEN_CRATE then
+		reopen = requesting == nil
+	elseif lastRemote == NetworkProtocol.Names.OPEN_TIER_CRATE then
+		reopen = requesting == nil and tiers > 0
+	end
+	ShopResult.setReopen(reopen, requesting ~= nil)
 	paintPacks()
+end
+
+-- Cette méthode permet de peindre la pastille « n GAGNÉE(S) » de chaque ligne de la colonne (#728) lorsque les caisses
+-- de palier à ouvrir changent ou que la page se construit.
+local function paintTierChips()
+	-- Les caisses gagnées d'une gamme s'ouvrent avec n'importe quelle caisse de cette gamme : la pastille ne va que sur
+	-- la première ligne de chaque gamme, pour ne pas les compter deux fois
+	local shownKinds: { [string]: boolean } = {}
+	for index, crate in ShopCatalog.CRATES do
+		local row = rows[index]
+		if row then
+			local count = tierCount(crate)
+			local visible = count > 0 and not shownKinds[crate.range]
+			row.tier.Visible = visible
+			if visible then
+				shownKinds[crate.range] = true
+				Locale.apply(row.tierLabel, if count > 1 then TIER_CHIP_PLURAL else TIER_CHIP_TEXT, { n = count })
+			end
+		end
+	end
 end
 
 -- Cette méthode permet de peindre le compte des skins possédés, les coches et l'opacité des cartes de la caisse
@@ -732,9 +792,9 @@ local function showResultPage(result: ShopResult.Data)
 	paintBuy()
 end
 
--- Cette méthode permet de jouer une réponse réussie (achat ou ouverture de test `test`) : roulette, puis l'écran de
--- résultat, lorsque la page de la caisse payée est affichée.
-local function presentResult(result: any, test: boolean)
+-- Cette méthode permet de jouer une réponse réussie (achat, ouverture de test `test` ou caisse de palier `tier`, #728) :
+-- roulette, puis l'écran de résultat, lorsque la page de la caisse payée est affichée.
+local function presentResult(result: any, test: boolean, tier: boolean?)
 	-- `replayed` : rejeu au verdict inconnu (#400), ni NOUVEAU ni DOUBLON ; sinon `added` (absent : obtenu)
 	local data: ShopResult.Data = {
 		crateIndex = current,
@@ -743,6 +803,7 @@ local function presentResult(result: any, test: boolean)
 		added = if result.replayed == true then nil else result.added ~= false,
 		refund = if type(result.refund) == "number" then result.refund else 0,
 		test = test,
+		tier = tier == true,
 	}
 	local started = playRoulette(result.skinId, function()
 		showResultPage(data)
@@ -766,7 +827,7 @@ local function flushPending()
 			view += 1
 			paintCrate()
 			prepareRoulette()
-			presentResult(kept.result, false)
+			presentResult(kept.result, false, kept.tier)
 			return
 		end
 	end
@@ -799,10 +860,17 @@ local function requestCrate(remoteName: string)
 		local revealed = ok and type(result) == "table" and result.ok == true and type(result.skinId) == "string"
 		if not shown or view ~= seen then
 			ShopRoulette.cancel()
-			-- Shop fermé ou caisse changée pendant la demande : un achat réussi est gardé (payé, jamais montré sinon) et
-			-- s'affiche au retour sur le shop (#400) ; un refus ou une ouverture de test ne sont pas rejoués
-			if revealed and remoteName == NetworkProtocol.Names.BUY_CRATE then
-				pendingPurchase = { crateId = crate.id, result = result }
+			-- Shop fermé ou caisse changée pendant la demande : un achat réussi ou une caisse de palier ouverte (#728) est
+			-- gardé (donné, jamais montré sinon) et s'affiche au retour sur le shop (#400) ; un refus ou une ouverture de
+			-- test ne sont pas rejoués
+			local kept = remoteName == NetworkProtocol.Names.BUY_CRATE
+				or remoteName == NetworkProtocol.Names.OPEN_TIER_CRATE
+			if revealed and kept then
+				pendingPurchase = {
+					crateId = crate.id,
+					result = result,
+					tier = remoteName == NetworkProtocol.Names.OPEN_TIER_CRATE,
+				}
 				flushPending()
 			end
 			return
@@ -817,7 +885,11 @@ local function requestCrate(remoteName: string)
 			notify(PurchaseStatus.text(REFUSALS, result.reason))
 			return
 		end
-		presentResult(result, remoteName == NetworkProtocol.Names.OPEN_CRATE)
+		presentResult(
+			result,
+			remoteName == NetworkProtocol.Names.OPEN_CRATE,
+			remoteName == NetworkProtocol.Names.OPEN_TIER_CRATE
+		)
 	end)
 end
 
@@ -872,6 +944,30 @@ local function buildRow(index: number, top: number)
 		Padding = UDim.new(0, ICON_GAP),
 		Parent = price,
 	})
+	-- Caisses de palier gagnées de cette gamme (#728) : pastille jaune avant le prix, peinte par paintTierChips
+	local tier = UIKit.slant({
+		Name = "Tier",
+		Color = PC.Signal,
+		Size = UDim2.fromOffset(2 * TAG_PAD, CHIP_TAG_HEIGHT),
+		LayoutOrder = 0,
+		Visible = false,
+		ZIndex = 3,
+		Parent = price,
+	})
+	local tierChipLabel = UIKit.podiumText({
+		Name = "Label",
+		Text = "",
+		css = CHIP_TAG_CSS,
+		FontFace = PF.BodyBold,
+		TextColor3 = PC.Ink,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, CHIP_TAG_HEIGHT),
+		ZIndex = 4,
+		Parent = tier,
+	})
+	UIKit.fitWidth(tier, tierChipLabel, 2 * TAG_PAD)
 	UIKit.podiumCurrency(price, currencyOf(index), { LayoutOrder = 1, ZIndex = 2 })
 	local amount = UIKit.podiumText({
 		Name = "Amount",
@@ -899,7 +995,14 @@ local function buildRow(index: number, top: number)
 	page.onHide(function()
 		frame.BackgroundColor3 = if index == current then PC.Text else PC.Card
 	end)
-	rows[index] = { frame = frame, name = name, amount = amount, thumb = thumb }
+	rows[index] = {
+		frame = frame,
+		name = name,
+		amount = amount,
+		thumb = thumb,
+		tier = tier,
+		tierLabel = tierChipLabel,
+	}
 end
 
 -- Cette méthode permet de construire la colonne (groupes de caisses par monnaie et leurs lignes, PACKS DE GEMMES en bas)
@@ -1072,7 +1175,7 @@ local function buildTestOpen(row: Frame)
 		Transparency = TEST_FILL,
 		Stroke = { Color = PC.Text, Thickness = 3 },
 		Size = UDim2.fromOffset(2 * TEST_PAD, BUTTON_HEIGHT),
-		LayoutOrder = 1,
+		LayoutOrder = 0,
 		Visible = false,
 		ZIndex = 3,
 		Parent = row,
@@ -1099,6 +1202,50 @@ local function buildTestOpen(row: Frame)
 	end)
 	testHit.Activated:Connect(function()
 		requestCrate(NetworkProtocol.Names.OPEN_CRATE)
+	end)
+	page.onHide(function()
+		fill.BackgroundTransparency = TEST_FILL
+	end)
+end
+
+-- Cette méthode permet de construire l'ouverture d'une caisse de palier gagnée (#728 : bouton d'encre cerné de jaune,
+-- texte jaune « OUVRIR GRATUITEMENT · n », à gauche d'ACHETER) lorsque la fiche se construit ; peint par paintBuy.
+local function buildTierOpen(row: Frame)
+	local fill
+	tierBox, fill = UIKit.slant({
+		Name = "TierOpen",
+		Color = PC.Ink,
+		Transparency = TEST_FILL,
+		Stroke = { Color = PC.Signal, Thickness = 3 },
+		Size = UDim2.fromOffset(2 * TEST_PAD, BUTTON_HEIGHT),
+		LayoutOrder = 1,
+		Visible = false,
+		ZIndex = 3,
+		Parent = row,
+	})
+	tierLabel = UIKit.podiumText({
+		Name = "Label",
+		Text = "",
+		css = TEST_CSS,
+		kind = "display",
+		TextColor3 = PC.Signal,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, BUTTON_HEIGHT),
+		ZIndex = 5,
+		Parent = tierBox,
+	})
+	UIKit.fitWidth(tierBox, tierLabel, 2 * TEST_PAD)
+	tierHit = PodiumPage.hitButton(tierBox, 6)
+	tierHit.MouseEnter:Connect(function()
+		fill.BackgroundTransparency = TEST_FILL - 0.2
+	end)
+	tierHit.MouseLeave:Connect(function()
+		fill.BackgroundTransparency = TEST_FILL
+	end)
+	tierHit.Activated:Connect(function()
+		requestCrate(NetworkProtocol.Names.OPEN_TIER_CRATE)
 	end)
 	page.onHide(function()
 		fill.BackgroundTransparency = TEST_FILL
@@ -1194,6 +1341,7 @@ local function buildInfo()
 		Parent = buttons,
 	})
 	buildTestOpen(buttons)
+	buildTierOpen(buttons)
 	buildBuy(buttons)
 	statusBox = UIKit.slant({
 		Name = "Status",
@@ -1412,6 +1560,11 @@ function ShopScreen.init()
 		if shown then
 			paintOwned()
 		end
+	end)
+	-- Caisses de palier gagnées (#728) : bouton d'ouverture et pastilles de la colonne suivent
+	LocalLevel.observe(function()
+		paintTierChips()
+		paintBuy()
 	end)
 	-- Restriction des objets aléatoires payants (#395) connue ou changée : ACHETER et les packs suivent
 	LocalWallet.observeRestricted(function()

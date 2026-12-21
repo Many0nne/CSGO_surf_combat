@@ -141,6 +141,7 @@ Deux monnaies (`AnalyticsRules.CURRENCIES`) : `Dollars` (gagnés en jouant, remb
 | Sink | `Shop` | id de la caisse | achat de caisse réussi (prix, dans la monnaie de la caisse : dollars basique, gemmes premium) |
 | Source | `Shop` | id de la caisse | remboursement d'un doublon tiré (toujours en dollars) |
 | Sink | `Shop` | id de la tenue | achat d'une tenue au portant réussi (prix dans sa monnaie, gemmes, #543) |
+| Source | `Gameplay` | `caisse_palier` | doublon d'une caisse de palier du niveau de compte remboursé en dollars (#728, `LevelService`) ; un skin neuf n'émet rien |
 
 Solde final : `WalletStore.balance` de la monnaie après l'opération (pour la dépense en dollars d'une caisse remboursée :
 solde final moins le remboursement, le flux réel étant débit puis remboursement).
@@ -158,6 +159,7 @@ par gamme (monnaie du flux), pas par id.
 | `MenuAvantJouer` | temps entre la première arrivée au menu et le premier clic sur JOUER (s), une fois | ancienneté | | |
 | `MortsSansKill` | longueur de la série, aux paliers 3, 5 et 10 | ancienneté | | |
 | `Mort` | 1 | zone de la map (`A1`…`D4`) | cause (`chute`, `bot`, `joueur`) | |
+| `NiveauAtteint` (#728) | niveau de compte atteint, un événement par niveau franchi | caisse de palier gagnée (`basique`, `premium`, `aucune`) | classe du niveau (`2-4`, `5-9`, `10-19`, `20-49`, `50-99`, `100+`) | |
 
 - **Endroit au départ** : l'écran du client, ou en partie `partie_arrivee` (apparition en cours, retour au menu),
   `partie_vivant`, `partie_mort`, `partie_resultat` (bannière de fin de manche).
@@ -165,6 +167,12 @@ par gamme (monnaie du flux), pas par id.
   `1`→`4` selon Z croissant (`AnalyticsRules.zone`). Position de la racine au moment de la mort : pour une chute, là où
   le joueur a quitté la map à peu près. Pour situer une zone : `AnalyticsRules.zone` sur une position relevée en jeu.
 - Rien de `Mort` ni de `MortsSansKill` sur un serveur d'entraînement.
+- **`NiveauAtteint`** (#728) : émis par `LevelService` (rappel `onLevelUp` de `init.server` → `Analytics.levelUp`) une
+  fois l'XP de la manche **écrite** (pas sur un rejeu dont le résultat est inconnu), un événement par niveau franchi
+  (les premiers niveaux peuvent tomber à plusieurs dans une manche). Rien sur un serveur d'entraînement. Vérifié dans
+  Studio le 21/12/2026 (`DebugXp` = 5 100 : niveaux 2 à 10, `basique` aux niveaux 5 et 10). Sert à suivre la vitesse de
+  progression réelle face à la simulation (`docs/economie.md`, « Niveau de compte ») et à repérer un compte qui monte
+  trop vite (script qui contourne #401).
 
 ## Lire les tableaux de bord
 

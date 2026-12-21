@@ -59,4 +59,14 @@ return {
 	["Ton message…"] = "Your message…",
 	["ON LIT TOUT"] = "WE READ EVERYTHING",
 	["SUIS LA SUITE SUR LE DISCORD"] = "FOLLOW UP ON THE DISCORD",
+	-- Niveau de compte (#728) : niveau court (barre du menu, classement Tab, fin de manche) et titres des paliers
+	["NIV. {n}"] = "LVL {n}",
+	["RECRUE"] = "RECRUIT",
+	["SURFEUR"] = "SURFER",
+	["TIREUR"] = "SHOOTER",
+	["VÉTÉRAN"] = "VETERAN",
+	["ÉLITE"] = "ELITE",
+	["AS"] = "ACE",
+	["MAÎTRE"] = "MASTER",
+	["LÉGENDE"] = "LEGEND",
 }

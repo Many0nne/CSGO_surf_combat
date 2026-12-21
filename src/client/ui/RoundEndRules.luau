@@ -146,4 +146,30 @@ function RoundEndRules.timerText(seconds: number): string
 	return string.format("%d:%02d", total // 60, total % 60)
 end
 
+-- Note du passage de niveau sous la jauge d'XP (#728) : gabarit français (Locale) et ses paramètres
+export type LevelNote = { text: string, args: { [string]: any }? }
+
+-- Cette méthode permet de composer la note qui suit le remplissage de la jauge lorsqu'une manche fait passer un ou
+-- plusieurs niveaux : niveau atteint, puis la caisse de palier gagnée (gamme, ou leur nombre) à ouvrir au shop ; nil
+-- sans passage de niveau.
+function RoundEndRules.levelNote(levelBefore: number, levelAfter: number, crates: { any }): LevelNote?
+	if levelAfter <= levelBefore then
+		return nil
+	end
+	if #crates == 0 then
+		return { text = "NIVEAU {n} ATTEINT", args = { n = levelAfter } }
+	elseif #crates == 1 then
+		return {
+			text = if crates[1] == "premium"
+				then "NIVEAU {n} ATTEINT · CAISSE PREMIUM À OUVRIR AU SHOP"
+				else "NIVEAU {n} ATTEINT · CAISSE BASIQUE À OUVRIR AU SHOP",
+			args = { n = levelAfter },
+		}
+	end
+	return {
+		text = "NIVEAU {n} ATTEINT · {count} CAISSES À OUVRIR AU SHOP",
+		args = { n = levelAfter, count = #crates },
+	}
+end
+
 return RoundEndRules

@@ -100,13 +100,13 @@ end
 
 -- Cette méthode permet de créditer le kill d'un joueur à la valeur de son rang dans la manche (kills de joueurs et de
 -- bots comptés à part, EconomyRules.killGain) lorsque `onDeathCounted` compte une mort avec un tueur ; rien en
--- entraînement, hors manche active ou pour un bot tueur.
+-- entraînement, hors manche active ou pour un bot tueur. Gains coupés : le kill compte au bilan (XP, #728), sans dollar.
 function DollarGains.onKill(killer: Participant?, victim: Participant)
 	local d = deps
 	if not d or not killer or killer.isBot or not killer.player or killer.id == victim.id then
 		return
 	end
-	if not EconomyRules.canEarn(d.training, d.roundActive()) then
+	if not EconomyRules.canTrack(d.training, d.roundActive()) then
 		return
 	end
 	local player = killer.player :: Player
@@ -119,6 +119,9 @@ function DollarGains.onKill(killer: Participant?, victim: Participant)
 	else
 		state.playerKills += 1
 		rank = state.playerKills
+	end
+	if not EconomyRules.EARNING_ENABLED then
+		return
 	end
 	local credited = credit(d, player, state, EconomyRules.killGain(victim.isBot, rank))
 	if d.log then
@@ -143,7 +146,7 @@ end
 function DollarGains.onSpawn(player: Player, character: Instance?)
 	local d = deps
 	-- Hors manche active (personnage arrivé pendant la bannière de fin, détruit aussitôt) : le bandeau garde ses gains
-	if not d or not EconomyRules.canEarn(d.training, d.roundActive()) then
+	if not d or not EconomyRules.canTrack(d.training, d.roundActive()) then
 		return
 	end
 	player:SetAttribute(EconomyRules.ROUND_ATTRIBUTE, nil)
@@ -258,55 +261,103 @@ local function standingOf(
 	return { humans = humans, beaten = beaten }
 end
 
+-- Bilan de la manche d'un joueur rendu par `onRoundEnd` pour le niveau de compte (#728, LevelService) : mesuré ici
+-- par le serveur, indépendant des dollars crédités (plafond de manche compris)
+export type RoundSummary = {
+	player: Player,
+	played: boolean,
+	playerKills: number,
+	botKills: number,
+	beaten: number,
+}
+
 -- Cette méthode permet de créditer manche jouée, victoire et place des joueurs en jeu et de publier leurs gains
 -- (`RoundDollars`) lorsque RoundManager termine une manche, avant la destruction des personnages ; toutes les manches
--- repartent de zéro.
-function DollarGains.onRoundEnd(participants: { Participant }, winner: Participant?, scores: { ScoreRules.Score }?)
+-- repartent de zéro. Rend le bilan de chaque joueur (#728) pour l'XP, même au plafond de dollars ; aucun en
+-- entraînement.
+function DollarGains.onRoundEnd(
+	participants: { Participant },
+	winner: Participant?,
+	scores: { ScoreRules.Score }?
+): { RoundSummary }
 	local d = deps
+	local summaries: { RoundSummary } = {}
 	if not d then
-		return
+		return summaries
 	end
 	local finished = rounds
 	rounds = {}
-	-- Entraînement, ou gains coupés : aucun gain ni `RoundDollars` publié
-	if d.training or not EconomyRules.EARNING_ENABLED then
-		return
+	-- Entraînement : ni gain, ni `RoundDollars`, ni XP
+	if d.training then
+		return summaries
 	end
 	for _, participant in participants do
 		local player = participant.player
 		if player and not participant.isBot then
-			local state = finished[player.UserId] or newRound()
-			local alive, activity = summarize(d, state)
-			local won = winner ~= nil and winner.id == participant.id
-			local standing = standingOf(d, participant, participants, scores, finished)
-			-- Même pour 0 : le portefeuille répond nil si le solde ne peut pas changer
-			local gain = EconomyRules.roundGain(state.kills, alive, activity, won, standing)
-			local credited = credit(d, player, state, gain)
-			-- Solde qui ne peut pas changer : rien à montrer (pas de « +0 » trompeur)
-			if credited ~= nil then
-				player:SetAttribute(EconomyRules.ROUND_ATTRIBUTE, state.earned)
-			end
-			if d.log then
-				d.log(
-					string.format(
-						"fin de manche %s : kills %d (joueurs %d, bots %d), en vie %.0f s, portée %.0f studs, touches %d, victoire %s, humains %d dont battus %d, +%s, manche %d $",
-						player.Name,
-						state.kills,
-						state.playerKills,
-						state.botKills,
-						alive,
-						activity.reach,
-						state.hits,
-						tostring(won),
-						standing.humans,
-						standing.beaten,
-						tostring(credited),
-						state.earned
-					)
-				)
+			-- Une erreur pour un joueur ne prive que lui de son bilan, ni les autres, ni les dollars de la manche
+			local ok, err = pcall(function()
+				local state = finished[player.UserId] or newRound()
+				local alive, activity = summarize(d, state)
+				local standing = standingOf(d, participant, participants, scores, finished)
+				table.insert(summaries, {
+					player = player,
+					played = EconomyRules.played(state.kills, alive, activity),
+					playerKills = state.playerKills,
+					botKills = state.botKills,
+					beaten = standing.beaten,
+				})
+			end)
+			if not ok then
+				warn("[DollarGains] bilan de manche en erreur pour", player.Name, ":", err)
 			end
 		end
 	end
+	-- Gains coupés : aucun gain ni `RoundDollars` publié (le bilan reste rendu)
+	if not EconomyRules.EARNING_ENABLED then
+		return summaries
+	end
+	for _, participant in participants do
+		local player = participant.player
+		if player and not participant.isBot then
+			-- Une erreur pour un joueur ne prive ni les autres de leurs dollars, ni personne de son bilan (XP, #728)
+			local ok, err = pcall(function()
+				local state = finished[player.UserId] or newRound()
+				local alive, activity = summarize(d, state)
+				local won = winner ~= nil and winner.id == participant.id
+				local standing = standingOf(d, participant, participants, scores, finished)
+				-- Même pour 0 : le portefeuille répond nil si le solde ne peut pas changer
+				local gain = EconomyRules.roundGain(state.kills, alive, activity, won, standing)
+				local credited = credit(d, player, state, gain)
+				-- Solde qui ne peut pas changer : rien à montrer (pas de « +0 » trompeur)
+				if credited ~= nil then
+					player:SetAttribute(EconomyRules.ROUND_ATTRIBUTE, state.earned)
+				end
+				if d.log then
+					d.log(
+						string.format(
+							"fin de manche %s : kills %d (joueurs %d, bots %d), en vie %.0f s, portée %.0f studs, touches %d, victoire %s, humains %d dont battus %d, +%s, manche %d $",
+							player.Name,
+							state.kills,
+							state.playerKills,
+							state.botKills,
+							alive,
+							activity.reach,
+							state.hits,
+							tostring(won),
+							standing.humans,
+							standing.beaten,
+							tostring(credited),
+							state.earned
+						)
+					)
+				end
+			end)
+			if not ok then
+				warn("[DollarGains] fin de manche en erreur pour", player.Name, ":", err)
+			end
+		end
+	end
+	return summaries
 end
 
 -- Cette méthode permet de clore la vie en cours d'un joueur lorsqu'il quitte le serveur, en gardant sa manche (rang des

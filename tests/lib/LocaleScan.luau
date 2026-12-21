@@ -24,6 +24,7 @@ LocaleScan.FILES = {
 	"src/server/FeedbackService.luau",
 	"src/shared/ChatRules.luau",
 	"src/shared/WeaponConfig.luau",
+	"src/shared/LevelRules.luau", -- titres et niveau court (#728)
 }
 -- Sous-chemins ignorés : outils de debug (overlay F3, routes de perf, enregistreurs), jamais vus d'un joueur
 -- LoadingRules : table bilingue propre à ReplicatedFirst (tourne avant Locale), vérifiée par LoadingRules.spec

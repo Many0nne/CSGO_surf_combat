@@ -118,6 +118,10 @@ return function(T, Loader)
 			T.expect(Economy.canEarn(false, true))
 			T.expect(not Economy.canEarn(true, true), "entraînement")
 			T.expect(not Economy.canEarn(false, false), "hors manche")
+			-- Bilan de manche du niveau de compte (#728) : suivi même gains coupés, jamais en entraînement ni hors manche
+			T.expect(Economy.canTrack(false, true))
+			T.expect(not Economy.canTrack(true, true))
+			T.expect(not Economy.canTrack(false, false))
 		end)
 
 		T.it("longueur d'un écart horizontal", function()

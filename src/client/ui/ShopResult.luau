@@ -79,6 +79,7 @@ export type Data = {
 	added: boolean?,
 	refund: number,
 	test: boolean, -- ouverture de test (admin, Studio) : ROUVRIR la refait gratuitement
+	tier: boolean?, -- caisse de palier gagnée (#728) : ROUVRIR ouvre la suivante, gratuite
 }
 export type Actions = {
 	reopen: () -> (),
@@ -606,7 +607,8 @@ function ShopResult.show(shown: Data)
 end
 
 -- Cette méthode permet de peindre ROUVRIR (« ROUVRIR · prix » et la monnaie, « ROUVRIR (TEST) » après une ouverture de
--- test, « ACHAT… » pendant la demande ; atténué si la caisse ne peut plus s'acheter) lorsque l'écran s'affiche ou que
+-- test, « ROUVRIR GRATUITEMENT » après une caisse de palier (#728), « ACHAT… » pendant la demande ; atténué si la caisse
+-- ne peut plus s'acheter) lorsque l'écran s'affiche ou que
 -- l'état d'achat change.
 function ShopResult.setReopen(enabled: boolean, busy: boolean)
 	local shown = data
@@ -618,7 +620,7 @@ function ShopResult.setReopen(enabled: boolean, busy: boolean)
 	reopenHit.Active = enabled
 	reopenLabel.TextColor3 = if enabled then PC.Text else PC.Text3
 	UIKit.setPodiumCurrencyColor(reopenIcon, reopenLabel.TextColor3, not enabled)
-	reopenIcon.Visible = not (busy or shown.test)
+	reopenIcon.Visible = not (busy or shown.test or shown.tier)
 	if crate then
 		UIKit.setPodiumCurrency(reopenIcon, ShopCatalog.currencyOf(crate))
 	end
@@ -627,7 +629,10 @@ function ShopResult.setReopen(enabled: boolean, busy: boolean)
 	end
 	Locale.bind(reopenLabel, function()
 		if busy then
-			return Locale.t("ACHAT…")
+			-- Caisse de palier (#728) : rien n'est acheté
+			return Locale.t(if shown.tier then "OUVERTURE…" else "ACHAT…")
+		elseif shown.tier then
+			return Locale.t("ROUVRIR GRATUITEMENT")
 		elseif shown.test or not crate then
 			return Locale.t("ROUVRIR (TEST)")
 		end

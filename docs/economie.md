@@ -160,6 +160,174 @@ d'une basique).
   ~49 ouvertures). Piste écartée : monter le légendaire à 3 % en premium.
 - Refaire la simulation avant de changer chances, remboursements, prix ou contenu d'une saison.
 
+## Niveau de compte (#728, barème validé le 21/12/2026)
+
+Principe validé le 15/12/2026 : séparer **progresser** (XP sans plafond) et **gagner de la monnaie** (dollars, plafonnés
+par manche). Le niveau ne donne aucun avantage de jeu (dégâts, armement, plafonds de dollars inchangés). Décisions de
+l'utilisateur (21/12/2026, sur les recommandations de la simulation ci-dessous) :
+
+- **Barème** d'XP ci-dessous, **courbe B** (400 + 40 XP par niveau, sans plafond).
+- **Caisse de palier** : basique tous les 5 niveaux, **premium à la place aux multiples de 25**.
+- **Remise** : la caisse est gardée (`progress.crates`) et s'ouvre au shop avec la roulette existante (bouton OUVRIR
+  GRATUITEMENT) ; l'écran de fin de manche n'affiche que le passage de niveau et la caisse à ouvrir.
+- **Titres** : 1 RECRUE, 10 SURFEUR, 20 TIREUR, 30 VÉTÉRAN, 40 ÉLITE, 50 AS, 75 MAÎTRE, 100 LÉGENDE (traduits en
+  anglais). Pas de bordure de nom.
+- **Niveau visible des autres** : dans le classement Tab seulement, discret ; pas dans le kill feed ni sur l'écran de
+  fin.
+- **Bots** : manche jouée 100 XP, kills de bots à moitié, pas d'XP de place sans un autre vrai joueur (bots exclus du
+  classement qui sert à la place, réutilisé par #729).
+
+**Règle : l'XP et le niveau ne se vendent jamais** (ni Robux, ni gemmes, ni boost d'XP payant) : sinon la caisse de
+palier redevient un objet aléatoire payant (voir « Objet aléatoire payant ? » ci-dessous).
+
+### Sources d'XP
+
+| Source | XP | Note |
+|---|---|---|
+| Manche jouée | 100 | même règle que les dollars (`EconomyRules.played`, #401) : AFK = 0 XP, rien d'autre n'est compté |
+| n-ième kill de joueur de la manche | 20 × 0,9^(n−1) | même décroissance que les dollars |
+| n-ième kill de bot de la manche | 10 × 0,85^(n−1) | moitié d'un kill de joueur, ~67 XP au plus par manche |
+| Place | 25 par humain fini derrière soi (7 au plus, serveur de 8) | seuls les humains dont la manche est jouée comptent (comme `DollarGains.standingOf`) : 0 sans un autre vrai joueur ; la victoire est comprise dans la place |
+| Missions (#731) | réservé | à ajouter avec #731, puis refaire la simulation |
+
+**Pas de plafond d'XP**, ni par manche ni par jour : une manche jouée rapporte toujours, même quand les dollars de la
+manche sont au plafond (`ROUND_CAP`). Les kills sont décroissants dans la manche, ce qui suffit à ce que farmer des bots
+ne paie pas plus qu'une partie contre des joueurs.
+
+XP moyenne par manche (simulation ci-dessous) : AFK 0 ; seul contre des bots 155 (moyen) à 164 (expert) ; partie
+faible 173 ; partie moyenne 264 ; très bonne partie 371.
+
+### Courbe : XP pour passer du niveau n à n + 1 (retenue : B)
+
+| Courbe | Coût du niveau n → n + 1 | XP cumulée niv. 5 / 10 / 20 / 50 / 100 | Verdict |
+|---|---|---|---|
+| A géométrique +10 %/niveau | 400 × 1,1^(n−1) | 1 850 / 5 430 / 20 460 / 422 900 / 50 millions | **mur** : au niveau 50 un niveau coûte ~15 h de jeu |
+| **B linéaire +40 XP/niveau** | 400 + 40 (n−1) | 1 840 / 5 040 / 14 440 / 66 640 / 233 640 | pente douce sans mur : niveau 100 → 101 ≈ 16 manches (1,5 h) |
+| C linéaire plafonnée | min(400 + 40 (n−1), 2 000) | 1 840 / 5 040 / 14 440 / 65 200 / 165 200 | rythme constant (~8 manches par niveau) : trop de caisses aux gros joueurs |
+
+Manches pour atteindre un niveau (on commence au niveau 1 ; heures à 11 manches/h). Joueur mixte = 20 % de parties
+faibles, 60 % moyennes, 20 % très bonnes ; occasionnel = 40 % faibles, 40 % moyennes, 20 % seul contre des bots.
+
+| Profil | Courbe | Niv. 2 | Niv. 5 | Niv. 10 | Niv. 20 | Niv. 50 | Niv. 100 |
+|---|---|---|---|---|---|---|---|
+| Occasionnel | A | 2 | 10 (0,9 h) | 27 | 100 (9 h) | jamais en 1 an | jamais |
+| Occasionnel | **B** | 2 | 10 (0,9 h) | 25 (2,3 h) | 71 (6,4 h) | 325 (30 h) | > 1 an à 1 h/sem. |
+| Occasionnel | C | 2 | 10 | 25 | 71 | 318 | > 1 an à 1 h/sem. |
+| Mixte (1 h ou 3 h par jour) | A | 2 | 7 (0,7 h) | 21 | 77 (7 h) | 1 585 (144 h) | jamais en 1 an |
+| Mixte | **B** | 2 | 7 (0,7 h) | 19 (1,8 h) | 55 (5 h) | 250 (23 h) | 876 (80 h) |
+| Mixte | C | 2 | 7 | 19 | 55 | 245 | 619 (56 h) |
+| Farmeur de bots (expert) | A | 3 | 12 (1,1 h) | 34 | 125 | 2 580 | jamais en 1 an |
+| Farmeur de bots | **B** | 3 | 12 (1,1 h) | 31 (2,8 h) | 89 (8 h) | 407 (37 h) | 1 425 (130 h) |
+| Farmeur de bots | C | 3 | 12 | 31 | 89 | 398 | 1 008 |
+
+En calendrier, courbe B : occasionnel (1 h/semaine) niveau 5 dès la 1re heure, 14 en 4 semaines, 68 en un an ;
+quotidien (1 h/jour) 24 la 1re semaine, 102 en 12 semaines, 222 en un an ; régulier (3 h/jour) 47 la 1re semaine, 391
+en un an. Cibles du brief tenues : 1er niveau en 2 manches, niveau 5 (première caisse) en 7 à 10 manches.
+
+### Paliers
+
+- **Caisse gratuite tous les 5 niveaux** : **basique** aux niveaux 5, 10, 15, 20…, **premium** aux multiples de 25 (à la
+  place de la basique), de la saison en vente (`ShopCatalog.CRATES`, gamme `range`). Ouverte au shop : même tirage,
+  même roulette et même remboursement d'un doublon en dollars qu'un achat, sans débit.
+- **Titre** : le plus haut atteint parmi ceux de la liste (`LevelRules.TITLES`), sous le niveau dans la barre du menu
+  et sur l'écran de fin de manche.
+- **Plafond des caisses de palier** : pas de plafond explicite, la courbe le fait (un palier coûte 5 niveaux, jamais
+  atteints en une manche après le niveau 5). Garde-fou du format : 999 caisses en attente par gamme. Une caisse n'est
+  donnée qu'une fois par niveau (`progress.rewarded`, plus haut niveau récompensé), même si la courbe change.
+
+### Impact sur l'économie (`tools/economy/simulate_levels.luau`)
+
+`lune run tools/economy/simulate_levels.luau` (~4 min) : 400 joueurs par profil sur 52 semaines, graine 728, manches
+types de `simulate_dollars.luau` (kills en loi de Poisson, **non mesurés**), dollars avec les vraies règles
+(`EconomyRules`). Le barème d'XP et les trois courbes comparées sont écrits dans le script : le barème et la courbe B y
+sont les mêmes que `LevelRules` ; changer l'un, c'est changer l'autre et refaire la simulation.
+
+Le repère du brief (« ~500 crédits, ~1 € » et plafond de 250 crédits par jour) date d'avant #736 : il n'y a plus de
+crédits ni de plafond du jour. Comparaison faite avec les deux gammes d'aujourd'hui :
+
+| Profil (1 an, courbe B) | Caisses de palier | dont multiples de 25 | Basiques payables avec les dollars gagnés | Gemmes par semaine si premium aux multiples de 25 |
+|---|---|---|---|---|
+| Occasionnel (1 h/semaine) | 13 | 2 | 431 | ~4 |
+| Quotidien (1 h/jour) | 44 | 8 | 4 516 | ~15 |
+| Régulier (3 h/jour) | 78 | 15 | 13 553 | ~29 |
+| Farmeur de bots (3 h/jour) | 61 | 12 | 7 388 | ~23 |
+| Script qui contourne #401 (24 h/24) | 136 | 27 | 24 024 | ~52 |
+
+- **Caisse de palier basique** (20 000 $) : 0,6 à 3 % des caisses basiques qu'un joueur paie déjà avec ses dollars
+  selon le profil ; sans effet sur l'économie, mais une récompense faible (≈ une manche de dollars).
+- **Caisse de palier premium tous les 5 niveaux** (100 gemmes ≈ 1 €) : 44 à 78 par an pour un joueur assidu, soit 85 à
+  150 gemmes gratuites par semaine, 2 à 4 fois le budget de gemmes gratuites (~35 à 50 par semaine, toutes sources,
+  missions #731 comprises) : **déconseillé**.
+- **Premium aux seuls multiples de 25** : 4 à 29 gemmes par semaine selon le profil, sous le budget, avec de la place
+  pour #731. Le pire cas est un script qui contourne #401 24 h/24 : ~27 caisses premium par an (~27 €) par compte.
+- Courbe C avec premium aux multiples de 25 : 64 caisses premium par an pour un joueur à 3 h/jour, 192 pour le script :
+  rejetée. Courbe A : 7 à 16 caisses par an, presque toutes dans le premier mois, puis plus rien (mur) : rejetée.
+
+### Objet aléatoire payant ? (`PaidRandomPolicy`)
+
+**Non, tant que l'XP ne s'achète pas.** Doc Roblox
+([Paid random items](https://create.roblox.com/docs/production/monetization/paid-random-items), mise à jour le
+18/12/2026, relue le 21/12/2026) :
+
+- « If your game offers randomized virtual rewards in exchange for completing an action that does not involve the
+  payment of Robux or other in-game currency, you aren't required to disclose the odds. »
+- Parmi les traitements admis pour un joueur restreint : « Offering an unpaid, earnable path to acquiring the random
+  item — Mystery eggs are granted for free at milestones of gameplay ».
+- Limite : « If a sequence of paid purchases ends in a random item, the entire sequence is a paid random item, even if
+  the final item is described as free. » Donc **jamais de boost d'XP ni de niveau vendu** (Robux ou gemmes) : sinon la
+  caisse de palier redevient un objet payant.
+
+Une caisse de palier, basique ou premium, peut donc être donnée et ouverte par un joueur restreint
+(`ArePaidRandomItemsRestricted`), sans passer par le blocage `region`.
+
+### Risques
+
+- Kills par manche et manches par heure supposés (comme #736), non mesurés : refaire la simulation avec les analytics.
+- Script qui contourne #401 (limite connue, « Manche jouée ») : niveaux et caisses de palier sans jouer ; borné par la
+  courbe B (~27 premium par an), à surveiller avec l'événement de passage de niveau.
+- Paliers rapides au début (régulier : 9 caisses la 1re semaine) : voulu pour l'accroche, peu coûteux en basiques.
+- Missions (#731) qui donneraient de l'XP : rapprochent les paliers ; refaire la simulation avant.
+
+### Code et enregistrement
+
+- Règles pures : `src/shared/LevelRules.luau` (barème, courbe, paliers, titres, format `progress`, crédit d'une manche,
+  caisse retirée, jauge) ; serveur : `src/server/LevelService.luau` ; bilan de manche mesuré par `DollarGains.onRoundEnd`
+  (manche jouée #401, kills de joueurs et de bots, humains battus dont la manche est jouée), même au plafond de dollars.
+  L'XP ne dépend d'aucune déclaration du client. Rien sur un serveur d'entraînement. Le suivi des kills et du temps en
+  vie (`EconomyRules.canTrack`) ne dépend pas de `EARNING_ENABLED` : gains en dollars coupés, l'XP continue. Une erreur
+  en créditant les dollars d'un joueur (`pcall` par joueur) ne prive personne de son bilan. Une caisse de palier qui
+  tomberait au-delà de 999 caisses en attente est différée (palier non marqué récompensé), jamais perdue. `RoundXp`
+  n'est pas publié si le joueur est déjà réapparu dans la manche suivante (écriture lente) : l'XP est stockée, mais
+  l'écran de fin d'après ne la rejoue pas.
+- **Enregistrement** : clé `progress` de `PlayerInventory_v1` (`xp` totale, `rewarded`, `crates.basic`,
+  `crates.premium`, `rounds` : clés des 20 dernières manches créditées), **schéma 5** (`InventoryRules.SCHEMA_VERSION`).
+  Un enregistrement 4 se relit avec la progression de départ et se réécrit en 5. Une progression mal formée coupe la
+  sauvegarde (jamais écrasée). **Publication : « Shut Down All Servers »**, sinon un serveur d'avant refuse les
+  enregistrements réécrits en 5 (sauvegarde coupée chez lui) au lieu d'effacer la progression.
+- **Idempotence** : chaque fin de manche a une clé (id du serveur + numéro de manche) ; l'opération de la transaction
+  (`LevelRules.applyRound`) refuse une clé déjà dans `rounds` (`duplicate`) : une fin de manche rejouée, deux serveurs
+  ou un nouvel essai après une écriture passée mais signalée en échec ne créditent qu'une fois. Une écriture en échec
+  est retentée 3 fois (5 s d'écart) tant que le joueur est là.
+- **Caisse de palier** : remote `OpenTierCrate` (id de la caisse affichée au shop) → `LevelService.openTierCrate` (une
+  ouverture en vol par joueur, comme un achat ; coupée avec le shop, `disabled`) : refus `none` sans caisse de cette
+  gamme, puis tirage serveur et une transaction qui retire la caisse (`LevelRules.takeCrate`, relue sur le stocké : une
+  caisse ouverte sur un autre serveur entre-temps est refusée `none`) et donne le skin ou rembourse le doublon en
+  dollars. `PaidRandomPolicy` n'est pas consulté : caisse gagnée, pas payée.
+- Attributs informatifs du Player : `AccountXp`, `AccountLevel` (classement Tab des autres), `TierCratesBasic`,
+  `TierCratesPremium` (publiés avec les soldes), `RoundXp` (XP de la dernière manche, posé après l'écriture, effacé à
+  l'apparition dans une manche active).
+- **Studio** : attribut Player `DebugXp` (nombre, contexte serveur) crédité par la vraie transaction (clé de debug),
+  puis remis à nil ; lignes `[LevelService]`. Sans accès aux API : progression de session, jamais écrite. Un playtest
+  écrit dans la vraie DataStore (piège ci-dessus, « Un playtest Studio écrit dans les vraies DataStores ») : le
+  compte qui teste passe en schéma 5 ; restaurer la sauvegarde avant d'arrêter (fait pour la vérification du
+  21/12/2026).
+- Tests : `tests/specs/LevelRules.spec.luau` (barème, AFK, place sans autre vrai joueur, XP au-delà du plafond de dollars,
+  courbe, paliers, titres, format, idempotence, jauge), `tests/specs/InventoryRules.spec.luau` (« niveau de compte,
+  schéma 5 » : migration depuis 4, fusion, refus), `tests/specs/DollarGains.spec.luau` (« bilan de manche »),
+  `tests/specs/WalletStore.spec.luau` (« Niveau de compte » : écriture, sessions et serveurs, AFK, manche rejouée, deux
+  serveurs, écriture en échec ou passée signalée en échec, caisse au niveau 5 et 25, ouverture, doublon, autre
+  serveur, joueur restreint).
+
 ## Interrupteur du shop (#744, coupé du 15/12/2026 au 21/12/2026 ; rallumé par #730)
 
 **Actif depuis #730** (`EconomyRules.SHOP_ENABLED = true`, `src/shared/EconomyRules.luau`) : onglet SHOP, les deux

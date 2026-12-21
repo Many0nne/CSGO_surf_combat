@@ -70,4 +70,10 @@ return {
 	["AFFICHER LA DÉMO"] = "SHOW DEMO",
 	-- Ratio kills/morts de la fiche de l'accueil (StatsCard) : trop court pour le scan
 	["K/M"] = "K/D",
+	-- Niveau de compte sur l'écran de fin de manche (#728)
+	["+{n} XP"] = "+{n} XP",
+	["NIVEAU {n} ATTEINT"] = "LEVEL {n} REACHED",
+	["NIVEAU {n} ATTEINT · CAISSE PREMIUM À OUVRIR AU SHOP"] = "LEVEL {n} REACHED · PREMIUM CRATE TO OPEN IN THE SHOP",
+	["NIVEAU {n} ATTEINT · CAISSE BASIQUE À OUVRIR AU SHOP"] = "LEVEL {n} REACHED · BASIC CRATE TO OPEN IN THE SHOP",
+	["NIVEAU {n} ATTEINT · {count} CAISSES À OUVRIR AU SHOP"] = "LEVEL {n} REACHED · {count} CRATES TO OPEN IN THE SHOP",
 }
