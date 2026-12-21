@@ -550,5 +550,16 @@ Describe 'csgo-worktree-cleanup.ps1 : verrou Studio tenu pendant le nettoyage (#
     Test-Path $liv.Lock | Should Be $false
   }
 
+  It 'statut T3 illisible pendant une reservation : verrou refuse (code 2) et nettoyage mene a terme sans rien arreter' {
+    (Invoke-Wt $sb @('feature/9-autre', '-AcquireStudio') 'S-oth').Code | Should Be 0
+    Set-FakeT3 $sb -Fail
+    try {
+      (Invoke-Wt $sb @('feature/9-terminal', '-AcquireStudio') 'S-term').Code | Should Be 2
+      $c = Invoke-Cleanup $sb
+      $c.Code | Should Be 0
+      $c.Output | Should Match 'STATUT T3 ILLISIBLE'
+    } finally { Set-FakeT3 $sb -Sessions $sessions -Threads @{ 'T-oth' = 'active' } }
+  }
+
   Remove-Sandbox $sb
 }

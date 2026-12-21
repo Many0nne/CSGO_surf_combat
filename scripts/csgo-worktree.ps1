@@ -232,7 +232,8 @@ function Test-StudioHolderActive($Lock) {
   $threads = @(@($Lock.threads) + @(foreach ($s in $sessions) { Invoke-T3Threads thread-of $s }) | Where-Object { $_ } | Select-Object -Unique)
   if (-not $threads) { return $false }
   # Statut illisible (Python absent, base verrouillee) : detenteur considere actif, comme au nettoyage (#697).
-  $states = Invoke-T3Threads status @threads | ConvertFrom-Json
+  $raw = Invoke-T3Threads status @threads
+  $states = if ($raw) { $raw | ConvertFrom-Json }
   return [bool](-not $states -or @($threads | Where-Object { $states.$_ -eq 'active' }))
 }
 
@@ -255,7 +256,8 @@ function Get-StudioLockStaleReason($Lock) {
   $entry = Get-Owners | Where-Object { $_.branch -eq $Lock.branch } | Select-Object -First 1
   $threads = @($entry.threads | Where-Object { $_ })
   if ($threads) {
-    $states = Invoke-T3Threads status @threads | ConvertFrom-Json
+    $raw = Invoke-T3Threads status @threads
+    $states = if ($raw) { $raw | ConvertFrom-Json }
     if ($states -and -not @($threads | Where-Object { $states.$_ -eq 'active' })) { return 'threads T3 termines' }
   }
   return $null

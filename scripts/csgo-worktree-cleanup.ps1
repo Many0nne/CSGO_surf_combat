@@ -65,14 +65,23 @@ function Test-RecentSession([string]$SessionId) {
     Where-Object { $_.LastWriteTime -gt $limit })
 }
 
+# Cette methode permet de lire l'etat des threads T3 donnes lorsqu'il faut juger s'ils travaillent ; $null si le statut est
+# illisible (Python absent, base verrouillee), sans l'erreur que leverait ConvertFrom-Json sur une sortie vide.
+function Get-ThreadStates {
+  $raw = Invoke-T3Threads status @args
+  if ($raw) { $raw | ConvertFrom-Json }
+}
+
 # Cette methode permet de lire le verrou Studio (branche, sessions et threads qui l'ont pris) lorsqu'il faut epargner la
-# branche dont le detenteur travaille encore ; lu sous le mutex de csgo-worktree.ps1 pour ne pas voir un fichier a moitie ecrit.
+# branche dont le detenteur travaille encore. Lu sous le mutex de csgo-worktree.ps1 pour ne pas voir un fichier a moitie
+# ecrit : 'occupe' si le mutex ne se libere pas, $null si Studio est libre ou si le verrou est illisible.
 function Get-StudioLock {
   $file = Join-Path $runDir 'studio.lock'
   $m = New-Object System.Threading.Mutex($false, 'Local\csgo-studio-lock')
   $owned = $false
   try {
     try { $owned = $m.WaitOne(10000) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
+    if (-not $owned) { return 'occupe' }
     if (-not (Test-Path $file)) { return $null }
     try { return Get-Content $file -Raw | ConvertFrom-Json } catch { return $null }
   } finally {
@@ -85,13 +94,15 @@ function Get-StudioLock {
 # transcript recent si T3 la montre au repos entre deux runs), lorsque le nettoyage s'apprete a arreter son Rojo (#718).
 function Test-StudioHolderBusy([string]$Branch) {
   $lock = Get-StudioLock
+  # Verrou en cours de modification : on ne sait pas qui le tient, Rojo est garde jusqu'au passage suivant.
+  if ($lock -eq 'occupe') { return $true }
   if (-not ($lock -and $lock.branch -eq $Branch)) { return $false }
   $sessions = @($lock.sessions | Where-Object { $_ })
   if (@($sessions | Where-Object { Test-RecentSession $_ })) { return $true }
   $held = @(@($lock.threads) + @(foreach ($s in $sessions) { Invoke-T3Threads thread-of $s }) | Where-Object { $_ } | Select-Object -Unique)
   if (-not $held) { return $false }
   # Statut illisible : detenteur considere actif, comme les threads inscrits (#697).
-  $states = Invoke-T3Threads status @held | ConvertFrom-Json
+  $states = Get-ThreadStates @held
   return [bool](-not $states -or @($held | Where-Object { $states.$_ -eq 'active' }))
 }
 
@@ -153,7 +164,7 @@ try {
     if ($recentUnresolved) { continue }
     if (-not $threads) { continue }  # session hors T3 (terminal) : jamais supprime automatiquement
     # Statut illisible (Python absent, base verrouillee) : threads consideres actifs, rien n'est arrete (#697).
-    $states = Invoke-T3Threads status @threads | ConvertFrom-Json
+    $states = Get-ThreadStates @threads
     if (-not $states) { Write-Log "STATUT T3 ILLISIBLE pour $branch : rien n'est touche" -Once; continue }
     if (@($threads | Where-Object { $states.$_ -notin 'settled', 'archived', 'deleted', 'missing' })) { continue }
 
