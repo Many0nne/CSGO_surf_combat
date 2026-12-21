@@ -9,7 +9,7 @@ R = 20 + 3 * (i % 72), G = 0, B = 60 + 6 * (i // 72). Ce script capture la fenê
 l'image i quand le même index est lu deux fois de suite.
 
 Usage : uv run tools/anim/sync_capture.py <dossier> <nombre_images> [x,y]   (x,y : pixel du repère dans la fenêtre,
-à placer dans le viewport ; défaut 8,8 ; délai maximal 60 s + 0,7 s par image). Les fonctions find_window/grab viennent de capture_server.py (copiées ici pour ne pas
+à mesurer sur une capture ; défaut 1574,890 = cadre bas droit du viewport, fenêtre 1938 x 1038 ; délai maximal 60 s + 0,7 s par image). Les fonctions find_window/grab viennent de capture_server.py (copiées ici pour ne pas
 démarrer son serveur à l'import).
 """
 
@@ -80,9 +80,10 @@ def decode(pixel):
 
 if __name__ == "__main__":
 	out, total = sys.argv[1], int(sys.argv[2])
-	spot = tuple(int(v) for v in sys.argv[3].split(",")) if len(sys.argv) > 3 else (8, 8)
+	spot = tuple(int(v) for v in sys.argv[3].split(",")) if len(sys.argv) > 3 else (1574, 890)
 	os.makedirs(out, exist_ok=True)
-	saved, last = set(), None
+	saved, last, grabs = set(), None, 0
+	seen = warned = False
 	start = time.time()
 	limit = 60 + SECONDS_PER_POSE * total
 	while len(saved) < total and time.time() - start < limit:
@@ -91,13 +92,20 @@ if __name__ == "__main__":
 			time.sleep(0.1)
 			continue
 		image = grab(windows[0])
+		grabs += 1
 		if image.width <= spot[0] or image.height <= spot[1]:
 			time.sleep(0.1)
 			continue
 		index = decode(image.getpixel(spot))
+		if index is not None:
+			seen = True
+		elif not seen and not warned and time.time() - start > 15:
+			warned = True
+			print("aucun repère lu après 15 s : vérifier x,y sur une capture (ou repère masqué par la notification Rojo)")
 		if index is not None and index == last and index not in saved and index < total:
 			image.save(os.path.join(out, f"{index:04d}.png"))
 			saved.add(index)
 		last = index
-	print(f"{len(saved)}/{total} images")
+	manquantes = sorted(set(range(total)) - saved)
+	print(f"{len(saved)}/{total} images, manquantes {manquantes}, {grabs} captures de fenêtre en {time.time() - start:.1f} s")
 	sys.exit(0 if len(saved) == total else 1)
