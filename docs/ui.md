@@ -368,6 +368,14 @@ pures testées : `speedSegments`, `weaponBarShown`, `speedOverMenu`, `killFeedPa
   `#C9CDD4`, tout à 85 %). Rendu : `UIKit.weaponSilhouette` texturé avec le **skin équipé** (LocalInventory), canon à
   gauche, couteau couché, sans ciel (coût). Libellé de la case = touche réglée (1, 2 par défaut). Estompe après 2,5 s
   gardée ; effacée en lunette (`HUDRules.weaponBarShown`).
+- **Commandes tactiles** (`TouchControls`, #781) : chaque bouton est posé en cote absolue depuis un bord (`src/shared/TouchLayout.luau`,
+  table `BUTTONS` : distance du bord droit, puis du bord haut ou décalage depuis la mi-hauteur), jamais relativement à un
+  autre bouton. Une nouvelle commande : sa ligne dans `BUTTONS`, et le test `TouchLayout.spec.luau` vérifie qu'aucun
+  cercle n'en recouvre un autre de 360 à 1350 px de racine. Le `ScreenGui` est en `ScreenInsets = DeviceSafeInsets` : les cotes
+  partent du bord de la zone sûre (encoche). Cause du défaut : ARME était à mi-hauteur − 170, donc sous le bas de MENU
+  seulement à partir d'environ 550 px de racine ; un téléphone (racine 490 px) la faisait remonter dessus. Mesuré avant / après
+  (viewport réel Studio 841 x 368 et 666 x 353) : ARME y 36-76 → 64-104, MENU y 16-58. La barre d'armes (échelle Podium)
+  n'est pas passée sous SAUT sur ces téléphones (marge de 29 px en 841 x 368) : non modifiée.
 - **Kill feed** (`KillFeed`) : pastilles inclinées de 39 px tous les 45 (encre à 60 %, 72 % pour celles du joueur avec
   filet jaune de 4 px à gauche), à 36 px du bord droit et 24 du haut ; Roboto 700 20 : tueur blanc, victime gris clair,
   nom du joueur local en jaune ; arme en texte gris 16 (la maquette met une image de l'arme : une `ViewportFrame` par
