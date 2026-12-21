@@ -135,8 +135,10 @@ Script idempotent, à relancer au début de chaque tâche (PowerShell, depuis la
 - Lancer `bash tools/check.sh`, `rojo build` et `lune run …` depuis le worktree concerné.
 - Nettoyage auto (registre `worktrees/.owners.json`) : `scripts/csgo-worktree-cleanup.ps1` arrête Rojo quand les threads T3
   du worktree ne sont plus actifs (settled, archivés), et supprime le worktree quand la PR de la branche est mergée
-  (ou fermée sans merge) et que tout est poussé ; la branche locale est aussi supprimée si la PR est mergée. Fermer ou
-  archiver un thread ne supprime jamais rien à lui seul. Tâche planifiée (toutes les 10 min, à réinstaller sur un nouveau
+  (ou fermée sans merge) et que tout est poussé ; la branche locale est aussi supprimée si la PR est mergée. La session
+  qui tient le verrou Studio de la branche compte comme utilisatrice, inscrite ou non (relecteur, thread lancé dans un
+  worktree existant) : rien n'est touché tant que son thread est actif ou qu'elle a écrit son transcript depuis moins de
+  30 min (#718). Fermer ou archiver un thread ne supprime jamais rien à lui seul. Tâche planifiée (toutes les 10 min, à réinstaller sur un nouveau
   poste) : `scripts/install-cleanup-task.ps1`. À chaque passage, elle avance aussi le checkout principal sur `origin/main`
   (fast-forward, seulement s'il est sur `main` sans modification).
 - Tests de limites des scripts (bac à sable jetable dans `%TEMP%`, faux `gh`/T3/Rojo, ~3 min, Windows seulement, hors CI) :
@@ -163,8 +165,10 @@ par un verrou, `worktrees/.run/studio.lock`. Faire d'abord tout ce qui se passe 
   réservation connecte Studio au worktree toute seule (patch accepté sans clic), et la libération le renvoie sur `34872`.
   Sinon (plugin officiel, Studio en Play), la réservation indique s'il faut faire Disconnect et le port à saisir.
   Il ne suit que la place publiée de CSGO (ouverte depuis Roblox, pas un `.rbxlx` local) : cf. son README.
-- Un verrou est repris d'office si son détenteur n'a plus de worktree, plus de Rojo ou plus de thread T3 actif : un
-  agent qui s'arrête sans libérer ne bloque pas les autres.
+- Le verrou retient la session qui l'a pris (et son thread T3) : tant qu'elle travaille (thread actif, ou transcript
+  écrit depuis moins de 30 min), ni une autre branche ni le nettoyage n'y touchent. Sinon, il est repris d'office si son
+  détenteur n'a plus de worktree, plus de Rojo ou plus de thread T3 actif : un agent qui s'arrête sans libérer ne bloque
+  pas les autres.
 - Une tâche qui attend l'avis de l'utilisateur garde le verrou jusqu'à son retour : regrouper ces demandes.
 - Blender : la session avec interface (MCP `blender`) est unique et sert une tâche à la fois. Les traitements par
   script passent par `blender -b --factory-startup` (un processus par commande, parallélisable), cf. `docs/maps.md` et

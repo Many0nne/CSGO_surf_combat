@@ -444,3 +444,61 @@ Describe 'csgo-worktree-cleanup.ps1 : decisions' {
 
   Remove-Sandbox $sb
 }
+
+# Issue #718 : le nettoyage arretait Rojo, et son -Stop liberait le verrou Studio, pendant qu'une session travaillait sur
+# la branche. Cas du 20/12 : verrou pris par un relecteur non inscrit au registre (-AcquireStudio n'inscrit pas), seul le
+# delegue au repos (settled) y figurait.
+Describe 'csgo-worktree-cleanup.ps1 : verrou Studio tenu pendant le nettoyage (#718)' {
+  $sb = New-Sandbox
+  $sessions = @{ 'S-del' = 'T-del'; 'S-rev' = 'T-rev'; 'S-old' = 'T-old'; 'S-oth' = 'T-oth' }
+  Set-FakeT3 $sb -Sessions $sessions -Threads @{ 'T-del' = 'settled'; 'T-rev' = 'active'; 'T-old' = 'settled'; 'T-oth' = 'active' }
+  $relu = Get-SbPaths $sb 'feature/9-relu'
+  $rel = Get-SbPaths $sb 'feature/9-relance'
+  $neuve = Get-SbPaths $sb 'feature/9-neuve'
+  Invoke-Wt $sb @('feature/9-relu', '-NoUp', '-Slot', '630') 'S-del' | Out-Null
+  Invoke-Wt $sb @('feature/9-relance', '-NoUp', '-Slot', '631') 'S-old' | Out-Null
+  Invoke-Wt $sb @('feature/9-autre', '-NoUp', '-Slot', '632') 'S-oth' | Out-Null
+  $rojoRelu = Start-Dummy $sb; Set-Content $relu.Pid $rojoRelu
+  Set-Content (Get-SbPaths $sb 'feature/9-autre').Pid (Start-Dummy $sb)
+
+  It 'verrou pris par une session non inscrite dont le thread travaille : Rojo et verrou survivent au nettoyage' {
+    (Invoke-Wt $sb @('feature/9-relu', '-AcquireStudio') 'S-rev').Code | Should Be 0
+    Invoke-Cleanup $sb | Out-Null
+    Test-Alive $rojoRelu | Should Be $true
+    (Get-Content $relu.Lock -Raw | ConvertFrom-Json).branch | Should Be 'feature/9-relu'
+  }
+
+  It 'ce verrou n''est pas repris par une autre branche, meme si les threads inscrits sont termines' {
+    (Invoke-Wt $sb @('feature/9-autre', '-AcquireStudio') 'S-oth').Code | Should Be 2
+  }
+
+  It 'thread inscrit, au repos plusieurs jours, relance pendant une reservation : Rojo et verrou gardes' {
+    (Invoke-Wt $sb @('feature/9-relu', '-ReleaseStudio')).Code | Should Be 0
+    # Relance : la session relance Rojo et reecrit son transcript, mais T3 montre encore le thread settled entre deux runs.
+    $script:rojoRel = Start-Dummy $sb; Set-Content $rel.Pid $script:rojoRel
+    Set-SbTranscript $sb 'S-old' 0
+    (Invoke-Wt $sb @('feature/9-relance', '-AcquireStudio') 'S-old').Code | Should Be 0
+    Invoke-Cleanup $sb | Out-Null
+    Test-Alive $script:rojoRel | Should Be $true
+    (Get-Content $rel.Lock -Raw | ConvertFrom-Json).branch | Should Be 'feature/9-relance'
+    (Invoke-Wt $sb @('feature/9-autre', '-AcquireStudio') 'S-oth').Code | Should Be 2
+  }
+
+  It 'detenteur vraiment parti (thread settled, transcript ancien) : Rojo arrete et verrou libere' {
+    Set-SbTranscript $sb 'S-old' 120
+    Invoke-Cleanup $sb | Out-Null
+    Test-Alive $script:rojoRel | Should Be $false
+    Test-Path $rel.Lock | Should Be $false
+  }
+
+  It 'session inscrite pas encore rattachee a son thread, transcript recent : Rojo garde' {
+    Invoke-Wt $sb @('feature/9-neuve', '-NoUp', '-Slot', '633') 'S-neuve' | Out-Null
+    Invoke-Wt $sb @('feature/9-neuve', '-RegisterThread', 'T-del') | Out-Null
+    $rojoNeuve = Start-Dummy $sb; Set-Content $neuve.Pid $rojoNeuve
+    Set-SbTranscript $sb 'S-neuve' 0
+    Invoke-Cleanup $sb | Out-Null
+    Test-Alive $rojoNeuve | Should Be $true
+  }
+
+  Remove-Sandbox $sb
+}

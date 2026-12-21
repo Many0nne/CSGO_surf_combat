@@ -9,6 +9,8 @@
     sans merge. Fermer ou archiver un thread ne supprime jamais rien a lui seul.
   Un thread settled qui recoit un nouveau message redevient actif : rien n'est touche. Une session inscrite
   pas encore rattachee a un thread (premier tour en cours) et active depuis moins de 30 min bloque aussi l'entree.
+  La session qui tient le verrou Studio de la branche compte comme utilisatrice, inscrite ou non : rien n'est touche tant
+  que son thread est actif ou qu'elle a ecrit son transcript depuis moins de 30 min (#718).
   Le lien worktree -> threads vient du registre worktrees\.owners.json, rempli par csgo-worktree.ps1.
   Garde-fous de suppression : rien n'est supprime s'il reste des modifications non commitees, ou des commits
   absents d'origin (sauf ceux contenus dans une PR mergee, cas du squash-merge avec branche distante supprimee).
@@ -54,11 +56,21 @@ function Write-Log([string]$Message, [switch]$Once) {
 }
 
 # Cette methode permet de savoir si une session Claude a ecrit son transcript recemment (moins de 30 min),
-# lorsqu'elle n'est pas encore rattachee a un thread T3 : elle est alors consideree comme active.
+# lorsqu'elle n'est pas encore rattachee a un thread T3, ou qu'elle tient le verrou Studio : elle est alors consideree comme active.
 function Test-RecentSession([string]$SessionId) {
+  $claudeDir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
   $limit = (Get-Date).AddMinutes(-30)
-  [bool](Get-ChildItem (Join-Path $HOME '.claude\projects\*') -Filter "$SessionId.jsonl" -File -ErrorAction SilentlyContinue |
+  # Chemin complet avec joker de dossier : `projects\*` + -Filter ne descend pas dans les dossiers de projet (#718).
+  [bool](Get-ChildItem (Join-Path $claudeDir "projects\*\$SessionId.jsonl") -File -ErrorAction SilentlyContinue |
     Where-Object { $_.LastWriteTime -gt $limit })
+}
+
+# Cette methode permet de lire le verrou Studio (branche, session et thread qui l'ont pris) lorsqu'il faut epargner la
+# branche dont le detenteur travaille encore ; $null si Studio est libre ou si le verrou est illisible.
+function Get-StudioLock {
+  $file = Join-Path $runDir 'studio.lock'
+  if (-not (Test-Path $file)) { return $null }
+  try { return Get-Content $file -Raw | ConvertFrom-Json } catch { return $null }
 }
 
 # Cette methode permet de lister les PR d'une branche (etat, commit de tete) lorsqu'il faut savoir si son travail est merge.
@@ -114,6 +126,14 @@ try {
       $t = Invoke-T3Threads thread-of $s
       if ($t) { if ($t -notin $threads) { $threads += $t } }
       elseif (Test-RecentSession $s) { $recentUnresolved = $true }
+    }
+    # Session qui tient le verrou Studio de la branche, inscrite ou non (relecteur, thread lance dans un worktree existant) :
+    # comptee comme utilisatrice. Transcript recent : elle travaille, meme si T3 montre son thread au repos entre deux runs (#718).
+    $lock = Get-StudioLock
+    if ($lock -and $lock.branch -eq $branch) {
+      if ($lock.session -and (Test-RecentSession $lock.session)) { continue }
+      $held = @(@($lock.thread) + @(if ($lock.session) { Invoke-T3Threads thread-of $lock.session }))
+      foreach ($t in $held) { if ($t -and $t -notin $threads) { $threads += $t } }
     }
     # Thread T3 tout juste lance : le lien session -> thread n'est ecrit qu'apres son premier tour.
     if ($recentUnresolved) { continue }

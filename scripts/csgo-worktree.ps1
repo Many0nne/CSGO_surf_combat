@@ -37,7 +37,9 @@
   .\scripts\csgo-worktree.ps1 feature/x -AcquireStudio -WaitStudio 20 # attend jusqu'a 20 min qu'il se libere
   .\scripts\csgo-worktree.ps1 feature/x -ReleaseStudio                # libere (aussi fait par -Stop et -Remove)
   .\scripts\csgo-worktree.ps1 feature/x -StudioStatus                 # detenteur actuel et port auquel Studio est connecte
-  Un verrou est repris d'office si son detenteur n'a plus de worktree, plus de Rojo, ou plus de thread T3 actif.
+  Le verrou retient la session Claude qui l'a pris (et son thread T3) : tant qu'elle travaille (thread actif, ou transcript
+  ecrit depuis moins de 30 min), ni le nettoyage ni une autre branche n'y touchent, meme si elle n'est pas inscrite (#718).
+  Sinon, il est repris d'office si son detenteur n'a plus de worktree, plus de Rojo, ou plus de thread T3 actif.
 #>
 param(
   [Parameter(Position = 0, Mandatory = $true)][string]$Branch,
@@ -211,11 +213,32 @@ function Get-StudioLock {
   try { return Get-Content $studioLock -Raw | ConvertFrom-Json } catch { return $null }
 }
 
+# Cette methode permet de savoir si une session Claude a ecrit son transcript depuis moins de 30 min, lorsqu'il faut dire
+# si la session qui a pris le verrou Studio travaille encore (meme logique que csgo-worktree-cleanup.ps1).
+function Test-RecentSession([string]$SessionId) {
+  $claudeDir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
+  $limit = (Get-Date).AddMinutes(-30)
+  [bool](Get-ChildItem (Join-Path $claudeDir "projects\*\$SessionId.jsonl") -File -ErrorAction SilentlyContinue |
+    Where-Object { $_.LastWriteTime -gt $limit })
+}
+
+# Cette methode permet de savoir si la session qui a pris le verrou Studio travaille encore (thread T3 actif, ou transcript
+# recent si T3 la montre au repos entre deux runs), lorsqu'une autre branche demande Studio (#718).
+function Test-StudioHolderActive($Lock) {
+  if ($Lock.session -and (Test-RecentSession $Lock.session)) { return $true }
+  $threads = @(@($Lock.thread) + @(if ($Lock.session) { Invoke-T3Threads thread-of $Lock.session }) | Where-Object { $_ } | Select-Object -Unique)
+  if (-not $threads) { return $false }
+  $states = Invoke-T3Threads status @threads | ConvertFrom-Json
+  return [bool]($states -and @($threads | Where-Object { $states.$_ -eq 'active' }))
+}
+
 # Cette methode permet de dire pourquoi le detenteur du verrou Studio ne l'utilise plus (worktree supprime, Rojo arrete,
 # threads T3 tous termines) lorsqu'une autre branche le demande ; renvoie $null si le detenteur est encore actif.
 function Get-StudioLockStaleReason($Lock) {
   $holderSlug = $Lock.branch -replace '[^A-Za-z0-9._-]', '-'
   if (-not (Test-Path (Join-Path $worktrees "csgo-$holderSlug"))) { return 'worktree supprime' }
+  # Session qui a pris le verrou encore au travail, inscrite ou non au registre : verrou garde (#718).
+  if (Test-StudioHolderActive $Lock) { return $null }
   $holderPid = Join-Path $runDir "$holderSlug.pid"
   if (-not ((Test-Path $holderPid) -and (Get-Process -Id ([int](Get-Content $holderPid)) -ErrorAction SilentlyContinue))) {
     return 'Rojo arrete'
@@ -429,6 +452,10 @@ if ($AcquireStudio) {
   # Sans Rojo, le verrou serait aussitot considere comme abandonne (et Studio n'aurait rien a suivre).
   if (-not (Test-RojoRunning)) { throw "Rojo ne tourne pas pour '$Branch' : lancer d'abord .\scripts\csgo-worktree.ps1 $Branch." }
   $deadline = (Get-Date).AddMinutes($WaitStudio)
+  # Detenteur retenu dans le verrou, inscrit ou non au registre (relecteur, thread lance dans un worktree existant) :
+  # le nettoyage et les autres branches le laissent tranquille tant qu'il travaille (#718).
+  $holderSession = $env:CLAUDE_CODE_SESSION_ID
+  $holderThread = if ($holderSession) { Invoke-T3Threads thread-of $holderSession }
   while ($true) {
     $result = Invoke-StudioLocked {
       $lock = Get-StudioLock
@@ -439,8 +466,12 @@ if ($AcquireStudio) {
         $taken = "verrou de $(Format-StudioLock $lock) repris ($stale)"
       }
       New-Item -ItemType Directory -Force $runDir | Out-Null
-      $since = if ($lock -and $lock.branch -eq $Branch) { $lock.since } else { Get-Date -Format 'yyyy-MM-dd HH:mm' }
-      [pscustomobject]@{ branch = $Branch; port = $currentPort; since = $since } | ConvertTo-Json | Set-Content $studioLock
+      $same = $lock -and $lock.branch -eq $Branch
+      $since = if ($same) { $lock.since } else { Get-Date -Format 'yyyy-MM-dd HH:mm' }
+      # Reprise par la meme branche depuis un terminal (sans session) : le detenteur precedent est garde.
+      $session, $thread = if ($holderSession -or -not $same) { $holderSession, $holderThread } else { $lock.session, $lock.thread }
+      [pscustomobject]@{ branch = $Branch; port = $currentPort; since = $since; session = $session; thread = $thread } |
+        ConvertTo-Json | Set-Content $studioLock
       $rev = Set-StudioTarget "$currentPort"
       return @{ ok = $true; taken = $taken; rev = $rev }
     }
