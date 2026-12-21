@@ -72,9 +72,8 @@ function Get-ThreadStates {
   if ($raw) { $raw | ConvertFrom-Json }
 }
 
-# Cette methode permet de lire le verrou Studio (branche, sessions et threads qui l'ont pris) lorsqu'il faut epargner la
-# branche dont le detenteur travaille encore. Lu sous le mutex de csgo-worktree.ps1 pour ne pas voir un fichier a moitie
-# ecrit : 'occupe' si le mutex ne se libere pas, $null si Studio est libre ou si le verrou est illisible.
+# Cette methode permet de lire le verrou Studio sous le mutex de csgo-worktree.ps1 (jamais a moitie ecrit) lorsqu'il faut
+# epargner une branche dont le detenteur travaille ; 'occupe' si le mutex ne se libere pas, $null si libre ou illisible.
 function Get-StudioLock {
   $file = Join-Path $runDir 'studio.lock'
   $m = New-Object System.Threading.Mutex($false, 'Local\csgo-studio-lock')

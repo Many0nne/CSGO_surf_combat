@@ -463,6 +463,7 @@ Describe 'csgo-worktree-cleanup.ps1 : verrou Studio tenu pendant le nettoyage (#
   $rojoRelu = Start-Dummy $sb; Set-Content $relu.Pid $rojoRelu
   Set-Content (Get-SbPaths $sb 'feature/9-autre').Pid (Start-Dummy $sb)
 
+  # 'active' cote faux T3 = tout thread non settled, au travail ou au repos (idle, completed), comme dans t3_threads.py.
   It 'verrou pris par une session non inscrite dont le thread travaille : Rojo et verrou survivent au nettoyage' {
     (Invoke-Wt $sb @('feature/9-relu', '-AcquireStudio') 'S-rev').Code | Should Be 0
     Invoke-Cleanup $sb | Out-Null

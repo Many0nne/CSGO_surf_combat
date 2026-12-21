@@ -138,8 +138,8 @@ Script idempotent, à relancer au début de chaque tâche (PowerShell, depuis la
   (ou fermée sans merge) et que tout est poussé ; la branche locale est aussi supprimée si la PR est mergée. Une session
   qui tient le verrou Studio de la branche, inscrite ou non (relecteur, thread lancé dans un worktree existant), garde
   son Rojo tant que son thread est actif ou qu'elle a écrit son transcript depuis moins de 30 min ; elle ne retient pas
-  un worktree dont la PR est close (#718). Fermer ou archiver un thread ne supprime jamais rien à lui seul. Tâche planifiée (toutes les 10 min, à réinstaller sur un nouveau
-  poste) : `scripts/install-cleanup-task.ps1`. À chaque passage, elle avance aussi le checkout principal sur `origin/main`
+  un worktree dont la PR est close (#718). Fermer ou archiver un thread ne supprime jamais rien à lui seul. Tâche
+  planifiée (toutes les 10 min, à réinstaller sur un nouveau poste) : `scripts/install-cleanup-task.ps1`. À chaque passage, elle avance aussi le checkout principal sur `origin/main`
   (fast-forward, seulement s'il est sur `main` sans modification).
 - Tests de limites des scripts (bac à sable jetable dans `%TEMP%`, faux `gh`/T3/Rojo, ~3 min, Windows seulement, hors CI) :
   `Import-Module Pester -RequiredVersion 3.4.0; Invoke-Pester tests/scripts`. À lancer après toute modification de
