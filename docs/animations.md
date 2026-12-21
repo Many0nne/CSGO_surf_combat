@@ -642,14 +642,20 @@ avant-bras et couteau en bloc, allers-retours de l'interpolation entre clés. M�
 caméra en mode Edit (13/12 : `cam.CFrame = camCF * CFrame.Angles(0, 0, math.pi)` rend à l'endroit, la notification
 reste dans le cadre). Caméra à `camCF`, pièces posées à `camCF * CFrame.Angles(0, 0, math.pi) * pose` : les images
 sortent retournées, `redresser.py` les remet à l'endroit et la notification tombe dans le coin haut gauche, à recouvrir
-de la couleur du fond. Vérifier sur une capture (cube de vue) avant de redresser (#714).
+de la couleur du fond. Vérifier sur une capture (cube de vue) avant de redresser (#714). `chain_render.luau` applique
+ce retournement ; redressement : `uv run tools/anim/redresser.py <dossier> [--coin 0.30,0.12] [--fond R,G,B]`.
 
-**Rendu sans HTTP quand le port 34990 est pris** (seul port localhost autorisé par Studio ; une autre tâche peut y
-laisser son serveur) : poses amenées par Rojo (JSON temporaire dans `src/shared`, devenu ModuleScript, supprimé après),
+**Studio n'accepte en HTTP que `localhost:34990`** (liste blanche non modifiable : « not in the Assistant HTTP
+allowlist » pour 34991). Si une autre tâche tient ce port avec son `studio_server.py`, ne pas la couper : utiliser le
+mode de secours ci-dessous. Le mode normal (`capture_server.py`, `CAPTURE_PORT=34990`) reste inchangé quand le port est libre.
+
+**Rendu sans HTTP quand le port 34990 est pris** (mode de secours : `tools/anim/sync_capture.py`) : poses amenées par Rojo (JSON temporaire dans `src/shared`, devenu ModuleScript, supprimé après),
 chaque pose tenue 0,45 s avec un repère d'interface (`CoreGui`) dont la couleur code l'index de l'image
 (R = 20 + 3 × (i % 72), G = 0, B = 60 + 6 × (i // 72)), et un script qui capture la fenêtre en continu
 (`find_window`/`grab` de `capture_server.py`) et enregistre l'image quand le même index est lu deux fois. 294 images
-en une réservation. Script et méthode : #714.
+en une réservation. Usage : `uv run tools/anim/sync_capture.py <dossier> <nombre_images> [x,y]` (pixel du repère,
+défaut 8,8 ; sort en code 1 s'il manque des images après 120 s), à lancer avant le rendu côté Studio. Le côté Studio
+(JSON temporaire en ModuleScript + cadre `CoreGui` coloré) est à écrire par la tâche et à supprimer avant le commit (#714).
 
 **Prise 3P sans playtest** : en playtest, `DebugPlaytest` ancre le personnage et l'arme disparaît au moindre respawn. En
 mode Edit, cloner `StarterPlayer.StarterCharacter`, ancrer, poser chaque pièce le long des Motor6D

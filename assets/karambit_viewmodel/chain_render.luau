@@ -3,8 +3,9 @@
 -- tools/anim/capture_server.py tourne sur le port 34990 avec le JSON de chain_fit.py (pièces par image, repère caméra).
 -- Sans skin (couteau gris foncé uni, bras gris ardoise, poing provisoire brun), fond gris clair, Atmosphere et effets coupés le temps du rendu.
 -- Les images qui portent une pièce `Poing` montrent le poing provisoire (bloc à l'échelle du gant) ; les autres non.
--- Caméra retournée de 180° autour de l'axe de visée : la notification du plugin Rojo (coin bas droit du viewport) tombe
--- dans un coin vide ; les captures se redressent ensuite (rotation de 180° après recadrage du viewport).
+-- Scène retournée de 180° autour de l'axe de visée (pas la caméra : Studio ignore son roulis en mode Edit) : la
+-- notification du plugin Rojo (coin bas droit du viewport) tombe dans un coin vide après redressement des captures
+-- (`tools/anim/redresser.py`).
 -- Le rendu tourne dans un task.spawn : l'appel MCP rend la main tout de suite ; lire « [chain_render] » dans la console.
 
 local VIEWMODEL = "Karambit"
@@ -132,8 +133,9 @@ local function render()
 		folder.Parent = workspace
 
 		cam.CameraType = Enum.CameraType.Scriptable
-		cam.CFrame = camCF * CFrame.Angles(0, 0, math.pi)
+		cam.CFrame = camCF -- Studio ignore le roulis en mode Edit : c'est la scène qu'on retourne (flip), pas la caméra
 		cam.FieldOfView = GAME_FOV
+		local flip = CFrame.Angles(0, 0, math.pi)
 
 		local welded = weldedToHandle(template)
 		local frames = Http:JSONDecode(Http:GetAsync(BASE .. "/frames"))
@@ -145,7 +147,7 @@ local function render()
 		for index, id in ids do
 			fist.Transparency = if frames[id].Poing then 0 else 1
 			for name, values in frames[id] do
-				clone:FindFirstChild(name, true).CFrame = camCF * CFrame.new(table.unpack(values))
+				clone:FindFirstChild(name, true).CFrame = camCF * flip * CFrame.new(table.unpack(values))
 			end
 			for name, offset in welded do
 				clone:FindFirstChild(name, true).CFrame = clone.Handle.CFrame * offset
