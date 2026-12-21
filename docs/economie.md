@@ -155,6 +155,9 @@ d'une basique).
 - Comparaison avec les caisses par arme (#554, 10 skins, 72 / 20 / 6 / 2) : un légendaire précis demandait ~50
   ouvertures (5 000 gemmes, ~50 €) ; il en faut ~290 (~29 000 gemmes, ~290 €). Un légendaire quelconque reste à ~50
   ouvertures. Effet attendu de la décision (un légendaire précis à 2 % / 6), signalé à l'utilisateur.
+- **Choix validé par l'utilisateur (21/12/2026)** : la premium garde 72 / 20 / 6 / 2, soit 0,33 % par légendaire précis
+  (simulation : ~287 ouvertures et ~28 700 gemmes en moyenne, 651 pour 9 joueurs sur 10 ; un légendaire quelconque en
+  ~49 ouvertures). Piste écartée : monter le légendaire à 3 % en premium.
 - Refaire la simulation avant de changer chances, remboursements, prix ou contenu d'une saison.
 
 ## Interrupteur du shop (#744, coupé du 15/12/2026 au 21/12/2026 ; rallumé par #730)
