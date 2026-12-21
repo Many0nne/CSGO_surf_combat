@@ -486,6 +486,7 @@ Describe 'csgo-worktree-cleanup.ps1 : verrou Studio tenu pendant le nettoyage (#
     $r = Invoke-Wt $sb @('feature/9-relance', '-AcquireStudio') 'S-oth'
     $r.Code | Should Be 0
     (Get-Content $rel.Lock -Raw | ConvertFrom-Json).branch | Should Be 'feature/9-relance'
+    (Invoke-Wt $sb @('feature/9-relance', '-ReleaseStudio')).Code | Should Be 0
   }
 
   It 'thread inscrit, au repos plusieurs jours, relance pendant une reservation : Rojo et verrou gardes' {
@@ -496,6 +497,14 @@ Describe 'csgo-worktree-cleanup.ps1 : verrou Studio tenu pendant le nettoyage (#
     Invoke-Cleanup $sb | Out-Null
     Test-Alive $script:rojoRel | Should Be $true
     (Get-Content $rel.Lock -Raw | ConvertFrom-Json).branch | Should Be 'feature/9-relance'
+    (Invoke-Wt $sb @('feature/9-autre', '-AcquireStudio') 'S-oth').Code | Should Be 2
+  }
+
+  It 'une seconde session reprend le verrou de la meme branche puis s''arrete : la premiere reste detentrice' {
+    (Invoke-Wt $sb @('feature/9-relance', '-AcquireStudio') 'S-fin').Code | Should Be 0
+    @((Get-Content $rel.Lock -Raw | ConvertFrom-Json).sessions) -contains 'S-old' | Should Be $true
+    Invoke-Cleanup $sb | Out-Null
+    Test-Alive $script:rojoRel | Should Be $true
     (Invoke-Wt $sb @('feature/9-autre', '-AcquireStudio') 'S-oth').Code | Should Be 2
   }
 
@@ -526,6 +535,19 @@ Describe 'csgo-worktree-cleanup.ps1 : verrou Studio tenu pendant le nettoyage (#
     Invoke-Cleanup $sb | Out-Null
     $term.Dir | Should Exist
     Test-Alive $rojoTerm | Should Be $true
+    (Invoke-Wt $sb @('feature/9-terminal', '-ReleaseStudio')).Code | Should Be 0
+  }
+
+  It 'PR mergee, threads inscrits termines : le detenteur du verrou au travail ne retient pas le worktree' {
+    $liv = Get-SbPaths $sb 'feature/9-livree'
+    Invoke-Wt $sb @('feature/9-livree', '-NoUp', '-Slot', '635') 'S-del' | Out-Null
+    Set-Content $liv.Pid (Start-Dummy $sb)
+    (Invoke-Wt $sb @('feature/9-livree', '-AcquireStudio') 'S-rev').Code | Should Be 0
+    $sha = Add-SbCommit $sb 'feature/9-livree' -Push
+    Set-FakeGh $sb -Prs @{ 'feature/9-livree' = @(@{ number = 10; state = 'MERGED'; headRefOid = $sha }) }
+    Invoke-Cleanup $sb | Out-Null
+    $liv.Dir | Should Not Exist
+    Test-Path $liv.Lock | Should Be $false
   }
 
   Remove-Sandbox $sb
