@@ -20,9 +20,12 @@ return function(T, Loader)
 		end)
 
 		T.it("garde ARME sous MENU (cause de #781)", function()
-			local _, menuY = Layout.center(Layout.BUTTONS.MENU, 1125, 490)
-			local _, armeY = Layout.center(Layout.BUTTONS.ARME, 1125, 490)
-			T.expectEqual(armeY - 27 > menuY + 28, true)
+			local menu, arme = Layout.BUTTONS.MENU, Layout.BUTTONS.ARME
+			for _, height in { 360, 400, 490, 540, 720, 1100, 1350 } do
+				local _, menuY = Layout.center(menu, 1125, height)
+				local _, armeY = Layout.center(arme, 1125, height)
+				T.expectEqual(armeY - arme.size / 2 > menuY + menu.size / 2, true)
+			end
 		end)
 	end)
 
