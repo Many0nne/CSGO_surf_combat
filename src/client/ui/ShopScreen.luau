@@ -11,7 +11,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TextService = game:GetService("TextService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AnalyticsRules = require(Shared:WaitForChild("AnalyticsRules"))
@@ -95,6 +94,7 @@ local STATUS_TIME = 3
 local CHIP_TAG_CSS = 16
 local CHIP_TAG_HEIGHT = 27
 -- Contenu (ancré à droite 66, en bas 36, 825 px) : en-tête de 36 px, 12 d'écart, deux rangées de cinq cartes de 96
+-- visibles ; une caisse de saison (#730, 41 ou 47 skins) défile verticalement, barre dans la marge de droite
 local CONTENT_RIGHT = 66
 local CONTENT_BOTTOM = 36
 local CONTENT_WIDTH = 825
@@ -118,14 +118,15 @@ local CARD_ART_TOP = 9
 local CARD_ART_HEIGHT = 45
 local CARD_TEXT_CSS = 16
 local CARD_TEXT_INSET = 9
-local CARD_NAME_GAP = 6 -- entre le nom et la chance
+local GRID_ROWS = 2 -- rangées visibles sans défiler
+local SCROLL_GUTTER = 18 -- marge à droite des cartes, où passe la barre de défilement
+local SCROLL_BAR = 6
 -- Rendu des cartes (retour de relecture : armes plus petites et plus sombres que la maquette, 121 x 25 px contre
 -- 135 x 40 sur TREMPE) : cadre agrandi, calé à droite, plus clair
 local CARD_ART_ZOOM = 1.5
 local CARD_ART_SHIFT = 0
 local CARD_AMBIENT = Color3.fromRGB(215, 215, 215)
 local CARD_LIGHT = Color3.fromRGB(255, 255, 255)
-local CARD_PCT_COLOR = Color3.fromRGB(201, 205, 212) -- #C9CDD4
 local CARD_MISSING = 0.45 -- skin pas encore possédé : rendu à 55 %
 local CHECK_SIZE = 18
 local CHECK_RIGHT = 18
@@ -147,7 +148,7 @@ local REFUSALS = PurchaseStatus.labels({
 
 type Row = { frame: Frame, name: TextLabel, amount: TextLabel, thumb: Frame, art: GuiObject? }
 type Card = { skin: string, art: ViewportFrame?, check: Frame }
-type Content = { frame: Frame, cards: { Card }, cuts: { Frame }, skins: { string } }
+type Content = { frame: ScrollingFrame, cards: { Card }, cuts: { Frame }, skins: { string } }
 
 local page: PodiumPage.Page
 local current = 1
@@ -368,40 +369,25 @@ local function paintOwned()
 end
 
 -- Cette méthode permet de construire la grille des cartes d'une caisse (barre de rareté, rendu de l'arme habillée,
--- nom, chance, coche) lorsque cette caisse s'affiche la première fois ; gardée ensuite.
--- Cette méthode permet de mesurer la largeur d'un texte d'une carte (px de maquette : sa taille de police est celle de
--- la racine à l'échelle) lorsque la carte place son nom et sa chance ; 0 si la mesure échoue.
-local function textWidth(label: TextLabel): number
-	local params = Instance.new("GetTextBoundsParams")
-	params.Text = label.Text
-	params.Font = label.FontFace
-	params.Size = label.TextSize
-	params.Width = 100000
-	local ok, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
-	return if ok then bounds.X else 0
-end
-
--- Cette méthode permet de poser la chance d'une carte sur la ligne du nom (maquette) quand les deux y tiennent, sinon
--- sur la ligne au-dessus, calée à droite (CUIR DE CORDOUE, PIED-DE-POULE) : le nom n'est jamais coupé ; refait au
--- changement de langue (la chance change d'écriture).
-local function placeChance(name: TextLabel, chance: TextLabel, available: number, lineHeight: number)
-	local function place()
-		task.spawn(function()
-			local inline = Rules.chanceOnNameLine(textWidth(name), textWidth(chance), available, CARD_NAME_GAP)
-			chance.Position = UDim2.new(1, -CARD_TEXT_INSET, 1, -CARD_TEXT_INSET - (if inline then 0 else lineHeight))
-		end)
-	end
-	chance:GetPropertyChangedSignal("Text"):Connect(place)
-	place()
-end
-
+-- nom, coche ; chances par rareté dans la légende, pas par skin, #730) lorsque cette caisse s'affiche la première fois ;
+-- gardée ensuite. Au-delà de deux rangées, la grille défile.
 local function buildContent(index: number): Content
 	local crate = ShopCatalog.CRATES[index]
-	local frame = UIKit.frame({
+	local list = if crate then ShopCatalog.contents(crate, InventoryRules.ITEMS) else {}
+	local lines = math.max(math.ceil(#list / GRID_COLUMNS), 1)
+	local frame = UIKit.create("ScrollingFrame", {
 		Name = "Cards" .. index,
 		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(0, GRID_TOP),
-		Size = UDim2.fromOffset(CONTENT_WIDTH, 2 * CARD_HEIGHT + CARD_GAP),
+		Size = UDim2.fromOffset(CONTENT_WIDTH + SCROLL_GUTTER, GRID_ROWS * CARD_HEIGHT + (GRID_ROWS - 1) * CARD_GAP),
+		CanvasSize = UDim2.fromOffset(0, lines * CARD_HEIGHT + (lines - 1) * CARD_GAP),
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = SCROLL_BAR,
+		ScrollBarImageColor3 = PC.Text,
+		ScrollBarImageTransparency = 0.25,
+		VerticalScrollBarInset = Enum.ScrollBarInset.None,
+		ElasticBehavior = Enum.ElasticBehavior.Never,
 		Visible = false,
 		ZIndex = 3,
 		Parent = contentHolder,
@@ -410,8 +396,6 @@ local function buildContent(index: number): Content
 	if not crate then
 		return content
 	end
-	local list = ShopCatalog.contents(crate, InventoryRules.ITEMS)
-	local chances = ShopCatalog.chances(list)
 	-- Maquette : du plus rare au plus courant
 	local order = {}
 	for i = #list, 1, -1 do
@@ -464,24 +448,7 @@ local function buildContent(index: number): Content
 		viewport.Ambient = CARD_AMBIENT
 		viewport.LightColor = CARD_LIGHT
 		local textHeight = PodiumRules.lineHeight(CARD_TEXT_CSS, "body")
-		local pct = UIKit.podiumText({
-			Name = "Chance",
-			Text = ShopCatalog.chanceLabel(chances[i] or 0),
-			css = CARD_TEXT_CSS,
-			FontFace = PF.BodyMedium,
-			TextColor3 = CARD_PCT_COLOR,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, -CARD_TEXT_INSET, 1, -CARD_TEXT_INSET),
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, textHeight),
-			ZIndex = 5,
-			Parent = card,
-		})
-		Locale.bind(pct, function()
-			return Locale.number(Locale.get(), ShopCatalog.chanceLabel(chances[i] or 0))
-		end)
-		local skinName = UIKit.podiumText({
+		UIKit.podiumText({
 			Name = "Name",
 			Text = string.upper(row.name),
 			css = CARD_TEXT_CSS,
@@ -493,7 +460,6 @@ local function buildContent(index: number): Content
 			ZIndex = 5,
 			Parent = card,
 		})
-		placeChance(skinName, pct, width - CARD_ART_LEFT - CARD_TEXT_INSET, textHeight)
 		local check = UIKit.frame({
 			Name = "Owned",
 			BackgroundColor3 = PC.Signal,
@@ -529,11 +495,12 @@ local function paintOdds(crate: ShopCatalog.Crate)
 			child:Destroy()
 		end
 	end
-	local list = ShopCatalog.contents(crate, InventoryRules.ITEMS)
-	local chances = ShopCatalog.chances(list)
-	local rarities = {}
-	for i, row in list do
-		rarities[i] = row.rarity.id
+	-- Chances par rareté calculées sur la caisse (somme exacte 100 %, #730), pas additionnées depuis les chances arrondies
+	-- de chaque skin (72,01 % avec 17 communs)
+	local rarities, chances = {}, {}
+	for i, entry in ShopCatalog.rarityChances(ShopCatalog.contents(crate, InventoryRules.ITEMS)) do
+		rarities[i] = entry.rarity.id
+		chances[i] = entry.hundredths
 	end
 	for order, entry in Rules.rarityOdds(rarities, chances) do
 		local rarity = P.Rarity[entry.rarity]

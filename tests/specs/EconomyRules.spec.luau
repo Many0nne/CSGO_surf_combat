@@ -4,11 +4,16 @@
 return function(T, Loader)
 	T.describe("EconomyRules : interrupteurs (#744, #736)", function()
 		local Fresh = Loader.new({}):require("src/shared/EconomyRules")
-		T.it("shop livré coupé, gains en dollars livrés actifs", function()
-			T.expectEqual(Fresh.SHOP_ENABLED, false)
+		T.it("shop livré allumé (caisses de saison, #730), gains en dollars livrés actifs", function()
+			T.expectEqual(Fresh.SHOP_ENABLED, true)
 			T.expectEqual(Fresh.EARNING_ENABLED, true)
-			T.expect(Fresh.canEarn(false, true), "gains en jouant actifs malgré le shop coupé")
-			T.expectEqual(Fresh.roundBanner(12340), 12340, "« +N $ » affiché malgré le shop coupé")
+		end)
+
+		T.it("shop coupé : gains en jouant et « +N $ » toujours actifs", function()
+			local Off = Loader.new({}):require("src/shared/EconomyRules")
+			Off.SHOP_ENABLED = false
+			T.expect(Off.canEarn(false, true), "gains en jouant actifs malgré le shop coupé")
+			T.expectEqual(Off.roundBanner(12340), 12340, "« +N $ » affiché malgré le shop coupé")
 		end)
 
 		T.it("gains coupés : ni gain ni bandeau", function()

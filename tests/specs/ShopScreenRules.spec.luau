@@ -99,14 +99,6 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("ShopScreenRules.chanceOnNameLine", function()
-		T.it("garde la chance sur la ligne du nom quand les deux tiennent, sinon la monte", function()
-			T.expectEqual(Rules.chanceOnNameLine(60, 20, 134, 6), true)
-			T.expectEqual(Rules.chanceOnNameLine(108, 20, 134, 6), true, "juste à la limite")
-			T.expectEqual(Rules.chanceOnNameLine(125, 20, 134, 6), false, "CUIR DE CORDOUE")
-		end)
-	end)
-
 	T.describe("ShopScreenRules roulette", function()
 		T.it("remplit chaque place sauf celle du gagnant, avec les skins de la caisse", function()
 			local seed = 0

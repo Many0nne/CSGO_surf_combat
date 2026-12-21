@@ -6,12 +6,16 @@ return function(T, Loader)
 	local Economy = loader:require("src/shared/EconomyRules")
 
 	-- Effets de tir masqués avec le shop (#744) : ils viennent des caisses, aucun n'est résolu ni accepté tant que
-	-- `EconomyRules.SHOP_ENABLED` est coupé ; les specs suivantes rallument l'interrupteur.
+	-- `EconomyRules.SHOP_ENABLED` est coupé. Allumé depuis #730 : coupé ici pour garder le mécanisme testé, puis rallumé
+	-- pour les specs suivantes.
 	T.describe("InventoryRules : effets masqués avec le shop (#744)", function()
 		local admin = Rules.resolve(nil, true)
+		T.it("shop livré allumé (#730)", function()
+			T.expectEqual(Economy.SHOP_ENABLED, true)
+		end)
+		Economy.SHOP_ENABLED = false
 
 		T.it("un effet équipé et possédé n'est pas résolu : rayon ordinaire", function()
-			T.expectEqual(Economy.SHOP_ENABLED, false)
 			local resolved = Rules.resolveEquipped({ effect = { weapon = "effect.pan" } }, admin)
 			T.expectEqual(Rules.effectOf(resolved), nil)
 			T.expectEqual(Rules.effectOf(Rules.decodeEquipped("weapon.awp,weapon.m9bayonet,,effect.pan", admin)), nil)

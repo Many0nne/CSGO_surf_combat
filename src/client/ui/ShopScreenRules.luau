@@ -119,18 +119,6 @@ function ShopScreenRules.buyState(input: BuyInput): BuyState
 	}
 end
 
--- Cette méthode permet de savoir si la chance d'une carte tient sur la ligne de son nom (maquette) lorsque la carte se
--- construit : largeurs mesurées du nom et de la chance, place disponible et écart, en px de maquette ; sinon la chance
--- monte d'une ligne et le nom n'est pas coupé.
-function ShopScreenRules.chanceOnNameLine(
-	nameWidth: number,
-	chanceWidth: number,
-	available: number,
-	gap: number
-): boolean
-	return nameWidth + gap + chanceWidth <= available
-end
-
 -- Roulette d'ouverture (décision de l'utilisateur, 20/12 : à la place de la salle 3D) : une bande de cartes défile,
 -- ralentit et s'arrête sur le skin tiré par le serveur. 4 s au total : défilement jusqu'à l'arrêt visible
 -- (rouletteSettle), ROULETTE_HOLD d'arrêt sur le gagnant, puis l'écran de résultat
