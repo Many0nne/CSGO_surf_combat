@@ -121,6 +121,9 @@ local CARD_TEXT_INSET = 9
 local GRID_ROWS = 2 -- rangées visibles sans défiler
 local SCROLL_GUTTER = 18 -- marge à droite des cartes, où passe la barre de défilement
 local SCROLL_BAR = 6
+-- Calage du défilement sur une rangée (#730) : attente sans mouvement, puis glissement court
+local SNAP_DELAY = 0.12
+local SNAP_TWEEN = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 -- Rendu des cartes (retour de relecture : armes plus petites et plus sombres que la maquette, 121 x 25 px contre
 -- 135 x 40 sur TREMPE) : cadre agrandi, calé à droite, plus clair
 local CARD_ART_ZOOM = 1.5
@@ -368,6 +371,72 @@ local function paintOwned()
 	paintBuy()
 end
 
+-- Cette méthode permet de caler le défilement d'une grille sur une rangée entière (#730 : jamais de rangée coupée au
+-- repos) lorsque la molette, le glisser tactile ou la barre s'arrêtent : SNAP_DELAY sans mouvement ni doigt posé, puis
+-- glissement vers la rangée suivante dans le sens du mouvement (`Rules.snapRow`).
+local function snapToRows(frame: ScrollingFrame, lines: number)
+	-- CanvasPosition est en px de l'écran : pas et borne relus sur les tailles absolues (UIScale de la page)
+	local canvasHeight = lines * CARD_HEIGHT + (lines - 1) * CARD_GAP
+	local rest = 0 -- dernière position calée
+	local token = 0
+	local holding = false -- doigt ou bouton posé sur la grille (glisser, barre)
+	local tween: Tween? = nil
+	local function stopTween()
+		if tween then
+			tween:Cancel()
+			tween = nil
+		end
+	end
+	local function schedule()
+		token += 1
+		local mine = token
+		task.delay(SNAP_DELAY, function()
+			if mine ~= token or holding or tween then
+				return
+			end
+			local y = frame.CanvasPosition.Y
+			local scale = frame.AbsoluteCanvasSize.Y / canvasHeight
+			local maxY = math.max(frame.AbsoluteCanvasSize.Y - frame.AbsoluteWindowSize.Y, 0)
+			local target = Rules.snapRow(y, rest, (CARD_HEIGHT + CARD_GAP) * scale, maxY)
+			rest = target
+			if math.abs(target - y) < 0.5 then
+				return
+			end
+			local playing = UIKit.tween(frame, SNAP_TWEEN, { CanvasPosition = Vector2.new(0, target) })
+			tween = playing
+			playing.Completed:Connect(function()
+				if tween == playing then
+					tween = nil
+				end
+			end)
+		end)
+	end
+	frame:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+		if not tween then
+			schedule()
+		end
+	end)
+	frame.InputBegan:Connect(function(input: InputObject)
+		local kind = input.UserInputType
+		if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then
+			holding = true
+			stopTween()
+		end
+	end)
+	frame.InputEnded:Connect(function(input: InputObject)
+		local kind = input.UserInputType
+		if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then
+			holding = false
+			schedule()
+		end
+	end)
+	frame.InputChanged:Connect(function(input: InputObject)
+		if input.UserInputType == Enum.UserInputType.MouseWheel then
+			stopTween()
+		end
+	end)
+end
+
 -- Cette méthode permet de construire la grille des cartes d'une caisse (barre de rareté, rendu de l'arme habillée,
 -- nom, coche ; chances par rareté dans la légende, pas par skin, #730) lorsque cette caisse s'affiche la première fois ;
 -- gardée ensuite. Au-delà de deux rangées, la grille défile.
@@ -393,6 +462,7 @@ local function buildContent(index: number): Content
 		Parent = contentHolder,
 	})
 	local content: Content = { frame = frame, cards = {}, cuts = {}, skins = {} }
+	snapToRows(frame, lines)
 	if not crate then
 		return content
 	end

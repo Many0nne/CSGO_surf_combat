@@ -93,6 +93,25 @@ function ShopScreenRules.rarityOdds(rarities: { string }, hundredths: { number }
 	return result
 end
 
+-- Cette méthode permet de caler le défilement de la grille du contenu sur une rangée entière (#730) lorsqu'il s'arrête :
+-- la rangée la plus proche, mais au moins une rangée dans le sens du mouvement depuis la dernière position de repos
+-- `rest` (un cran de molette plus court qu'une rangée avance quand même, un cran plus long n'en saute pas deux) ;
+-- bornée à [0, maxY].
+function ShopScreenRules.snapRow(y: number, rest: number, pitch: number, maxY: number): number
+	if pitch <= 0 then
+		return math.clamp(y, 0, math.max(maxY, 0))
+	end
+	local nearest = math.floor(y / pitch + 0.5)
+	local restRow = math.floor(rest / pitch + 0.5)
+	local target = nearest
+	if y > rest + 0.5 then
+		target = math.max(nearest, restRow + 1)
+	elseif y < rest - 0.5 then
+		target = math.min(nearest, restRow - 1)
+	end
+	return math.clamp(target * pitch, 0, math.max(maxY, 0))
+end
+
 -- Cette méthode permet de donner le plus petit et le plus grand remboursement d'un doublon (dollars) parmi les raretés
 -- d'une caisse lorsque la ligne sous son nom l'écrit ; 0, 0 sans rareté.
 function ShopScreenRules.refundRange(amounts: { number }): (number, number)

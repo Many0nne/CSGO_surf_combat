@@ -99,6 +99,48 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("ShopScreenRules.snapRow (#730)", function()
+		-- Rangées de 96 px tous les 105 ; 41 cartes = 9 rangées, 2 visibles : défilement de 0 à 7 x 105 = 735
+		local PITCH, MAX = 105, 735
+
+		T.it(
+			"un cran de molette plus court qu'une rangée avance d'une rangée entière, dans les deux sens",
+			function()
+				T.expectEqual(Rules.snapRow(50, 0, PITCH, MAX), 105)
+				T.expectEqual(Rules.snapRow(155, 105, PITCH, MAX), 210)
+				T.expectEqual(Rules.snapRow(160, 210, PITCH, MAX), 105)
+				T.expectEqual(Rules.snapRow(10, 105, PITCH, MAX), 0)
+			end
+		)
+
+		T.it("un cran plus long qu'une rangée (720p : rangée de 70 px) n'en saute pas deux", function()
+			T.expectEqual(Rules.snapRow(100, 0, 70, 490), 70)
+			T.expectEqual(Rules.snapRow(40, 140, 70, 490), 70)
+		end)
+
+		T.it("un défilement long se cale sur la rangée la plus proche, jamais au milieu", function()
+			T.expectEqual(Rules.snapRow(500, 0, PITCH, MAX), 525)
+			T.expectEqual(Rules.snapRow(500, 735, PITCH, MAX), 525)
+			T.expectEqual(Rules.snapRow(440, 735, PITCH, MAX), 420)
+			for y = 0, MAX, 7 do
+				T.expectEqual(Rules.snapRow(y, 0, PITCH, MAX) % PITCH, 0, "position " .. y)
+				T.expectEqual(Rules.snapRow(y, MAX, PITCH, MAX) % PITCH, 0, "position " .. y)
+			end
+		end)
+
+		T.it("déjà calé : reste ; bornes : première et dernière rangée", function()
+			T.expectEqual(Rules.snapRow(420, 420, PITCH, MAX), 420)
+			T.expectEqual(Rules.snapRow(420.3, 420, PITCH, MAX), 420)
+			T.expectEqual(Rules.snapRow(0, 0, PITCH, MAX), 0)
+			T.expectEqual(Rules.snapRow(735, 630, PITCH, MAX), 735)
+			T.expectEqual(Rules.snapRow(-20, 105, PITCH, MAX), 0)
+			T.expectEqual(Rules.snapRow(900, 630, PITCH, MAX), 735)
+			-- 47 cartes = 10 rangées : dernière position 8 x 105
+			T.expectEqual(Rules.snapRow(800, 735, PITCH, 840), 840)
+			T.expectEqual(Rules.snapRow(30, 0, PITCH, 0), 0, "grille sans défilement")
+		end)
+	end)
+
 	T.describe("ShopScreenRules roulette", function()
 		T.it("remplit chaque place sauf celle du gagnant, avec les skins de la caisse", function()
 			local seed = 0

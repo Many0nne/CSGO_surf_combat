@@ -540,9 +540,13 @@ restriction (#395), de réponse gardée (#400) et d'ouverture de test inchangée
   par `ShopScreenRules.rarityOdds`. Cartes de 96 px, cinq par rangée, du plus rare au plus courant (encre à 72 %, coin
   coupé de 15, barre de rareté, arme habillée, nom, coche jaune si possédé, rendu à 55 % sinon) ; **plus de chance par
   skin sur les cartes** (#730 : chances par rareté seulement). Deux rangées visibles ; au-delà (41 et 47 skins), la
-  grille défile verticalement (ScrollingFrame, molette, barre blanche de 6 px dans la marge de droite) ; défilement
-  libre, une rangée peut rester coupée au bord. Odds toujours visibles, joueur restreint compris (règle des objets
-  aléatoires payants).
+  grille défile verticalement (ScrollingFrame, molette, barre blanche de 6 px dans la marge de droite) ; calée sur
+  une rangée entière à l'arrêt (`ShopScreenRules.snapRow` : 0,12 s sans mouvement ni doigt posé, puis glissement de
+  0,18 s ; au moins une rangée dans le sens du mouvement, un cran de molette = une rangée en 1080p comme en 720p ; pas
+  et borne relus sur les tailles absolues, UIScale de la page) : jamais de rangée coupée au repos. **Piège :**
+  `CanvasPosition` est en px de l'écran, pas en px de maquette (720p : rangée de 70 px, un cran de molette en fait
+  plus) ; un pas fixe de 105 tombait entre deux rangées. Odds toujours visibles, joueur restreint compris (règle des
+  objets aléatoires payants).
 - **Rendu des cartes** (retour de relecture) : cadre agrandi de 1,5 et calé à droite, plus clair (`Ambient` 215) ; une
   arme de profil est bien plus longue que haute, elle déborde donc à gauche (bout du canon coupé par la carte) pour
   atteindre la hauteur des images de la maquette. Mesuré sur TREMPE : 121 x 25 px avant, ~138 x 36 après (maquette
