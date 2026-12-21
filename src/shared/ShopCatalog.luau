@@ -1,12 +1,12 @@
--- Catalogue du shop (#347, docs/ui.md « Shop ») : caisses en vente, une par arme (#332, #424), avec leur prix et leur
--- contenu (plusieurs skins par rareté), tirage d'une ouverture, et rangement des caisses dans la vitrine de la vue
--- d'ensemble. Règles pures, testées (tests/specs/ShopCatalog.spec.luau).
+-- Catalogue du shop (#347, docs/ui.md « Shop ») : saisons de skins (#730), caisses en vente (une basique et une premium
+-- par saison, qui mélangent les armes), avec leur prix, leurs chances par rareté et leur contenu, tirage d'une
+-- ouverture, et rangement des caisses dans la vitrine de la vue d'ensemble. Règles pures, testées
+-- (tests/specs/ShopCatalog.spec.luau).
 --
--- Provisoire : prix, chances et remboursements sont des valeurs d'attente (points ouverts de #347, #332 et
--- #393 ; contenu et chances des deux gammes : #730). Deux gammes de caisses (#736) : basiques payées en dollars (gagnés
--- en jouant, pas un objet aléatoire payant) et premium payées en gemmes (achetées en Robux : objet aléatoire payant,
--- PaidRandomPolicy). Doublon toujours remboursé en dollars. L'achat (#393, CrateService) relit prix, monnaie et
--- remboursement dans ce module côté serveur : ce que le client affiche ne fait jamais foi.
+-- Deux gammes de caisses (#736, contenu et chances #730, docs/economie.md « Caisses de saison ») : basiques payées en
+-- dollars (gagnés en jouant, pas un objet aléatoire payant) et premium payées en gemmes (achetées en Robux : objet
+-- aléatoire payant, PaidRandomPolicy). Doublon toujours remboursé en dollars. L'achat (#393, CrateService) relit prix,
+-- monnaie, chances et remboursement dans ce module côté serveur : ce que le client affiche ne fait jamais foi.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local WalletRules = require(ReplicatedStorage.Shared.WalletRules)
@@ -14,33 +14,43 @@ local WalletRules = require(ReplicatedStorage.Shared.WalletRules)
 local ShopCatalog = {}
 
 export type Rgb = { number }
--- `chance` : part de la rareté en pour cent, partagée à parts égales entre ses skins dans une caisse (#424) ; `refund` :
--- part du prix d'une caisse basique (BASIC_PRICE) rendue en dollars pour un doublon (#393, #736), en pour cent (entier,
--- 0 à 100), quelle que soit la gamme de la caisse ouverte ; `perCrate` :
--- nombre exact de skins de cette rareté dans une caisse en vente (4 / 3 / 2 / 1)
-export type Rarity = { id: string, label: string, chance: number, color: Rgb, refund: number, perCrate: number? }
--- `weapon` : id de l'arme dont la caisse donne un skin (`id` d'un item `weapon` de InventoryRules.ITEMS) ; `contents` :
--- noms d'apparence des skins (`appearance` de InventoryRules.ITEMS) par id de rareté, le skin étant celui de cette arme ;
--- `series` (facultatif, #454) : code de série du pochoir (« FO » pour une série `foam` qui donnerait « FM » comme `film`),
--- prioritaire sur le code tiré de l'id, pour lever une collision sans renommer un id déjà en inventaire ; `kind`
--- (facultatif, #566) : type d'item donné, "skin" par défaut ou "effect" (effets de tir : `contents` liste leurs
--- `appearance`, `weapon` est l'arme qui les montre en vignette, rien ne les lie à elle) ; `range` (#736) : gamme,
--- "basic" (prix en dollars) ou "premium" (prix en gemmes), dont découle la monnaie du prix (`currencyOf`)
+-- `chance` : part de la rareté en pour cent dans une caisse premium (et dans une caisse sans `odds`), partagée à parts
+-- égales entre ses skins (#424) ; `refund` : part du prix d'une caisse basique (BASIC_PRICE) rendue en dollars pour un
+-- doublon (#393, #736), en pour cent (entier, 0 à 100), quelle que soit la gamme de la caisse ouverte
+export type Rarity = { id: string, label: string, chance: number, color: Rgb, refund: number }
+-- Skins par arme (`id` d'un item `weapon` de InventoryRules.ITEMS) puis par id de rareté : noms d'apparence
+-- (`appearance` de InventoryRules.ITEMS), le skin étant celui de cette arme
+export type SkinsByWeapon = { [string]: { [string]: { string } } }
+-- Saison (#730) : `number` donne le pochoir (« S1 »), `weapons` l'ordre des armes dans le contenu, `skins` tout ce que
+-- ses caisses peuvent donner, chaque skin dans une seule saison. Pas de durée ni de rotation : une saison reste en vente
+-- jusqu'à ce que la suivante soit prête (choix de l'utilisateur, 21/12/2026)
+export type Season = { id: string, number: number, name: string, weapons: { string }, skins: SkinsByWeapon }
+-- `season` (#730) : id de la saison dont la caisse donne un skin, toutes armes mêlées ; `odds` (#730) : chance de
+-- chaque rareté en pour cent (total 100), une rareté absente ou à 0 n'étant pas dans la caisse (sinon `chance` de
+-- RARITIES). Sans saison (caisse d'effets, #566) : `weapon`, id de l'arme dont la caisse donne un skin, et `contents`,
+-- noms d'apparence par id de rareté. `series` (facultatif, #454) : code de série du pochoir (« FO » pour une série
+-- `foam` qui donnerait « FM » comme `film`), prioritaire sur le code tiré de l'id ; `kind` (facultatif, #566) : type
+-- d'item donné, "skin" par défaut ou "effect" (effets de tir : `contents` liste leurs `appearance`, `weapon` est l'arme
+-- qui les montre en vignette, rien ne les lie à elle) ; `range` (#736) : gamme, "basic" (prix en dollars) ou "premium"
+-- (prix en gemmes), dont découle la monnaie du prix (`currencyOf`)
 export type Range = "basic" | "premium"
 export type Crate = {
 	id: string,
 	name: string,
-	weapon: string,
 	stripe: Rgb,
 	range: Range,
 	price: number,
-	contents: { [string]: { string } },
+	season: string?,
+	odds: { [string]: number }?,
+	weapon: string?,
+	contents: { [string]: { string } }?,
 	series: string?,
 	kind: string?,
 }
--- Une ligne du contenu = un skin : sa rareté, son nom affiché, son id d'item, le nom court de son arme (« AWP ») et le
--- viewmodel de son arme (vignette)
-export type Row = { rarity: Rarity, name: string, skin: string, weapon: string, viewmodel: string }
+-- Une ligne du contenu = un skin : sa rareté, son nom affiché, son id d'item, le nom court de son arme (« AWP »), le
+-- viewmodel de son arme (vignette) et la chance de sa rareté dans la caisse (`chance`, pour cent ; sinon celle de
+-- `rarity`)
+export type Row = { rarity: Rarity, name: string, skin: string, weapon: string, viewmodel: string, chance: number? }
 export type Slot = { index: number, row: number, column: number }
 
 -- Monnaie du prix de chaque gamme (#736)
@@ -53,86 +63,81 @@ ShopCatalog.RANGE_CURRENCY = {
 ShopCatalog.BASIC_PRICE = 20_000
 ShopCatalog.PREMIUM_PRICE = 100
 
--- Raretés, de la plus courante à la plus rare ; chances en pour cent (total 100) : 72 / 20 / 6 / 2 (#554, par skin 18 /
--- 6,67 / 3 / 2 : légendaire en ~50 ouvertures, barème et simulation dans docs/economie.md). Remboursement d'un doublon
--- (#393) en part du prix d'une caisse basique, en dollars, quelle que soit la gamme (#736) : 20 / 40 / 70 / 100 %
--- (4 000, 8 000, 14 000, 20 000 $). Un doublon premium ne rend pas plus qu'une caisse basique : des gemmes ne
--- rachètent jamais plus de dollars qu'une manche n'en rapporte
+-- Raretés, de la plus courante à la plus rare. `chance` : chances de la caisse premium, 72 / 20 / 6 / 2 (#554, gardées
+-- par #730 ; barème et simulation dans docs/economie.md). Remboursement d'un doublon (#393) en part du prix d'une caisse
+-- basique, en dollars, quelle que soit la gamme (#736) : 20 / 40 / 70 / 100 % (4 000, 8 000, 14 000, 20 000 $). Un
+-- doublon premium ne rend pas plus qu'une caisse basique : des gemmes ne rachètent jamais plus de dollars qu'une manche
+-- n'en rapporte
 ShopCatalog.RARITIES = {
-	{ id = "common", label = "COMMUN", chance = 72, color = { 150, 160, 172 }, refund = 20, perCrate = 4 },
-	{ id = "rare", label = "RARE", chance = 20, color = { 70, 120, 230 }, refund = 40, perCrate = 3 },
-	{ id = "exceptional", label = "EXCEPTIONNEL", chance = 6, color = { 170, 70, 220 }, refund = 70, perCrate = 2 },
-	{ id = "legendary", label = "LÉGENDAIRE", chance = 2, color = { 235, 75, 75 }, refund = 100, perCrate = 1 },
+	{ id = "common", label = "COMMUN", chance = 72, color = { 150, 160, 172 }, refund = 20 },
+	{ id = "rare", label = "RARE", chance = 20, color = { 70, 120, 230 }, refund = 40 },
+	{ id = "exceptional", label = "EXCEPTIONNEL", chance = 6, color = { 170, 70, 220 }, refund = 70 },
+	{ id = "legendary", label = "LÉGENDAIRE", chance = 2, color = { 235, 75, 75 }, refund = 100 },
 } :: { Rarity }
 
--- Caisses en vente, dans l'ordre de la vitrine : une par arme et par série, une ouverture donne un seul skin de l'arme
--- (#332). Composition fixe (choix de l'utilisateur, 17/11/2026) : 4 communs, 3 rares, 2 exceptionnels, 1 légendaire
--- (`perCrate` de RARITIES), et un skin n'est que dans une caisse. Une caisse qu'on ne peut pas remplir n'est pas en vente :
--- ses skins attendent dans RESERVE. Ajouter une série = une caisse par arme ici, ses skins dans InventoryRules. Toutes
--- premium (gemmes) en attendant le contenu des deux gammes (#730) : leurs chances sont celles des meilleurs skins
+-- Saisons (#730), de la plus ancienne à la plus récente. Ajouter une saison = une entrée ici (skins déjà dans
+-- InventoryRules, chacun dans une seule saison) et ses deux caisses dans CRATES ; retirer les caisses de la saison
+-- d'avant de la vente (OFF_SALE) sans toucher à sa liste : `rarityOf` la lit toujours pour qui possède ses skins.
+ShopCatalog.SEASONS = {
+	-- Saison 1 : les quatre caisses par arme d'avant (AWP et M9, séries 1 et 2, #332, #493, #515) et la réserve
+	-- (LOGOGRAMME, REMORQUEUR, REQUIEM, MOSAÏQUE pour l'AWP ; SPHINX, HÔTE, ZONE pour la M9 ; caisses FILM de #631
+	-- abandonnées), chaque skin à sa rareté d'avant (les remboursements de doublons en dépendent) : 47 skins, 17 communs,
+	-- 14 rares, 10 exceptionnels, 6 légendaires. Ordre : série 1, série 2, puis réserve
+	{
+		id = "season1",
+		number = 1,
+		name = "SAISON 1",
+		weapons = { "weapon.awp", "weapon.m9bayonet" },
+		skins = {
+			["weapon.awp"] = {
+				common = {
+					"maquis",
+					"epure",
+					"tartan",
+					"banche",
+					"ardoise",
+					"parquet",
+					"cannage",
+					"tole",
+					"logogramme",
+				},
+				rare = { "mue", "orage", "circuit", "capiton", "vitrail", "laque" },
+				exceptional = { "balise", "pan", "irezumi", "marqueterie", "remorqueur", "requiem" },
+				legendary = { "trempe", "ciselure", "mosaique" },
+			},
+			["weapon.m9bayonet"] = {
+				common = { "artdeco", "leurre", "chantier", "ceramique", "topo", "azulejo", "piedpoule", "tomette" },
+				rare = { "patrouille", "releve", "guilloche", "damasse", "domino", "nacre", "sphinx", "hote" },
+				exceptional = { "email", "recuit", "chinoiserie", "tapisserie" },
+				legendary = { "couchant", "cordoue", "zone" },
+			},
+		},
+	},
+} :: { Season }
+
+-- Caisses en vente, dans l'ordre de la vitrine : une basique et une premium par saison (#730), une ouverture donne un
+-- seul skin de la saison, toutes armes mêlées : le tirage choisit la rareté (`odds`), puis un skin de cette rareté à
+-- parts égales. Premium : les 47 skins, 72 / 20 / 6 / 2 (un légendaire précis ~0,33 %). Basique : communs, rares et
+-- exceptionnels seulement, 80 / 17 / 3, aucun légendaire (choix de l'utilisateur, 21/12/2026). Même nom, bande à la
+-- couleur de la monnaie (UITheme.Colors.Dollars et Gems)
 ShopCatalog.CRATES = {
 	{
-		id = "crate.awp.serie1",
-		name = "AWP · SÉRIE 1",
-		weapon = "weapon.awp",
-		stripe = { 226, 58, 40 },
-		range = "premium",
-		price = ShopCatalog.PREMIUM_PRICE,
-		contents = {
-			common = { "maquis", "epure", "tartan", "banche" },
-			rare = { "mue", "orage", "circuit" },
-			exceptional = { "balise", "pan" },
-			legendary = { "trempe" },
-		},
+		id = "crate.season1.basic",
+		name = "SAISON 1",
+		season = "season1",
+		stripe = { 61, 190, 106 },
+		range = "basic",
+		price = ShopCatalog.BASIC_PRICE,
+		odds = { common = 80, rare = 17, exceptional = 3 },
 	},
 	{
-		id = "crate.m9.serie1",
-		name = "M9 · SÉRIE 1",
-		weapon = "weapon.m9bayonet",
-		stripe = { 40, 150, 160 },
+		id = "crate.season1.premium",
+		name = "SAISON 1",
+		season = "season1",
+		stripe = { 76, 201, 255 },
 		range = "premium",
 		price = ShopCatalog.PREMIUM_PRICE,
-		contents = {
-			common = { "artdeco", "leurre", "chantier", "ceramique" },
-			rare = { "patrouille", "releve", "guilloche" },
-			exceptional = { "email", "recuit" },
-			legendary = { "couchant" },
-		},
-	},
-	-- Série 2 de l'AWP (#493) : skins de la série 2 (#482, #487, #492) et CISELURE ; ARDOISE et IREZUMI (#631) ont
-	-- pris les places de LOGOGRAMME et REMORQUEUR, rendus à la série FILM ; bande ocre laiton, distincte du rouge de la
-	-- série 1 et du bleu-vert du M9
-	{
-		id = "crate.awp.serie2",
-		name = "AWP · SÉRIE 2",
-		weapon = "weapon.awp",
-		stripe = { 205, 150, 55 },
-		range = "premium",
-		price = ShopCatalog.PREMIUM_PRICE,
-		contents = {
-			common = { "ardoise", "parquet", "cannage", "tole" },
-			rare = { "capiton", "vitrail", "laque" },
-			exceptional = { "irezumi", "marqueterie" },
-			legendary = { "ciselure" },
-		},
-	},
-	-- Série 2 de la M9 (#515) : matières d'intérieur (#495, #505) et TOPO, légendaire CUIR DE CORDOUE ; DAMASSÉ et
-	-- DOMINO (#631) ont pris les places de SPHINX et HÔTE, rendus à la série FILM ; bande vert jade, distincte du
-	-- bleu-vert de la série 1, du rouge et de l'ocre de l'AWP. AZULEJO est commun (échange de rareté demandé après la
-	-- mise en vente)
-	{
-		id = "crate.m9.serie2",
-		name = "M9 · SÉRIE 2",
-		weapon = "weapon.m9bayonet",
-		stripe = { 70, 160, 90 },
-		range = "premium",
-		price = ShopCatalog.PREMIUM_PRICE,
-		contents = {
-			common = { "topo", "azulejo", "piedpoule", "tomette" },
-			rare = { "damasse", "domino", "nacre" },
-			exceptional = { "chinoiserie", "tapisserie" },
-			legendary = { "cordoue" },
-		},
+		odds = { common = 72, rare = 20, exceptional = 6, legendary = 2 },
 	},
 } :: { Crate }
 
@@ -161,26 +166,10 @@ ShopCatalog.OFF_SALE = {
 -- Nom court d'une caisse d'effets de tir (#566) sur la révélation et le pochoir, à la place de celui de l'arme
 ShopCatalog.EFFECT_LABEL = "FX"
 
--- Réserve : skins finis qu'aucune caisse en vente ne donne encore, par arme puis par rareté. Ils gardent leur rareté
--- (`rarityOf`, pour qui les possède déjà : les caisses FILM, #433, ont été vendues avant d'être retirées), et forment
--- une caisse dès qu'une arme en a assez pour la composition complète. Série FILM (#433, #436) : HÔTE et SPHINX ;
--- CISELURE et TOPO ont cédé leur place dans la série 1 à TREMPE et aux autres communs. Les skins AWP en réserve ont
--- formé la caisse AWP · SÉRIE 2 (#493), ceux de la M9 la caisse M9 · SÉRIE 2 (#515). En réserve depuis : REQUIEM
--- (#623), exceptionnel illustré de l'AWP, et ZONE (#629), légendaire illustré de la M9. Caisses à thème (#631) : les
--- skins de film (LOGOGRAMME, REMORQUEUR, REQUIEM pour l'AWP ; SPHINX, HÔTE, ZONE pour la M9) quittent les séries 2 et
--- attendent ici d'être assez nombreux pour une caisse FILM par arme (4 communs, 3 rares, 2 exceptionnels, 1 légendaire).
--- MOSAÏQUE (#771), légendaire illustré de l'AWP, attend ici sa caisse (l'admin l'a via le catalogue complet)
-ShopCatalog.RESERVE = {
-	["weapon.awp"] = {
-		common = { "logogramme" },
-		exceptional = { "remorqueur", "requiem" },
-		legendary = { "mosaique" },
-	},
-	["weapon.m9bayonet"] = {
-		rare = { "sphinx", "hote" },
-		legendary = { "zone" },
-	},
-} :: { [string]: { [string]: { string } } }
+-- Réserve : skins finis qu'aucune saison ne donne encore, par arme puis par rareté (qui les possède garde leur rareté,
+-- `rarityOf`). Vide depuis la saison 1 (#730), qui a repris toute l'ancienne réserve ; un skin fini avant la saison
+-- suivante attend ici
+ShopCatalog.RESERVE = {} :: SkinsByWeapon
 
 -- Vitrine : deux étages de trois caisses ; l'étage à hauteur d'œil (rangée 1, en haut) se remplit d'abord
 ShopCatalog.PER_ROW = 3
@@ -211,34 +200,85 @@ function ShopCatalog.isEffectCrate(crate: { kind: string? }?): boolean
 	return crate ~= nil and crate.kind == "effect"
 end
 
+-- Cette méthode permet de trouver une saison par son id lorsqu'une caisse ou la rareté d'un skin la désigne ; nil si
+-- inconnue.
+function ShopCatalog.season(id: string?): Season?
+	for _, season in ShopCatalog.SEASONS do
+		if season.id == id then
+			return season
+		end
+	end
+	return nil
+end
+
+-- Cette méthode permet de lister les sources d'une caisse (arme et skins par rareté) lorsque son contenu se compose :
+-- une par arme de sa saison, dans l'ordre de la saison ; sinon son arme et son `contents` ; vide si rien ne la remplit.
+local function sources(crate: Crate): { { weapon: string, contents: { [string]: { string } } } }
+	local list = {}
+	local season = ShopCatalog.season(crate.season)
+	if season then
+		for _, weapon in season.weapons do
+			table.insert(list, { weapon = weapon, contents = season.skins[weapon] or {} })
+		end
+	elseif crate.weapon and crate.contents then
+		table.insert(list, { weapon = crate.weapon, contents = crate.contents })
+	end
+	return list
+end
+
+-- Cette méthode permet de donner la chance de chaque rareté d'une caisse en pour cent (`odds` de la caisse, sinon
+-- `chance` de RARITIES pour les raretés que son `contents` liste) lorsque son contenu ou ses chances se composent.
+function ShopCatalog.odds(crate: Crate): { [string]: number }
+	if crate.odds then
+		return crate.odds
+	end
+	local odds = {}
+	for _, rarity in ShopCatalog.RARITIES do
+		if crate.contents and (crate.contents[rarity.id] or {})[1] then
+			odds[rarity.id] = rarity.chance
+		end
+	end
+	return odds
+end
+
 -- Cette méthode permet de lister le contenu d'une caisse, un skin par ligne, par rareté (de la plus courante à la plus
--- rare) puis dans l'ordre du catalogue, lorsque la vue détail l'affiche ou que le serveur tire : lus dans le catalogue
--- des items (`items` : InventoryRules.ITEMS), seuls les skins connus de l'arme de la caisse comptant.
+-- rare), puis par arme (ordre de la saison), puis dans l'ordre du catalogue, lorsque la vue détail l'affiche ou que le
+-- serveur tire : lus dans le catalogue des items (`items` : InventoryRules.ITEMS), seuls les skins connus de leur arme
+-- comptant, et seules les raretés à chance positive dans la caisse (`odds`).
 function ShopCatalog.contents(crate: Crate, items: { any }): { Row }
-	local viewmodel = ""
+	local viewmodels: { [string]: string } = {}
 	for _, item in items do
-		if item.id == crate.weapon then
-			viewmodel = item.tool or ""
+		if item.type == "weapon" then
+			viewmodels[item.id] = item.tool or ""
 		end
 	end
 	local rows = {}
 	local isEffect = ShopCatalog.isEffectCrate(crate)
+	local odds = ShopCatalog.odds(crate)
+	local from = sources(crate)
 	for _, rarity in ShopCatalog.RARITIES do
-		local appearances: { string } = crate.contents[rarity.id] or {}
-		for _, appearance in appearances do
-			for _, item in items do
-				local matches = if isEffect
-					then item.type == "effect" and item.appearance == appearance
-					else item.type == "skin" and item.appearance == appearance and item.weapon == crate.weapon
-				if matches then
-					table.insert(rows, {
-						rarity = rarity,
-						name = item.name or string.upper(appearance),
-						skin = item.id,
-						weapon = if isEffect then ShopCatalog.EFFECT_LABEL else weaponLabel(crate.weapon),
-						viewmodel = viewmodel,
-					})
-					break
+		local chance = odds[rarity.id] or 0
+		if chance <= 0 then
+			continue
+		end
+		for _, source in from do
+			local appearances: { string } = source.contents[rarity.id] or {}
+			for _, appearance in appearances do
+				for _, item in items do
+					local matches = if isEffect
+						then item.type == "effect" and item.appearance == appearance
+						else item.type == "skin" and item.appearance == appearance and item.weapon == source.weapon
+					if matches then
+						table.insert(rows, {
+							rarity = rarity,
+							name = item.name or string.upper(appearance),
+							skin = item.id,
+							weapon = if isEffect then ShopCatalog.EFFECT_LABEL else weaponLabel(source.weapon),
+							viewmodel = viewmodels[source.weapon] or "",
+							chance = chance,
+						})
+						break
+					end
 				end
 			end
 		end
@@ -258,26 +298,30 @@ function ShopCatalog.rarity(id: string?): Rarity?
 end
 
 -- Cette méthode permet de lire la rareté d'un skin (item `skin` de InventoryRules.ITEMS) lorsque l'inventaire la montre :
--- celle de la caisse de son arme qui le contient, sinon celle de la réserve ; nil pour un skin ni en caisse ni en réserve.
--- Une tenue (#521) déclare la sienne (`rarity`).
+-- celle de la saison qui le contient (#730, même hors vente), sinon celle d'une caisse de son arme, sinon celle de la
+-- réserve ; nil pour un skin nulle part. Une tenue (#521) ou un effet (#566) déclare la sienne (`rarity`).
 function ShopCatalog.rarityOf(skin: { weapon: string?, appearance: string?, rarity: string? }): Rarity?
 	if skin.rarity then
 		return ShopCatalog.rarity(skin.rarity)
 	end
-	if not (skin.weapon and skin.appearance) then
+	local weapon, appearance = skin.weapon, skin.appearance
+	if not (weapon and appearance) then
 		return nil
 	end
-	local sources = {}
+	local lists = {}
+	for _, season in ShopCatalog.SEASONS do
+		table.insert(lists, season.skins[weapon] or {})
+	end
 	for _, crate in ShopCatalog.CRATES do
 		-- Une caisse d'effets (#566) reprend des noms de skins (PAN !) : elle ne dit rien de leur rareté
-		if crate.weapon == skin.weapon and not ShopCatalog.isEffectCrate(crate) then
-			table.insert(sources, crate.contents)
+		if crate.weapon == weapon and crate.contents and not ShopCatalog.isEffectCrate(crate) then
+			table.insert(lists, crate.contents)
 		end
 	end
-	table.insert(sources, ShopCatalog.RESERVE[skin.weapon] or {})
-	for _, contents in sources do
+	table.insert(lists, ShopCatalog.RESERVE[weapon] or {})
+	for _, contents in lists do
 		for _, rarity in ShopCatalog.RARITIES do
-			if table.find(contents[rarity.id] or {}, skin.appearance) then
+			if table.find(contents[rarity.id] or {}, appearance) then
 				return rarity
 			end
 		end
@@ -285,8 +329,8 @@ function ShopCatalog.rarityOf(skin: { weapon: string?, appearance: string?, rari
 	return nil
 end
 
--- Cette méthode permet de donner le poids de chaque ligne du contenu (chance de sa rareté partagée entre les skins de
--- cette rareté présents, négative ramenée à 0) lorsque le tirage ou l'affichage des chances en a besoin.
+-- Cette méthode permet de donner le poids de chaque ligne du contenu (chance de sa rareté dans la caisse partagée entre
+-- les skins de cette rareté présents, négative ramenée à 0) lorsque le tirage ou l'affichage des chances en a besoin.
 local function weights(rows: { Row }): { number }
 	local counts: { [string]: number } = {}
 	for _, row in rows do
@@ -294,7 +338,7 @@ local function weights(rows: { Row }): { number }
 	end
 	local result = {}
 	for i, row in rows do
-		result[i] = math.max(row.rarity.chance, 0) / counts[row.rarity.id]
+		result[i] = math.max(row.chance or row.rarity.chance, 0) / counts[row.rarity.id]
 	end
 	return result
 end
@@ -405,11 +449,9 @@ function ShopCatalog.isPaidRandom(crate: { range: string? }): boolean
 	return ShopCatalog.currencyOf(crate) == WalletRules.GEMS
 end
 
--- Mêmes proportions que `draw` ; arrondi au plus fort reste, à égalité la ligne la plus courante ; vide si total nul.
--- Cette méthode permet de convertir les chances de chaque skin en centièmes de pour cent de somme exacte 10000 lorsque
--- la vue détail les affiche (#393, #554 : 20 / 3 = 6,67 %, règle Roblox des objets aléatoires payants).
-function ShopCatalog.chances(rows: { Row }): { number }
-	local weight = weights(rows)
+-- Cette méthode permet de convertir des poids en centièmes de pour cent de somme exacte 10000 (arrondi au plus fort
+-- reste, à égalité le premier) lorsque des chances s'affichent ; vide si le total est nul.
+local function toHundredths(weight: { number }): { number }
 	local total = 0
 	for _, w in weight do
 		total += w
@@ -418,14 +460,14 @@ function ShopCatalog.chances(rows: { Row }): { number }
 		return {}
 	end
 	local hundredths, remainders, given = {}, {}, 0
-	for i in rows do
+	for i in weight do
 		local exact = weight[i] / total * 10000
 		hundredths[i] = math.floor(exact + 1e-9)
 		remainders[i] = exact - hundredths[i]
 		given += hundredths[i]
 	end
 	local order = {}
-	for i = 1, #rows do
+	for i = 1, #weight do
 		table.insert(order, i)
 	end
 	table.sort(order, function(a, b)
@@ -439,6 +481,43 @@ function ShopCatalog.chances(rows: { Row }): { number }
 		hundredths[i] += 1
 	end
 	return hundredths
+end
+
+-- Mêmes proportions que `draw` ; arrondi au plus fort reste, à égalité la ligne la plus courante ; vide si total nul.
+-- Cette méthode permet de convertir les chances de chaque skin en centièmes de pour cent de somme exacte 10000 lorsque
+-- la vue détail les affiche (#393, #554 : 20 / 3 = 6,67 %, règle Roblox des objets aléatoires payants).
+function ShopCatalog.chances(rows: { Row }): { number }
+	return toHundredths(weights(rows))
+end
+
+-- Cette méthode permet de donner la chance de chaque rareté d'une caisse en centièmes de pour cent, de somme exacte
+-- 10000, lorsque la vue détail affiche les chances par rareté (#730) : mêmes proportions que `draw` (une rareté sans
+-- skin connu est exclue, les autres renormalisées), une entrée par rareté présente, de la plus courante à la plus rare.
+function ShopCatalog.rarityChances(rows: { Row }): { { rarity: Rarity, hundredths: number } }
+	local weight = weights(rows)
+	local present: { Rarity } = {}
+	local totals: { number } = {}
+	for _, rarity in ShopCatalog.RARITIES do
+		local sum, found = 0, false
+		for i, row in rows do
+			if row.rarity.id == rarity.id then
+				sum += weight[i]
+				found = true
+			end
+		end
+		if found then
+			table.insert(present, rarity)
+			table.insert(totals, sum)
+		end
+	end
+	local hundredths = toHundredths(totals)
+	local result = {}
+	for i, rarity in present do
+		if hundredths[i] then
+			table.insert(result, { rarity = rarity, hundredths = hundredths[i] })
+		end
+	end
+	return result
 end
 
 -- Cette méthode permet d'écrire une chance en centièmes de pour cent (« 80 % », « 0,4 % », « 1,07 % ») lorsque la vue
@@ -474,15 +553,20 @@ function ShopCatalog.priceLabel(crate: Crate): string
 	return WalletRules.format(crate.price)
 end
 
--- Cette méthode permet de composer le pochoir du couvercle d'une caisse (« S1-AWP », « FM-M9 », #434) lorsque le shop la
--- pose : série (`series` de la caisse, sinon tirée de l'id : `serie<n>` → `S<n>`, sinon 1re et dernière lettre), arme ;
--- repli sur l'un des deux, ou "".
-function ShopCatalog.stencil(crate: { id: string?, weapon: string?, series: string?, kind: string? }?): string
+-- Cette méthode permet de composer le pochoir du couvercle d'une caisse (« S1 » pour une caisse de saison, #730 ;
+-- « S1-AWP », « FM-M9 », #434) lorsque le shop la pose : série (`series` de la caisse, sinon numéro de sa saison, sinon
+-- tirée de l'id : `serie<n>` → `S<n>`, sinon 1re et dernière lettre), arme ; repli sur l'un des deux, ou "".
+function ShopCatalog.stencil(
+	crate: { id: string?, weapon: string?, series: string?, kind: string?, season: string? }?
+): string
 	local series = crate and crate.id and string.match(crate.id, "^crate%.[^.]+%.(.+)$")
 	local code: string? = nil
 	local explicit = crate and crate.series
+	local season = ShopCatalog.season(crate and crate.season)
 	if explicit and explicit ~= "" then
 		code = string.upper(explicit)
+	elseif season then
+		code = "S" .. season.number
 	elseif series then
 		local letters = string.gsub(string.lower(series), "[^%w]", "")
 		local number = string.match(letters, "^serie(%d+)$")

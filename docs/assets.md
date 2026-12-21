@@ -1023,11 +1023,11 @@ que soit le découpage UV) ou projetés depuis la vue de profil (livrée, texte)
 4. **Publier** : `uv run tools/skins/publish_skin.py assets/skins/<skin> <skin>` (Decals, puis id de l'image par Asset
    Delivery, ~5 s par carte, reprise possible), puis `uv run tools/skins/make_rbx.py assets/skins/<skin>`.
 5. **Catalogue** : une ligne par arme dans `InventoryRules.ITEMS` (`appearance` = nom du fichier `.model.json`). Le test
-   du catalogue vérifie que le fichier existe. Puis ranger le skin dans la caisse de son arme, à sa rareté
-   (`ShopCatalog.CRATES`, `contents`) ou dans la réserve (`ShopCatalog.RESERVE`) : le test du shop exige que tout skin
-   soit dans l'une ou l'autre, une seule fois, et qu'une caisse en vente ait exactement 4 communs, 3 rares, 2
-   exceptionnels et 1 légendaire (choix de l'utilisateur, 17/11/2026). Pas assez de skins pour une caisse : ils restent
-   en réserve, la caisse n'est pas créée.
+   du catalogue vérifie que le fichier existe. Puis ranger le skin à sa rareté dans la réserve
+   (`ShopCatalog.RESERVE`, par arme) en attendant la saison suivante, ou dans une saison (`ShopCatalog.SEASONS`,
+   `skins`, #730) : le test du shop exige que tout skin soit dans l'une ou l'autre, une seule fois. Une saison déjà en
+   vente ne change pas de contenu sans l'accord de l'utilisateur (chances par skin affichées). La rareté d'un skin ne
+   change jamais une fois vendu (remboursement des doublons).
 6. **Juger en jeu** (Studio, écran d'équipement) : l'éclairage du jeu change beaucoup le rendu des métaux.
 
 Pour un aperçu sans code (avant d'avoir le catalogue) : `tools/skins/apply_skin_lua.py <ids.json | origine>` écrit le

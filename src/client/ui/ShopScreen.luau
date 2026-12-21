@@ -597,8 +597,9 @@ local function paintCrate()
 	Locale.apply(nameLabel, crate.name)
 	Locale.apply(nameShadow, crate.name)
 	local amounts = {}
+	local odds = ShopCatalog.odds(crate)
 	for _, rarity in ShopCatalog.RARITIES do
-		if (crate.contents[rarity.id] or {})[1] then
+		if (odds[rarity.id] or 0) > 0 then
 			table.insert(amounts, ShopCatalog.refund(rarity.id))
 		end
 	end
