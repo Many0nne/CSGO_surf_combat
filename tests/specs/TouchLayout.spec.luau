@@ -2,13 +2,13 @@ return function(T, Loader)
 	local Layout = Loader.new({}):require("src/shared/TouchLayout")
 
 	T.describe("TouchLayout : aucun chevauchement", function()
-		T.it("sépare tous les boutons du téléphone au grand écran (racines de 400 à 720 px de haut)", function()
+		T.it("sépare tous les boutons du téléphone au grand écran (racines de 360 à 1350 px de haut)", function()
 			local names = {}
 			for name in Layout.BUTTONS do
 				table.insert(names, name)
 			end
 			table.sort(names)
-			for _, height in { 400, 490, 500, 540, 720 } do
+			for _, height in { 360, 400, 490, 500, 540, 720, 900, 1100, 1350 } do
 				local width = math.floor(height * 2.3)
 				for i = 1, #names do
 					for j = i + 1, #names do

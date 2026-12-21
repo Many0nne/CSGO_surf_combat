@@ -371,7 +371,7 @@ pures testées : `speedSegments`, `weaponBarShown`, `speedOverMenu`, `killFeedPa
 - **Commandes tactiles** (`TouchControls`, #781) : chaque bouton est posé en cote absolue depuis un bord (`src/shared/TouchLayout.luau`,
   table `BUTTONS` : distance du bord droit, puis du bord haut ou décalage depuis la mi-hauteur), jamais relativement à un
   autre bouton. Une nouvelle commande : sa ligne dans `BUTTONS`, et le test `TouchLayout.spec.luau` vérifie qu'aucun
-  cercle n'en recouvre un autre de 400 à 720 px de racine. Le `ScreenGui` est en `ScreenInsets = DeviceSafeInsets` : les cotes
+  cercle n'en recouvre un autre de 360 à 1350 px de racine. Le `ScreenGui` est en `ScreenInsets = DeviceSafeInsets` : les cotes
   partent du bord de la zone sûre (encoche). Cause du défaut : ARME était à mi-hauteur − 170, donc sous le bas de MENU
   seulement à partir d'environ 550 px de racine ; un téléphone (racine 490 px) la faisait remonter dessus. Mesuré avant / après
   (viewport réel Studio 841 x 368 et 666 x 353) : ARME y 36-76 → 64-104, MENU y 16-58. La barre d'armes (échelle Podium)
