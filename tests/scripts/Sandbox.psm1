@@ -119,6 +119,8 @@ function Use-SandboxEnv($Sb, [string]$Session, [scriptblock]$Action) {
     PATH = "$($Sb.Bin);$env:PATH"; CSGO_FAKE_T3 = $Sb.T3File; CSGO_FAKE_GH = $Sb.GhFile
     # Registre du serveur de commande du plugin : celui du bac a sable, jamais celui du poste (%LOCALAPPDATA%).
     ROJO_AUTOCONNECT_DIR = Join-Path $Sb.Root 'autoconnect'
+    # Transcripts des sessions Claude : ceux du bac a sable (Set-SbTranscript), jamais ceux du poste.
+    CLAUDE_CONFIG_DIR = Join-Path $Sb.Root 'claude'
     CLAUDE_CODE_SESSION_ID = $(if ($Session) { $Session } else { $null }); GH_CONFIG_DIR = $null
   }
   $saved = @{}
@@ -165,6 +167,16 @@ function Invoke-WtParallel($Sb, [object[]]$Calls) {
     $p.Process.WaitForExit()
     [pscustomobject]@{ Code = $p.Process.ExitCode; Output = (Get-Content $p.Out, "$($p.Out).err" -Raw -ErrorAction SilentlyContinue) -join "`n" }
   }
+}
+
+# Cette methode permet de simuler le transcript d'une session Claude ecrit il y a N minutes, lorsqu'un test doit faire
+# passer une session pour active (transcript recent) ou au repos (transcript ancien).
+function Set-SbTranscript($Sb, [string]$Session, [int]$MinutesAgo = 0) {
+  $dir = Join-Path $Sb.Root 'claude\projects\C--sandbox'
+  New-Item -ItemType Directory -Force $dir | Out-Null
+  $file = Join-Path $dir "$Session.jsonl"
+  Set-Content $file '{}'
+  (Get-Item $file).LastWriteTime = (Get-Date).AddMinutes(-$MinutesAgo)
 }
 
 # Cette methode permet de lancer un processus sans rapport avec Rojo (ping), pour simuler un pid recycle par Windows.

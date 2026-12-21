@@ -444,3 +444,123 @@ Describe 'csgo-worktree-cleanup.ps1 : decisions' {
 
   Remove-Sandbox $sb
 }
+
+# Issue #718 : le nettoyage arretait Rojo, et son -Stop liberait le verrou Studio, pendant qu'une session travaillait sur
+# la branche. Cas du 20/12 : verrou pris par un relecteur non inscrit au registre (-AcquireStudio n'inscrit pas), seul le
+# delegue au repos (settled) y figurait.
+Describe 'csgo-worktree-cleanup.ps1 : verrou Studio tenu pendant le nettoyage (#718)' {
+  $sb = New-Sandbox
+  $sessions = @{ 'S-del' = 'T-del'; 'S-rev' = 'T-rev'; 'S-old' = 'T-old'; 'S-oth' = 'T-oth'; 'S-fin' = 'T-fin' }
+  Set-FakeT3 $sb -Sessions $sessions -Threads @{
+    'T-del' = 'settled'; 'T-rev' = 'active'; 'T-old' = 'settled'; 'T-oth' = 'active'; 'T-fin' = 'settled'
+  }
+  $relu = Get-SbPaths $sb 'feature/9-relu'
+  $rel = Get-SbPaths $sb 'feature/9-relance'
+  $neuve = Get-SbPaths $sb 'feature/9-neuve'
+  Invoke-Wt $sb @('feature/9-relu', '-NoUp', '-Slot', '630') 'S-del' | Out-Null
+  Invoke-Wt $sb @('feature/9-relance', '-NoUp', '-Slot', '631') 'S-old' | Out-Null
+  Invoke-Wt $sb @('feature/9-autre', '-NoUp', '-Slot', '632') 'S-oth' | Out-Null
+  $rojoRelu = Start-Dummy $sb; Set-Content $relu.Pid $rojoRelu
+  Set-Content (Get-SbPaths $sb 'feature/9-autre').Pid (Start-Dummy $sb)
+
+  # 'active' cote faux T3 = tout thread non settled, au travail ou au repos (idle, completed), comme dans t3_threads.py.
+  It 'verrou pris par une session non inscrite dont le thread travaille : Rojo et verrou survivent au nettoyage' {
+    (Invoke-Wt $sb @('feature/9-relu', '-AcquireStudio') 'S-rev').Code | Should Be 0
+    Invoke-Cleanup $sb | Out-Null
+    Test-Alive $rojoRelu | Should Be $true
+    (Get-Content $relu.Lock -Raw | ConvertFrom-Json).branch | Should Be 'feature/9-relu'
+  }
+
+  It 'ce verrou n''est pas repris par une autre branche, meme si les threads inscrits sont termines' {
+    (Invoke-Wt $sb @('feature/9-autre', '-AcquireStudio') 'S-oth').Code | Should Be 2
+  }
+
+  It 'Rojo du detenteur mort : une autre branche reprend le verrou, meme si son thread travaille' {
+    Stop-Process -Id $rojoRelu -Force; Start-Sleep -Milliseconds 300
+    $r = Invoke-Wt $sb @('feature/9-autre', '-AcquireStudio') 'S-oth'
+    $r.Code | Should Be 0
+    $r.Output | Should Match 'Rojo arrete'
+  }
+
+  It 'la session qui tient le verrou le deplace sur une autre de ses branches' {
+    $script:rojoRel = Start-Dummy $sb; Set-Content $rel.Pid $script:rojoRel
+    $r = Invoke-Wt $sb @('feature/9-relance', '-AcquireStudio') 'S-oth'
+    $r.Code | Should Be 0
+    (Get-Content $rel.Lock -Raw | ConvertFrom-Json).branch | Should Be 'feature/9-relance'
+    (Invoke-Wt $sb @('feature/9-relance', '-ReleaseStudio')).Code | Should Be 0
+  }
+
+  It 'thread inscrit, au repos plusieurs jours, relance pendant une reservation : Rojo et verrou gardes' {
+    # Relance : la session reecrit son transcript et reprend le verrou de sa branche, mais T3 montre encore son thread
+    # settled entre deux runs.
+    Set-SbTranscript $sb 'S-old' 0
+    (Invoke-Wt $sb @('feature/9-relance', '-AcquireStudio') 'S-old').Code | Should Be 0
+    Invoke-Cleanup $sb | Out-Null
+    Test-Alive $script:rojoRel | Should Be $true
+    (Get-Content $rel.Lock -Raw | ConvertFrom-Json).branch | Should Be 'feature/9-relance'
+    (Invoke-Wt $sb @('feature/9-autre', '-AcquireStudio') 'S-oth').Code | Should Be 2
+  }
+
+  It 'une seconde session reprend le verrou de la meme branche puis s''arrete : la premiere reste detentrice' {
+    (Invoke-Wt $sb @('feature/9-relance', '-AcquireStudio') 'S-fin').Code | Should Be 0
+    @((Get-Content $rel.Lock -Raw | ConvertFrom-Json).sessions) -contains 'S-old' | Should Be $true
+    Invoke-Cleanup $sb | Out-Null
+    Test-Alive $script:rojoRel | Should Be $true
+    (Invoke-Wt $sb @('feature/9-autre', '-AcquireStudio') 'S-oth').Code | Should Be 2
+  }
+
+  It 'detenteur vraiment parti (thread settled, transcript ancien) : Rojo arrete et verrou libere' {
+    Set-SbTranscript $sb 'S-old' 120
+    Invoke-Cleanup $sb | Out-Null
+    Test-Alive $script:rojoRel | Should Be $false
+    Test-Path $rel.Lock | Should Be $false
+  }
+
+  It 'session inscrite pas encore rattachee a son thread, transcript recent : Rojo garde' {
+    Invoke-Wt $sb @('feature/9-neuve', '-NoUp', '-Slot', '633') 'S-neuve' | Out-Null
+    Invoke-Wt $sb @('feature/9-neuve', '-RegisterThread', 'T-del') | Out-Null
+    $rojoNeuve = Start-Dummy $sb; Set-Content $neuve.Pid $rojoNeuve
+    Set-SbTranscript $sb 'S-neuve' 0
+    Invoke-Cleanup $sb | Out-Null
+    Test-Alive $rojoNeuve | Should Be $true
+  }
+
+  It 'worktree d''une session hors T3, verrou laisse par un thread termine, PR mergee : rien n''est supprime' {
+    $term = Get-SbPaths $sb 'feature/9-terminal'
+    Invoke-Wt $sb @('feature/9-terminal', '-NoUp', '-Slot', '634') 'S-term' | Out-Null
+    Set-SbTranscript $sb 'S-term' 120
+    $rojoTerm = Start-Dummy $sb; Set-Content $term.Pid $rojoTerm
+    (Invoke-Wt $sb @('feature/9-terminal', '-AcquireStudio') 'S-fin').Code | Should Be 0
+    $sha = Add-SbCommit $sb 'feature/9-terminal' -Push
+    Set-FakeGh $sb -Prs @{ 'feature/9-terminal' = @(@{ number = 9; state = 'MERGED'; headRefOid = $sha }) }
+    Invoke-Cleanup $sb | Out-Null
+    $term.Dir | Should Exist
+    Test-Alive $rojoTerm | Should Be $true
+    (Invoke-Wt $sb @('feature/9-terminal', '-ReleaseStudio')).Code | Should Be 0
+  }
+
+  It 'PR mergee, threads inscrits termines : le detenteur du verrou au travail ne retient pas le worktree' {
+    $liv = Get-SbPaths $sb 'feature/9-livree'
+    Invoke-Wt $sb @('feature/9-livree', '-NoUp', '-Slot', '635') 'S-del' | Out-Null
+    Set-Content $liv.Pid (Start-Dummy $sb)
+    (Invoke-Wt $sb @('feature/9-livree', '-AcquireStudio') 'S-rev').Code | Should Be 0
+    $sha = Add-SbCommit $sb 'feature/9-livree' -Push
+    Set-FakeGh $sb -Prs @{ 'feature/9-livree' = @(@{ number = 10; state = 'MERGED'; headRefOid = $sha }) }
+    Invoke-Cleanup $sb | Out-Null
+    $liv.Dir | Should Not Exist
+    Test-Path $liv.Lock | Should Be $false
+  }
+
+  It 'statut T3 illisible pendant une reservation : verrou refuse (code 2) et nettoyage mene a terme sans rien arreter' {
+    (Invoke-Wt $sb @('feature/9-autre', '-AcquireStudio') 'S-oth').Code | Should Be 0
+    Set-FakeT3 $sb -Fail
+    try {
+      (Invoke-Wt $sb @('feature/9-terminal', '-AcquireStudio') 'S-term').Code | Should Be 2
+      $c = Invoke-Cleanup $sb
+      $c.Code | Should Be 0
+      $c.Output | Should Match 'STATUT T3 ILLISIBLE'
+    } finally { Set-FakeT3 $sb -Sessions $sessions -Threads @{ 'T-oth' = 'active' } }
+  }
+
+  Remove-Sandbox $sb
+}
