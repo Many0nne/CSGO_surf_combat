@@ -237,8 +237,8 @@ function LevelRules.applyRound(raw: any, key: any, gain: any): (Progress?, any)
 	progress.xp += gained
 	local levelAfter = LevelRules.levelOf(progress.xp)
 	local granted: { CrateKind } = {}
-	-- Au plafond de caisses en attente, le palier n'est pas marqué récompensé : sa caisse est donnée plus tard, après
-	-- une ouverture, au lieu d'être perdue
+	-- Au plafond de caisses en attente, le palier n'est pas marqué récompensé : sa caisse est donnée à la première manche
+	-- créditée après une ouverture, au lieu d'être perdue
 	local rewardedTo = levelAfter
 	for level = progress.rewarded + 1, levelAfter do
 		local kind = LevelRules.crateAt(level)

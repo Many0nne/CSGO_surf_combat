@@ -294,16 +294,22 @@ function DollarGains.onRoundEnd(
 	for _, participant in participants do
 		local player = participant.player
 		if player and not participant.isBot then
-			local state = finished[player.UserId] or newRound()
-			local alive, activity = summarize(d, state)
-			local standing = standingOf(d, participant, participants, scores, finished)
-			table.insert(summaries, {
-				player = player,
-				played = EconomyRules.played(state.kills, alive, activity),
-				playerKills = state.playerKills,
-				botKills = state.botKills,
-				beaten = standing.beaten,
-			})
+			-- Une erreur pour un joueur ne prive que lui de son bilan, ni les autres, ni les dollars de la manche
+			local ok, err = pcall(function()
+				local state = finished[player.UserId] or newRound()
+				local alive, activity = summarize(d, state)
+				local standing = standingOf(d, participant, participants, scores, finished)
+				table.insert(summaries, {
+					player = player,
+					played = EconomyRules.played(state.kills, alive, activity),
+					playerKills = state.playerKills,
+					botKills = state.botKills,
+					beaten = standing.beaten,
+				})
+			end)
+			if not ok then
+				warn("[DollarGains] bilan de manche en erreur pour", player.Name, ":", err)
+			end
 		end
 	end
 	-- Gains coupés : aucun gain ni `RoundDollars` publié (le bilan reste rendu)

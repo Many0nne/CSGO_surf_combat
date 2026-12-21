@@ -629,7 +629,8 @@ function ShopResult.setReopen(enabled: boolean, busy: boolean)
 	end
 	Locale.bind(reopenLabel, function()
 		if busy then
-			return Locale.t("ACHAT…")
+			-- Caisse de palier (#728) : rien n'est acheté
+			return Locale.t(if shown.tier then "OUVERTURE…" else "ACHAT…")
 		elseif shown.tier then
 			return Locale.t("ROUVRIR GRATUITEMENT")
 		elseif shown.test or not crate then

@@ -386,11 +386,19 @@ end
 -- Cette méthode permet de peindre la pastille « n GAGNÉE(S) » de chaque ligne de la colonne (#728) lorsque les caisses
 -- de palier à ouvrir changent ou que la page se construit.
 local function paintTierChips()
-	for index, row in rows do
-		local count = tierCount(ShopCatalog.CRATES[index])
-		row.tier.Visible = count > 0
-		if count > 0 then
-			Locale.apply(row.tierLabel, if count > 1 then TIER_CHIP_PLURAL else TIER_CHIP_TEXT, { n = count })
+	-- Les caisses gagnées d'une gamme s'ouvrent avec n'importe quelle caisse de cette gamme : la pastille ne va que sur
+	-- la première ligne de chaque gamme, pour ne pas les compter deux fois
+	local shownKinds: { [string]: boolean } = {}
+	for index, crate in ShopCatalog.CRATES do
+		local row = rows[index]
+		if row then
+			local count = tierCount(crate)
+			local visible = count > 0 and not shownKinds[crate.range]
+			row.tier.Visible = visible
+			if visible then
+				shownKinds[crate.range] = true
+				Locale.apply(row.tierLabel, if count > 1 then TIER_CHIP_PLURAL else TIER_CHIP_TEXT, { n = count })
+			end
 		end
 	end
 end

@@ -2333,6 +2333,8 @@ return function(T, Loader)
 			local ds = makeDataStore(sched)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
+			-- XP d'une manche d'avant restée affichée : effacée à la fin de la manche suivante
+			alice.attributes.RoundXp = 100
 			server.Levels.onRoundEnd({ { player = alice, played = false, playerKills = 0, botKills = 0, beaten = 0 } })
 			sched.advance(60)
 			T.expectEqual(ds.writes, 0)

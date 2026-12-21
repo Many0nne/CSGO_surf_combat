@@ -130,6 +130,8 @@ function LevelService.onRoundEnd(summaries: { Summary })
 	roundCount += 1
 	local key = serverKey .. ":" .. roundCount
 	for _, summary in summaries do
+		-- XP d'une manche d'avant effacée tout de suite : le nouveau gain, même égal, est toujours signalé au client
+		summary.player:SetAttribute(LevelRules.ROUND_ATTRIBUTE, nil)
 		local gain = LevelRules.roundXp(summary)
 		if gain > 0 then
 			task.spawn(LevelService.creditRound, summary.player, key, gain, roundCount)
