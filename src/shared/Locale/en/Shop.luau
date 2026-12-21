@@ -96,4 +96,5 @@ return {
 	["{n} GAGNÉE"] = "{n} EARNED",
 	["{n} GAGNÉES"] = "{n} EARNED",
 	["AUCUNE CAISSE GAGNÉE À OUVRIR"] = "NO EARNED CRATE TO OPEN",
+	["ROUVRIR GRATUITEMENT"] = "OPEN ANOTHER FOR FREE",
 }

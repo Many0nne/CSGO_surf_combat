@@ -214,7 +214,7 @@ local opening = false -- roulette en cours (fiche, caisse et contenu masqués, c
 local view = 0
 -- Dernière réponse d'achat réussie arrivée sans que sa vue soit affichée (menu quitté pendant l'achat) : montrée une
 -- fois au retour sur le shop, puis effacée (#400)
-local pendingPurchase: { crateId: string, result: any }? = nil
+local pendingPurchase: { crateId: string, result: any, tier: boolean }? = nil
 
 -- Cette méthode permet de lire la monnaie (« dollars » ou « gems ») de la caisse `index` lorsque la page la groupe ou
 -- la peint.
@@ -784,9 +784,9 @@ local function showResultPage(result: ShopResult.Data)
 	paintBuy()
 end
 
--- Cette méthode permet de jouer une réponse réussie (achat ou ouverture de test `test`) : roulette, puis l'écran de
--- résultat, lorsque la page de la caisse payée est affichée.
-local function presentResult(result: any, test: boolean)
+-- Cette méthode permet de jouer une réponse réussie (achat, ouverture de test `test` ou caisse de palier `tier`, #728) :
+-- roulette, puis l'écran de résultat, lorsque la page de la caisse payée est affichée.
+local function presentResult(result: any, test: boolean, tier: boolean?)
 	-- `replayed` : rejeu au verdict inconnu (#400), ni NOUVEAU ni DOUBLON ; sinon `added` (absent : obtenu)
 	local data: ShopResult.Data = {
 		crateIndex = current,
@@ -795,6 +795,7 @@ local function presentResult(result: any, test: boolean)
 		added = if result.replayed == true then nil else result.added ~= false,
 		refund = if type(result.refund) == "number" then result.refund else 0,
 		test = test,
+		tier = tier == true,
 	}
 	local started = playRoulette(result.skinId, function()
 		showResultPage(data)
@@ -818,7 +819,7 @@ local function flushPending()
 			view += 1
 			paintCrate()
 			prepareRoulette()
-			presentResult(kept.result, false)
+			presentResult(kept.result, false, kept.tier)
 			return
 		end
 	end
@@ -857,7 +858,11 @@ local function requestCrate(remoteName: string)
 			local kept = remoteName == NetworkProtocol.Names.BUY_CRATE
 				or remoteName == NetworkProtocol.Names.OPEN_TIER_CRATE
 			if revealed and kept then
-				pendingPurchase = { crateId = crate.id, result = result }
+				pendingPurchase = {
+					crateId = crate.id,
+					result = result,
+					tier = remoteName == NetworkProtocol.Names.OPEN_TIER_CRATE,
+				}
 				flushPending()
 			end
 			return
@@ -872,7 +877,11 @@ local function requestCrate(remoteName: string)
 			notify(PurchaseStatus.text(REFUSALS, result.reason))
 			return
 		end
-		presentResult(result, remoteName == NetworkProtocol.Names.OPEN_CRATE)
+		presentResult(
+			result,
+			remoteName == NetworkProtocol.Names.OPEN_CRATE,
+			remoteName == NetworkProtocol.Names.OPEN_TIER_CRATE
+		)
 	end)
 end
 

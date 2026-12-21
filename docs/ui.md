@@ -510,6 +510,38 @@ vainqueur, compteurs, état et pastille des cartes, légende du clip ; testées)
   la maquette (choix ci-dessus) ; arme du kill feed du clip en texte (comme le HUD) ; pastille REPLAY sans interlettrage
   (x 1667 au lieu de 1648).
 
+## Niveau de compte (#728, charte Podium)
+
+Pas de maquette : composé avec les pièces de la charte (`UIKit.slant`, `UIKit.podiumText`, couleurs `UITheme.Podium`).
+Règles et barème : `docs/economie.md`, « Niveau de compte ». Le client lit les attributs du Player (`LocalLevel`) ;
+règles d'affichage pures dans `LevelRules` (`gauge`, `gaugeSteps`, `cratesBetween`, `titleOf`) et
+`RoundEndRules.levelNote`, testées.
+
+- **Barre du menu** (`LevelBadge`, posé par `PodiumBar` devant les monnaies) : bloc jaune incliné « NIV. 12 » (Oswald
+  26, texte d'encre, 45 px), puis le titre (Oswald 600 20, blanc) et dessous une jauge de 132 × 6 px (fond blanc à 15 %,
+  remplissage jaune) de l'XP faite dans le niveau. Masqué tant que `AccountXp` n'est pas publié.
+- **Écran de fin de manche** (`RoundHUD`, `buildResultLevel`/`paintLevel`) : sous les dollars (15 px d'écart), même
+  bloc « NIV. n » (39 px), titre (Oswald 600 24), « +N XP » en jaune, jauge de la largeur du tableau (12 px), puis la
+  note du passage de niveau en jaune (« NIVEAU 16 ATTEINT », « … · CAISSE BASIQUE À OUVRIR AU SHOP »). La jauge part de
+  l'XP d'avant (`AccountXp − RoundXp`) 0,4 s après l'arrivée de `RoundXp`, se remplit en 0,8 s réparties sur les
+  niveaux traversés (pleine, puis vide au niveau suivant ; 4 niveaux au plus montrés), puis la note apparaît. Sans
+  `RoundXp` (AFK, écriture pas encore passée) : jauge figée au niveau courant, sans gain.
+- **Classement Tab** : « NIV. n » en petit gris (taille et couleur du préfixe BOT) après le nom de chaque joueur
+  (attribut `AccountLevel`, lu sur le Player), « (toi) » compris ; pas de niveau sur l'écran de fin ni dans le kill
+  feed (décision de l'utilisateur).
+- **Shop** : pastille jaune « 2 GAGNÉES » avant le prix sur la ligne de la gamme qui a des caisses de palier ; sur la
+  fiche, bouton « OUVRIR GRATUITEMENT · n » (encre cernée de jaune, texte jaune, à gauche d'ACHETER) qui joue la même
+  roulette et le même résultat qu'un achat ; ROUVRIR du résultat devient « ROUVRIR GRATUITEMENT » (sans icône de
+  monnaie) tant qu'il en reste.
+- **Piège : annuler le tween en vol.** Repeindre la jauge (nouvel attribut, autre segment) sans `Cancel` du tween en
+  cours le laisse finir par-dessus la nouvelle valeur (vu en jeu : jauge pleine au niveau 15 au lieu de 6 %). D'où
+  `stopLevelTween` avant chaque segment et chaque peinture.
+- **Studio** : `DebugXp` (Player, contexte serveur) crédite de l'XP par la vraie transaction et pose `RoundXp` ; pour
+  voir la jauge, afficher l'écran de fin par `RoundResult:FireClient` (méthode de « Fin de round » ci-dessus) puis poser
+  `DebugXp`. Une réapparition dans une manche active efface `RoundXp` : l'écran garde le gain déjà montré.
+- Captures de la vérification du 21/12/2026 : menu NIV. 1 et NIV. 10, shop (pastille et bouton), résultat d'une caisse
+  de palier (doublon remboursé), Tab, fin de manche (niveau atteint, jauge à 30 %).
+
 ## Shop (charte Podium)
 
 Onglet SHOP (avec `SHOP_ENABLED`, #744). Maquette `F-Shop` (`.png`, `.html`). Code : `src/client/ui/ShopScreen.luau`

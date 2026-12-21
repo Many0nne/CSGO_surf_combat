@@ -160,15 +160,27 @@ d'une basique).
   ~49 ouvertures). Piste écartée : monter le légendaire à 3 % en premium.
 - Refaire la simulation avant de changer chances, remboursements, prix ou contenu d'une saison.
 
-## Niveau de compte (#728, barème proposé le 21/12/2026, à valider)
+## Niveau de compte (#728, barème validé le 21/12/2026)
 
-**Proposition de l'étape 1, pas encore validée par l'utilisateur, pas encore codée.** Principe validé le 15/12/2026 :
-séparer **progresser** (XP sans plafond) et **gagner de la monnaie** (dollars, plafonnés par manche). Le niveau ne donne
-aucun avantage de jeu (dégâts, armement, plafonds de dollars inchangés). Décisions déjà prises : une caisse gratuite tous
-les 5 niveaux plus un titre (pas de bordure de nom) ; place en fin de manche comptée seulement avec au moins 2 vrais
-joueurs, bots exclus du classement (réutilisée par #729).
+Principe validé le 15/12/2026 : séparer **progresser** (XP sans plafond) et **gagner de la monnaie** (dollars, plafonnés
+par manche). Le niveau ne donne aucun avantage de jeu (dégâts, armement, plafonds de dollars inchangés). Décisions de
+l'utilisateur (21/12/2026, sur les recommandations de la simulation ci-dessous) :
 
-### Sources d'XP (proposées)
+- **Barème** d'XP ci-dessous, **courbe B** (400 + 40 XP par niveau, sans plafond).
+- **Caisse de palier** : basique tous les 5 niveaux, **premium à la place aux multiples de 25**.
+- **Remise** : la caisse est gardée (`progress.crates`) et s'ouvre au shop avec la roulette existante (bouton OUVRIR
+  GRATUITEMENT) ; l'écran de fin de manche n'affiche que le passage de niveau et la caisse à ouvrir.
+- **Titres** : 1 RECRUE, 10 SURFEUR, 20 TIREUR, 30 VÉTÉRAN, 40 ÉLITE, 50 AS, 75 MAÎTRE, 100 LÉGENDE (traduits en
+  anglais). Pas de bordure de nom.
+- **Niveau visible des autres** : dans le classement Tab seulement, discret ; pas dans le kill feed ni sur l'écran de
+  fin.
+- **Bots** : manche jouée 100 XP, kills de bots à moitié, pas d'XP de place sans un autre vrai joueur (bots exclus du
+  classement qui sert à la place, réutilisé par #729).
+
+**Règle : l'XP et le niveau ne se vendent jamais** (ni Robux, ni gemmes, ni boost d'XP payant) : sinon la caisse de
+palier redevient un objet aléatoire payant (voir « Objet aléatoire payant ? » ci-dessous).
+
+### Sources d'XP
 
 | Source | XP | Note |
 |---|---|---|
@@ -185,7 +197,7 @@ ne paie pas plus qu'une partie contre des joueurs.
 XP moyenne par manche (simulation ci-dessous) : AFK 0 ; seul contre des bots 155 (moyen) à 164 (expert) ; partie
 faible 173 ; partie moyenne 264 ; très bonne partie 371.
 
-### Courbe : XP pour passer du niveau n à n + 1 (recommandée : B)
+### Courbe : XP pour passer du niveau n à n + 1 (retenue : B)
 
 | Courbe | Coût du niveau n → n + 1 | XP cumulée niv. 5 / 10 / 20 / 50 / 100 | Verdict |
 |---|---|---|---|
@@ -212,22 +224,23 @@ En calendrier, courbe B : occasionnel (1 h/semaine) niveau 5 dès la 1re heure, 
 quotidien (1 h/jour) 24 la 1re semaine, 102 en 12 semaines, 222 en un an ; régulier (3 h/jour) 47 la 1re semaine, 391
 en un an. Cibles du brief tenues : 1er niveau en 2 manches, niveau 5 (première caisse) en 7 à 10 manches.
 
-### Paliers (proposés)
+### Paliers
 
-- **Caisse gratuite tous les 5 niveaux** (décision). Question ouverte : laquelle (voir « Impact » : une basique ne vaut
-  qu'une manche de dollars). Proposition : **basique** aux niveaux 5, 10, 15, 20, **premium** aux multiples de 25 (à la
-  place de la basique).
-- **Titre** (décision) : un titre tous les 10 niveaux, montré sous le niveau ; liste à valider avec l'utilisateur
-  (textes visibles, FR et EN).
-- **Plafond des caisses de palier** : pas de plafond explicite, la courbe B le fait (au plus une caisse par manche : un
-  palier coûte 5 niveaux, jamais atteints en une manche après le niveau 5). Une caisse de palier est donnée une seule
-  fois par niveau atteint (idempotent, étape 2).
+- **Caisse gratuite tous les 5 niveaux** : **basique** aux niveaux 5, 10, 15, 20…, **premium** aux multiples de 25 (à la
+  place de la basique), de la saison en vente (`ShopCatalog.CRATES`, gamme `range`). Ouverte au shop : même tirage,
+  même roulette et même remboursement d'un doublon en dollars qu'un achat, sans débit.
+- **Titre** : le plus haut atteint parmi ceux de la liste (`LevelRules.TITLES`), sous le niveau dans la barre du menu
+  et sur l'écran de fin de manche.
+- **Plafond des caisses de palier** : pas de plafond explicite, la courbe le fait (un palier coûte 5 niveaux, jamais
+  atteints en une manche après le niveau 5). Garde-fou du format : 999 caisses en attente par gamme. Une caisse n'est
+  donnée qu'une fois par niveau (`progress.rewarded`, plus haut niveau récompensé), même si la courbe change.
 
 ### Impact sur l'économie (`tools/economy/simulate_levels.luau`)
 
 `lune run tools/economy/simulate_levels.luau` (~4 min) : 400 joueurs par profil sur 52 semaines, graine 728, manches
 types de `simulate_dollars.luau` (kills en loi de Poisson, **non mesurés**), dollars avec les vraies règles
-(`EconomyRules`), barème d'XP et courbes candidats écrits dans le script (à remplacer par `LevelRules` à l'étape 2).
+(`EconomyRules`). Le barème d'XP et les trois courbes comparées sont écrits dans le script : le barème et la courbe B y
+sont les mêmes que `LevelRules` ; changer l'un, c'est changer l'autre et refaire la simulation.
 
 Le repère du brief (« ~500 crédits, ~1 € » et plafond de 250 crédits par jour) date d'avant #736 : il n'y a plus de
 crédits ni de plafond du jour. Comparaison faite avec les deux gammes d'aujourd'hui :
@@ -274,6 +287,42 @@ Une caisse de palier, basique ou premium, peut donc être donnée et ouverte par
   courbe B (~27 premium par an), à surveiller avec l'événement de passage de niveau.
 - Paliers rapides au début (régulier : 9 caisses la 1re semaine) : voulu pour l'accroche, peu coûteux en basiques.
 - Missions (#731) qui donneraient de l'XP : rapprochent les paliers ; refaire la simulation avant.
+
+### Code et enregistrement
+
+- Règles pures : `src/shared/LevelRules.luau` (barème, courbe, paliers, titres, format `progress`, crédit d'une manche,
+  caisse retirée, jauge) ; serveur : `src/server/LevelService.luau` ; bilan de manche mesuré par `DollarGains.onRoundEnd`
+  (manche jouée #401, kills de joueurs et de bots, humains battus dont la manche est jouée), même au plafond de dollars.
+  L'XP ne dépend d'aucune déclaration du client. Rien sur un serveur d'entraînement. Le suivi des kills et du temps en
+  vie est celui des dollars : couper `EconomyRules.EARNING_ENABLED` coupe aussi l'XP.
+- **Enregistrement** : clé `progress` de `PlayerInventory_v1` (`xp` totale, `rewarded`, `crates.basic`,
+  `crates.premium`, `rounds` : clés des 20 dernières manches créditées), **schéma 5** (`InventoryRules.SCHEMA_VERSION`).
+  Un enregistrement 4 se relit avec la progression de départ et se réécrit en 5. Une progression mal formée coupe la
+  sauvegarde (jamais écrasée). **Publication : « Shut Down All Servers »**, sinon un serveur d'avant refuse les
+  enregistrements réécrits en 5 (sauvegarde coupée chez lui) au lieu d'effacer la progression.
+- **Idempotence** : chaque fin de manche a une clé (id du serveur + numéro de manche) ; l'opération de la transaction
+  (`LevelRules.applyRound`) refuse une clé déjà dans `rounds` (`duplicate`) : une fin de manche rejouée, deux serveurs
+  ou un nouvel essai après une écriture passée mais signalée en échec ne créditent qu'une fois. Une écriture en échec
+  est retentée 3 fois (5 s d'écart) tant que le joueur est là.
+- **Caisse de palier** : remote `OpenTierCrate` (id de la caisse affichée au shop) → `LevelService.openTierCrate` (une
+  ouverture en vol par joueur, comme un achat ; coupée avec le shop, `disabled`) : refus `none` sans caisse de cette
+  gamme, puis tirage serveur et une transaction qui retire la caisse (`LevelRules.takeCrate`, relue sur le stocké : une
+  caisse ouverte sur un autre serveur entre-temps est refusée `none`) et donne le skin ou rembourse le doublon en
+  dollars. `PaidRandomPolicy` n'est pas consulté : caisse gagnée, pas payée.
+- Attributs informatifs du Player : `AccountXp`, `AccountLevel` (classement Tab des autres), `TierCratesBasic`,
+  `TierCratesPremium` (publiés avec les soldes), `RoundXp` (XP de la dernière manche, posé après l'écriture, effacé à
+  l'apparition dans une manche active).
+- **Studio** : attribut Player `DebugXp` (nombre, contexte serveur) crédité par la vraie transaction (clé de debug),
+  puis remis à nil ; lignes `[LevelService]`. Sans accès aux API : progression de session, jamais écrite. Un playtest
+  écrit dans la vraie DataStore (piège ci-dessus, « Un playtest Studio écrit dans les vraies DataStores ») : le
+  compte qui teste passe en schéma 5 ; restaurer la sauvegarde avant d'arrêter (fait pour la vérification du
+  21/12/2026).
+- Tests : `tests/specs/LevelRules.spec.luau` (barème, AFK, place sans autre vrai joueur, XP au-delà du plafond de dollars,
+  courbe, paliers, titres, format, idempotence, jauge), `tests/specs/InventoryRules.spec.luau` (« niveau de compte,
+  schéma 5 » : migration depuis 4, fusion, refus), `tests/specs/DollarGains.spec.luau` (« bilan de manche »),
+  `tests/specs/WalletStore.spec.luau` (« Niveau de compte » : écriture, sessions et serveurs, AFK, manche rejouée, deux
+  serveurs, écriture en échec ou passée signalée en échec, caisse au niveau 5 et 25, ouverture, doublon, autre
+  serveur, joueur restreint).
 
 ## Interrupteur du shop (#744, coupé du 15/12/2026 au 21/12/2026 ; rallumé par #730)
 

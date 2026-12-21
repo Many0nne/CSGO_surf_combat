@@ -286,6 +286,7 @@ local resultGaugeFill: Frame
 local resultLevelNote: TextLabel
 local levelPaintToken = 0 -- jeton de la dernière animation de la jauge (une animation dépassée s'arrête)
 local levelAnimatedGain: number? = nil -- gain déjà animé sur cet écran de fin (pas rejoué à chaque repeinte)
+local levelTween: Tween? = nil -- remplissage en cours de la jauge, annulé avant tout autre
 -- Vote de la map suivante (#721), ou la map suivante seule sans vote, sur le grand bloc
 local resultVote: MapVotePanel.Panel? = nil
 local mapTitle: Frame
@@ -1247,6 +1248,15 @@ local function setResultLevel(level: number)
 	Locale.apply(resultLevelTitle, LevelRules.titleOf(level))
 end
 
+-- Cette méthode permet d'arrêter le remplissage en cours de la jauge de fin de manche lorsqu'un autre segment ou une
+-- autre peinture le remplace (un tween laissé en vol finirait par-dessus la nouvelle valeur).
+local function stopLevelTween()
+	if levelTween then
+		levelTween:Cancel()
+		levelTween = nil
+	end
+end
+
 -- Cette méthode permet de peindre le niveau de compte de l'écran de fin (#728) lorsque l'écran s'affiche ou que le
 -- serveur publie l'XP de la manche : jauge figée sans gain écrit, sinon remplie une fois de l'XP d'avant à celle
 -- d'après, niveau par niveau, puis la note du passage de niveau (caisse à ouvrir au shop). Masqué sans XP chargée.
@@ -1261,7 +1271,12 @@ local function paintLevel()
 	end
 	local gain = LocalLevel.roundXp()
 	if gain == nil then
+		-- Gain déjà montré sur cet écran puis effacé (réapparition) : l'écran garde ce qu'il a montré
+		if levelAnimatedGain ~= nil then
+			return
+		end
 		levelPaintToken += 1
+		stopLevelTween()
 		local level, part = LevelRules.gauge(xp)
 		setResultLevel(level)
 		resultGaugeFill.Size = UDim2.fromScale(part, 1)
@@ -1275,6 +1290,7 @@ local function paintLevel()
 	end
 	levelAnimatedGain = gain
 	levelPaintToken += 1
+	stopLevelTween()
 	local mine = levelPaintToken
 	local before = math.max(xp - gain, 0)
 	local steps = LevelRules.gaugeSteps(before, xp)
@@ -1293,14 +1309,21 @@ local function paintLevel()
 				return
 			end
 			setResultLevel(step.level)
+			stopLevelTween()
 			resultGaugeFill.Size = UDim2.fromScale(step.from, 1)
 			local tween = TweenService:Create(
 				resultGaugeFill,
 				TweenInfo.new(stepTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 				{ Size = UDim2.fromScale(step.to, 1) }
 			)
+			levelTween = tween
 			tween:Play()
 			task.wait(stepTime)
+		end
+		if mine == levelPaintToken then
+			-- Fin exacte du dernier segment, même si le tween n'a pas fini son dernier pas
+			stopLevelTween()
+			resultGaugeFill.Size = UDim2.fromScale(steps[#steps].to, 1)
 		end
 		if mine == levelPaintToken and note then
 			Locale.apply(resultLevelNote, note.text, note.args)
