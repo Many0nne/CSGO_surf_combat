@@ -7,7 +7,8 @@
 Usage : uv run tools/anim/redresser.py <dossier> [--coin 0.30,0.12] [--fond 205,205,208]
 
 Chaque PNG du dossier est tourné de 180°, puis le rectangle haut gauche (fraction largeur, hauteur) où tombe la
-notification est recouvert de la couleur du fond. Les fichiers sont réécrits sur place.
+notification est recouvert de la couleur du fond. Les fichiers sont réécrits sur place : ne lancer qu'une fois par dossier (une seconde passe les retournerait
+de nouveau).
 """
 
 import argparse

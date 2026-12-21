@@ -654,7 +654,7 @@ chaque pose tenue 0,45 s avec un repère d'interface (`CoreGui`) dont la couleur
 (R = 20 + 3 × (i % 72), G = 0, B = 60 + 6 × (i // 72)), et un script qui capture la fenêtre en continu
 (`find_window`/`grab` de `capture_server.py`) et enregistre l'image quand le même index est lu deux fois. 294 images
 en une réservation. Usage : `uv run tools/anim/sync_capture.py <dossier> <nombre_images> [x,y]` (pixel du repère,
-défaut 8,8 ; sort en code 1 s'il manque des images après 120 s), à lancer avant le rendu côté Studio. Le côté Studio
+défaut 8,8 ; sort en code 1 s'il manque des images après 60 s + 0,7 s par image), à lancer avant le rendu côté Studio. Le côté Studio
 (JSON temporaire en ModuleScript + cadre `CoreGui` coloré) est à écrire par la tâche et à supprimer avant le commit (#714).
 
 **Prise 3P sans playtest** : en playtest, `DebugPlaytest` ancre le personnage et l'arme disparaît au moindre respawn. En

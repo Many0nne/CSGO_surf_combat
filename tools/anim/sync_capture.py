@@ -8,8 +8,8 @@ Studio tient chaque pose ~0,45 s et affiche un repère (cadre CoreGui) dont la c
 R = 20 + 3 * (i % 72), G = 0, B = 60 + 6 * (i // 72). Ce script capture la fenêtre en continu et enregistre
 l'image i quand le même index est lu deux fois de suite.
 
-Usage : uv run tools/anim/sync_capture.py <dossier> <nombre_images> [x,y]   (x,y : pixel du repère, défaut 8,8 de la
-fenêtre ; délai maximal 120 s). Les fonctions find_window/grab viennent de capture_server.py (copiées ici pour ne pas
+Usage : uv run tools/anim/sync_capture.py <dossier> <nombre_images> [x,y]   (x,y : pixel du repère dans la fenêtre,
+à placer dans le viewport ; défaut 8,8 ; délai maximal 60 s + 0,7 s par image). Les fonctions find_window/grab viennent de capture_server.py (copiées ici pour ne pas
 démarrer son serveur à l'import).
 """
 
@@ -23,7 +23,7 @@ from PIL import Image
 
 u32, g32 = ctypes.windll.user32, ctypes.windll.gdi32
 u32.SetProcessDPIAware()
-MAX_SECONDS = 120
+SECONDS_PER_POSE = 0.7  # 0,45 s de pose tenue + marge de capture
 
 
 # Cette fonction permet de trouver la plus grande fenêtre visible de Studio, lorsqu'on veut la capturer.
@@ -84,12 +84,16 @@ if __name__ == "__main__":
 	os.makedirs(out, exist_ok=True)
 	saved, last = set(), None
 	start = time.time()
-	while len(saved) < total and time.time() - start < MAX_SECONDS:
+	limit = 60 + SECONDS_PER_POSE * total
+	while len(saved) < total and time.time() - start < limit:
 		windows = find_window()
 		if not windows:
 			time.sleep(0.1)
 			continue
 		image = grab(windows[0])
+		if image.width <= spot[0] or image.height <= spot[1]:
+			time.sleep(0.1)
+			continue
 		index = decode(image.getpixel(spot))
 		if index is not None and index == last and index not in saved and index < total:
 			image.save(os.path.join(out, f"{index:04d}.png"))
