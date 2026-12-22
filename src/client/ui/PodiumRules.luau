@@ -88,6 +88,27 @@ function PodiumRules.navLeft(barWidth: number, navWidth: number, minLeft: number
 	return math.max(left, minLeft)
 end
 
+-- Cette méthode permet de choisir le resserrement de la barre lorsque sa largeur ou celle de son contenu change (px de
+-- maquette) : niveau complet, puis niveau réduit à son bloc, puis facteur de réduction de toute la barre. Renvoie
+-- « réduit » et le facteur. Les largeurs reçues sont celles à facteur 1, quel que soit l'état appliqué.
+function PodiumRules.barFit(
+	available: number,
+	fixed: number,
+	fullLevel: number,
+	compactLevel: number
+): (boolean, number)
+	if fixed + fullLevel <= available then
+		return false, 1
+	end
+	local need = fixed + compactLevel
+	local compact = compactLevel < fullLevel
+	if need <= available or need <= 0 then
+		return compact, 1
+	end
+	-- Arrondi au demi pour cent inférieur : les px entiers d'AbsoluteSize ne font pas trembler le facteur
+	return compact, math.max(math.floor(available / need * 200) / 200, 0.1)
+end
+
 -- Mot géant du bloc : posé à 90 px du bord du bloc et 45 px sous son haut dans la maquette (D-Podium.html)
 PodiumRules.OUTLINE_INSET = 90
 PodiumRules.OUTLINE_TOP = 45

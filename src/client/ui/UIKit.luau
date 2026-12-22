@@ -1429,12 +1429,21 @@ end
 
 -- Cette méthode permet de caler la largeur de `target` sur celle de `source` (plus `extra` px de maquette) lorsque le
 -- contenu d'un élément Podium change de taille (texte, langue) ; `onFit(largeur)` suit. Une taille automatique ne sert
--- pas ici : elle boucle avec les éléments inclinés, dont les cadres sont en Scale.
+-- pas ici : elle boucle avec les éléments inclinés, dont les cadres sont en Scale. Un ancêtre rétréci par une UIScale
+-- l'annonce par son attribut « FitScale » (barre du menu, #821).
 function UIKit.fitWidth(target: GuiObject, source: GuiObject, extra: number, onFit: ((number) -> ())?)
 	local function fit()
 		local root = source:FindFirstAncestor("PodiumRoot")
 		local scale = root and root:GetAttribute("Scale")
 		local width = source.AbsoluteSize.X / (if type(scale) == "number" and scale > 0 then scale else 1)
+		local ancestor = source.Parent
+		while ancestor and ancestor ~= root do
+			local shrink = ancestor:GetAttribute("FitScale")
+			if type(shrink) == "number" and shrink > 0 then
+				width /= shrink
+			end
+			ancestor = ancestor.Parent
+		end
 		target.Size = UDim2.new(0, width + extra, target.Size.Y.Scale, target.Size.Y.Offset)
 		if onFit then
 			onFit(width)
