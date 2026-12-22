@@ -523,7 +523,9 @@ règles d'affichage pures dans `LevelRules` (`gauge`, `gaugeSteps`, `cratesBetwe
   `AccountXp` n'est pas publié.
 - **Barre qui manque de place** (#821, `PodiumRules.barFit`) : jamais de chevauchement. Le titre et la jauge se masquent
   d'abord (seul « NIV. n » reste), puis, en dernier recours, onglets et bloc de droite rétrécissent ensemble (`UIScale`).
-  Les largeurs de référence sont prises à facteur 1 et niveau complet, sinon la barre oscille. Un ancêtre rétréci pose
+  Les largeurs de référence sont prises à facteur 1 et niveau complet, sinon la barre oscille. Piège : une largeur
+  mesurée sous `UIScale` puis divisée par le facteur bouge de quelques px (arrondi du texte) ; sans hystérésis, la barre
+  change de facteur à chaque frame (vu en 1000 × 940 : 24 000 changements par seconde). Un ancêtre rétréci pose
   l'attribut `FitScale`, que `UIKit.fitWidth` déduit de ses mesures.
 - **Écran de fin de manche** (`RoundHUD`, `buildResultLevel`/`paintLevel`) : sous les dollars (15 px d'écart), même
   bloc « NIV. n » (39 px), titre (Oswald 600 24), « +N XP » en jaune, jauge de la largeur du tableau (12 px), puis la

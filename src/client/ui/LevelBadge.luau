@@ -138,6 +138,12 @@ function LevelBadge.build(parent: Instance, order: number): Badge
 		notify()
 	end
 	title:GetPropertyChangedSignal("TextBounds"):Connect(fitColumn)
+	local podium = title:FindFirstAncestor("PodiumRoot")
+	if podium then
+		podium:GetAttributeChangedSignal("Scale"):Connect(function()
+			task.defer(fitColumn)
+		end)
+	end
 	task.defer(fitColumn)
 	block:GetPropertyChangedSignal("Size"):Connect(notify)
 	frame:GetPropertyChangedSignal("Visible"):Connect(notify)

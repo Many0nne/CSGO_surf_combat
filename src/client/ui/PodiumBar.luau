@@ -60,6 +60,7 @@ local NOTICE_TOP = P.HeaderHeight + 12
 local NOTICE_CSS = 20
 local NAV_ROBLOX_ZONE = 285 -- zone des boutons Roblox laissée libre (LISEZMOI section 4)
 local NAV_GUARD = 30 -- écart minimal entre le groupe d'onglets et la zone Roblox ou le solde
+local FIT_SLACK = 14 -- marge sur la place disponible : arrondi au px réel des largeurs à petite échelle (#821)
 
 -- Cette méthode permet de poser un onglet en texte (Oswald 500, gris au repos, blanc survolé ou ouvert) lorsque la barre
 -- se construit ; renvoie de quoi le marquer ouvert.
@@ -361,6 +362,8 @@ function PodiumBar.build(root: Frame, tabs: { Tab }, onSelect: (string) -> (), w
 		local gaps = if level.frame.Visible then count else math.max(count - 1, 0)
 		return width + gaps * rowLayout.Padding.Offset
 	end
+	-- Facteur retenu, pour l'hystérésis ; nil après un changement extérieur (écran, « + ») : il repart de zéro
+	local applied: number? = nil
 	-- Groupe d'onglets centré sur l'écran (choix de l'utilisateur : la maquette le pose à x 402), décalé du minimum
 	-- pour laisser libres les boutons Roblox et ne pas toucher le solde ; quand tout ne tient pas, le niveau se réduit à
 	-- son bloc, puis la barre rétrécit (#821 : jamais de chevauchement)
@@ -378,9 +381,10 @@ function PodiumBar.build(root: Frame, tabs: { Tab }, onSelect: (string) -> (), w
 		if row.Visible then
 			rest = walletWidth(scale, shrink)
 			full, compact = level.widths()
-			available -= WALLET_RIGHT + NAV_GUARD
+			available -= WALLET_RIGHT + NAV_GUARD + FIT_SLACK
 		end
-		local isCompact, factor = PodiumRules.barFit(available, navWidth + rest, full, compact)
+		local isCompact, factor = PodiumRules.barFit(available, navWidth + rest, full, compact, applied)
+		applied = factor
 		level.setCompact(isCompact)
 		nav:SetAttribute("FitScale", factor)
 		row:SetAttribute("FitScale", factor)
@@ -397,9 +401,21 @@ function PodiumBar.build(root: Frame, tabs: { Tab }, onSelect: (string) -> (), w
 	level.changed(placeNav)
 	nav:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeNav)
 	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeNav)
-	row:GetPropertyChangedSignal("Visible"):Connect(placeNav)
-	bar:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeNav)
-	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeNav)
+	-- Cette méthode permet de replacer la barre sans hystérésis lorsque l'écran ou le contenu change pour de bon.
+	local function refit()
+		applied = nil
+		placeNav()
+	end
+	row:GetPropertyChangedSignal("Visible"):Connect(refit)
+	bar:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(refit)
+	if plus then
+		plus:GetPropertyChangedSignal("Visible"):Connect(refit)
+	end
+	-- Après un redimensionnement, les tailles changent avant l'attribut d'échelle : recalculer une fois les deux à jour
+	root:GetAttributeChangedSignal("Scale"):Connect(function()
+		task.defer(refit)
+	end)
 	task.defer(placeNav)
 	-- Message ponctuel sous la barre, centré, sur une pastille d'encre
 	local noticeBox = UIKit.frame({
