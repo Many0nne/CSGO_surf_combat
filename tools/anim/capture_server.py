@@ -13,6 +13,7 @@ Usage, depuis la racine du worktree : uv run tools/anim/capture_server.py <dossi
 
 Si Studio refuse la requête (« not in the Assistant HTTP allowlist »), lancer avec CAPTURE_PORT=34990 (port du serveur
 d'export tools/rbxm, déjà autorisé pour localhost) et mettre BASE = "http://localhost:34990" dans studio_render.luau.
+Deux places ouvertes dans Studio : CAPTURE_TITLE="Combat de surf" choisit la fenêtre d'après son titre.
 """
 
 import ctypes
@@ -26,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from PIL import Image
 
 OUT, DATA = sys.argv[1], sys.argv[2]
+TITLE = os.environ.get("CAPTURE_TITLE", "")
 u32, g32 = ctypes.windll.user32, ctypes.windll.gdi32
 u32.SetProcessDPIAware()
 
@@ -66,7 +68,7 @@ def find_window():
 		size = u32.GetWindowTextLengthW(handle)
 		title = ctypes.create_unicode_buffer(size + 1)
 		u32.GetWindowTextW(handle, title, size + 1)
-		if u32.IsWindowVisible(handle) and "Roblox Studio" in title.value:
+		if u32.IsWindowVisible(handle) and "Roblox Studio" in title.value and TITLE in title.value:
 			if process_name(handle).lower() == "robloxstudiobeta.exe":
 				found.append((handle, title.value))
 		return True
