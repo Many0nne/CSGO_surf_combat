@@ -54,6 +54,8 @@ def main():
 				bad.setdefault(d, []).append(round(k["t"], 3))
 		print(name, "défauts de cadrage :", {d: (len(v), v[0], v[-1]) for d, v in bad.items()} or "aucun")
 		marks = [{"t": attacks.MARKERS[name], "name": "Stab Sound"}] if name in attacks.MARKERS else []
+		if name.startswith("Equip"):
+			marks = [{"t": equip.SOUND, "name": "Equip Sound"}]
 		poses[name] = {"name": NAMES[name], "keys": keys, "markers": marks}
 	path = os.path.join(out, "keys_%s.json" % "_".join(wanted))  # un fichier par lot : les lots peuvent tourner en parallèle
 	json.dump(poses, open(path, "w"))

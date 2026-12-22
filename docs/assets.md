@@ -493,7 +493,7 @@ que le karambit et l'OTF : pris tel quel, seuls l'échelle, l'orientation, la d�
   pose pour le balisong, le karambit et l'OTF (#722, FBX gardé dans `worktrees/.briefs/otf-e1/`) : lame hors du poing
   102,6 / 55,9 / 77,6 mm, avant du poing -> pointe 191 / 160 / 158 px (1920 × 1080).
 
-### Balisong en jeu (#725, étape 2 : admin, animations de la M9)
+### Balisong en jeu (#725 : admin seulement)
 
 - **Publié** (créateur 434916384, 2026-12-15) : `Balisong_NOX_Mesh` (Model, 4 MeshParts `Blade`, `SafeHandle`,
   `BiteHandle`, `Latch`) `101946360410342` ; deux jeux de cartes, ids des images dans
@@ -503,7 +503,7 @@ que le karambit et l'OTF : pris tel quel, seuls l'échelle, l'orientation, la d�
   `<x>/Balisong/Balisong_*.png`.
 - **Repère du Model inséré** : Blender (x, y, z) -> Roblox local **(x, z, -y)** : pointe à -Z, dos à +Y, épaisseur sur X
   (pas le (-x, z, y) annoncé par `export_balisong.py`, vérifié sur les positions relatives des pièces).
-- **Montage** (viewmodel = clone de la M9, animations comprises) : la `Handle` est une `Part` **invisible** de 0,2 au
+- **Montage** (viewmodel parti d'un clone de la M9 ; ses animations propres : `docs/animations.md`, « Balisong ») : la `Handle` est une `Part` **invisible** de 0,2 au
   milieu des deux pivots, repère du Model ; elle garde le Motor6D `Handle` (RightHand -> Handle) que les animations de la
   M9 pilotent, seul son `C1` change (`C1 = K⁻¹ · C1_M9`, `K = CFrame.new(0, 0, -0.72) · rot` dans le repère de l'ancienne
   Handle : pointe -Z -> +Z, tranchant -Y -> +X). Les pièces (× 1,3, attribut `KnifeScaled`) pendent à des Motor6D rangés
@@ -515,8 +515,8 @@ que le karambit et l'OTF : pris tel quel, seuls l'échelle, l'orientation, la d�
 - **Prise recalée** : sur l'axe de la M9, l'avant-bras fin couvre z ∈ [-1,90 ; -0,78] (repère de l'ancienne Handle) ;
   l'origine du balisong à -0,72 met l'avant du poing au pivot. Les manches (1,98 stud à × 1,3) vont jusqu'à -2,63 : leur
   queue sort de 0,73 stud de l'arrière du bras, visible quand l'animation montre le bras de dos (estoc, slash).
-  **Défaut connu**, à régler par les animations propres du balisong (pas en reculant le couteau, qui recouvrirait le
-  talon de la lame).
+  Vu avec les pistes de la M9, remplacées le 22/12 par celles du balisong et leur prise, validées par l'utilisateur. Ne pas
+  reculer le couteau : il recouvrirait le talon de la lame.
 - **Taille : A retenue le 15/12** (taille réelle × 1,3, comme le karambit ; c'est l'échelle du `.rbxm`). La variante
   B (× 1,15 de plus) est rejetée par l'utilisateur : « avec B le manche est énorme ».
 - **Mesure au repos** (FOV 90, même caméra, lame hors du poing le long de l'axe) : A 1,72 stud / 325 px en 1080p

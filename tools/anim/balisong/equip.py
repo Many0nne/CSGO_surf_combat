@@ -56,6 +56,10 @@ def fold(course):
 	return 180 - 28 * np.logaddexp(0, (180 - course) / 28)
 
 
+# marqueur lu par le jeu (AnimationSounds.Equip) : son de sortie, à l'instant de la piste M9 jouée jusque-là
+SOUND = 0.3
+
+
 def throw(times):
 	"""Cette méthode permet de rendre la course du manche libre : lancé par la montée du bras, il garde son élan jusqu'à la
 	butée, sans ralentir en chemin, puis un petit rebond."""
