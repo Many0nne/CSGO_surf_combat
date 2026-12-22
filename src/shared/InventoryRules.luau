@@ -510,14 +510,8 @@ InventoryRules.ITEMS = {
 		name = "ZONE",
 		appearance = "zone",
 	},
-	-- COUCHANT sur le karambit (#827, assets/karambit_knife/skins/couchant.py) : en réserve, l'admin seul l'a
-	{
-		id = "skin.karambit.couchant",
-		type = "skin",
-		weapon = "weapon.karambit",
-		name = "COUCHANT",
-		appearance = "couchant",
-	},
+	-- COUCHANT du karambit (`skin.karambit.couchant`, #827) : retiré du catalogue, il est peint sur la lame de l'ancien
+	-- modèle (#695). Fichiers gardés, à refaire sur le nouveau (docs/assets.md) ; un id sauvegardé est ignoré, pas effacé.
 	-- Tenues de personnage (#521) : achetées en gemmes (#736, crédits d'avant ÷ 5 ; portant du shop), l'admin les a toutes ; cartes et tête dans
 	-- assets/rbx/Outfits/<appearance>.rbxm (fabrication : docs/assets.md, « Tenues de personnage »)
 	{

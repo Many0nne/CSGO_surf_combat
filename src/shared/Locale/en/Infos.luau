@@ -24,6 +24,8 @@ return {
 	-- CRÉDITS
 	["Physique inspirée du Source SDK (surf de CS:GO)."] = "Physics inspired by the Source SDK (CS:GO surf).",
 	["MODÈLES 3D"] = "3D MODELS",
+	["« Karambit CS:GO » par Davidgnl7, modifié."] = "“Karambit CS:GO” by Davidgnl7, modified.",
+	["Licence CC BY 4.0 · sketchfab.com/Davidgnl7"] = "CC BY 4.0 license · sketchfab.com/Davidgnl7",
 	["« Butterfly Knife NOX Balisong »"] = "“Butterfly Knife NOX Balisong”",
 	["Par Frobin_G, modifié · CC BY 4.0 · sketchfab.com/frobin"] = "By Frobin_G, modified · CC BY 4.0 · sketchfab.com/frobin",
 

@@ -263,22 +263,20 @@ return function(T, Loader)
 			end
 		end)
 
-		T.it("COUCHANT du karambit (#827) : légendaire en réserve, dans aucune caisse, admin seulement", function()
-			local id = "skin.karambit.couchant"
-			local item = assert(Inventory.item(id), id .. " absent du catalogue")
-			T.expectEqual(item.name, "COUCHANT")
-			T.expectEqual(assert(Shop.rarityOf(item)).id, "legendary")
-			T.expect(table.find(Shop.RESERVE["weapon.karambit"].legendary, "couchant") ~= nil, "pas en réserve")
-			for _, list in { Shop.CRATES, Shop.OFF_SALE } do
-				for _, crate in list do
-					for _, row in Shop.contents(crate, Inventory.ITEMS) do
-						T.expect(row.skin ~= id, id .. " dans la caisse " .. crate.id)
-					end
-				end
+		T.it(
+			"COUCHANT du karambit (#827) : mis de côté avec l'ancien modèle, personne ne peut l'équiper (#695)",
+			function()
+				local id = "skin.karambit.couchant"
+				T.expectEqual(Inventory.item(id), nil, "encore au catalogue")
+				T.expectEqual(Shop.RESERVE["weapon.karambit"], nil, "encore en réserve")
+				local admin = Inventory.resolve({ id }, true)
+				T.expectEqual(admin[id], nil, "l'admin le possède")
+				local saved = { knife = { weapon = "weapon.karambit", skin = id } }
+				local knife = Inventory.resolveEquipped(saved, admin).knife
+				T.expectEqual(knife.weapon, "weapon.karambit")
+				T.expectEqual(knife.skin, nil, "équipement sauvegardé avec COUCHANT")
 			end
-			T.expectEqual(Inventory.resolve(nil, false)[id], nil, "un joueur normal le possède")
-			T.expectEqual(Inventory.resolve(nil, true)[id], true, "l'admin ne le possède pas")
-		end)
+		)
 
 		-- Caisse d'effets retirée de la vente (18/11/2026) : ni en vitrine, ni achetable (`crate` sert l'achat serveur)
 		T.it("caisses hors vente : absentes de la vitrine et introuvables à l'achat", function()

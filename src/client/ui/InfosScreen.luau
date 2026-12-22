@@ -72,10 +72,15 @@ local ABOUT_ADDRESS_CSS = 26
 local SLAB_WORD = "INFOS"
 local DISCORD = "discord.gg/ZwWrnVG2ar"
 
--- Crédits affichés. Un modèle CC BY doit citer titre, auteur, licence et modifications (assets/balisong_knife/SOURCE.md)
+-- Crédits affichés. Un modèle CC BY doit citer titre, auteur, licence et modifications (SOURCE.md de son asset)
 type Credit = { label: string, text: string, detail: string? }
 local CREDITS: { Credit } = {
 	{ label = "PHYSIQUE", text = "Physique inspirée du Source SDK (surf de CS:GO)." },
+	{
+		label = "MODÈLES 3D",
+		text = "« Karambit CS:GO » par Davidgnl7, modifié.",
+		detail = "Licence CC BY 4.0 · sketchfab.com/Davidgnl7",
+	},
 	{
 		label = "MODÈLES 3D",
 		text = "« Butterfly Knife NOX Balisong »",

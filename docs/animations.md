@@ -463,6 +463,23 @@ le couteau de base) : cette section reste comme retour d'expérience, les fichie
   tuent pendant la mesure : poser un `ForceField`). Ce qui marche : figer la piste dans un appel MCP (`AdjustSpeed(0)`,
   `TimePosition`), lire la pose dans l'appel suivant. Écart mesuré : 0,001 stud sur la main droite.
 
+## Caler un repos de CS:GO à 90° de FOV (#695)
+
+CS:GO dessine le karambit à ≈ 45-55° de FOV vertical, le jeu à 90°. **Des points justes ne suffisent pas** : l'ancienne
+Idle avait l'ergot à 1 px et la pointe à 25 px de la référence, et se lisait pourtant « plate, grosse lame, petit anneau ».
+
+- **Reconstruire d'abord la pose de la référence**, FOV libre, sur points et contours de lame. Elle donne toute la forme
+  visée, parties cachées par le gant comprises, et des cibles mesurables.
+- **Mesurer ce que l'œil lit** : direction du bout de la lame (référence 86°, ancienne Idle 110°) et rapport des aires
+  lame / trou de l'anneau (3,2 contre 7,1).
+- **Cause : la profondeur.** Sur CS:GO la pointe est plus loin que l'anneau (rapport 1,09) ; à 90°, le calage sur les
+  points la met plus près (0,87), donc la lame grossit. Agrandir ou éloigner l'ensemble n'y change rien.
+- **Une seule pose ne peut pas tout tenir** : place, tailles et courbure se compensent. Livrer des variantes qui
+  privilégient chacune un critère, chiffrées, plutôt qu'un seul « meilleur » ajustement.
+- **Bras fin** : axe X du bras le long du manche (sinon section en losange), manche entièrement dans la boîte (sinon il
+  perce la face avant), lame et anneau dégagés par rayons œil → point.
+- **Vérifier l'origine d'un recadrage avant d'en lire des pixels** : une pointe notée à y = 523 était à 501.
+
 ## Karambit : poing rigide (#695)
 
 Prise du repos R8 : l'avant-bras fin passe devant le manche et tient lieu de poing. Une pose
@@ -880,6 +897,29 @@ qui arrive presque arrêtée sur la première clé. Préférer peu de nœuds ré
   coins du coude passent sous le bord bas de 3,25 à 5,25.
 - **Stab, tenue en haut** (7 à 13, couteau hors champ) : bras incliné à 48–56° contre 77° pour la réf., pour garder la
   coupe hors du cadre en prise E centrée.
+
+### Idle plus loin, gestes reportés (23/12, pistes en jeu)
+
+La pose de repos a été recalée sur CS:GO (couteau environ 17 % plus petit, variante C retouchée) et les cinq gestes
+reportés sur elle, validés en vidéo puis publiés. Ids : `export/ids.json`.
+
+**`export/anim_<Piste>.json` et ses `.rbxm` font foi.** Les générateurs plus anciens (`inspect_raccords.py`,
+`stab_descente.py`, `attack_exit.py`, `inspect_track.py`) repartent de l'ancienne Idle : relancer l'un d'eux remet sa
+piste à l'ancienne place. Les scripts du report (`retarget.py`, `fenetres.json`) sont hors dépôt, dans
+`worktrees/.briefs/karambit-695-modele/anim`.
+
+- **Changer d'Idle sans changer le geste** : couteau et bras reculent ensemble le long de la ligne œil → manche, à
+  échelle constante sur toute la piste. Effacer le recul au cœur du geste faisait grossir le couteau quand le coup partait.
+- **Reculer le bras rapproche sa coupe du cadre** : pièce `RightUpperArm` glissée de 0,62 stud dans son axe (au-delà de
+  0,65, un sillon se voit au raccord), et bras incliné de 0,5 à 2,5° sur trois pistes.
+- **Vérifié en jeu** : poses jouées par les assets publiés à ≤ 0,03 stud des vidéos (0,09 au départ de Shoot), durées et
+  marqueurs inchangés.
+- **Défauts gardés (décision de l'utilisateur)** : coupe du bras visible au Stab, manche posé devant le bras sur Equip et
+  Stab.
+- **`install_anims.luau` ne touche pas au Motor6D `Handle`** : son `C1` porte le recalage du mesh CS:GO. L'ancienne version
+  le remettait à la valeur de `rig_knife.json` et décalait le couteau de 0,018 stud.
+- **Mesurer une pose en partie** : `Stop` sur une piste figée (`AdjustSpeed(0)`) ne l'arrête pas, elle reste mélangée à la
+  suivante (50/50, écarts de plusieurs studs). Faire `AdjustSpeed(1)` puis `Stop(0)`, et attendre avant la mesure.
 
 ## MIASMA (#694) : Idle et Equip
 
