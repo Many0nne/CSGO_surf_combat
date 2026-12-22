@@ -60,6 +60,7 @@ local AnalyticsClient = require(script.systems.analytics.AnalyticsClient)
 local MainMenu = require(script.ui.MainMenu)
 local ShopScreen = require(script.ui.ShopScreen)
 local InGameMenu = require(script.ui.InGameMenu)
+local BountyBanner = require(script.ui.BountyBanner)
 local ChatFeed = require(script.ui.ChatFeed)
 
 local player = Players.LocalPlayer
@@ -219,6 +220,8 @@ FootstepSounds.init(GameStateController.getState)
 ShotEffects.init(GameStateController.getState)
 -- Mise à prix (#825) : couronne, aura et traînée du marqué, en partie seulement
 BountyMark.init(GameStateController.getState)
+-- Ses annonces à l'écran : marquage, chute
+BountyBanner.init()
 -- Musique de fond (#286) : coupée par défaut ; un volume au menu, un en partie, baissée pendant les annonces vocales
 MusicPlayer.init(GameStateController.getState, KillAnnouncer.isSpeaking)
 -- Douilles éjectées à l'ouverture de culasse (#237) : les nôtres héritent de notre vitesse, celles des autres partent

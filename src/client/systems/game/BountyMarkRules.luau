@@ -2,34 +2,14 @@
 -- (tests/specs/BountyMarkRules.spec.luau). Une couronne au-dessus de la tête, une légère aura et une traînée.
 local BountyMarkRules = {}
 
--- Rendu d'une variante : forme de la couronne (BountyCrown), sa largeur en studs (de près) et son plancher de loin (px
--- d'un écran de REFERENCE_HEIGHT px, même part de l'écran partout), sa rotation (radians/s), l'aura du marqué :
--- « outline » liseré autour du corps, « dust » paillettes qui montent, « rays » rayons derrière lui
-export type Variant = {
-	crown: "royal" | "imperial" | "solar",
-	studs: number,
-	pixels: number,
-	spin: number,
-	aura: "outline" | "dust" | "rays",
-}
-
-BountyMarkRules.VARIANTS = {
-	A = { crown = "royal", studs = 2.5, pixels = 38, spin = 0.8, aura = "outline" },
-	B = { crown = "imperial", studs = 2.5, pixels = 38, spin = 0.8, aura = "dust" },
-	C = { crown = "solar", studs = 2.5, pixels = 38, spin = 0.8, aura = "rays" },
-} :: { [string]: Variant }
-BountyMarkRules.DEFAULT = "A"
--- Attributs de Workspace, Studio seulement : variante montrée (« A », « B », « C ») et couleur de la traînée
--- (« or », « rouge »)
-BountyMarkRules.DEBUG_ATTRIBUTE = "DebugBountyMark"
-BountyMarkRules.DEBUG_TRAIL_ATTRIBUTE = "DebugBountyTrail"
-
-BountyMarkRules.TRAIL_COLORS = {
-	["or"] = Color3.fromRGB(255, 190, 50),
-	rouge = Color3.fromRGB(226, 58, 40), -- UITheme.Colors.HitRed
-} :: { [string]: Color3 }
-BountyMarkRules.TRAIL_DEFAULT = "or"
--- Traînée (choix de l'utilisateur, 22/12/2026) : largeur au personnage (studs), plancher de loin (px), durée d'un point
+-- Couronne ouverte à liseré doré et traînée d'or : choix de l'utilisateur, 22/12/2026
+-- Largeur de la couronne en studs (de près) et son plancher de loin (px d'un écran de REFERENCE_HEIGHT px, même part de
+-- l'écran partout), rotation (radians/s)
+BountyMarkRules.CROWN_STUDS = 2.5
+BountyMarkRules.CROWN_PIXELS = 38
+BountyMarkRules.CROWN_SPIN = 0.8
+BountyMarkRules.TRAIL_COLOR = Color3.fromRGB(255, 190, 50)
+-- Traînée : largeur au personnage (studs), plancher de loin (px), durée d'un point
 -- (s : sa longueur suit la vitesse), transparence au départ
 BountyMarkRules.TRAIL_WIDTH = 1.6
 BountyMarkRules.TRAIL_PIXELS = 6
@@ -58,23 +38,9 @@ BountyMarkRules.TRAIL_LIFETIME_MIN = 0.1
 -- Vitesse (studs/s) au-delà de laquelle un déplacement est un téléport (prison, #743) : le jeu plafonne à 594
 BountyMarkRules.TELEPORT_SPEED = 900
 
--- Cette méthode permet de choisir la variante à montrer lorsque la marque se pose : celle demandée si elle existe,
--- sinon celle par défaut.
-function BountyMarkRules.variant(name: any): Variant
-	return (type(name) == "string" and BountyMarkRules.VARIANTS[name])
-		or BountyMarkRules.VARIANTS[BountyMarkRules.DEFAULT]
-end
-
 -- Cette méthode permet de savoir si la marque se montre lorsque l'écran du joueur change : en partie seulement.
 function BountyMarkRules.shownIn(state: string?): boolean
 	return state == "IN_ROUND" or state == "DEAD"
-end
-
--- Cette méthode permet de choisir la couleur de la traînée lorsque la marque se pose : celle demandée si elle existe,
--- sinon celle par défaut.
-function BountyMarkRules.trailColor(name: any): Color3
-	return (type(name) == "string" and BountyMarkRules.TRAIL_COLORS[name])
-		or BountyMarkRules.TRAIL_COLORS[BountyMarkRules.TRAIL_DEFAULT]
 end
 
 -- Cette méthode permet de calculer la taille (studs) que couvrent `pixels` px d'un écran de REFERENCE_HEIGHT px à
@@ -84,9 +50,9 @@ local function studsFor(pixels: number, distance: number): number
 end
 
 -- Cette méthode permet de calculer la largeur de la couronne (studs) lorsque le marqué est à `distance` studs : à
--- l'échelle du joueur de près, puis plus grande de loin pour garder `pixels` px à l'écran.
-function BountyMarkRules.crownWidth(variant: Variant, distance: number): number
-	return math.max(variant.studs, studsFor(variant.pixels, distance))
+-- l'échelle du joueur de près, puis plus grande de loin pour garder CROWN_PIXELS px à l'écran.
+function BountyMarkRules.crownWidth(distance: number): number
+	return math.max(BountyMarkRules.CROWN_STUDS, studsFor(BountyMarkRules.CROWN_PIXELS, distance))
 end
 
 -- Cette méthode permet de rapprocher la position suivie (`offset`) du dessus de la tête (`goal`) lorsqu'une frame de

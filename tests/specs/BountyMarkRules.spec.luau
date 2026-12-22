@@ -1,31 +1,16 @@
--- BountyMarkRules (#825) : variantes de la marque, couronne lisible de loin, écrans où elle se montre, téléport reconnu.
+-- BountyMarkRules (#825) : couronne et traînée lisibles de loin, écrans où elle se montre, téléport reconnu.
 return function(T, Loader)
 	local loader = Loader.new()
 	local Rules = loader:require("src/client/systems/game/BountyMarkRules")
 	local Config = loader:require("src/shared/MovementConfig")
 
 	T.describe("BountyMarkRules", function()
-		T.it("variante demandée, sinon celle par défaut", function()
-			T.expectEqual(Rules.variant("C"), Rules.VARIANTS.C)
-			T.expectEqual(Rules.variant(nil), Rules.VARIANTS[Rules.DEFAULT])
-			T.expectEqual(Rules.variant("Z"), Rules.VARIANTS[Rules.DEFAULT])
-			T.expectEqual(Rules.variant(3), Rules.VARIANTS[Rules.DEFAULT])
-		end)
-
-		T.it("couleur de traînée demandée, sinon celle par défaut", function()
-			T.expectEqual(Rules.trailColor("rouge"), Rules.TRAIL_COLORS.rouge)
-			T.expectEqual(Rules.trailColor(nil), Rules.TRAIL_COLORS[Rules.TRAIL_DEFAULT])
-			T.expectEqual(Rules.trailColor("vert"), Rules.TRAIL_COLORS[Rules.TRAIL_DEFAULT])
-		end)
-
 		T.it("couronne : à l'échelle du joueur de près, plancher en px de loin", function()
-			for name, variant in Rules.VARIANTS do
-				T.expectEqual(Rules.crownWidth(variant, 5), variant.studs, name)
-				-- Un personnage fait un peu plus de 5 studs : jamais plus large que lui jusqu'à 40 studs
-				T.expect(Rules.crownWidth(variant, 40) < 5, name)
-				-- 400 studs au FOV vertical 90° : 800 studs visibles sur la hauteur de l'écran
-				T.expectNear(Rules.crownWidth(variant, 400) * 1080 / 800, variant.pixels, 0.01)
-			end
+			T.expectEqual(Rules.crownWidth(5), Rules.CROWN_STUDS)
+			-- Un personnage fait un peu plus de 5 studs : jamais plus large que lui jusqu'à 40 studs
+			T.expect(Rules.crownWidth(40) < 5)
+			-- 400 studs au FOV vertical 90° : 800 studs visibles sur la hauteur de l'écran
+			T.expectNear(Rules.crownWidth(400) * 1080 / 800, Rules.CROWN_PIXELS, 0.01)
 		end)
 
 		T.it(

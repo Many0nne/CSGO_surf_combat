@@ -1,7 +1,7 @@
 -- Marque du joueur mis à prix (#825), vue par les autres : couronne en volume au-dessus de sa tête (BountyCrown), légère
--- aura et traînée. Le marqué vient de l'attribut BountyRules.ATTRIBUTE de ReplicatedStorage, publié par le serveur : un
+-- aura (liseré doré du corps) et traînée d'or. Le marqué vient de l'attribut BountyRules.ATTRIBUTE de ReplicatedStorage, publié par le serveur : un
 -- joueur arrivé après l'annonce le lit aussi. Le marqué ne voit pas sa propre marque.
--- Tout est construit une fois, puis déplacé d'un marqué à l'autre. Par frame, deux pièces ancrées suivent le marqué
+-- Tout est construit une fois, puis déplacé d'un marqué à l'autre. Par frame, une seule pièce ancrée suit le marqué
 -- (`follow`) ; le reste (ligne de vue, taille) se contrôle 10 fois par seconde. Le décor cache la marque (rien n'est
 -- AlwaysOnTop), et elle s'éteint quand ni la tête ni le corps ne sont en vue : la couronne ne dépasse pas d'un muret et
 -- sa lumière ne passe pas un mur. Réglages dans BountyMarkRules.
@@ -24,9 +24,8 @@ local BountyMark = {}
 BountyMark.INSTANCE_NAME = "BountyMark"
 
 local BIND_NAME = "BountyMark"
--- Images du moteur : étoile à quatre branches (éclats), rayons
+-- Image du moteur : étoile à quatre branches (éclats)
 local GLINT_IMAGE = "rbxasset://textures/particles/sparkles_main.dds"
-local RAYS_IMAGE = "rbxasset://textures/glow.png"
 local GOLD = Color3.fromRGB(255, 196, 64)
 
 local localPlayer = Players.LocalPlayer
@@ -35,15 +34,11 @@ local getState: () -> string? = function()
 end
 local trail: Trail
 local folder: Folder
--- Couronne montrée et sa pièce ancrée, forme construite ; volume du corps, qui porte l'aura
+-- Couronne et sa pièce ancrée, nil tant que le modèle n'est pas arrivé ; aura du corps
 local crown: Model? = nil
 local crownBase: BasePart? = nil
-local crownShape: string? = nil
-local body: Part
 local outline: Highlight
-local dust: ParticleEmitter
-local rays: ParticleEmitter
--- Éclats de la couronne, reposés sur elle quand elle change de forme
+-- Éclats de la couronne
 local glints: ParticleEmitter
 -- Liseré sombre de la couronne : l'or se détache aussi du ciel orangé de Ski2
 local rim: Highlight
@@ -52,7 +47,6 @@ local rim: Highlight
 local target: Model? = nil
 local targetRoot: BasePart? = nil
 local targetHead: BasePart? = nil
-local shown = BountyMarkRules.variant(nil)
 local visible = false
 local headOffset = Vector3.zero -- dessus de la tête par rapport à la racine, lissé
 local spin = 0
@@ -64,8 +58,8 @@ local lastCheck = 0
 local loop: thread? = nil
 local started = false
 
--- Cette méthode permet de construire la traînée et l'aura, éteintes, lorsque le client démarre (la couronne l'est à la
--- première pose).
+-- Cette méthode permet de construire la traînée et l'aura, éteintes, lorsque le client démarre (la couronne
+-- attend son modèle, setCrown).
 local function build()
 	folder = Instance.new("Folder")
 	folder.Name = BountyMark.INSTANCE_NAME
@@ -73,6 +67,7 @@ local function build()
 
 	trail = Instance.new("Trail")
 	trail.Name = BountyMark.INSTANCE_NAME
+	trail.Color = ColorSequence.new(BountyMarkRules.TRAIL_COLOR)
 	trail.LightInfluence = 0
 	trail.LightEmission = 0
 	trail.FaceCamera = true
@@ -80,16 +75,6 @@ local function build()
 	trail.Transparency = NumberSequence.new(BountyMarkRules.TRAIL_TRANSPARENCY, 1)
 	trail.Enabled = false
 	trail.Parent = folder
-
-	body = Instance.new("Part")
-	body.Name = "Body"
-	body.Size = Vector3.new(3, 4.5, 3)
-	body.Transparency = 1
-	body.Anchored = true
-	body.CanCollide = false
-	body.CanQuery = false
-	body.CanTouch = false
-	body.CastShadow = false
 
 	outline = Instance.new("Highlight")
 	outline.DepthMode = Enum.HighlightDepthMode.Occluded
@@ -99,51 +84,6 @@ local function build()
 	outline.FillTransparency = 0.9
 	outline.Enabled = false
 	outline.Parent = folder
-
-	dust = Instance.new("ParticleEmitter")
-	dust.Texture = GLINT_IMAGE
-	dust.Color = ColorSequence.new(GOLD)
-	dust.LightEmission = 0.8
-	dust.LightInfluence = 0
-	dust.LockedToPart = true
-	dust.EmissionDirection = Enum.NormalId.Top
-	dust.Rate = 26
-	dust.Lifetime = NumberRange.new(0.8, 1.3)
-	dust.Speed = NumberRange.new(1.5, 2.5)
-	dust.SpreadAngle = Vector2.new(8, 8)
-	dust.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0),
-		NumberSequenceKeypoint.new(0.3, 0.6),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	dust.Enabled = false
-	dust.Parent = body
-
-	-- Rayons derrière le corps (lumière additive : le noir de l'image ne se voit pas) : deux ou trois à la fois, qui se
-	-- relaient en tournant lentement
-	rays = Instance.new("ParticleEmitter")
-	rays.Texture = RAYS_IMAGE
-	rays.Color = ColorSequence.new(GOLD)
-	rays.LightEmission = 1
-	rays.LightInfluence = 0
-	rays.LockedToPart = true
-	rays.ZOffset = -2.5
-	rays.Rate = 1.5
-	rays.Lifetime = NumberRange.new(2)
-	rays.Speed = NumberRange.new(0)
-	rays.Rotation = NumberRange.new(0, 360)
-	rays.RotSpeed = NumberRange.new(-20, 20)
-	rays.Size = NumberSequence.new(7)
-	rays.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.3, 0.3),
-		NumberSequenceKeypoint.new(0.7, 0.3),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	rays.Shape = Enum.ParticleEmitterShape.Sphere
-	rays.ShapePartial = 0
-	rays.Enabled = false
-	rays.Parent = body
 
 	rim = Instance.new("Highlight")
 	rim.DepthMode = Enum.HighlightDepthMode.Occluded
@@ -169,48 +109,28 @@ local function build()
 	glints.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
 end
 
--- Cette méthode permet de lire un attribut de Workspace lorsqu'on compare des rendus dans Studio (nil en jeu publié).
-local function debugAttribute(name: string): any
-	return if RunService:IsStudio() then workspace:GetAttribute(name) else nil
-end
-
 -- Cette méthode permet d'allumer ou d'éteindre couronne et aura lorsque le marqué entre en vue ou en sort ; éteintes,
--- les particules déjà émises disparaissent aussi.
+-- les éclats déjà émis disparaissent aussi.
 local function setVisible(on: boolean)
 	visible = on
 	local model = crown
 	if model then
 		model.Parent = if on then folder else nil
 	end
-	body.Parent = if on then folder else nil
-	outline.Enabled = on and shown.aura == "outline"
-	dust.Enabled = on and shown.aura == "dust"
-	rays.Enabled = on and shown.aura == "rays"
+	outline.Enabled = on
 	rim.Enabled = on
 	if not on then
-		dust:Clear()
-		rays:Clear()
 		glints:Clear()
 	end
 end
 
--- Cette méthode permet d'appliquer la variante montrée (forme, aura, couleur de la traînée) lorsque la marque se pose ou
--- qu'un attribut de debug change dans Studio ; la couronne n'est reconstruite que si sa forme change.
-local function applyVariant()
-	shown = BountyMarkRules.variant(debugAttribute(BountyMarkRules.DEBUG_ATTRIBUTE))
-	trail.Color = ColorSequence.new(BountyMarkRules.trailColor(debugAttribute(BountyMarkRules.DEBUG_TRAIL_ATTRIBUTE)))
-	if crownShape ~= shown.crown then
-		glints.Parent = nil :: any
-		if crown then
-			crown:Destroy()
-		end
-		local model = BountyCrown.build(shown.crown)
-		local base = model.PrimaryPart :: BasePart
-		crown, crownBase, crownShape = model, base, shown.crown
-		crownWidth = 0
-		glints.Parent = model:FindFirstChild(BountyCrown.VOLUME)
-		rim.Adornee = model
-	end
+-- Cette méthode permet de poser la couronne (éclats, liseré sombre) lorsque son modèle est arrivé, même si un marqué est
+-- déjà montré.
+local function setCrown(model: Model)
+	crown, crownBase = model, model.PrimaryPart
+	crownWidth = 0
+	glints.Parent = model:FindFirstChild(BountyCrown.VOLUME)
+	rim.Adornee = model
 	setVisible(visible)
 end
 
@@ -219,7 +139,7 @@ end
 local function fitCrown(position: Vector3)
 	local camera = workspace.CurrentCamera
 	local distance = if camera then (position - camera.CFrame.Position).Magnitude else 0
-	local width = BountyMarkRules.crownWidth(shown, distance)
+	local width = BountyMarkRules.crownWidth(distance)
 	local model = crown
 	if not model or math.abs(width - crownWidth) <= BountyMarkRules.SCALE_STEP * crownWidth then
 		return
@@ -239,7 +159,7 @@ local function headTop(root: BasePart, head: BasePart): Vector3
 	return head.Position - root.Position + Vector3.new(0, head.Size.Y / 2, 0)
 end
 
--- Cette méthode permet de tenir la couronne et l'aura sur le marqué lorsqu'une frame se dessine : au-dessus de sa tête,
+-- Cette méthode permet de tenir la couronne sur le marqué lorsqu'une frame se dessine : au-dessus de sa tête,
 -- lissée (elle saute d'environ 2 studs quand les animations changent), toujours droite, en rotation lente.
 local function follow(dt: number)
 	local root, head, base = targetRoot, targetHead, crownBase
@@ -247,10 +167,9 @@ local function follow(dt: number)
 		return
 	end
 	headOffset = BountyMarkRules.followHead(headOffset, headTop(root, head), dt)
-	spin = (spin + shown.spin * dt) % (2 * math.pi)
+	spin = (spin + BountyMarkRules.CROWN_SPIN * dt) % (2 * math.pi)
 	local gap = Vector3.new(0, BountyMarkRules.CROWN_GAP * crownWidth, 0)
 	base.CFrame = CFrame.new(root.Position + headOffset + gap) * CFrame.Angles(0, spin, 0)
-	body.CFrame = CFrame.new(root.Position)
 end
 
 -- Cette méthode permet d'ajuster la traînée à l'observateur lorsqu'un contrôle passe, seulement si l'écart se voit :
@@ -304,7 +223,6 @@ local function attach(character: Model): boolean
 		attachment.Parent = root
 		attachments[i] = attachment
 	end
-	applyVariant()
 	outline.Adornee = character
 	trailScale = 0
 	trail.Attachment0, trail.Attachment1 = attachments[1], attachments[2]
@@ -421,11 +339,13 @@ function BountyMark.init(stateReader: () -> string?)
 	started = true
 	getState = stateReader
 	build()
+	task.spawn(function()
+		local model = BountyCrown.create()
+		if model then
+			setCrown(model)
+		end
+	end)
 	ReplicatedStorage:GetAttributeChangedSignal(BountyRules.ATTRIBUTE):Connect(refresh)
-	if RunService:IsStudio() then
-		workspace:GetAttributeChangedSignal(BountyMarkRules.DEBUG_ATTRIBUTE):Connect(applyVariant)
-		workspace:GetAttributeChangedSignal(BountyMarkRules.DEBUG_TRAIL_ATTRIBUTE):Connect(applyVariant)
-	end
 	refresh()
 end
 

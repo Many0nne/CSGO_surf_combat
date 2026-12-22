@@ -361,6 +361,23 @@ else
 		end
 	end
 end
+-- Couronne de mise à prix (#825) : pièces fusionnées par couleur, base et volume que BountyMark et BountyCrown lisent
+local crownModel = props and props:FindFirstChild("Crown")
+if not crownModel then
+	fail("ReplicatedStorage.Props.Crown absent (couronne de mise à prix)")
+else
+	for _, partName in { "Gold", "GoldLit", "GoldDark", "Pearls", "Rubies" } do
+		local part = crownModel:FindFirstChild(partName)
+		if not (part and part.ClassName == "UnionOperation") then
+			fail("Props.Crown." .. partName .. " absent ou pas une union")
+		end
+	end
+	for _, partName in { "Base", "Volume" } do
+		if not crownModel:FindFirstChild(partName) then
+			fail("Props.Crown." .. partName .. " absent")
+		end
+	end
+end
 local crateModel = props and props:FindFirstChild("Crate")
 if not crateModel then
 	fail("ReplicatedStorage.Props.Crate absent (caisse du shop)")

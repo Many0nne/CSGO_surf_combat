@@ -1034,9 +1034,10 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   victimName = "Cible", victimIsBot = true, killerId = <UserId>, killerName = "x", killerIsBot = false, weapon = "AWP",
   headshot = false })` compte un kill du joueur (une ligne de kill feed en plus).
 - **Marque de mise à prix (#825, `src/client/systems/game/BountyMark.luau`, réglages dans `BountyMarkRules`)** : vue
-  des autres joueurs, jamais du marqué. Le crâne de série, essayé d'abord, a été écarté par l'utilisateur : la marque a
-  son propre signe, une **couronne en volume** (`BountyCrown`, assemblage de Parts, aucun asset publié), une légère aura
-  et une traînée (`Trail`) qui part du buste. Trois variantes de forme et d'aura (A, B, C) tant que le choix n'est pas fait.
+  des autres joueurs, jamais du marqué. Choix de l'utilisateur (22/12/2026) : **couronne ouverte en volume** à perles et
+  rubis (`BountyCrown`, modèle `Props.Crown`, cf. `docs/assets.md`), **liseré doré** autour du corps (`Highlight`) et
+  **traînée d'or** (`Trail`) qui part du buste. Écartés : le crâne de série (la marque veut son propre signe), une
+  couronne fermée à velours rouge et paillettes, un emblème à cinq lames et rayons, la traînée rouge.
   - **Matière :** or en `SmoothPlastic` éclairé par trois petites lumières portées par la couronne. En `Neon`, l'or vire
     au jaune citron ou à l'orange et perd son relief ; sans lumière à elle, la couronne est brune à contre-jour. Portée
     des lumières courte : plus longue, elle fait des taches grises sur les rampes. Un `Highlight` sombre (liseré) la
@@ -1050,12 +1051,18 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
     jusqu'à la moitié de l'écran : elle s'efface à 60 % de la distance (`trailLifetime`).
   - **Ligne de vue :** rien n'est `AlwaysOnTop`, et tout s'éteint si ni la tête ni le corps ne sont en vue (2 rayons,
     10 fois par seconde), lumières comprises.
-  - **Coût :** suivi 5 à 9 µs par frame ; changement d'échelle (`ScaleTo`) 0,5 à 1,6 ms selon le nombre de pièces, 10 fois
-    par seconde au plus quand la distance change. Pièces fusionnées par couleur (`UnionAsync`, serveur ou Studio
-    seulement) : 0,07 à 0,11 ms.
-  - Test dans Studio : `BountyId` de ReplicatedStorage (contexte `Server`, id d'un bot, -1…) pose la marque ;
-    `DebugBountyMark` (`A`, `B`, `C`) et `DebugBountyTrail` (`or`, `rouge`) de Workspace (contexte `Client`) changent le
-    rendu à chaud. Une vraie série du serveur réécrit `BountyId`.
+- **Annonces de mise à prix (#825, `src/client/ui/BountyBanner.luau`, file dans `BountyBannerRules`)** : pastille d'encre
+  inclinée à filet jaune, 54 px, Oswald 32, à y 252 (sous la série de kills et la bande de fin de manche, au-dessus du
+  bloc « ÉLIMINÉ »). « X EST MIS À PRIX » ; pastille jaune « TU ES MIS À PRIX » pour le marqué, qui ne voit pas sa
+  couronne ; « SÉRIE DE N BRISÉE PAR Y », en jaune si c'est le joueur. Une à la fois, 2,6 s chacune, dans l'ordre du
+  serveur (chute, puis nouveau marqué). Lunette, menu ouvert ou HUD masqué : l'annonce attend, et s'oublie après 8 s.
+  Hors partie : file vidée.
+- **Obtenir une vraie mise à prix dans Studio** : `workspace.DebugBotsPassive`, trois bots rendus solides
+  (`Humanoid.MaxHealth` et `Health` à 10 000 : l'AWP fait 115 dégâts, 100 PV ne protègent pas) et tous les bots appelés
+  vers le joueur (`DebugBotsGoto`, à renouveler avec une valeur différente) : 5 kills en 1 à 2 minutes ; sans l'appel,
+  aucune en 2 min 30. Une fois un bot marqué, ne garder solide que lui, sinon deux séries se doublent et la marque
+  change de tête. Filtrer les personnages par `IsDescendantOf(workspace)` : des copies taguées `BotCharacter` attendent dans
+  `ServerStorage.HighlightAppearances`.
 - **Hitmarker (#467, `src/client/ui/Hitmarker.luau`, dessin dans `HitShards.luau`)** : quatre éclats d'impact sur les
   diagonales (le réticule en croix de la lunette reste dégagé), pointe vers le centre, base cassée vers l'extérieur ;
   os à ombre noire de 1 px, comme le texte du HUD. À chaque touche confirmée, ils jaillissent de 4 px vers l'extérieur
