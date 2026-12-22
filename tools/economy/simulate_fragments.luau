@@ -4,7 +4,7 @@
 -- les vraies règles (FragmentRules, LevelRules, EconomyRules, MissionRules) ; mêmes manches types que simulate_levels.luau.
 -- Kills et nombre de vrais joueurs par manche : hypothèses, non mesurées.
 -- Lancer depuis la racine du dépôt : lune run tools/economy/simulate_fragments.luau [barème] (`barème` : A, B ou C ; un
--- barème par processus se lance en parallèle, ~20 s chacun)
+-- barème par processus se lance en parallèle, ~30 s chacun)
 local process = require("@lune/process")
 local Loader = require("../../tests/lib/Loader")
 local MissionSim = require("./missions")

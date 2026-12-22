@@ -2923,6 +2923,7 @@ return function(T, Loader)
 			winRound(server, sched, alice, 2)
 			sched.advance(30)
 			T.expectEqual(storedProgress(ds, 1).fragments.count, Fragment.BY_PLACE[1])
+			T.expectEqual(alice.attributes.RoundFragments, Fragment.BY_PLACE[1] .. "|0|", "gain annoncé quand même")
 		end)
 
 		T.it("10 fragments : une caisse basique en attente, ouverte au shop, doublon remboursé", function()
@@ -2930,6 +2931,7 @@ return function(T, Loader)
 			local ds = makeDataStore(sched)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
+			-- Cette méthode permet de créditer des fragments jusqu'à la caisse suivante lorsque le test en a besoin.
 			local function earnCrate()
 				local before = alice.attributes.TierCratesBasic
 				for i = 1, Fragment.PER_CRATE do

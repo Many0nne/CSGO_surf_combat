@@ -96,6 +96,8 @@ function LevelService.creditRound(
 		return "rejected", "invalid"
 	end
 	local status, result = "failed", nil
+	-- Fragments du dernier essai calculé : une écriture passée mais signalée en échec ne rend pas son résultat
+	local added: FragmentRules.Applied? = nil
 	for attempt = 1, RETRIES do
 		if not player.Parent then
 			break
@@ -105,6 +107,7 @@ function LevelService.creditRound(
 			if not progress then
 				return nil, applied
 			end
+			added = applied.fragments
 			record.progress = progress
 			return record, applied
 		end)
@@ -121,7 +124,6 @@ function LevelService.creditRound(
 	local stale = round ~= nil and (spawnedAt[player] or -1) >= round
 	if credited and player.Parent and not stale then
 		player:SetAttribute(LevelRules.ROUND_ATTRIBUTE, gain)
-		local added = if type(result) == "table" then result.fragments else nil
 		player:SetAttribute(FragmentRules.ROUND_ATTRIBUTE, FragmentRules.encodeRound(added, reason))
 	end
 	if status == "ok" then

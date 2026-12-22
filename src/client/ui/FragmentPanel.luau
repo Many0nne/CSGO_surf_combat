@@ -177,7 +177,9 @@ function FragmentPanel.result(parent: GuiObject, width: number, height: number):
 		token += 1
 		local mine = token
 		local steps = RoundEndRules.fragmentSteps(count, round.gained, round.crates)
-		write(RoundEndRules.fragmentNote(round))
+		-- Dix fragments déjà là au départ (caisse retenue au maximum de caisses en attente) : annoncée tout de suite
+		local held = round.crates > 0 and steps[1] == FragmentRules.PER_CRATE
+		write(if held then RoundEndRules.fragmentCrateNote(round.crates) else RoundEndRules.fragmentNote(round))
 		pips.set(steps[1])
 		if #steps == 1 then
 			return

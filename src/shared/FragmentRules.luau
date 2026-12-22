@@ -120,9 +120,8 @@ function FragmentRules.read(raw: any): Fragments
 	return { count = raw.count, day = raw.day, today = raw.today }
 end
 
--- Cette méthode permet d'ajouter les fragments d'une manche lorsque sa transaction s'applique : plafond du jour (remis à
--- zéro au jour suivant ; un serveur en retard compte sur le jour stocké), puis conversion en caisses, `room` au plus (le
--- reste est gardé et converti plus tard). Pure : copie.
+-- Cette méthode permet d'ajouter les fragments d'une manche lorsque sa transaction s'applique : plafond du jour (jour
+-- stocké si le serveur est en retard), puis conversion en `room` caisses au plus, le reste gardé. Pure : copie.
 function FragmentRules.add(raw: any, gain: Gain, room: number): (Fragments, Applied)
 	local fragments = FragmentRules.read(raw)
 	if gain.day > fragments.day then

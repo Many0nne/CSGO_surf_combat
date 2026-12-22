@@ -147,6 +147,7 @@ return function(T, Loader)
 			T.expectEqual(table.concat(Rules.fragmentSteps(0, 2, 1), ","), "8,9,10,0")
 			T.expectEqual(table.concat(Rules.fragmentSteps(5, 0, 0), ","), "5", "gain nul")
 			T.expectEqual(table.concat(Rules.fragmentSteps(13, 4, 0), ","), "9,10,10,10,10", "caisse différée")
+			T.expectEqual(table.concat(Rules.fragmentSteps(3, 1, 1), ","), "10,3", "caisse retenue, donnée plus tard")
 		end)
 	end)
 
