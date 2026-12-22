@@ -203,14 +203,15 @@ def main():
 	knife = np.vstack([mesh[n][0][mesh[n][2]] for n in PIECES]).reshape(-1, 3)
 	knife = knife @ turn - origin
 	result = {}
-	for name, frames in (("repos", frames_of("Idle")), ("inspect", frames_of("Inspect", STEP))):
+	# repos_nu : le repos sans les bras, pour distinguer ce que cache le bras de ce que cache la garde
+	for name, frames in (("repos", frames_of("Idle")), ("repos_nu", frames_of("Idle")), ("inspect", frames_of("Inspect", STEP))):
 		rows = []
 		for fr in frames:
 			pose = rig.pose(fr)
 			m = pose["Handle"]
 			tri = [(knife @ m[:3, :3].T + m[:3, 3]).reshape(-1, 3, 3)]
 			for arm in ARMS:
-				if arm in pose and rig.size[arm].max() > 0.3:
+				if name != "repos_nu" and arm in pose and rig.size[arm].max() > 0.3:
 					tri.append((BOX * rig.size[arm]) @ pose[arm][:3, :3].T + pose[arm][:3, 3])
 			buf = zbuffer(np.ascontiguousarray(np.vstack(tri)), W, H, focal, 0.05)
 			rows.append(seen(np.ascontiguousarray(local_p @ m[:3, :3].T + m[:3, 3]), np.ascontiguousarray(local_n @ m[:3, :3].T), buf, focal, 0.006))

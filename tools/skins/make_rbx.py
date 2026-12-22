@@ -14,9 +14,9 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # Pièces de chaque série de cartes : AWP (même table que les cartes d'origine), karambit (`MAPS_OF` de
-# assets/karambit_knife/skins/common.py) ; la M9 n'a qu'une pièce, Handle
+# assets/karambit_knife/skins/common.py : pas le manche) ; la M9 n'a qu'une pièce, Handle
 AWP_PARTS = json.load(open(os.path.join(ROOT, "assets", "awp", "texture_ids.json")))["_parts"]
-PARTS = {"AWP": AWP_PARTS, "Karambit": {"BLADE": ["Blade", "Frame"], "GRIP": ["Handle", "HandleStuds"]}}
+PARTS = {"AWP": AWP_PARTS, "Karambit": {"BLADE": ["Blade", "Frame"]}}
 PROPS = {"Color": "ColorMapContent", "Rough": "RoughnessMapContent", "Metal": "MetalnessMapContent", "Normal": "NormalMapContent"}
 # Carte facultative : masque de lueur (#487, VITRAIL), la lumière émise prend la couleur de ColorMapContent
 OPTIONAL = {"Emissive": "EmissiveMaskContent"}

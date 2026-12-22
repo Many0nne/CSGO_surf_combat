@@ -121,7 +121,7 @@ return function(T, Loader)
 			end
 		end)
 
-		T.it("un skin de karambit habille les quatre pièces du couteau (#769)", function()
+		T.it("un skin de karambit habille la lame et l'anneau, jamais le manche (#827)", function()
 			local fs = require("@lune/fs")
 			local serde = require("@lune/serde")
 			local dir = "assets/rbx/Skins/Karambit"
@@ -133,7 +133,7 @@ return function(T, Loader)
 						table.insert(parts, child.name)
 					end
 					table.sort(parts)
-					T.expectEqual(table.concat(parts, ","), "Blade,Frame,Handle,HandleStuds", name)
+					T.expectEqual(table.concat(parts, ","), "Blade,Frame", name)
 				end
 			end
 		end)

@@ -3,7 +3,7 @@ peindre quoi que ce soit. Jamais publiée ni cataloguée.
 
 `draw(kn)` dessine la mire sur la toile : cases de 100 px repérées (A1 en haut à gauche), un contour rouge à 20 px à
 l'intérieur du bord, la bande dépliée en orange vif avec les mêmes traits prolongés, une flèche vers la pointe et une
-vers le haut. `distort` la rend comme un modèle d'image : plus petite, décalée, étirée. `paint` recale et pose le tout.
+vers le haut sur la lame. `distort` la rend comme un modèle d'image : plus petite, décalée, étirée. `paint` recale et pose le tout.
 """
 
 import numpy as np
@@ -32,10 +32,15 @@ def draw(kn):
 	for r in range(H // CELL + 1):
 		for c in range(W // CELL + 1):
 			d.text((c * CELL + 52, r * CELL + 52), f"{chr(65 + r)}{c + 1}", fill=(10, 10, 10), font=f, anchor="mm")
-	d.line((700, 760, 2050, 640), fill=(255, 255, 255), width=16)
-	d.polygon([(2110, 635), (2040, 600), (2046, 680)], fill=(255, 255, 255))
-	d.line((1480, 860, 1480, 610), fill=(255, 255, 255), width=16)
-	d.polygon([(1480, 550), (1440, 620), (1520, 620)], fill=(255, 255, 255))
+	ys, xs = np.nonzero(kn.sil_of["Blade"])
+	x0, x1 = xs.min() + 0.18 * np.ptp(xs), xs.min() + 0.72 * np.ptp(xs)
+	mid = [float(np.median(ys[abs(xs - x) < 3])) for x in (x0, x1)]
+	d.line((x0, mid[0], x1 - 40, mid[1]), fill=(255, 255, 255), width=16)
+	d.polygon([(x1 + 20, mid[1]), (x1 - 50, mid[1] - 40), (x1 - 50, mid[1] + 40)], fill=(255, 255, 255))
+	xm = (x0 + x1) / 2
+	col = ys[abs(xs - xm) < 3]
+	d.line((xm, col.max() - 40, xm, col.min() + 90), fill=(255, 255, 255), width=16)
+	d.polygon([(xm, col.min() + 30), (xm - 40, col.min() + 100), (xm + 40, col.min() + 100)], fill=(255, 255, 255))
 	out = np.asarray(im).copy()
 	out[~kn.full] = 255
 	return Image.fromarray(out)
@@ -51,7 +56,7 @@ def distort(im):
 
 
 def paint(kn, path):
-	"""Cette méthode permet de recaler la mire (fichier) et de la poser telle quelle, mate, sur les deux séries de cartes."""
+	"""Cette méthode permet de recaler la mire (fichier) et de la poser telle quelle, mate, sur la lame et l'anneau."""
 	rgb, score = illustration.load(kn, path)
 	print(f"[mire] recouvrement {score:.3f}")
 	exact = np.asarray(draw(kn), np.float64) / 255

@@ -6,9 +6,11 @@
 
 `uv run assets/karambit_knife/skins/paint.py <cuisson> <skin> <sortie> [--flat <profil>]`
 <cuisson> : `blender -b --factory-startup --python tools/skins/bake_maps.py -- <cuisson> --glb <build_skin_model.glb>`.
-Sortie : BLADE_<Carte>.png et GRIP_<Carte>.png (Color, Rough, Metal, Normal), à ranger sous assets/skins/<skin>/Karambit.
---flat : couleur peinte vue de profil, <profil>_A.png (repos) et <profil>_B.png (Inspect).
-Skin « origine » : cartes d'origine telles quelles (comparaison). Skin « mire » : dessine puis dégrade la fausse illustration dans <sortie>/mire.png avant de la poser (test de la chaîne).
+Sortie : BLADE_<Carte>.png (Color, Rough, Metal, Normal), à ranger sous assets/skins/<skin>/Karambit. Le manche garde ses
+cartes d'origine.
+--flat : couleur peinte à sa place sur la toile, <profil>_A.png (repos) et <profil>_B.png (Inspect).
+Skin « origine » : cartes d'origine telles quelles (comparaison). Skin « mire » : dessine puis
+dégrade la fausse illustration dans <sortie>/mire.png avant de la poser (test de la chaîne).
 """
 
 import importlib

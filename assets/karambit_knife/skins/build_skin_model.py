@@ -8,7 +8,7 @@ Repart des pièces de export_cgtrader.py (studs, origine au centre de `Handle`) 
 déterministe, d'où les UV gardés) ; ceux du manche ne changent pas. Le .npz ne contient que des UV : le dépôt est public
 et la licence du modèle n'en permet pas la redistribution, le .blend n'est donc pas versionné.
 <sortie.glb> : agrandi de 1,3 (échelle du couteau dans le viewmodel) ; axes de la Handle du jeu (x épaisseur, y dos,
--z pointe). Matériaux BLADE (Blade, Frame) et GRIP (Handle, HandleStuds), les deux séries de cartes d'un skin (common.py).
+-z pointe). Matériaux BLADE (Blade, Frame : cartes d'un skin, common.py) et GRIP (Handle, HandleStuds : cartes d'origine).
 <lame.fbx> : FBX de `Blade` et `Frame` redépliés, prêt à publier.
 """
 

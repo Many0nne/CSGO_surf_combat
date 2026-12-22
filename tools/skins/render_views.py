@@ -8,7 +8,7 @@ Usage :
   blender -b assets/sniper/Sniper.blend --factory-startup --python tools/skins/render_views.py -- awp <dossier> <sortie>
   blender -b --factory-startup --python tools/skins/render_views.py -- m9 <dossier> <sortie> --glb <m9.glb>
   blender -b --factory-startup --python tools/skins/render_views.py -- karambit <dossier> <sortie> --glb <karambit.glb>
-    (.glb de assets/karambit_knife/skins/build_skin_model.py, cartes BLADE_* et GRIP_*)
+    (.glb de assets/karambit_knife/skins/build_skin_model.py, cartes BLADE_* ; le manche garde ses cartes d'origine)
 Options : --samples N (64), --res LxH (1200x800), --exposure E (0, en diaphragmes), --hdri <nom> (studiolights/world : city, courtyard, interior...),
 --views a,b (toutes par défaut).
 """
@@ -98,7 +98,10 @@ elif WEAPON == "karambit":
 		bpy.data.objects.remove(o)
 	bpy.ops.import_scene.gltf(filepath=opt("--glb", ""))
 	meshes = [o for o in scene.objects if o.type == "MESH"]
-	skins = {n: pbr_material(n + "_skin", n) for n in ("BLADE", "GRIP")}
+	skins = {"BLADE": pbr_material("BLADE_skin", "BLADE")}
+	# le manche n'a jamais de skin : ses cartes viennent du modèle
+	TEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "karambit_knife", "textures_cgtrader")
+	skins["GRIP"] = pbr_material("GRIP_skin", "Karambit_CG")
 	for o in meshes:
 		o.data.materials[0] = skins[o.data.materials[0].name]
 else:

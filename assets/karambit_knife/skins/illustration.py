@@ -1,7 +1,7 @@
 """Illustration d'un skin du karambit peinte hors du projet (modèle d'image) sur `gabarit_masque.png` (#827).
 
-L'image doit couvrir le noir ET la bande grise d'un seul dessin. Recalage commun aux armes (`tools/skins/art_fit.py`),
-puis lecture par chaque texel à sa place sur la toile de profil (`common.Knife`) : à l'endroit sur la face A (repos), en
+L'image doit couvrir le noir ET la bande grise de la lame et de l'anneau. Recalage commun aux armes (`tools/skins/art_fit.py`),
+puis lecture par chaque texel à sa place sur la toile (`common.Knife`) : à l'endroit sur la face A (repos), en
 miroir et à l'endroit aussi sur la face B (Inspect).
 """
 
@@ -24,7 +24,7 @@ def source(name):
 
 
 def load(kn, path, deform=False):
-	"""Cette méthode permet de charger une illustration et de la recaler sur le couteau et sa bande (déformée en douceur si
+	"""Cette méthode permet de charger une illustration et de la recaler sur la lame, l'anneau et leur bande (déformée en douceur si
 	deform, cf. `art_fit.refine`) ; renvoie l'image de toile (H x W x 3, 0 à 1) et le recouvrement obtenu."""
 	img = Image.open(path).convert("RGB")
 	params, score = art_fit.fit(img, kn.full)

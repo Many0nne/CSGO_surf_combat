@@ -963,27 +963,29 @@ qu'ensuite. Puis publier et cataloguer (étapes 4 et 5 de « Fabriquer un skin �
 
 ### Skins du karambit (#769, #827)
 
-Un skin du karambit est **un seul dessin de l'anneau à la pointe**, sur une toile de profil commune aux quatre pièces.
-Chaîne dans `assets/karambit_knife/skins/` ; cartes d'un skin dans `assets/skins/<skin>/Karambit/`.
+**Règle (utilisateur) : un skin du karambit n'habille que la partie métal, la lame et l'anneau** (`Blade`, `Frame`). Le
+manche (`Handle`, `HandleStuds`) garde toujours ses cartes d'origine : le skin ne les fournit pas, `WeaponSkins` remet
+celles du viewmodel. Le test du catalogue refuse un skin qui habille le manche.
+Chaîne dans `assets/karambit_knife/skins/` ; cartes d'un skin (`BLADE_*.png`) dans `assets/skins/<skin>/Karambit/`.
 
-- **Deux séries de cartes** : `BLADE` (pièces `Blade` et `Frame`) et `GRIP` (`Handle` et `HandleStuds`) ; `make_rbx.py`
-  écrit les quatre `SurfaceAppearance`. Le jeu n'a rien de propre au karambit : `WeaponSkins` et le catalogue suffisent.
+- **Toile du gabarit** (2520 x 1080) : deux éléments séparés, placés par `PLACE` de `common.py`. Lame 2036 x 874 px (1480 px
+  de toile par unité), anneau 569 x 447 px (962). La lame est tournée de 27° pour que sa corde soit horizontale : à l'écran
+  elle monte de 15° au repos et descend de 39° à l'Inspect. L'anneau n'est pas réduit davantage : à 1493 px de large
+  (taille rendue par Gemini), l'image tomberait sous la finesse des cartes.
 - **UV** : aucune face superposée, chaque côté a ses îlots. Dans l'atlas d'origine, la lame n'occupait que 6 % de la
   carte (268 texels par unité, contre 220 à 270 px d'écran par unité en 1080p). `Blade` et `Frame` sont redépliés sur
-  leur propre carte : 562. Le manche garde ses UV et ses cartes (367 ; un redépliage n'y gagnerait que 1,2x).
-  Matière d'origine transposée (`BLADE_*.png`) : 0,15/255 d'écart moyen au rendu.
+  leur propre carte : 562. Matière d'origine transposée (`BLADE_*.png`) : 0,15/255 d'écart moyen au rendu.
 - **Dépôt public, modèle non redistribuable** : seuls les UV (`blade_uv.npz`) sont versionnés, pas le `.blend`.
   `build_skin_model.py` les repose sur le modèle reconstruit depuis la source CGTrader, et refuse une source différente.
 - **Le joueur ne voit pas la même face au repos et à l'Inspect** (`view_1p.py`, pistes publiées rejouées) : au repos la
   face A (pointe à droite), pendant l'Inspect la face B (89 % des images, pointe à gauche). Le creux du tranchant est en
   haut dans les deux cas : un dessin lu à travers l'épaisseur est à l'endroit des deux côtés, en miroir sur la B. Donc
   **pas de texte**, et un sujet qui supporte le miroir.
-- **Où mettre le sujet : sur la lame**, seule vue dans les deux cas. L'avant-bras cache le milieu du manche au repos et à
-  l'Inspect, et la garde au repos (visible à l'Inspect). Au repos, le couteau visible ne fait que ~22 000 px en 1080p,
-  dont 80 % de lame : trait de 11 px de toile au moins, motif de 43 px au moins.
-- **Le reste se peint quand même** : manche entier en 3e personne, à l'accueil et dans l'inventaire. Le masque est
-  entouré d'une bande grise (`Knife.band` : 80 px au manche, 37 à l'anneau, 18 à la lame), dessus et dessous dépliés, à
-  peindre d'un seul tenant : sans elle, le bord du dessin s'étire sur les tranches (9 % des pixels en 1P).
+- **Lisibilité** : au repos la lame ne fait que ~17 700 px en 1080p. Sur la toile, trait de 20 px et motif de 79 px au
+  moins sur la lame (13 et 51 sur l'anneau). Le talon est caché par la garde (12 % de la lame) et par le bras (6 %) :
+  sujet à droite de cette zone, chiffrée par `gabarit.py`.
+- **Bande grise** (`Knife.band` : 33 px à la lame, 44 à l'anneau) : tranches et intérieur de l'anneau dépliés, à peindre
+  dans la continuité, sinon le bord du dessin s'étire dessus.
 - **Occultation à contrôler en jeu** : la première mesure donnait le manche visible à 91 % au repos (10 % en vrai). Le
   bras passe derrière la caméra, et le rendu écartait ses grands triangles ; `view_1p.py` maille donc les bras finement.
 - **Logo gravé** : la carte de normales de la lame porte une petite marque « K » au talon, à effacer sous un dessin.
@@ -993,7 +995,7 @@ Chaîne dans `assets/karambit_knife/skins/` ; cartes d'un skin dans `assets/skin
 - **Blancs peints** : `art_fit.extend` prend tout blanc pour du papier et le bouche avec la couleur voisine ;
   `illustration.py` ne le fait qu'à moins de 12 px du bord, et rogne 4 px de bord adouci (liseré clair au dos sinon).
 - **Mire** (`paint.py … mire`) : fausse illustration quadrillée, réduite à 1493 px et décalée comme par un modèle d'image,
-  passée par toute la chaîne (erreur de recalage 0,6 px de toile, 1 au plus). À relancer si la toile ou les UV changent.
+  passée par toute la chaîne (erreur de recalage sous 1 px de toile). À relancer si la toile ou les UV changent.
 
 ```bash
 blender -b --factory-startup --python assets/karambit_knife/skins/build_skin_model.py -- <source> <travail> 0 <lame.fbx> <k.glb>
