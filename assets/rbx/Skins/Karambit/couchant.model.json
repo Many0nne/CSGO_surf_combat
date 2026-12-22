@@ -1,0 +1,25 @@
+{
+  "className": "Folder",
+  "children": [
+    {
+      "name": "Blade",
+      "className": "SurfaceAppearance",
+      "properties": {
+        "ColorMapContent": "rbxassetid://82977111618713",
+        "MetalnessMapContent": "rbxassetid://75826526519170",
+        "NormalMapContent": "rbxassetid://75949696258366",
+        "RoughnessMapContent": "rbxassetid://119224433693967"
+      }
+    },
+    {
+      "name": "Frame",
+      "className": "SurfaceAppearance",
+      "properties": {
+        "ColorMapContent": "rbxassetid://82977111618713",
+        "MetalnessMapContent": "rbxassetid://75826526519170",
+        "NormalMapContent": "rbxassetid://75949696258366",
+        "RoughnessMapContent": "rbxassetid://119224433693967"
+      }
+    }
+  ]
+}

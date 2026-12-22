@@ -167,9 +167,11 @@ ShopCatalog.OFF_SALE = {
 ShopCatalog.EFFECT_LABEL = "FX"
 
 -- Réserve : skins finis qu'aucune saison ne donne encore, par arme puis par rareté (qui les possède garde leur rareté,
--- `rarityOf`). Vide depuis la saison 1 (#730), qui a repris toute l'ancienne réserve ; un skin fini avant la saison
--- suivante attend ici
-ShopCatalog.RESERVE = {} :: SkinsByWeapon
+-- `rarityOf`). La saison 1 (#730) a repris toute l'ancienne réserve ; un skin fini avant la saison suivante attend ici.
+-- COUCHANT du karambit (#827) : ni caisse ni saison tant que l'arme est réservée à l'admin
+ShopCatalog.RESERVE = {
+	["weapon.karambit"] = { legendary = { "couchant" } },
+} :: SkinsByWeapon
 
 -- Vitrine : deux étages de trois caisses ; l'étage à hauteur d'œil (rangée 1, en haut) se remplit d'abord
 ShopCatalog.PER_ROW = 3
