@@ -94,7 +94,7 @@ return {
 	-- Fragments de caisse (#729)
 	["FRAGMENTS DE CAISSE"] = "CRATE FRAGMENTS",
 	["{n} fragments = 1 caisse basique"] = "{n} fragments = 1 basic crate",
-	["Finis un round avec au moins {n} vrais joueurs"] = "Finish a round with at least {n} real players",
+	["Rounds à {n} vrais joueurs ou plus"] = "Rounds with {n}+ real players",
 	-- Caisses de palier du niveau de compte (#728)
 	["OUVRIR GRATUITEMENT · {n}"] = "OPEN FOR FREE · {n}",
 	["{n} GAGNÉE"] = "{n} EARNED",

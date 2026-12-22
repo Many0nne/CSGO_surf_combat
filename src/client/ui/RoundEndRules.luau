@@ -183,16 +183,16 @@ function RoundEndRules.fragmentNote(round: FragmentRules.Round?): FragmentNote
 		local text = if round.gained == 1 then "+{n} FRAGMENT" else "+{n} FRAGMENTS"
 		return { text = text, args = { n = round.gained }, signal = true }
 	elseif round and round.reason == "players" then
-		return { text = "FRAGMENTS : {n} JOUEURS MINIMUM", args = { n = FragmentRules.MIN_PLAYERS }, signal = false }
+		return { text = "FRAGMENTS DÈS {n} JOUEURS", args = { n = FragmentRules.MIN_PLAYERS }, signal = false }
 	elseif round and round.reason == "cap" then
-		return { text = "FRAGMENTS : MAXIMUM DU JOUR", signal = false }
+		return { text = "MAXIMUM DU JOUR ATTEINT", signal = false }
 	end
 	return { text = "FRAGMENTS", signal = false }
 end
 
 -- Cette méthode permet de composer le texte qui remplace le gain lorsque la dixième pastille s'allume.
 function RoundEndRules.fragmentCrateNote(crates: number): FragmentNote
-	local text = if crates == 1 then "+{n} CAISSE À OUVRIR AU SHOP" else "+{n} CAISSES À OUVRIR AU SHOP"
+	local text = if crates == 1 then "+{n} CAISSE AU SHOP" else "+{n} CAISSES AU SHOP"
 	return { text = text, args = { n = crates }, signal = true }
 end
 

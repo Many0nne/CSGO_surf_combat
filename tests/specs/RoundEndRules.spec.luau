@@ -137,7 +137,7 @@ return function(T, Loader)
 			T.expectEqual(alone.args.n, 2)
 			T.expectEqual(alone.signal, false)
 			local cap = Rules.fragmentNote({ gained = 0, crates = 0, reason = "cap" })
-			T.expectEqual(cap.text, "FRAGMENTS : MAXIMUM DU JOUR")
+			T.expectEqual(cap.text, "MAXIMUM DU JOUR ATTEINT")
 			T.expectEqual(Rules.fragmentNote(nil).text, "FRAGMENTS")
 		end)
 

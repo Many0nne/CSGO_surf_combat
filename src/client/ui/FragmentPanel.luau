@@ -20,11 +20,12 @@ local PF = UITheme.Podium.Fonts
 
 local FragmentPanel = {}
 
-local PIP_WIDTH = 19 -- inclinaison comprise
+local PIP_WIDTH = 14 -- inclinaison comprise
 local PIP_HEIGHT = 24
-local PIP_GAP = 2
+local PIP_GAP = 5
 local PIP_EMPTY = 0.85 -- pastille éteinte : blanc à 15 %, comme la jauge de niveau
 local COUNT_CSS = 22
+local COUNT_WIDTH = 60 -- place de « 10 / 10 » : la rangée ne bouge pas quand le compte s'allonge
 -- Écran de fin
 local NOTE_CSS = 22
 local ANIM_DELAY = 0.4 -- s avant la première pastille, avec la jauge de niveau
@@ -36,9 +37,17 @@ local SHOP_LABEL_GAP = 9
 local SHOP_HEIGHT = 87
 local SHOP_PAD = 24
 local SHOP_TEXT_WIDTH = 408
+local SHOP_TEXT_SMALL = 480 -- téléphone : textes au plancher de taille, place du compte masqué
 
 type Pips = { frame: Frame, set: (count: number) -> () }
 export type Result = { frame: Frame, show: () -> () }
+
+-- Cette méthode permet de savoir si l'écran est celui d'un téléphone lorsqu'une cote ou un texte en dépend.
+local function isSmall(frame: GuiObject): boolean
+	local root = frame:FindFirstAncestor("PodiumRoot")
+	local scale = root and root:GetAttribute("Scale")
+	return type(scale) == "number" and scale < MissionPanelRules.SMALL_SCALE
+end
 
 -- Cette méthode permet de construire la rangée de pastilles et son compte « 7 / 10 » (masqué sur un téléphone, où les
 -- textes au plancher de taille prennent la place) lorsqu'un écran montre la progression ; `set` l'allume.
@@ -75,7 +84,7 @@ local function buildPips(parent: GuiObject, order: number): Pips
 	UIKit.frame({
 		Name = "Space",
 		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(9, 1),
+		Size = UDim2.fromOffset(1, 1),
 		LayoutOrder = FragmentRules.PER_CRATE + 1,
 		Parent = frame,
 	})
@@ -84,8 +93,8 @@ local function buildPips(parent: GuiObject, order: number): Pips
 		Text = "",
 		css = COUNT_CSS,
 		FontFace = PF.BodyBold,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, PIP_HEIGHT),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Size = UDim2.fromOffset(COUNT_WIDTH, PIP_HEIGHT),
 		LayoutOrder = FragmentRules.PER_CRATE + 2,
 		ZIndex = 3,
 		Parent = frame,
@@ -98,9 +107,7 @@ local function buildPips(parent: GuiObject, order: number): Pips
 				fill.BackgroundColor3 = if lit then PC.Signal else PC.Text
 				fill.BackgroundTransparency = if lit then 0 else PIP_EMPTY
 			end
-			local root = frame:FindFirstAncestor("PodiumRoot")
-			local scale = root and root:GetAttribute("Scale")
-			count.Visible = type(scale) ~= "number" or scale >= MissionPanelRules.SMALL_SCALE
+			count.Visible = not isSmall(frame)
 			count.Text = value .. " / " .. FragmentRules.PER_CRATE
 		end,
 	}
@@ -239,6 +246,7 @@ function FragmentPanel.shop(parent: GuiObject, top: number, width: number)
 		ZIndex = 3,
 		Parent = frame,
 	})
+	local lines: { TextLabel } = {}
 	for i, line in
 		{
 			{
@@ -248,7 +256,7 @@ function FragmentPanel.shop(parent: GuiObject, top: number, width: number)
 				color = PC.Text,
 			},
 			{
-				text = "Finis un round avec au moins {n} vrais joueurs",
+				text = "Rounds à {n} vrais joueurs ou plus",
 				args = { n = FragmentRules.MIN_PLAYERS },
 				css = 19,
 				color = PC.Text2,
@@ -268,6 +276,7 @@ function FragmentPanel.shop(parent: GuiObject, top: number, width: number)
 			Parent = card,
 		})
 		Locale.apply(label, line.text, line.args)
+		lines[i] = label
 	end
 	local right = UIKit.frame({
 		Name = "Progress",
@@ -284,6 +293,10 @@ function FragmentPanel.shop(parent: GuiObject, top: number, width: number)
 	local function paint()
 		local count = LocalLevel.fragments()
 		frame.Visible = count ~= nil
+		for _, label in lines do
+			local textWidth = if isSmall(frame) then SHOP_TEXT_SMALL else SHOP_TEXT_WIDTH
+			label.Size = UDim2.fromOffset(textWidth, label.Size.Y.Offset)
+		end
 		if count then
 			pips.set(math.min(count, FragmentRules.PER_CRATE))
 		end

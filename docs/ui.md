@@ -566,12 +566,16 @@ Pas de maquette : composé avec les pièces de la charte. Barème et règles : `
 Code : `src/client/ui/FragmentPanel.luau` ; textes et étapes de l'animation purs dans `RoundEndRules` (`fragmentNote`,
 `fragmentCrateNote`, `fragmentSteps`), testés.
 
-- **Dix pastilles inclinées** (19 x 24 px, jaune allumée, blanc à 15 % éteinte), une par fragment, et le compte « 7 / 10 »
+- **Dix pastilles inclinées** (14 x 24 px, jaune allumée, blanc à 15 % éteinte), une par fragment, et le compte « 7 / 10 »
   (masqué sous l'échelle 0,7 : téléphone, textes au plancher).
 - **Écran de fin de round** : sur la ligne des dollars, calés à droite. Pas de ligne en plus : avec quatre lignes de
   classement, le niveau et les missions, la colonne descend déjà à y ~1 013 sur 1 080. « +4 FRAGMENTS » en jaune, pastilles
-  allumées une à une (0,14 s) 0,4 s après l'arrivée du bilan ; à la dixième, « +1 CAISSE À OUVRIR AU SHOP » et les pastilles
-  repartent du reste. Gain nul expliqué en gris : « FRAGMENTS : 2 JOUEURS MINIMUM » ou « FRAGMENTS : MAXIMUM DU JOUR ».
+  allumées une à une (0,14 s) 0,4 s après l'arrivée du bilan ; à la dixième, « +1 CAISSE AU SHOP » et les pastilles
+  repartent du reste. Gain nul expliqué en gris : « FRAGMENTS DÈS 2 JOUEURS » ou « MAXIMUM DU JOUR ATTEINT ».
+- **Place comptée** : à côté de « +36 430 », le texte a ~270 px à l'échelle 1. « +1 CAISSE À OUVRIR AU SHOP » et « FRAGMENTS :
+  2 JOUEURS MINIMUM » chevauchaient les dollars (vu en jeu) : mesurer un texte plus long, en français comme en anglais, avant
+  de le poser (écart le plus faible aujourd'hui : 24 px, « MAXIMUM DU JOUR ATTEINT »). Le compte a une largeur fixe, sinon la
+  rangée se décale à « 10 / 10 ».
 - **Shop** : bloc « FRAGMENTS DE CAISSE » sous les caisses de la colonne, avec la règle et la progression. La caisse gagnée
   s'ouvre par le bouton des caisses de palier (« OUVRIR GRATUITEMENT · n »).
 - Attributs : `Fragments` (total, publié avec les soldes), `RoundFragments` (« gain|caisses|raison », posé avec `RoundXp`,
