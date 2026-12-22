@@ -19,7 +19,8 @@
 --     --write        : écrit le viewmodel à bras fins (Studio déconnecté de ce serveur Rojo)
 -- Variantes (variables d'environnement) : THIN_ARMS_KNIFE = une clé de KNIFE_VARIANTS (avant-bras droit des couteaux ;
 -- défaut : `knifeVariant` du viewmodel, B2z pour la M9), THIN_ARMS_LEFT = hidden | visible (bras gauche des couteaux),
--- THIN_ARMS_FOLLOW = part de suivi de l'épaule.
+-- THIN_ARMS_FOLLOW = part de suivi de l'épaule, THIN_ARMS_GRIP = courbes de prise par piste (JSON, voir `gripCurves` ;
+-- `lock` y soude l'avant-bras au manche).
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -208,6 +209,13 @@ if knifeVariant and knifeVariant.orient then
 		{ env = { THIN_ARMS_KNIFE = knifeVariant.orient } }
 	)
 	assert(r.ok, "orientation " .. knifeVariant.orient .. " : " .. r.stderr)
+end
+-- Courbes de prise (THIN_ARMS_GRIP = fichier JSON { <piste> = { t, psi, w, toward?, down? } }, #725) : avant-bras tourné
+-- dans le plan des pivots du couteau, image par image (Equip du balisong : manche tenu en travers des doigts, barre posée
+-- sur le bras), puis redressé vers `toward` (espace caméra) selon `down`
+local gripCurves = nil
+if process.env.THIN_ARMS_GRIP then
+	gripCurves = serde.decode("json", fs.readFile(process.env.THIN_ARMS_GRIP))
 end
 local leftHidden = tuning.knife ~= nil and (process.env.THIN_ARMS_LEFT or "hidden") == "hidden"
 if process.env.THIN_ARMS_FOLLOW then
@@ -399,7 +407,8 @@ local function solveSide(side, old, shoulder, alpha, prevBend, fix)
 		arm = ThinArms.fromJoints(side, elbow + up * s.UPPER_LENGTH, elbow, target, lower.RightVector)
 		arm.aligned = true
 		arm.tip = target
-	elseif side == "Right" and tuning.knife and alpha < 0.999 then
+	elseif side == "Right" and tuning.knife and (alpha < 0.999 or old.gripW ~= nil) then
+		-- (piste à courbe de prise : prise centrée sur le manche même à alpha 1, sinon le manche sortirait du poing)
 		-- avant-bras entre l'axe du manche (vers le pommeau) et celui de l'IK, bras plié vers l'épaule hors champ
 		local handle = holdFrame(old)
 		local pommel = ((handle - handle.Position) * tuning.knife.pommel).Unit
@@ -419,7 +428,24 @@ local function solveSide(side, old, shoulder, alpha, prevBend, fix)
 				grip = (pommel * math.cos(a) + side.Unit * math.sin(a)).Unit
 			end
 		end
+		if old.gripW and old.gripW > 0 then
+			-- courbe de prise (THIN_ARMS_GRIP) : avant-bras tourné de `psi` dans le plan des pivots (autour de +X de la
+			-- Handle, depuis l'axe du manche vers le pommeau), mêlé à la prise de la variante selon le poids
+			local psi = math.rad(old.gripPsi)
+			local inPlane = ((handle - handle.Position) * Vector3.new(0, -math.sin(psi), math.cos(psi))).Unit
+			grip = grip:Lerp(inPlane, old.gripW).Unit
+			if old.gripToward and old.gripDown > 0 then
+				-- avant-bras redressé vers une direction de l'espace caméra (bras qui monte du bas de l'écran : coude
+				-- hors champ quand le poing monte)
+				grip = grip:Lerp(old.gripToward, old.gripDown).Unit
+			end
+		end
 		local dir = grip:Lerp(ikDir, alpha).Unit
+		if old.lockW and old.lockW > 0 then
+			-- avant-bras soudé au manche (courbe de prise `lock`, #725 E5) : direction donnée dans le repère du manche,
+			-- l'alpha et la courbe de prise n'y changent plus rien
+			dir = dir:Lerp((handle - handle.Position) * old.lockDir, old.lockW).Unit
+		end
 		if knifeVariant.centre then
 			-- bout décalé en travers de l'avant-bras : son axe passe par le milieu de la partie tenue du manche
 			local k = tuning.knife
@@ -439,7 +465,20 @@ local function solveSide(side, old, shoulder, alpha, prevBend, fix)
 				bend = bend.Unit:Lerp(carried.Unit, 0.5)
 			end
 		end
+		if old.lockW and old.lockW > 0 then
+			-- roulis de la section soudé au manche lui aussi (le bloc tourne avec le couteau)
+			bend = bend.Unit:Lerp((handle - handle.Position) * old.lockBend, old.lockW)
+		end
 		arm = ThinArms.fromJoints(side, elbow + upperDir * s.UPPER_LENGTH, elbow, target, bend.Unit)
+		if old.lockW and old.lockW > 0 then
+			-- roulis soudé : le bras (épaule → coude) garde l'axe de pli du coude, sinon il pivote d'un coup quand le
+			-- roulis de l'avant-bras passe dans son axe (#725, E5 : 12 000 °/s à 0,22 s)
+			local hinge = dir:Cross(arm.upper.UpVector)
+			if hinge.Magnitude > 0.05 then
+				local x = hinge.Unit
+				arm.upper = CFrame.fromMatrix(arm.upper.Position, x, arm.upper.UpVector, x:Cross(arm.upper.UpVector))
+			end
+		end
 		arm.aligned = true -- épaule déduite du coude : l'allonge n'est pas contrôlée
 		arm.tip = target -- bout de l'avant-bras posé sur la prise
 	else
@@ -523,6 +562,32 @@ local function readTrack(path)
 			f.old.knifeAngle = knifeVariant.angle + (entry.angle - knifeVariant.angle) * w
 			f.old.entryW = w
 			f.old.entryDown = entry.down
+		end
+	end
+	local gripCurve = gripCurves and gripCurves[trackName]
+	if gripCurve then
+		-- courbe de prise (#725, E4.2) : `psi` (degrés) et poids `w` donnés à des instants croissants, interpolés
+		-- linéairement à chaque image (le générateur des clés les donne aux instants des clés)
+		local ts, n = gripCurve.t, #gripCurve.t
+		for _, f in frames do
+			local k = 1
+			while k < n - 1 and ts[k + 1] <= f.t do
+				k += 1
+			end
+			local u = math.clamp((f.t - ts[k]) / math.max(ts[k + 1] - ts[k], 1e-9), 0, 1)
+			f.old.gripPsi = gripCurve.psi[k] + (gripCurve.psi[k + 1] - gripCurve.psi[k]) * u
+			f.old.gripW = gripCurve.w[k] + (gripCurve.w[k + 1] - gripCurve.w[k]) * u
+			if gripCurve.toward then
+				-- `toward` (espace caméra) et son poids `down` par instant : avant-bras redressé
+				f.old.gripToward = Vector3.new(table.unpack(gripCurve.toward)).Unit
+				f.old.gripDown = gripCurve.down[k] + (gripCurve.down[k + 1] - gripCurve.down[k]) * u
+			end
+			if gripCurve.lock then
+				-- `lock` = { dir, bend } (repère du manche) et son poids `lw` par instant : avant-bras soudé au manche
+				f.old.lockDir = Vector3.new(table.unpack(gripCurve.lock.dir)).Unit
+				f.old.lockBend = Vector3.new(table.unpack(gripCurve.lock.bend)).Unit
+				f.old.lockW = gripCurve.lw[k] + (gripCurve.lw[k + 1] - gripCurve.lw[k]) * u
+			end
 		end
 	end
 	if orientFrom then
@@ -1016,6 +1081,14 @@ for _, animName in animNames do
 		local mins = {}
 		for i, f in frames do
 			mins[i] = knifeAlpha(f.old, shoulders.Right[i])
+			if process.env.THIN_ARMS_DEBUG and mins[i] > knifeVariant.alpha then
+				local arm = solveSide("Right", f.old, shoulders.Right[i], knifeVariant.alpha, nil)
+				local function at(p)
+					return string.format("(%.1f %.1f %.1f)", p.X, p.Y, p.Z)
+				end
+				print(string.format("%s %.3f alpha min %.2f : %s | épaule %s coude %s poignet %s", animName, f.t, mins[i],
+					table.concat(armDefects(arm), ", "), at(arm.shoulder), at(arm.elbow), at(arm.wrist)))
+			end
 		end
 		alphas = smoothAlphas(times, mins, ks.Loop)
 	end
