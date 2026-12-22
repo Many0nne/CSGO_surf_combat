@@ -991,6 +991,9 @@ Chaîne dans `assets/karambit_knife/skins/` ; cartes d'un skin (`BLADE_*.png`) d
 - **Logo gravé** : la carte de normales de la lame porte une petite marque « K » au talon, à effacer sous un dessin.
 - **COUCHANT** (`couchant.py`, port de celui de la M9) : rampe entre x 361 et la pointe. Le mesh a deux biseaux (large
   sur la courbe extérieure, fin dans le creux), pris sur `|normale x|` près du contour (la gorge du talon n'en est pas un).
+  Seul le biseau du creux est poli clair : le large, traité pareil, faisait une bande rose unie. L'anneau peint comme la
+  garde de la M9 est presque noir en jeu : il est éclairci et peu métallique (0,3). En métal pur, même teinte claire, il
+  ne gagnait que 20 à 30 % de luminance (le métal ne reflète que le ciel sombre de la map).
 - **Comparer deux couteaux sur planche** : remettre la M9 dans le repère du karambit (x épaisseur, +y pointe) avant le
   rendu ; sinon leurs plats reflètent des parties différentes de l'HDRI et l'un paraît bien plus sombre.
 - **Essai en jeu sans publier** (mode Edit) : meshs en `EditableMesh` (`CreateMeshPartAsync`), cartes en `EditableImage`
