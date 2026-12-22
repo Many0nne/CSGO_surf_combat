@@ -6,8 +6,10 @@
 -- avec le viewmodel de son arme et de son skin (changements d'arme rejoués avec la piste Equip), ses tirs (piste Shoot
 -- et ses sons) ; les tirs des figurants sont
 -- entendus en 3D, les victimes tombent en ragdoll (DeathRagdoll), chaque kill du tireur s'inscrit au kill feed (#534,
--- même rendu qu'en partie, sous la bande du haut). Tout est détruit à la fin (figurants, viewmodel,
--- sons, corps, interface, liaison de rendu).
+-- même rendu qu'en partie, sous la bande du haut). Un clip de plusieurs kills est une suite de plans (temps morts coupés,
+-- HighlightClipRules.montage) : à chaque coupe, bref passage au noir sous l'interface, et plus rien du plan précédent
+-- (corps, rayons, sons, pistes du viewmodel : enterSegment). Tout est détruit à la fin (figurants, viewmodel, sons, corps,
+-- interface, liaison de rendu).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
@@ -43,6 +45,7 @@ local BIND_NAME = "HighlightReplay"
 local ACTORS_FOLDER = "HighlightActors"
 local ACTORS_WAIT = 3 -- s d'attente des figurants publiés par le serveur
 local FADE = 0.3 -- s de fondu au noir à l'entrée et à la sortie
+local CUT_FADE = 0.1 -- s de passage au noir de chaque côté d'une coupe entre deux kills
 -- Une victime reste couchée (ragdoll) au moins ce temps (s) avant que sa piste puisse la remontrer (réapparition)
 local DOWN_TIME = 1.5
 -- Recul maximal (s) sur la piste d'une victime morte dans un trou de sa piste, pour y poser son corps
@@ -99,7 +102,7 @@ type Actor = {
 	decals: { Decal },
 	animator: any?, -- CharacterAnimator
 	visible: boolean,
-	downAt: number?, -- instant (s du clip) de sa mort dans le clip
+	downAt: number?, -- instant de sa mort dans le clip (temps réel, HighlightClipRules.sourceTime : coupes comprises)
 	lastPos: Vector3?,
 	velocity: Vector3, -- vitesse sur sa piste à la dernière image (élan donné à son ragdoll)
 }
@@ -114,6 +117,11 @@ type Session = {
 	folder: Folder,
 	gui: ScreenGui,
 	fade: Frame,
+	cutVeil: Frame,
+	povRanges: { HighlightClipRules.RowRange },
+	actorRanges: { HighlightClipRules.RowRange },
+	segment: number, -- plan joué
+	bodies: number, -- victimes vues tomber
 	feed: KillFeed.Feed,
 	equips: { HighlightClipRules.Equip },
 	nextEquip: number,
@@ -257,8 +265,11 @@ end
 -- par le serveur, posé hors champ et caché jusqu'à sa première position ; nil sans apparence ou piste lisible.
 local function buildActor(session: Session, source: Instance, entry: { id: number, track: string }): Actor?
 	local template = source:FindFirstChild(tostring(entry.id))
-	local rows =
-		HighlightClipRules.decodeSeries(entry.track, HighlightClipRules.ACTOR_SCALES, HighlightClipRules.ACTOR_HZ * 20)
+	local rows = HighlightClipRules.decodeSeries(
+		entry.track,
+		HighlightClipRules.ACTOR_SCALES,
+		HighlightClipRules.ACTOR_HZ * (HighlightClipRules.MAX_DURATION + 2)
+	)
 	if not (template and template:IsA("Model")) or not rows then
 		return nil
 	end
@@ -294,11 +305,21 @@ local function buildActor(session: Session, source: Instance, entry: { id: numbe
 end
 
 -- Cette méthode permet de placer chaque figurant à l'instant t du clip lorsqu'une image est rendue : position et cap
--- interpolés, animation de déplacement d'après sa vitesse, caché hors de sa piste et pendant sa mort.
+-- interpolés dans le plan joué, animation de déplacement d'après sa vitesse, caché hors de sa piste et pendant sa mort.
 local function placeActors(session: Session, t: number, dt: number)
+	local segment = session.clip.segments[session.segment]
+	local range = session.actorRanges[session.segment]
+	local now = segment.from + (t - segment.at)
 	for _, actor in session.actors do
-		local present = HighlightClipRules.sampleRows(actor.rows, HighlightClipRules.ACTOR_HZ, t, actorSample, 4)
-		local down = actor.downAt ~= nil and t >= actor.downAt and t < actor.downAt + DOWN_TIME
+		local present = HighlightClipRules.sampleRows(
+			actor.rows,
+			HighlightClipRules.ACTOR_HZ,
+			t - segment.at,
+			actorSample,
+			4,
+			range
+		)
+		local down = actor.downAt ~= nil and now >= actor.downAt and now < actor.downAt + DOWN_TIME
 		if not present or down then
 			setVisible(actor, false)
 			actor.lastPos = nil
@@ -308,7 +329,7 @@ local function placeActors(session: Session, t: number, dt: number)
 		actor.root.CFrame = CFrame.new(pos) * CFrame.Angles(0, actorSample[4], 0)
 		local reborn = not actor.visible
 		setVisible(actor, true)
-		if reborn and actor.downAt and t >= actor.downAt then
+		if reborn and actor.downAt and now >= actor.downAt then
 			-- Réapparu dans le clip : le ragdoll a masqué ses pièces, montrées de nouveau par setVisible
 			actor.downAt = nil
 		end
@@ -329,14 +350,17 @@ local function placeActors(session: Session, t: number, dt: number)
 end
 
 -- Cette méthode permet de poser un figurant caché sur sa dernière position connue avant t (au plus LAST_ROW_WINDOW s
--- plus tôt) lorsqu'il meurt dans un trou de sa piste ; il redevient visible, sinon rien ne change.
-local function placeAtLastRow(actor: Actor, t: number)
+-- plus tôt, dans le plan joué) lorsqu'il meurt dans un trou de sa piste ; il redevient visible, sinon rien ne change.
+local function placeAtLastRow(session: Session, actor: Actor, t: number)
 	if actor.downAt then
 		return
 	end
 	local hz = HighlightClipRules.ACTOR_HZ
-	local last = math.clamp(math.floor(t * hz) + 1, 1, #actor.rows)
-	for i = last, math.max(1, last - math.ceil(LAST_ROW_WINDOW * hz)), -1 do
+	local range = session.actorRanges[session.segment]
+	local rel = t - session.clip.segments[session.segment].at
+	local final = math.min(range.first + range.count - 1, #actor.rows)
+	local last = math.clamp(range.first + math.floor(rel * hz), range.first, math.max(final, range.first))
+	for i = last, math.max(range.first, last - math.ceil(LAST_ROW_WINDOW * hz)), -1 do
 		local row = actor.rows[i]
 		if row then
 			actor.root.CFrame = CFrame.new(row[1], row[2], row[3]) * CFrame.Angles(0, row[4], 0)
@@ -345,6 +369,62 @@ local function placeAtLastRow(actor: Actor, t: number)
 			return
 		end
 	end
+end
+
+-- Cette méthode permet de couper net au plan suivant lorsque la lecture y arrive : corps, rayons, sons et pistes du
+-- viewmodel du plan précédent retirés, figurants sans élan (ils ne glissent pas d'un plan à l'autre), tirs restés avant
+-- la coupe oubliés. L'arme en main du nouveau plan est posée ensuite par sa première entrée (render).
+local function enterSegment(session: Session, index: number)
+	session.segment = index
+	DeathRagdoll.clear()
+	ShotEffects.clearTracers()
+	for _, sound in session.sounds do
+		sound:Destroy()
+	end
+	table.clear(session.sounds)
+	for _, conn in session.conns do
+		conn:Disconnect()
+	end
+	table.clear(session.conns)
+	local held = session.viewmodel
+	if held then
+		for _, track in held.tracks do
+			track:Stop(0)
+		end
+		for _, inst in held.model:GetDescendants() do
+			if inst:IsA("Sound") then
+				inst:Stop()
+			end
+		end
+		local idle = held.tracks.Idle
+		if idle then
+			idle:Play(0)
+		end
+	end
+	for _, actor in session.actors do
+		actor.lastPos = nil
+		actor.velocity = Vector3.zero
+	end
+	local shots = session.clip.shots
+	local at = session.clip.segments[index].at
+	while session.nextShot <= #shots and shots[session.nextShot].t < at do
+		session.nextShot += 1
+	end
+end
+
+-- Cette méthode permet de doser le passage au noir lorsqu'une image tombe près d'une coupe : 0 en plein plan, 1 sur la
+-- coupe (aucun au début ni à la fin du clip, qui ont leur propre fondu).
+local function cutDarkness(session: Session, t: number): number
+	local segments = session.clip.segments
+	local segment = segments[session.segment]
+	local distance = math.huge
+	if session.segment > 1 then
+		distance = t - segment.at
+	end
+	if session.segment < #segments then
+		distance = math.min(distance, segment.at + segment.duration - t)
+	end
+	return 1 - math.clamp(distance / CUT_FADE, 0, 1)
 end
 
 -- Cette méthode permet de détruire tout ce que le clip a créé (liaison de rendu, connexions, figurants et leurs
@@ -389,7 +469,16 @@ local function finish(session: Session)
 	if current == session then
 		current = nil
 	end
-	log(string.format("lecture finie à %.2f s sur %.2f s", session.elapsed, session.clip.duration))
+	log(
+		string.format(
+			"lecture finie à %.2f s sur %.2f s : %d kill(s) annoncé(s), %d au kill feed, %d corps tombé(s)",
+			session.elapsed,
+			session.clip.duration,
+			#session.clip.kills,
+			session.nextKill - 1,
+			session.bodies
+		)
+	)
 	cleanup(session)
 	task.spawn(session.onDone)
 end
@@ -404,14 +493,29 @@ local function render(session: Session, dt: number)
 	local clip = session.clip
 	session.elapsed += dt
 	local t = session.elapsed
-	if HighlightClipRules.sampleRows(session.pov, HighlightClipRules.POV_HZ, t, sample) then
+	local index = HighlightClipRules.segmentAt(clip.segments, t)
+	if index ~= session.segment then
+		enterSegment(session, index)
+	end
+	local segment = clip.segments[index]
+	if
+		HighlightClipRules.sampleRows(
+			session.pov,
+			HighlightClipRules.POV_HZ,
+			t - segment.at,
+			sample,
+			nil,
+			session.povRanges[index]
+		)
+	then
 		camera.CameraType = Enum.CameraType.Scriptable
 		camera.CFrame = CFrame.new(sample[1], sample[2] + sample[4], sample[3])
 			* CFrame.Angles(0, math.rad(-sample[5]), 0)
 			* CFrame.Angles(math.rad(sample[6]), 0, 0)
 	end
 	while session.nextEquip <= #session.equips and session.equips[session.nextEquip].t <= t do
-		equipHeld(session, session.equips[session.nextEquip], session.nextEquip > 1)
+		-- Arme en main au début d'un plan (ou changée avant la coupe) : posée sans piste Equip
+		equipHeld(session, session.equips[session.nextEquip], session.equips[session.nextEquip].t > segment.at + 1e-6)
 		session.nextEquip += 1
 	end
 	local held = session.viewmodel
@@ -451,30 +555,37 @@ local function render(session: Session, dt: number)
 		local kill = clip.kills[session.nextKill]
 		session.nextKill += 1
 		KillFeed.push(session.feed, HighlightClipRules.killFeedLine(clip, kill))
-		local actor = session.actors[kill.victimId]
+		-- Image si longue qu'elle a sauté la coupe : la ligne du kill feed reste, pas le corps d'un plan déjà fini
+		local actor = if kill.t >= segment.at then session.actors[kill.victimId] else nil
 		local wasVisible = actor ~= nil and actor.visible
 		if actor and not actor.visible then
 			-- Piste trouée à l'instant de la mort : le corps tombe de la dernière position connue juste avant
-			placeAtLastRow(actor, kill.t)
+			placeAtLastRow(session, actor, kill.t)
 		end
-		if actor and actor.visible then
+		local fell = actor ~= nil and actor.visible
+		if actor and fell then
 			local weapon = if type(kill.weapon) == "string" then kill.weapon else clip.weapon
 			DeathRagdoll.spawn(actor.model, kill.direction, weapon, kill.headshot, actor.velocity)
 			setVisible(actor, false)
-			actor.downAt = kill.t
+			actor.downAt = HighlightClipRules.sourceTime(clip.segments, kill.t)
+			session.bodies += 1
 		end
 		log(
 			string.format(
-				"kill à %.2f s : victime %d, figurant %s, %s",
+				"kill %d/%d à %.2f s (plan %d) : victime %d, figurant %s, %s",
+				session.nextKill - 1,
+				#clip.kills,
 				kill.t,
+				index,
 				kill.victimId,
 				if actor then "présent" else "absent",
-				if wasVisible then "visible" elseif actor and actor.downAt == kill.t then "repris" else "sans corps"
+				if wasVisible then "visible" elseif fell then "repris" else "sans corps"
 			)
 		)
 	end
 	local remaining = clip.duration - t
 	session.fade.BackgroundTransparency = math.clamp(math.min(t, remaining) / FADE, 0, 1)
+	session.cutVeil.BackgroundTransparency = 1 - cutDarkness(session, t)
 	if t >= clip.duration then
 		finish(session)
 	end
@@ -483,8 +594,9 @@ end
 -- Cette méthode permet de construire l'interface du clip lorsqu'il démarre, charte Podium (maquette T-Meilleure-Action,
 -- cotes 1080p) : bandes d'encre de 96 px en haut et 180 px en bas, pastille rouge « ● REPLAY » dans la bande du haut,
 -- bandeau jaune incliné en bas à gauche (« MEILLEURE ACTION », BOT, nom du tireur, arme et victime), map du round
--- suivant à droite (#721), kill feed vide sous la bande du haut, voile de fondu (noir d'abord).
-local function buildGui(clip: HighlightClipRules.Clip): (ScreenGui, Frame, KillFeed.Feed)
+-- suivant à droite (#721), kill feed vide sous la bande du haut, voile de fondu (noir d'abord) et voile des coupes, sous
+-- toute l'interface (seule la vue du jeu passe au noir entre deux kills).
+local function buildGui(clip: HighlightClipRules.Clip): (ScreenGui, Frame, Frame, KillFeed.Feed)
 	local gui = UIKit.create("ScreenGui", {
 		Name = "HighlightClip",
 		IgnoreGuiInset = true,
@@ -492,6 +604,14 @@ local function buildGui(clip: HighlightClipRules.Clip): (ScreenGui, Frame, KillF
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = 40,
 	}) :: ScreenGui
+	local cutVeil = UIKit.frame({
+		Name = "CutVeil",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = C.Black,
+		BackgroundTransparency = 1,
+		ZIndex = 0,
+		Parent = gui,
+	})
 	local root = UIKit.podiumRoot(gui)
 	UIKit.frame({
 		Name = "TopBar",
@@ -704,7 +824,7 @@ local function buildGui(clip: HighlightClipRules.Clip): (ScreenGui, Frame, KillF
 		ZIndex = 10,
 		Parent = gui,
 	})
-	return gui, fade, feed
+	return gui, fade, cutVeil, feed
 end
 
 -- Cette méthode permet de savoir si un clip est en cours de lecture lorsque l'état du jeu change.
@@ -739,7 +859,7 @@ function HighlightPlayer.play(clip: HighlightClipRules.Clip, onDone: () -> ())
 		task.spawn(onDone)
 		return
 	end
-	local gui, fade, feed = buildGui(clip)
+	local gui, fade, cutVeil, feed = buildGui(clip)
 	gui.Parent = playerGui
 	local folder = Instance.new("Folder")
 	folder.Name = "HighlightReplay"
@@ -751,6 +871,11 @@ function HighlightPlayer.play(clip: HighlightClipRules.Clip, onDone: () -> ())
 		folder = folder,
 		gui = gui,
 		fade = fade,
+		cutVeil = cutVeil,
+		povRanges = HighlightClipRules.rowRanges(clip.segments, HighlightClipRules.POV_HZ),
+		actorRanges = HighlightClipRules.rowRanges(clip.segments, HighlightClipRules.ACTOR_HZ),
+		segment = 1,
+		bodies = 0,
 		feed = feed,
 		equips = HighlightClipRules.equipTimeline(clip),
 		nextEquip = 1,
@@ -813,14 +938,16 @@ function HighlightPlayer.play(clip: HighlightClipRules.Clip, onDone: () -> ())
 		end
 		log(
 			string.format(
-				"lecture : %s, %.1f s, %d/%d figurant(s), viewmodel(s) %s, %d changement(s) d'arme, POV %s",
+				"lecture : %s, %.1f s en %d plan(s), %d kill(s) annoncé(s), %d/%d figurant(s), viewmodel(s) %s, %d entrée(s) d'arme, POV %s",
 				clip.killerName,
 				clip.duration,
+				#clip.segments,
+				#clip.kills,
 				built,
 				#clip.actors,
 				if #weapons > 0 then table.concat(weapons, ", ") else "aucun",
 				#session.equips - 1,
-				if clip.degraded then "serveur" else "du client"
+				if clip.degraded then "serveur (au moins en partie)" else "du client"
 			)
 		)
 		render(session, 0)

@@ -4,11 +4,13 @@
 --   acceptés gardés dans des tampons de taille fixe (HighlightClipRules), sans changer le rembobinage (#173) ; armes
 --   sorties et rangées journalisées (changements d'arme du tireur rejoués).
 -- - À chaque kill crédité : notation (HighlightRules). Un kill qui bat le record de la manche est figé POST_ROLL plus
---   tard : fenêtre des pistes copiée, apparence des personnages gardée (clone sans scripts, même si le joueur part), et
---   tampon caméra demandé au client du tireur (remote HighlightPov), recalé sur l'historique serveur ; refusé, absent
---   ou tireur bot : POV reconstruit depuis la position, le cap et les tirs serveur (tangage dégradé).
--- - Fin de manche (RoundManager.endRound) : `take` rend le clip retenu (diffusé dans RoundResult) et publie les
---   figurants dans ReplicatedStorage ; `reset` (retour à idle) oublie tout.
+--   tard : le clip montre tous les kills de sa chaîne, en plans séparés par des coupes (HighlightRules.spans). Pistes des
+--   plans copiées, apparence des personnages gardée (clone sans scripts, même si le joueur part), et tampon caméra
+--   demandé au client du tireur (remote HighlightPov ; seulement ce qui n'a pas déjà été reçu pour cette chaîne), recalé
+--   sur l'historique serveur ; refusé, absent ou tireur bot : POV reconstruit depuis la position, le cap et les tirs
+--   serveur (tangage dégradé).
+-- - Fin de manche (RoundManager.endRound) : `take` finit le record en cours s'il y en a un, rend le clip retenu (diffusé
+--   dans RoundResult) et publie les figurants dans ReplicatedStorage ; `reset` (retour à idle) oublie tout.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -16,6 +18,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local HighlightClipRules = require(ReplicatedStorage.Shared.HighlightClipRules)
 local MathRules = require(ReplicatedStorage.Shared.MathRules)
+local SlicedWork = require(ReplicatedStorage.Shared.SlicedWork)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local WeaponThirdPerson = require(ReplicatedStorage.Shared.WeaponThirdPerson)
 local CheatLog = require(script.Parent.CheatLog)
@@ -24,11 +27,15 @@ local Participants = require(script.Parent.Participants)
 
 type Participant = Participants.Participant
 type Kill = HighlightRules.Kill
+type Span = HighlightRules.Span
+type CameraRow = HighlightClipRules.CameraRow
 
 -- Dossier des figurants publiés pour la lecture (ReplicatedStorage), un modèle par participant nommé par son id.
 local ACTORS_FOLDER = "HighlightActors"
 -- Attente maximale (s) du tampon caméra du tireur ; au-delà, POV reconstruit par le serveur.
 local POV_TIMEOUT = 3
+-- Calcul maximal (s) par frame pendant la copie des pistes d'un record
+local FREEZE_BUDGET = 0.003
 -- Écart (s) entre le dernier coup reçu et la mort au-delà duquel la mort est une chute provoquée (exclue).
 local FALL_DELAY = 0.5
 -- Âge maximal (s) du flick d'une touche pour qu'il compte dans le kill qu'elle donne.
@@ -54,7 +61,11 @@ export type Observer = {
 }
 
 type Meta = { direction: Vector3?, tool: string?, weapon: string, skinId: string? }
-type Pending = { id: number, start: number, stop: number, done: (rows: { HighlightClipRules.CameraRow }?) -> () }
+type Pending = { id: number, windows: { Span }, done: (rows: { CameraRow }?) -> () }
+-- Record à figer : son numéro (`token`), les kills rejoués et leur tireur
+type Record = { token: number, chain: { Kill }, killer: Participant }
+-- Caméra reçue d'un tireur sur une fenêtre (échantillons en temps absolus ; aucun si elle a été refusée)
+type Take = { start: number, stop: number, rows: { CameraRow }, trusted: boolean }
 
 local HighlightService = {}
 
@@ -77,6 +88,10 @@ local flicks: { [number]: { at: number, flick: boolean } } = {}
 local bestScore: number? = nil
 -- Numéro du record en cours de figeage : un record plus récent périme le précédent
 local token = 0
+-- Record noté dont le clip n'est pas encore retenu (nil : rien en cours)
+local freezing: Record? = nil
+-- Caméras reçues pendant la manche, par tireur
+local cameras: { [number]: { Take } } = {}
 local clip: HighlightClipRules.Clip? = nil
 local pending: { [Player]: Pending } = {}
 local nextPovId = 0
@@ -299,9 +314,9 @@ end
 
 -- ── Figeage d'un record ────────────────────────────────────────────────────
 
--- Cette méthode permet de demander au client du tireur sa caméra sur [start, stop] lorsqu'un record est figé ; `done`
+-- Cette méthode permet de demander au client du tireur sa caméra sur des fenêtres lorsqu'un record est figé ; `done`
 -- reçoit les échantillons décodés, ou nil (pas de réponse dans POV_TIMEOUT, réponse illisible, joueur parti).
-local function requestPov(player: Player, start: number, stop: number, done: (rows: { any }?) -> ())
+local function requestPov(player: Player, windows: { Span }, done: (rows: { CameraRow }?) -> ())
 	local d = deps :: Deps
 	nextPovId += 1
 	local id = nextPovId
@@ -309,8 +324,14 @@ local function requestPov(player: Player, start: number, stop: number, done: (ro
 	if previous then
 		previous.done(nil)
 	end
-	pending[player] = { id = id, start = start, stop = stop, done = done }
-	d.povRemote:FireClient(player, id, start, stop)
+	pending[player] = { id = id, windows = windows, done = done }
+	-- Fenêtres à plat : début, fin, début, fin…
+	local bounds = {}
+	for _, window in windows do
+		table.insert(bounds, window.start)
+		table.insert(bounds, window.stop)
+	end
+	d.povRemote:FireClient(player, id, bounds)
 	task.delay(POV_TIMEOUT, function()
 		local current = pending[player]
 		if current and current.id == id then
@@ -322,15 +343,19 @@ local function requestPov(player: Player, start: number, stop: number, done: (ro
 end
 
 -- Cette méthode permet de recevoir la caméra renvoyée par un client lorsqu'elle arrive : seulement en réponse à la
--- demande en attente (même numéro), décodée et bornée ; une série illisible est journalisée (gravité faible).
+-- demande en attente (même numéro), décodée et bornée par la durée demandée ; une série illisible est journalisée
+-- (gravité faible).
 local function onPovReceived(player: Player, id: any, text: any)
 	local current = pending[player]
 	if not current or current.id ~= id then
 		return
 	end
 	pending[player] = nil
-	local rows, why =
-		HighlightClipRules.decodeSeries(text, HighlightClipRules.CAMERA_SCALES, HighlightClipRules.CAMERA_CAPACITY + 2)
+	local rows, why = HighlightClipRules.decodeSeries(
+		text,
+		HighlightClipRules.CAMERA_SCALES,
+		HighlightClipRules.maxCameraRows(current.windows)
+	)
 	if not rows then
 		CheatLog.report(
 			Participants.fromPlayer(player),
@@ -342,7 +367,7 @@ local function onPovReceived(player: Player, id: any, text: any)
 		current.done(nil)
 		return
 	end
-	local camera: { HighlightClipRules.CameraRow } = {}
+	local camera: { CameraRow } = {}
 	for _, row in rows do
 		if row then
 			table.insert(camera, row :: { number })
@@ -351,19 +376,124 @@ local function onPovReceived(player: Player, id: any, text: any)
 	current.done(camera)
 end
 
--- Cette méthode permet de figer le clip d'un record lorsque sa fenêtre est passée : pistes de tous les participants,
--- tirs, kills de la chaîne, apparences, puis caméra du tireur (demandée à son client, recalée) ou POV serveur. Le clip
--- n'est retenu que si aucun record plus récent n'est arrivé entre-temps (`myToken`).
-local function freeze(myToken: number, chain: { Kill }, killer: Participant)
-	local d = deps
-	if myToken ~= token or not d or not d.isActive() then
-		return
+-- Cette méthode permet de lire la position et le cap d'un participant sur sa piste lorsque le clip est figé ; `limit` :
+-- instant au-delà duquel le monde reste figé (manche finie avant la fin du clip).
+local function trackReader(id: number, limit: number): (number) -> (Vector3?, number?)
+	local track = tracks[id]
+	return function(t: number)
+		if not track then
+			return nil, nil
+		end
+		return HighlightClipRules.trackAt(track, math.min(t, limit))
 	end
-	local startedAt = os.clock()
-	local start, stop = HighlightRules.window(chain)
-	local last = chain[#chain]
-	local meta = metas[last]
+end
 
+-- Cette méthode permet de ranger la caméra reçue d'un tireur lorsqu'elle répond à une demande : recalée sur
+-- l'historique serveur comme un clip entier (checkPov, avec tous les tirs acceptés de ses fenêtres), gardée si elle
+-- colle ; sinon ces fenêtres sont marquées refusées (POV serveur) et ne sont plus demandées.
+local function keepCamera(killer: Participant, windows: { Span }, rows: { CameraRow })
+	local base = windows[1].start
+	local fired: { HighlightClipRules.Shot } = {}
+	local ring = shots[killer.id]
+	if ring then
+		for _, window in windows do
+			for _, shot in HighlightClipRules.shotsIn(ring, window.start, window.stop) do
+				table.insert(fired, shot)
+			end
+		end
+	end
+	local at = trackReader(killer.id, math.huge)
+	local ok, why = HighlightClipRules.checkPov(rows, base, function(t)
+		return (at(t))
+	end, fired)
+	if not ok then
+		log("caméra du tireur refusée (" .. tostring(why) .. ") : POV reconstruit")
+		if killer.player then
+			CheatLog.report(
+				killer,
+				CheatLog.Category.AIM,
+				CheatLog.Severity.LOW,
+				"caméra du clip écartée : " .. tostring(why),
+				"highlightPov"
+			)
+		end
+	end
+	local takes = cameras[killer.id]
+	if not takes then
+		takes = {}
+		cameras[killer.id] = takes
+	end
+	for _, row in rows do
+		row[1] += base
+	end
+	local margin = HighlightClipRules.POV_MAX_GAP
+	for _, window in windows do
+		local kept: { CameraRow } = {}
+		if ok then
+			for _, row in rows do
+				if row[1] >= window.start - margin and row[1] <= window.stop + margin then
+					table.insert(kept, row)
+				end
+			end
+		end
+		table.insert(takes, { start = window.start, stop = window.stop, rows = kept, trusted = ok })
+	end
+end
+
+-- Cette méthode permet d'obtenir la caméra du tireur sur les plans d'un record lorsqu'il est figé : seules les fenêtres
+-- pas encore reçues sont demandées (une chaîne qui s'allonge n'envoie que sa suite), en demandes successives d'au plus
+-- POV_REQUEST_SECONDS. `done` est appelé une fois tout reçu, ou dès qu'une réponse manque.
+local function gatherCamera(record: Record, spans: { Span }, done: () -> ())
+	local killer = record.killer
+	local player = killer.player
+	local takes = cameras[killer.id]
+	if takes then
+		-- Chaînes précédentes : jamais relues
+		for i = #takes, 1, -1 do
+			if takes[i].stop < spans[1].start then
+				table.remove(takes, i)
+			end
+		end
+	end
+	local missing = HighlightClipRules.missingWindows(spans, (takes or {}) :: any)
+	local batches = HighlightClipRules.requestBatches(missing)
+	-- Cette méthode permet d'envoyer la demande suivante lorsque la précédente a reçu sa réponse.
+	local function ask(index: number)
+		local windows = batches[index]
+		if not windows or record.token ~= token or not player or player.Parent ~= Players then
+			done()
+			return
+		end
+		requestPov(player, windows, function(rows)
+			if not rows then
+				done()
+				return
+			end
+			keepCamera(killer, windows, rows)
+			ask(index + 1)
+		end)
+	end
+	ask(1)
+end
+
+-- Tout le clip sauf la caméra du tireur (temps du montage)
+type Body = {
+	actors: { { id: number, name: string, track: string } },
+	shots: { { t: number, id: number, dir: Vector3? } },
+	kills: { HighlightClipRules.Kill },
+	equips: { HighlightClipRules.Equip },
+}
+
+-- Cette méthode permet de copier les pistes, tirs, kills et armes des plans d'un record lorsqu'il est figé. `step` est
+-- appelé après chaque série : il peut céder la main, et rend false si le record est périmé (nil est alors rendu).
+local function buildBody(
+	record: Record,
+	spans: { Span },
+	segments: { HighlightClipRules.Segment },
+	limit: number,
+	step: () -> boolean
+): Body?
+	local killer = record.killer
 	-- Apparences des participants encore en jeu (les morts ont été gardés à leur mort), copiées une par frame en tâche
 	-- de fond : le clip est figé sans les attendre, take() fait les copies restantes si la manche finit avant
 	local queued: { [number]: boolean } = {}
@@ -377,35 +507,58 @@ local function freeze(myToken: number, chain: { Kill }, killer: Participant)
 	end
 	queueAppearances(alive)
 
-	local actorCount = HighlightClipRules.rowCount(start, stop, HighlightClipRules.ACTOR_HZ)
-	local actors = {}
+	local body: Body = { actors = {}, shots = {}, kills = {}, equips = {} }
+	local ranges = HighlightClipRules.rowRanges(segments, HighlightClipRules.ACTOR_HZ)
 	local folder = appearanceFolder()
-	for id, track in tracks do
-		if id == killer.id or not (queued[id] or folder:FindFirstChild(tostring(id))) then
-			continue
+	local ids = {}
+	for id in tracks do
+		if id ~= killer.id and (queued[id] or folder:FindFirstChild(tostring(id))) then
+			table.insert(ids, id)
 		end
-		local rows, any = HighlightClipRules.trackRows(track, start, actorCount, HighlightClipRules.ACTOR_HZ)
-		if any then
-			table.insert(actors, {
+	end
+	for _, id in ids do
+		local rows: { HighlightClipRules.Row } = {}
+		local present = false
+		for i, span in spans do
+			local part, any = HighlightClipRules.trackRows(
+				tracks[id],
+				span.start,
+				ranges[i].count,
+				HighlightClipRules.ACTOR_HZ,
+				limit
+			)
+			present = present or any
+			table.move(part, 1, #part, #rows + 1, rows)
+		end
+		if present then
+			table.insert(body.actors, {
 				id = id,
 				name = names[id] or "?",
 				track = HighlightClipRules.encodeSeries(rows, HighlightClipRules.ACTOR_SCALES),
 			})
 		end
-	end
-
-	local clipShots = {}
-	for id, ring in shots do
-		for _, shot in HighlightClipRules.shotsIn(ring, start, stop) do
-			-- Direction des tirs visés : rayon de la balle rejoué ; coup de couteau (direction de la racine) : aucun rayon
-			table.insert(clipShots, { t = shot.t - start, id = id, dir = if shot.aimed then shot.dir else nil })
+		if not step() then
+			return nil
 		end
 	end
-	local clipKills = {}
-	for _, kill in chain do
+
+	for id, ring in shots do
+		for _, shot in HighlightClipRules.shotsIn(ring, spans[1].start, spans[#spans].stop) do
+			local t = HighlightClipRules.clipTime(spans, segments, shot.t)
+			if t then
+				-- Direction des tirs visés : rayon de la balle rejoué ; couteau (direction de la racine) : aucun rayon
+				table.insert(body.shots, { t = t, id = id, dir = if shot.aimed then shot.dir else nil })
+			end
+		end
+	end
+	for _, kill in record.chain do
+		local t = HighlightClipRules.clipTime(spans, segments, kill.t)
+		if not t then
+			continue -- impossible : chaque kill tombe dans un plan (testé) ; la légende ne compte que les kills du clip
+		end
 		local each = metas[kill]
-		table.insert(clipKills, {
-			t = kill.t - start,
+		table.insert(body.kills, {
+			t = t,
 			victimId = kill.victimId,
 			victimName = names[kill.victimId],
 			headshot = kill.headshot,
@@ -413,85 +566,159 @@ local function freeze(myToken: number, chain: { Kill }, killer: Participant)
 			weapon = each and each.weapon,
 		})
 	end
-	-- Armes du tireur pendant le clip (temps relatifs), pour rejouer ses changements d'arme
-	local clipEquips = {}
+	-- Armes du tireur pendant le clip, pour rejouer ses changements d'arme
 	if equips[killer.id] then
-		for _, equip in HighlightClipRules.equipsIn(equips[killer.id], start, stop) do
-			table.insert(clipEquips, { t = equip.t - start, tool = equip.tool, skinId = equip.skinId })
+		body.equips = HighlightClipRules.montageEquips(equips[killer.id], spans, segments)
+	end
+	return body
+end
+
+-- Cette méthode permet de retenir le clip d'un record lorsque ses pistes sont copiées et sa caméra connue : POV du
+-- client là où il a été reçu et accepté, reconstruit par le serveur ailleurs.
+local function retain(
+	record: Record,
+	spans: { Span },
+	segments: { HighlightClipRules.Segment },
+	duration: number,
+	limit: number,
+	body: Body
+)
+	local killer = record.killer
+	local meta = metas[record.chain[#record.chain]]
+	local trusted: { Take } = {}
+	local received: { Take } = cameras[killer.id] or {}
+	for _, take in received do
+		if take.trusted then
+			table.insert(trusted, take)
 		end
 	end
-
-	local killerTrack = tracks[killer.id]
-	local killerShots = if shots[killer.id] then HighlightClipRules.shotsIn(shots[killer.id], start, stop) else {}
-	-- Cette méthode permet de lire la position et le cap du tireur sur sa piste lorsque son POV est recalé ou reconstruit.
-	local function killerAt(t: number): (Vector3?, number?)
-		if not killerTrack then
-			return nil, nil
-		end
-		return HighlightClipRules.trackAt(killerTrack, t)
-	end
-
-	-- Cette méthode permet de terminer le clip avec la caméra du client (recalée) ou sans (POV serveur) lorsqu'elle est
-	-- connue ; ignoré si un record plus récent a pris la place entre-temps.
-	local function finish(camera: { any }?)
-		if myToken ~= token then
-			return
-		end
-		local trusted = camera
-		if camera then
-			local ok, why = HighlightClipRules.checkPov(camera, start, function(t)
-				return (killerAt(t))
-			end, killerShots)
-			if not ok then
-				trusted = nil
-				log("caméra du tireur refusée (" .. tostring(why) .. ") : POV reconstruit")
-				if killer.player then
-					CheatLog.report(
-						killer,
-						CheatLog.Category.AIM,
-						CheatLog.Severity.LOW,
-						"caméra du clip écartée : " .. tostring(why),
-						"highlightPov"
-					)
-				end
+	table.sort(trusted, function(a, b)
+		return a.start < b.start
+	end)
+	local rows: { CameraRow } = {}
+	for _, take in trusted do
+		for _, row in take.rows do
+			local last = rows[#rows]
+			if not last or row[1] > last[1] then
+				table.insert(rows, row)
 			end
 		end
-		local count = HighlightClipRules.rowCount(start, stop, HighlightClipRules.POV_HZ)
-		local pov = HighlightClipRules.buildPov(start, count, trusted, killerAt, killerShots)
-		clip = {
-			version = HighlightClipRules.VERSION,
-			duration = stop - start,
-			killerId = killer.id,
-			killerName = killer.name,
-			weapon = meta and meta.weapon or "",
-			tool = meta and meta.tool,
-			skinId = meta and meta.skinId,
-			degraded = trusted == nil,
-			pov = HighlightClipRules.encodeSeries(pov, HighlightClipRules.POV_SCALES),
-			actors = actors,
-			shots = clipShots,
-			kills = clipKills,
-			equips = clipEquips,
-		} :: any
-		log(
-			string.format(
-				"clip retenu : %s, %d kill(s), %.1f s, %d figurant(s), POV %s, figé en %.1f ms (%d personnages en jeu mis en file de copie)",
-				killer.name,
-				#chain,
-				stop - start,
-				#actors,
-				if trusted then "du client" else "serveur",
-				(os.clock() - startedAt) * 1000,
-				#alive
-			)
-		)
 	end
+	local rebuilt = 0
+	for _, window in HighlightClipRules.missingWindows(spans, trusted :: any) do
+		rebuilt += window.stop - window.start
+	end
+	local fired = if shots[killer.id]
+		then HighlightClipRules.shotsIn(shots[killer.id], spans[1].start, spans[#spans].stop)
+		else {}
+	local pov = HighlightClipRules.montagePov(spans, segments, rows, trackReader(killer.id, limit), fired)
+	local encoded = HighlightClipRules.encodeSeries(pov, HighlightClipRules.POV_SCALES)
+	clip = {
+		version = HighlightClipRules.VERSION,
+		duration = duration,
+		segments = segments,
+		killerId = killer.id,
+		killerName = killer.name,
+		weapon = meta and meta.weapon or "",
+		tool = meta and meta.tool,
+		skinId = meta and meta.skinId,
+		degraded = rebuilt > 0,
+		pov = encoded,
+		actors = body.actors,
+		shots = body.shots,
+		kills = body.kills,
+		equips = body.equips,
+	} :: any
+	if freezing == record then
+		freezing = nil
+	end
+	local bytes = #encoded
+	for _, actor in body.actors do
+		bytes += #actor.track
+	end
+	log(
+		string.format(
+			"clip retenu : %s, %d kill(s), %.1f s en %d plan(s) (%.1f s réelles), %d figurant(s), POV %s, %.1f Ko",
+			killer.name,
+			#body.kills,
+			duration,
+			#spans,
+			spans[#spans].stop - spans[1].start,
+			#body.actors,
+			if rebuilt == 0
+				then "du client"
+				elseif rebuilt >= duration - 0.01 then "serveur"
+				else string.format("du client sauf %.1f s", rebuilt),
+			bytes / 1024
+		)
+	)
+end
 
-	local player = killer.player
-	if player and player.Parent == Players then
-		requestPov(player, start, stop, finish)
-	else
-		finish(nil)
+-- Cette méthode permet de figer le clip d'un record lorsque sa fenêtre est passée : plans, pistes de tous les
+-- participants (étalées sur plusieurs frames), tirs, kills de la chaîne, apparences, et caméra du tireur demandée en
+-- parallèle. Le clip n'est retenu que si aucun record plus récent n'est arrivé entre-temps (`token`).
+local function freeze(record: Record)
+	local d = deps
+	if record.token ~= token or not d or not d.isActive() then
+		return
+	end
+	local spans = HighlightRules.spans(record.chain)
+	local segments, duration = HighlightClipRules.montage(spans)
+	local body: Body? = nil
+	local cameraReady = false
+	-- Cette méthode permet de retenir le clip lorsque les deux moitiés du travail sont finies.
+	local function finish()
+		if body and cameraReady and record.token == token then
+			local startedAt = os.clock()
+			retain(record, spans, segments, duration, math.huge, body)
+			log(string.format("caméra du clip écrite en %.1f ms", (os.clock() - startedAt) * 1000))
+		end
+	end
+	gatherCamera(record, spans, function()
+		cameraReady = true
+		finish()
+	end)
+	local slicer = SlicedWork.slicer("srv clip", FREEZE_BUDGET)
+	local work, longest, sliceStart = 0, 0, os.clock()
+	body = buildBody(record, spans, segments, math.huge, function()
+		local before = os.clock()
+		slicer.step()
+		local after = os.clock()
+		if after - before > 1e-3 then
+			-- Main cédée : la tranche est finie
+			work += before - sliceStart
+			longest = math.max(longest, before - sliceStart)
+			sliceStart = after
+		end
+		return record.token == token
+	end)
+	slicer.finish()
+	local last = os.clock() - sliceStart
+	log(
+		string.format(
+			"pistes du clip copiées en %.1f ms (tranche la plus longue %.1f ms)",
+			(work + last) * 1000,
+			math.max(longest, last) * 1000
+		)
+	)
+	finish()
+end
+
+-- Cette méthode permet de finir tout de suite le record en cours de figeage lorsque la manche se termine (kill dans la
+-- dernière seconde) : le monde reste figé à l'instant de la fin, la caméra déjà reçue est gardée et le reste est vu
+-- depuis le serveur. Une erreur garde le clip précédent.
+local function freezeNow(record: Record)
+	local limit = workspace:GetServerTimeNow()
+	local ok, err = pcall(function()
+		local spans = HighlightRules.spans(record.chain)
+		local segments, duration = HighlightClipRules.montage(spans)
+		local body = buildBody(record, spans, segments, limit, function()
+			return true
+		end)
+		retain(record, spans, segments, duration, limit, body :: Body)
+	end)
+	if not ok then
+		warn("[HighlightService] dernier record perdu : " .. tostring(err))
 	end
 end
 
@@ -537,7 +764,7 @@ function HighlightService.onKill(
 	}
 	local recent = kills
 	local score = HighlightRules.score(kill, recent)
-	local chain = HighlightRules.chain(recent, kill)
+	local chain = HighlightRules.shown(HighlightRules.chain(recent, kill))
 	table.insert(kills, kill)
 	metas[kill] = {
 		direction = if victimPos
@@ -564,14 +791,21 @@ function HighlightService.onKill(
 			#chain
 		)
 	)
-	task.delay(HighlightRules.POST_ROLL, freeze, token, chain, killer)
+	local record: Record = { token = token, chain = chain, killer = killer }
+	freezing = record
+	task.delay(HighlightRules.POST_ROLL, freeze, record)
 end
 
 -- ── Fin de manche ──────────────────────────────────────────────────────────
 
 -- Cette méthode permet de rendre le clip retenu de la manche lorsqu'elle se termine (nil sans kill valide) et de publier
--- ses figurants dans ReplicatedStorage pour la lecture des clients ; un record encore en cours de figeage est perdu.
+-- ses figurants dans ReplicatedStorage pour la lecture des clients ; un record encore en cours de figeage est fini sur
+-- place (le kill de la dernière seconde est dans le clip).
 function HighlightService.take(): HighlightClipRules.Clip?
+	if freezing then
+		freezeNow(freezing)
+		freezing = nil
+	end
 	token += 1
 	local retained = clip
 	if not retained then
@@ -631,6 +865,8 @@ function HighlightService.reset()
 	table.clear(flicks)
 	table.clear(pending)
 	table.clear(copyQueue)
+	table.clear(cameras)
+	freezing = nil
 	bestScore = nil
 	clip = nil
 	if appearances then

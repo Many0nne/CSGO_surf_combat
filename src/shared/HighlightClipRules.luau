@@ -6,7 +6,10 @@
 --   rembobinage, #173) et des tirs acceptés ;
 -- - au figeage d'un record : fenêtre de chaque piste échantillonnée à pas fixe, caméra du tireur recalée sur
 --   l'historique serveur (repli : POV reconstruit depuis la position, le cap et les tirs serveur, tangage dégradé) ;
--- - transport : séries d'entiers en écart avec la ligne précédente (même principe que DemoClipRules.encode).
+-- - transport : séries d'entiers en écart avec la ligne précédente (même principe que DemoClipRules.encode) ;
+-- - montage : le clip est une suite de plans (HighlightRules.spans, temps morts coupés entre les kills). Tous les temps du
+--   clip sont ceux du montage ; chaque série aligne les lignes des plans bout à bout, et rien n'est interpolé d'un plan à
+--   l'autre (rowRanges).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CameraConfig = require(ReplicatedStorage.Shared.CameraConfig)
@@ -16,33 +19,35 @@ local ParticipantRules = require(ReplicatedStorage.Shared.ParticipantRules)
 
 local HighlightClipRules = {}
 
-HighlightClipRules.VERSION = 1
+HighlightClipRules.VERSION = 2
 -- Durée maximale d'un clip (s), multi-kill compris : même valeur que HighlightRules.MAX_DURATION (serveur, testé).
-HighlightClipRules.MAX_DURATION = 8
+HighlightClipRules.MAX_DURATION = 35
+-- Historique gardé (s), caméra du client et pistes du serveur : la plus longue chaîne rejouée (HighlightRules : MAX_KILLS
+-- kills espacés de MULTI_WINDOW, testé), et la marge de la demande, qui part ~1 s après le dernier kill.
+HighlightClipRules.HISTORY_SECONDS = 85
 -- Marge (s) ajoutée à la phase de résultat quand un clip est joué : fondus d'entrée et de sortie, figurants à charger.
 HighlightClipRules.CLIP_MARGIN = 1
 
--- Caméra du client : cadence et durée couverte. Plus long que le clip maximal : la demande du serveur part ~1 s après le
--- dernier kill et arrive avec la latence.
+-- Caméra du client : cadence et durée couverte.
 HighlightClipRules.CAMERA_HZ = 30
-HighlightClipRules.CAMERA_SECONDS = 10
+HighlightClipRules.CAMERA_SECONDS = HighlightClipRules.HISTORY_SECONDS
 HighlightClipRules.CAMERA_CAPACITY = HighlightClipRules.CAMERA_HZ * HighlightClipRules.CAMERA_SECONDS
 -- Écart minimal entre deux échantillons caméra (s) : 90 % de la période, la gigue des images ne saute pas d'échantillon.
 HighlightClipRules.CAMERA_SPACING = 0.9 / HighlightClipRules.CAMERA_HZ
 
 -- Historique serveur des participants : durée, écart minimal (celui de PositionHistory), trou au-delà duquel le
 -- personnage est absent (mort, réapparition).
-HighlightClipRules.TRACK_SECONDS = 10
+HighlightClipRules.TRACK_SECONDS = HighlightClipRules.HISTORY_SECONDS
 HighlightClipRules.TRACK_SPACING = 0.03
 HighlightClipRules.TRACK_CAPACITY = math.ceil(HighlightClipRules.TRACK_SECONDS / HighlightClipRules.TRACK_SPACING) + 1
 HighlightClipRules.TRACK_MAX_GAP = 0.25
 -- Recul d'horloge (s) toléré sans vider une piste (même règle que PositionHistory).
 HighlightClipRules.MAX_CLOCK_STEP = 0.5
--- Tirs acceptés gardés par participant (AWP : un tir par 1,5 s ; couteau : 2,5 par s).
-HighlightClipRules.SHOT_CAPACITY = 32
+-- Tirs acceptés gardés par participant (AWP : un tir par 1,5 s ; couteau : 2,5 par s, soit 213 en HISTORY_SECONDS).
+HighlightClipRules.SHOT_CAPACITY = 256
 -- Changements d'arme gardés par participant (un changement = rangement puis sortie : deux entrées) ; un rangement suivi
 -- d'une sortie dans EQUIP_MERGE (s) n'est pas rejoué (passage direct d'une arme à l'autre, sans image à mains vides).
-HighlightClipRules.EQUIP_CAPACITY = 32
+HighlightClipRules.EQUIP_CAPACITY = 256
 HighlightClipRules.EQUIP_MERGE = 0.1
 
 -- Cadences du clip transmis : caméra du tireur et figurants.
@@ -62,6 +67,11 @@ HighlightClipRules.POV_MAX_AIM_ERROR = 6
 HighlightClipRules.POV_AIM_WINDOW = 0.1
 -- Trou maximal (s) entre deux échantillons du client pour interpoler ; au-delà, le POV serveur prend le relais.
 HighlightClipRules.POV_MAX_GAP = 0.15
+-- Caméra demandée au client en une fois (s) : un clip plus long est demandé en plusieurs réponses, chacune bornée et
+-- recalée comme un clip entier (POV_MAX_DRIFT_SHARE porte sur 10 s au plus, jamais sur toute une longue chaîne).
+HighlightClipRules.POV_REQUEST_SECONDS = 10
+-- Fenêtre manquante (s) trop courte pour être redemandée : les échantillons voisins l'encadrent (POV_MAX_GAP).
+HighlightClipRules.POV_MIN_WINDOW = 0.1
 -- Taille maximale du tampon renvoyé par le client (octets) : 300 échantillons de ~30 caractères, avec marge.
 HighlightClipRules.POV_MAX_BYTES = 16000
 
@@ -143,10 +153,18 @@ export type FeedLine = {
 	mine: boolean,
 }
 
--- Clip transmis aux clients à la fin de la partie (temps relatifs au début du clip, en s).
+-- Fenêtre de temps réel (s, horloge serveur) : plan du clip (HighlightRules.Span), ou caméra à demander au client
+export type Span = { start: number, stop: number }
+-- Plan du clip : début dans le montage (`at`), début réel compté depuis celui du premier plan (`from`), durée (s)
+export type Segment = { at: number, from: number, duration: number }
+-- Lignes d'une série qui appartiennent à un plan : indice de la première, nombre
+export type RowRange = { first: number, count: number }
+
+-- Clip transmis aux clients à la fin de la partie (temps relatifs au début du clip monté, en s).
 export type Clip = {
 	version: number,
 	duration: number,
+	segments: { Segment },
 	killerId: number,
 	killerName: string,
 	weapon: string,
@@ -184,12 +202,74 @@ function HighlightClipRules.rowCount(start: number, stop: number, hz: number): n
 	return math.max(math.floor((stop - start) * hz + 1e-6) + 1, 1)
 end
 
--- ── Séries d'entiers ───────────────────────────────────────────────────────
-
 -- Cette méthode permet d'arrondir une valeur à l'entier le plus proche lorsqu'une série est écrite.
 local function round(value: number): number
 	return math.floor(value + 0.5)
 end
+
+-- ── Montage ────────────────────────────────────────────────────────────────
+
+-- Cette méthode permet de monter les plans du clip bout à bout lorsqu'il est figé ; renvoie les plans et la durée totale.
+-- Durées arrondies à la milliseconde : serveur et client en déduisent le même nombre de lignes par plan (rowRanges).
+function HighlightClipRules.montage(spans: { Span }): ({ Segment }, number)
+	local segments: { Segment } = {}
+	local at = 0
+	for _, span in spans do
+		local duration = round((span.stop - span.start) * 1000) / 1000
+		table.insert(segments, { at = at, from = span.start - spans[1].start, duration = duration })
+		at += duration
+	end
+	return segments, at
+end
+
+-- Cette méthode permet de trouver le plan joué à l'instant t du montage lorsque le clip est lu (une coupe appartient au
+-- plan qui la suit ; le dernier plan au-delà de la fin).
+function HighlightClipRules.segmentAt(segments: { Segment }, t: number): number
+	local index = 1
+	for i = 2, #segments do
+		if segments[i].at > t then
+			break
+		end
+		index = i
+	end
+	return index
+end
+
+-- Cette méthode permet de placer un instant réel (horloge serveur) dans le montage lorsqu'un tir, une arme ou un kill y
+-- est rangé ; nil s'il tombe dans une coupe. La fin d'un plan coupé en est exclue : elle est le début du plan suivant.
+function HighlightClipRules.clipTime(spans: { Span }, segments: { Segment }, t: number): number?
+	for i, span in spans do
+		if t < span.start then
+			return nil
+		end
+		local rel = t - span.start
+		if rel < segments[i].duration or (i == #spans and t <= span.stop) then
+			return segments[i].at + rel
+		end
+	end
+	return nil
+end
+
+-- Cette méthode permet de retrouver le temps réel (s depuis le début du premier plan) d'un instant du montage lorsque la
+-- lecture mesure une durée à cheval sur une coupe (victime à terre).
+function HighlightClipRules.sourceTime(segments: { Segment }, t: number): number
+	local segment = segments[HighlightClipRules.segmentAt(segments, t)]
+	return segment.from + (t - segment.at)
+end
+
+-- Cette méthode permet de situer les lignes de chaque plan dans une série à la cadence hz lorsqu'elle est écrite ou lue.
+function HighlightClipRules.rowRanges(segments: { Segment }, hz: number): { RowRange }
+	local ranges: { RowRange } = {}
+	local first = 1
+	for _, segment in segments do
+		local count = HighlightClipRules.rowCount(0, segment.duration, hz)
+		table.insert(ranges, { first = first, count = count })
+		first += count
+	end
+	return ranges
+end
+
+-- ── Séries d'entiers ───────────────────────────────────────────────────────
 
 -- Cette méthode permet d'écrire des lignes de nombres en texte compact lorsqu'un clip ou un tampon part sur le réseau :
 -- chaque valeur × son échelle, arrondie, en écart avec la dernière ligne présente (la première en absolu) ; valeurs
@@ -355,6 +435,84 @@ function HighlightClipRules.cameraRows(ring: CameraRing, start: number, stop: nu
 	return rows
 end
 
+-- Cette méthode permet d'extraire du tampon les échantillons de plusieurs fenêtres lorsque le serveur demande la caméra
+-- d'un clip coupé : temps relatifs au début de la première, strictement croissants (un échantillon partagé par deux
+-- fenêtres voisines n'est pris qu'une fois).
+function HighlightClipRules.cameraWindows(ring: CameraRing, windows: { Span }): { CameraRow }
+	local out: { CameraRow } = {}
+	for _, window in windows do
+		local offset = window.start - windows[1].start
+		for _, row in HighlightClipRules.cameraRows(ring, window.start, window.stop) do
+			row[1] += offset
+			local last = out[#out]
+			if not last or row[1] > last[1] then
+				table.insert(out, row)
+			end
+		end
+	end
+	return out
+end
+
+-- Cette méthode permet de lister les morceaux des plans dont la caméra n'est pas encore connue lorsqu'un clip est figé :
+-- `known` = fenêtres déjà reçues (chaîne qui s'allonge : seule la suite est demandée). Morceaux de moins de
+-- POV_MIN_WINDOW ignorés.
+function HighlightClipRules.missingWindows(spans: { Span }, known: { Span }): { Span }
+	local sorted = table.clone(known)
+	table.sort(sorted, function(a, b)
+		return a.start < b.start
+	end)
+	local missing: { Span } = {}
+	-- Cette méthode permet de retenir un morceau manquant lorsqu'il est assez long pour être demandé.
+	local function add(start: number, stop: number)
+		if stop - start >= HighlightClipRules.POV_MIN_WINDOW then
+			table.insert(missing, { start = start, stop = stop })
+		end
+	end
+	for _, span in spans do
+		local cursor = span.start
+		for _, each in sorted do
+			if each.stop > cursor and each.start < span.stop then
+				add(cursor, each.start)
+				cursor = math.max(cursor, each.stop)
+			end
+		end
+		add(cursor, span.stop)
+	end
+	return missing
+end
+
+-- Cette méthode permet de répartir des fenêtres en demandes d'au plus POV_REQUEST_SECONDS lorsque la caméra d'une longue
+-- chaîne est demandée au client (une fenêtre trop longue est partagée entre deux demandes).
+function HighlightClipRules.requestBatches(windows: { Span }): { { Span } }
+	local limit = HighlightClipRules.POV_REQUEST_SECONDS
+	local batches: { { Span } } = {}
+	local room = 0
+	for _, window in windows do
+		local start = window.start
+		while window.stop - start > 1e-6 do
+			if room < HighlightClipRules.POV_MIN_WINDOW then
+				table.insert(batches, {})
+				room = limit
+			end
+			local stop = math.min(window.stop, start + room)
+			table.insert(batches[#batches], { start = start, stop = stop })
+			room -= stop - start
+			start = stop
+		end
+	end
+	return batches
+end
+
+-- Cette méthode permet de compter les échantillons qu'un client honnête peut renvoyer pour une demande lorsque sa
+-- réponse est décodée : cadence maximale de l'enregistreur, plus un de part et d'autre de chaque fenêtre.
+function HighlightClipRules.maxCameraRows(windows: { Span }): number
+	local rows = 0
+	for _, window in windows do
+		rows += math.ceil((window.stop - window.start) / HighlightClipRules.CAMERA_SPACING) + 3
+	end
+	return rows
+end
+
 -- ── Historique serveur ─────────────────────────────────────────────────────
 
 -- Cette méthode permet de créer la piste vide d'un participant lorsque sa première position acceptée arrive.
@@ -447,12 +605,19 @@ function HighlightClipRules.trackAt(track: Track, t: number): (Vector3?, number?
 end
 
 -- Cette méthode permet d'échantillonner la piste d'un participant à pas fixe sur la fenêtre du clip lorsqu'il est figé :
--- lignes { x, y, z, cap } ou false (absent), et si au moins une ligne est présente.
-function HighlightClipRules.trackRows(track: Track, start: number, count: number, hz: number): ({ Row }, boolean)
+-- lignes { x, y, z, cap } ou false (absent), et si au moins une ligne est présente. `limit` : instant au-delà duquel le
+-- monde reste figé (manche finie avant la fin du clip).
+function HighlightClipRules.trackRows(
+	track: Track,
+	start: number,
+	count: number,
+	hz: number,
+	limit: number?
+): ({ Row }, boolean)
 	local rows: { Row } = table.create(count)
 	local any = false
 	for i = 1, count do
-		local pos, yaw = HighlightClipRules.trackAt(track, start + (i - 1) / hz)
+		local pos, yaw = HighlightClipRules.trackAt(track, math.min(start + (i - 1) / hz, limit or math.huge))
 		if pos and yaw then
 			rows[i] = { pos.X, pos.Y, pos.Z, yaw }
 			any = true
@@ -565,6 +730,21 @@ function HighlightClipRules.equipsIn(ring: EquipRing, start: number, stop: numbe
 			continue
 		end
 		table.insert(out, entry)
+	end
+	return out
+end
+
+-- Cette méthode permet de lister les armes du tireur sur tout le montage lorsque le clip est figé : à chaque plan,
+-- l'arme en main à son début (à l'instant exact de la coupe), puis ses changements (temps du montage).
+function HighlightClipRules.montageEquips(ring: EquipRing, spans: { Span }, segments: { Segment }): { Equip }
+	local out: { Equip } = {}
+	for i, span in spans do
+		for _, equip in HighlightClipRules.equipsIn(ring, span.start, span.stop) do
+			local t = segments[i].at + (equip.t - span.start)
+			if i == #spans or equip.t - span.start < segments[i].duration then
+				table.insert(out, { t = t, tool = equip.tool, skinId = equip.skinId })
+			end
+		end
 	end
 	return out
 end
@@ -744,26 +924,79 @@ function HighlightClipRules.buildPov(
 	return rows
 end
 
+-- Cette méthode permet de construire la caméra de tout le montage lorsqu'un clip est figé : buildPov plan par plan,
+-- lignes bout à bout. `clientRows` : échantillons acceptés du client, en temps absolus et croissants (vide : POV
+-- serveur). Un plan coupé qui commence avant la réapparition du tireur tient sa première position connue (sinon la vue
+-- resterait à l'endroit du plan précédent).
+function HighlightClipRules.montagePov(
+	spans: { Span },
+	segments: { Segment },
+	clientRows: { CameraRow },
+	serverAt: (number) -> (Vector3?, number?),
+	shots: { Shot }
+): { Row }
+	local out: { Row } = {}
+	local cursor = 1
+	for i, span in spans do
+		-- Échantillons du plan, un de part et d'autre compris, en temps relatifs à son début
+		while clientRows[cursor + 1] and clientRows[cursor + 1][1] <= span.start do
+			cursor += 1
+		end
+		local slice: { CameraRow } = {}
+		for k = cursor, #clientRows do
+			local row = table.clone(clientRows[k])
+			local t = row[1]
+			row[1] = t - span.start
+			table.insert(slice, row)
+			if t > span.stop then
+				break
+			end
+		end
+		local near: { Shot } = {}
+		for _, shot in shots do
+			if shot.t >= span.start and shot.t <= span.stop then
+				table.insert(near, shot)
+			end
+		end
+		local count = HighlightClipRules.rowCount(0, segments[i].duration, HighlightClipRules.POV_HZ)
+		local rows = HighlightClipRules.buildPov(span.start, count, slice, serverAt, near)
+		if i > 1 then
+			local k = 1
+			while k <= count and rows[k] == false do
+				k += 1
+			end
+			for before = 1, if k <= count then k - 1 else 0 do
+				rows[before] = rows[k]
+			end
+		end
+		table.move(rows, 1, count, #out + 1, out)
+	end
+	return out
+end
+
 -- ── Lecture ────────────────────────────────────────────────────────────────
 
 -- Cette méthode permet d'interpoler une série à pas fixe à l'instant t (s depuis le début) lorsque le client rejoue le
 -- clip ; écrit la ligne dans `out` (aucune allocation) et renvoie true, ou false si t tombe sur une ligne absente.
--- `angleIndex` : colonne d'un cap en rad, interpolée par le plus court chemin.
+-- `angleIndex` : colonne d'un cap en rad, interpolée par le plus court chemin. `range` : lignes du plan joué, t compté
+-- depuis son début (par défaut toute la série) ; aucune ligne d'un autre plan n'est lue.
 function HighlightClipRules.sampleRows(
 	rows: { Row },
 	hz: number,
 	t: number,
 	out: { number },
-	angleIndex: number?
+	angleIndex: number?,
+	range: RowRange?
 ): boolean
-	local n = #rows
-	if n == 0 then
+	local offset = if range then range.first - 1 else 0
+	local n = if range then math.min(range.count, #rows - offset) else #rows
+	if n <= 0 then
 		return false
 	end
 	local position = math.clamp(t * hz, 0, n - 1)
 	local i = math.min(math.floor(position) + 1, n)
 	local alpha = position - (i - 1)
-	local a, b = rows[i], rows[math.min(i + 1, n)]
+	local a, b = rows[offset + i], rows[offset + math.min(i + 1, n)]
 	if a == false and b == false then
 		return false
 	end
@@ -789,6 +1022,29 @@ function HighlightClipRules.sampleRows(
 	return true
 end
 
+-- Cette méthode permet de vérifier les plans d'un clip reçu lorsqu'il est lu : au moins un, bout à bout depuis 0, dont la
+-- somme fait la durée annoncée.
+local function validSegments(segments: any, duration: number): boolean
+	if type(segments) ~= "table" or #segments == 0 then
+		return false
+	end
+	local at = 0
+	for _, segment in segments do
+		if
+			type(segment) ~= "table"
+			or not MathRules.isFinite(segment.at)
+			or not MathRules.isFinite(segment.from)
+			or not MathRules.isFinite(segment.duration)
+			or segment.duration <= 0
+			or math.abs(segment.at - at) > 1e-3
+		then
+			return false
+		end
+		at += segment.duration
+	end
+	return math.abs(at - duration) <= 1e-3
+end
+
 -- Cette méthode permet de vérifier la forme d'un clip reçu lorsque la fin de partie arrive (champ `clip` de RoundResult) ;
 -- nil s'il est absent ou abîmé (le client passe alors directement à la suite).
 function HighlightClipRules.readClip(data: any): Clip?
@@ -800,6 +1056,7 @@ function HighlightClipRules.readClip(data: any): Clip?
 		not MathRules.isFinite(duration)
 		or duration <= 0
 		or duration > HighlightClipRules.MAX_DURATION + 1
+		or not validSegments(data.segments, duration)
 		or type(data.pov) ~= "string"
 		or type(data.weapon) ~= "string"
 		or type(data.killerName) ~= "string"

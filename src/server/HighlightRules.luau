@@ -5,10 +5,24 @@ local HighlightRules = {}
 
 -- Fenêtre (s) entre deux kills du même tireur pour qu'ils comptent dans un même multi-kill (et un même clip).
 HighlightRules.MULTI_WINDOW = 4
--- Clip : secondes gardées avant le premier kill et après le dernier ; durée maximale (multi-kill compris).
+-- Clip : secondes gardées avant le premier kill et après le dernier.
 HighlightRules.PRE_ROLL = 3
 HighlightRules.POST_ROLL = 1
-HighlightRules.MAX_DURATION = 8
+-- Entre deux kills de la chaîne, le temps mort est coupé : on garde CUT_TAIL après le kill (la victime tombe) et CUT_LEAD
+-- avant le suivant (l'approche). Moins de MIN_CUT s à retirer : pas de coupe, le plan continue (un saut si court se lirait
+-- comme une saccade).
+HighlightRules.CUT_LEAD = 1.1
+HighlightRules.CUT_TAIL = 0.7
+HighlightRules.MIN_CUT = 0.4
+-- Longue chaîne : le temps gardé par kill se resserre pour viser TARGET_DURATION (s), jamais sous CUT_SCALE_MIN de
+-- CUT_LEAD et CUT_TAIL (en dessous, l'approche ne se lit plus).
+HighlightRules.TARGET_DURATION = 20
+HighlightRules.CUT_SCALE_MIN = 2 / 3
+-- Kills montrés au plus, les derniers de la chaîne : borne la durée du clip et l'historique à garder. Le clip (et donc
+-- sa légende) ne compte que ceux-là.
+HighlightRules.MAX_KILLS = 20
+-- Durée maximale d'un clip (s) : MAX_KILLS kills au plus serré, chaque écart juste trop court pour être coupé.
+HighlightRules.MAX_DURATION = 35
 
 -- Poids. Efficacité (forts) : multi-kill par kill supplémentaire, tir à la tête, série (par kill, plafonnée).
 HighlightRules.W_MULTI = 60
@@ -97,14 +111,35 @@ function HighlightRules.beats(score: number?, best: number?): boolean
 	return best == nil or score > best
 end
 
--- Cette méthode permet de choisir la fenêtre (début, fin, en s) du clip lorsqu'un kill bat le record : PRE_ROLL avant le
--- premier kill de la chaîne, POST_ROLL après le dernier, durée bornée à MAX_DURATION (le début est alors avancé pour garder
--- la fin du multi-kill).
-function HighlightRules.window(chain: { Kill }): (number, number)
-	local first, last = chain[1].t, chain[#chain].t
-	local stop = last + HighlightRules.POST_ROLL
-	local start = math.max(first - HighlightRules.PRE_ROLL, stop - HighlightRules.MAX_DURATION)
-	return start, stop
+-- Cette méthode permet de garder les kills rejoués d'une chaîne (les MAX_KILLS derniers) lorsque le clip est figé : le
+-- clip ne contient, n'annonce et ne montre que ceux-là.
+function HighlightRules.shown(chain: { Kill }): { Kill }
+	return table.move(chain, math.max(#chain - HighlightRules.MAX_KILLS, 0) + 1, #chain, 1, {})
+end
+
+-- Plan du clip : fenêtre rejouée d'un seul tenant (début et fin, s, horloge serveur)
+export type Span = { start: number, stop: number }
+
+-- Cette méthode permet de découper le clip en plans lorsqu'un kill bat le record : PRE_ROLL avant le premier kill,
+-- POST_ROLL après le dernier, et une coupe entre deux kills dès qu'elle retire au moins MIN_CUT. Chaque kill de la chaîne
+-- tombe dans un plan, dans l'ordre ; temps resserrés au-delà de TARGET_DURATION.
+function HighlightRules.spans(chain: { Kill }): { Span }
+	local gaps = #chain - 1
+	local room = HighlightRules.TARGET_DURATION - HighlightRules.PRE_ROLL - HighlightRules.POST_ROLL
+	local full = HighlightRules.CUT_LEAD + HighlightRules.CUT_TAIL
+	local scale = if gaps > 0 then math.clamp(room / (gaps * full), HighlightRules.CUT_SCALE_MIN, 1) else 1
+	local lead, tail = HighlightRules.CUT_LEAD * scale, HighlightRules.CUT_TAIL * scale
+	local spans: { Span } = {}
+	local start = chain[1].t - HighlightRules.PRE_ROLL
+	for i = 1, gaps do
+		local stop, resume = chain[i].t + tail, chain[i + 1].t - lead
+		if resume - stop >= HighlightRules.MIN_CUT then
+			table.insert(spans, { start = start, stop = stop })
+			start = resume
+		end
+	end
+	table.insert(spans, { start = start, stop = chain[#chain].t + HighlightRules.POST_ROLL })
+	return spans
 end
 
 return HighlightRules

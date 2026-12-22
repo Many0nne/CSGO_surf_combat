@@ -34,9 +34,12 @@ return function(T, Loader)
 			T.expectEqual(R.MAX_DURATION, HighlightRules.MAX_DURATION)
 		end)
 
-		T.it("les tampons couvrent le clip le plus long et la marge de la demande", function()
-			T.expect(R.CAMERA_SECONDS >= R.MAX_DURATION + HighlightRules.POST_ROLL)
-			T.expect(R.TRACK_SECONDS >= R.MAX_DURATION + HighlightRules.POST_ROLL)
+		T.it("les tampons couvrent la plus longue chaîne et la marge de la demande", function()
+			local longest = HighlightRules.PRE_ROLL
+				+ (HighlightRules.MAX_KILLS - 1) * HighlightRules.MULTI_WINDOW
+				+ HighlightRules.POST_ROLL
+			T.expect(R.CAMERA_SECONDS >= longest + 2)
+			T.expect(R.TRACK_SECONDS >= longest + 2)
 		end)
 
 		T.it("phase de résultat rallongée de la durée du clip et de sa marge", function()
@@ -73,7 +76,7 @@ return function(T, Loader)
 			T.expectEqual(R.decodeSeries(42, { 1 }, 5), nil)
 		end)
 
-		T.it("une caméra de 10 s tient sous la taille maximale renvoyée", function()
+		T.it("la plus longue demande de caméra tient sous la taille maximale renvoyée", function()
 			local ring = R.newCameraRing()
 			for i = 1, R.CAMERA_CAPACITY do
 				local t = i / R.CAMERA_HZ
@@ -90,7 +93,9 @@ return function(T, Loader)
 					99
 				)
 			end
-			local text = R.encodeSeries(R.cameraRows(ring, 0, 20), R.CAMERA_SCALES)
+			local rows = R.cameraRows(ring, 20, 20 + R.POV_REQUEST_SECONDS)
+			T.expect(#rows >= R.POV_REQUEST_SECONDS * R.CAMERA_HZ)
+			local text = R.encodeSeries(rows, R.CAMERA_SCALES)
 			T.expect(#text < R.POV_MAX_BYTES, "taille " .. #text)
 		end)
 	end)
@@ -157,9 +162,11 @@ return function(T, Loader)
 		end)
 
 		T.it("couvre TRACK_SECONDS à la cadence des joueurs, le plus ancien écrasé", function()
-			local track = movingTrack(0, 30, 10)
+			-- Relevés à 0,05 s : la piste garde TRACK_CAPACITY relevés, plus de TRACK_SECONDS à cette cadence
+			local kept = R.TRACK_CAPACITY * 0.05
+			local track = movingTrack(0, kept + 20, 10)
 			T.expectEqual(R.trackAt(track, 5), nil, "trop ancien")
-			T.expect(R.trackAt(track, 30 - R.TRACK_SECONDS + 0.5) ~= nil)
+			T.expect(R.trackAt(track, kept + 20 - R.TRACK_SECONDS + 0.5) ~= nil)
 		end)
 
 		T.it("lignes à pas fixe, absentes hors piste", function()
@@ -338,6 +345,147 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("HighlightClipRules montage", function()
+		local spans = { { start = 100, stop = 103.7 }, { start = 105, stop = 106.8 }, { start = 109, stop = 111.1 } }
+		local segments, duration = R.montage(spans)
+
+		T.it("plans bout à bout, début réel gardé", function()
+			T.expectEqual(#segments, 3)
+			T.expectNear(duration, 7.6, 1e-9)
+			T.expectNear(segments[2].at, 3.7, 1e-9)
+			T.expectNear(segments[2].from, 5, 1e-9)
+			T.expectNear(segments[3].at, 5.5, 1e-9)
+		end)
+
+		T.it("instant réel placé dans le montage, nil dans une coupe", function()
+			T.expectNear(R.clipTime(spans, segments, 100), 0, 1e-9)
+			T.expectNear(R.clipTime(spans, segments, 106), 4.7, 1e-9)
+			T.expectEqual(R.clipTime(spans, segments, 104), nil)
+			T.expectEqual(R.clipTime(spans, segments, 99), nil)
+			T.expectEqual(R.clipTime(spans, segments, 112), nil)
+			T.expectNear(R.clipTime(spans, segments, 111.1), 7.6, 1e-9, "fin du clip comprise")
+			T.expectEqual(R.clipTime(spans, segments, 103.7), nil, "la coupe appartient au plan suivant")
+		end)
+
+		T.it("plan joué et temps réel retrouvés à la lecture", function()
+			T.expectEqual(R.segmentAt(segments, 0), 1)
+			T.expectEqual(R.segmentAt(segments, segments[2].at), 2)
+			T.expectEqual(R.segmentAt(segments, 99), 3)
+			T.expectNear(R.sourceTime(segments, 4.7), 6, 1e-9)
+		end)
+
+		T.it("lecture d'une série : rien n'est interpolé d'un plan à l'autre", function()
+			local ranges = R.rowRanges(segments, 10)
+			local rows = {}
+			for i, range in ranges do
+				T.expectEqual(range.first, #rows + 1)
+				for _ = 1, range.count do
+					table.insert(rows, { i * 1000 })
+				end
+			end
+			local out = {}
+			local t = 0
+			while t <= duration do
+				local index = R.segmentAt(segments, t)
+				T.expect(R.sampleRows(rows, 10, t - segments[index].at, out, nil, ranges[index]))
+				T.expectEqual(out[1], index * 1000)
+				t += 0.013
+			end
+		end)
+
+		T.it("arme en main reprise à chaque plan, même changée pendant une coupe", function()
+			local ring = R.newEquipRing()
+			R.pushEquip(ring, 90, "AWP")
+			R.pushEquip(ring, 104, "Knife")
+			R.pushEquip(ring, 106, "AWP")
+			R.pushEquip(ring, 108, "Glock")
+			local list = R.montageEquips(ring, spans, segments)
+			T.expectEqual(#list, 4)
+			T.expectEqual(list[1].tool, "AWP")
+			T.expectEqual(list[2].tool, "Knife")
+			T.expectEqual(list[2].t, segments[2].at, "posée à la coupe exacte")
+			T.expectEqual(list[3].tool, "AWP")
+			T.expectNear(list[3].t, 4.7, 1e-9)
+			T.expectEqual(list[4].tool, "Glock")
+			T.expectEqual(list[4].t, segments[3].at)
+		end)
+
+		T.it("caméra plan par plan : client où il est connu, serveur ailleurs, réapparition tenue", function()
+			local track = R.newTrack()
+			local t = 100
+			while t <= 112 do
+				-- Mort de 104,9 à 105,5 : le deuxième plan commence sans personnage
+				if t < 104.9 or t > 105.5 then
+					R.recordTrack(track, t, Vector3.new(t, 0, 0), 0)
+				end
+				t += 0.05
+			end
+			local client = {}
+			for i = 0, 40 do
+				table.insert(client, { 99.99 + i / 10, 500, 0, 0, 2.1, 0, -5, 0, 0 })
+			end
+			local rows = R.montagePov(spans, segments, client, function(at)
+				return R.trackAt(track, at)
+			end, {})
+			local ranges = R.rowRanges(segments, R.POV_HZ)
+			T.expectEqual(#rows, ranges[3].first + ranges[3].count - 1)
+			T.expectNear(rows[1][1], 500, 1e-6, "client")
+			T.expect(rows[ranges[2].first] ~= false, "première position connue tenue")
+			T.expectNear(rows[ranges[2].first][1], 105.5, 0.3)
+			T.expectNear(rows[ranges[3].first][1], 109, 0.1, "serveur")
+		end)
+
+		T.it("monde figé après `limit`", function()
+			local track = movingTrack(0, 2, 10)
+			local rows = R.trackRows(track, 1, 41, 20, 2)
+			T.expectNear(rows[41][1], 20, 1e-6)
+			T.expectEqual(R.trackRows(track, 1, 41, 20)[41], false)
+		end)
+	end)
+
+	T.describe("HighlightClipRules demandes de caméra", function()
+		T.it("ne demande que les morceaux pas encore reçus", function()
+			local spans = { { start = 0, stop = 4 }, { start = 6, stop = 8 }, { start = 10, stop = 12 } }
+			local missing = R.missingWindows(spans, { { start = 6, stop = 7 }, { start = -5, stop = 4 } })
+			T.expectEqual(#missing, 2)
+			T.expectEqual(missing[1].start, 7)
+			T.expectEqual(missing[1].stop, 8)
+			T.expectEqual(missing[2].start, 10)
+			T.expectEqual(#R.missingWindows(spans, {}), 3)
+			T.expectEqual(#R.missingWindows(spans, { { start = 0, stop = 11.95 } }), 0, "reste trop court")
+		end)
+
+		T.it("répartit une longue demande sans dépasser POV_REQUEST_SECONDS ni rien perdre", function()
+			local batches = R.requestBatches({ { start = 0, stop = 14 }, { start = 20, stop = 29 } })
+			local total = 0
+			for _, windows in batches do
+				local seconds = 0
+				for _, window in windows do
+					seconds += window.stop - window.start
+				end
+				T.expect(seconds <= R.POV_REQUEST_SECONDS + 1e-9)
+				total += seconds
+			end
+			T.expectNear(total, 23, 1e-9)
+			T.expectEqual(#batches, 3)
+			T.expectEqual(#R.requestBatches({}), 0)
+		end)
+
+		T.it("fenêtres du tampon : temps relatifs à la première, croissants, dans la borne du décodage", function()
+			local ring = R.newCameraRing()
+			for i = 1, 600 do
+				R.pushCamera(ring, i / 30, i, 0, 0, 0, 0, 0, 0, 0)
+			end
+			local windows = { { start = 2, stop = 4 }, { start = 4, stop = 5 }, { start = 9, stop = 10 } }
+			local rows = R.cameraWindows(ring, windows)
+			T.expect(#rows <= R.maxCameraRows(windows))
+			for i = 2, #rows do
+				T.expect(rows[i][1] > rows[i - 1][1])
+			end
+			T.expectNear(rows[#rows][1], 8, 0.05)
+		end)
+	end)
+
 	T.describe("HighlightClipRules.sampleRows", function()
 		T.it("interpole et suit le plus court chemin pour un cap", function()
 			local rows = { { 0, math.rad(170) }, { 10, math.rad(-170) } }
@@ -360,9 +508,10 @@ return function(T, Loader)
 		T.it("refuse un clip abîmé ou d'une autre version", function()
 			T.expectEqual(R.readClip(nil), nil)
 			T.expectEqual(R.readClip({ version = 99 }), nil)
-			local clip = {
+			local clip: any = {
 				version = R.VERSION,
 				duration = 4,
+				segments = { { at = 0, from = 0, duration = 4 } },
 				killerId = 1,
 				killerName = "a",
 				weapon = "AWP",
@@ -374,7 +523,16 @@ return function(T, Loader)
 			}
 			T.expect(R.readClip(clip) ~= nil)
 			clip.duration = 60
-			T.expectEqual(R.readClip(clip), nil)
+			clip.segments = { { at = 0, from = 0, duration = 60 } }
+			T.expectEqual(R.readClip(clip), nil, "trop long")
+			clip.duration = 4
+			T.expectEqual(R.readClip(clip), nil, "plans plus longs que le clip")
+			clip.segments = {}
+			T.expectEqual(R.readClip(clip), nil, "aucun plan")
+			clip.segments = { { at = 0, from = 0, duration = 2 }, { at = 3, from = 5, duration = 2 } }
+			T.expectEqual(R.readClip(clip), nil, "trou entre deux plans")
+			clip.segments = { { at = 0, from = 0, duration = 2 }, { at = 2, from = 5, duration = 2 } }
+			T.expect(R.readClip(clip) ~= nil)
 		end)
 	end)
 
