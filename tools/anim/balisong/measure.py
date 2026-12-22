@@ -5,7 +5,7 @@
 """Mesures des pistes du balisong (#725) : écart au relevé de CS:GO avant / après (position et orientation du couteau à
 l'écran), vitesses de l'Equip, manche libre dans la silhouette du bras à la présentation.
 
-Usage : uv run tools/anim/balisong/measure.py <anciennes poses.json> <nouvelles poses.json> <mesures.md> <vitesses.png>
+Usage : uv run tools/anim/balisong/measure.py <anciennes poses.json> <nouvelles poses.json> <mesures.md> <vitesses.png> [poses.json d'origine]
 (poses.json : tools/anim/viewer/poses.mjs à 240 i/s)
 """
 
@@ -19,8 +19,8 @@ from scipy.spatial import ConvexHull
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import rig  # noqa: E402
-from attacks import SWITCH  # noqa: E402
-from inspect_fit import late  # noqa: E402
+from equip import REGRIP, STRIKE  # noqa: E402
+from inspect_fit import PLUNGE, START, late  # noqa: E402
 
 # notre piste, geste de CS:GO, décalage du geste dans notre piste (s)
 PAIRS = [("Inspect", "inspect1", 0), ("Equip", "draw1", 0), ("Shoot", "revers", 0), ("Shoot2", "taille", 1 / 60)]
@@ -158,13 +158,35 @@ def main():
 
 	out += ["", "## Le couteau dans le bras, image par image (240 i/s)", "", "Écart le plus grand à la position finale : 0 = rigide.", "",
 		"| Piste | Moment | Avant | Après |", "|---|---|---|---|"]
-	for name in ("Equip", "Inspect", "Shoot", "Shoot2", "Stab", "Idle"):
-		cut = SWITCH.get(name)
-		for label, lo, hi in ((("tout", 0, 9),) if cut is None else (("frappe", 1 / 60, cut - 0.006), ("retour", cut + 0.001, 9))):
-			cells = []
-			for tracks in (old, new):
-				cells.append("%.3f stud, %.1f°" % slip([f for f in tracks[name]["frames"] if lo <= f["t"] <= hi]) if name in tracks else "-")
+	spans = {"Equip": (("avant la butée", 0, REGRIP[0]), ("coup prolongé : la prise change", REGRIP[0], REGRIP[1]), ("retour au repos", REGRIP[1], 9)),
+		"Inspect": (("départ : la prise change", 0, START), ("geste", START, PLUNGE[1] - 0.005), ("remontée au repos", PLUNGE[1], 9)), "Idle": (("tout", 0, 9),)}
+	for name, moments in spans.items():
+		for label, lo, hi in moments:
+			cells = ["%.3f stud, %.1f°" % slip([f for f in tracks[name]["frames"] if lo <= f["t"] <= hi]) for tracks in (old, new)]
 			out.append(f"| {name} | {label} | " + " | ".join(cells) + " |")
+	if len(sys.argv) > 5:
+		first = json.load(open(sys.argv[5]))["tracks"]
+		out += ["", "## Écart à la pièce d'origine (studs, pire coordonnée ; bras, avant-bras et couteau)", "", "| Piste | Avant | Après |", "|---|---|---|"]
+		names = ("Handle", "RightLowerArm", "RightUpperArm")
+		gap = lambda f, g: max(np.abs(np.array(f[n][:3]) - g[n][:3]).max() for n in names)
+		rest = first["Idle"]["frames"][0]
+		for name in ("Idle", "Stab"):
+			out.append(f"| {name}, toutes les images | " + " | ".join("%.4f" % max(gap(f, g) for f, g in zip(t[name]["frames"], first[name]["frames"])) for t in (old, new)) + " |")
+		for name in ("Equip", "Inspect", "Shoot", "Shoot2", "Stab"):
+			out.append(f"| {name}, dernière image contre le repos | " + " | ".join("%.4f" % gap(t[name]["frames"][-1], rest) for t in (old, new)) + " |")
+	out += ["", "## Après l'ouverture : le retour (pixels 1080p)", "", "Dépassement = la pointe va plus bas ou plus loin que le repos avant d'y revenir. Immobile = temps où la pointe va à moins de 60 px/s avant d'être à moins de 15 px du repos.", "",
+		"| Piste | Durée jusqu'au repos (15 px) | Dépassement de la pointe | Immobile en route | Cadre vide |", "|---|---|---|---|---|"]
+	for name, t0 in (("Equip", STRIKE), ("Inspect", PLUNGE[0])):
+		for label, tracks in (("avant", old), ("après", new)):
+			f = [x for x in tracks[name]["frames"] if x["t"] >= t0]
+			q = np.array([rig.project(points(x)[1]) * [1920, 1080] for x in f])
+			far = np.linalg.norm(q - q[-1], axis=1)
+			last = int(np.nonzero(far > 15)[0].max()) + 1
+			slow = np.linalg.norm(np.diff(q, axis=0), axis=1)[:last] * 240 < 60
+			way = (q[-1] - q[0]) / np.linalg.norm(q[-1] - q[0])
+			empty = sum(not rig.box_visible(rig.mat(x["RightLowerArm"]), (rig.WIDTH, rig.LOWER, rig.WIDTH)) for x in f)
+			over = max(((q - q[-1]) @ way).max(), 0) if name == "Equip" else max((q[-1] - q)[len(q) // 3:, 1].max(), 0)
+			out.append(f"| {name} {label} | {last / 240:.2f} s | {over:.0f} px | {slow.sum() / 240:.2f} s | {empty / 240:.2f} s |")
 	out += ["", "## Equip : par où sort la lame", "", "Pointe de la lame par rapport aux pivots, à mi-ouverture (la lame à angle droit du manche tenu).", "",
 		"| Piste | Instant | Vers la caméra | Vers le haut |", "|---|---|---|---|"]
 	for label, tracks in (("avant", old), ("après", new)):
@@ -193,11 +215,11 @@ def main():
 	fig, axes = plt.subplots(2, 1, figsize=(10, 7), sharex=True, sharey=True, constrained_layout=True)
 	out += ["", "## Equip : vitesses", "", "Creux = baisse la plus forte entre deux pics, de l'entrée à l'image (0,08 s) à la butée, puis jusqu'au repos.", "",
 		"| Piste | Pièce | Pic (studs/s) | Pire creux avant la butée | Pire creux jusqu'au repos |", "|---|---|---|---|---|"]
-	for ax, (label, tracks, stop) in zip(axes, (("Avant", old, 0.45), ("Après", new, 0.45))):
+	for ax, (label, tracks, stop) in zip(axes, (("Avant", old, STRIKE), ("Après", new, STRIKE))):
 		for (n, v), color in zip(speeds(tracks["Equip"]).items(), ("#c2703d", "#3b6ea5", "#6b8e3d")):
 			ax.plot(np.arange(len(v)) / 240, v, label=n, color=color, lw=2)
 			d1, t1 = dips(v, 0.08, stop)
-			d2, t2 = dips(v, 0.08, 0.88)
+			d2, t2 = dips(v, 0.08, tracks["Equip"]["length"] - 0.02)
 			out.append(f"| {label} | {n} | {v.max():.0f} | {d1 * 100:.0f} % à {t1:.2f} s | {d2 * 100:.0f} % à {t2:.2f} s |")
 		ax.axvline(stop, color="#999", ls=":", lw=1)
 		ax.set_title(label, loc="left")

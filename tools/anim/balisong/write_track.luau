@@ -4,7 +4,7 @@
 -- Usage (racine du worktree) :
 --   lune run tools/anim/balisong/write_track.luau <viewmodel.rbxm> <gabarit.rbxm> <poses.json> <dossier de sortie>
 -- Gabarit : piste du même rig qui a les Poses SafeHandle, Blade, BiteHandle et Latch (sa première image donne le bras
--- gauche, caché). poses.json : { <piste> = { name, keys = { { t, parts = { <pièce> = 12 nombres }, q = 3 angles } }, markers = { { t, name } }, loop } }.
+-- gauche, caché). poses.json : { <piste> = { name, keys = { { t, parts = { <pièce> = 12 nombres }, q = 3 angles } }, markers = { { t, name } } } }.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
@@ -40,8 +40,8 @@ local fakeCF = fake.C0 * fakePose.CFrame * fake.C1:Inverse()
 for id, track in serde.decode("json", fs.readFile(posesPath)) do
 	local ks = template:Clone()
 	ks.Name = track.name
-	ks.Loop = track.loop
-	ks.Priority = if track.loop then roblox.Enum.AnimationPriority.Idle else roblox.Enum.AnimationPriority.Action
+	ks.Loop = false
+	ks.Priority = roblox.Enum.AnimationPriority.Action
 	for _, c in ks:GetChildren() do
 		c.Parent = nil
 	end

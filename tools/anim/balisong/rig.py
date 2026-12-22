@@ -37,7 +37,8 @@ def inv(m):
 	return r
 
 
-# prise unique de toutes les pistes : angle avec le manche (côté +y), recul du bras derrière la face B, hauteur sur le
+# prise en travers de l'Equip et de l'Inspect (le repos et les attaques gardent la prise d'origine, couteau au milieu de la
+# main) : angle avec le manche (côté +y), recul du bras derrière la face B, hauteur sur le
 # manche, bout du bras devant l'axe du manche. Recul : à 0,38 la lame traversait le bras en s'ouvrant, à 0,46 elle le rase
 GRIP = (45.0, 0.46, 0.98, 0.62)
 
@@ -54,10 +55,39 @@ def weld(angle, back, centre, ahead):
 	return m
 
 
-def upper_arm(lower):
-	"""Cette méthode permet de poser le bras dans le prolongement de l'avant-bras (une barre droite, sans coude)."""
+def hold_point(w):
+	"""Cette méthode permet de rendre le point de l'axe de l'avant-bras à hauteur du milieu du manche (repère Handle)."""
+	d = w[:3, 1]
+	return w[:3, 3] + d * ((np.array([0, 0, 1.1]) - w[:3, 3]) @ d)
+
+
+def blend_weld(a, b, w):
+	"""Cette méthode permet de passer d'une prise à l'autre (0 = a, 1 = b) en tournant autour du manche, sans que le
+	bras ne quitte le couteau."""
+	if w <= 0:
+		return a.copy()
+	if w >= 1:
+		return b.copy()
+	r = a[:3, :3] @ Rot.from_rotvec(Rot.from_matrix(a[:3, :3].T @ b[:3, :3]).as_rotvec() * w).as_matrix()
+	ca, cb = hold_point(a), hold_point(b)
+	la, lb = (a[:3, 3] - ca) @ a[:3, 1], (b[:3, 3] - cb) @ b[:3, 1]
+	m = np.eye(4)
+	m[:3, :3] = r
+	m[:3, 3] = ca + (cb - ca) * w + r[:, 1] * (la + (lb - la) * w)
+	return m
+
+
+def upper_arm(lower, bent=None, w=1.0):
+	"""Cette méthode permet de poser le bras dans le prolongement de l'avant-bras (une barre droite, sans coude marqué) ;
+	`bent` = pose du bras de l'Idle dans le repère de l'avant-bras, rejointe quand `w` tombe à 0 (repos)."""
 	m = np.eye(4)
 	m[:3, 3] = [0, LOWER / 2 - WIDTH + UPPER / 2, 0]
+	if bent is not None and w < 1:
+		half = np.array([0, UPPER / 2 - WIDTH / 2, 0])
+		r = bent[:3, :3] @ Rot.from_rotvec(Rot.from_matrix(bent[:3, :3].T @ m[:3, :3]).as_rotvec() * w).as_matrix()
+		c0 = bent[:3, 3] - bent[:3, :3] @ half
+		elbow = c0 + (np.array([0, LOWER / 2 - WIDTH / 2, 0]) - c0) * w
+		m[:3, :3], m[:3, 3] = r, elbow + r @ half
 	return lower @ m
 
 
@@ -149,11 +179,42 @@ def latch(ts, course):
 	return np.interp(ts, tt, out)
 
 
-def key(ctx, t, handle, ql=0.0, course=0.0, latch_angle=0.0):
-	"""Cette méthode permet de rendre une clé de piste : Handle, avant-bras soudé (même prise sur toutes les pistes : le
-	couteau ne glisse pas dans le bras), bras, main invisible et pivots."""
-	lower = handle @ ctx["grip"]
-	parts = {"RightUpperArm": upper_arm(lower), "RightLowerArm": lower, "RightHand": handle @ ctx["hand"], "Handle": handle}
+def settle(times, start, speed, target, stiff, damp):
+	"""Cette méthode permet de rendre le trajet d'une main lancée (position, vecteur de rotation) qui rejoint une cible mobile
+	comme un ressort amorti : l'élan du départ est gardé, elle dépasse un peu puis se pose. `stiff` (rad/s) et `damp` par
+	composante : une rotation plus molle que la position traîne derrière elle, comme un poignet."""
+	dt = 1 / 4800
+	clock = np.arange(times[0], times[-1] + dt, dt)
+	x, v, out = np.array(start, float), np.array(speed, float), []
+	for t in clock:
+		out.append(x.copy())
+		v += dt * (stiff**2 * (target(t) - x) - 2 * damp * stiff * v)
+		x += dt * v
+	out = np.array(out)
+	return np.column_stack([np.interp(times, clock, out[:, i]) for i in range(out.shape[1])])
+
+
+HOLD = np.array([0, 0, 1.0])  # point du manche tenu par la main : les retours le guident, le couteau tourne autour
+
+
+def to_state(home, m):
+	"""Cette méthode permet de rendre une pose de la Handle en (position de la main, rotation depuis le repos)."""
+	return np.concatenate([m[:3, 3] + m[:3, :3] @ HOLD, Rot.from_matrix(m[:3, :3] @ home[:3, :3].T).as_rotvec()])
+
+
+def from_state(home, s):
+	"""Cette méthode permet de rendre la pose de la Handle d'un état (inverse de to_state)."""
+	m = np.eye(4)
+	m[:3, :3] = Rot.from_rotvec(s[3:]).as_matrix() @ home[:3, :3]
+	m[:3, 3] = s[:3] - m[:3, :3] @ HOLD
+	return m
+
+
+def key(ctx, t, handle, ql=0.0, course=0.0, latch_angle=0.0, w=1.0, straight=1.0):
+	"""Cette méthode permet de rendre une clé de piste : Handle, avant-bras (`w` = part de la prise en travers, 0 = celle du
+	repos), bras (`straight` = 0 : plié comme au repos), main invisible et pivots."""
+	lower = handle @ blend_weld(ctx["idle"], ctx["grip"], w)
+	parts = {"RightUpperArm": upper_arm(lower, ctx["bent"], straight), "RightLowerArm": lower, "RightHand": handle @ ctx["hand"], "Handle": handle}
 	return {"t": float(t), "parts": {n: cframe(m) for n, m in parts.items()}, "q": np.radians([ql, course - ql, latch_angle]).tolist()}
 
 

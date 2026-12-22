@@ -7,7 +7,7 @@ import math
 import os
 
 import numpy as np
-from scipy.interpolate import CubicSpline, PchipInterpolator
+from scipy.interpolate import CubicHermiteSpline, CubicSpline, PchipInterpolator
 from scipy.optimize import least_squares
 from scipy.sparse import lil_matrix
 from scipy.spatial.transform import Rotation as Rot, RotationSpline, Slerp
@@ -15,7 +15,11 @@ from scipy.spatial.transform import Rotation as Rot, RotationSpline, Slerp
 import rig
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-END = 4.0
+END = 4.0  # fin du geste ajusté sur CS:GO
+LAST = 4.10  # fin de la piste, tassement compris
+PLUNGE = (3.345, 3.445)  # la main plonge sous le cadre : elle y reprend le couteau en main (prise du repos)
+START = 0.12  # durée du changement de prise au départ
+RISE = 0.07  # durée de la remontée visée
 HOLD = (0.93, 2.62)  # présentation tenue : la vie est ajoutée ensuite
 FACING = 0.55  # part de la face visée tournée vers l'œil
 LENGTH = 2.5  # poids de la longueur de lame à l'écran
@@ -197,6 +201,21 @@ def life(t):
 	return move, turn
 
 
+def ending(home, handle_at, times):
+	"""Cette méthode permet de rendre la fin de l'Inspect : la main plonge sous le bord de l'écran avec l'élan de la
+	réouverture, puis remonte au repos, le poignet en retard, en le dépassant un peu avant de se poser."""
+	a, b = PLUNGE
+	state = [rig.to_state(home, handle_at(t)) for t in (a - 1e-3, a)]
+	low = rig.to_state(home, handle_at(3.42)) + np.array([0.05, -1.12, 0.10, 0, 0, 0])
+	dive = CubicHermiteSpline([a, b], [state[1], low], [(state[1] - state[0]) / 1e-3, np.array([0, -6.0, 0, 0, 0, 0])])
+	rest = np.concatenate([home[:3, 3] + home[:3, :3] @ rig.HOLD, [0, 0, 0]])
+	up = times[times >= b]
+	path = rig.settle(np.append(b, up), low, np.array([0, 8.0, 0, 0, 0, 0]), lambda t: low + (rest - low) * rig.ease((t - b) / RISE),
+		np.array([15, 15, 15, 11.5, 11.5, 11.5]), np.array([0.60] * 3 + [0.52] * 3))[1:]
+	calm = 1 - np.array([rig.ease((t - (LAST - 0.2)) / 0.2) for t in up])
+	return np.concatenate([dive(times[times < b]), rest + (path - rest) * calm[:, None]])
+
+
 def keys(ctx):
 	"""Cette méthode permet de rendre les clés de l'Inspect (120 i/s pendant les gestes, 60 i/s ailleurs)."""
 	ts, fit = solve(ctx["home"], ctx["grip"])
@@ -205,15 +224,24 @@ def keys(ctx):
 
 	rot = RotationSpline(ts, Rot.from_matrix(fit[:, :3, :3]))
 	ql, qf = curves()
-	times = np.unique(np.round(np.concatenate([np.arange(0, 0.1, 1 / 240), np.arange(0.1, 0.95, 1 / 120), np.arange(0.95, 2.6, 1 / 60), np.arange(2.6, 3.4, 1 / 120), np.arange(3.4, END, 1 / 60), [END]]), 5))
-	latch = rig.latch(times, qf(times))
-	out = []
-	for i, t in enumerate(times):
+	times = np.unique(np.round(np.concatenate([np.arange(0, 0.1, 1 / 240), np.arange(0.1, 0.95, 1 / 120), np.arange(0.95, 2.6, 1 / 60), np.arange(2.6, 3.4, 1 / 120), np.arange(3.4, LAST, 1 / 120), [PLUNGE[1] - 1e-3, PLUNGE[1], LAST]]), 5))
+	latch = rig.latch(times, qf(np.minimum(times, END)))
+
+	def handle_at(t):
 		h = np.eye(4)
 		move, turn = life(t)
 		h[:3, 3] = pos(t) + move
 		h[:3, :3] = Rot.from_rotvec(turn).as_matrix() @ rot(t).as_matrix()
-		if t == 0 or t == END:
-			h = ctx["home"]
-		out.append(rig.key(ctx, t, h, float(ql(t)), float(qf(t)), latch[i]))
+		return h
+
+	late = times[times >= PLUNGE[0]]
+	tail = ending(ctx["home"], handle_at, late)
+	out = []
+	for i, t in enumerate(times):
+		h = ctx["home"] if t in (0, LAST) else handle_at(t) if t < PLUNGE[0] else rig.from_state(ctx["home"], tail[i - (len(times) - len(late))])
+		T = min(t, END)
+		# au départ, la prise en travers s'installe avec le roulis du poignet ; à la fin, elle change sous le bord de l'écran
+		w = float(rig.ease(t / START)) if t < PLUNGE[1] else 0.0
+		straight = rig.ease(t / 0.05) if t < PLUNGE[1] else 1 - rig.ease((t - PLUNGE[1] - 0.1) / 0.3)
+		out.append(rig.key(ctx, t, h, float(ql(T)), float(qf(T)), latch[i], w, straight))
 	return out

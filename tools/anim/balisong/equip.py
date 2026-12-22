@@ -1,6 +1,6 @@
 """Equip du balisong (#725) d'après le Draw 1 de CS:GO : le couteau fermé monte debout, talon vers nous ; le manche libre
 part à droite et passe par le haut, la main roule d'un quart de tour, la lame sort VERS LA CAMÉRA puis file vers l'horizon,
-et l'élan se couche au repos. Un seul geste : le bras ralentit sans jamais s'arrêter (contrôle : measure.py)."""
+puis la main prolonge le coup, flotte, retombe en roulant et se pose avec un petit rebond (contrôle : measure.py)."""
 
 import numpy as np
 from scipy.interpolate import CubicSpline
@@ -8,8 +8,10 @@ from scipy.spatial.transform import Rotation as Rot, RotationSpline
 
 import rig
 
-END = 0.90
-SETTLE = 0.45  # début du ralenti final
+END = 1.20  # le verrou d'equip du jeu (EquipTime, 1 s) n'en dépend pas : une attaque coupe le tassement
+STRIKE = 0.44  # butée : ensuite, plus de trajet imposé, la main suit son élan (rig.settle)
+REGRIP = (0.425, 0.555)  # le poignet s'aligne derrière le couteau en prolongeant le coup : prise du repos
+FALL = (0.475, 0.22)  # la main quitte le bout du coup, durée du passage au repos
 OPEN = (0.09, 0.44)  # départ du manche libre, claquement
 # manche tenu : instant, pivots à l'écran (x, y de 0 à 1), profondeur, direction du
 # manche (pivots -> bout) et côté +y, espace caméra. +y est le côté par où sort la lame : vers la droite à l'entrée, vers
@@ -51,30 +53,50 @@ def throw(times):
 	return 360 * (1 - np.interp(times, clock, p / p[-1])) + 4 * np.sin(np.pi * k) * (1 - k)
 
 
-def pace(t):
-	"""Cette méthode permet de rendre l'instant lu sur le trajet : celui de PATH jusqu'à SETTLE, puis l'élan s'éteint
-	doucement jusqu'au repos (vitesse nulle à END seulement)."""
-	d = np.maximum(np.asarray(t, float) - SETTLE, 0)
-	return np.asarray(t, float) - d * d / (2 * (END - SETTLE))
+def after(home, state, speed, times):
+	"""Cette méthode permet de rendre la suite du coup : la main prolonge vers l'avant et le haut, flotte, retombe vers le
+	repos en le dépassant un peu, et le choc de la butée fait trembler le poignet."""
+	reach = state + np.array([0.16, 0.46, -0.45, 0, 0, 0])
+	reach[3:] = state[3:] * 1.10 + np.radians([0, 0, -16])  # la lame continue de se dresser (CS:GO, images 926 à 944)
+
+	rest = np.concatenate([home[:3, 3] + home[:3, :3] @ rig.HOLD, [0, 0, 0]])
+
+	def target(t):
+		return reach + (rest - reach) * rig.ease((t - FALL[0]) / FALL[1])
+
+	path = rig.settle(times, state, speed, target, np.array([15, 15, 15, 12, 12, 12.0]), np.array([0.66] * 3 + [0.62] * 3))
+	u = times - STRIKE
+	shake = np.exp(-u / 0.09) * np.sin(2 * np.pi * 7.5 * u)
+	path[:, 3:] += np.outer(shake, np.radians([4.0, 0.0, 2.5]))  # la butée renvoie la pointe
+	calm = 1 - np.array([rig.ease((t - (END - 0.22)) / 0.22) for t in times])
+	return rest + (path - rest) * calm[:, None]
 
 
 def keys(ctx):
-	"""Cette méthode permet de rendre les clés de l'Equip (120 i/s) : trajet passant par PATH aux instants dits."""
+	"""Cette méthode permet de rendre les clés de l'Equip (120 i/s) : trajet passant par PATH jusqu'à la butée, puis `after`."""
 	home = ctx["home"]
+	# la fin du trajet d'origine (vers le repos) reste dans la courbe : l'ouverture validée ne bouge pas
 	pos = [[(x - 0.5) * 32 / 9 * d, (0.5 - y) * 2 * d, -d] for _, x, y, d, _, _ in PATH] + [home[:3, 3]]
 	rots = np.array([frame(z, y) for *_, z, y in PATH] + [home[:3, :3]])
-	hold = np.array([0, 0, 1.0])
-	when = [k[0] for k in PATH] + [float(pace(END))]
-	p, r = CubicSpline(when, np.array(pos) + rots @ hold), RotationSpline(when, Rot.from_matrix(rots))
-	times = np.unique(np.round(np.append(np.arange(0, END, 1 / 120), END), 5))
+	when = [k[0] for k in PATH] + [0.675]
+	p, r = CubicSpline(when, np.array(pos) + rots @ rig.HOLD), RotationSpline(when, Rot.from_matrix(rots))
+	times = np.unique(np.round(np.concatenate([np.arange(0, END, 1 / 120), [STRIKE, END]]), 5))
 
 	def handle_at(t):
 		m = np.eye(4)
-		m[:3, :3] = r(pace(t)).as_matrix()
-		m[:3, 3] = p(pace(t)) - m[:3, :3] @ hold
+		m[:3, :3] = r(t).as_matrix()
+		m[:3, 3] = p(t) - m[:3, :3] @ rig.HOLD
 		return m
 
+	here, before = rig.to_state(home, handle_at(STRIKE)), rig.to_state(home, handle_at(STRIKE - 1e-3))
+	late = times[times >= STRIKE]
+	tail = after(home, here, (here - before) / 1e-3, late)
 	course = throw(times)
 	ql = np.where(times < OPEN[1], fold(course), 0)
 	loose = rig.latch(times, course)
-	return [rig.key(ctx, t, home if t == END else handle_at(t), float(ql[i]), float(course[i]), loose[i]) for i, t in enumerate(times)]
+	out = []
+	for i, t in enumerate(times):
+		h = home if t == END else handle_at(t) if t < STRIKE else rig.from_state(home, tail[i - (len(times) - len(late))])
+		w = 1 - rig.ease((t - REGRIP[0]) / (REGRIP[1] - REGRIP[0]))
+		out.append(rig.key(ctx, t, h, float(ql[i]), float(course[i]), loose[i], w, 1 - rig.ease((t - 0.76) / 0.26)))
+	return out

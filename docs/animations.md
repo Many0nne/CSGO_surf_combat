@@ -321,10 +321,10 @@ node tools/anim/viewer/capture.mjs shots <visionneuse.html> <dossier> Equip@0.25
 Les pistes sont écrites directement sur le rig à bras fins (`write_track.luau`), sans passer par `thin_arms_redraw`.
 
 ```bash
-# <source> : Balisong_BalB.rbxm, Bal_Equip.rbxm, poses.json (poses.mjs, anciennes pistes, 240 i/s)
+# <source> : Balisong_BalB.rbxm, M9_Idle.rbxm, M9_Stab.rbxm, Bal_Equip.rbxm, poses.json (poses.mjs, anciennes pistes, 240 i/s)
 uv run tools/anim/balisong/balisong.py <source> <sortie> [Equip Inspect Shoot Shoot2 Stab Idle]
 node tools/anim/viewer/poses.mjs <viewmodel.rbxm> <poses.json> 240 Equip=<sortie>/Equip.rbxm [...]
-uv run tools/anim/balisong/measure.py <source>/poses.json <poses.json> <mesures.md> <vitesses.png>
+uv run tools/anim/balisong/measure.py <source>/poses.json <poses.json> <mesures.md> <vitesses.png> [<source>/poses.json]
 # vidéo à trois volets : référence | ancienne | nouvelle
 node tools/anim/viewer/capture.mjs video <visionneuse.html> <sortie.mp4> InspectA+Inspect:inspect1
 ```
@@ -333,14 +333,18 @@ node tools/anim/viewer/capture.mjs video <visionneuse.html> <sortie.mp4> Inspect
   relevés (`reference.json`), avec une vitesse lisse et le bout du bras hors champ. Inspect 1 : 0,5 % de l'écran et 4°
   d'écart médian, contre 18 % et 134° pour la piste réglée à la main. Une tenue a besoin de points à chaque instant
   résolu, sinon la pose dérive entre deux.
-- **Une seule prise pour toutes les pistes, repos et attaques compris (`rig.GRIP`, E4) :** deux prises raccordées pendant le
-  retour font glisser le couteau dans le bras (0,45 à 0,69 stud et 33° en E2), et l'utilisateur le voit tout de suite.
-  C'est le bras du repos qui s'ajuste, jamais le couteau. Contrôle : tableau « Le couteau dans le bras » de `measure.py`,
-  0 partout.
-- **Bras derrière la face B, devant la face A :** la même prise donne les manches devant la paume à la présentation et le
-  dos de la main devant le manche au repos, comme CS:GO. Recul de 0,46 : à 0,38, la lame traverse le bras en s'ouvrant.
-- **Attaques :** la frappe garde le bras de la M9 (son jeu de poignet est validé) ; le bras passe à la prise commune quand il
-  est hors cadre (`attacks.SWITCH`), donc tout le retour visible est rigide.
+- **Le repos ne se touche pas :** couteau au milieu de la main (piste d'origine). En E4, tout avait été aligné sur la prise en
+  travers de l'Inspect pour supprimer le glissement : rejeté (« littéralement en dehors de la main »). Repos et estoc sont
+  copiés tels quels, les tailles gardent leur bras d'origine.
+- **Changer de prise (`rig.GRIP` en travers <-> repos) sans glisser :** deux prises interpolées pendant un retour calme se
+  voient tout de suite. Le changement se cache dans un geste : prolongement du coup pour l'Equip (0,13 s, le poignet s'aligne
+  derrière le couteau), roulis du départ et plongeon sous le bord de l'écran pour l'Inspect. Ensuite le retour est rigide.
+- **Retour naturel (`rig.settle`) :** ressort amorti qui part avec la vitesse réelle du coup, rotation plus molle que la
+  position (le poignet traîne), petit dépassement, tremblement bref à la butée. Une décélération douce vers le repos a été
+  jugée mécanique. Vérifier le mouvement à l'écran, pas en studs : un prolongement en profondeur paraît immobile.
+- **Cadre vide :** pendant le plongeon, 0,06 s ; à 0,2 s, l'arme semble avoir disparu.
+- **Bras derrière la face B, devant la face A :** la prise en travers montre les manches devant la paume à la présentation.
+  Recul de 0,46 : à 0,38, la lame traverse le bras en s'ouvrant.
 - **Sens d'ouverture :** la lame passe toujours par le côté `+y` de la Handle. Pour qu'elle sorte vers la caméra (Draw 1),
   `+y` pointe vers la droite à l'entrée puis vers nous ; `+y` vers le fond la fait venir d'en bas (E2, E3 : rejeté). Un
   angle juste à l'écran ne tranche pas la profondeur : regarder la taille de la pointe et ce qui passe devant la main.
