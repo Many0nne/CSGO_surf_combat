@@ -90,6 +90,9 @@ end
 
 -- Remontée minimale du facteur de la barre : en dessous, la différence vient de l'arrondi des largeurs mesurées
 local FIT_HYSTERESIS = 0.04
+-- Marge du seul rétrécissement : arrondi au px réel des largeurs à petite échelle. Pas sur le choix du titre, qui
+-- disparaîtrait alors qu'il tient (1920 x 1080 au shop : 1 px de marge)
+local FIT_SLACK = 14
 
 -- Cette méthode permet de choisir le resserrement de la barre lorsque sa largeur ou celle de son contenu change (px de
 -- maquette) : niveau complet, puis niveau réduit à son bloc, puis facteur de réduction de toute la barre. Renvoie
@@ -118,7 +121,7 @@ function PodiumRules.barFit(
 	if need <= available or need <= 0 then
 		return compact, settle(1)
 	end
-	return compact, settle(math.max(math.floor(available / need * 100) / 100, 0.1))
+	return compact, settle(math.max(math.floor((available - FIT_SLACK) / need * 100) / 100, 0.1))
 end
 
 -- Mot géant du bloc : posé à 90 px du bord du bloc et 45 px sous son haut dans la maquette (D-Podium.html)

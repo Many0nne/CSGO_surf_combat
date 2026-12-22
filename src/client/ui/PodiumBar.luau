@@ -60,7 +60,6 @@ local NOTICE_TOP = P.HeaderHeight + 12
 local NOTICE_CSS = 20
 local NAV_ROBLOX_ZONE = 285 -- zone des boutons Roblox laissée libre (LISEZMOI section 4)
 local NAV_GUARD = 30 -- écart minimal entre le groupe d'onglets et la zone Roblox ou le solde
-local FIT_SLACK = 14 -- marge sur la place disponible : arrondi au px réel des largeurs à petite échelle (#821)
 
 -- Cette méthode permet de poser un onglet en texte (Oswald 500, gris au repos, blanc survolé ou ouvert) lorsque la barre
 -- se construit ; renvoie de quoi le marquer ouvert.
@@ -381,7 +380,7 @@ function PodiumBar.build(root: Frame, tabs: { Tab }, onSelect: (string) -> (), w
 		if row.Visible then
 			rest = walletWidth(scale, shrink)
 			full, compact = level.widths()
-			available -= WALLET_RIGHT + NAV_GUARD + FIT_SLACK
+			available -= WALLET_RIGHT + NAV_GUARD
 		end
 		local isCompact, factor = PodiumRules.barFit(available, navWidth + rest, full, compact, applied)
 		applied = factor
