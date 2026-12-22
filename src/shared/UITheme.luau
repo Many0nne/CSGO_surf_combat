@@ -45,6 +45,14 @@ local CrosshairPalette = {
 	{ id = "cyan",  label = "CYAN",  color = rgb(74, 214, 240) },
 }
 
+-- Couleurs des fils et du point de la lunette, dans l'ordre de PlayerSettings.SCOPE_COLORS : le noir d'origine, puis
+-- celles du viseur. Le noir est `plain` : son libellé reste blanc dans Réglages (invisible sur l'encre sinon).
+local ScopePalette: { { id: string, label: string, color: Color3, plain: boolean? } } =
+	{ { id = "black", label = "NOIR", color = Colors.Black, plain = true } }
+for _, entry in CrosshairPalette do
+	table.insert(ScopePalette, { id = entry.id, label = entry.label, color = entry.color })
+end
+
 local OSWALD = "rbxasset://fonts/families/Oswald.json"
 local TITILLIUM = "rbxasset://fonts/families/TitilliumWeb.json"
 local ROBOTO_MONO = "rbxasset://fonts/families/RobotoMono.json"
@@ -209,5 +217,6 @@ return {
 	Motion = Motion,
 	Layout = Layout,
 	CrosshairPalette = CrosshairPalette,
+	ScopePalette = ScopePalette,
 	Podium = Podium,
 }
