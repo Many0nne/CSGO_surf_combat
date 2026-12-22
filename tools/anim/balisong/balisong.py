@@ -24,13 +24,13 @@ import equip  # noqa: E402
 import inspect_fit  # noqa: E402
 import rig  # noqa: E402
 
-NAMES = {"Equip": "Bal_Equip", "Inspect": "Bal_Inspect", "Shoot": "Bal_Shoot", "Shoot2": "Bal_Shoot2"}
+NAMES = {"Equip": "Bal_Equip", "EquipB": "Bal_Equip", "Inspect": "Bal_Inspect", "Shoot": "Bal_Shoot", "Shoot2": "Bal_Shoot2"}
 KEPT = {"Stab": "M9_Stab.rbxm", "Idle": "M9_Idle.rbxm"}  # couteau au milieu de la main : la position voulue par l'utilisateur
 
 
 def main():
 	source, out = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
-	wanted = sys.argv[3:] or list(NAMES) + list(KEPT)
+	wanted = sys.argv[3:] or [n for n in NAMES if n != "EquipB"] + list(KEPT)  # EquipB : variante, sur demande
 	os.makedirs(out, exist_ok=True)
 	old = json.load(open(os.path.join(source, "poses.json")))["tracks"]
 	f = old["Idle"]["frames"][0]
@@ -39,7 +39,7 @@ def main():
 	idle = rig.inv(home) @ rig.mat(f["RightLowerArm"])
 	bent = rig.inv(rig.mat(f["RightLowerArm"])) @ rig.mat(f["RightUpperArm"])
 	ctx = {"home": home, "idle": idle, "bent": bent, "grip": rig.weld(*rig.GRIP), "hand": rig.inv(hand), "old": old}
-	makers = {"Equip": equip.keys, "Inspect": inspect_fit.keys, "Shoot": attacks.first, "Shoot2": attacks.second}
+	makers = {"Equip": equip.keys, "EquipB": lambda c: equip.keys(c, equip.CENTRE_B), "Inspect": inspect_fit.keys, "Shoot": attacks.first, "Shoot2": attacks.second}
 	poses = {}
 	for name in [n for n in wanted if n in KEPT]:
 		shutil.copyfile(os.path.join(source, KEPT[name]), os.path.join(out, name + ".rbxm"))

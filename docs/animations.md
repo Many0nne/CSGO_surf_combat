@@ -336,9 +336,12 @@ node tools/anim/viewer/capture.mjs video <visionneuse.html> <sortie.mp4> Inspect
 - **Le repos ne se touche pas :** couteau au milieu de la main (piste d'origine). En E4, tout avait été aligné sur la prise en
   travers de l'Inspect pour supprimer le glissement : rejeté (« littéralement en dehors de la main »). Repos et estoc sont
   copiés tels quels, les tailles gardent leur bras d'origine.
-- **Ne pas changer de prise à l'écran :** l'Equip garde la prise du repos de la première à la dernière image. Le changement
-  caché dans le prolongement du coup (E5, 0,13 s) se voyait (« tu le mets au centre au moment où il est déplié »). Seul
-  l'Inspect change de prise (`rig.GRIP` en travers) : pendant le roulis du départ et sous le bord de l'écran, validé.
+- **Changer de prise à l'écran se voit :** recentrer le couteau dans la main au moment où il est déplié (E5, 0,13 s) a été
+  rejeté. Le garder au centre tout du long (E6) cache la branche tenue dans le bras. L'Equip sort donc le couteau décalé de
+  0,35 stud, sans rotation (`equip.ASIDE`), et le recentre pendant le coup de poignet (`CENTRE_A`), fini avant la butée ;
+  `CENTRE_B` (piste `EquipB`) étale le recentrage sur la redescente. En dessous de 0,35, la branche perce le bras par éclats :
+  juger sur l'image, une mesure d'occlusion par boîtes la donne visible à 60 % dès 0,24.
+  L'Inspect change de prise (`rig.GRIP` en travers) pendant le roulis du départ et sous le bord de l'écran, validé.
 - **Pas d'arrêt après l'ouverture de l'Equip, même si CS:GO en a un :** Draw 1 tient la lame presque immobile de 0,39 à 0,57 s ;
   chez nous, l'utilisateur y voit un défaut. Un demi-tour (remonter puis retomber) passe forcément par une vitesse
   presque nulle : `equip.after` fait suivre au bras un trajet arqué dans le sens où la butée le lance déjà, et interdit à

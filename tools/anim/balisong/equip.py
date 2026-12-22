@@ -1,7 +1,7 @@
 """Equip du balisong (#725) d'après le Draw 1 de CS:GO : le couteau fermé monte debout, talon vers nous ; le manche libre
 part à droite et passe par le haut, la main roule d'un quart de tour, la lame sort VERS LA CAMÉRA puis file vers l'horizon,
-puis la main garde son élan jusqu'au repos, sans jamais ralentir pour repartir (contrôle : measure.py). Le couteau est au milieu
-de la main, prise du repos, de la première à la dernière image."""
+puis la main garde son élan jusqu'au repos, sans jamais ralentir pour repartir (contrôle : measure.py). Le couteau sort
+un peu décalé dans la main, pour montrer ses deux branches, et s'y recentre pendant le coup de poignet."""
 
 import numpy as np
 from scipy.interpolate import BSpline, CubicSpline
@@ -20,6 +20,12 @@ SETTLED = 1.08
 DEPTH = [(0.54, 3.80), (0.68, 3.62), (0.86, 3.25)]  # profondeur du bout du bras : le coup part vers l'avant, puis revient
 WRIST_TURN = (8.5, 0.70)  # le poignet se redresse comme un ressort amorti (rad/s, amortissement) : il dépasse un peu
 BEND = (0.90, 0.26)  # le bras se replie comme au repos : plus tôt, le coude se voit au bout du balayage (départ, durée)
+# couteau décalé vers la caméra à la sortie (repère Handle, studs) : au milieu de la main, le bras cache la branche tenue ;
+# à 0,24 et 0,30 stud elle affleure et perce le bras par éclats, à 0,35 elle est entière. Aucune rotation. Recentrage (départ,
+# durée) : A pendant que les pièces tournent vite, fini avant la butée (parti plus tard, le bras s'arrête presque à 0,26 s) ;
+# B étalé sur la redescente
+ASIDE = 0.35 * np.array([np.cos(np.radians(35)), -np.sin(np.radians(35)), 0])
+CENTRE_A, CENTRE_B = (0.20, 0.23), (0.44, 0.52)
 OPEN = (0.09, 0.44)  # départ du manche libre, claquement
 # manche tenu : instant, pivots à l'écran (x, y de 0 à 1), profondeur, direction du
 # manche (pivots -> bout) et côté +y, espace caméra. +y est le côté par où sort la lame : vers la droite à l'entrée, vers
@@ -77,21 +83,32 @@ def glide(start, speed, via, rest, times, end):
 	return curve(np.interp(done, arc, fine))
 
 
-def after(home, idle, state, speed, times):
+def grip(idle, centre, t):
+	"""Cette méthode permet de rendre la prise à l'instant t : décalée à la sortie, celle du repos une fois recentrée."""
+	m = idle.copy()
+	m[:3, 3] += ASIDE * (1 - rig.ease((t - centre[0]) / centre[1]))
+	return m
+
+
+def after(home, idle, centre, state, speed, times):
 	"""Cette méthode permet de rendre la suite du coup : la pose de la main, courbe lisse lancée à la vitesse de la butée et
 	posée au repos. Le bout du bras suit WRIST à l'écran, le poignet se redresse, la pointe suit sans jamais réaccélérer."""
-	wrist = idle[:3, 3] - idle[:3, 1] * rig.LOWER / 2
-	marks = np.array([wrist, [0, rig.Y_BLADE, -rig.BLADE]])
 	rest = rig.to_state(home, home)
 	grid = np.linspace(STRIKE, END, 77)
 
-	def seen(s):
+	def marks(clock):
+		welds = [grip(idle, centre, t) for t in clock]
+		return np.array([[w[:3, 3] - w[:3, 1] * rig.LOWER / 2, [0, rig.Y_BLADE, -rig.BLADE]] for w in welds])
+
+	during = marks(grid)
+
+	def seen(s, where):
 		r = Rot.from_rotvec(s[:, 3:]).as_matrix() @ home[:3, :3]
-		p = (s[:, :3] - r @ rig.HOLD)[:, None] + np.einsum("nij,kj->nki", r, marks)
+		p = (s[:, :3] - r @ rig.HOLD)[:, None] + np.einsum("nij,nkj->nki", r, where)
 		return rig.project(p) * [1920, 1080], -p[:, 0, 2]
 
-	(a, da), (b, db) = seen(state[None]), seen((state + speed * 1e-4)[None])
-	final, depth_end = seen(rest[None])
+	(a, da), (b, db) = seen(state[None], during[:1]), seen((state + speed * 1e-4)[None], during[:1])
+	final, depth_end = seen(rest[None], during[-1:])
 	want = glide(a[0, 0], (b - a)[0, 0] / 1e-4, WRIST, final[0, 0], grid, SETTLED)
 	deep = CubicSpline(*zip((STRIKE, da[0]), *DEPTH, (END, depth_end[0])), bc_type=((1, (db - da)[0] / 1e-4), (1, 0.0)))(grid)
 	turn = rig.settle(grid, state[3:], speed[3:], lambda t: np.zeros(3), *WRIST_TURN)
@@ -107,7 +124,7 @@ def after(home, idle, state, speed, times):
 	def cost(x):
 		c = points(x)
 		s = at @ c
-		px, z = seen(s)
+		px, z = seen(s, during)
 		v = np.linalg.norm(np.diff(px, axis=0), axis=2) / (grid[1] - grid[0])
 		again = np.maximum(np.diff(v, axis=0) + 4, 0)  # px/s gagnés d'un pas à l'autre : jamais, la vitesse décroît
 		return np.concatenate([((px[:, 0] - want) / 6).ravel(), (z - deep) / 0.08, ((s[:, 3:] - turn) / 0.06).ravel(), (again / 6).ravel(), ((jerk @ c) / 4000).ravel()])
@@ -117,8 +134,9 @@ def after(home, idle, state, speed, times):
 	return basis(times) @ points(x)
 
 
-def keys(ctx):
-	"""Cette méthode permet de rendre les clés de l'Equip (120 i/s) : trajet passant par PATH jusqu'à la butée, puis `after`."""
+def keys(ctx, centre=CENTRE_A):
+	"""Cette méthode permet de rendre les clés de l'Equip (120 i/s) : trajet passant par PATH jusqu'à la butée, puis `after` ;
+	`centre` = moment où le couteau se recentre dans la main."""
 	home = ctx["home"]
 	# la fin du trajet d'origine (vers le repos) reste dans la courbe : l'ouverture validée ne bouge pas
 	pos = [[(x - 0.5) * 32 / 9 * d, (0.5 - y) * 2 * d, -d] for _, x, y, d, _, _ in PATH] + [home[:3, 3]]
@@ -135,12 +153,12 @@ def keys(ctx):
 
 	here, before = rig.to_state(home, handle_at(STRIKE)), rig.to_state(home, handle_at(STRIKE - 1e-3))
 	late = times[times >= STRIKE]
-	tail = after(home, ctx["idle"], here, (here - before) / 1e-3, late)
+	tail = after(home, ctx["idle"], centre, here, (here - before) / 1e-3, late)
 	course = throw(times)
 	ql = np.where(times < OPEN[1], fold(course), 0)
 	loose = rig.latch(times, course)
 	out = []
 	for i, t in enumerate(times):
 		h = home if t == END else handle_at(t) if t < STRIKE else rig.from_state(home, tail[i - (len(times) - len(late))])
-		out.append(rig.key(ctx, t, h, float(ql[i]), float(course[i]), loose[i], 0.0, 1 - rig.ease((t - BEND[0]) / BEND[1])))
+		out.append(rig.key(ctx, t, h, float(ql[i]), float(course[i]), loose[i], 0.0, 1 - rig.ease((t - BEND[0]) / BEND[1]), grip(ctx["idle"], centre, t)))
 	return out

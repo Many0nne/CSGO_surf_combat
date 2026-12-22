@@ -210,10 +210,10 @@ def from_state(home, s):
 	return m
 
 
-def key(ctx, t, handle, ql=0.0, course=0.0, latch_angle=0.0, w=1.0, straight=1.0):
+def key(ctx, t, handle, ql=0.0, course=0.0, latch_angle=0.0, w=1.0, straight=1.0, hold=None):
 	"""Cette méthode permet de rendre une clé de piste : Handle, avant-bras (`w` = part de la prise en travers, 0 = celle du
-	repos), bras (`straight` = 0 : plié comme au repos), main invisible et pivots."""
-	lower = handle @ blend_weld(ctx["idle"], ctx["grip"], w)
+	repos ; `hold` = prise imposée à la place), bras (`straight` = 0 : plié comme au repos), main invisible et pivots."""
+	lower = handle @ (blend_weld(ctx["idle"], ctx["grip"], w) if hold is None else hold)
 	parts = {"RightUpperArm": upper_arm(lower, ctx["bent"], straight), "RightLowerArm": lower, "RightHand": handle @ ctx["hand"], "Handle": handle}
 	return {"t": float(t), "parts": {n: cframe(m) for n, m in parts.items()}, "q": np.radians([ql, course - ql, latch_angle]).tolist()}
 
