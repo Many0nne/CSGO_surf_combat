@@ -34,6 +34,13 @@ export type Settings = {
 	crosshairDot: boolean,
 	crosshairOutline: boolean,
 	crosshairOpacity: number,
+	-- Lunette des armes à scope : fils et point central (couleurs : ids de SCOPE_COLORS, tailles en px de la maquette
+	-- 1080p, à l'échelle de l'écran comme la lunette), séparés du viseur. Défauts = rendu d'origine (SCOPE)
+	scopeColor: string,
+	scopeThickness: number,
+	scopeGap: number,
+	scopeDot: boolean,
+	scopeDotColor: string,
 	-- Volume (#249) en pourcents entiers : général (tous les sons) et canal armes (en plus du général)
 	volumeMaster: number,
 	volumeWeapons: number,
@@ -84,6 +91,18 @@ PlayerSettings.CROSSHAIR = {
 	dot = false,
 	outline = true,
 	opacity = { min = 0.2, max = 1, default = 1 },
+}
+-- Lunette : palette des fils et du point (ids ; couleurs dans UITheme.ScopePalette, même ordre) : le noir d'origine,
+-- puis celles du viseur. Défauts = lunette d'origine : fils noirs de 3 px d'un bord à l'autre, sans écart ni point ; le
+-- point, coupé, est rouge une fois affiché. Écart : px entre le centre et le début de chaque fil (centre creux).
+PlayerSettings.SCOPE_COLORS = table.clone(PlayerSettings.CROSSHAIR_COLORS)
+table.insert(PlayerSettings.SCOPE_COLORS, 1, "black")
+PlayerSettings.SCOPE = {
+	color = "black",
+	thickness = { min = 1, max = 6, default = 3 },
+	gap = { min = 0, max = 30, default = 0 },
+	dot = false,
+	dotColor = "red",
 }
 -- Volume (#249) : pourcents entiers, 100 par défaut (volume d'origine des sons). Volume effectif d'une arme =
 -- général × armes (SoundChannels).
@@ -173,6 +192,11 @@ function PlayerSettings.defaults(): Settings
 		crosshairDot = PlayerSettings.CROSSHAIR.dot,
 		crosshairOutline = PlayerSettings.CROSSHAIR.outline,
 		crosshairOpacity = PlayerSettings.CROSSHAIR.opacity.default,
+		scopeColor = PlayerSettings.SCOPE.color,
+		scopeThickness = PlayerSettings.SCOPE.thickness.default,
+		scopeGap = PlayerSettings.SCOPE.gap.default,
+		scopeDot = PlayerSettings.SCOPE.dot,
+		scopeDotColor = PlayerSettings.SCOPE.dotColor,
 		volumeMaster = PlayerSettings.VOLUME.default,
 		volumeWeapons = PlayerSettings.VOLUME.default,
 		volumeAnnouncer = PlayerSettings.VOLUME.default,
@@ -307,6 +331,18 @@ function PlayerSettings.sanitize(raw: any): Settings
 	-- Au centième, comme le curseur : la valeur dessinée est celle affichée
 	local rawOpacity = clampNumber(raw.crosshairOpacity, opacity.min, opacity.max, opacity.default)
 	settings.crosshairOpacity = math.round(rawOpacity * 100) / 100
+	local scope = PlayerSettings.SCOPE
+	if table.find(PlayerSettings.SCOPE_COLORS, raw.scopeColor) then
+		settings.scopeColor = raw.scopeColor
+	end
+	settings.scopeThickness = clampPixels(raw.scopeThickness, scope.thickness)
+	settings.scopeGap = clampPixels(raw.scopeGap, scope.gap)
+	if type(raw.scopeDot) == "boolean" then
+		settings.scopeDot = raw.scopeDot
+	end
+	if table.find(PlayerSettings.SCOPE_COLORS, raw.scopeDotColor) then
+		settings.scopeDotColor = raw.scopeDotColor
+	end
 	settings.volumeMaster = clampPixels(raw.volumeMaster, PlayerSettings.VOLUME)
 	settings.volumeWeapons = clampPixels(raw.volumeWeapons, PlayerSettings.VOLUME)
 	settings.volumeAnnouncer = clampPixels(raw.volumeAnnouncer, PlayerSettings.VOLUME)

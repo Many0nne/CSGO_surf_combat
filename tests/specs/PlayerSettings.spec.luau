@@ -212,6 +212,96 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("PlayerSettings.sanitize : lunette", function()
+		local S = PlayerSettings.SCOPE
+
+		T.it(
+			"donne la lunette d'origine par défaut (fils noirs de 3 px, sans écart ni point), sauvegarde ancienne comprise",
+			function()
+				for _, raw in { nil, 42, {}, { crosshairColor = "cyan", crosshairGap = 9 } } do
+					local s = PlayerSettings.sanitize(raw)
+					T.expectEqual(s.scopeColor, "black")
+					T.expectEqual(s.scopeThickness, 3)
+					T.expectEqual(s.scopeGap, 0)
+					T.expectEqual(s.scopeDot, false)
+					T.expectEqual(s.scopeDotColor, S.dotColor)
+				end
+				T.expectEqual(PlayerSettings.defaults().scopeThickness, 3)
+			end
+		)
+
+		T.it("garde un réglage valide, séparé de celui du viseur", function()
+			local s = PlayerSettings.sanitize({
+				scopeColor = "green",
+				scopeThickness = 2,
+				scopeGap = 12,
+				scopeDot = true,
+				scopeDotColor = "cyan",
+			})
+			T.expectEqual(s.scopeColor, "green")
+			T.expectEqual(s.scopeThickness, 2)
+			T.expectEqual(s.scopeGap, 12)
+			T.expectEqual(s.scopeDot, true)
+			T.expectEqual(s.scopeDotColor, "cyan")
+			T.expectEqual(s.crosshairColor, PlayerSettings.CROSSHAIR.color, "le viseur ne bouge pas")
+			T.expectEqual(s.crosshairGap, PlayerSettings.CROSSHAIR.gap.default)
+		end)
+
+		T.it("borne épaisseur et écart en px entiers, écarte NaN et les mauvais types", function()
+			local high = PlayerSettings.sanitize({ scopeThickness = 99, scopeGap = 1e9 })
+			T.expectEqual(high.scopeThickness, S.thickness.max)
+			T.expectEqual(high.scopeGap, S.gap.max)
+			local low = PlayerSettings.sanitize({ scopeThickness = 0, scopeGap = -5 })
+			T.expectEqual(low.scopeThickness, S.thickness.min, "des fils invisibles ne sont pas permis")
+			T.expectEqual(low.scopeGap, S.gap.min)
+			T.expectEqual(PlayerSettings.sanitize({ scopeGap = 7.6 }).scopeGap, 8, "px entiers")
+			local bad = PlayerSettings.sanitize({ scopeThickness = 0 / 0, scopeGap = "4", scopeDot = "oui" })
+			T.expectEqual(bad.scopeThickness, S.thickness.default)
+			T.expectEqual(bad.scopeGap, S.gap.default)
+			T.expectEqual(bad.scopeDot, false)
+		end)
+
+		T.it("refuse une couleur hors de la palette, pour les fils comme pour le point", function()
+			for _, bad in { "pink", "BLACK", "#ff0000", 1, true, {} } do
+				local s = PlayerSettings.sanitize({ scopeColor = bad, scopeDotColor = bad })
+				T.expectEqual(s.scopeColor, S.color)
+				T.expectEqual(s.scopeDotColor, S.dotColor)
+			end
+			for _, id in PlayerSettings.SCOPE_COLORS do
+				local s = PlayerSettings.sanitize({ scopeColor = id, scopeDotColor = id })
+				T.expectEqual(s.scopeColor, id)
+				T.expectEqual(s.scopeDotColor, id)
+			end
+			T.expectEqual(
+				table.find(PlayerSettings.CROSSHAIR_COLORS, "black"),
+				nil,
+				"le noir reste propre à la lunette"
+			)
+		end)
+
+		T.it("palette : le noir puis celles du viseur, alignée sur UITheme.ScopePalette", function()
+			local ids = PlayerSettings.SCOPE_COLORS
+			T.expectEqual(ids[1], "black")
+			T.expectEqual(#ids, #PlayerSettings.CROSSHAIR_COLORS + 1)
+			T.expectEqual(table.find(ids, S.color) ~= nil and table.find(ids, S.dotColor) ~= nil, true)
+			local roblox = require("@lune/roblox")
+			local fakeTweenInfo = {
+				new = function()
+					return {}
+				end,
+			}
+			local globals =
+				{ Color3 = roblox.Color3, Font = roblox.Font, Enum = roblox.Enum, TweenInfo = fakeTweenInfo }
+			local UITheme = Loader.new({}, globals):require("src/shared/UITheme")
+			T.expectEqual(#UITheme.ScopePalette, #ids)
+			for i, entry in UITheme.ScopePalette do
+				T.expectEqual(entry.id, ids[i], "même ordre")
+			end
+			local black = UITheme.ScopePalette[1].color
+			T.expectEqual(black.R + black.G + black.B, 0, "noir pur, celui d'origine")
+		end)
+	end)
+
 	T.describe("PlayerSettings.sanitize : volume (#249)", function()
 		local V = PlayerSettings.VOLUME
 
