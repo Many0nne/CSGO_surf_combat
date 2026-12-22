@@ -1033,6 +1033,36 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   Test sans tuer de bot : en contexte `Server`, `ReplicatedStorage.PlayerDied:FireAllClients({ victimId = -1,
   victimName = "Cible", victimIsBot = true, killerId = <UserId>, killerName = "x", killerIsBot = false, weapon = "AWP",
   headshot = false })` compte un kill du joueur (une ligne de kill feed en plus).
+- **Marque de mise à prix (#825, `src/client/systems/game/BountyMark.luau`, réglages dans `BountyMarkRules`)** : vue
+  des autres joueurs, jamais du marqué. Choix de l'utilisateur (22/12/2026) : **couronne ouverte en volume** à perles et
+  rubis (`BountyCrown`, modèle `Props.Crown`, cf. `docs/assets.md`), **liseré doré** autour du corps (`Highlight`) et
+  **traînée d'or** (`Trail`) qui part du buste. Écartés : le crâne de série (la marque veut son propre signe), une
+  couronne fermée à velours rouge et paillettes, un emblème à cinq lames et rayons, la traînée rouge.
+  - **Matière :** or en `SmoothPlastic` éclairé par trois petites lumières portées par la couronne. En `Neon`, l'or vire
+    au jaune citron ou à l'orange et perd son relief ; sans lumière à elle, la couronne est brune à contre-jour. Portée
+    des lumières courte : plus longue, elle fait des taches grises sur les rampes. Un `Highlight` sombre (liseré) la
+    détache du ciel orangé de Ski2.
+  - **Taille :** 2,5 studs de près, puis 38 px au moins (écran de 1080 px, FOV 90°) : reconnue de 40 à 400 studs.
+    L'écart avec la tête grandit avec elle, sinon elle couvre le joueur vu d'en haut.
+  - **Piège, la tête saute :** par rapport à la racine, elle bouge d'environ 2 studs en une frame quand les animations
+    changent (saut, tir, réception). La couronne suit la racine, qui est fluide, et ne rejoint la tête que doucement
+    (`followHead`).
+  - **Piège, le poursuivant :** une traînée de longueur fixe passe sur la caméra de celui qui suit et lui couvrait
+    jusqu'à la moitié de l'écran : elle s'efface à 60 % de la distance (`trailLifetime`).
+  - **Ligne de vue :** rien n'est `AlwaysOnTop`, et tout s'éteint si ni la tête ni le corps ne sont en vue (2 rayons,
+    10 fois par seconde), lumières comprises ; la traînée déjà tracée finit de s'effacer (0,7 s au plus).
+- **Annonces de mise à prix (#825, `src/client/ui/BountyBanner.luau`, file dans `BountyBannerRules`)** : pastille d'encre
+  inclinée à filet jaune, 54 px, Oswald 32, à y 252 (sous la série de kills et la bande de fin de manche, au-dessus du
+  bloc « ÉLIMINÉ »). « X EST MIS À PRIX » ; pastille jaune « TU ES MIS À PRIX » pour le marqué, qui ne voit pas sa
+  couronne ; « SÉRIE DE N BRISÉE PAR Y », en jaune si c'est le joueur. Une à la fois, 2,6 s chacune, dans l'ordre du
+  serveur (chute, puis nouveau marqué). Lunette, menu ouvert ou HUD masqué : l'annonce attend, et s'oublie après 8 s.
+  Hors partie : file vidée. Ni marque ni annonce pendant le tutoriel, qui est pourtant dans l'état `IN_ROUND`.
+- **Obtenir une vraie mise à prix dans Studio** : `workspace.DebugBotsPassive`, trois bots rendus solides
+  (`Humanoid.MaxHealth` et `Health` à 10 000 : l'AWP fait 115 dégâts, 100 PV ne protègent pas) et tous les bots appelés
+  vers le joueur (`DebugBotsGoto`, à renouveler avec une valeur différente) : 5 kills en 1 à 2 minutes ; sans l'appel,
+  aucune en 2 min 30. Une fois un bot marqué, ne garder solide que lui, sinon deux séries se doublent et la marque
+  change de tête. Filtrer les personnages par `IsDescendantOf(workspace)` : des copies taguées `BotCharacter` attendent dans
+  `ServerStorage.HighlightAppearances`.
 - **Hitmarker (#467, `src/client/ui/Hitmarker.luau`, dessin dans `HitShards.luau`)** : quatre éclats d'impact sur les
   diagonales (le réticule en croix de la lunette reste dégagé), pointe vers le centre, base cassée vers l'extérieur ;
   os à ombre noire de 1 px, comme le texte du HUD. À chaque touche confirmée, ils jaillissent de 4 px vers l'extérieur

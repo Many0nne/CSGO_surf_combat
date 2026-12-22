@@ -277,6 +277,12 @@ function HUDRules.hudMasked(hud: HUDSnapshot): boolean
 	return HUDRules.hudHidden(hud) or hud.scoped
 end
 
+-- Cette méthode permet de savoir si une annonce de mise à prix (#825) s'affiche lorsque l'état du HUD change : en partie,
+-- vivant ou mort, menu en partie fermé, HUD ni masqué par le joueur ni effacé par la lunette.
+function HUDRules.bountyBannerVisible(hud: HUDSnapshot): boolean
+	return HUDRules.killFeedVisible(hud.gameState) and not hud.menuOpen and not HUDRules.hudMasked(hud)
+end
+
 -- Cette méthode permet de savoir si le hitmarker s'affiche lorsque l'état du HUD change : jamais masqué par la touche du
 -- HUD (#223), mais effacé en lunette comme le reste du HUD.
 function HUDRules.hitmarkerVisible(hud: HUDSnapshot): boolean

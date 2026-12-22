@@ -31,6 +31,9 @@ Protocol.Names = {
 	-- de ces fenêtres en série HighlightClipRules.CAMERA_SCALES) ; le clip retenu part ensuite à tous dans RoundResult (`clip`)
 	HIGHLIGHT_POV = "HighlightPov",
 	PLAYER_DIED = "PlayerDied",
+	-- Mise à prix (#825) : serveur → tous, annonce (BountyRules.Message) au marquage et à la mort du marqué ; le marqué
+	-- en cours est publié à part, dans l'attribut BountyRules.ATTRIBUTE de ReplicatedStorage
+	BOUNTY = "Bounty",
 	-- Retour au menu principal depuis le menu en partie (#157) : client → serveur, sans argument ; le serveur retire le
 	-- joueur du round (score de la manche, personnage, réapparition), cf. server/init.server
 	LEAVE_ROUND = "LeaveRound",

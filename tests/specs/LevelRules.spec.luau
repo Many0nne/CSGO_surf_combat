@@ -44,6 +44,25 @@ return function(T, Loader)
 			T.expectEqual(Rules.roundXp(summary(true, 0, 20, 0)), Rules.roundXp(summary(true, 0, 20)))
 		end)
 
+		T.it("prime de mise à prix (#825) : moitié moins à chaque rang, bot à moitié d'un joueur", function()
+			for rank, expected in { 100, 50, 25, 13 } do
+				T.expectEqual(Rules.bountyXp(rank, false), expected)
+			end
+			for rank, expected in { 50, 25, 13 } do
+				T.expectEqual(Rules.bountyXp(rank, true), expected)
+			end
+			T.expectEqual(Rules.bountyXp(20, false), 0, "finit à zéro")
+		end)
+
+		T.it("prime de mise à prix (#825) : en plus du reste de la manche ; rien en AFK", function()
+			local base = Rules.roundXp(summary(true, 1, 1))
+			local one = summary(true, 1, 1)
+			one.bountyXp = 150
+			T.expectEqual(Rules.roundXp(one) - base, 150)
+			one.played = false
+			T.expectEqual(Rules.roundXp(one), 0)
+		end)
+
 		T.it("XP sans plafond quand les dollars de la manche sont plafonnés (très grosse manche)", function()
 			-- 40 kills de joueurs : les dollars atteignent ROUND_CAP, l'XP continue de monter avec chaque kill
 			local dollars = 0

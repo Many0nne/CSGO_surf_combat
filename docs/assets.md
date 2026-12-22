@@ -315,6 +315,29 @@ Retirer une pièce sans changer le reste de la géométrie (#434) ne demande ni 
 ensuite toutes les propriétés des pièces restantes avant et après (même `MeshContent`, tailles, pivots), Studio
 déconnecté de ce serveur Rojo.
 
+## Couronne de mise à prix (#825)
+
+Source : `assets/effects/bounty_crown.luau`, à exécuter dans Studio (mode Edit). Il assemble la couronne en Parts, puis la
+**fusionne par couleur** (`UnionAsync`) : 114 pièces → 5 unions, plus `Base` (ancrée, dessous de la couronne) et `Volume`
+(où naissent les éclats). **Aucune publication** : la géométrie des unions est dans le `.rbxm` (86 Ko), et Rojo la livre en
+synchro live comme dans la place construite (vérifié). `verify_place.luau` contrôle les sept pièces.
+
+1. `lune run tools/rbxm/receive.luau Props` (racine du worktree).
+2. Copier le script dans `src/shared/__CrownGen.luau` le temps de la génération (Rojo en fait un ModuleScript), puis, en
+   contexte `Edit` : `require(game.ReplicatedStorage.Shared.__CrownGen:Clone())`. Retirer la copie ensuite.
+3. Le récepteur s'arrête sur « Export interrompu : partiel » : normal, seul `Crown.rbxm` est envoyé, rien n'est supprimé.
+4. Comparer au rendu précédent (`KEEP_PARTS = true` garde la version en Parts dans `ReplicatedStorage.__CrownParts`, à
+   supprimer après), de près, **de dessous** et de loin.
+
+- **Pourquoi fusionner :** `Model:ScaleTo` coûtait 1,4 à 2,4 ms sur 114 pièces, jusqu'à 10 fois par seconde quand la
+  distance change ; 0,09 à 0,13 ms sur la version fusionnée.
+- **Piège : `UnionAsync` est refusé côté client** (« can only be called from the Server ») : impossible de fusionner au
+  démarrage du jeu, d'où le `.rbxm`. Les unions se calculent à l'échelle 8 : à la taille 1, les pièces de quelques
+  centièmes de stud sont trop petites.
+- **Piège : faces à fleur.** Une doublure de même rayon intérieur que les bourrelets scintille, vue de dessous seulement.
+- **`PrimaryPart` perdue** quand le `.rbxm` est réécrit pendant que Studio est connecté, et pas rétablie à la reconnexion :
+  `BountyCrown.create` la repose d'après le nom de la pièce.
+
 ## Modèle d'arme procédural dans Blender (méthode du Ka-Bar, retiré en #703)
 
 Sources retirées avec le Ka-Bar (#703), à relire dans l'historique git (`git show baf50b49:assets/kabar_knife/build_knife.py`) :
