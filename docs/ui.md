@@ -1050,13 +1050,13 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   - **Piège, le poursuivant :** une traînée de longueur fixe passe sur la caméra de celui qui suit et lui couvrait
     jusqu'à la moitié de l'écran : elle s'efface à 60 % de la distance (`trailLifetime`).
   - **Ligne de vue :** rien n'est `AlwaysOnTop`, et tout s'éteint si ni la tête ni le corps ne sont en vue (2 rayons,
-    10 fois par seconde), lumières comprises.
+    10 fois par seconde), lumières comprises ; la traînée déjà tracée finit de s'effacer (0,7 s au plus).
 - **Annonces de mise à prix (#825, `src/client/ui/BountyBanner.luau`, file dans `BountyBannerRules`)** : pastille d'encre
   inclinée à filet jaune, 54 px, Oswald 32, à y 252 (sous la série de kills et la bande de fin de manche, au-dessus du
   bloc « ÉLIMINÉ »). « X EST MIS À PRIX » ; pastille jaune « TU ES MIS À PRIX » pour le marqué, qui ne voit pas sa
   couronne ; « SÉRIE DE N BRISÉE PAR Y », en jaune si c'est le joueur. Une à la fois, 2,6 s chacune, dans l'ordre du
   serveur (chute, puis nouveau marqué). Lunette, menu ouvert ou HUD masqué : l'annonce attend, et s'oublie après 8 s.
-  Hors partie : file vidée.
+  Hors partie : file vidée. Ni marque ni annonce pendant le tutoriel, qui est pourtant dans l'état `IN_ROUND`.
 - **Obtenir une vraie mise à prix dans Studio** : `workspace.DebugBotsPassive`, trois bots rendus solides
   (`Humanoid.MaxHealth` et `Health` à 10 000 : l'AWP fait 115 dégâts, 100 PV ne protègent pas) et tous les bots appelés
   vers le joueur (`DebugBotsGoto`, à renouveler avec une valeur différente) : 5 kills en 1 à 2 minutes ; sans l'appel,

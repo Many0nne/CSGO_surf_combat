@@ -170,8 +170,8 @@ local function run()
 end
 
 -- Cette méthode permet de brancher les annonces du serveur lorsque le client démarre ; la file est oubliée hors partie
--- (menu, fin de manche).
-function BountyBanner.init()
+-- (menu, fin de manche). `inTutorial` vrai : le joueur n'est pas dans la manche, rien ne s'annonce (#702).
+function BountyBanner.init(inTutorial: () -> boolean)
 	if started then
 		return
 	end
@@ -184,7 +184,7 @@ function BountyBanner.init()
 		refresh(0)
 	end)
 	NetworkProtocol.getRemote(NetworkProtocol.Names.BOUNTY).OnClientEvent:Connect(function(message: any)
-		if HUDRules.killFeedVisible(HUDState.get().gameState) then
+		if HUDRules.killFeedVisible(HUDState.get().gameState) and not inTutorial() then
 			BountyBannerRules.push(queue, message, os.clock())
 			run()
 		end

@@ -752,6 +752,20 @@ return function(T, Loader)
 			T.expectEqual(env.take(), "")
 		end)
 
+		T.it(
+			"coup porté dans une vie précédente : kill compté au classement, pas dans la nouvelle série",
+			function()
+				local env, alice, bob, bot = setupBounty()
+				env.RoundManager.recordDamage(alice, bob, "AWP", false)
+				env.RoundManager.onCharacterDied(alice, function() end)
+				env.RoundManager.onCharacterDied(bob, function() end) -- réapparue, Alice est créditée du coup d'avant
+				env.kill(alice, bot, 4)
+				T.expectEqual(env.take(), "", "4 kills dans cette vie")
+				env.kill(alice, bot)
+				T.expectEqual(env.take(), "+ 1 5")
+			end
+		)
+
 		T.it("un bot est mis à prix comme un joueur", function()
 			local env, alice, bob, bot = setupBounty()
 			env.kill(bot, bob, 5)

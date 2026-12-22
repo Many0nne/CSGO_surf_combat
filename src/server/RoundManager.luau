@@ -18,7 +18,8 @@ type Score = { id: number, name: string, isBot: boolean, kills: number, deaths: 
 -- Dernier coup reçu par une victime : tueur crédité, arme et tir à la tête affichés à la mort (#102), instant du coup
 -- (os.clock) qui fait compter comme une mort un départ par MENU PRINCIPAL juste après (#217), nil si le coup n'a retiré
 -- aucun PV (protection d'apparition)
-type LastHit = { attackerId: number, weapon: string?, headshot: boolean, at: number? }
+-- `life` : morts de l'attaquant au moment du coup, pour savoir si sa vie est la même quand la victime tombe (#825)
+type LastHit = { attackerId: number, weapon: string?, headshot: boolean, at: number?, life: number }
 
 local RoundManager = {}
 
@@ -286,7 +287,14 @@ function RoundManager.recordDamage(
 	if victim and attacker ~= victim then
 		-- Coup absorbé par la protection d'apparition : tueur désigné quand même, mais pas un coup reçu (#217)
 		local at = if shielded then nil else os.clock()
-		lastAttacker[victim.id] = { attackerId = attacker.id, weapon = weapon, headshot = headshot == true, at = at }
+		local score = scores[attacker.id]
+		lastAttacker[victim.id] = {
+			attackerId = attacker.id,
+			weapon = weapon,
+			headshot = headshot == true,
+			at = at,
+			life = if score then score.deaths else 0,
+		}
 	end
 end
 
@@ -339,11 +347,12 @@ local function recordDeath(victim: Participant): Participant?
 	local brokenStreak = BountyRules.endStreak(streaks, victimId)
 	local killer = if hit and hit.attackerId ~= victimId then Participants.get(hit.attackerId) else nil
 
-	if killer then
+	if killer and hit then
 		local as = scores[killer.id]
 		if as then
 			as.kills += 1
-			if isAlive(killer) then
+			-- Coup porté avant sa propre mort : le kill compte, pas dans la série de sa vie suivante
+			if hit.life == as.deaths and isAlive(killer) then
 				BountyRules.onKill(streaks, killer.id)
 			end
 		end

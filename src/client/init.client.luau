@@ -218,10 +218,13 @@ RemoteShotSounds.init(GameStateController.getState)
 FootstepSounds.init(GameStateController.getState)
 -- Flamme de bouche et rayon de leurs tirs, sur leur arme 3P (#54), hors écrans du menu
 ShotEffects.init(GameStateController.getState)
--- Mise à prix (#825) : couronne, aura et traînée du marqué, en partie seulement
-BountyMark.init(GameStateController.getState)
+-- Mise à prix (#825) : couronne, aura et traînée du marqué, en partie seulement (le tutoriel, dans l'état IN_ROUND, n'est
+-- pas dans la manche)
+BountyMark.init(function(): string?
+	return if GameStateController.inTutorial() then nil else GameStateController.getState()
+end)
 -- Ses annonces à l'écran : marquage, chute
-BountyBanner.init()
+BountyBanner.init(GameStateController.inTutorial)
 -- Musique de fond (#286) : coupée par défaut ; un volume au menu, un en partie, baissée pendant les annonces vocales
 MusicPlayer.init(GameStateController.getState, KillAnnouncer.isSpeaking)
 -- Douilles éjectées à l'ouverture de culasse (#237) : les nôtres héritent de notre vitesse, celles des autres partent

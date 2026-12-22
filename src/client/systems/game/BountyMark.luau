@@ -109,8 +109,8 @@ local function build()
 	glints.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
 end
 
--- Cette méthode permet d'allumer ou d'éteindre couronne et aura lorsque le marqué entre en vue ou en sort ; éteintes,
--- les éclats déjà émis disparaissent aussi.
+-- Cette méthode permet d'allumer ou d'éteindre couronne, aura et traînée lorsque le marqué entre en vue ou en sort ;
+-- éteintes, les éclats déjà émis disparaissent aussi (la traînée déjà tracée s'efface d'elle-même).
 local function setVisible(on: boolean)
 	visible = on
 	local model = crown
@@ -119,6 +119,7 @@ local function setVisible(on: boolean)
 	end
 	outline.Enabled = on
 	rim.Enabled = on
+	trail.Enabled = on
 	if not on then
 		glints:Clear()
 	end
@@ -196,9 +197,8 @@ local function detach()
 	end
 	target, targetRoot, targetHead = nil, nil, nil
 	lastPosition = nil
-	trail.Enabled = false
-	trail:Clear()
 	setVisible(false)
+	trail:Clear()
 	outline.Adornee = nil
 	for _, attachment in attachments do
 		attachment:Destroy()
@@ -227,7 +227,6 @@ local function attach(character: Model): boolean
 	trailScale = 0
 	trail.Attachment0, trail.Attachment1 = attachments[1], attachments[2]
 	trail:Clear()
-	trail.Enabled = true
 	-- Après le placement des autres personnages (CharacterSync, Camera - 2) : la couronne n'a jamais une frame de retard
 	RunService:BindToRenderStep(
 		BIND_NAME,
@@ -262,6 +261,7 @@ local function inSight(character: Model): boolean
 	params.FilterDescendantsInstances = { map }
 	local eye = camera.CFrame.Position
 	local skip = MapGeometry.seeThrough(map)
+	-- Cette méthode permet de lancer un rayon sur la map seule lorsque MapGeometry traverse ses murs d'air.
 	local function cast(from: Vector3, delta: Vector3): RaycastResult?
 		return workspace:Raycast(from, delta, params)
 	end
