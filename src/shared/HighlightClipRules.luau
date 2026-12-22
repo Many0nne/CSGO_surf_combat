@@ -928,10 +928,8 @@ function HighlightClipRules.buildPov(
 	return rows
 end
 
--- Cette méthode permet de construire la caméra de tout le montage lorsqu'un clip est figé : buildPov plan par plan,
--- lignes bout à bout. `clientRows` : échantillons acceptés du client, en temps absolus et croissants (vide : POV
--- serveur). Un plan coupé qui commence avant la réapparition du tireur tient sa première position connue (sinon la vue
--- resterait à l'endroit du plan précédent).
+-- Cette méthode permet de construire la caméra de tout le montage (buildPov plan par plan) lorsqu'un clip est figé ;
+-- `clientRows` : échantillons acceptés du client, en temps absolus et croissants (vide : POV serveur).
 function HighlightClipRules.montagePov(
 	spans: { Span },
 	segments: { Segment },
@@ -965,6 +963,8 @@ function HighlightClipRules.montagePov(
 		local count = HighlightClipRules.rowCount(0, segments[i].duration, HighlightClipRules.POV_HZ)
 		local rows = HighlightClipRules.buildPov(span.start, count, slice, serverAt, near)
 		if i > 1 then
+			-- Plan qui commence avant la réapparition du tireur : première position connue tenue, sinon la vue resterait à
+			-- l'endroit du plan précédent
 			local k = 1
 			while k <= count and rows[k] == false do
 				k += 1

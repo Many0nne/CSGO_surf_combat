@@ -65,7 +65,13 @@ return function(T, Loader)
 
 	-- Cette méthode permet de monter HighlightService avec une horloge, des remotes et un ordonnanceur simulés lorsqu'un
 	-- test joue une manche ; `human` : le tireur est un joueur dont le client répond aux demandes de caméra.
-	local function setup(options: { human: boolean?, lie: boolean? })
+	-- `lie` : il ment sur sa visée ; `glitch(t)` : décalage (studs) de sa caméra à l'instant t ; `dead(t)` : il est mort.
+	local function setup(options: {
+		human: boolean?,
+		lie: boolean?,
+		glitch: ((number) -> number)?,
+		dead: ((number) -> boolean)?,
+	})
 		local now = 1000
 		local queue = {}
 		local work = 0
@@ -219,8 +225,11 @@ return function(T, Loader)
 			while now < t - 1e-9 do
 				now = math.min(now + 1 / 60, t)
 				local x = (now - 1000) * 40
+				local dead = options.dead ~= nil and options.dead(now)
 				if active then
-					Service.recordPosition(killerChar, Vector3.new(x, 0, 0), 0, now)
+					if not dead then
+						Service.recordPosition(killerChar, Vector3.new(x, 0, 0), 0, now)
+					end
 					for i, victim in victims do
 						Service.recordPosition(
 							(victim :: any).character,
@@ -230,8 +239,9 @@ return function(T, Loader)
 						)
 					end
 				end
-				if options.human and R.cameraDue(ring, now) then
-					R.pushCamera(ring, now, x, 0, 0, 2.1, if options.lie then 90 else 0, 0, 0, 40)
+				if options.human and not dead and R.cameraDue(ring, now) then
+					local shift = if options.glitch then options.glitch(now) else 0
+					R.pushCamera(ring, now, x, shift, 0, 2.1, if options.lie then 90 else 0, 0, 0, 40)
 				end
 				local due = {}
 				for i = #queue, 1, -1 do
@@ -262,6 +272,7 @@ return function(T, Loader)
 				end
 			end
 		end
+		-- Cette méthode permet de lire l'horloge simulée lorsqu'un test programme la suite.
 		function env.now()
 			return now
 		end
@@ -392,6 +403,65 @@ return function(T, Loader)
 				T.expect(seconds <= 4.01, string.format("demande %d : %.2f s", i, seconds))
 				T.expect(request.bytes <= env.R.POV_MAX_BYTES)
 			end
+		end)
+
+		T.it(
+			"une brève correction réseau dans la suite d'une chaîne ne fait pas signaler un joueur honnête",
+			function()
+				-- 0,3 s à 12 studs du serveur juste avant le 3e kill (1016) : 14 % de la suite demandée, 5 % de la chaîne
+				local env = setup({
+					human = true,
+					glitch = function(t)
+						return if t > 1015.2 and t < 1015.5 then 12 else 0
+					end,
+				})
+				env.advance(1010)
+				env.chain(3, function()
+					return 3
+				end)
+				env.advance(env.now() + 3)
+				local clip = env.finish()
+				expectKills(env, clip, 3)
+				T.expectEqual(table.concat(env.reports, " ; "), "")
+				T.expectEqual(clip.degraded, false)
+			end
+		)
+
+		T.it("un tireur mort juste après son kill n'est pas signalé pour une réponse vide", function()
+			-- 8 kills en 6,3 s, un seul figeage : 10,3 s demandées en deux fois, la 2e (0,3 s) tout entière après la mort
+			local env = setup({
+				human = true,
+				dead = function(t)
+					return t > 1016.8
+				end,
+			})
+			env.advance(1010)
+			env.chain(8, function()
+				return 0.9
+			end)
+			env.advance(env.now() + 3)
+			local clip = env.finish()
+			T.expectEqual(#clip.kills, 8)
+			T.expectEqual(#env.requests, 2)
+			T.expectEqual(table.concat(env.reports, " ; "), "")
+		end)
+
+		T.it("une caméra décalée pendant toute la suite d'une chaîne reste refusée", function()
+			local env = setup({
+				human = true,
+				glitch = function(t)
+					return if t > 1014 then 12 else 0
+				end,
+			})
+			env.advance(1010)
+			env.chain(3, function()
+				return 3
+			end)
+			env.advance(env.now() + 3)
+			local clip = env.finish()
+			expectKills(env, clip, 3)
+			T.expectEqual(#env.reports, 1)
+			T.expectEqual(clip.degraded, true)
 		end)
 
 		T.it(

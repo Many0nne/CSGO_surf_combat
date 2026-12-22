@@ -63,7 +63,7 @@ export type Observer = {
 type Meta = { direction: Vector3?, tool: string?, weapon: string, skinId: string? }
 type Pending = { id: number, windows: { Span }, done: (rows: { CameraRow }?) -> () }
 -- Record à figer : son numéro (`token`), les kills rejoués et leur tireur
-type Record = { token: number, chain: { Kill }, killer: Participant }
+type Record = { token: number, chain: { Kill }, dropped: Kill?, killer: Participant }
 -- Caméra reçue d'un tireur sur une fenêtre (échantillons en temps absolus ; aucun si elle a été refusée)
 type Take = { start: number, stop: number, rows: { CameraRow }, trusted: boolean }
 
@@ -388,11 +388,49 @@ local function trackReader(id: number, limit: number): (number) -> (Vector3?, nu
 	end
 end
 
--- Cette méthode permet de ranger la caméra reçue d'un tireur lorsqu'elle répond à une demande : recalée sur
--- l'historique serveur comme un clip entier (checkPov, avec tous les tirs acceptés de ses fenêtres), gardée si elle
--- colle ; sinon ces fenêtres sont marquées refusées (POV serveur) et ne sont plus demandées.
+-- Cette méthode permet de lister la caméra déjà acceptée d'un tireur juste avant l'instant `before` lorsque la suite de
+-- sa chaîne est recalée ; `seconds` : durée d'échantillons au plus, dans l'ordre, temps relatifs à `base`.
+local function acceptedBefore(killerId: number, before: number, seconds: number, base: number): { CameraRow }
+	local accepted: { CameraRow } = {}
+	local received: { Take } = cameras[killerId] or {}
+	for _, take in received do
+		for _, row in take.rows do
+			if row[1] < before then
+				table.insert(accepted, row)
+			end
+		end
+	end
+	table.sort(accepted, function(a, b)
+		return a[1] < b[1]
+	end)
+	local out: { CameraRow } = {}
+	for i = math.max(#accepted - math.floor(seconds * HighlightClipRules.CAMERA_HZ), 0) + 1, #accepted do
+		local row = table.clone(accepted[i])
+		row[1] -= base
+		if #out == 0 or row[1] > out[#out][1] then
+			table.insert(out, row)
+		end
+	end
+	return out
+end
+
+-- Cette méthode permet de ranger la caméra reçue d'un tireur lorsqu'elle répond à une demande : gardée si elle colle à
+-- l'historique serveur (checkPov), sinon ces fenêtres sont marquées refusées (POV serveur, plus redemandées).
 local function keepCamera(killer: Participant, windows: { Span }, rows: { CameraRow })
 	local base = windows[1].start
+	local asked = 0
+	for _, window in windows do
+		asked += window.stop - window.start
+	end
+	-- Recalée avec la caméra déjà acceptée de la chaîne, sur POV_REQUEST_SECONDS au plus (la fenêtre d'un clip) : seule, une
+	-- suite de 2 s serait refusée pour une brève correction réseau, et une réponse vide parce que le tireur vient de mourir
+	local joined = acceptedBefore(
+		killer.id,
+		base + (if rows[1] then rows[1][1] else 0),
+		HighlightClipRules.POV_REQUEST_SECONDS - asked,
+		base
+	)
+	table.move(rows, 1, #rows, #joined + 1, joined)
 	local fired: { HighlightClipRules.Shot } = {}
 	local ring = shots[killer.id]
 	if ring then
@@ -403,7 +441,7 @@ local function keepCamera(killer: Participant, windows: { Span }, rows: { Camera
 		end
 	end
 	local at = trackReader(killer.id, math.huge)
-	local ok, why = HighlightClipRules.checkPov(rows, base, function(t)
+	local ok, why = HighlightClipRules.checkPov(joined, base, function(t)
 		return (at(t))
 	end, fired)
 	if not ok then
@@ -440,9 +478,8 @@ local function keepCamera(killer: Participant, windows: { Span }, rows: { Camera
 	end
 end
 
--- Cette méthode permet d'obtenir la caméra du tireur sur les plans d'un record lorsqu'il est figé : seules les fenêtres
--- pas encore reçues sont demandées (une chaîne qui s'allonge n'envoie que sa suite), en demandes successives d'au plus
--- POV_REQUEST_SECONDS. `done` est appelé une fois tout reçu, ou dès qu'une réponse manque.
+-- Cette méthode permet d'obtenir la caméra du tireur sur les plans d'un record lorsqu'il est figé, en ne demandant que ce
+-- qui manque (POV_REQUEST_SECONDS au plus par demande) ; `done` : tout est reçu, ou une réponse manque.
 local function gatherCamera(record: Record, spans: { Span }, done: () -> ())
 	local killer = record.killer
 	local player = killer.player
@@ -662,7 +699,7 @@ local function freeze(record: Record)
 	if record.token ~= token or not d or not d.isActive() then
 		return
 	end
-	local spans = HighlightRules.spans(record.chain)
+	local spans = HighlightRules.spans(record.chain, record.dropped)
 	local segments, duration = HighlightClipRules.montage(spans)
 	local body: Body? = nil
 	local cameraReady = false
@@ -710,7 +747,7 @@ end
 local function freezeNow(record: Record)
 	local limit = workspace:GetServerTimeNow()
 	local ok, err = pcall(function()
-		local spans = HighlightRules.spans(record.chain)
+		local spans = HighlightRules.spans(record.chain, record.dropped)
 		local segments, duration = HighlightClipRules.montage(spans)
 		local body = buildBody(record, spans, segments, limit, function()
 			return true
@@ -764,7 +801,7 @@ function HighlightService.onKill(
 	}
 	local recent = kills
 	local score = HighlightRules.score(kill, recent)
-	local chain = HighlightRules.shown(HighlightRules.chain(recent, kill))
+	local chain, dropped = HighlightRules.shown(HighlightRules.chain(recent, kill))
 	table.insert(kills, kill)
 	metas[kill] = {
 		direction = if victimPos
@@ -791,7 +828,7 @@ function HighlightService.onKill(
 			#chain
 		)
 	)
-	local record: Record = { token = token, chain = chain, killer = killer }
+	local record: Record = { token = token, chain = chain, dropped = dropped, killer = killer }
 	freezing = record
 	task.delay(HighlightRules.POST_ROLL, freeze, record)
 end

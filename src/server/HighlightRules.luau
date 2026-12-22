@@ -111,19 +111,19 @@ function HighlightRules.beats(score: number?, best: number?): boolean
 	return best == nil or score > best
 end
 
--- Cette méthode permet de garder les kills rejoués d'une chaîne (les MAX_KILLS derniers) lorsque le clip est figé : le
--- clip ne contient, n'annonce et ne montre que ceux-là.
-function HighlightRules.shown(chain: { Kill }): { Kill }
-	return table.move(chain, math.max(#chain - HighlightRules.MAX_KILLS, 0) + 1, #chain, 1, {})
+-- Cette méthode permet de garder les kills rejoués d'une chaîne (les MAX_KILLS derniers) lorsque le clip est figé, seuls
+-- montrés et annoncés ; renvoie aussi le dernier kill écarté (nil : aucun).
+function HighlightRules.shown(chain: { Kill }): ({ Kill }, Kill?)
+	local dropped = math.max(#chain - HighlightRules.MAX_KILLS, 0)
+	return table.move(chain, dropped + 1, #chain, 1, {}), chain[dropped]
 end
 
 -- Plan du clip : fenêtre rejouée d'un seul tenant (début et fin, s, horloge serveur)
 export type Span = { start: number, stop: number }
 
--- Cette méthode permet de découper le clip en plans lorsqu'un kill bat le record : PRE_ROLL avant le premier kill,
--- POST_ROLL après le dernier, et une coupe entre deux kills dès qu'elle retire au moins MIN_CUT. Chaque kill de la chaîne
--- tombe dans un plan, dans l'ordre ; temps resserrés au-delà de TARGET_DURATION.
-function HighlightRules.spans(chain: { Kill }): { Span }
+-- Cette méthode permet de découper le clip en plans, un temps mort coupé entre deux kills, lorsqu'un kill bat le record ;
+-- `dropped` : kill écarté juste avant la chaîne (shown), que le clip ne doit pas montrer.
+function HighlightRules.spans(chain: { Kill }, dropped: Kill?): { Span }
 	local gaps = #chain - 1
 	local room = HighlightRules.TARGET_DURATION - HighlightRules.PRE_ROLL - HighlightRules.POST_ROLL
 	local full = HighlightRules.CUT_LEAD + HighlightRules.CUT_TAIL
@@ -131,6 +131,10 @@ function HighlightRules.spans(chain: { Kill }): { Span }
 	local lead, tail = HighlightRules.CUT_LEAD * scale, HighlightRules.CUT_TAIL * scale
 	local spans: { Span } = {}
 	local start = chain[1].t - HighlightRules.PRE_ROLL
+	if dropped then
+		-- Après la chute de la victime écartée (au plus tard à mi-chemin du premier kill montré)
+		start = math.max(start, dropped.t + math.min(HighlightRules.CUT_TAIL, (chain[1].t - dropped.t) / 2))
+	end
 	for i = 1, gaps do
 		local stop, resume = chain[i].t + tail, chain[i + 1].t - lead
 		if resume - stop >= HighlightRules.MIN_CUT then

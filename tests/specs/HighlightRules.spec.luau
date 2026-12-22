@@ -148,5 +148,17 @@ return function(T, Loader)
 			T.expectEqual(shown[#shown], chain[#chain])
 			T.expectEqual(#H.shown(chainOf(2, 1)), 2)
 		end)
+
+		T.it("le kill écarté par MAX_KILLS n'est pas montré dans l'approche du premier", function()
+			for _, gap in { 0.5, 1.5, 2, 3.9 } do
+				local chain = chainOf(H.MAX_KILLS + 1, gap)
+				local shown, dropped = H.shown(chain)
+				T.expectEqual(dropped, chain[1])
+				local start = H.spans(shown, dropped)[1].start
+				T.expect(start > dropped.t and start < shown[1].t, string.format("écart %.1f", gap))
+			end
+			local _, none = H.shown(chainOf(H.MAX_KILLS, 1))
+			T.expectEqual(none, nil)
+		end)
 	end)
 end
