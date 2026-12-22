@@ -7,6 +7,9 @@ return function(T, Loader)
 		root.Name = "HumanoidRootPart"
 		root.Position = position
 		root.Parent = model
+		local humanoid = Instance.new("Humanoid")
+		humanoid.Health = 100
+		humanoid.Parent = model
 		return model
 	end
 
@@ -671,6 +674,184 @@ return function(T, Loader)
 				T.expectEqual(env.RoundManager.getState(), "idle", "manche " .. round)
 			end
 			T.expectEqual(#env.roundEnds, 3)
+		end)
+	end)
+
+	T.describe("RoundManager : mise à prix (#825)", function()
+		-- Cette méthode permet de monter une manche qui note les appels de la mise à prix (« + id série », « - » sans
+		-- marqué, « x id série tueur ») lorsqu'un test suit le marqué.
+		local function setupBounty()
+			local log = {}
+			local env = setup({
+				bounty = {
+					changed = function(marked, streak)
+						table.insert(log, if marked then string.format("+ %d %d", marked.id, streak) else "-")
+					end,
+					broken = function(victim, streak, killer)
+						table.insert(
+							log,
+							string.format("x %d %d %s", victim.id, streak, tostring(killer and killer.id))
+						)
+					end,
+				},
+			})
+			env.log = log
+			-- Cette méthode permet de lire puis de vider le journal lorsqu'un test vérifie une étape.
+			function env.take(): string
+				local text = table.concat(log, ", ")
+				table.clear(log)
+				return text
+			end
+			-- Cette méthode permet de faire tuer `victim` par `killer` `count` fois lorsqu'un test monte une série.
+			function env.kill(killer, victim, count: number?)
+				for _ = 1, count or 1 do
+					env.RoundManager.recordDamage(killer, victim, "AWP", false)
+					env.RoundManager.onCharacterDied(victim, function() end)
+				end
+			end
+			local alice = env.addPlayer(1, "Alice", Vector3.zero)
+			local bob = env.addPlayer(2, "Bob", Vector3.new(0, 0, 5))
+			local bot = env.addBot("Marcel", Vector3.new(0, 0, 10))
+			env.RoundManager.startRound(60)
+			return env, alice, bob, bot
+		end
+
+		T.it("rien à 4 kills, marqué au 5e, une seule annonce ensuite", function()
+			local env, alice, _, bot = setupBounty()
+			env.kill(alice, bot, 4)
+			T.expectEqual(env.take(), "", "même en tête du classement")
+			env.kill(alice, bot)
+			T.expectEqual(env.take(), "+ 1 5")
+			env.kill(alice, bot, 3)
+			T.expectEqual(env.take(), "", "toujours marquée : pas de nouvelle annonce")
+		end)
+
+		T.it("abattu : chute annoncée avec la série et le tueur, puis plus de marqué", function()
+			local env, alice, bob, bot = setupBounty()
+			env.kill(alice, bot, 7)
+			env.take()
+			env.kill(bob, alice)
+			T.expectEqual(env.take(), "x 1 7 2, -")
+			env.kill(alice, bot, 4)
+			T.expectEqual(env.take(), "", "la série est repartie de zéro")
+		end)
+
+		T.it("chute sans tueur : série brisée, personne à créditer", function()
+			local env, alice, _, bot = setupBounty()
+			env.kill(alice, bot, 5)
+			env.take()
+			env.RoundManager.onCharacterDied(alice, function() end)
+			T.expectEqual(env.take(), "x 1 5 nil, -")
+		end)
+
+		T.it("mort sans mise à prix : la série repart de zéro sans annonce", function()
+			local env, alice, _, bot = setupBounty()
+			env.kill(alice, bot, 4)
+			env.RoundManager.onCharacterDied(alice, function() end)
+			env.kill(alice, bot, 4)
+			T.expectEqual(env.take(), "")
+		end)
+
+		T.it(
+			"coup porté dans une vie précédente : kill compté au classement, pas dans la nouvelle série",
+			function()
+				local env, alice, bob, bot = setupBounty()
+				env.RoundManager.recordDamage(alice, bob, "AWP", false)
+				env.RoundManager.onCharacterDied(alice, function() end)
+				env.RoundManager.onCharacterDied(bob, function() end) -- réapparue, Alice est créditée du coup d'avant
+				env.kill(alice, bot, 4)
+				T.expectEqual(env.take(), "", "4 kills dans cette vie")
+				env.kill(alice, bot)
+				T.expectEqual(env.take(), "+ 1 5")
+			end
+		)
+
+		T.it("un bot est mis à prix comme un joueur", function()
+			local env, alice, bob, bot = setupBounty()
+			env.kill(bot, bob, 5)
+			T.expectEqual(env.take(), string.format("+ %d 5", bot.id))
+			env.kill(alice, bot)
+			T.expectEqual(env.take(), string.format("x %d 5 1, -", bot.id))
+		end)
+
+		T.it(
+			"dépassé : la marque passe à la plus longue série ; à sa mort, elle revient à la suivante",
+			function()
+				local env, alice, bob, bot = setupBounty()
+				env.kill(alice, bot, 5)
+				env.kill(bob, bot, 5)
+				T.expectEqual(env.take(), "+ 1 5", "égalité : la marquée actuelle le reste")
+				env.kill(bob, bot)
+				T.expectEqual(env.take(), "+ 2 6")
+				env.RoundManager.onCharacterDied(bob, function() end)
+				T.expectEqual(env.take(), "x 2 6 nil, + 1 5")
+			end
+		)
+
+		T.it("abattre le marqué au 5e kill : chute annoncée d'abord, puis le tueur est mis à prix", function()
+			local env, alice, bob, bot = setupBounty()
+			env.kill(alice, bot, 6)
+			env.kill(bob, bot, 4)
+			env.take()
+			env.kill(bob, alice)
+			T.expectEqual(env.take(), "x 1 6 2, + 2 5")
+		end)
+
+		T.it("retour au menu : libre, la marque s'éteint ; touché juste avant, la prime est due", function()
+			local env, alice, bob, bot = setupBounty()
+			env.kill(alice, bot, 5)
+			env.take()
+			env.RoundManager.withdraw(alice)
+			T.expectEqual(env.take(), "-")
+			env.RoundManager.addParticipant(alice)
+			env.kill(alice, bot, 4)
+			T.expectEqual(env.take(), "", "série d'avant le menu oubliée")
+			env.kill(alice, bot)
+			env.take()
+			env.RoundManager.recordDamage(bob, alice, "AWP", false)
+			env.RoundManager.withdraw(alice)
+			T.expectEqual(env.take(), "x 1 5 2, -")
+		end)
+
+		T.it("départ du serveur : la marque s'éteint", function()
+			local env, alice, _, bot = setupBounty()
+			env.kill(alice, bot, 5)
+			env.take()
+			env.RoundManager.removeParticipant(alice)
+			T.expectEqual(env.take(), "-")
+		end)
+
+		T.it("fin de manche : marque éteinte sans annonce de chute, séries à zéro à la suivante", function()
+			local env, alice, _, bot = setupBounty()
+			env.kill(alice, bot, 5)
+			env.take()
+			env.tick(61)
+			T.expectEqual(env.take(), "-")
+			env.flush()
+			env.RoundManager.startRound(60)
+			env.RoundManager.addParticipant(alice)
+			env.RoundManager.addParticipant(bot)
+			-- Réapparus : les personnages de la manche d'avant sont détruits
+			alice.player.Character = makeCharacter(Vector3.zero)
+			env.Participants.setCharacter(bot, makeCharacter(Vector3.zero))
+			env.kill(alice, bot, 4)
+			T.expectEqual(env.take(), "")
+			env.kill(alice, bot)
+			T.expectEqual(env.take(), "+ 1 5")
+		end)
+
+		T.it("un kill crédité après sa propre mort n'entre pas dans la série suivante", function()
+			local env, alice, _, bot = setupBounty()
+			local character = alice.player.Character
+			alice.player.Character = nil -- corps retiré, pas encore réapparue
+			env.kill(alice, bot, 2)
+			T.expectEqual(env.remotes.scoreUpdate.last()[alice.id].kills, 2, "kills comptés au classement")
+			alice.player.Character = character
+			env.kill(alice, bot, 4)
+			T.expectEqual(env.take(), "")
+			character:FindFirstChildOfClass("Humanoid").Health = 0
+			env.kill(alice, bot)
+			T.expectEqual(env.take(), "", "corps encore en place")
 		end)
 	end)
 

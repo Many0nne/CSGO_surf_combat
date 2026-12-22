@@ -3,6 +3,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
+local BountyRules = require(ReplicatedStorage.Shared.BountyRules)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local HighlightClipRules = require(ReplicatedStorage.Shared.HighlightClipRules)
 local MemoryTracker = require(ReplicatedStorage.Shared.MemoryTracker)
@@ -17,7 +18,8 @@ type Score = { id: number, name: string, isBot: boolean, kills: number, deaths: 
 -- Dernier coup reçu par une victime : tueur crédité, arme et tir à la tête affichés à la mort (#102), instant du coup
 -- (os.clock) qui fait compter comme une mort un départ par MENU PRINCIPAL juste après (#217), nil si le coup n'a retiré
 -- aucun PV (protection d'apparition)
-type LastHit = { attackerId: number, weapon: string?, headshot: boolean, at: number? }
+-- `life` : morts de l'attaquant au moment du coup, pour savoir si sa vie est la même quand la victime tombe (#825)
+type LastHit = { attackerId: number, weapon: string?, headshot: boolean, at: number?, life: number }
 
 local RoundManager = {}
 
@@ -52,6 +54,15 @@ local highlight: Highlight? = nil
 -- gagnante montrée. Sans vote, le bandeau dure GameConfig.RESULT_DURATION.
 export type MapVote = { open: (participants: { Participant }) -> any?, run: (done: () -> ()) -> () }
 local mapVote: MapVote? = nil
+-- Mise à prix (#825), branchée par init : `changed` à chaque changement de marqué (nil : plus personne) avec sa série,
+-- `broken` à la mort du marqué, avant `changed`, avec la série perdue et le tueur crédité (nil : chute, tueur parti)
+export type Bounty = {
+	changed: (marked: Participant?, streak: number) -> (),
+	broken: (victim: Participant, streak: number, killer: Participant?) -> (),
+}
+local bounty: Bounty? = nil
+local streaks = BountyRules.new() -- séries de kills sans mourir de la manche
+local publishedMark: number? = nil -- dernier marqué annoncé par `changed`
 
 -- ── helpers ────────────────────────────────────────────────────────────────
 
@@ -87,6 +98,34 @@ local function inPlay(): ({ Participant }, { Score })
 	return participants, inPlayScores
 end
 
+-- Cette méthode permet d'annoncer le marqué lorsqu'il a changé depuis la dernière annonce (nouveau, dépassé, mort,
+-- parti) ; à part : une erreur de l'annonce ne bloque pas la manche.
+local function publishMark()
+	local id = streaks.marked
+	if id == publishedMark then
+		return
+	end
+	publishedMark = id
+	if bounty then
+		local marked = if id then Participants.get(id) else nil
+		task.spawn(bounty.changed, marked, if id then BountyRules.streakOf(streaks, id) else 0)
+	end
+end
+
+-- Cette méthode permet d'oublier toutes les séries et le marqué lorsqu'une manche commence ou se termine.
+local function resetStreaks()
+	streaks = BountyRules.new()
+	publishMark()
+end
+
+-- Cette méthode permet de savoir si un participant est en vie lorsqu'un kill lui est crédité : un kill qui arrive après
+-- sa mort (victime touchée avant, tombée ensuite) n'entre pas dans sa série suivante.
+local function isAlive(participant: Participant): boolean
+	local character = Participants.characterOf(participant)
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	return humanoid ~= nil and humanoid.Health > 0
+end
+
 -- ── round lifecycle ────────────────────────────────────────────────────────
 
 local function endRound()
@@ -95,6 +134,8 @@ local function endRound()
 		timerConn = nil
 	end
 	state = "result"
+	-- Mise à prix (#825) : plus de marqué pendant le bandeau de fin, sans annonce de chute
+	resetStreaks()
 
 	-- Joueurs restés au menu exclus du podium comme du vainqueur (#295) ; le client résout le nom du vainqueur dans
 	-- `scores`. Avant la destruction des personnages, qui sortirait les vivants de `inPlay`.
@@ -197,6 +238,7 @@ function RoundManager.startRound(duration: number?)
 	end
 	state = "active"
 	timeLeft = duration or 0
+	resetStreaks()
 	-- base de comparaison du round, avant l'apparition de son premier personnage (cf. docs/performance.md)
 	MemoryTracker.snapshot(
 		if duration then string.format("début de round (%d s)", duration) else "début de manche sans fin"
@@ -245,7 +287,14 @@ function RoundManager.recordDamage(
 	if victim and attacker ~= victim then
 		-- Coup absorbé par la protection d'apparition : tueur désigné quand même, mais pas un coup reçu (#217)
 		local at = if shielded then nil else os.clock()
-		lastAttacker[victim.id] = { attackerId = attacker.id, weapon = weapon, headshot = headshot == true, at = at }
+		local score = scores[attacker.id]
+		lastAttacker[victim.id] = {
+			attackerId = attacker.id,
+			weapon = weapon,
+			headshot = headshot == true,
+			at = at,
+			life = if score then score.deaths else 0,
+		}
 	end
 end
 
@@ -295,17 +344,27 @@ local function recordDeath(victim: Participant): Participant?
 
 	local hit = lastAttacker[victimId]
 	lastAttacker[victimId] = nil
+	local brokenStreak = BountyRules.endStreak(streaks, victimId)
 	local killer = if hit and hit.attackerId ~= victimId then Participants.get(hit.attackerId) else nil
 
-	if killer then
+	if killer and hit then
 		local as = scores[killer.id]
 		if as then
 			as.kills += 1
+			-- Coup porté avant sa propre mort : le kill compte, pas dans la série de sa vie suivante
+			if hit.life == as.deaths and isAlive(killer) then
+				BountyRules.onKill(streaks, killer.id)
+			end
 		end
 	end
 
 	broadcastScores()
 	announceDeath(victim, hit, killer)
+	-- Mise à prix (#825) : chute du marqué annoncée avant le marqué suivant
+	if brokenStreak and bounty then
+		task.spawn(bounty.broken, victim, brokenStreak, killer)
+	end
+	publishMark()
 	-- Après l'annonce : une erreur de la notation ne prive pas les clients du kill feed
 	if killer and hit and killHandler then
 		task.spawn(killHandler, victim, killer, hit)
@@ -347,6 +406,8 @@ function RoundManager.removeParticipant(participant: Participant)
 	scores[participant.id] = nil
 	lastAttacker[participant.id] = nil
 	withdrawn[participant.id] = nil
+	BountyRules.endStreak(streaks, participant.id)
+	publishMark()
 	broadcastScores()
 	if state == "active" and #Players:GetPlayers() == 0 then
 		if timerConn then
@@ -355,6 +416,7 @@ function RoundManager.removeParticipant(participant: Participant)
 		end
 		state = "idle"
 		scores = {}
+		resetStreaks()
 		if highlight then
 			highlight.reset()
 		end
@@ -385,6 +447,8 @@ function RoundManager.withdraw(participant: Participant): (boolean, Participant?
 	withdrawn[id] = true
 	scores[id] = nil
 	lastAttacker[id] = nil
+	BountyRules.endStreak(streaks, id)
+	publishMark()
 	for victimId, hit in lastAttacker do
 		if hit.attackerId == id then
 			lastAttacker[victimId] = nil
@@ -428,6 +492,7 @@ function RoundManager.init(remotes: {
 	highlight: Highlight?,
 	beforeIdle: (() -> ())?,
 	mapVote: MapVote?,
+	bounty: Bounty?,
 })
 	roundStateRmt = remotes.roundState
 	scoreUpdateRmt = remotes.scoreUpdate
@@ -438,6 +503,7 @@ function RoundManager.init(remotes: {
 	highlight = remotes.highlight
 	beforeIdleHandler = remotes.beforeIdle
 	mapVote = remotes.mapVote
+	bounty = remotes.bounty
 end
 
 return RoundManager

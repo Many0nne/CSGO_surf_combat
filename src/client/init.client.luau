@@ -35,6 +35,7 @@ local HudToggle = require(script.ui.HudToggle)
 local TouchControls = require(script.ui.TouchControls)
 local Hitmarker = require(script.ui.Hitmarker)
 local KillEffect = require(script.systems.game.KillEffect)
+local BountyMark = require(script.systems.game.BountyMark)
 local PrisonClient = require(script.systems.game.PrisonClient)
 local GameStateController = require(script.systems.game.GameStateController)
 local MenuScene = require(script.systems.game.MenuScene)
@@ -59,6 +60,7 @@ local AnalyticsClient = require(script.systems.analytics.AnalyticsClient)
 local MainMenu = require(script.ui.MainMenu)
 local ShopScreen = require(script.ui.ShopScreen)
 local InGameMenu = require(script.ui.InGameMenu)
+local BountyBanner = require(script.ui.BountyBanner)
 local ChatFeed = require(script.ui.ChatFeed)
 
 local player = Players.LocalPlayer
@@ -216,6 +218,13 @@ RemoteShotSounds.init(GameStateController.getState)
 FootstepSounds.init(GameStateController.getState)
 -- Flamme de bouche et rayon de leurs tirs, sur leur arme 3P (#54), hors écrans du menu
 ShotEffects.init(GameStateController.getState)
+-- Mise à prix (#825) : couronne, aura et traînée du marqué, en partie seulement (le tutoriel, dans l'état IN_ROUND, n'est
+-- pas dans la manche)
+BountyMark.init(function(): string?
+	return if GameStateController.inTutorial() then nil else GameStateController.getState()
+end)
+-- Ses annonces à l'écran : marquage, chute
+BountyBanner.init(GameStateController.inTutorial)
 -- Musique de fond (#286) : coupée par défaut ; un volume au menu, un en partie, baissée pendant les annonces vocales
 MusicPlayer.init(GameStateController.getState, KillAnnouncer.isSpeaking)
 -- Douilles éjectées à l'ouverture de culasse (#237) : les nôtres héritent de notre vitesse, celles des autres partent

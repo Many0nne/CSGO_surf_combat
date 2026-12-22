@@ -27,6 +27,11 @@ return {
 	["RÉAPPARITION"] = "RESPAWNING",
 	["RÉAPPARITION…"] = "RESPAWNING…",
 	["{topic} :"] = "{topic}:",
+	-- Mise à prix (#825, BountyRules)
+	["{name} EST MIS À PRIX"] = "{name} HAS A BOUNTY",
+	["TU ES MIS À PRIX"] = "YOU HAVE A BOUNTY",
+	["SÉRIE DE {n} BRISÉE PAR {name}"] = "STREAK OF {n} BROKEN BY {name}",
+	["SÉRIE DE {n} BRISÉE"] = "STREAK OF {n} BROKEN",
 	-- Fin de round
 	["ROUND TERMINÉ"] = "ROUND OVER",
 	["ÉGALITÉ"] = "TIE",

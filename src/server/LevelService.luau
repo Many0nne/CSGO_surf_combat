@@ -1,5 +1,6 @@
 -- Niveau de compte (#728), décidé par le serveur seul (docs/economie.md « Niveau de compte ») : XP créditée en fin de
--- manche d'après le bilan mesuré par DollarGains (manche jouée #401, kills, humains battus), jamais d'après le client ;
+-- manche d'après le bilan mesuré par DollarGains (manche jouée #401, kills, humains battus, primes de mise à prix #825),
+-- jamais d'après le client ;
 -- caisses de palier gagnées en passant les niveaux, ouvertes au menu (remote `OpenTierCrate`) avec la roulette du shop.
 -- Règles pures dans LevelRules, stockage dans l'enregistrement de l'inventaire (`progress`, InventoryStore).
 --
@@ -33,7 +34,14 @@ local RETRIES = 3 -- écritures de l'XP d'une manche au plus (une panne passagè
 local RETRY_DELAY = 5 -- s entre deux essais
 
 -- Bilan d'un joueur en fin de manche (DollarGains.RoundSummary) : LevelRules.Summary et son joueur
-export type Summary = { player: Player, played: boolean, playerKills: number, botKills: number, beaten: number }
+export type Summary = {
+	player: Player,
+	played: boolean,
+	playerKills: number,
+	botKills: number,
+	beaten: number,
+	bountyXp: number,
+}
 export type Result = CratePurchaseRules.Reply
 -- Rappels branchés par init.server (analytics, journal de Studio)
 export type Options = {
