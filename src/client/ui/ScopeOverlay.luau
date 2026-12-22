@@ -46,6 +46,7 @@ function ScopeOverlay.styleKey(settings: PlayerSettings.Settings): string
 		tostring(settings.scopeThickness),
 		tostring(settings.scopeGap),
 		tostring(settings.scopeDot),
+		tostring(settings.scopeDotSize),
 		settings.scopeDotColor,
 	}, "|")
 end
@@ -62,6 +63,7 @@ function ScopeOverlay.draw(parent: GuiObject, settings: PlayerSettings.Settings)
 		color = ScopeOverlay.color(settings.scopeColor),
 		transparency = THREAD_TRANSPARENCY,
 		dot = settings.scopeDot,
+		dotSize = settings.scopeDotSize,
 		dotColor = ScopeOverlay.color(settings.scopeDotColor),
 	}
 	if gap > 0 then

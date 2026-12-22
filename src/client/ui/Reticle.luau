@@ -25,6 +25,7 @@ export type Spec = {
 	pixelAligned: boolean?, -- px entiers, contour en cadre bouts fermés (crosshair) ; longueur en px seulement
 	dot: boolean?, -- point central carré, de l'épaisseur des branches
 	dotColor: Color3?, -- couleur du point (lunette) ; celle des branches sinon
+	dotSize: number?, -- côté du point en px (lunette, sans pixelAligned) ; l'épaisseur des branches sinon
 }
 
 -- `rotation` oriente l'estompe (fin du dégradé) vers le centre ; `sign` : côté du centre où part la branche.
@@ -212,7 +213,7 @@ function Reticle.drawCenterDot(parent: GuiObject, spec: Spec)
 		Name = "Dot",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(spec.thickness, spec.thickness),
+		Size = UDim2.fromOffset(spec.dotSize or spec.thickness, spec.dotSize or spec.thickness),
 		BackgroundColor3 = spec.dotColor or spec.color,
 		BackgroundTransparency = spec.transparency or 0,
 		ZIndex = 3,

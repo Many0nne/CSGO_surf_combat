@@ -40,6 +40,7 @@ export type Settings = {
 	scopeThickness: number,
 	scopeGap: number,
 	scopeDot: boolean,
+	scopeDotSize: number,
 	scopeDotColor: string,
 	-- Volume (#249) en pourcents entiers : général (tous les sons) et canal armes (en plus du général)
 	volumeMaster: number,
@@ -102,6 +103,8 @@ PlayerSettings.SCOPE = {
 	thickness = { min = 1, max = 6, default = 3 },
 	gap = { min = 0, max = 30, default = 0 },
 	dot = false,
+	-- Côté du point, à part de l'épaisseur des fils (choix de l'utilisateur : à 3 px, le point se voyait à peine)
+	dotSize = { min = 2, max = 12, default = 6 },
 	dotColor = "red",
 }
 -- Volume (#249) : pourcents entiers, 100 par défaut (volume d'origine des sons). Volume effectif d'une arme =
@@ -196,6 +199,7 @@ function PlayerSettings.defaults(): Settings
 		scopeThickness = PlayerSettings.SCOPE.thickness.default,
 		scopeGap = PlayerSettings.SCOPE.gap.default,
 		scopeDot = PlayerSettings.SCOPE.dot,
+		scopeDotSize = PlayerSettings.SCOPE.dotSize.default,
 		scopeDotColor = PlayerSettings.SCOPE.dotColor,
 		volumeMaster = PlayerSettings.VOLUME.default,
 		volumeWeapons = PlayerSettings.VOLUME.default,
@@ -340,6 +344,7 @@ function PlayerSettings.sanitize(raw: any): Settings
 	if type(raw.scopeDot) == "boolean" then
 		settings.scopeDot = raw.scopeDot
 	end
+	settings.scopeDotSize = clampPixels(raw.scopeDotSize, scope.dotSize)
 	if table.find(PlayerSettings.SCOPE_COLORS, raw.scopeDotColor) then
 		settings.scopeDotColor = raw.scopeDotColor
 	end

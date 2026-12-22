@@ -636,6 +636,18 @@ local function buildScopeCategory()
 	local showOptions = { { label = "AFFICHÉ", value = true }, { label = "MASQUÉ", value = false } }
 	local dotDefault = if defaults.dot then 1 else 2
 	addPicker(scope, "Point central", "scopeDot", showOptions, dotDefault, dotDefault, function() end)
+	local dotSize = defaults.dotSize
+	addSlider(
+		scope,
+		"Taille du point",
+		"scopeDotSize",
+		dotSize.min,
+		dotSize.max,
+		dotSize.default,
+		0,
+		function() end,
+		true
+	)
 	addScopeColor(scope, "Couleur du point", "scopeDotColor", defaults.dotColor)
 
 	-- Aperçu : le centre de la lunette à sa taille en jeu (la lunette et les Réglages ont la même échelle Podium), fils

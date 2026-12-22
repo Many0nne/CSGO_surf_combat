@@ -48,6 +48,7 @@ return {
 	["Opacité"] = "Opacity",
 	["Couleur des fils"] = "Line color",
 	["Couleur du point"] = "Dot color",
+	["Taille du point"] = "Dot size",
 	["Arme suivante"] = "Next weapon",
 	["Arme précédente"] = "Previous weapon",
 	["Arme {slot} · {name}"] = "Weapon {slot} · {name}",

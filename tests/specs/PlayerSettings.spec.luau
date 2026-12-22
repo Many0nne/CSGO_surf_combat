@@ -225,6 +225,7 @@ return function(T, Loader)
 					T.expectEqual(s.scopeGap, 0)
 					T.expectEqual(s.scopeDot, false)
 					T.expectEqual(s.scopeDotColor, S.dotColor)
+					T.expectEqual(s.scopeDotSize, 6)
 				end
 				T.expectEqual(PlayerSettings.defaults().scopeThickness, 3)
 			end
@@ -236,8 +237,10 @@ return function(T, Loader)
 				scopeThickness = 2,
 				scopeGap = 12,
 				scopeDot = true,
+				scopeDotSize = 9,
 				scopeDotColor = "cyan",
 			})
+			T.expectEqual(s.scopeDotSize, 9)
 			T.expectEqual(s.scopeColor, "green")
 			T.expectEqual(s.scopeThickness, 2)
 			T.expectEqual(s.scopeGap, 12)
@@ -259,6 +262,19 @@ return function(T, Loader)
 			T.expectEqual(bad.scopeThickness, S.thickness.default)
 			T.expectEqual(bad.scopeGap, S.gap.default)
 			T.expectEqual(bad.scopeDot, false)
+		end)
+
+		T.it("borne la taille du point en px entiers, à part de l'épaisseur des fils", function()
+			local D = S.dotSize
+			T.expectEqual(PlayerSettings.sanitize({ scopeDotSize = 99 }).scopeDotSize, D.max)
+			T.expectEqual(PlayerSettings.sanitize({ scopeDotSize = 0 }).scopeDotSize, D.min, "point invisible refusé")
+			T.expectEqual(PlayerSettings.sanitize({ scopeDotSize = 4.4 }).scopeDotSize, 4, "px entiers")
+			for _, bad in { 0 / 0, "8", true, {} } do
+				T.expectEqual(PlayerSettings.sanitize({ scopeDotSize = bad }).scopeDotSize, D.default)
+			end
+			local s = PlayerSettings.sanitize({ scopeThickness = 1, scopeDotSize = 10 })
+			T.expectEqual(s.scopeThickness, 1)
+			T.expectEqual(s.scopeDotSize, 10, "indépendante de l'épaisseur")
 		end)
 
 		T.it("refuse une couleur hors de la palette, pour les fils comme pour le point", function()

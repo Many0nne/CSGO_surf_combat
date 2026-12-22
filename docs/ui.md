@@ -243,7 +243,8 @@ réglages en cours à son ouverture : un changement fait dans l'autre s'y voit.
 - **Réglages de la lunette** (catégorie LUNETTE, champs `scope*` de `PlayerSettings`, séparés du viseur #251 : décision
   de l'utilisateur) : couleur des fils (palette du viseur plus le noir d'origine, `UITheme.ScopePalette` ; NOIR écrit en
   blanc), épaisseur 1 à 6 px, écart central 0 à 30 px (centre creux : les fils s'arrêtent à l'écart), point central
-  (masqué par défaut, carré de l'épaisseur des fils) et sa propre couleur (rouge par défaut). Tailles en px de la
+  (masqué par défaut), sa taille 2 à 12 px (défaut 6 ; choix de l'utilisateur, 22/12 : un point de l'épaisseur des fils,
+  3 px, se voyait à peine) et sa propre couleur (rouge par défaut). Tailles en px de la
   maquette 1080p, à l'échelle de l'écran comme la lunette. Défauts = lunette d'origine (fils noirs de 3 px à 85 %, pas
   d'écart ni de point) ; sans écart, `ScopeOverlay` garde les deux fils pleins d'origine (quatre branches arrondies au
   px pourraient laisser un px de jour au centre). Fils et point à 85 % quelle que soit la couleur. Demande d'origine :
