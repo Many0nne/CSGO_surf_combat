@@ -421,8 +421,7 @@ local function buildButtons(column: Frame)
 	local secondSize = Vector2.new(SECOND_WIDTH, SECOND_HEIGHT)
 	local _, rFill, rHit, rLabel = slantButton(column, "Reopen", "ROUVRIR", "ghost", secondTop, secondSize, SECOND_CSS)
 	reopenFill, reopenHit, reopenLabel = rFill, rHit, rLabel
-	reopenIcon =
-		UIKit.podiumCurrency(reopenLabel.Parent :: Instance, WalletRules.GEMS, { LayoutOrder = 2, ZIndex = 4 }, PC.Text)
+	reopenIcon = UIKit.podiumCurrency(reopenLabel.Parent :: Instance, WalletRules.GEMS, { LayoutOrder = 2, ZIndex = 4 })
 	reopenHit.Activated:Connect(function()
 		if reopenEnabled then
 			actions.reopen()
@@ -619,7 +618,7 @@ function ShopResult.setReopen(enabled: boolean, busy: boolean)
 	reopenEnabled = enabled
 	reopenHit.Active = enabled
 	reopenLabel.TextColor3 = if enabled then PC.Text else PC.Text3
-	UIKit.setPodiumCurrencyColor(reopenIcon, reopenLabel.TextColor3, not enabled)
+	UIKit.setPodiumCurrencyColor(reopenIcon, not enabled)
 	reopenIcon.Visible = not (busy or shown.test or shown.tier)
 	if crate then
 		UIKit.setPodiumCurrency(reopenIcon, ShopCatalog.currencyOf(crate))
