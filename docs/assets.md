@@ -991,9 +991,13 @@ Chaîne dans `assets/karambit_knife/skins/` ; cartes d'un skin (`BLADE_*.png`) d
 - **Logo gravé** : la carte de normales de la lame porte une petite marque « K » au talon, à effacer sous un dessin.
 - **COUCHANT** (`couchant.py`, port de celui de la M9) : rampe entre x 361 et la pointe. Le mesh a deux biseaux (large
   sur la courbe extérieure, fin dans le creux), pris sur `|normale x|` près du contour (la gorge du talon n'en est pas un).
-  Seul le biseau du creux est poli clair : le large, traité pareil, faisait une bande rose unie. L'anneau peint comme la
-  garde de la M9 est presque noir en jeu : teinte tirée vers un bleu-violet clair, en métal. Peu métallique (0,3), il gagnait
-  en jeu mais devenait lavande pâle et plastique sur la planche (éclairage plus fort) : juger les deux.
+  Seul le biseau du creux est poli clair : le large, traité pareil, faisait une bande rose unie. Marbrage et veines moins
+  noirs que sur la M9 (`SHADE_FLOOR`, `VEIN`) : sur la petite lame ils faisaient des trous. Anneau : la recette du talon,
+  un peu éclaircie (`RING_LIFT`), sinon presque noir en jeu.
+- **Juger un skin au soleil** : face regardée éclairée, référence comprise (une référence à l'ombre fait ajouter du noir).
+  En jeu, caméra dos au soleil (`CFrame.lookAt(p, p - Lighting:GetSunDirection())`). Sur planche, un métal poli ne renvoie
+  le soleil que près de l'axe de vue : soleil large à ~10° de la caméra, HDRI `city`. La M9 se pose en mode Edit par sa
+  propre piste (`Animator:StepAnimations`).
 - **Comparer deux couteaux sur planche** : remettre la M9 dans le repère du karambit (x épaisseur, +y pointe) avant le
   rendu ; sinon leurs plats reflètent des parties différentes de l'HDRI et l'un paraît bien plus sombre.
 - **Essai en jeu sans publier** (mode Edit) : meshs en `EditableMesh` (`CreateMeshPartAsync`), cartes en `EditableImage`

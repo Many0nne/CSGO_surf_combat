@@ -11,18 +11,20 @@ import common
 
 ms, mix, smooth = common.ms, common.mix, common.smooth
 
-# La lame du karambit (corde ~1,4) est plus courte que celle de la M9 (~2,4, fréquence 1,3) : autant de nappes d'un bout
-# à l'autre.
-FREQ = 2.2
+# Grandes nappes (M9 : 1,3 sur une lame plus longue) : les couleurs se lisent au repos, où la lame est petite.
+FREQ = 1.4
+# Ombrage du marbrage et force des veines, propres au karambit (M9, `sunset_color` : 0,16 et 0,6). Sa lame, petite, se
+# trouait de noir : jugé soleil dans le dos, face regardée éclairée (une référence à l'ombre fait ajouter du noir).
+SHADE_FLOOR, VEIN = 0.38, 0.35
 HEEL_U = 361  # toile : à gauche, la lame est cachée par la garde (gabarit.py) ; la rampe tient entre ici et la pointe
 MARK_BOX = (320, 680, 500, 840)  # toile, face A : petite marque « K » gravée dans la carte de normales
 BEVEL_NX = (0.955, 0.985)  # |normale x| : en dessous le texel est sur un biseau, au-dessus sur le plat
 BEVEL_BONE = 0.6  # part d'ivoire sur le biseau fin du creux, poli (M9 : 0,6)
 OUTER_BONE = 0.15  # large biseau de la courbe extérieure : même anodisation que le plat, à peine éclaircie (0,6 : bande rose)
-# Anneau : en métal comme le reste. La garde de la M9 (rampe à 0,82) paraît noire en jeu sur un si petit volume : bleu-violet,
-# marbrage moins profond, teinte tirée vers RING_LIGHT. Pas moins métallique : la part diffuse le rend lavande pâle sur planche.
-RING_V, RING_SHADE = 0.78, 0.6
-RING_LIGHT, RING_LIFT = np.array([140, 115, 255]) / 255, 0.95
+# Anneau : la recette du talon de la lame, en métal, pour qu'il la raccorde. Jugé soleil dans le dos : la teinte poussée
+# vers un bleu-violet clair, calée sur une référence à l'ombre, le rendait lilas pâle.
+RING_V = 0.8
+RING_LIGHT, RING_LIFT = np.array([140, 90, 255]) / 255, 0.65
 BEVEL_REACH = 120  # toile : un biseau longe le contour ; la gorge du talon, plus loin, n'en est pas un
 
 
@@ -35,9 +37,15 @@ def _erase_mark(c):
 	c.m.detail = mix(c.m.detail, 1, a)
 
 
+def anodize(v, lum, veins):
+	"""Cette méthode permet de colorer la lame comme `sunset_color`, avec des creux moins sombres."""
+	shade = SHADE_FLOOR + (1.06 - SHADE_FLOOR) * lum
+	return ms.ramp(v, ms.SUNSET) * shade[..., None] * (1 - VEIN * veins[..., None])
+
+
 def paint(kn):
-	"""Cette méthode permet de peindre la lame en anodisation du couchant, biseaux polis, et l'anneau comme la garde et le
-	pommeau de la M9 (même anodisation poussée vers le bleu nuit)."""
+	"""Cette méthode permet de peindre la lame en anodisation du couchant, biseaux polis, et l'anneau dans la teinte
+	du talon."""
 	c = kn.cards["BLADE"]
 	m = c.m
 	_erase_mark(c)
@@ -56,13 +64,13 @@ def paint(kn):
 	outer = (m.nrm[..., 1:] @ down) > 0  # sur la toile, « bas » : la courbe extérieure
 	inner, outer = bevel * ~outer, bevel * outer
 	ivory = np.array([240, 228, 210]) / 255
-	col = ms.sunset_color(v, lum, veins)
+	col = anodize(v, lum, veins)
 	col = mix(col, ivory, outer * OUTER_BONE)
 	col = mix(col, mix(ms.ramp(v, ms.SUNSET), ivory, BEVEL_BONE), inner)
 	rough = mix(0.05 + 0.04 * (1 - lum) + 0.08 * veins, 0.05, inner)
 	c.paint(c.piece["Blade"], col, rough, 1, detail=0.25, ao=0.5)
 
-	ring = ms.sunset_color(np.clip(RING_V + sw * 0.4, 0, 1), RING_SHADE + (1 - RING_SHADE) * lum, veins)
+	ring = anodize(np.clip(RING_V + sw * 0.6, 0, 1), lum, veins)
 	ring = mix(ring, RING_LIGHT * (0.55 + 0.45 * lum[..., None]), RING_LIFT)
 	c.paint(c.piece["Frame"], ring, 0.08, 1, detail=0.4, ao=0.5)
 
