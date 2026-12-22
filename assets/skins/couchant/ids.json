@@ -1,4 +1,12 @@
 {
+ "Karambit": {
+  "BLADE": {
+   "Color": "rbxassetid://82977111618713",
+   "Metal": "rbxassetid://75826526519170",
+   "Normal": "rbxassetid://75949696258366",
+   "Rough": "rbxassetid://119224433693967"
+  }
+ },
  "M9Bayonet": {
   "Handle": {
    "Color": "rbxassetid://116757622321788",
