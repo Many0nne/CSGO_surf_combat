@@ -1815,7 +1815,7 @@ return function(T, Loader)
 		T.it("missions d'adresse : en l'air, vitesse, tête à l'AWP, série", function()
 			local cases = {
 				{ id = "airKills", need = 3, set = { airborne = true, speed = 0 } },
-				{ id = "fastKill", need = 1, set = { airborne = false, speed = 260 } },
+				{ id = "fastKill", need = 1, set = { airborne = false, speed = 160 } },
 				{ id = "awpHeadshots", need = 2, set = { airborne = false, speed = 0 }, hit = { headshot = true } },
 			}
 			for _, case in cases do

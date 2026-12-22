@@ -378,7 +378,7 @@ Remplacent la récompense du jour (#616), devenue la mission « Se connecter ».
 |---|---|---|
 | Se connecter | toujours faite | 10 000 $ |
 | Facile (une par jour) | jouer 2 rounds ; 10 kills ; 2 kills au couteau ; finir dans le top 3 | 5 000 $ + 100 XP |
-| Adresse (une par jour) | 3 kills en l'air ; 1 kill à plus de 250 U/S ; 2 headshots à l'AWP ; 3 kills sans mourir | 5 000 $ + 100 XP |
+| Adresse (une par jour) | 3 kills en l'air ; 1 kill à plus de 150 U/S ; 2 headshots à l'AWP ; 3 kills sans mourir | 5 000 $ + 100 XP |
 | Les trois récupérées | — | 1 caisse basique de la saison en vente (`progress.crates.basic`, ouverte au shop comme une caisse de palier) |
 
 - **Tirage** (`MissionRules.ofDay`) : calculé à partir du jour seul, donc identique sur tous les serveurs et chez le client.
@@ -404,7 +404,7 @@ Rien n'est déclaré par le client : il n'envoie que l'id de la mission à récu
 - **En l'air** : sonde de sol du mouvement sur la dernière position acceptée (`FootstepService.isAirborne`). Une rampe de
   surf n'est pas un sol : **un kill en surf compte**. Une échelle aussi (cas toléré).
 - **Vitesse** : horizontale, sur les 0,3 dernières secondes de positions acceptées (`HighlightService.horizontalSpeed`),
-  strictement plus de 250. **Unité : studs/s, ce que le compteur du HUD affiche en « U/S »**, pas l'unité Source (une
+  strictement plus de 150 (`MissionRules.FAST_SPEED`, 250 au départ, abaissé le 22/12/2026). **Unité : studs/s, ce que le compteur du HUD affiche en « U/S »**, pas l'unité Source (une
   course = 30, pas 250). Mesuré dans Studio en courant : 22,5 sur le client, 23 sur le serveur. Piège : une téléportation
   (sortie de prison) donnait 1 904 U/S ; un saut impossible dans la fenêtre annule la vitesse
   (`HighlightClipRules.TRACK_JUMP_SPEED`).
@@ -437,7 +437,7 @@ Rien n'est déclaré par le client : il n'envoie que l'id de la mission à récu
 ### Simulation
 
 `lune run tools/economy/simulate_dollars.luau` (seconde table) et `simulate_levels.luau`, avec `tools/economy/missions.luau`.
-**Hypothèses non mesurées** : 10 % des kills au couteau, 30 % en l'air, 5 % à plus de 250 U/S, 15 % de têtes à l'AWP. Par
+**Hypothèses non mesurées** : 10 % des kills au couteau, 30 % en l'air, 5 % à plus de 150 U/S, 15 % de têtes à l'AWP. Par
 jour joué, la caisse comptée à 20 000 $ :
 
 | Scénario | Rounds par jour | $ | XP | Caisses | Ajout aux dollars du jour |

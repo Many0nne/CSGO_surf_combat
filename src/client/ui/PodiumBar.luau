@@ -465,10 +465,11 @@ function PodiumBar.build(root: Frame, tabs: { Tab }, onSelect: (string) -> (), w
 end
 
 -- Cette méthode permet d'écrire un message traduit sous la barre lorsque l'orchestrateur doit expliquer un retour au
--- menu imprévu (gabarit français `text` + `args`).
-function PodiumBar.setNotice(bar: Bar, text: string?, args: { [string]: any }?)
+-- menu imprévu (gabarit français `text` + `args`), ou un gain (`good` : en jaune, pas en rouge d'erreur).
+function PodiumBar.setNotice(bar: Bar, text: string?, args: { [string]: any }?, good: boolean?)
 	bar.noticeBox.Visible = text ~= nil
 	if text then
+		bar.notice.TextColor3 = if good then PC.Signal else PC.Danger
 		Locale.apply(bar.notice, text, args)
 	end
 end

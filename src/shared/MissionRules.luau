@@ -19,7 +19,7 @@ local MissionRules = {}
 
 export type Kind = "login" | "easy" | "skill"
 -- `mode` : "add", chaque avancée s'ajoute ; "best", la meilleure valeur atteinte est gardée (série sans mourir)
--- `text` : texte français, `{n}` = objectif, traduit par Locale (en/Menu)
+-- `text` : texte français, traduit par Locale (en/Menu) ; paramètres : `textArgs`
 export type Mission = {
 	id: string,
 	kind: Kind,
@@ -52,7 +52,7 @@ MissionRules.MISSION_DOLLARS = 5_000  -- mission facile ou d'adresse
 MissionRules.MISSION_XP      = 100
 MissionRules.BONUS_CRATES    = 1      -- les trois récupérées : caisse basique de la saison en vente
 -- Vitesse du kill rapide (studs/s horizontaux, ce que le compteur du HUD affiche en « U/S » ; course : 30)
-MissionRules.FAST_SPEED      = 250
+MissionRules.FAST_SPEED      = 150
 -- Place à atteindre au classement de fin de manche, bots compris
 MissionRules.TOP_PLACE       = 3
 MissionRules.HEADSHOT_WEAPON = "AWP"
@@ -72,7 +72,7 @@ MissionRules.EASY = {
 } :: { Mission }
 MissionRules.SKILL = {
 	{ id = "airKills",     kind = "skill", target = 3, mode = "add",  text = "{n} kills en l'air",       dollars = D, xp = XP },
-	{ id = "fastKill",     kind = "skill", target = 1, mode = "add",  text = "{n} kill à plus de 250 U/S", dollars = D, xp = XP },
+	{ id = "fastKill",     kind = "skill", target = 1, mode = "add",  text = "{n} kill à plus de {v} U/S", dollars = D, xp = XP },
 	{ id = "awpHeadshots", kind = "skill", target = 2, mode = "add",  text = "{n} headshots à l'AWP",    dollars = D, xp = XP },
 	{ id = "streak",       kind = "skill", target = 3, mode = "best", text = "{n} kills sans mourir",    dollars = D, xp = XP },
 } :: { Mission }
@@ -137,6 +137,12 @@ function MissionRules.find(day: number, id: any): Mission?
 		end
 	end
 	return nil
+end
+
+-- Cette méthode permet de donner les paramètres du texte d'une mission (`{n}` objectif, `{v}` vitesse à dépasser)
+-- lorsqu'un écran l'affiche.
+function MissionRules.textArgs(mission: Mission): { [string]: any }
+	return { n = mission.target, v = MissionRules.FAST_SPEED }
 end
 
 -- ── Avancée ────────────────────────────────────────────────────────────────
@@ -484,9 +490,9 @@ end
 function MissionRules.countdown(seconds: number): (string, { [string]: any })
 	local minutes = math.max(math.ceil(seconds / 60), 1)
 	if minutes < 60 then
-		return "PROCHAINE DANS {m} MIN", { m = minutes }
+		return "NOUVELLES DANS {m} MIN", { m = minutes }
 	end
-	return "PROCHAINE DANS {h} H {m}", { h = minutes // 60, m = string.format("%02d", minutes % 60) }
+	return "NOUVELLES DANS {h} H {m}", { h = minutes // 60, m = string.format("%02d", minutes % 60) }
 end
 
 return MissionRules

@@ -1,7 +1,7 @@
 -- Lobby (#523), page d'arrivée du menu (onglet JOUER), charte « Podium » (maquette E-Accueil, docs/ui.md « Lobby ») :
 -- fond d'encre opaque ; colonne à gauche (LOBBY, GROUPE n / max avec ses places inclinées : hôte en blanc et pastille
 -- HÔTE, membres, amis invités en attente, places libres en pointillés ; AMIS n EN LIGNE et lignes à filet de couleur
--- d'état avec INVITER ou REJOINDRE) ; grand bloc bleu rayé « SURF FFA » à droite, loadout équipé rendu par ViewportFrame
+-- d'état avec INVITER ou REJOINDRE ; MISSIONS DU JOUR en bas, #731, MissionsPanel) ; grand bloc bleu rayé « SURF FFA » à droite, loadout équipé rendu par ViewportFrame
 -- (sniper au-dessus, couteau dessous) et bandeau TON LOADOUT · MODIFIER (mène à l'Inventaire), mode, 5 statistiques et
 -- LANCER. Logique du groupe (PartyClient, PartyRules) et des amis (FriendsProvider, FriendRules) inchangée : l'hôte
 -- lance pour tous les membres présents dans le lobby ; un membre attend l'hôte tant que celui-ci est dans le lobby.
@@ -20,6 +20,7 @@ local FriendsProvider = require(script.Parent.Parent.systems.game.FriendsProvide
 local PartyClient = require(script.Parent.Parent.systems.game.PartyClient)
 local LocalInventory = require(script.Parent.Parent.systems.inventory.LocalInventory)
 local LobbyRules = require(script.Parent.LobbyRules)
+local MissionsPanel = require(script.Parent.MissionsPanel)
 local PodiumRules = require(script.Parent.PodiumRules)
 local StatsCard = require(script.Parent.StatsCard)
 local UIKit = require(script.Parent.UIKit)
@@ -71,6 +72,8 @@ local LEAVE_HEIGHT = 36
 local LEAVE_PAD = 15
 local LEAVE_CSS = 18
 local LEAVE_GAP = 24
+local MISSIONS_HEADER_GAP = 9 -- écart entre l'en-tête MISSIONS DU JOUR et ses tuiles
+local COUNTDOWN_PERIOD = 20 -- s entre deux repeintes de « NOUVELLES DANS 9 H 12 »
 local SCROLL_BAR = 4
 local SCROLL_GAP = 8
 -- Loadout (ancré au bord droit : right 60, top 138, 780 x 294) ; le rendu garde une marge, cadres agrandis de 9 %
@@ -149,7 +152,12 @@ local INVITE_NOTICES = {
 local TONE_RULE = { success = PC.Success, offline = PC.OfflineRule, party = PC.Success }
 local TONE_TEXT = { success = PC.Success, offline = PC.Offline, party = PC.Text2 }
 
-type Handlers = { onLaunch: () -> boolean, onNotice: (string) -> (), onInventory: () -> () }
+type Handlers = {
+	onLaunch: () -> boolean,
+	onNotice: (text: string, args: { [string]: any }?, good: boolean?) -> (),
+	onInventory: () -> (),
+	reward: MissionsPanel.Wallet,
+}
 
 local gui: ScreenGui
 local root: Frame
@@ -163,6 +171,10 @@ local friendsCount: TextLabel
 local friendsList: ScrollingFrame
 local friendsNote: TextLabel
 local reasonsLabel: TextLabel
+local missionsHeader: Frame
+local missionsCountdown: TextLabel
+local missions: MissionsPanel.Tiles
+local missionsHeight = 0 -- hauteur des tuiles de missions (0 : pas chargées)
 local loadoutArt: Frame
 local loadoutLine: TextLabel
 local hintLabel: TextLabel
@@ -357,8 +369,8 @@ local function buildSlot(
 	end
 end
 
--- Cette méthode permet de placer la section AMIS sous les places du groupe lorsque leur nombre de rangées ou les raisons
--- sous la liste changent.
+-- Cette méthode permet de placer la section AMIS sous les places du groupe, et les missions au pied de la colonne,
+-- lorsque leur nombre de rangées, les raisons sous la liste ou la hauteur des missions changent.
 local function placeFriends()
 	local slotsHeight = slotRows * SLOT_HEIGHT + (slotRows - 1) * SLOT_GAP
 	slotsFrame.Size = UDim2.fromOffset(COLUMN_WIDTH, slotsHeight)
@@ -369,6 +381,14 @@ local function placeFriends()
 	friendsNote.Position = UDim2.fromOffset(0, listTop + 12)
 	local reasons = reasonsLabel.Visible and reasonsLabel:GetAttribute("Lines") or 0
 	local reserved = if type(reasons) == "number" and reasons > 0 then reasons * REASON_LINE + 10 else 0
+	-- Missions du jour (#731) au pied de la colonne, sous les raisons : la liste d'amis défile dans ce qui reste
+	local block = if missionsHeight > 0 then HEADER_HEIGHT + MISSIONS_HEADER_GAP + missionsHeight else 0
+	missionsHeader.Visible = block > 0
+	missionsHeader.Position = UDim2.new(0, 0, 1, -block)
+	missions.frame.Position = UDim2.new(0, 0, 1, -missionsHeight)
+	local missionsReserved = if block > 0 then block + SECTION_GAP else 0
+	reasonsLabel.Position = UDim2.new(0, 0, 1, -missionsReserved)
+	reserved += missionsReserved
 	friendsList.Size = UDim2.new(0, COLUMN_WIDTH + SCROLL_GAP + SCROLL_BAR, 1, -(listTop + reserved))
 end
 
@@ -842,7 +862,16 @@ local function sectionHeader(name: string, text: string, top: number): (Frame, T
 	return frame, label, value
 end
 
--- Cette méthode permet de construire la colonne de gauche (titre, groupe, amis) lorsque l'écran se construit.
+-- Cette méthode permet d'écrire le temps restant avant les missions suivantes lorsque le lobby s'ouvre, que les missions
+-- sont chargées ou que le temps passe.
+local function paintCountdown()
+	local text, args = missions.countdown()
+	if text then
+		Locale.apply(missionsCountdown, text, args)
+	end
+end
+
+-- Cette méthode permet de construire la colonne de gauche (titre, groupe, amis, missions) lorsque l'écran se construit.
 local function buildColumn()
 	column = UIKit.frame({
 		Name = "Column",
@@ -985,6 +1014,12 @@ local function buildColumn()
 		Visible = false,
 		Parent = column,
 	})
+	missionsHeader, _, missionsCountdown = sectionHeader("MissionsHeader", "MISSIONS DU JOUR", 0)
+	missions = MissionsPanel.tiles(column, COLUMN_WIDTH, callbacks.reward, callbacks.onNotice, function(height: number)
+		missionsHeight = height
+		placeFriends()
+		paintCountdown()
+	end)
 	placeFriends()
 end
 
@@ -1229,7 +1264,8 @@ local function buildMode()
 end
 
 -- Cette méthode permet de construire l'écran (son ScreenGui sous la barre du menu) lorsque le client démarre :
--- `onLaunch` (LANCER, entrée dans la manche), `onNotice` (message sous la barre), `onInventory` (MODIFIER).
+-- `onLaunch` (LANCER, entrée dans la manche), `onNotice` (message sous la barre), `onInventory` (MODIFIER), `reward`
+-- (solde de la barre pendant une récompense de mission).
 function LobbyScreen.init(handlers: Handlers)
 	callbacks = handlers
 	gui = UIKit.create("ScreenGui", {
@@ -1297,6 +1333,14 @@ function LobbyScreen.init(handlers: Handlers)
 		groupKey = nil
 		paint()
 	end)
+	task.spawn(function()
+		while true do
+			task.wait(COUNTDOWN_PERIOD)
+			if open then
+				paintCountdown()
+			end
+		end
+	end)
 end
 
 -- Cette méthode permet d'ouvrir le lobby lorsque le menu arrive sur sa page d'accueil ou que le joueur clique JOUER : le
@@ -1313,6 +1357,8 @@ function LobbyScreen.show()
 	PartyClient.open()
 	gui.Enabled = true
 	paint()
+	missions.setActive(true)
+	paintCountdown()
 	if os.clock() - friendsAt >= REFRESH_AFTER then
 		refreshFriends()
 	end
@@ -1326,6 +1372,7 @@ function LobbyScreen.hide(silent: boolean?)
 	end
 	open = false
 	gui.Enabled = false
+	missions.setActive(false)
 	if not silent then
 		PartyClient.close()
 	end

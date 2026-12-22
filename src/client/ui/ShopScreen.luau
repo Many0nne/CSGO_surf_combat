@@ -24,11 +24,11 @@ local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local WalletRules = require(Shared:WaitForChild("WalletRules"))
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
-local CrateModel = require(script.Parent.Parent.systems.game.CrateModel)
 local LocalInventory = require(script.Parent.Parent.systems.inventory.LocalInventory)
 local LocalWallet = require(script.Parent.Parent.systems.inventory.LocalWallet)
 local LocalLevel = require(script.Parent.Parent.systems.inventory.LocalLevel)
 local LevelRules = require(Shared:WaitForChild("LevelRules"))
+local CrateArt = require(script.Parent.CrateArt)
 local CreditPackWindow = require(script.Parent.CreditPackWindow)
 local InventoryScreen = require(script.Parent.InventoryScreen)
 local MainMenu = require(script.Parent.MainMenu)
@@ -67,7 +67,6 @@ local ART_RIGHT = 105
 local ART_TOP = 123
 local ART_SIZE = Vector2.new(570, 330)
 local ART_ROTATION = -5
-local CRATE_MARGIN = 1.06 -- marge autour de la caisse cadrée (coins de la boîte projetés), sans la couper
 -- Fiche (ancrée à droite 66, haut 468, 840 px, alignée à droite)
 local INFO_RIGHT = 66
 local INFO_TOP = 468
@@ -235,60 +234,6 @@ local pendingPurchase: { crateId: string, result: any, tier: boolean }? = nil
 local function currencyOf(index: number): string
 	local crate = ShopCatalog.CRATES[index]
 	return if crate then ShopCatalog.currencyOf(crate) else WalletRules.GEMS
-end
-
--- Cette méthode permet de rendre une caisse du catalogue dans un ViewportFrame (vue de trois quarts, de haut, comme les
--- caisses de la maquette) lorsque la ligne ou le grand rendu de cette caisse s'affiche la première fois.
-local function drawCrate(parent: GuiObject, index: number): ViewportFrame
-	local viewport = UIKit.create("ViewportFrame", {
-		Name = "Crate",
-		BackgroundTransparency = 1,
-		Ambient = Color3.fromRGB(150, 140, 130),
-		LightColor = Color3.fromRGB(255, 244, 228),
-		Size = UDim2.fromScale(1, 1),
-		ZIndex = 2,
-		Parent = parent,
-	})
-	local model = CrateModel.of(index)
-	if not model then
-		return viewport
-	end
-	model.Parent = viewport
-	local cf, size = model:GetBoundingBox()
-	local center = cf.Position
-	-- Trois quarts face, un peu de haut : façade, flanc droit et couvercle visibles
-	local direction = Vector3.new(0.55, 0.8, 1).Unit
-	local fov = 28
-	local aspect = parent.AbsoluteSize.X / math.max(parent.AbsoluteSize.Y, 1)
-	aspect = if aspect > 0 and aspect < 100 then aspect else 1.6
-	-- Les huit coins de la boîte, projetés sur les axes de la caméra, donnent la place réelle de la caisse : la sphère
-	-- englobante resserrée coupait le bas (coin avant) d'une caisse vue de trois quarts, de haut
-	local look = -direction
-	local right = look:Cross(Vector3.yAxis).Unit
-	local up = right:Cross(look).Unit
-	local halfWidth, halfHeight, halfDepth = 0, 0, 0
-	for x = -1, 1, 2 do
-		for y = -1, 1, 2 do
-			for z = -1, 1, 2 do
-				local corner = cf:VectorToWorldSpace(Vector3.new(x, y, z) * size / 2)
-				halfWidth = math.max(halfWidth, math.abs(corner:Dot(right)))
-				halfHeight = math.max(halfHeight, math.abs(corner:Dot(up)))
-				halfDepth = math.max(halfDepth, math.abs(corner:Dot(look)))
-			end
-		end
-	end
-	local tanHalf = math.tan(math.rad(fov / 2))
-	-- Distance au centre : les coins les plus proches de la caméra paraissent plus grands, d'où la demi-profondeur ajoutée
-	-- avant de dimensionner (un coin à (d - p) du capteur occupe halfHeight / (d - p))
-	local distance = math.max(halfHeight / tanHalf, halfWidth / (tanHalf * aspect)) * CRATE_MARGIN + halfDepth
-	local camera = UIKit.create("Camera", {
-		FieldOfView = fov,
-		CFrame = CFrame.lookAt(center + direction * distance, center),
-		Parent = viewport,
-	})
-	viewport.CurrentCamera = camera
-	viewport.LightDirection = Vector3.new(-0.35, -1, -0.45).Unit
-	return viewport
 end
 
 -- Cette méthode permet de peindre les lignes de la colonne (choisie en blanc à texte d'encre, les autres en carte)
@@ -816,7 +761,7 @@ local function paintCrate()
 	page.slab.setColor(slabColor)
 	paintRows()
 	if not crateArts[current] then
-		crateArts[current] = drawCrate(artHolder, current)
+		crateArts[current] = CrateArt.draw(artHolder, current)
 	end
 	for index, art in crateArts do
 		art.Visible = index == current
@@ -1726,7 +1671,7 @@ function ShopScreen.show()
 	page.show()
 	for index, row in rows do
 		if not row.art then
-			row.art = drawCrate(row.thumb, index)
+			row.art = CrateArt.draw(row.thumb, index)
 		end
 	end
 	paintCrate()
