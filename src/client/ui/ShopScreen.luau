@@ -352,7 +352,7 @@ local function paintBuy()
 	buyFill.BackgroundColor3 = if state.enabled then PC.Signal else PC.Card2
 	local ink = if state.enabled then PC.Ink else PC.Text3
 	buyLabel.TextColor3 = ink
-	UIKit.setPodiumCurrencyColor(buyIcon, ink, not state.enabled)
+	UIKit.setPodiumCurrencyColor(buyIcon, not state.enabled)
 	buyIcon.Visible = not state.buying
 	Locale.bind(buyLabel, function()
 		if state.buying then
@@ -1115,7 +1115,7 @@ local function buildBuy(row: Frame)
 		ZIndex = 5,
 		Parent = content,
 	})
-	buyIcon = UIKit.podiumCurrency(content, WalletRules.GEMS, { LayoutOrder = 2, ZIndex = 5 }, PC.Ink)
+	buyIcon = UIKit.podiumCurrency(content, WalletRules.GEMS, { LayoutOrder = 2, ZIndex = 5 })
 	UIKit.fitWidth(holder, content, 2 * BUY_PAD, function(width: number)
 		-- `width` : le contenu seul, sans les marges
 		box.Size = UDim2.fromOffset(width + 2 * BUY_PAD, BUTTON_HEIGHT)
