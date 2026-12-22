@@ -130,7 +130,7 @@ InventoryRules.Type = {
 -- Catalogue : tous les items du jeu. Ajouter une arme = une ligne ici (et son Tool dans assets/rbx/Tools).
 InventoryRules.ITEMS = {
 	{ id = "weapon.awp", type = "weapon", tool = "AWP", slot = "sniper" },
-	-- Balisong (#725) : réservé à l'admin le temps de ses animations, comme le karambit (animations de la M9)
+	-- Balisong (#725) : réservé à l'admin pour l'instant, comme le karambit
 	{ id = "weapon.balisong", type = "weapon", tool = "Balisong", slot = "knife" },
 	-- Karambit (#695) : réservé à l'admin pour l'instant (il a tout le catalogue) ; ni DEFAULT_ITEMS, ni boutique, ni caisse
 	{ id = "weapon.karambit", type = "weapon", tool = "Karambit", slot = "knife" },
