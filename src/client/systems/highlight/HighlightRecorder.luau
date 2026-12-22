@@ -1,8 +1,9 @@
 -- Caméra du joueur local pour le clip de la partie (#499) : tampon circulaire de HighlightClipRules.CAMERA_SECONDS
 -- (format des démos, DemoClipRules : position de la racine, hauteur des yeux, lacet et tangage de FPSCamera, touches,
 -- vitesse), écrit à CAMERA_HZ pendant que le personnage local est en vie. Tableaux préalloués, index tournant, aucune
--- allocation par image ; rien n'est envoyé en continu. Le serveur ne demande la fenêtre d'un kill (remote HighlightPov)
--- que lorsque ce kill bat le record de la manche : réponse unique, encodée en série d'entiers.
+-- allocation par image ; rien n'est envoyé en continu. Le serveur ne demande la caméra d'un clip (remote HighlightPov)
+-- que lorsqu'un kill bat le record de la manche : les fenêtres qu'il n'a pas encore, une réponse par demande, encodée en
+-- série d'entiers.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -76,16 +77,20 @@ local function step()
 	)
 end
 
--- Cette méthode permet de renvoyer au serveur la fenêtre [start, stop] du tampon lorsqu'il la demande (kill record) :
--- même numéro de demande, échantillons encodés en série (temps relatifs à `start`).
-local function onRequest(remote: RemoteEvent, id: any, start: any, stop: any)
-	if type(id) ~= "number" or type(start) ~= "number" or type(stop) ~= "number" then
+-- Cette méthode permet de renvoyer au serveur des fenêtres du tampon lorsqu'il les demande (kill record ; `bounds` :
+-- début, fin, début, fin…) : même numéro de demande, échantillons encodés en série (temps relatifs au premier début).
+local function onRequest(remote: RemoteEvent, id: any, bounds: any)
+	if type(id) ~= "number" or type(bounds) ~= "table" or #bounds < 2 then
 		return
 	end
-	local rows = HighlightClipRules.cameraRows(ring, start, stop)
+	local windows: { HighlightClipRules.Span } = {}
+	for i = 1, #bounds - 1, 2 do
+		table.insert(windows, { start = bounds[i], stop = bounds[i + 1] })
+	end
+	local rows = HighlightClipRules.cameraWindows(ring, windows)
 	local text = HighlightClipRules.encodeSeries(rows, HighlightClipRules.CAMERA_SCALES)
 	if #text > HighlightClipRules.POV_MAX_BYTES then
-		return -- impossible avec CAMERA_CAPACITY (testé) : le serveur reconstruira le POV
+		return -- impossible avec POV_REQUEST_SECONDS (testé) : le serveur reconstruira le POV
 	end
 	remote:FireServer(id, text)
 end
@@ -101,8 +106,8 @@ function HighlightRecorder.init(dependencies: Deps)
 			warn("[HighlightRecorder] remote " .. NetworkProtocol.Names.HIGHLIGHT_POV .. " introuvable")
 			return
 		end
-		found.OnClientEvent:Connect(function(id, start, stop)
-			onRequest(found, id, start, stop)
+		found.OnClientEvent:Connect(function(id, bounds)
+			onRequest(found, id, bounds)
 		end)
 	end)
 end

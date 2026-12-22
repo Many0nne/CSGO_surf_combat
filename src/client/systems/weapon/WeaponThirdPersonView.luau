@@ -147,7 +147,9 @@ local function updateGun(gun: Instance, state: GunState, localChar: Model?)
 		return
 	end
 
-	setLocalVisible(state, WeaponThirdPerson.isVisibleTo(char == localChar))
+	-- Figurant caché par le clip de la partie (mort, hors de sa piste) : son arme aussi, sinon elle flotte seule
+	local hidden = char:GetAttribute(WeaponThirdPerson.HIDDEN_ATTR) == true
+	setLocalVisible(state, not hidden and WeaponThirdPerson.isVisibleTo(char == localChar))
 
 	local weld = gripWeld(gun, state)
 	local grip = gun:GetAttribute("GripC0")

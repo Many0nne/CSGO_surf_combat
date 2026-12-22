@@ -23,7 +23,9 @@ export type Spec = {
 	outline: Outline?,
 	fade: NumberSequence?, -- estompe le long de la branche, de l'extérieur (0) vers le centre (1)
 	pixelAligned: boolean?, -- px entiers, contour en cadre bouts fermés (crosshair) ; longueur en px seulement
-	dot: boolean?, -- point central carré, de la couleur et de l'épaisseur des branches (avec pixelAligned)
+	dot: boolean?, -- point central carré, de l'épaisseur des branches
+	dotColor: Color3?, -- couleur du point (lunette) ; celle des branches sinon
+	dotSize: number?, -- côté du point en px (lunette, sans pixelAligned) ; l'épaisseur des branches sinon
 }
 
 -- `rotation` oriente l'estompe (fin du dégradé) vers le centre ; `sign` : côté du centre où part la branche.
@@ -192,7 +194,7 @@ local function drawAligned(parent: GuiObject, spec: Spec)
 	if not spec.dot then
 		return
 	end
-	drawRect(parent, "Dot", lo, lo, Vector2.new(t, t), color, transparency, 2)
+	drawRect(parent, "Dot", lo, lo, Vector2.new(t, t), spec.dotColor or color, transparency, 2)
 	if outline then
 		local w = outline.width
 		local oColor, oTransparency = outline.color, outline.transparency or 0
@@ -202,6 +204,21 @@ local function drawAligned(parent: GuiObject, spec: Spec)
 		drawRect(parent, "DotOutlineLeft", lo - w, lo, Vector2.new(w, t), oColor, oTransparency, 1)
 		drawRect(parent, "DotOutlineRight", hi, lo, Vector2.new(w, t), oColor, oTransparency, 1)
 	end
+end
+
+-- Cette méthode permet de poser le point central carré (côté `thickness`, couleur `dotColor` ou celle des branches, au-
+-- dessus des fils en ZIndex 3) centré sur `parent` lorsqu'un réticule à branches centrées (lunette) est tracé.
+function Reticle.drawCenterDot(parent: GuiObject, spec: Spec)
+	UIKit.frame({
+		Name = "Dot",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(spec.dotSize or spec.thickness, spec.dotSize or spec.thickness),
+		BackgroundColor3 = spec.dotColor or spec.color,
+		BackgroundTransparency = spec.transparency or 0,
+		ZIndex = 3,
+		Parent = parent,
+	})
 end
 
 -- Cette méthode permet de tracer les quatre branches d'un réticule (contour en ZIndex 1, trait en ZIndex 2) centrées sur
@@ -217,6 +234,9 @@ function Reticle.drawArms(parent: GuiObject, spec: Spec)
 		drawLayer(parent, spec, "Outline", outline.color, outline.transparency or 0, outline.width, 1)
 	end
 	drawLayer(parent, spec, "", spec.color, spec.transparency or 0, 0, 2)
+	if spec.dot then
+		Reticle.drawCenterDot(parent, spec)
+	end
 end
 
 return Reticle

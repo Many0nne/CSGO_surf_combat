@@ -27,8 +27,8 @@ Protocol.Names = {
 	-- vote est ouvert), puis serveur → tous (MapVoteRules.readMessage : compteurs à jour, map gagnante à la fermeture)
 	MAP_VOTE = "MapVote",
 	-- Clip de la partie (#499), cf. server/HighlightService : serveur → tireur d'un kill record (numéro de la demande,
-	-- début et fin de la fenêtre, horloge serveur), puis client → serveur (même numéro, tampon caméra de la fenêtre en
-	-- série HighlightClipRules.CAMERA_SCALES) ; le clip retenu part ensuite à tous dans RoundResult (`clip`)
+	-- début et fin de chaque fenêtre voulue à plat, horloge serveur), puis client → serveur (même numéro, tampon caméra
+	-- de ces fenêtres en série HighlightClipRules.CAMERA_SCALES) ; le clip retenu part ensuite à tous dans RoundResult (`clip`)
 	HIGHLIGHT_POV = "HighlightPov",
 	PLAYER_DIED = "PlayerDied",
 	-- Retour au menu principal depuis le menu en partie (#157) : client → serveur, sans argument ; le serveur retire le

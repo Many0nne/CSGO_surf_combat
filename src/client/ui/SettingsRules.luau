@@ -15,6 +15,7 @@ SettingsRules.PODIUM_ORDER = {
 	"SON",
 	"TOUCHES",
 	"VISEUR",
+	"LUNETTE", -- absente de la maquette : réglages de la lunette des armes à scope, après le viseur
 }
 
 -- Aides en haut à droite du panneau, selon les lignes de la catégorie

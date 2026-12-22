@@ -394,6 +394,15 @@ function ShotEffects.playReplay(
 	show(muzzle, origin, endpoint, camera, style, camera == nil, nil, nil, scoped == true)
 end
 
+-- Cette méthode permet d'éteindre tout de suite les rayons en cours lorsqu'un rejeu coupe d'un plan à l'autre (clip de
+-- la partie) : aucun rayon du plan précédent ne traverse le suivant.
+function ShotEffects.clearTracers()
+	for i = #tracers, 1, -1 do
+		releaseRay(tracers[i])
+		table.remove(tracers, i)
+	end
+end
+
 -- Cette méthode permet de montrer les effets d'un tir relayé par le serveur lorsqu'il arrive : flamme sur l'arme 3P
 -- du tireur, et rayon jusqu'au point que touche chez nous son tir (dans la limite des rayons en cours).
 local function onShotFired(shooter: any, weaponName: any, origin: any, direction: any)

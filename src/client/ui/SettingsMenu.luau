@@ -17,6 +17,7 @@ local LocalInventory = require(script.Parent.Parent.systems.inventory.LocalInven
 local LocalSettings = require(script.Parent.Parent.systems.settings.LocalSettings)
 local Crosshair = require(script.Parent.Crosshair)
 local HUDRules = require(script.Parent.HUDRules)
+local ScopeOverlay = require(script.Parent.ScopeOverlay)
 local SettingsModal = require(script.Parent.SettingsModal)
 local SettingsPodium = require(script.Parent.SettingsPodium)
 local SettingsRules = require(script.Parent.SettingsRules)
@@ -603,6 +604,68 @@ local function buildCrosshairCategory(): Category
 	return crosshair
 end
 
+-- Cette méthode permet de poser une ligne de couleur de la lunette (palette UITheme.ScopePalette, libellé dans sa
+-- teinte, le noir en blanc) lorsque la catégorie LUNETTE est construite.
+local function addScopeColor(category: Category, name: string, field: string, default: string)
+	local options = {}
+	local index = 1
+	for i, entry in UITheme.ScopePalette do
+		options[i] = { label = entry.label, value = entry.id, color = if entry.plain then nil else entry.color }
+		if entry.id == default then
+			index = i
+		end
+	end
+	addPicker(category, name, field, options, index, index, function() end)
+end
+
+-- Cette méthode permet de construire la catégorie LUNETTE (fils et point de la lunette des armes à scope, séparés du
+-- viseur) et son aperçu lorsque l'écran est initialisé ; RÉTABLIR y remet la lunette d'origine.
+local function buildScopeCategory()
+	local scope = addCategory("LUNETTE", true)
+	local defaults = PlayerSettings.SCOPE
+	addScopeColor(scope, "Couleur des fils", "scopeColor", defaults.color)
+	for _, size in
+		{
+			{ name = "Épaisseur", field = "scopeThickness", range = defaults.thickness },
+			{ name = "Écart central", field = "scopeGap", range = defaults.gap },
+		}
+	do
+		local range = size.range
+		addSlider(scope, size.name, size.field, range.min, range.max, range.default, 0, function() end, true)
+	end
+	local showOptions = { { label = "AFFICHÉ", value = true }, { label = "MASQUÉ", value = false } }
+	local dotDefault = if defaults.dot then 1 else 2
+	addPicker(scope, "Point central", "scopeDot", showOptions, dotDefault, dotDefault, function() end)
+	local dotSize = defaults.dotSize
+	addSlider(
+		scope,
+		"Taille du point",
+		"scopeDotSize",
+		dotSize.min,
+		dotSize.max,
+		dotSize.default,
+		0,
+		function() end,
+		true
+	)
+	addScopeColor(scope, "Couleur du point", "scopeDotColor", defaults.dotColor)
+
+	-- Aperçu : le centre de la lunette à sa taille en jeu (la lunette et les Réglages ont la même échelle Podium), fils
+	-- d'un bord à l'autre de chaque case, sur fond clair et sombre
+	local redraws: { (PlayerSettings.Settings) -> () } = {}
+	for i, center in view().skin.preview(scope.box) do
+		redraws[i] = ScopeOverlay.mount(center.Parent :: GuiObject)
+	end
+	-- Cette méthode permet de redessiner l'aperçu de la lunette lorsque son réglage change (curseur, choix, chargement).
+	local function redraw(settings: PlayerSettings.Settings)
+		for _, redrawPane in redraws do
+			redrawPane(settings)
+		end
+	end
+	redraw(LocalSettings.get())
+	LocalSettings.onChanged(redraw)
+end
+
 -- Cette méthode permet de construire les catégories et leurs réglages de la présentation en construction lorsque
 -- l'écran est initialisé ; une catégorie sans réglage n'est pas créée.
 local function buildCategories()
@@ -801,6 +864,7 @@ local function buildCategories()
 	)
 
 	buildCrosshairPreview(buildCrosshairCategory())
+	buildScopeCategory()
 end
 
 -- Cette méthode permet de remettre aux valeurs par défaut les réglages de la catégorie affichée lorsque le joueur clique

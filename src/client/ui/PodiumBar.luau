@@ -335,34 +335,86 @@ function PodiumBar.build(root: Frame, tabs: { Tab }, onSelect: (string) -> (), w
 		Parent = row,
 	})
 	-- Niveau de compte (#728) devant les monnaies : bloc « NIV. n », titre et jauge (masqué tant que l'XP n'est pas chargée)
-	LevelBadge.build(row, 0)
+	local level = LevelBadge.build(row, 0)
 	local dollars, dollarIcon = wallet(row, "Dollars", 1, false)
 	local gems = if withGems then (wallet(row, "Gems", 2, true)) else nil
 	local plus: Frame?, setPlus: ((boolean, (() -> ())?) -> ())? = nil, nil
 	if withGems then
 		plus, setPlus = gemPlus(row, rowLayout)
 	end
+	-- Réduction de dernier recours : chaque groupe rétrécit autour de son ancre (gauche pour les onglets, droite pour le
+	-- bloc de droite) et annonce son facteur par « FitScale » (UIKit.fitWidth)
+	local navShrink = UIKit.create("UIScale", { Name = "Fit", Parent = nav })
+	local rowShrink = UIKit.create("UIScale", { Name = "Fit", Parent = row })
+	nav:SetAttribute("FitScale", 1)
+	row:SetAttribute("FitScale", 1)
+	-- Cette méthode permet de donner la largeur (px de maquette) du bloc de droite sans le niveau, écarts compris,
+	-- lorsque la barre cherche sa place.
+	local function walletWidth(scale: number, shrink: number): number
+		local width, count = 0, 0
+		for _, child in row:GetChildren() do
+			if child:IsA("GuiObject") and child ~= level.frame and child.Visible then
+				width += child.AbsoluteSize.X / (scale * shrink)
+				count += 1
+			end
+		end
+		local gaps = if level.frame.Visible then count else math.max(count - 1, 0)
+		return width + gaps * rowLayout.Padding.Offset
+	end
+	-- Facteur retenu, pour l'hystérésis ; nil après un changement extérieur (écran, « + ») : il repart de zéro
+	local applied: number? = nil
 	-- Groupe d'onglets centré sur l'écran (choix de l'utilisateur : la maquette le pose à x 402), décalé du minimum
-	-- pour laisser libres les boutons Roblox et ne pas toucher le solde
+	-- pour laisser libres les boutons Roblox et ne pas toucher le solde ; quand tout ne tient pas, le niveau se réduit à
+	-- son bloc, puis la barre rétrécit (#821 : jamais de chevauchement)
 	local function placeNav()
 		local s = root:GetAttribute("Scale")
 		local scale = if type(s) == "number" and s > 0 then s else 1
 		local barWidth = bar.AbsoluteSize.X / scale
-		local navWidth = nav.AbsoluteSize.X / scale
+		local shrink = navShrink.Scale
+		local navWidth = nav.AbsoluteSize.X / (scale * shrink)
 		-- Boutons Roblox : leur bord droit en px réels (TopbarInset), jamais moins que la zone de la maquette
-		local robloxRight = math.max(NAV_ROBLOX_ZONE, GuiService.TopbarInset.Min.X / scale)
-		-- Solde masqué : il ne limite plus la barre (sa position serait celle d'un cadre invisible)
+		local minLeft = math.max(NAV_ROBLOX_ZONE, GuiService.TopbarInset.Min.X / scale) + NAV_GUARD
+		-- Solde masqué : il ne limite plus la barre
+		local rest, full, compact = 0, 0, 0
+		local available = barWidth - minLeft
+		if row.Visible then
+			rest = walletWidth(scale, shrink)
+			full, compact = level.widths()
+			available -= WALLET_RIGHT + NAV_GUARD
+		end
+		local isCompact, factor = PodiumRules.barFit(available, navWidth + rest, full, compact, applied)
+		applied = factor
+		level.setCompact(isCompact)
+		nav:SetAttribute("FitScale", factor)
+		row:SetAttribute("FitScale", factor)
+		navShrink.Scale = factor
+		rowShrink.Scale = factor
 		local walletLeft = if row.Visible
-			then (row.AbsolutePosition.X - bar.AbsolutePosition.X) / scale
+			then barWidth - WALLET_RIGHT - (rest + if isCompact then compact else full) * factor
 			else barWidth + NAV_GUARD
-		local left = PodiumRules.navLeft(barWidth, navWidth, robloxRight + NAV_GUARD, walletLeft - NAV_GUARD)
-		nav.Position = UDim2.fromOffset(left, NAV_TOP)
+		local left = PodiumRules.navLeft(barWidth, navWidth * factor, minLeft, walletLeft - NAV_GUARD)
+		local top = NAV_TOP + NAV_HEIGHT * (1 - factor) / 2
+		nav.Position = UDim2.fromOffset(left, top)
+		row.Position = UDim2.new(1, -WALLET_RIGHT, 0, top)
 	end
+	level.changed(placeNav)
 	nav:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeNav)
 	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeNav)
-	row:GetPropertyChangedSignal("Visible"):Connect(placeNav)
-	bar:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeNav)
-	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeNav)
+	-- Cette méthode permet de replacer la barre sans hystérésis lorsque l'écran ou le contenu change pour de bon.
+	local function refit()
+		applied = nil
+		placeNav()
+	end
+	row:GetPropertyChangedSignal("Visible"):Connect(refit)
+	bar:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(refit)
+	if plus then
+		plus:GetPropertyChangedSignal("Visible"):Connect(refit)
+	end
+	-- Après un redimensionnement, les tailles changent avant l'attribut d'échelle : recalculer une fois les deux à jour
+	root:GetAttributeChangedSignal("Scale"):Connect(function()
+		task.defer(refit)
+	end)
 	task.defer(placeNav)
 	-- Message ponctuel sous la barre, centré, sur une pastille d'encre
 	local noticeBox = UIKit.frame({

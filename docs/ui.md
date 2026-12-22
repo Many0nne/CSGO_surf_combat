@@ -220,7 +220,7 @@ réglages en cours à son ouverture : un changement fait dans l'autre s'y voit.
   (`#6A2EE8`), mot géant « RÉGLAGES » (traduit).
 - **Colonne** (x 48, y 126, 720 px) : « RÉGLAGES » (Oswald 51) et « Enregistré aussitôt » ; une ligne de 75 px par
   catégorie tous les 84 px, dans l'ordre de la maquette (GÉNÉRAL, GRAPHISMES, MOUVEMENT, SOURIS, MANETTE, SON, TOUCHES,
-  VISEUR) : nom Oswald 600 28, compte « n options » (lignes montrées : TOUCHES suit les armes équipées) en Roboto 700
+  VISEUR, puis LUNETTE, absente de la maquette) : nom Oswald 600 28, compte « n options » (lignes montrées : TOUCHES suit les armes équipées) en Roboto 700
   18 ; ouverte en jaune à texte d'encre sur toute la ligne (#802 : le filet d'encre de 8 px à gauche de la maquette
   la faisait « rétrécir d'un seul côté » ; aussi pour les rubriques d'Infos, même `listRow`), survol `#22252E` (décision de
   l'utilisateur : bien visible ; la maquette éclaircit seulement de 12 %, invisible). RÉTABLIR (bouton fantôme
@@ -238,7 +238,17 @@ réglages en cours à son ouverture : un changement fait dans l'autre s'y voit.
   `#E6E8EC`, texte d'encre, ombre de 4 px) + « CHANGER » ; en saisie la keycap passe en jaune (« APPUIE… »), un refus
   s'écrit en rouge à sa gauche ; les gestes de molette sont des keycaps qui passent au geste suivant au clic (texte
   « MOLETTE BAS », pas l'icône de #254, gardée dans la modale). VISEUR : aperçu CLAIR / SOMBRE (225 x 99) en tête,
-  viseur à sa taille réelle en px (la maquette le dessine 3 fois plus grand).
+  viseur à sa taille réelle en px (la maquette le dessine 3 fois plus grand). LUNETTE : mêmes cases, le centre de la
+  lunette à sa taille en jeu (même échelle Podium que la lunette, rien à compenser), fils d'un bord à l'autre de la case.
+- **Réglages de la lunette** (catégorie LUNETTE, champs `scope*` de `PlayerSettings`, séparés du viseur #251 : décision
+  de l'utilisateur) : couleur des fils (palette du viseur plus le noir d'origine, `UITheme.ScopePalette` ; NOIR écrit en
+  blanc), épaisseur 1 à 6 px, écart central 0 à 30 px (centre creux : les fils s'arrêtent à l'écart), point central
+  (masqué par défaut), sa taille 2 à 12 px (défaut 6 ; choix de l'utilisateur, 22/12 : un point de l'épaisseur des fils,
+  3 px, se voyait à peine) et sa propre couleur (rouge par défaut). Tailles en px de la
+  maquette 1080p, à l'échelle de l'écran comme la lunette. Défauts = lunette d'origine (fils noirs de 3 px à 85 %, pas
+  d'écart ni de point) ; sans écart, `ScopeOverlay` garde les deux fils pleins d'origine (quatre branches arrondies au
+  px pourraient laisser un px de jour au centre). Fils et point à 85 % quelle que soit la couleur. Demande d'origine :
+  sur fils noirs, une souris rapide ne dit plus si l'on est sur la cible ; une démarcation de couleur au centre aide.
 - `UIKit.slant` prend un `Angle` (rail et poignée à 20°) ; `UIKit.podiumText` un `className` (`TextBox` de la valeur,
   `TextButton` de la keycap).
 - **Piège : taille automatique et minimum.** Sur un texte en `AutomaticSize` avec marge intérieure, le `MinSize` d'un
@@ -326,7 +336,7 @@ l'échelle, **sans fond** : la partie continue et se voit autour). Maquettes : `
 - **Réglages (M)** : panneau d'encre à 90 % de 1380 x 900, centré à l'horizontale et 54 px sous le centre (x 270, y 144
   à 1080p, sous le chrono), filet jaune de 6 px en haut ; RÉGLAGES (Oswald 45) puis les catégories en onglets inclinés
   de 45 px (Oswald 600 20, `Card` au repos, jaune ouvert, survol `#22252E`), ordre de la maquette ; lignes de 69 px
-  sur 1296 px (999 dans VISEUR) ; VISEUR : cases CLAIR et SOMBRE de 255 x 180 l'une sous l'autre à droite des lignes ;
+  sur 1296 px (999 dans VISEUR et LUNETTE) ; VISEUR et LUNETTE : cases CLAIR et SOMBRE de 255 x 180 l'une sous l'autre à droite des lignes ;
   pied : « LA PARTIE CONTINUE PENDANT LES RÉGLAGES » (Roboto 700 18) à gauche, RÉTABLIR (fantôme) et RETOUR (jaune),
   66 px, à droite. RETOUR ramène à l'accueil du menu, Échap et P ferment tout. 21:9 : panneau centré, la partie se
   voit des deux côtés ; 16:10 : échelle 1, panneau descendu de 60 px.
@@ -385,7 +395,8 @@ pures testées : `speedSegments`, `weaponBarShown`, `speedOverMenu`, `killFeedPa
   Construite puis retirée : le kill est déjà signalé par le hitmarker, les sons, l'effet de kill et le kill feed.
 - **Lunette** (`ScopeOverlay`) : cercle de 960 px de diamètre (cotes 1080p, échelle de l'écran : 89 % de la hauteur en
   16:9, au lieu de toute la hauteur avant), masque noir, fils noirs à 85 % de 3 px sur tout le cercle, rien au
-  centre (point jaune retiré, #805 ; plus d'estompe des branches). **On ne voit que la lunette** (décision de l'utilisateur, 20/12, contre la
+  centre (point jaune retiré, #805 ; plus d'estompe des branches) : c'est le réglage par défaut, fils et point se règlent
+  dans Réglages > LUNETTE (section « Réglages (charte Podium) »). **On ne voit que la lunette** (décision de l'utilisateur, 20/12, contre la
   maquette Q-Lunette) : `HUDState.scoped` efface chrono, rang, série, bande de fin de manche, vitesse, barre d'armes,
   affichage des touches, kill feed (`HUDRules.hudMasked`, appliquée par `GameStateController.applyHudHidden`,
   `keyDisplayVisible` et `RoundHUD.applyTimerLayer`), classement et nom de la map (racine Podium de `RoundHUD`),
@@ -518,8 +529,15 @@ règles d'affichage pures dans `LevelRules` (`gauge`, `gaugeSteps`, `cratesBetwe
 `RoundEndRules.levelNote`, testées.
 
 - **Barre du menu** (`LevelBadge`, posé par `PodiumBar` devant les monnaies) : bloc jaune incliné « NIV. 12 » (Oswald
-  26, texte d'encre, 45 px), puis le titre (Oswald 600 20, blanc) et dessous une jauge de 132 × 6 px (fond blanc à 15 %,
-  remplissage jaune) de l'XP faite dans le niveau. Masqué tant que `AccountXp` n'est pas publié.
+  26, texte d'encre, 45 px), puis le titre (Oswald 600 20, blanc) et dessous une jauge de 6 px de haut, de la largeur du
+  titre (64 px au moins ; fond blanc à 15 %, remplissage jaune), de l'XP faite dans le niveau. Masqué tant que
+  `AccountXp` n'est pas publié.
+- **Barre qui manque de place** (#821, `PodiumRules.barFit`) : jamais de chevauchement. Le titre et la jauge se masquent
+  d'abord (seul « NIV. n » reste), puis, en dernier recours, onglets et bloc de droite rétrécissent ensemble (`UIScale`).
+  Les largeurs de référence sont prises à facteur 1 et niveau complet, sinon la barre oscille. Piège : une largeur
+  mesurée sous `UIScale` puis divisée par le facteur bouge de quelques px (arrondi du texte) ; sans hystérésis, la barre
+  change de facteur à chaque frame (vu en 1000 × 940 : 24 000 changements par seconde). Un ancêtre rétréci pose
+  l'attribut `FitScale`, que `UIKit.fitWidth` déduit de ses mesures.
 - **Écran de fin de manche** (`RoundHUD`, `buildResultLevel`/`paintLevel`) : sous les dollars (15 px d'écart), même
   bloc « NIV. n » (39 px), titre (Oswald 600 24), « +N XP » en jaune, jauge de la largeur du tableau (12 px), puis la
   note du passage de niveau en jaune (« NIVEAU 16 ATTEINT », « … · CAISSE BASIQUE À OUVRIR AU SHOP »). La jauge part de
