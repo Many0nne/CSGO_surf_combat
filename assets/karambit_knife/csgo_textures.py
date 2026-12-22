@@ -28,8 +28,10 @@ RES, SS = 1024, 4
 # pas de métal, sinon le creux reflète le sol ; rugosité assez basse pour que le biseau s'allume, assez haute pour ne pas
 # éblouir soleil dans le dos (essai de seize couples dans Studio). Seule la bande lissée entre biseau et creux (« plat »)
 # est plus mate.
-LAME, LAME_METAL, LAME_ROUGH = (88, 88, 82), 0.0, 0.235
-PLAT, PLAT_ROUGH = (86, 84, 79), 0.42
+# Clarté réglée sur la vue de jeu (médiane de la lame de CS:GO au repos : 80 sur 255), où notre lame ne reçoit que le
+# haut du ciel ; soleil en face, elle est donc plus claire que la référence de profil.
+LAME, LAME_METAL, LAME_ROUGH = (152, 154, 138), 0.0, 0.235
+PLAT, PLAT_ROUGH = (148, 149, 134), 0.42
 ANNEAU, ANNEAU_ARETE = (50, 48, 44), (100, 97, 90)
 MANCHE, DENT, STRIE, STRIE_FOND, QUADRILLE = (84, 84, 77), (100, 104, 101), (108, 112, 107), (66, 64, 59), (100, 101, 92)
 # Motifs du manche mesurés sur la référence (spectre de la zone entière) : pas en pixels de l'image de profil, angle du

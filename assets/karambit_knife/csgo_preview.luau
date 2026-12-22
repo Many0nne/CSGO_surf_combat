@@ -115,7 +115,7 @@ local function run()
 		-- profil : face A (−x) tournée vers la caméra, pointe à gauche, dos en haut
 		local profile = CFrame.fromMatrix(Vector3.new(-0.33, 0.25, -2.6), -Vector3.zAxis, Vector3.yAxis, Vector3.xAxis)
 		local views = {
-			{ "jeu_nouveau", 90, grip, true, true },
+			{ "temoin_debut", 90, grip, true, true },
 			{ "jeu_ancien", 90, grip, false, true },
 			{ "jeu_nouveau_seul", 90, grip, true, false },
 			{ "profil_nouveau", 50, profile, true, false },
@@ -127,11 +127,23 @@ local function run()
 			{ "lumiere_droite", 50, profile, true, false, -60 },
 			{ "lumiere_haute", 50, profile, true, false, 0, 13 },
 			{ "jeu_haute", 90, grip, true, true, 0, 13 },
+			-- repos : soleil du jeu dans le dos, puis aux points d'apparition des maps, dans leur orientation. En dernier :
+			-- les cartes d'une EditableImage peuvent s'afficher plusieurs secondes après la pose (manche en miroir rose sinon)
+			{ "jeu_nouveau", 90, grip, true, true },
+			{ "jeu_cote", 90, grip, true, true, 90 },
+			{ "jeu_face", 90, grip, true, true, 180 },
+			{ "jeu_Dizzy", 90, grip, true, true, "FFA01" },
+			{ "jeu_Radoub", 90, grip, true, true, "FFA02" },
+			{ "jeu_Ski2", 90, grip, true, true, "CT58" },
 		}
 		for i, view in views do
 			local name, fov, knife, isNew, arms, yaw, clock = table.unpack(view)
 			local low = Vector3.new(-0.917, 0, -0.399) -- soleil du jeu (17,9 h), ramené à l'horizontale
-			local game90 = CFrame.lookAt(eye, eye - low) * CFrame.Angles(0, math.rad(yaw or 0), 0)
+			local game90 = CFrame.lookAt(eye, eye - low) * CFrame.Angles(0, math.rad(tonumber(yaw) or 0), 0)
+			if type(yaw) == "string" then
+				local map = workspace.Maps[string.sub(name, 5)]
+				game90 = map:FindFirstChild("GroundSpawns", true)[yaw].CFrame + Vector3.new(0, 5, 0)
+			end
 			Lighting.ClockTime = clock or saved[4]
 			cam.FieldOfView = fov
 			cam.CFrame = game90
@@ -146,7 +158,7 @@ local function run()
 			for _, piece in new do
 				piece.part.CFrame = if isNew then game90 * knife * piece.at else parked
 			end
-			task.wait(if i == 1 then 3 elseif clock then 1.5 else 0.6)
+			task.wait(if i == 1 then 3 elseif clock or type(yaw) == "string" then 1.5 else 0.6)
 			Http:GetAsync(BASE .. "/shot?name=" .. name)
 		end
 	end)
