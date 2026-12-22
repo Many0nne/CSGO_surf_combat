@@ -989,6 +989,10 @@ Chaîne dans `assets/karambit_knife/skins/` ; cartes d'un skin (`BLADE_*.png`) d
 - **Occultation à contrôler en jeu** : la première mesure donnait le manche visible à 91 % au repos (10 % en vrai). Le
   bras passe derrière la caméra, et le rendu écartait ses grands triangles ; `view_1p.py` maille donc les bras finement.
 - **Logo gravé** : la carte de normales de la lame porte une petite marque « K » au talon, à effacer sous un dessin.
+- **COUCHANT** (`couchant.py`, port de celui de la M9) : rampe entre x 361 et la pointe. Le mesh a deux biseaux (large
+  sur la courbe extérieure, fin dans le creux), pris sur `|normale x|` près du contour (la gorge du talon n'en est pas un).
+- **Comparer deux couteaux sur planche** : remettre la M9 dans le repère du karambit (x épaisseur, +y pointe) avant le
+  rendu ; sinon leurs plats reflètent des parties différentes de l'HDRI et l'un paraît bien plus sombre.
 - **Essai en jeu sans publier** (mode Edit) : meshs en `EditableMesh` (`CreateMeshPartAsync`), cartes en `EditableImage`
   compressées zstd + base64 dans des `.txt` temporaires de `assets/rbx/Props/`. `CreateSurfaceAppearanceAsync` refuse de
   mélanger image de test et carte publiée : pour cela, cloner la `SurfaceAppearance` et remplacer `ColorMapContent`.
