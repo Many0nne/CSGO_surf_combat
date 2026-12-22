@@ -667,6 +667,43 @@ return function(T, Loader)
 			end
 		)
 
+		T.it("place parmi les vrais joueurs (#729) : bots et AFK exclus, égalité à la même place", function()
+			local env = setup()
+			local a, b = participant(makePlayer("alice")), participant(makePlayer("bob"))
+			local c, afk = participant(makePlayer("carl")), participant(makePlayer("afk"))
+			local bot = participant(nil)
+			env.Gains.onSpawn(afk.player)
+			for _, killer in { a, b, c } do
+				env.Gains.onKill(killer, bot)
+			end
+			env.clock = 300
+			local summaries = env.Gains.onRoundEnd({ a, b, c, afk, bot }, nil, {
+				{ id = bot.id, isBot = true, kills = 20, deaths = 0 },
+				{ id = a.id, isBot = false, kills = 5, deaths = 1 },
+				{ id = b.id, isBot = false, kills = 5, deaths = 1 },
+				{ id = afk.id, isBot = false, kills = 4, deaths = 0 },
+				{ id = c.id, isBot = false, kills = 2, deaths = 1 },
+			})
+			T.expectEqual(summaryOf(summaries, a.player).place, 1, "le bot devant ne compte pas")
+			T.expectEqual(summaryOf(summaries, b.player).place, 1, "égalité parfaite")
+			T.expectEqual(summaryOf(summaries, c.player).place, 3, "l'AFK devant ne compte pas")
+			T.expectEqual(summaryOf(summaries, a.player).players, 3)
+		end)
+
+		T.it("vrais joueurs (#729) : seul avec des bots = 1 ; un adversaire parti avant la fin compte", function()
+			local env = setup()
+			local a, b = participant(makePlayer("alice")), participant(makePlayer("bob"))
+			local score = { { id = a.id, isBot = false, kills = 1, deaths = 0 } }
+			env.Gains.onKill(a, participant(nil))
+			T.expectEqual(summaryOf(env.Gains.onRoundEnd({ a }, a, score), a.player).players, 1)
+			env.Gains.onKill(a, b)
+			env.Gains.onKill(b, a)
+			env.Gains.forget(b.player)
+			local s = summaryOf(env.Gains.onRoundEnd({ a }, a, score), a.player)
+			T.expectEqual(s.players, 2)
+			T.expectEqual(s.place, 1)
+		end)
+
 		T.it("seul contre des bots : aucun humain battu (place sans 2 vrais joueurs)", function()
 			local env = setup()
 			local a = participant(makePlayer("alice"))

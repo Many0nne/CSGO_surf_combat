@@ -69,9 +69,9 @@ export type Owned = { [string]: boolean }
 export type Loadout = { weapon: string, skin: string? }
 -- Équipement par emplacement ; une version enregistrée peut être partielle, une version résolue est complète
 export type Equipped = { [string]: Loadout }
--- Enregistrement de PlayerInventory_v1 (schéma 6 ; le schéma 1 n'avait pas `wallet`, #396, le 2 pas `wallet.rewardDay`,
+-- Enregistrement de PlayerInventory_v1 (schéma 7 ; le schéma 1 n'avait pas `wallet`, #396, le 2 pas `wallet.rewardDay`,
 -- #616, le 3 avait des crédits à la place des dollars et des gemmes, #736, le 4 pas `progress`, #728, le 5 pas
--- `missions`, #731)
+-- `missions`, #731, le 6 pas `progress.fragments`, #729)
 export type Record = {
 	schemaVersion: number,
 	items: { string },
@@ -104,7 +104,9 @@ export type MergeStatus = "merged" | "applied" | "replayed" | "rejected" | "refu
 -- 6 (#731) : `missions` (missions du jour : avancée, récompenses récupérées et dues) ; un 5 se relit avec des missions
 -- neuves. Relevé pour qu'un serveur d'avant refuse un enregistrement 6 au lieu de le réécrire sans les missions
 -- récupérées (une récompense serait donnée deux fois).
-InventoryRules.SCHEMA_VERSION = 6
+-- 7 (#729) : `progress.fragments` (fragments de caisse et plafond du jour) ; un 6 se relit sans fragment. Relevé pour
+-- qu'un serveur d'avant refuse un enregistrement 7 au lieu de le réécrire sans les fragments.
+InventoryRules.SCHEMA_VERSION = 7
 -- Attribut informatif posé par le serveur sur le Player (ids séparés par des virgules) : il n'ouvre aucun droit, le
 -- serveur ne le relit jamais (comme l'attribut `Role`, #266)
 InventoryRules.ATTRIBUTE = "OwnedItems"

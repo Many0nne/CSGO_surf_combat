@@ -5,6 +5,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local FragmentRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("FragmentRules"))
 local LevelRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("LevelRules"))
 
 local LocalLevel = {}
@@ -28,6 +29,20 @@ end
 -- d'ouverture ; 0 tant que rien n'est chargé.
 function LocalLevel.crates(kind: LevelRules.CrateKind): number
 	return LevelRules.decode(player:GetAttribute(LevelRules.CRATE_ATTRIBUTES[kind])) or 0
+end
+
+-- Cette méthode permet de lire les fragments de caisse pas encore convertis (#729) lorsque la fin de round ou le shop les
+-- affichent ; nil tant qu'ils ne sont pas chargés.
+function LocalLevel.fragments(): number?
+	return LevelRules.decode(player:GetAttribute(FragmentRules.ATTRIBUTE))
+end
+
+-- Cette méthode permet de lire le bilan en fragments de la dernière manche (attribut brut et valeurs) lorsque l'écran de
+-- fin l'anime ; nil sans bilan écrit.
+function LocalLevel.roundFragments(): (string?, FragmentRules.Round?)
+	local raw = player:GetAttribute(FragmentRules.ROUND_ATTRIBUTE)
+	local round = FragmentRules.decodeRound(raw)
+	return if round then raw else nil, round
 end
 
 -- Cette méthode permet d'appeler `callback` maintenant puis à chaque changement de l'XP, de l'XP de la manche ou des

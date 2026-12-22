@@ -464,6 +464,88 @@ Le « + » comprend les 10 000 $ de connexion, qui existaient déjà. Niveaux (c
 inchangées à une par an près. Effet voulu : les missions pèsent lourd pour une session courte, peu pour un gros joueur.
 Aucune gemme donnée.
 
+## Fragments de caisse (#729, barème validé le 22/12/2026)
+
+Chaque manche jouée contre de vrais joueurs rapporte des **fragments** selon la place ; **10 fragments = 1 caisse basique**
+de la saison en vente. Décisions de l'utilisateur (22/12/2026) : tout le monde gagne, en dégressif ; plafond par jour ;
+minimum de vrais joueurs ; en plus du niveau de compte (#728) et des missions (#731). Aucune gemme, aucune caisse premium.
+**Barème retenu : B (4 / 3 / 2 / 1, 40 fragments par jour), minimum de 2 vrais joueurs.** Affichage : `docs/ui.md`,
+« Fragments de caisse ».
+
+### Règles (`FragmentRules`)
+
+- **Place parmi les vrais joueurs** : les bots et les AFK ne sont ni classés ni comptés. À égalité parfaite, même place.
+  Sans kill, part des dernières places (deux comptes à 0 kill seraient sinon tous les deux premiers).
+- **Minimum de vrais joueurs** (`MIN_PLAYERS`, soi compris) : manches jouées au sens de #401. En dessous, 0 fragment pour
+  tous. Un adversaire parti avant la fin compte encore s'il avait joué : son abandon ne prive pas les autres.
+- **Arrivé en cours de manche** : même règle que les dollars et l'XP (un kill, ou 120 s en vie avec une activité réelle) ; sa
+  place est naturellement basse. **Parti avant la fin ou revenu au menu** : rien. **AFK** : rien.
+- **Plafond par jour UTC** (`DAILY_CAP`), tenu sur l'enregistrement stocké, donc commun à tous les serveurs. Les fragments
+  non convertis se gardent d'un jour à l'autre. Au plafond, dollars, XP et missions continuent.
+- **Caisse gagnée** : ajoutée aux caisses basiques en attente (`progress.crates.basic`), comme une caisse de palier ou de
+  missions, et ouverte au shop par le même bouton (`OpenTierCrate`). Elle prend la saison en vente **à l'ouverture**. Doublon :
+  remboursé en dollars comme à l'achat (`ShopCatalog.refund`).
+- Shop coupé (`SHOP_ENABLED`) : pas de fragments. Entraînement : rien.
+
+### Barèmes comparés
+
+`lune run tools/economy/simulate_fragments.luau [A|B|C]` (~30 s par barème, trois processus en parallèle) : 40 joueurs par
+profil sur 12 semaines, graine 729, vraies règles. **Kills, places et nombre de vrais joueurs par manche supposés, non
+mesurés.** Moyen (1 h/jour) et intensif (3 h/jour) : 20 % de manches à 2 vrais joueurs, 60 % à 4 (place au hasard), 20 % de
+très bonnes manches à 4. Minimum de 2 vrais joueurs :
+
+| | A | **B (retenu)** | C |
+|---|---|---|---|
+| Fragments 1er / 2e / 3e / suivants | 3 / 2 / 1 / 1 | **4 / 3 / 2 / 1** | 6 / 4 / 3 / 2 |
+| Plafond par jour | 20 (2 caisses) | **40 (4 caisses)** | 60 (6 caisses) |
+| Moyen : caisses de fragments par jour / semaine | 2,0 / 13,8 | **3,2 / 22,6** | 4,8 / 33,3 |
+| Moyen : toutes caisses gratuites par semaine | 22,6 | **31,3** | 42,0 |
+| Moyen : ajout aux caisses payables en dollars | 15 % | **24 %** | 36 % |
+| Moyen : jours au plafond | 89 % | **1 %** | 1 % |
+| Intensif : caisses de fragments par jour / semaine | 2 / 14 | **4 / 28** | 6 / 42 |
+| Intensif : toutes caisses gratuites par semaine | 24,1 | **38,1** | 52,1 |
+| Intensif : ajout aux caisses payables en dollars | 5 % | **10 %** | 16 % |
+| Intensif : plafond atteint après | 10 manches (~55 min) | **14 manches (~1 h 15)** | 14 manches (~1 h 15) |
+
+« Toutes caisses gratuites » = fragments + niveau de compte (moyen 1,4 basique et 0,3 premium par semaine, intensif 2,5 et
+0,6, moyenne des 12 premières semaines) + missions (7). Repère : les dollars paient déjà ~94 caisses basiques par semaine au
+joueur moyen et ~268 à l'intensif.
+
+Autres profils, barème B (caisses de fragments par semaine) :
+
+| Profil | Minimum 2 | Minimum 3 |
+|---|---|---|
+| Occasionnel (1 h/semaine) | 2,6 | 1,1 |
+| Moyen | 22,6 | 17,1 |
+| Intensif | 28 | 28 |
+| Serveurs pleins (8 vrais joueurs, place au hasard, 1 h/jour) | 13,5 | 13,5 |
+| Serveurs à 2 vrais joueurs (1 h/jour) | 26,7 | **0** |
+| Farmeur de bots seul (3 h/jour) | **0** | **0** |
+| Deux comptes qui jouent ensemble (3 h/jour) | 28 | 0 |
+
+- **B retenu** : A est au plafond presque chaque jour après une heure, le mur que #734 veut supprimer ; C double presque
+  les caisses gratuites du joueur moyen et dévalue celle des missions.
+- **Minimum de 2 retenu** : 3 priverait de tout les serveurs peu remplis. Le risque (un second compte actif) est borné par
+  le plafond : 4 caisses basiques par jour, ~10 % de ce que ce joueur gagne déjà en dollars, sans gemme.
+
+### Objet aléatoire payant ?
+
+**Non**, pour la même raison que la caisse de palier (« Objet aléatoire payant ? » du niveau de compte) : gagnée en jouant,
+sans Robux ni monnaie dépensée ; `PaidRandomPolicy` n'est pas consulté. **Ne jamais vendre de fragments**, de multiplicateur
+ni de relèvement du plafond : la caisse deviendrait un objet aléatoire payant.
+
+### Code et enregistrement
+
+- `DollarGains.onRoundEnd` mesure `place` et `players` ; `LevelService.onRoundEnd` calcule les fragments
+  (`FragmentRules.roundGain`) et les écrit **dans la transaction de l'XP** (`LevelRules.applyRound`) : aucune écriture de
+  plus, et la clé de manche empêche de les compter deux fois. Rien n'attend cette écriture dans le cycle des manches.
+- `progress.fragments` (`count`, `day`, `today`), **schéma 7**. Un enregistrement 6 se relit sans fragment. Mal formés : la
+  sauvegarde est coupée, jamais écrasée. **Publication : « Shut Down All Servers »**, sinon un serveur d'avant refuse les
+  enregistrements réécrits en 7.
+- 999 caisses en attente : les fragments sont gardés et convertis plus tard.
+- Tests : `tests/specs/FragmentRules.spec.luau`, et les cas #729 de `LevelRules`, `DollarGains`, `InventoryRules` et
+  `WalletStore` (farm de bots, plafond entre deux serveurs, jour suivant, écriture signalée en échec, ouverture, doublon).
+
 ## Barème des crédits (#554, historique)
 
 Avant #736, prix et chances en crédits. Correspondance : **1 gemme = 5 crédits** (pack de base : 500 crédits, puis

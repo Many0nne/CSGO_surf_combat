@@ -267,6 +267,21 @@ return function(T, Loader)
 			T.expectEqual(after.rewarded, 6)
 		end)
 
+		T.it("fragments (#729) : crédités avec l'XP, une seule fois, caisse ajoutée à celles de palier", function()
+			local stored = { xp = Rules.totalFor(5) - 1, rewarded = 4, fragments = { count = 9, day = 1, today = 9 } }
+			local p, applied = Rules.applyRound(stored, "a", 1, { amount = 3, day = 1 })
+			assert(p)
+			T.expectEqual(applied.fragments.gained, 3)
+			T.expectEqual(applied.fragments.crates, 1)
+			T.expectEqual(p.fragments.count, 2)
+			T.expectEqual(p.crates.basic, 2, "palier 5 et 10 fragments")
+			T.expectEqual((Rules.applyRound(p, "a", 1, { amount = 3, day = 1 })), nil, "manche rejouée")
+			local opened = Rules.takeCrate(p, "basic")
+			assert(opened)
+			T.expectEqual(opened.fragments.count, 2, "gardés à l'ouverture d'une caisse")
+			T.expect(not Rules.isWritable({ xp = 1, fragments = { count = -1 } }))
+		end)
+
 		T.it("clés de manche gardées aux 20 dernières", function()
 			local p = nil
 			for i = 1, 25 do

@@ -3,6 +3,7 @@
 -- dans tests/specs/RoundEndRules.spec.luau ; RoundHUD, MapVotePanel et HighlightPlayer les appliquent.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local FragmentRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("FragmentRules"))
 local ParticipantRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ParticipantRules"))
 
 local RoundEndRules = {}
@@ -170,6 +171,44 @@ function RoundEndRules.levelNote(levelBefore: number, levelAfter: number, crates
 		text = "NIVEAU {n} ATTEINT · {count} CAISSES À OUVRIR AU SHOP",
 		args = { n = levelAfter, count = #crates },
 	}
+end
+
+-- Texte à gauche des fragments de caisse (#729) : gabarit français (Locale), paramètres, en jaune (`signal`) ou gris
+export type FragmentNote = { text: string, args: { [string]: any }?, signal: boolean }
+
+-- Cette méthode permet de composer le texte des fragments de l'écran de fin : gain, ou raison d'un gain nul (pas assez de
+-- vrais joueurs, plafond du jour) ; libellé seul sans bilan (AFK, écriture pas encore passée).
+function RoundEndRules.fragmentNote(round: FragmentRules.Round?): FragmentNote
+	if round and round.gained > 0 then
+		local text = if round.gained == 1 then "+{n} FRAGMENT" else "+{n} FRAGMENTS"
+		return { text = text, args = { n = round.gained }, signal = true }
+	elseif round and round.reason == "players" then
+		return { text = "FRAGMENTS DÈS {n} JOUEURS", args = { n = FragmentRules.MIN_PLAYERS }, signal = false }
+	elseif round and round.reason == "cap" then
+		return { text = "MAXIMUM DU JOUR ATTEINT", signal = false }
+	end
+	return { text = "FRAGMENTS", signal = false }
+end
+
+-- Cette méthode permet de composer le texte qui remplace le gain lorsque la dixième pastille s'allume.
+function RoundEndRules.fragmentCrateNote(crates: number): FragmentNote
+	local text = if crates == 1 then "+{n} CAISSE AU SHOP" else "+{n} CAISSES AU SHOP"
+	return { text = text, args = { n = crates }, signal = true }
+end
+
+-- Cette méthode permet de lister les nombres de pastilles allumées, du début à la fin de l'animation, d'après les fragments
+-- restants (`count`), le gain et les caisses données : une pastille par fragment, remise à zéro après la dixième.
+function RoundEndRules.fragmentSteps(count: number, gained: number, crates: number): { number }
+	local per = FragmentRules.PER_CRATE
+	local before = math.max(count + crates * per - gained, 0)
+	local steps = { math.min(before, per) }
+	for value = before + 1, before + gained do
+		table.insert(steps, if crates > 0 then (value - 1) % per + 1 else math.min(value, per))
+	end
+	if steps[#steps] ~= math.min(count, per) then
+		table.insert(steps, math.min(count, per))
+	end
+	return steps
 end
 
 return RoundEndRules

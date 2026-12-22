@@ -1,6 +1,7 @@
 -- Niveau de compte (#728), décidé par le serveur seul (docs/economie.md « Niveau de compte ») : XP créditée en fin de
 -- manche d'après le bilan mesuré par DollarGains (manche jouée #401, kills, humains battus, primes de mise à prix #825),
--- jamais d'après le client ;
+-- jamais d'après le client ; fragments de caisse selon la place parmi les vrais joueurs (#729, FragmentRules), dans la
+-- même écriture ;
 -- caisses de palier gagnées en passant les niveaux, ouvertes au menu (remote `OpenTierCrate`) avec la roulette du shop.
 -- Règles pures dans LevelRules, stockage dans l'enregistrement de l'inventaire (`progress`, InventoryStore).
 --
@@ -21,6 +22,8 @@ local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
+local EconomyRules = require(ReplicatedStorage.Shared.EconomyRules)
+local FragmentRules = require(ReplicatedStorage.Shared.FragmentRules)
 local InventoryRules = require(ReplicatedStorage.Shared.InventoryRules)
 local LevelRules = require(ReplicatedStorage.Shared.LevelRules)
 local ShopCatalog = require(ReplicatedStorage.Shared.ShopCatalog)
@@ -41,6 +44,8 @@ export type Summary = {
 	botKills: number,
 	beaten: number,
 	bountyXp: number,
+	place: number?,
+	players: number?,
 }
 export type Result = CratePurchaseRules.Reply
 -- Rappels branchés par init.server (analytics, journal de Studio)
@@ -76,21 +81,33 @@ end
 -- Cette méthode permet de créditer l'XP d'une manche (`key` unique, `round` : son numéro sur ce serveur, nil pour le
 -- debug) à un joueur lorsqu'elle se termine : transaction idempotente, retentée en cas d'échec d'écriture, puis
 -- `RoundXp` publié (sauf si le joueur est déjà réapparu dans la manche suivante) et passage de niveau signalé.
+-- `fragments` (#729) : fragments de caisse de la même manche, datés avant l'écriture (un nouvel essai après minuit ne
+-- change pas leur jour) ; `reason` : pourquoi elle n'en rapporte pas. Bilan publié avec `RoundXp` (`RoundFragments`).
 -- Bloquante ; rend l'issue de la dernière écriture et son résultat (LevelRules.Applied si elle a crédité).
-function LevelService.creditRound(player: Player, key: string, gain: number, round: number?): (string, any)
+function LevelService.creditRound(
+	player: Player,
+	key: string,
+	gain: number,
+	round: number?,
+	fragments: FragmentRules.Gain?,
+	reason: string?
+): (string, any)
 	if gain <= 0 then
 		return "rejected", "invalid"
 	end
 	local status, result = "failed", nil
+	-- Fragments du dernier essai calculé : une écriture passée mais signalée en échec ne rend pas son résultat
+	local added: FragmentRules.Applied? = nil
 	for attempt = 1, RETRIES do
 		if not player.Parent then
 			break
 		end
 		status, result = InventoryStore.transact(player, function(record)
-			local progress, applied = LevelRules.applyRound(record.progress, key, gain)
+			local progress, applied = LevelRules.applyRound(record.progress, key, gain, fragments)
 			if not progress then
 				return nil, applied
 			end
+			added = applied.fragments
 			record.progress = progress
 			return record, applied
 		end)
@@ -107,6 +124,7 @@ function LevelService.creditRound(player: Player, key: string, gain: number, rou
 	local stale = round ~= nil and (spawnedAt[player] or -1) >= round
 	if credited and player.Parent and not stale then
 		player:SetAttribute(LevelRules.ROUND_ATTRIBUTE, gain)
+		player:SetAttribute(FragmentRules.ROUND_ATTRIBUTE, FragmentRules.encodeRound(added, reason))
 	end
 	if status == "ok" then
 		-- Rejeu (`ok` sans résultat : écrite par un essai signalé en échec) : XP comptée, passage de niveau inconnu
@@ -128,21 +146,37 @@ function LevelService.creditRound(player: Player, key: string, gain: number, rou
 				else "?"
 		)
 	)
+	local applied = if type(result) == "table" then result.fragments else nil
+	if applied then
+		log(string.format("%s : +%d fragment(s), %d caisse(s)", player.Name, applied.gained, applied.crates))
+	end
 	return status, result
 end
 
--- Cette méthode permet de créditer l'XP de la manche qui vient de finir à chaque joueur (bilans de
+-- Cette méthode permet de créditer l'XP et les fragments (#729) de la manche qui vient de finir à chaque joueur (bilans de
 -- DollarGains.onRoundEnd) lorsque RoundManager la termine : une clé par manche, un thread par joueur (écritures en
 -- parallèle). AFK (manche non jouée) : rien.
 function LevelService.onRoundEnd(summaries: { Summary })
 	roundCount += 1
 	local key = serverKey .. ":" .. roundCount
+	local day = EconomyRules.day(os.time())
 	for _, summary in summaries do
 		-- XP d'une manche d'avant effacée tout de suite : le nouveau gain, même égal, est toujours signalé au client
 		summary.player:SetAttribute(LevelRules.ROUND_ATTRIBUTE, nil)
+		summary.player:SetAttribute(FragmentRules.ROUND_ATTRIBUTE, nil)
 		local gain = LevelRules.roundXp(summary)
 		if gain > 0 then
-			task.spawn(LevelService.creditRound, summary.player, key, gain, roundCount)
+			local amount = FragmentRules.roundGain(summary)
+			local fragments = if amount > 0 then { amount = amount, day = day } else nil
+			task.spawn(
+				LevelService.creditRound,
+				summary.player,
+				key,
+				gain,
+				roundCount,
+				fragments,
+				FragmentRules.refusal(summary)
+			)
 		else
 			log(string.format("%s : manche non jouée, pas d'XP", summary.player.Name))
 		end
@@ -151,6 +185,8 @@ end
 
 -- Attribut de debug de Studio (Player, contexte serveur) : XP créditée par la vraie transaction, puis remis à nil
 LevelService.DEBUG_ATTRIBUTE = "DebugXp"
+-- Idem pour les fragments (#729) : nombre à créditer (plafond du jour compris) avec 1 XP
+LevelService.DEBUG_FRAGMENTS_ATTRIBUTE = "DebugFragments"
 
 -- Cette méthode permet, dans Studio, de créditer l'XP posée dans `DebugXp` (nombre entier positif, contexte serveur)
 -- par la même transaction qu'une fin de manche (clé de debug unique, `RoundXp` publié), puis de remettre l'attribut à
@@ -171,11 +207,31 @@ function LevelService.applyDebug(player: Player)
 	print("[" .. LevelService.DEBUG_ATTRIBUTE .. "]", player.Name, value, status, tostring(result))
 end
 
+-- Cette méthode permet, dans Studio, de créditer les fragments posés dans `DebugFragments` par la même transaction qu'une
+-- fin de manche ; sert à voir l'écran de fin et à gagner une caisse sans second joueur.
+function LevelService.applyDebugFragments(player: Player)
+	local value = player:GetAttribute(LevelService.DEBUG_FRAGMENTS_ATTRIBUTE)
+	if value == nil then
+		return
+	end
+	player:SetAttribute(LevelService.DEBUG_FRAGMENTS_ATTRIBUTE, nil)
+	if type(value) ~= "number" or value <= 0 or value ~= math.floor(value) then
+		warn("[" .. LevelService.DEBUG_FRAGMENTS_ATTRIBUTE .. "] valeur invalide :", value)
+		return
+	end
+	InventoryStore.startSessionWallet(player)
+	local gain = { amount = value, day = EconomyRules.day(os.time()) }
+	local status = LevelService.creditRound(player, "debug:" .. HttpService:GenerateGUID(false), 1, nil, gain)
+	local round = player:GetAttribute(FragmentRules.ROUND_ATTRIBUTE)
+	print("[" .. LevelService.DEBUG_FRAGMENTS_ATTRIBUTE .. "]", player.Name, value, status, round)
+end
+
 -- Cette méthode permet d'effacer l'XP de la manche précédente lorsque le personnage d'un joueur apparaît (la jauge de fin
 -- de manche ne la remontre pas à la manche suivante).
 function LevelService.onSpawn(player: Player)
 	spawnedAt[player] = roundCount
 	player:SetAttribute(LevelRules.ROUND_ATTRIBUTE, nil)
+	player:SetAttribute(FragmentRules.ROUND_ATTRIBUTE, nil)
 end
 
 -- Cette méthode permet d'ouvrir une caisse de palier lorsque son tour est pris (cf. `openTierCrate`) : refus avant

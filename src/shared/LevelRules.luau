@@ -1,7 +1,8 @@
 -- stylua: ignore start
 -- Règles pures du niveau de compte (#728, barème validé par l'utilisateur le 21/12/2026, docs/economie.md « Niveau de
 -- compte ») : XP d'une manche, courbe des niveaux, caisse et titre des paliers, format de la progression enregistrée
--- (clé `progress` de l'enregistrement de l'inventaire, PlayerInventory_v1, schéma 5), attributs lus par le client.
+-- (clé `progress` de l'enregistrement de l'inventaire, PlayerInventory_v1, schéma 5 ; fragments de caisse #729 dedans,
+-- FragmentRules, schéma 7), attributs lus par le client.
 -- Utilisées par le serveur (LevelService, InventoryRules, InventoryStore) et le client (barre du menu, fin de manche,
 -- classement Tab, shop), testées (tests/specs/LevelRules.spec.luau).
 --
@@ -9,6 +10,10 @@
 -- des dollars de la manche (plafond `EconomyRules.ROUND_CAP`). Le niveau ne donne aucun avantage de jeu. **L'XP et le
 -- niveau ne se vendent jamais** (Robux, gemmes) : sinon la caisse de palier redevient un objet aléatoire payant (doc
 -- Roblox « Paid random items », docs/economie.md).
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local FragmentRules = require(ReplicatedStorage.Shared.FragmentRules)
+
 local LevelRules = {}
 
 export type CrateKind = "basic" | "premium"
@@ -23,10 +28,24 @@ export type Summary = {
 	bountyXp: number?,
 }
 -- Progression enregistrée : XP totale, plus haut niveau dont la caisse a été donnée, caisses de palier gagnées pas encore
--- ouvertes, clés des dernières manches créditées (une manche rejouée n'est jamais comptée deux fois)
-export type Progress = { xp: number, rewarded: number, crates: { basic: number, premium: number }, rounds: { string } }
--- Résultat d'une manche créditée : XP ajoutée, niveaux avant et après, caisses données (dans l'ordre des niveaux)
-export type Applied = { gained: number, levelBefore: number, levelAfter: number, crates: { CrateKind } }
+-- ouvertes, clés des dernières manches créditées (une manche rejouée n'est jamais comptée deux fois), fragments de
+-- caisse (#729)
+export type Progress = {
+	xp: number,
+	rewarded: number,
+	crates: { basic: number, premium: number },
+	rounds: { string },
+	fragments: FragmentRules.Fragments,
+}
+-- Résultat d'une manche créditée : XP ajoutée, niveaux avant et après, caisses de palier données (dans l'ordre des
+-- niveaux), fragments de caisse ajoutés et caisses qu'ils ont données (#729, nil sans fragments à créditer)
+export type Applied = {
+	gained: number,
+	levelBefore: number,
+	levelAfter: number,
+	crates: { CrateKind },
+	fragments: FragmentRules.Applied?,
+}
 
 -- XP d'une manche (barème de l'étape 1 de #728, simulé : tools/economy/simulate_levels.luau)
 LevelRules.ROUND_PLAYED      = 100  -- manche jouée (même règle que les dollars, EconomyRules.played)
@@ -176,7 +195,13 @@ end
 -- Cette méthode permet de créer la progression d'un joueur qui n'en a pas encore (nouveau joueur, enregistrement d'avant
 -- le schéma 5).
 function LevelRules.empty(): Progress
-	return { xp = 0, rewarded = 1, crates = { basic = 0, premium = 0 }, rounds = {} }
+	return {
+		xp = 0,
+		rewarded = 1,
+		crates = { basic = 0, premium = 0 },
+		rounds = {},
+		fragments = FragmentRules.empty(),
+	}
 end
 
 -- Cette méthode permet de savoir si une progression relue est réécrivable lorsqu'un enregistrement est chargé ou
@@ -202,7 +227,7 @@ function LevelRules.isWritable(raw: any): boolean
 			end
 		end
 	end
-	return raw.rounds == nil or type(raw.rounds) == "table"
+	return (raw.rounds == nil or type(raw.rounds) == "table") and FragmentRules.isWritable(raw.fragments)
 end
 
 -- Cette méthode permet de relire les clés de manches créditées lorsqu'une progression est relue : chaînes courtes, dans
@@ -234,6 +259,7 @@ function LevelRules.read(raw: any): Progress
 		rewarded = if raw.rewarded ~= nil then math.max(raw.rewarded, 1) else 1,
 		crates = { basic = crates.basic or 0, premium = crates.premium or 0 },
 		rounds = readRounds(raw.rounds),
+		fragments = FragmentRules.read(raw.fragments),
 	}
 end
 
@@ -270,8 +296,9 @@ end
 
 -- Cette méthode permet de créditer l'XP d'une manche (`key` : identifiant unique de la manche) à une progression
 -- lorsque la transaction de fin de manche s'applique : nil et "duplicate" si cette manche est déjà comptée, "invalid"
--- si la clé ou le gain ne le sont pas ; sinon une copie avec l'XP ajoutée et ses caisses de palier (`addXp`). Pure.
-function LevelRules.applyRound(raw: any, key: any, gain: any): (Progress?, any)
+-- si la clé ou le gain ne le sont pas ; sinon une copie avec l'XP ajoutée, ses caisses de palier (`addXp`) et les
+-- fragments de caisse de la manche (#729, plafond du jour et conversion : FragmentRules.add). Pure.
+function LevelRules.applyRound(raw: any, key: any, gain: any, fragments: FragmentRules.Gain?): (Progress?, any)
 	if type(key) ~= "string" or #key == 0 or #key > LevelRules.MAX_ROUND_KEY_LENGTH then
 		return nil, "invalid"
 	end
@@ -283,6 +310,11 @@ function LevelRules.applyRound(raw: any, key: any, gain: any): (Progress?, any)
 		return nil, "duplicate"
 	end
 	local credited, applied = LevelRules.addXp(progress, gain)
+	if fragments and applied then
+		local room = LevelRules.MAX_CRATES - credited.crates.basic
+		credited.fragments, applied.fragments = FragmentRules.add(credited.fragments, fragments, room)
+		credited.crates.basic += (applied.fragments :: FragmentRules.Applied).crates
+	end
 	table.insert(credited.rounds, key)
 	while #credited.rounds > LevelRules.MAX_ROUND_KEYS do
 		table.remove(credited.rounds, 1)

@@ -31,6 +31,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local StarterPack = game:GetService("StarterPack")
 
 local InventoryRules = require(ReplicatedStorage.Shared.InventoryRules)
+local FragmentRules = require(ReplicatedStorage.Shared.FragmentRules)
 local LevelRules = require(ReplicatedStorage.Shared.LevelRules)
 local MissionRules = require(ReplicatedStorage.Shared.MissionRules)
 local TutorialRules = require(ReplicatedStorage.Shared.TutorialRules)
@@ -315,6 +316,7 @@ local function publishWallet(player: Player, profile: Profile)
 		-- Niveau de compte (#728) : XP totale, niveau (classement Tab des autres joueurs), caisses de palier à ouvrir
 		local progress = profile.progress
 		player:SetAttribute(LevelRules.XP_ATTRIBUTE, progress.xp)
+		player:SetAttribute(FragmentRules.ATTRIBUTE, progress.fragments.count)
 		player:SetAttribute(LevelRules.LEVEL_ATTRIBUTE, (LevelRules.levelOf(progress.xp)))
 		for _, kind in LevelRules.KINDS do
 			player:SetAttribute(LevelRules.CRATE_ATTRIBUTES[kind], progress.crates[kind])
@@ -487,6 +489,7 @@ local function noteRefused(player: Player, profile: Profile)
 		player:SetAttribute(WalletRules.GEMS_ATTRIBUTE, nil)
 		-- Niveau (#728) : plus rien ne s'écrit, la jauge et les caisses de palier disparaissent aussi
 		player:SetAttribute(LevelRules.XP_ATTRIBUTE, nil)
+		player:SetAttribute(FragmentRules.ATTRIBUTE, nil)
 		player:SetAttribute(LevelRules.LEVEL_ATTRIBUTE, nil)
 		for _, kind in LevelRules.KINDS do
 			player:SetAttribute(LevelRules.CRATE_ATTRIBUTES[kind], nil)
