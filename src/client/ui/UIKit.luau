@@ -953,19 +953,18 @@ local SLAB_RECT = Vector2.new(3600, 6000)
 -- Fond plein écran : pied loin à gauche, assez large pour couvrir un 32:9 de bord à bord et le haut d'un 4:3
 local SLAB_FULL_RECT = Vector2.new(6000, 6000)
 -- Icônes de monnaie Podium (#802) : liasse de billets d'avant la refonte (#752, 36 px, validée par l'utilisateur) pour les
--- dollars, losange bleu de la maquette (carré de 16 px tourné de 45°) pour les gemmes
+-- dollars, diamant bleu facetté d'origine (#755) pour les gemmes
 local CURRENCY_DOLLAR_SIZE = 36
-local CURRENCY_GEM_SIZE = 16
-local CURRENCY_GEM_BOX = CURRENCY_GEM_SIZE * math.sqrt(2)
+local CURRENCY_GEM_SIZE = 30
 
--- Cette méthode permet d'afficher dans une icône de monnaie Podium la liasse (dollars) ou le losange (gemmes) lorsque
--- l'icône est posée ou que la monnaie du prix change ; le cadre prend la taille de la forme montrée.
+-- Cette méthode permet d'afficher dans une icône de monnaie Podium la liasse (dollars) ou le diamant (gemmes) lorsque
+-- l'icône est posée ou que la monnaie du prix change ; le cadre prend la taille de l'image montrée.
 function UIKit.setPodiumCurrency(holder: Frame, currency: string)
 	local gem = currency == WalletRules.GEMS
 	holder.Size = if gem
-		then UDim2.fromOffset(CURRENCY_GEM_BOX, CURRENCY_GEM_BOX)
+		then UDim2.fromOffset(CURRENCY_GEM_SIZE, CURRENCY_GEM_SIZE)
 		else UDim2.fromOffset(CURRENCY_DOLLAR_SIZE, CURRENCY_DOLLAR_SIZE)
-	local shape = holder:FindFirstChild("Shape") :: GuiObject?
+	local shape = holder:FindFirstChild("Gem") :: GuiObject?
 	local dollar = holder:FindFirstChild("Dollar") :: GuiObject?
 	if shape then
 		shape.Visible = gem
@@ -976,9 +975,9 @@ function UIKit.setPodiumCurrency(holder: Frame, currency: string)
 end
 
 -- Cette méthode permet de poser l'icône d'une monnaie dans un écran Podium (solde, prix, gain) lorsqu'il se construit :
--- liasse en couleur pour les dollars, losange pour les gemmes (`gemColor`, défaut bleu des gemmes, se repeint par
+-- liasse pour les dollars, diamant bleu pour les gemmes (images en couleur, seulement atténuées par
 -- `setPodiumCurrencyColor`). Renvoie le cadre, à passer à `setPodiumCurrency` si la monnaie change.
-function UIKit.podiumCurrency(parent: Instance, currency: string, props: { [string]: any }?, gemColor: Color3?): Frame
+function UIKit.podiumCurrency(parent: Instance, currency: string, props: { [string]: any }?): Frame
 	local holder = UIKit.frame({ Name = "Currency", BackgroundTransparency = 1 })
 	local zIndex = 1
 	if props then
@@ -987,24 +986,21 @@ function UIKit.podiumCurrency(parent: Instance, currency: string, props: { [stri
 		end
 		zIndex = props.ZIndex or zIndex
 	end
-	UIKit.frame({
-		Name = "Shape",
-		BackgroundColor3 = gemColor or PC.Gems,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(CURRENCY_GEM_SIZE, CURRENCY_GEM_SIZE),
-		Rotation = 45,
-		ZIndex = zIndex,
-		Parent = holder,
-	})
-	local dollar = walletIcon("Dollar", WalletRules.DOLLAR_ICON, holder, CURRENCY_DOLLAR_SIZE, 2, {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		ZIndex = zIndex,
-	})
-	for _, image in dollar:GetChildren() do
-		if image:IsA("ImageLabel") then
-			image.ZIndex += zIndex - 1
+	for _, spec in
+		{
+			{ name = "Gem", image = WalletRules.GEM_ICON, size = CURRENCY_GEM_SIZE },
+			{ name = "Dollar", image = WalletRules.DOLLAR_ICON, size = CURRENCY_DOLLAR_SIZE },
+		}
+	do
+		local icon = walletIcon(spec.name, spec.image, holder, spec.size, 2, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			ZIndex = zIndex,
+		})
+		for _, image in icon:GetChildren() do
+			if image:IsA("ImageLabel") then
+				image.ZIndex += zIndex - 1
+			end
 		end
 	end
 	UIKit.setPodiumCurrency(holder, currency)
@@ -1012,20 +1008,17 @@ function UIKit.podiumCurrency(parent: Instance, currency: string, props: { [stri
 	return holder
 end
 
--- Cette méthode permet de repeindre une icône de monnaie Podium lorsqu'un bouton qui la porte change d'état : losange
--- des gemmes à la couleur du libellé (encre sur jaune, gris atténué), liasse des dollars en couleur, à demi effacée
--- si `dimmed`.
-function UIKit.setPodiumCurrencyColor(holder: Frame, color: Color3, dimmed: boolean?)
-	local shape = holder:FindFirstChild("Shape") :: Frame?
-	if shape then
-		shape.BackgroundColor3 = color
-	end
-	local dollar = holder:FindFirstChild("Dollar")
-	if dollar then
-		for _, image in dollar:GetChildren() do
-			if image:IsA("ImageLabel") then
-				local base = if image.Name == "IconShadow" then 0.35 else 0
-				image.ImageTransparency = if dimmed then 1 - (1 - base) * 0.4 else base
+-- Cette méthode permet de repeindre une icône de monnaie Podium lorsqu'un bouton qui la porte change d'état : liasse
+-- des dollars et diamant des gemmes gardent leurs couleurs, à demi effacés si `dimmed`.
+function UIKit.setPodiumCurrencyColor(holder: Frame, dimmed: boolean?)
+	for _, name in { "Gem", "Dollar" } do
+		local icon = holder:FindFirstChild(name)
+		if icon then
+			for _, image in icon:GetChildren() do
+				if image:IsA("ImageLabel") then
+					local base = if image.Name == "IconShadow" then 0.35 else 0
+					image.ImageTransparency = if dimmed then 1 - (1 - base) * 0.4 else base
+				end
 			end
 		end
 	end
