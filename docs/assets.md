@@ -961,6 +961,49 @@ qu'ensuite. Puis publier et cataloguer (étapes 4 et 5 de « Fabriquer un skin �
   - **Image plus petite que demandé** : 2048 px de large au lieu des 2520 du gabarit ; le détail des tailles fines
     (vaguelettes, filets des carreaux) s'éclaircit à la densité de la lame (~210 texels par unité).
 
+### Skins du karambit (#769, #827)
+
+Un skin du karambit est **un seul dessin de l'anneau à la pointe**, sur une toile de profil commune aux quatre pièces.
+Chaîne dans `assets/karambit_knife/skins/` ; cartes d'un skin dans `assets/skins/<skin>/Karambit/`.
+
+- **Deux séries de cartes** : `BLADE` (pièces `Blade` et `Frame`) et `GRIP` (`Handle` et `HandleStuds`) ; `make_rbx.py`
+  écrit les quatre `SurfaceAppearance`. Le jeu n'a rien de propre au karambit : `WeaponSkins` et le catalogue suffisent.
+- **UV** : aucune face superposée, chaque côté a ses îlots. Dans l'atlas d'origine, la lame n'occupait que 6 % de la
+  carte (268 texels par unité, contre 220 à 270 px d'écran par unité en 1080p). `Blade` et `Frame` sont redépliés sur
+  leur propre carte : 562. Le manche garde ses UV et ses cartes (367 ; un redépliage n'y gagnerait que 1,2x).
+  Matière d'origine transposée (`BLADE_*.png`) : 0,15/255 d'écart moyen au rendu.
+- **Dépôt public, modèle non redistribuable** : seuls les UV (`blade_uv.npz`) sont versionnés, pas le `.blend`.
+  `build_skin_model.py` les repose sur le modèle reconstruit depuis la source CGTrader, et refuse une source différente.
+- **Le joueur ne voit pas la même face au repos et à l'Inspect** (`view_1p.py`, pistes publiées rejouées) : au repos la
+  face A (pointe à droite), pendant l'Inspect la face B (89 % des images, pointe à gauche). Le creux du tranchant est en
+  haut dans les deux cas : un dessin lu à travers l'épaisseur est à l'endroit des deux côtés, en miroir sur la B. Donc
+  **pas de texte**, et un sujet qui supporte le miroir.
+- **Où mettre le sujet : sur la lame**, seule vue dans les deux cas. L'avant-bras cache le milieu du manche au repos et à
+  l'Inspect, et la garde au repos (visible à l'Inspect). Au repos, le couteau visible ne fait que ~22 000 px en 1080p,
+  dont 80 % de lame : trait de 11 px de toile au moins, motif de 43 px au moins.
+- **Le reste se peint quand même** : manche entier en 3e personne, à l'accueil et dans l'inventaire. Le masque est
+  entouré d'une bande grise (`Knife.band` : 80 px au manche, 37 à l'anneau, 18 à la lame), dessus et dessous dépliés, à
+  peindre d'un seul tenant : sans elle, le bord du dessin s'étire sur les tranches (9 % des pixels en 1P).
+- **Occultation à contrôler en jeu** : la première mesure donnait le manche visible à 91 % au repos (10 % en vrai). Le
+  bras passe derrière la caméra, et le rendu écartait ses grands triangles ; `view_1p.py` maille donc les bras finement.
+- **Logo gravé** : la carte de normales de la lame porte une petite marque « K » au talon, à effacer sous un dessin.
+- **Essai en jeu sans publier** (mode Edit) : meshs en `EditableMesh` (`CreateMeshPartAsync`), cartes en `EditableImage`
+  compressées zstd + base64 dans des `.txt` temporaires de `assets/rbx/Props/`. `CreateSurfaceAppearanceAsync` refuse de
+  mélanger image de test et carte publiée : pour cela, cloner la `SurfaceAppearance` et remplacer `ColorMapContent`.
+- **Blancs peints** : `art_fit.extend` prend tout blanc pour du papier et le bouche avec la couleur voisine ;
+  `illustration.py` ne le fait qu'à moins de 12 px du bord, et rogne 4 px de bord adouci (liseré clair au dos sinon).
+- **Mire** (`paint.py … mire`) : fausse illustration quadrillée, réduite à 1493 px et décalée comme par un modèle d'image,
+  passée par toute la chaîne (erreur de recalage 0,6 px de toile, 1 au plus). À relancer si la toile ou les UV changent.
+
+```bash
+blender -b --factory-startup --python assets/karambit_knife/skins/build_skin_model.py -- <source> <travail> 0 <lame.fbx> <k.glb>
+blender -b --factory-startup --python tools/skins/bake_maps.py -- <cuisson> --glb <k.glb>
+uv run assets/karambit_knife/skins/view_1p.py <k.glb> <rig.json> <vue.npz>        # rig.json : dump_rig.luau
+uv run assets/karambit_knife/skins/gabarit.py <cuisson> <vue.npz> <dossier>
+uv run assets/karambit_knife/skins/paint.py <cuisson> <skin> assets/skins/<skin>/Karambit [--flat <profil>]
+blender -b --factory-startup --python tools/skins/render_views.py -- karambit <cartes> <sortie> --glb <k.glb>
+```
+
 ### Série FILM (#433)
 
 Une caisse par arme sur le thème du cinéma, ouverte par un **hommage** au film de science-fiction de 1979 : REMORQUEUR

@@ -121,6 +121,23 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it("un skin de karambit habille les quatre pièces du couteau (#769)", function()
+			local fs = require("@lune/fs")
+			local serde = require("@lune/serde")
+			local dir = "assets/rbx/Skins/Karambit"
+			T.expect(fs.isDir(dir), "dossier des skins du karambit")
+			for _, name in fs.readDir(dir) do
+				if string.match(name, "%.model%.json$") then
+					local parts = {}
+					for _, child in serde.decode("json", fs.readFile(dir .. "/" .. name)).children do
+						table.insert(parts, child.name)
+					end
+					table.sort(parts)
+					T.expectEqual(table.concat(parts, ","), "Blade,Frame,Handle,HandleStuds", name)
+				end
+			end
+		end)
+
 		T.it("chaque tenue a un nom, une rareté, un prix et son apparence pour Rojo (#521)", function()
 			local fs = require("@lune/fs")
 			local ShopCatalog = Loader.new({}):require("src/shared/ShopCatalog")

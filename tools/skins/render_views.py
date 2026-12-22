@@ -7,6 +7,8 @@ fichiers m9_Handle_*.png acceptés). Une vue = un PNG <sortie>_<vue>.png, fond t
 Usage :
   blender -b assets/sniper/Sniper.blend --factory-startup --python tools/skins/render_views.py -- awp <dossier> <sortie>
   blender -b --factory-startup --python tools/skins/render_views.py -- m9 <dossier> <sortie> --glb <m9.glb>
+  blender -b --factory-startup --python tools/skins/render_views.py -- karambit <dossier> <sortie> --glb <karambit.glb>
+    (.glb de assets/karambit_knife/skins/build_skin_model.py, cartes BLADE_* et GRIP_*)
 Options : --samples N (64), --res LxH (1200x800), --exposure E (0, en diaphragmes), --hdri <nom> (studiolights/world : city, courtyard, interior...),
 --views a,b (toutes par défaut).
 """
@@ -91,6 +93,14 @@ if WEAPON == "m9":
 	for o in meshes:
 		o.data.materials.clear()
 		o.data.materials.append(mat)
+elif WEAPON == "karambit":
+	for o in list(bpy.data.objects):
+		bpy.data.objects.remove(o)
+	bpy.ops.import_scene.gltf(filepath=opt("--glb", ""))
+	meshes = [o for o in scene.objects if o.type == "MESH"]
+	skins = {n: pbr_material(n + "_skin", n) for n in ("BLADE", "GRIP")}
+	for o in meshes:
+		o.data.materials[0] = skins[o.data.materials[0].name]
 else:
 	meshes = [o for o in scene.objects if o.type == "MESH" and o.visible_get()]
 	for o in meshes:
@@ -161,6 +171,14 @@ if WEAPON == "m9":
 	views["inventaire"] = lambda: place(axis + other, tip + other, length * 1.85, 50)
 	views["revers"] = lambda: place(axis - other, tip - other, length * 1.85, 50)
 	views["lame"] = lambda: place(axis + other * 0.3, other - axis * 0.3 + flat * 0.4, length * 1.3, 60, center + tip * length * 0.22)
+elif WEAPON == "karambit":
+	# x épaisseur, +y pointe, +z dos ; cadrages dans le sens vu par le joueur (creux du tranchant en haut)
+	X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
+	center = Vector((pts.min(0) + pts.max(0)) / 2)
+	views["face_a"] = lambda: place(Y, -Z, length * 1.45, 50)  # au repos
+	views["face_b"] = lambda: place(-Y, -Z, length * 1.45, 50)  # à l'Inspect
+	views["dos"] = lambda: place(Y, -X, length * 1.45, 50)
+	views["trois_quarts"] = lambda: place(Y + X * 0.25, -Z - X * 0.5, length * 1.45, 50)  # face A et dessous du manche
 else:
 	X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 	views["profil"] = lambda: place(X, Z, length * 1.15, 50)

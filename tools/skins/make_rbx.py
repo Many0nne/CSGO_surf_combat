@@ -13,8 +13,10 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-# Pièces de chaque matériau de l'AWP (même table que les cartes d'origine) ; la M9 n'a qu'une pièce, Handle
+# Pièces de chaque série de cartes : AWP (même table que les cartes d'origine), karambit (`MAPS_OF` de
+# assets/karambit_knife/skins/common.py) ; la M9 n'a qu'une pièce, Handle
 AWP_PARTS = json.load(open(os.path.join(ROOT, "assets", "awp", "texture_ids.json")))["_parts"]
+PARTS = {"AWP": AWP_PARTS, "Karambit": {"BLADE": ["Blade", "Frame"], "GRIP": ["Handle", "HandleStuds"]}}
 PROPS = {"Color": "ColorMapContent", "Rough": "RoughnessMapContent", "Metal": "MetalnessMapContent", "Normal": "NormalMapContent"}
 # Carte facultative : masque de lueur (#487, VITRAIL), la lumière émise prend la couleur de ColorMapContent
 OPTIONAL = {"Emissive": "EmissiveMaskContent"}
@@ -22,7 +24,7 @@ OPTIONAL = {"Emissive": "EmissiveMaskContent"}
 
 # Cette méthode permet de lister les pièces d'un viewmodel qui portent les cartes d'un préfixe de texture.
 def parts_of(viewmodel, prefix):
-	return AWP_PARTS.get(prefix, []) if viewmodel == "AWP" else [prefix]
+	return PARTS[viewmodel].get(prefix, []) if viewmodel in PARTS else [prefix]
 
 
 if __name__ == "__main__":

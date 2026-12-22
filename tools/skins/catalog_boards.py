@@ -1,15 +1,16 @@
 """Rendus des skins du catalogue et planches de tri, recomposées depuis les caisses actuelles (#631).
 
-Un rendu par skin, sans titre de caisse : docs/skins/rendus/<awp|m9>_<appearance>.png (AWP de profil gauche, M9 en vue
-« lame », fond transparent recadré). Les planches se recomposent à partir de ces rendus, et suivent donc les caisses de
-ShopCatalog.luau (CRATES, réserve) et les noms d'InventoryRules.luau quand ceux-ci changent.
+Un rendu par skin, sans titre de caisse : docs/skins/rendus/<awp|m9|karambit>_<appearance>.png (AWP de profil gauche,
+M9 en vue « lame », karambit face A, fond transparent recadré). Les planches se recomposent à partir de ces rendus, et
+suivent donc les caisses de ShopCatalog.luau (CRATES, réserve) et les noms d'InventoryRules.luau quand ceux-ci changent.
 
 Usage (depuis la racine du dépôt) :
   uv run --with pillow tools/skins/catalog_boards.py render --glb <m9.glb> [--only pan,zone] [--force]
   uv run --with pillow tools/skins/catalog_boards.py boards <dossier> [--by-weapon]
 `render` ne rend que les skins sans rendu (sauf --only / --force) ; le .glb de la M9 vient de
-tools/preview/fetch_viewmodel.py. `boards` écrit une planche par caisse en vente et une pour la réserve, ou avec
---by-weapon une planche par arme avec tous ses skins, triés par rareté.
+tools/preview/fetch_viewmodel.py, celui du karambit de assets/karambit_knife/skins/build_skin_model.py. `boards` écrit
+une planche par caisse en vente et une pour la réserve, ou avec --by-weapon une planche par arme avec tous ses skins,
+triés par rareté.
 """
 
 import os
@@ -24,7 +25,10 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RENDERS = os.path.join(ROOT, "docs", "skins", "rendus")
 BLENDER = os.environ.get("BLENDER", r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe")
-WEAPONS = {"weapon.awp": ("awp", "AWP", "AWP"), "weapon.m9bayonet": ("m9", "M9Bayonet", "M9")}
+WEAPONS = {"weapon.awp": ("awp", "AWP", "AWP"), "weapon.m9bayonet": ("m9", "M9Bayonet", "M9"),
+	"weapon.karambit": ("karambit", "Karambit", "KARAMBIT")}
+# Vue du catalogue par arme (render_views.py)
+VIEW = {"awp": "profil", "m9": "lame", "karambit": "face_a"}
 RARITIES = [
 	("common", "COMMUN", (150, 160, 172)),
 	("rare", "RARE", (70, 120, 230)),
@@ -85,10 +89,10 @@ def render_one(weapon, appearance, glb):
 			cmd = [BLENDER, "-b", os.path.join(ROOT, "assets", "awp", "AWP.blend"), "--factory-startup", "--python", script,
 				"--", "awp", tex, out, "--views", "profil", "--samples", "32"]
 		else:
-			cmd = [BLENDER, "-b", "--factory-startup", "--python", script, "--", "m9", tex, out, "--glb", glb, "--views",
-				"lame", "--samples", "32"]
+			cmd = [BLENDER, "-b", "--factory-startup", "--python", script, "--", short, tex, out, "--glb", glb, "--views",
+				VIEW[short], "--samples", "32"]
 		subprocess.run(cmd, capture_output=True, check=True)
-		im = Image.open(out + ("_profil.png" if short == "awp" else "_lame.png")).convert("RGBA")
+		im = Image.open(f"{out}_{VIEW[short]}.png").convert("RGBA")
 		bbox = im.getchannel("A").point(lambda a: 255 if a > 8 else 0).getbbox()
 		(im.crop(bbox) if bbox else im).save(render_path(weapon, appearance), optimize=True)
 	return appearance
@@ -101,8 +105,9 @@ def cmd_render(args):
 	os.makedirs(RENDERS, exist_ok=True)
 	todo = [(w, a) for (w, a) in catalog_skins() if (only is None or a in only)
 		and ("--force" in args or only or not os.path.exists(render_path(w, a)))]
-	if any(w == "weapon.m9bayonet" for w, _ in todo) and not glb:
-		sys.exit("--glb <m9.glb> requis pour rendre un skin de la M9")
+	knives = {w for w, _ in todo if w != "weapon.awp"}
+	if knives and (not glb or len(knives) > 1):
+		sys.exit("--glb <couteau.glb> requis pour rendre les skins d'un couteau, un seul couteau à la fois (--only)")
 	with ThreadPoolExecutor(4) as pool:
 		for done in pool.map(lambda t: render_one(t[0], t[1], glb), todo):
 			print("rendu", done)
@@ -147,6 +152,8 @@ def cmd_boards(args):
 		for weapon, (short, _, label) in WEAPONS.items():
 			rarity = {a: r for _, w, c in crates() if w == weapon for r, items in c.items() for a in items}
 			cells = [(skins[k]["rarity"] or rarity.get(k[1], "?"), weapon, k[1]) for k in skins if k[0] == weapon]
+			if not cells:  # arme prête à recevoir des skins mais sans skin au catalogue (karambit, #769)
+				continue
 			cells.sort(key=lambda c: (order.index(c[0]) if c[0] in order else 9, c[2]))
 			board(f"{label} · TOUS LES SKINS", cells, os.path.join(out, f"planche_{short}_tous.jpg"), skins)
 		return
