@@ -374,6 +374,8 @@ peintes), `csgo_preview.py` / `.luau` (aperçu Studio sans publier), `export_csg
   paquet. Pour contrôler la première sortie d'une arme, `CaptureService:CaptureScreenshot` à l'apparition du viewmodel,
   puis les images dans des `ImageLabel`.
 
+- **Brancher de nouvelles pistes** : `install_anims.luau` remplace les seules `Animation` du viewmodel (`docs/animations.md`).
+
 ## Karambit : ancien modèle CGTrader (#695)
 
 **Modèle en jeu jusqu'au 22/12/2026 : le « Karambit knife » de CGTrader, licence Royalty Free** (source, licence et modifications :

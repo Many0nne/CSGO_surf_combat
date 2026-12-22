@@ -898,6 +898,29 @@ qui arrive presque arrêtée sur la première clé. Préférer peu de nœuds ré
 - **Stab, tenue en haut** (7 à 13, couteau hors champ) : bras incliné à 48–56° contre 77° pour la réf., pour garder la
   coupe hors du cadre en prise E centrée.
 
+### Idle plus loin, gestes reportés (23/12, pistes en jeu)
+
+La pose de repos a été recalée sur CS:GO (couteau environ 17 % plus petit, variante C retouchée) et les cinq gestes
+reportés sur elle, validés en vidéo puis publiés. Ids : `export/ids.json`.
+
+**`export/anim_<Piste>.json` et ses `.rbxm` font foi.** Les générateurs plus anciens (`inspect_raccords.py`,
+`stab_descente.py`, `attack_exit.py`, `inspect_track.py`) repartent de l'ancienne Idle : relancer l'un d'eux remet sa
+piste à l'ancienne place. Les scripts du report (`retarget.py`, `fenetres.json`) sont hors dépôt, dans
+`worktrees/.briefs/karambit-695-modele/anim`.
+
+- **Changer d'Idle sans changer le geste** : couteau et bras reculent ensemble le long de la ligne œil → manche, à
+  échelle constante sur toute la piste. Effacer le recul au cœur du geste faisait grossir le couteau quand le coup partait.
+- **Reculer le bras rapproche sa coupe du cadre** : pièce `RightUpperArm` glissée de 0,62 stud dans son axe (au-delà de
+  0,65, un sillon se voit au raccord), et bras incliné de 0,5 à 2,5° sur trois pistes.
+- **Vérifié en jeu** : poses jouées par les assets publiés à ≤ 0,03 stud des vidéos (0,09 au départ de Shoot), durées et
+  marqueurs inchangés.
+- **Défauts gardés (décision de l'utilisateur)** : coupe du bras visible au Stab, manche posé devant le bras sur Equip et
+  Stab.
+- **`install_anims.luau` ne touche pas au Motor6D `Handle`** : son `C1` porte le recalage du mesh CS:GO. L'ancienne version
+  le remettait à la valeur de `rig_knife.json` et décalait le couteau de 0,018 stud.
+- **Mesurer une pose en partie** : `Stop` sur une piste figée (`AdjustSpeed(0)`) ne l'arrête pas, elle reste mélangée à la
+  suivante (50/50, écarts de plusieurs studs). Faire `AdjustSpeed(1)` puis `Stop(0)`, et attendre avant la mesure.
+
 ## MIASMA (#694) : Idle et Equip
 
 Chaîne : `assets/concepts/couteau-miasma/anim/specs_ie1.py` (Idle A, boucle de 8 s) et `specs_ie1b.py <d> A4` (sortie
