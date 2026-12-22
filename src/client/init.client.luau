@@ -35,6 +35,7 @@ local HudToggle = require(script.ui.HudToggle)
 local TouchControls = require(script.ui.TouchControls)
 local Hitmarker = require(script.ui.Hitmarker)
 local KillEffect = require(script.systems.game.KillEffect)
+local BountyMark = require(script.systems.game.BountyMark)
 local PrisonClient = require(script.systems.game.PrisonClient)
 local GameStateController = require(script.systems.game.GameStateController)
 local MenuScene = require(script.systems.game.MenuScene)
@@ -216,6 +217,8 @@ RemoteShotSounds.init(GameStateController.getState)
 FootstepSounds.init(GameStateController.getState)
 -- Flamme de bouche et rayon de leurs tirs, sur leur arme 3P (#54), hors écrans du menu
 ShotEffects.init(GameStateController.getState)
+-- Mise à prix (#825) : traînée rouge et crâne du marqué, en partie seulement
+BountyMark.init(GameStateController.getState)
 -- Musique de fond (#286) : coupée par défaut ; un volume au menu, un en partie, baissée pendant les annonces vocales
 MusicPlayer.init(GameStateController.getState, KillAnnouncer.isSpeaking)
 -- Douilles éjectées à l'ouverture de culasse (#237) : les nôtres héritent de notre vitesse, celles des autres partent

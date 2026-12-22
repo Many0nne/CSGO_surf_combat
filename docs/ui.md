@@ -1033,6 +1033,17 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   Test sans tuer de bot : en contexte `Server`, `ReplicatedStorage.PlayerDied:FireAllClients({ victimId = -1,
   victimName = "Cible", victimIsBot = true, killerId = <UserId>, killerName = "x", killerIsBot = false, weapon = "AWP",
   headshot = false })` compte un kill du joueur (une ligne de kill feed en plus).
+- **Marque de mise à prix (#825, `src/client/systems/game/BountyMark.luau`, réglages dans `BountyMarkRules`)** : vue
+  des autres joueurs, jamais du marqué. Crâne hachuré de la série, en os à **contour noir** (copies noires décalées) :
+  teint en rouge ou avec la seule ombre du HUD, le dessin éclaté ne se reconnaît pas en petit sur un fond clair.
+  Traînée rouge d'impact (`Trail`), qui part du buste. Cachés par le décor (jamais `AlwaysOnTop`) ; le crâne
+  s'éteint en plus si ni la tête ni le corps ne sont en vue (2 rayons, 10 fois par seconde) : il ne dépasse pas d'un
+  muret. De loin, crâne et traînée gardent une taille minimale, en part de la hauteur d'écran. **Piège : le
+  poursuivant.** Une traînée de longueur fixe passe sur la caméra de celui qui suit et lui couvrait jusqu'à la moitié
+  de l'écran : sa durée est bornée pour qu'elle s'efface à 60 % de la distance (`trailLifetime`). Mesuré sur Ski2 :
+  crâne reconnaissable à 400 studs, repérable à 800 dans la brume. Test dans Studio : `BountyId` de
+  ReplicatedStorage (contexte `Server`, id d'un bot, -1…) pose la marque ; `DebugBountyMark` de Workspace (contexte
+  `Client`) change la variante.
 - **Hitmarker (#467, `src/client/ui/Hitmarker.luau`, dessin dans `HitShards.luau`)** : quatre éclats d'impact sur les
   diagonales (le réticule en croix de la lunette reste dégagé), pointe vers le centre, base cassée vers l'extérieur ;
   os à ombre noire de 1 px, comme le texte du HUD. À chaque touche confirmée, ils jaillissent de 4 px vers l'extérieur
