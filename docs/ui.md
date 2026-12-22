@@ -519,7 +519,7 @@ règles d'affichage pures dans `LevelRules` (`gauge`, `gaugeSteps`, `cratesBetwe
 
 - **Barre du menu** (`LevelBadge`, posé par `PodiumBar` devant les monnaies) : bloc jaune incliné « NIV. 12 » (Oswald
   26, texte d'encre, 45 px), puis le titre (Oswald 600 20, blanc) et dessous une jauge de 6 px de haut, de la largeur du
-  titre (80 px au moins ; fond blanc à 15 %, remplissage jaune), de l'XP faite dans le niveau. Masqué tant que
+  titre (64 px au moins ; fond blanc à 15 %, remplissage jaune), de l'XP faite dans le niveau. Masqué tant que
   `AccountXp` n'est pas publié.
 - **Barre qui manque de place** (#821, `PodiumRules.barFit`) : jamais de chevauchement. Le titre et la jauge se masquent
   d'abord (seul « NIV. n » reste), puis, en dernier recours, onglets et bloc de droite rétrécissent ensemble (`UIScale`).

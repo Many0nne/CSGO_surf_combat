@@ -26,7 +26,7 @@ local GAP = 15
 local TITLE_CSS = 20
 local TITLE_HEIGHT = 24
 local GAUGE_HEIGHT = 6
-local COLUMN_MIN = 80 -- largeur minimale de la colonne (jauge lisible sous un titre court)
+local COLUMN_MIN = 64 -- largeur minimale de la colonne (jauge lisible sous un titre court)
 local GAUGE_GAP = 6
 local GAUGE_EMPTY = 0.85 -- fond de la jauge : blanc à 15 %
 
