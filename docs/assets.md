@@ -1003,6 +1003,12 @@ Chaîne dans `assets/karambit_knife/skins/` ; cartes d'un skin (`BLADE_*.png`) d
 - **Essai en jeu sans publier** (mode Edit) : meshs en `EditableMesh` (`CreateMeshPartAsync`), cartes en `EditableImage`
   compressées zstd + base64 dans des `.txt` temporaires de `assets/rbx/Props/`. `CreateSurfaceAppearanceAsync` refuse de
   mélanger image de test et carte publiée : pour cela, cloner la `SurfaceAppearance` et remplacer `ColorMapContent`.
+- **Publié** (créateur 434916384, 2026-12-22) : `Karambit_CG_Blade_Mesh` (Model, `Blade` et `Frame` redépliés)
+  `88891277052755`, posé par `MeshPart:ApplyMesh` sur le viewmodel (mêmes sommets, `Size`, `CFrame` et `PivotOffset`
+  gardés) ; cartes dans `texture_ids_cgtrader.json` (`BLADE`), celles de COUCHANT dans `assets/skins/couchant/ids.json`.
+  Le manche garde l'atlas `Karambit_CG`. Pour réexporter ce seul `.rbxm` sans toucher aux autres : modifier un clone
+  hors des dossiers Rojo, l'envoyer à un `receive.luau` lancé dans un dossier temporaire et terminer par un `/done`
+  différent de `OK` (rien n'est supprimé), puis copier le fichier, Studio libéré.
 - **Blancs peints** : `art_fit.extend` prend tout blanc pour du papier et le bouche avec la couleur voisine ;
   `illustration.py` ne le fait qu'à moins de 12 px du bord, et rogne 4 px de bord adouci (liseré clair au dos sinon).
 - **Mire** (`paint.py … mire`) : fausse illustration quadrillée, réduite à 1493 px et décalée comme par un modèle d'image,
