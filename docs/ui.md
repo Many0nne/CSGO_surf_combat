@@ -518,8 +518,15 @@ règles d'affichage pures dans `LevelRules` (`gauge`, `gaugeSteps`, `cratesBetwe
 `RoundEndRules.levelNote`, testées.
 
 - **Barre du menu** (`LevelBadge`, posé par `PodiumBar` devant les monnaies) : bloc jaune incliné « NIV. 12 » (Oswald
-  26, texte d'encre, 45 px), puis le titre (Oswald 600 20, blanc) et dessous une jauge de 132 × 6 px (fond blanc à 15 %,
-  remplissage jaune) de l'XP faite dans le niveau. Masqué tant que `AccountXp` n'est pas publié.
+  26, texte d'encre, 45 px), puis le titre (Oswald 600 20, blanc) et dessous une jauge de 6 px de haut, de la largeur du
+  titre (64 px au moins ; fond blanc à 15 %, remplissage jaune), de l'XP faite dans le niveau. Masqué tant que
+  `AccountXp` n'est pas publié.
+- **Barre qui manque de place** (#821, `PodiumRules.barFit`) : jamais de chevauchement. Le titre et la jauge se masquent
+  d'abord (seul « NIV. n » reste), puis, en dernier recours, onglets et bloc de droite rétrécissent ensemble (`UIScale`).
+  Les largeurs de référence sont prises à facteur 1 et niveau complet, sinon la barre oscille. Piège : une largeur
+  mesurée sous `UIScale` puis divisée par le facteur bouge de quelques px (arrondi du texte) ; sans hystérésis, la barre
+  change de facteur à chaque frame (vu en 1000 × 940 : 24 000 changements par seconde). Un ancêtre rétréci pose
+  l'attribut `FitScale`, que `UIKit.fitWidth` déduit de ses mesures.
 - **Écran de fin de manche** (`RoundHUD`, `buildResultLevel`/`paintLevel`) : sous les dollars (15 px d'écart), même
   bloc « NIV. n » (39 px), titre (Oswald 600 24), « +N XP » en jaune, jauge de la largeur du tableau (12 px), puis la
   note du passage de niveau en jaune (« NIVEAU 16 ATTEINT », « … · CAISSE BASIQUE À OUVRIR AU SHOP »). La jauge part de

@@ -88,6 +88,42 @@ function PodiumRules.navLeft(barWidth: number, navWidth: number, minLeft: number
 	return math.max(left, minLeft)
 end
 
+-- Remontée minimale du facteur de la barre : en dessous, la différence vient de l'arrondi des largeurs mesurées
+local FIT_HYSTERESIS = 0.04
+-- Marge du seul rétrécissement : arrondi au px réel des largeurs à petite échelle. Pas sur le choix du titre, qui
+-- disparaîtrait alors qu'il tient (1920 x 1080 au shop : 1 px de marge)
+local FIT_SLACK = 14
+
+-- Cette méthode permet de choisir le resserrement de la barre lorsque sa largeur ou celle de son contenu change (px de
+-- maquette) : niveau complet, puis niveau réduit à son bloc, puis facteur de réduction de toute la barre. Renvoie
+-- « réduit » et le facteur. Les largeurs reçues sont ramenées au facteur 1 ; mesurées sous une UIScale, elles bougent de
+-- quelques px avec le facteur `current` : il baisse librement mais ne remonte que de FIT_HYSTERESIS au moins, sinon la
+-- barre oscille.
+function PodiumRules.barFit(
+	available: number,
+	fixed: number,
+	fullLevel: number,
+	compactLevel: number,
+	current: number?
+): (boolean, number)
+	-- Cette méthode permet de garder le facteur appliqué lorsque le facteur voulu ne le dépasse que de peu.
+	local function settle(wanted: number): number
+		if current and wanted > current and wanted - current < FIT_HYSTERESIS then
+			return current
+		end
+		return wanted
+	end
+	if fixed + fullLevel <= available then
+		return false, settle(1)
+	end
+	local need = fixed + compactLevel
+	local compact = compactLevel < fullLevel
+	if need <= available or need <= 0 then
+		return compact, settle(1)
+	end
+	return compact, settle(math.max(math.floor((available - FIT_SLACK) / need * 100) / 100, 0.1))
+end
+
 -- Mot géant du bloc : posé à 90 px du bord du bloc et 45 px sous son haut dans la maquette (D-Podium.html)
 PodiumRules.OUTLINE_INSET = 90
 PodiumRules.OUTLINE_TOP = 45
