@@ -567,7 +567,8 @@ end
 
 -- Cette méthode permet de lire la position et le cap d'un participant à l'instant t lorsque le clip est figé :
 -- interpolés entre les deux relevés qui encadrent t ; nil hors de la piste (au-delà de TRACK_MAX_GAP de ses bords) ou
--- dans un trou de plus de TRACK_MAX_GAP (mort, réapparition).
+-- dans un trou de plus de TRACK_MAX_GAP (mort, réapparition), dont le début tient la dernière position comme en bout de
+-- piste : une victime déjà réapparue au figeage reste visible jusqu'à l'instant de sa mort.
 function HighlightClipRules.trackAt(track: Track, t: number): (Vector3?, number?)
 	local n = track.count
 	if n == 0 or t ~= t then
@@ -597,6 +598,9 @@ function HighlightClipRules.trackAt(track: Track, t: number): (Vector3?, number?
 	local a, b = slot(track, lo), slot(track, hi)
 	local ta, tb = times[a], times[b]
 	if tb - ta > gap then
+		if t - ta <= gap then
+			return track.positions[a], track.yaws[a]
+		end
 		return nil, nil
 	end
 	local alpha = if tb > ta then (t - ta) / (tb - ta) else 0

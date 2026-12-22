@@ -252,6 +252,8 @@ local function setVisible(actor: Actor, visible: boolean)
 		return
 	end
 	actor.visible = visible
+	-- L'arme 3P est remise visible à chaque image par WeaponThirdPersonView : cet attribut la lui fait cacher
+	actor.model:SetAttribute(WeaponThirdPerson.HIDDEN_ATTR, not visible)
 	local modifier = if visible then 0 else 1
 	for _, part in actor.parts do
 		part.LocalTransparencyModifier = modifier

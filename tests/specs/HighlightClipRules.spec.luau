@@ -148,6 +148,8 @@ return function(T, Loader)
 			R.recordTrack(track, 0.05, Vector3.zero, 0)
 			R.recordTrack(track, 3, Vector3.new(50, 0, 0), 0)
 			T.expectEqual(R.trackAt(track, 1.5), nil, "trou de réapparition")
+			T.expect(R.trackAt(track, 0.1) ~= nil, "tenue jusqu'à la mort même si elle a réapparu depuis")
+			T.expectEqual(R.trackAt(track, 2.9), nil, "pas de réapparition en avance")
 			T.expectEqual(R.trackAt(track, 4), nil, "après la piste")
 			T.expectEqual(R.trackAt(track, -1), nil, "avant la piste")
 			T.expect(R.trackAt(track, 3.1) ~= nil, "juste après le dernier relevé")
@@ -414,8 +416,8 @@ return function(T, Loader)
 			local track = R.newTrack()
 			local t = 100
 			while t <= 112 do
-				-- Mort de 104,9 à 105,5 : le deuxième plan commence sans personnage
-				if t < 104.9 or t > 105.5 then
+				-- Mort de 104,5 à 105,5 : le deuxième plan commence sans personnage
+				if t < 104.5 or t > 105.5 then
 					R.recordTrack(track, t, Vector3.new(t, 0, 0), 0)
 				end
 				t += 0.05
