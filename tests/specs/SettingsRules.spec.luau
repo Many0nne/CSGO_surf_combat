@@ -4,13 +4,18 @@ return function(T, Loader)
 	T.describe("SettingsRules.order", function()
 		T.it("range les catégories dans l'ordre de la maquette H-Reglages", function()
 			-- Ordre de construction de SettingsMenu
-			local built = { "GÉNÉRAL", "SOURIS", "MANETTE", "MOUVEMENT", "SON", "TOUCHES", "GRAPHISMES", "VISEUR" }
+			local built =
+				{ "GÉNÉRAL", "SOURIS", "MANETTE", "MOUVEMENT", "SON", "TOUCHES", "GRAPHISMES", "VISEUR", "LUNETTE" }
 			local order = Rules.order(built)
 			local names = {}
 			for i, index in order do
 				names[i] = built[index]
 			end
-			T.expectEqual(table.concat(names, ","), "GÉNÉRAL,GRAPHISMES,MOUVEMENT,SOURIS,MANETTE,SON,TOUCHES,VISEUR")
+			T.expectEqual(
+				table.concat(names, ","),
+				"GÉNÉRAL,GRAPHISMES,MOUVEMENT,SOURIS,MANETTE,SON,TOUCHES,VISEUR,LUNETTE",
+				"LUNETTE, hors maquette, après VISEUR"
+			)
 		end)
 
 		T.it("garde à la fin une catégorie que la maquette ne connaît pas", function()
