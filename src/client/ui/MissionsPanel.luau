@@ -330,8 +330,8 @@ function MissionsPanel.tiles(
 		end)
 	end
 
-	-- Cette méthode permet de dessiner une mission finie : toute la tuile est un bouton jaune incliné RÉCUPÉRER avec ses
-	-- gains, éteint pendant l'écriture.
+	-- Cette méthode permet de dessiner une mission finie : toute la tuile est un bouton jaune incliné, avec le nom de la
+	-- mission, RÉCUPÉRER et ses gains (dessous côte à côte, ou empilés sur un téléphone) ; éteint pendant l'écriture.
 	local function readyTile(tile: Frame, entry: MissionRules.Entry, height: number)
 		local waiting = claiming ~= nil
 		local inset = PodiumRules.skewShift(height)
@@ -344,23 +344,43 @@ function MissionsPanel.tiles(
 			Parent = tile,
 		})
 		local ink = if waiting then PC.Text3 else PC.Ink
+		local stacked = Rules.stacksClaim(scaleOf(frame))
+		-- Marge des textes dans le parallélogramme : son bord haut gauche est rentré, comme son bord bas droit
+		local pad = if stacked then 0 else TILE_PAD - 3
+		local align = if stacked then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left
+		local nameHeight = if stacked then 0.36 else 0.48
+		nameText(entry.mission, {
+			css = TILE_NAME_CSS,
+			TextColor3 = ink,
+			TextXAlignment = align,
+			Position = UDim2.fromOffset(pad, 0),
+			Size = UDim2.new(1, -2 * pad, nameHeight, 0),
+			ZIndex = 4,
+			Parent = holder,
+		})
 		local label = UIKit.podiumText({
 			Name = "Label",
 			Text = "",
 			css = CLAIM_CSS,
 			kind = "display",
 			TextColor3 = ink,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			Position = UDim2.fromOffset(0, 3),
-			Size = UDim2.fromScale(1, 0.5),
+			TextXAlignment = align,
+			Position = UDim2.new(0, pad, nameHeight, 0),
+			Size = UDim2.new(1, -2 * pad, if stacked then 0.3 else 0.44, 0),
 			ZIndex = 4,
 			Parent = holder,
 		})
 		Locale.apply(label, "RÉCUPÉRER")
-		gains(holder, entry.mission, ink, Enum.HorizontalAlignment.Center, {
-			Position = UDim2.fromScale(0, 0.5),
-			Size = UDim2.new(1, 0, 0.5, -6),
-		})
+		gains(
+			holder,
+			entry.mission,
+			ink,
+			if stacked then Enum.HorizontalAlignment.Center else Enum.HorizontalAlignment.Right,
+			{
+				Position = UDim2.new(0, pad, if stacked then 0.65 else nameHeight, 0),
+				Size = UDim2.new(1, -2 * pad, if stacked then 0.33 else 0.44, 0),
+			}
+		)
 		if waiting then
 			return
 		end

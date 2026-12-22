@@ -1965,7 +1965,8 @@ annulée depuis (#791). Leur contenu et leur place sont gardés, les pièces son
 
 - **Lobby** (pied de la colonne de gauche) : en-tête « MISSIONS DU JOUR » et « NOUVELLES DANS 9 H 12 », quatre tuiles de
   363 x 69 px deux par deux (la maquette en a quatre de front : la colonne Podium n'a que 732 px). En cours : nom,
-  « 4 / 10 », gains, barre blanche de 5 px. Finie : toute la tuile devient un bouton jaune incliné RÉCUPÉRER et ses gains.
+  « 4 / 10 », gains, barre blanche de 5 px. Finie : toute la tuile devient un bouton jaune incliné : nom de la mission,
+  puis RÉCUPÉRER et ses gains (empilés sur trois lignes sous l'échelle 0,47, téléphones).
   Récupérée : nom éteint et « Récupéré ✓ ». Quatrième tuile « Finir les trois · +1 caisse basique », puis « À ouvrir au
   shop » (masquée avec le shop). La liste d'amis défile dans ce qui reste.
 - **Au clic** : solde figé, tuile éteinte pendant l'écriture, puis 8 liasses volent de la tuile au solde, qui compte dès la

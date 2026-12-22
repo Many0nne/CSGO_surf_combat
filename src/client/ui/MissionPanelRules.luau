@@ -15,6 +15,8 @@ MissionPanelRules.TOUCH = 40
 MissionPanelRules.TILE_GAP = 6
 -- Sous cette échelle, l'écran est celui d'un téléphone (plancher des textes de la charte, UITheme.Podium.FloorScale)
 MissionPanelRules.SMALL_SCALE = 0.7
+-- Sous cette échelle, RÉCUPÉRER et le gain, au plancher des textes, ne tiennent plus côte à côte dans une tuile
+MissionPanelRules.STACK_SCALE = 0.47
 -- Panneau de Tab : largeur à côté du classement en 16:9, agrandi au plus de BOARD_GROW sur un écran plus long
 MissionPanelRules.BOARD_WIDTH = 339
 MissionPanelRules.BOARD_GROW = 1.4
@@ -29,6 +31,12 @@ function MissionPanelRules.tileHeight(scale: number): number
 		MissionPanelRules.TILE_HEIGHT,
 		MissionPanelRules.TILE_MAX
 	)
+end
+
+-- Cette méthode permet de savoir si une tuile à récupérer empile nom, RÉCUPÉRER et gain sur trois lignes (téléphone), au
+-- lieu du nom au-dessus des deux autres.
+function MissionPanelRules.stacksClaim(scale: number): boolean
+	return scale > 0 and scale < MissionPanelRules.STACK_SCALE
 end
 
 -- Cette méthode permet de donner la hauteur de `count` tuiles rangées par deux lorsque la colonne du lobby se place.
