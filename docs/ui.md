@@ -591,6 +591,12 @@ restriction (#395), de réponse gardée (#400) et d'ouverture de test inchangée
   arme de profil est bien plus longue que haute, elle déborde donc à gauche (bout du canon coupé par la carte) pour
   atteindre la hauteur des images de la maquette. Mesuré sur TREMPE : 121 x 25 px avant, ~138 x 36 après (maquette
   135 x 40). Noms longs : sans la chance, CUIR DE CORDOUE et PIED-DE-POULE tiennent sur leur ligne (vu en Studio).
+  **Couteaux** (`WeaponConfig.Weapons[…].IsMelee`) : zoom ×1, ils restent dans la carte (une pointe qui dépasse fait
+  bizarre, contrairement au canon). **Aperçu au survol** : bulle de 330 x 180 posée sur la page (pas dans la grille, qui
+  la couperait), au-dessus de la carte, avec l'arme en grand dans son skin, son nom et la barre de rareté ; masquée à la
+  sortie, au défilement, au changement de caisse et pendant la roulette ; au doigt, un toucher l'affiche 2,5 s.
+- **Cadrage de la caisse** : calculé sur les huit coins de la boîte projetés sur les axes de la caméra (marge de 6 %).
+  L'ancienne sphère englobante resserrée à 72 % coupait le coin avant bas d'une caisse vue de trois quarts, de haut.
 - **Coût de construction** (#730, Studio, temps Lua mesuré par `os.clock`, instrumentation retirée) : grille faite au
   premier affichage d'une caisse, 41 cartes en 28,5 ms, 47 en 32,9 ms (10 cartes avant : 5,4 à 10,5 ms) ; bande de la
   roulette 17,9 à 22,3 ms (avant 8,9 à 26,0 ms : toujours 33 cartes). Durées d'image non mesurables dans ce Studio

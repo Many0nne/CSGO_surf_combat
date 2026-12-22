@@ -12,6 +12,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AnalyticsRules = require(Shared:WaitForChild("AnalyticsRules"))
@@ -22,6 +23,7 @@ local NetworkProtocol = require(Shared:WaitForChild("NetworkProtocol"))
 local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local WalletRules = require(Shared:WaitForChild("WalletRules"))
+local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
 local CrateModel = require(script.Parent.Parent.systems.game.CrateModel)
 local LocalInventory = require(script.Parent.Parent.systems.inventory.LocalInventory)
 local LocalWallet = require(script.Parent.Parent.systems.inventory.LocalWallet)
@@ -65,7 +67,7 @@ local ART_RIGHT = 105
 local ART_TOP = 123
 local ART_SIZE = Vector2.new(570, 330)
 local ART_ROTATION = -5
-local CRATE_FILL = 0.72 -- part de la sphère englobante gardée au cadrage d'une caisse
+local CRATE_MARGIN = 1.06 -- marge autour de la caisse cadrée (coins de la boîte projetés), sans la couper
 -- Fiche (ancrée à droite 66, haut 468, 840 px, alignée à droite)
 local INFO_RIGHT = 66
 local INFO_TOP = 468
@@ -133,6 +135,16 @@ local CARD_ART_ZOOM = 1.5
 local CARD_ART_SHIFT = 0
 local CARD_AMBIENT = Color3.fromRGB(215, 215, 215)
 local CARD_LIGHT = Color3.fromRGB(255, 255, 255)
+-- Bulle d'aperçu au survol d'une carte (arme en grand dans son skin, 330 x 165 au-dessus de la carte)
+local PREVIEW_WIDTH = 330
+local PREVIEW_HEIGHT = 180
+local PREVIEW_PAD = 12
+local PREVIEW_NAME = 27
+local PREVIEW_TEXT_CSS = 20
+local PREVIEW_GAP = 6
+local PREVIEW_EDGE = 9
+local PREVIEW_FILL = 0.08 -- encre à 92 %
+local PREVIEW_TOUCH_TIME = 2.5 -- au doigt, la bulle se masque seule
 local CARD_MISSING = 0.45 -- skin pas encore possédé : rendu à 55 %
 local CHECK_SIZE = 18
 local CHECK_RIGHT = 18
@@ -178,6 +190,8 @@ local crateArts: { [number]: GuiObject } = {}
 local contents: { [number]: Content } = {}
 local artHolder: Frame
 local contentHolder: Frame
+local preview: Frame? -- bulle d'aperçu d'un skin, posée sur la page (une seule, réutilisée)
+local previewToken = 0 -- invalide le masquage différé d'un doigt lorsqu'une autre bulle s'affiche
 local tagBox: Frame
 local tagLabel: TextLabel
 local nameLabel: TextLabel
@@ -247,10 +261,26 @@ local function drawCrate(parent: GuiObject, index: number): ViewportFrame
 	local fov = 28
 	local aspect = parent.AbsoluteSize.X / math.max(parent.AbsoluteSize.Y, 1)
 	aspect = if aspect > 0 and aspect < 100 then aspect else 1.6
-	-- La sphère englobante laisse une large marge autour d'une caisse plus large que haute : resserrée pour qu'elle
-	-- remplisse son cadre comme les images de la maquette
-	local radius = size.Magnitude / 2 * CRATE_FILL
-	local distance = radius / math.tan(math.rad(fov / 2)) * math.max(1, 1.15 / aspect)
+	-- Les huit coins de la boîte, projetés sur les axes de la caméra, donnent la place réelle de la caisse : la sphère
+	-- englobante resserrée coupait le bas (coin avant) d'une caisse vue de trois quarts, de haut
+	local look = -direction
+	local right = look:Cross(Vector3.yAxis).Unit
+	local up = right:Cross(look).Unit
+	local halfWidth, halfHeight, halfDepth = 0, 0, 0
+	for x = -1, 1, 2 do
+		for y = -1, 1, 2 do
+			for z = -1, 1, 2 do
+				local corner = cf:VectorToWorldSpace(Vector3.new(x, y, z) * size / 2)
+				halfWidth = math.max(halfWidth, math.abs(corner:Dot(right)))
+				halfHeight = math.max(halfHeight, math.abs(corner:Dot(up)))
+				halfDepth = math.max(halfDepth, math.abs(corner:Dot(look)))
+			end
+		end
+	end
+	local tanHalf = math.tan(math.rad(fov / 2))
+	-- Distance au centre : les coins les plus proches de la caméra paraissent plus grands, d'où la demi-profondeur ajoutée
+	-- avant de dimensionner (un coin à (d - p) du capteur occupe halfHeight / (d - p))
+	local distance = math.max(halfHeight / tanHalf, halfWidth / (tanHalf * aspect)) * CRATE_MARGIN + halfDepth
 	local camera = UIKit.create("Camera", {
 		FieldOfView = fov,
 		CFrame = CFrame.lookAt(center + direction * distance, center),
@@ -497,6 +527,92 @@ local function snapToRows(frame: ScrollingFrame, lines: number)
 	end)
 end
 
+-- Cette méthode permet de masquer la bulle d'aperçu d'un skin lorsque le pointeur quitte la carte, que la grille défile
+-- ou que la caisse change.
+local function hidePreview()
+	previewToken += 1
+	if preview then
+		preview.Visible = false
+	end
+end
+
+-- Cette méthode permet d'afficher au-dessus d'une carte la bulle d'aperçu (arme en grand dans son skin, nom, barre de
+-- rareté) lorsque le pointeur survole cette carte ou que le doigt la touche (masquée seule après PREVIEW_TOUCH_TIME) ;
+-- la bulle, posée sur la page, n'est pas coupée par la grille qui défile.
+local function showPreview(card: Frame, row: ShopCatalog.Row, artSkin: string?, rarityColor: Color3)
+	previewToken += 1
+	local mine = previewToken
+	if not preview then
+		preview = UIKit.frame({
+			Name = "SkinPreview",
+			BackgroundColor3 = PC.Ink,
+			BackgroundTransparency = PREVIEW_FILL,
+			Size = UDim2.fromOffset(PREVIEW_WIDTH, PREVIEW_HEIGHT),
+			Visible = false,
+			ZIndex = 30,
+			Parent = page.root,
+		})
+	end
+	local bubble = preview :: Frame
+	bubble:ClearAllChildren()
+	UIKit.frame({
+		Name = "RarityBar",
+		BackgroundColor3 = rarityColor,
+		Size = UDim2.new(0, CARD_BAR, 1, 0),
+		ZIndex = 31,
+		Parent = bubble,
+	})
+	local art = UIKit.frame({
+		Name = "Art",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(PREVIEW_PAD + CARD_BAR, PREVIEW_PAD),
+		Size = UDim2.fromOffset(
+			PREVIEW_WIDTH - 2 * PREVIEW_PAD - CARD_BAR,
+			PREVIEW_HEIGHT - 2 * PREVIEW_PAD - PREVIEW_NAME
+		),
+		ZIndex = 31,
+		Parent = bubble,
+	})
+	local viewport =
+		UIKit.weaponSilhouette(art, row.viewmodel, art.Size.X.Offset / art.Size.Y.Offset, true, artSkin, true, true)
+	viewport.ZIndex = 31
+	viewport.Ambient = CARD_AMBIENT
+	viewport.LightColor = CARD_LIGHT
+	UIKit.podiumText({
+		Name = "Name",
+		Text = string.upper(row.name),
+		css = PREVIEW_TEXT_CSS,
+		FontFace = PF.BodyBold,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, PREVIEW_PAD + CARD_BAR, 1, -PREVIEW_PAD),
+		Size = UDim2.new(1, -(2 * PREVIEW_PAD + CARD_BAR), 0, PREVIEW_NAME),
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 32,
+		Parent = bubble,
+	})
+	-- Position dans les unités de la page (UIScale) : centrée sur la carte, au-dessus, retenue dans la page
+	local root = page.root
+	local scale = card.AbsoluteSize.X / math.max(card.Size.X.Offset, 1)
+	scale = if scale > 0 then scale else 1
+	local center = (card.AbsolutePosition + card.AbsoluteSize / 2 - root.AbsolutePosition) / scale
+	local rootWidth = root.AbsoluteSize.X / scale
+	local x = math.clamp(
+		center.X - PREVIEW_WIDTH / 2,
+		PREVIEW_EDGE,
+		math.max(rootWidth - PREVIEW_WIDTH - PREVIEW_EDGE, PREVIEW_EDGE)
+	)
+	local y = math.max(center.Y - card.AbsoluteSize.Y / scale / 2 - PREVIEW_HEIGHT - PREVIEW_GAP, PREVIEW_EDGE)
+	bubble.Position = UDim2.fromOffset(x, y)
+	bubble.Visible = true
+	if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then
+		task.delay(PREVIEW_TOUCH_TIME, function()
+			if mine == previewToken then
+				hidePreview()
+			end
+		end)
+	end
+end
+
 -- Cette méthode permet de construire la grille des cartes d'une caisse (barre de rareté, rendu de l'arme habillée,
 -- nom, coche ; chances par rareté dans la légende, pas par skin, #730) lorsque cette caisse s'affiche la première fois ;
 -- gardée ensuite. Au-delà de deux rangées, la grille défile.
@@ -523,6 +639,7 @@ local function buildContent(index: number): Content
 	})
 	local content: Content = { frame = frame, cards = {}, cuts = {}, skins = {} }
 	snapToRows(frame, lines)
+	frame:GetPropertyChangedSignal("CanvasPosition"):Connect(hidePreview)
 	if not crate then
 		return content
 	end
@@ -558,8 +675,11 @@ local function buildContent(index: number): Content
 		-- Rendu agrandi de CARD_ART_ZOOM autour de la place de la maquette, calé à droite (crosse au bord droit) : une arme
 		-- de profil est bien plus longue que haute, il faut qu'elle déborde à gauche (bout du canon coupé par la carte)
 		-- pour atteindre la hauteur des images de la maquette
-		local artWidth = (width - CARD_ART_LEFT - CARD_TEXT_INSET) * CARD_ART_ZOOM
-		local artHeight = CARD_ART_HEIGHT * CARD_ART_ZOOM
+		-- Un couteau reste dans sa carte (zoom 1) : sa pointe qui dépassait faisait bizarre, contrairement au canon d'une arme
+		local weaponCfg = WeaponConfig.Weapons[row.viewmodel]
+		local zoom = if weaponCfg and weaponCfg.IsMelee then 1 else CARD_ART_ZOOM
+		local artWidth = (width - CARD_ART_LEFT - CARD_TEXT_INSET) * zoom
+		local artHeight = CARD_ART_HEIGHT * zoom
 		local art = UIKit.frame({
 			Name = "Art",
 			BackgroundTransparency = 1,
@@ -611,6 +731,16 @@ local function buildContent(index: number): Content
 			ZIndex = 6,
 			Parent = check,
 		})
+		-- Aperçu en grand au survol (souris) ou au toucher (doigt)
+		card.MouseEnter:Connect(function()
+			showPreview(card, row, artSkin, rarity.text)
+		end)
+		card.MouseLeave:Connect(hidePreview)
+		card.InputBegan:Connect(function(input: InputObject)
+			if input.UserInputType == Enum.UserInputType.Touch then
+				showPreview(card, row, artSkin, rarity.text)
+			end
+		end)
 		table.insert(content.cards, { skin = row.skin, art = viewport, check = check })
 		table.insert(content.skins, row.skin)
 	end
@@ -680,6 +810,7 @@ local function paintCrate()
 	if not crate then
 		return
 	end
+	hidePreview()
 	local currency = currencyOf(current)
 	local slabColor = SLAB_COLOR[currency] or P.Slab.ShopGems
 	page.slab.setColor(slabColor)
@@ -749,6 +880,7 @@ end
 -- couche plein écran, leurs rendus ne coûtent rien) ou de la rendre lorsque la roulette commence ou se termine.
 local function setRolling(value: boolean)
 	opening = value
+	hidePreview()
 	infoFrame.Visible = not value
 	artHolder.Visible = not value
 	contentHolder.Visible = not value
