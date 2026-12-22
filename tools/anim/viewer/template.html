@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<!-- Page générée par tools/anim/viewer/make_viewer.py : ne pas modifier à la main. -->
+<style>
+	:root { --bg: #15181c; --panel: #1f242a; --line: #353d46; --text: #e9edf0; --muted: #98a4ae; --accent: #f0b24a; --us: #5fb6e8; }
+	* { box-sizing: border-box; }
+	body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.35 system-ui, sans-serif; }
+	#top, #controls { padding: 6px 8px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+	button, select, .file { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px 9px; min-height: 28px; cursor: pointer; }
+	button:hover, .file:hover { border-color: var(--muted); }
+	button:focus-visible, select:focus-visible, input:focus-visible, .file:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+	button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #1a1408; }
+	.group { display: inline-flex; }
+	.group button { border-radius: 0; margin-left: -1px; }
+	.group button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+	.group button:last-child { border-radius: 0 4px 4px 0; }
+	label { color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+	.file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+	#stage { display: grid; gap: 6px; justify-content: center; padding: 0; }
+	#stage[data-mode="cote"] { grid-template-columns: var(--w) var(--w); }
+	#stage[data-mode="pile"], #stage[data-mode="seul"], #stage[data-mode="superpose"] { grid-template-columns: var(--w); }
+	#stage[data-mode="seul"] .ref { display: none; }
+	#stage[data-mode="superpose"] .view { grid-area: 1 / 1; }
+	#stage[data-mode="superpose"] .ref { z-index: 1; pointer-events: none; background: none; }
+	#stage[data-mode="superpose"] .ref .tag { top: auto; bottom: 0; }
+	.view { position: relative; aspect-ratio: 16 / 9; width: var(--w); background: #000; overflow: hidden; }
+	.view canvas, .view video { display: block; width: 100%; height: 100%; object-fit: fill; }
+	.view video { position: absolute; inset: 0; opacity: 0; }
+	.tag { position: absolute; top: 0; left: 0; padding: 2px 7px; background: rgba(12, 15, 18, .72); font-variant-numeric: tabular-nums; }
+	.tag b { font-weight: 600; }
+	.us b { color: var(--us); }
+	.ref b { color: var(--accent); }
+	.tag span { color: #c9d2d9; margin-left: 6px; }
+	#controls { flex-direction: column; align-items: stretch; }
+	.row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+	#timeline { position: relative; height: 30px; }
+	#marks i { position: absolute; display: block; }
+	#marks .us { top: 0; height: 4px; background: var(--us); }
+	#marks .ph { top: 7px; height: 4px; background: var(--accent); border-right: 2px solid var(--bg); }
+	#cursor { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; pointer-events: none; }
+	#bar { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+	#timeline::before { content: ""; position: absolute; left: 0; right: 0; bottom: 4px; height: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+	#timeline:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+	#play { min-width: 74px; font-weight: 600; }
+	#time { font-variant-numeric: tabular-nums; min-width: 200px; }
+	#phase { color: var(--accent); min-height: 2.7em; }
+	#err { background: #58201c; padding: 6px 10px; margin: 0; }
+	[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="top">
+	<div class="group" id="tracks" role="group" aria-label="Animation"></div>
+	<label>Référence <select id="refSel"></select></label>
+	<label class="file">Ouvrir un .rbxm<input type="file" id="file" accept=".rbxm" multiple></label>
+</div>
+<p id="err" role="alert" hidden></p>
+<div id="stage">
+	<div class="view ref"><video id="ref" muted playsinline preload="auto"></video><canvas id="refView"></canvas><div class="tag"><b id="refTitle"></b><span id="refNote"></span></div></div>
+	<div class="view us"><canvas id="gl"></canvas><div class="tag"><b id="usTitle"></b><span id="usNote"></span></div></div>
+</div>
+<div id="controls">
+	<div id="timeline"><div id="marks"></div><div id="cursor"></div><input type="range" id="bar" aria-label="Temps"></div>
+	<div class="row">
+		<button id="prev" title="Image précédente (←, Maj : 6 images)">− 1 image</button>
+		<button id="play" title="Lecture (Espace)">Lecture</button>
+		<button id="next" title="Image suivante (→, Maj : 6 images)">+ 1 image</button>
+		<div class="group" id="speeds" role="group" aria-label="Vitesse">
+			<button value="1" aria-pressed="true">×1</button><button value="0.5" aria-pressed="false">×0,5</button><button value="0.25" aria-pressed="false">×0,25</button><button value="0.1" aria-pressed="false">×0,1</button>
+		</div>
+		<label><input type="checkbox" id="loop" checked> boucle</label>
+		<span id="time"></span>
+	</div>
+	<div id="phase"></div>
+	<div class="row">
+		<div class="group" id="views" role="group" aria-label="Caméra">
+			<button value="jeu" aria-pressed="true">Caméra du jeu</button><button value="libre" aria-pressed="false">Caméra libre</button>
+		</div>
+		<div class="group" id="layouts" role="group" aria-label="Disposition">
+			<button value="auto" aria-pressed="true">Auto</button><button value="cote" aria-pressed="false">Côte à côte</button><button value="pile" aria-pressed="false">Empilé</button><button value="superpose" aria-pressed="false">Superposé</button>
+		</div>
+		<label id="mixBox" hidden>référence <input type="range" id="mix" min="0" max="1" step="0.05" value="0.5"></label>
+		<label>Décalage de la référence <button id="offMinus" aria-label="Avancer la référence d'une image">−</button><output id="offsetOut"></output><button id="offPlus" aria-label="Retarder la référence d'une image">+</button></label>
+	</div>
+</div>
+<script type="application/json" id="data">__DATA__</script>
+<script>__SCRIPT__</script>
+</body>
+</html>
