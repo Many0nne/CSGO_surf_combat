@@ -1,9 +1,740 @@
 # Direction artistique de l'interface
 
-Référence pour tout nouvel écran. La direction est appliquée à tous les écrans existants : accueil, Infos, Réglages, Feedback,
-HUD de partie (vitesse, barre d'armes, timer, classement), réapparition et fin de round (#117).
+Référence pour tout nouvel écran. **Charte « Podium »** (refonte #792, décembre 2026, section suivante) : tous les
+écrans des 19 maquettes y sont passés, chacun validé en jeu par l'utilisateur. Deux éléments du shop sans maquette
+gardent l'habillage d'avant, en attendant #800 : la fenêtre des packs de gemmes et la récompense du jour. La section
+« Ligne de mire » plus bas garde l'historique et les pièges encore valables (salle du shop, ouverture 3D, achat).
 
-## La direction : « Ligne de mire »
+## Charte « Podium » (étape 1 : socle et Inventaire)
+
+Spec complète, maquettes et sources HTML (hors dépôt) : `worktrees/.briefs/da-podium/` (`LISEZMOI.md`, `tokens.json`,
+`maquettes/*.png`, `ecrans-html/*.html`, qui se lisent comme une spec). La refonte précédente (#772, « rendu jugé mauvais en
+jeu ») a été annulée par #791 ; son code reste sur `origin/archive/refonte-ui-772`, à titre de comparaison seulement.
+
+- **Principe** : menus pleins écrans sur fond d'encre ; colonne à gauche (x 48), grand bloc de couleur incliné à droite,
+  rayé, avec un mot géant en contour répété trois fois, filet jaune entre les deux. Un seul signal, le jaune `#FFD60A` :
+  actif, sélection, action principale, jamais décoratif. Tout est incliné de −12° (blocs, boutons, pastilles), le texte
+  reste droit.
+- **Jetons** : `UITheme.Podium` (couleurs, raretés avec couleur du texte, du bloc et nombre de losanges, couleurs de bloc
+  par écran, polices, cotes). Polices : Oswald 500/600/700 (titres, onglets, boutons, chiffres, capitales) et Roboto
+  Condensed 400/500/700 (texte courant).
+- **Échelle** (`UIKit.podiumRoot`, `PodiumRules.scale`) : une seule `UIScale` = min(largeur / 1920, hauteur / 1080) ; toutes
+  les cotes en Offset de la maquette 1080p. Chaque bloc s'ancre à son bord : la barre s'étire, le bloc part de son pied
+  (x 840) et s'allonge jusqu'au bord droit (21:9 : plus long ; 16:10 : échelle par la largeur, bloc prolongé en bas).
+- **Un px CSS n'est pas un TextSize** (mesuré dans Studio, `GetTextBoundsAsync` contre la maquette) : Roblox dessine
+  Oswald 1,45 fois plus petit et Roboto Condensed 1,13 fois. `UIKit.podiumText({ css = …, kind = "display" | "body" })`
+  convertit ; au-delà de TextSize 100 (plafond Roblox), une `UIScale` « PodiumGrow » agrandit le texte (sa `Size` doit
+  être en Offset). **Piège : un texte agrandi est flou** (#802, mesuré sur les bords d'un « I » Oswald 700) : Roblox
+  dessine un texte à sa taille finale à l'écran (TextSize 50 sous une UIScale de 2 = net comme TextSize 100), mais jamais
+  au-delà d'environ 100 px ; au-dessus, la UIScale étire une image de 100 px (bords de 2 à 3 px au lieu de 1).
+  `TextScaled`, `UITextSizeConstraint` et `<font size>` en RichText plafonnent pareil. Un gros titre fixe se pose donc en
+  image : « SURF FFA » du lobby (`tools/ui/make_title_image.py`, ci-dessous). Les gros titres dynamiques passent par la
+  police bitmap de `UIKit.podiumTitle` (#803, section « Gros titres en image » ci-dessous). Pas d'interlettrage dans Roblox : les textes à +0,04 à +0,12 em sont 5 à 8 % moins larges que la
+  maquette (accepté). Plancher : sous l'échelle 0,7, un texte de 16 px ne descend plus sous 11,2 px réels
+  (`PodiumRules.flooredCss`, sans saut de taille à 0,7).
+- **Inclinaison** (`UIKit.slant`) : un rectangle tourné de 12° dans un cadre `ClipsDescendants` qui le coupe en haut et en
+  bas donne un parallélogramme exact, de toute taille, sans image à publier (un `ClipsDescendants` non tourné découpe
+  bien ses enfants tournés). La boîte droite (`Size`) est celle du CSS ; le parallélogramme la déborde de la moitié de son
+  décalage, comme un `skewX(-12deg)` centré. Contour : `Stroke` (côtés par `UIStroke`, haut et bas par deux filets).
+  Grand bloc (`UIKit.podiumSlab`) : rectangle tourné dont le bord gauche passe par son pied, rayures enfants du rectangle
+  (donc inclinées comme la maquette), filet jaune de même, mot géant droit (`UIStroke` sur un texte à
+  `TextTransparency` 1, contour blanc à 16 %). Coin coupé (`UIKit.cutCorner`) : carré tourné de 45° à la couleur du fond.
+  Losanges de rareté (`UIKit.diamonds`) : carrés tournés, vide pour d'origine.
+- **Piège : pas de taille automatique autour d'un élément incliné.** Ses cadres sont en Scale : un parent en
+  `AutomaticSize` grandissait sans fin (l'onglet INVENTAIRE faisait 800 px). Caler la largeur sur le contenu avec
+  `UIKit.fitWidth(cible, source, marge)`.
+- **Barre du haut** (`PodiumBar`, sur toutes les pages du menu, `ScreenGui` `MenuTabs`) : encre, 96 px, zone des
+  boutons Roblox libre (le titre « SURF FFA » est retiré), onglets INVENTAIRE · (SHOP avec `SHOP_ENABLED`) · INFOS ·
+  APPRENDRE · JOUER · RÉGLAGES · FEEDBACK. **Groupe d'onglets centré sur l'écran** (JOUER compris ; écart voulu par
+  l'utilisateur, la maquette le pose à x 402) : le solde à droite ne le décale pas. Il ne se décale que du minimum pour
+  rester à 30 px de la zone des boutons Roblox (x 285, ou leur bord réel `GuiService.TopbarInset` s'il est plus loin à
+  petite échelle) et du solde (`PodiumRules.navLeft`, testé) ; la racine faisant toujours au moins 1920 px de maquette de
+  large, cela n'arrive pas en 16:9, 16:10, 4:3 ni 21:9 aujourd'hui. Mesuré dans Studio (centre du groupe / largeur de
+  l'écran) : 50,0 % en 16:9, 49,9 % en 16:10, 50,0 % en 21:9 (44,7 %, 45,1 % et 34,1 % à x 402). Onglet ouvert en blanc
+  souligné d'un trait jaune incliné de 6 px ; JOUER en bloc jaune, cerné d'encre puis de blanc quand le lobby est
+  ouvert. Dollars à droite, liasse de billets d'avant la refonte (#752, 36 px, `UIKit.podiumCurrency` ; retour de
+  l'utilisateur #802 : le rectangle vert 24 x 16 de la maquette « n'est pas l'icône d'avant ») ; gemmes seulement avec `SHOP_ENABLED` (décision de l'utilisateur). Message ponctuel
+  (`MainMenu.showNotice`) sous la barre, sur une pastille d'encre. Écart accepté : pas d'interlettrage.
+
+## Gros titres en image (#803)
+
+Un texte Podium qui peut dépasser 100 px à l'écran se pose par `UIKit.podiumTitle` (mêmes props que `podiumText`) :
+au-delà du plafond, une ImageLabel par lettre, découpée dans une police bitmap ; en dessous, texte natif inchangé.
+Utilisé par : nom du skin de l'Inventaire (x 2,26) et son ombre, vainqueur de fin de round (x 2,26), nom de la map à
+l'arrivée et son ombre (x 2,09), nom du skin du résultat d'ouverture (x 2,09), nom de la caisse du shop et son ombre
+(x 1,74), « ÉLIMINÉ » de l'écran de mort (x 1,74), « MENU » du menu en partie (x 1,39), nom de la caisse de la
+roulette (x 1,04), nom du tueur et map suivante des rejeux (`HighlightPlayer`, x 1,57 et x 1,22). Le compte à rebours
+de mort (x 1,04) reste en texte natif : sa pulsation (UIScale 1,4 → 1 chaque seconde) le ferait basculer d'un rendu à
+l'autre en pleine animation près du plafond.
+
+- **Planche** : `tools/ui/make_glyph_sheet.py` (Oswald 700 de Studio, 312 px par em = 2 fois le plus gros titre 1080p,
+  net jusqu'en 4K) écrit `assets/ui/glyphs/glyphs-N.png` (4 planches de 1024 px, Roblox réduit au-delà) et
+  `src/client/ui/PodiumGlyphs.luau` (rectangles, avances, 1196 paires crénées relevées par HarfBuzz : Pillow ignore le
+  crénage d'Oswald, Roblox l'applique). 80 caractères : A-Z, 0-9, accents du français, ponctuation des titres, espaces.
+  Pas de minuscules (titres en capitales). Planches publiées en Decal, ids des images reportés à la main dans
+  `PodiumGlyphs.sheets` (régénérer remet des 0 : les recopier ou republier, docs/assets.md).
+- **Mise en page** : `PodiumGlyphRules` (règle pure, `PodiumGlyphRules.spec`) : avances, crénage, troncature en « … »
+  (`TextTruncate`), alignement comme un TextLabel. **em Roblox = 0,6805 x TextSize** (avances de `GetTextBoundsAsync` à
+  TextSize 50, 73 et 100, constantes à 0,05 % près ; ni 1 / (ascendante − descendante) = 0,675, ni 1 / 1,45) ; la
+  hauteur ascendante + descendante de la police est centrée sur la ligne (bas du « H » à 80,8 % du TextSize). Contrôle :
+  « H » natif et en image superposés au px près à x 2,26.
+- **Bascule** : seulement si TextSize x agrandissement total (racine Podium x PodiumGrow, lu sur un côté de taille fixe
+  en Offset, `AutomaticSize` X accepté) dépasse 100 **unités d'interface** (mesuré à l'échelle Windows 125 % : un « I »
+  à TextSize 100, soit 125 px physiques, a des bords de 1 px ; flou dès x 1,1). Aussi : police Oswald 700 droite, pas de
+  RichText ni de TextWrapped, toutes les lettres dans la planche, et planches chargées (`ContentProvider:PreloadAsync`
+  au premier titre posé : sans cela, le titre resterait vide le temps du téléchargement). Sinon, texte natif, sans
+  erreur (minuscule, « ™ », U+202F…). Le texte natif est masqué par un `UIGradient` entièrement transparent (« PodiumGlyphMask »), pas par sa
+  transparence (les fondus la pilotent) ni par `MaxVisibleGraphemes` (taille automatique). Les lettres suivent
+  `TextColor3` et `TextTransparency` du label ; `UIKit.fadeIn` les saute (attribut `PodiumGlyph`).
+- **Piège : un Offset de UDim2 est entier.** `UDim2.fromOffset(3,49 ; 24,92)` pose (3 ; 24) : les lettres glissaient
+  d'1 px avant agrandissement (2,8 px à l'écran). Elles sont posées en Scale de la boîte du label.
+- **Écart accepté** : un mot en image fait 0,4 à 1,4 % de plus en largeur que l'ancien texte natif étiré (le natif est
+  un rendu de 100 px agrandi, l'image suit le dessin de la police) : 3 px sur 430 pour l'Inventaire.
+- **Coût** : 40 µs par mise en page d'un titre (lettres posées), 0,2 ms à la création ; 1 cadre, 1 UIGradient et 1
+  ImageLabel par lettre (réutilisées) par label, 42 instances pour 12 titres au lancement. Ouverture de l'Inventaire
+  (240 frames, Studio) : pire frame 20,0 ms en image contre 20,1 ms en natif, médiane 16,7 ms dans les deux cas.
+  `FrameProbe` ne mesure rien au menu (il attend le personnage) : relevé des frames par `RenderStepped`.
+- **Debug** : `workspace:SetAttribute("DebugNativeTitles", true)` (contexte Client) rend tous les gros titres au texte
+  natif agrandi, pour les captures avant/après ; nil pour revenir aux images.
+- **Reste flou** : le mot géant en contour du grand bloc (x 4,6, `UIStroke` sur texte transparent), la planche n'ayant
+  que des lettres pleines : #807.
+
+## Inventaire (charte Podium)
+
+Onglet INVENTAIRE (ex-ARMES ; page d'accueil du menu jusqu'à l'étape Lobby, qui l'a remplacée par le lobby). Clé de page
+`inventory` (`MainMenu`), écran analytics `menu_home` gardé. Code : `src/client/ui/InventoryScreen.luau`, règles pures
+`InventoryScreenRules` (tri, filtres, compteurs, noms ; testées). Maquette : `D-Podium.png`, cotes `D-Podium.html`.
+
+- **Fond opaque** : la scène 3D de l'accueil n'est plus rendue sur cette page (`MenuScene.setHidden` : la caméra regarde
+  le ciel au-dessus de la copie de la map ; la sortir du workspace coûterait ~0,1 s à chaque changement d'onglet). Les
+  autres pages retrouvent le personnage, déjà recentré, qui tient le sniper équipé.
+- **Colonne** (x 48, y 126, 750 px) : « INVENTAIRE » et le compte (« 25 skins · AWP » ; plusieurs couteaux : « · COUTEAU ») ;
+  emplacements inclinés SNIPER et COUTEAU (TENUE en 3e avec `OUTFITS_ENABLED`) : actif en blanc à texte d'encre,
+  numéro, nom, skin équipé (« Irezumi » ; plusieurs couteaux : « M9 Bayonet Couchant ») et son rendu ; filtres Tous puis
+  ◆◆◆◆ à ◆ avec leur compteur, trait jaune sous l'actif ; grille de 3 cartes de 135 px qui défile (coin haut droit coupé de
+  24 px, barre de rareté de 6 px à gauche, rendu, nom, losanges, pastille ÉQUIPÉ jaune ; regardée : fond plus clair et
+  anneau blanc de 3 px, prolongé le long du coin coupé par `UIKit.cutCornerEdge` (#802 : les deux bouts se rejoignent) ;
+  survol : fond `CardHover`, carte levée de 3 px). Pas de bandeau CAISSES tant que `SHOP_ENABLED`
+  est faux.
+- **Ordre** (décision de l'utilisateur) : les d'origine, l'équipée, puis du plus rare au plus courant, ordre du catalogue
+  à rareté égale. **Couteaux** (décision du 18/12) : une seule grille, une carte d'origine par couteau possédé, nommée par
+  le modèle (KARAMBIT, M9 BAYONET…), puis leurs skins.
+- **Bloc et fiche** : bloc à la couleur de la rareté du skin regardé, son nom en mot géant ; rendu de l'arme (1020 x 330 à
+  x 900, y 285, tourné de −7°, cadre agrandi de 9 % pour compenser la marge du rendu) ; en bas à droite (66 / 60) :
+  pastille d'encre à 82 % « ◆◆◆ EXCEPTIONNEL · AWP », nom en Oswald 156 à ombre, puis ✓ ÉQUIPÉ (contour blanc, encre à
+  55 %) ou ÉQUIPER (jaune). Un nom trop long (CUIR DE CORDOUE) rétrécit pour tenir en 920 px, à droite du bord du bloc.
+- **Rendus** (`UIKit.weaponSilhouette`, `mirrored`) : armes vues de l'autre face, **canon à gauche** comme toutes les
+  images de la maquette, lumière venue de la caméra (la lumière par défaut éclairait l'autre face). Grand rendu et
+  emplacements avec un ciel neutre (`UIKit.addEnvironmentSky`, piste de #772 : sans `Sky`, skins plats et flous) ; les
+  cartes n'en ont pas (coût par image). **Karambit couché sur les cartes et l'emplacement** (`lie`, retour de
+  l'utilisateur : debout, il paraissait plus petit et plus loin que les autres couteaux) : une arme plus haute que longue
+  dans `WeaponProfile` est tournée d'un quart de tour à l'image, lame à gauche et anneau à droite comme le manche des
+  autres ; le grand rendu le garde debout (validé tel quel), `WeaponProfile` n'est pas touché. **MIASMA vu de sa face à
+  l'œil** (#802 : vue de l'autre flanc, l'épée paraissait « retournée », dos nu) : `mirror = "roll"` dans
+  `WeaponProfile.REFERENCES` : sur tous les rendus pointe à gauche (Inventaire, lobby, shop, barre d'armes), même face
+  que le viewmodel, image tournée d'un demi-tour (choix de l'utilisateur ; `"front"`, pointe à droite, écarté).
+- **Logique** : seuls les items possédés ; un clic regarde, ÉQUIPER équipe (remote `EquipItem`, l'écran suit la
+  réponse du serveur, pas d'affichage optimiste) ; touches des emplacements (1 et 2, réglables), R1 / L1 à la manette,
+  molette (sur la grille, ou une rangée par cran ailleurs sur la page). Quitter la page ramène SNIPER, Tous, l'équipé.
+- **Retiré de l'accueil** : l'ancien écran d'équipement (`EquipmentScreen`, #280/#308) et la fiche de statistiques
+  (`StatsCard`, passée sur le lobby à l'étape suivante).
+- **Emplacement EFFET** (effets de tir, #566 ; seulement avec `SHOP_ENABLED`, les effets viennent des caisses) : 3e
+  emplacement (4e avec les tenues), « n effets de tir » au titre ; carte AUCUN (pastille « EFFET DE TIR » sans rareté,
+  pas de rendu) puis les effets possédés, rendus par l'AWP dans le skin qui les inspire (`inspiredBy`, comme le shop) ;
+  ÉQUIPER envoie `EquipItem("effect", id)` (AUCUN : `effect.none`). À trois emplacements et plus, chacun ne fait que
+  225 px : le rendu de l'arme équipée n'y tient plus, seuls le nom et l'équipé restent (`SLOTS_WITH_ART`). Pas
+  d'aperçu de l'effet joué (l'ancien écran lançait `EffectStage` au survol).
+- Noms d'armes et viewmodels partagés avec le lobby : `WeaponLabels` (`weaponName`, `viewmodelOf`, `skinName`).
+- Écarts connus avec la maquette : pas d'ombre portée floue sous le grand rendu ; petits rendus des cartes un peu moins
+  remplis que les images de la maquette (marge du cadrage) ; interlettrage absent.
+
+## Lobby (charte Podium, page d'arrivée)
+
+Onglet JOUER, **page d'arrivée du menu** (décision de l'utilisateur : le menu s'ouvre sur le lobby, comme la maquette).
+Code : `src/client/ui/LobbyScreen.luau` (son propre `ScreenGui`, DisplayOrder 2, sous la barre), règles pures
+`LobbyRules` (places du groupe, invitations en attente, ligne près de LANCER, style des lignes d'amis, ligne du
+loadout ; testées), statistiques `StatsCard`. Maquette : `E-Accueil.png`, cotes `E-Accueil.html`. Logique du groupe,
+des amis, de l'invitation, du suivi et du lancement inchangée (section « Lobby (#523) » plus bas, `docs/architecture.md`).
+
+- **Fond opaque**, scène 3D masquée comme sur l'Inventaire (`MenuScene.setHidden` sur `lobby` et `inventory`) ; grand
+  bloc bleu `P.Slab.Home` (`#1F4FE0`), mot géant « SURF FFA ».
+- **Colonne** (x 48, y 126, 732 px) : « LOBBY » (Oswald 51) et « Invite tes amis ou lance seul » ; GROUPE avec « n / max »
+  (max = `Players.MaxPlayers`, lu en jeu, jamais en dur : le groupe n'a pas d'autre limite que le serveur ; place
+  publiée réglée à **8** joueurs, `serverSize` lu par Open Cloud le 18/12). **Piège : Studio affiche 60**, valeur par
+  défaut de `Players.MaxPlayers` (lecture seule, en Edit comme en jeu), pas le réglage de la place publiée : dans
+  Studio, le lobby montre « 1 / 60 » et des rangées de 6, en jeu « 1 / 8 » et 2 rangées de 4. Places inclinées de
+  108 px (`LobbyRules.slotColumns`, `slotCount`) : toutes les places du serveur jusqu'à 12, sur une rangée jusqu'à 6 et
+  en deux rangées égales jusqu'à 12 (8 : 2 x 4) ; au-delà, rangées de 6, au moins une, une place libre de plus tant que
+  le serveur en a. Hôte en blanc avec pastille HÔTE jaune, membres sur `Card2` (présence dessous à
+  plusieurs), ami invité en attente en pointillés jaunes (« EN ATTENTE »), place libre en pointillés blancs « + Libre »
+  (`UIKit.dashedSlant`). Photo de profil Roblox (`rbxthumb` AvatarHeadShot) à la place des initiales de la maquette.
+  QUITTER LE GROUPE (à plusieurs) : bouton secondaire incliné après GROUPE. AMIS et « n EN LIGNE » (masqué sur une liste
+  vide), lignes de 69 px tous les 75 : filet de 6 px vert en ligne / gris hors ligne, avatar 45, nom (Roboto 700 22,
+  tronqué), statut (mots de `FriendRules`), bouton incliné 138 x 45 : INVITER ou REJOINDRE jaune pour un ami en ligne,
+  en contour hors ligne, « INVITÉ ✓ » une fois l'invitation envoyée, atténué si impossible. Raisons des actions
+  impossibles en bas de la colonne (16 px), la liste raccourcit d'autant.
+- **Invitation en attente** : notée à la fermeture du prompt de Roblox sur ses vrais destinataires
+  (`SocialService.GameInvitePromptClosed`), pas au clic ; nom gardé au moment de l'envoi ; expire après
+  `LobbyRules.PENDING_TIME` (300 s) ou à l'arrivée de l'ami dans le groupe. Seul : « EN ATTENTE DE n AMI(S) » près de
+  LANCER (sinon « TU PEUX LANCER SEUL ») ; à plusieurs : la ligne « qui lance » de `PartyRules.statusLine`.
+- **Loadout** (ancré à droite 60, haut 138, 780 x 294) : sniper (750 x 180, −7°) et couteau couché (−16°, `lie`
+  comme l'Inventaire ; cadre de la maquette 345 x 123 réduit à 88 % et remonté de 30 px : l'anneau du Karambit touchait
+  le bandeau) équipés, rendus par `UIKit.weaponSilhouette` avec leur skin et le ciel neutre, cadres
+  agrandis de 9 % ; refaits seulement quand l'équipement change pendant que le lobby est affiché (clé du loadout).
+  Bandeau « TON LOADOUT · AWP IREZUMI · KARAMBIT · MODIFIER → » (noms du catalogue, `LobbyRules.loadoutLine`) ; un clic
+  sur le loadout ouvre l'Inventaire.
+- **Mode et lancement** (ancrés en bas à droite : 66 / 54, 900 px) : pastille « MODE · FREE FOR ALL » (mot du HUD),
+  « SURF FFA » Oswald 168 à ombre (**en image** depuis #802, texte agrandi flou : `assets/ui/lobby/titre_surf_ffa.png`,
+  Decal 97465250971967 (son image : 95959383440610, l'id posé dans le code), faite par `tools/ui/make_title_image.py` à 3 fois la maquette, les deux mots empilés car Roblox
+  réduit une image à 1024 px ; police à 164 px et place de chaque lettre relevées sur une capture du TextLabel d'avant,
+  au pixel ; Pillow sans raqm ignore le crénage d'Oswald, d'où une lettre à la fois), « COMBAT DE SURF », 5 statistiques (KILLS, MORTS, K/M, ROUNDS, VICTOIRES, ordre et
+  mots d'avant, « — » tant qu'inconnues) en cases inclinées d'encre à 55 %, puis la ligne d'état et LANCER (jaune, 96 px,
+  Oswald 45, ombre d'encre décalée de 9 px ; gris `Card2` quand on attend l'hôte ou pendant l'entrée en partie).
+- **Navigation** (`GameStateController`) : chaque onglet ferme l'écran ouvert (`closeScreens`) puis ouvre le sien ; un
+  écran qui se ferme seul (Feedback, Apprendre, Réglages, Infos) ramène au lobby. Pendant un changement d'onglet, le
+  lobby n'est pas rouvert entre-temps (`switchingPage`), sinon « open » puis « close » partaient au serveur. Retour de
+  partie : arrivée sur le lobby (présence `lobby`). Serveur d'entraînement : pas de lobby, arrivée sur l'Inventaire.
+  La touche du menu ouvre les Réglages depuis le lobby ou l'Inventaire. Chat : **pas au lobby** (décision de
+  l'utilisateur : la liste d'amis occupe le bas à gauche), seulement sur l'Inventaire et en partie.
+- **Studio** : attribut `DebugLobby` du joueur (`empty`, `failed`, `invited`, `longname`) pour voir la liste vide,
+  indisponible, un ami invité en attente ou un nom long ; INVITER reste atténué dans Studio (raison écrite en bas).
+- **Mesures** (Studio, 1920 x 1080 par le simulateur d'appareils, serveur et bots dans le même processus, donc bruité) :
+  46,8 ms/image lobby affiché, 46,3 sur l'Inventaire, 34,4 lobby masqué (menu vide) ; 2 `ViewportFrame`.
+- Écarts connus avec la maquette : pas d'interlettrage (titres 4 à 6 % moins larges, sous-titre à x 199 au lieu de 206) ;
+  ordre des statistiques d'avant (la maquette : ROUNDS, VICTOIRES, KILLS, K/M) ; « MODE · FREE FOR ALL » au lieu de
+  « CHACUN POUR SOI » ; avatars au lieu d'initiales colorées ; pas d'ombre floue sous les armes ; en 21:9, grand vide
+  bleu entre le filet et le loadout (règle d'ancrage du LISEZMOI).
+
+## Réglages (charte Podium)
+
+Onglet RÉGLAGES du menu principal. Code : logique dans `src/client/ui/SettingsMenu.luau` (valeurs, enregistrement,
+saisie des touches, inchangés), dessin par deux habillages (`SettingsRules.Skin`) qui portent chacun leurs lignes :
+`SettingsPodium` (cette page, son `ScreenGui` `SettingsPage`, DisplayOrder 2) et `SettingsModal` (Réglages ouverts
+depuis le menu en partie, section « Menu en partie et ses Réglages (charte Podium) »). Les lignes (curseur, choix,
+touche, case d'aperçu du viseur) sont communes aux deux : `SettingsRows`, seules la hauteur des lignes et la place du
+nom changent. Règles pures `SettingsRules` (ordre des catégories, compte d'options, ton d'une valeur, aide,
+position d'un curseur ; testées). Maquette : `H-Reglages.png`, cotes `H-Reglages.html`. Chaque habillage relit les
+réglages en cours à son ouverture : un changement fait dans l'autre s'y voit.
+
+- **Fond opaque**, scène 3D masquée (`MenuScene.setHidden` sur toutes les pages sauf le shop) ; grand bloc violet `P.Slab.Settings`
+  (`#6A2EE8`), mot géant « RÉGLAGES » (traduit).
+- **Colonne** (x 48, y 126, 720 px) : « RÉGLAGES » (Oswald 51) et « Enregistré aussitôt » ; une ligne de 75 px par
+  catégorie tous les 84 px, dans l'ordre de la maquette (GÉNÉRAL, GRAPHISMES, MOUVEMENT, SOURIS, MANETTE, SON, TOUCHES,
+  VISEUR, puis LUNETTE, absente de la maquette) : nom Oswald 600 28, compte « n options » (lignes montrées : TOUCHES suit les armes équipées) en Roboto 700
+  18 ; ouverte en jaune à texte d'encre sur toute la ligne (#802 : le filet d'encre de 8 px à gauche de la maquette
+  la faisait « rétrécir d'un seul côté » ; aussi pour les rubriques d'Infos, même `listRow`), survol `#22252E` (décision de
+  l'utilisateur : bien visible ; la maquette éclaircit seulement de 12 %, invisible). RÉTABLIR (bouton fantôme
+  incliné, contour blanc à 40 %) en bas de la colonne : remet la catégorie ouverte. **Pas de RETOUR** (la maquette n'en
+  a pas) : on quitte par la barre du haut, Échap ou la touche du menu, qui ramènent au lobby comme avant.
+- **Panneau** posé sur le bloc (ancré à droite 60, haut 144, bas 36, 918 px ; **opaque**, couleur de l'encre à 92 % sur
+  le bloc, `PodiumRules.panelColor`, retour de relecture : translucide, le mot géant se lisait derrière les lignes ;
+  coin haut droit coupé de
+  42) : titre de la catégorie (Oswald 42), aide à droite (« CLIC SUR ‹ › POUR CHANGER » s'il y a un choix, « CLIC SUR
+  UNE TOUCHE POUR CHANGER » dans TOUCHES, rien pour des curseurs seuls), lignes de 72 px à filet blanc à 8 %, nom en
+  Roboto 700 24. Curseur : rail de 315 x 9 incliné de 20° (comme la maquette, pas 12°), blanc à 18 %, partie remplie
+  jaune, poignée blanche 15 x 30 cernée d'encre ; valeur Oswald 30 sur 96 px, éditable au clavier (filet jaune
+  pendant la saisie). Choix : boutons fantômes 45 x 45 inclinés, valeur Oswald 26 sur 255 px, en blanc, en gris
+  secondaire pour un état coupé, dans sa teinte pour une couleur du viseur. TOUCHES : keycap claire (`Keycap`
+  `#E6E8EC`, texte d'encre, ombre de 4 px) + « CHANGER » ; en saisie la keycap passe en jaune (« APPUIE… »), un refus
+  s'écrit en rouge à sa gauche ; les gestes de molette sont des keycaps qui passent au geste suivant au clic (texte
+  « MOLETTE BAS », pas l'icône de #254, gardée dans la modale). VISEUR : aperçu CLAIR / SOMBRE (225 x 99) en tête,
+  viseur à sa taille réelle en px (la maquette le dessine 3 fois plus grand). LUNETTE : mêmes cases, le centre de la
+  lunette à sa taille en jeu (même échelle Podium que la lunette, rien à compenser), fils d'un bord à l'autre de la case.
+- **Réglages de la lunette** (catégorie LUNETTE, champs `scope*` de `PlayerSettings`, séparés du viseur #251 : décision
+  de l'utilisateur) : couleur des fils (palette du viseur plus le noir d'origine, `UITheme.ScopePalette` ; NOIR écrit en
+  blanc), épaisseur 1 à 6 px, écart central 0 à 30 px (centre creux : les fils s'arrêtent à l'écart), point central
+  (masqué par défaut), sa taille 2 à 12 px (défaut 6 ; choix de l'utilisateur, 22/12 : un point de l'épaisseur des fils,
+  3 px, se voyait à peine) et sa propre couleur (rouge par défaut). Tailles en px de la
+  maquette 1080p, à l'échelle de l'écran comme la lunette. Défauts = lunette d'origine (fils noirs de 3 px à 85 %, pas
+  d'écart ni de point) ; sans écart, `ScopeOverlay` garde les deux fils pleins d'origine (quatre branches arrondies au
+  px pourraient laisser un px de jour au centre). Fils et point à 85 % quelle que soit la couleur. Demande d'origine :
+  sur fils noirs, une souris rapide ne dit plus si l'on est sur la cible ; une démarcation de couleur au centre aide.
+- `UIKit.slant` prend un `Angle` (rail et poignée à 20°) ; `UIKit.podiumText` un `className` (`TextBox` de la valeur,
+  `TextButton` de la keycap).
+- **Piège : taille automatique et minimum.** Sur un texte en `AutomaticSize` avec marge intérieure, le `MinSize` d'un
+  `UISizeConstraint` porte sur le texte seul, la marge s'ajoute après (keycap « 1 » à 102 px au lieu de 66, mesuré) :
+  minimum = largeur voulue moins les marges.
+- Mesures (Studio, simulateur 1920 x 1080, `AbsolutePosition`) : panneau x 942 à 1861, y 144 à 1045 ; rails x 1382 à
+  1700, valeurs alignées à 1818, flèches à 1452 et 1771, première ligne à y 298 (maquette 296) ; keycap 66 px. 16:10 :
+  échelle 0,999, panneau et colonne prolongés en bas. 21:9 : panneau collé au bord droit, le bloc s'allonge et le mot
+  géant se voit entre le filet et le panneau (règle d'ancrage, comme le lobby).
+- Écarts connus avec la maquette : pas d'interlettrage (aide « CLIC SUR ‹ › » 1614 à 1818 au lieu de 1565) ; mots du jeu
+  gardés (« COUPÉE » au lieu de « Désactivée », « MOLETTE BAS » au lieu de « MOLETTE ↑ », couleurs du viseur de la
+  palette du jeu) ; aide masquée sur une catégorie sans choix (la maquette l'écrit partout) ; ombre des keycaps
+  invisible sur le panneau sombre.
+
+## Infos, Apprendre, Feedback (charte Podium)
+
+Mêmes règles que les Réglages (section précédente) : fond opaque, colonne, grand bloc à la couleur de la page
+(`P.Slab.Infos` vert, `Learn` bleu, `Feedback` rouge), panneaux opaques, pas de RETOUR (on quitte par la barre du
+haut ; ANNULER de Feedback ramène au lobby). Gabarit commun **`PodiumPage`** (`src/client/ui/PodiumPage.luau`, aussi
+utilisé par `SettingsPodium`) : page (ScreenGui DisplayOrder 2, racine, encre, bloc et mot géant, colonne avec titre et
+sous-titre), ligne de liste (`listRow`), boutons inclinés (`button` : principal jaune ou fantôme, atténuable), panneau
+opaque à coin coupé (`panel`), touche (`keycap`). Maquettes : `I-Infos`, `J-Apprendre`, `K-Feedback` (`.png`, `.html`).
+Logique inchangée : textes à touches recomposés (`InfosRules`, `InfosContext`), démo (`DemoPlayer`), envoi du feedback
+et limites serveur (`FeedbackService`).
+
+- **Infos** (`InfosScreen`) : « INFOS · Tout sur Surf FFA » ; rubriques de 87 px tous les 96 (Oswald 600 32) :
+  COMMANDES (« n raccourcis »), CRÉDITS (« Physique »), À PROPOS (« Discord ») ; carte « SURF FFA · COMBAT DE SURF » à
+  filet jaune en bas de la colonne. Panneau 918 px (ancré à droite 60, haut 144, bas 36). COMMANDES : toutes les lignes
+  du jeu (12 aujourd'hui : la maquette en montre 8, sans molette, HUD, classement ni menu), keycap à gauche dans une
+  colonne de 210 px, action en Roboto 700 24 ; lignes de 84 px réduites pour tenir sans défilement
+  (`PodiumRules.fitRows`, 62 px pour 12, 56 au moins). CRÉDITS : carte à filet vert « PHYSIQUE » + la phrase du jeu.
+  À PROPOS : la phrase du jeu, puis l'adresse du Discord en texte sélectionnable (`TextBox` non éditable) : Roblox
+  n'ouvre pas de lien externe, pas de bouton « REJOINDRE LE DISCORD » (décision de l'utilisateur).
+- **Apprendre** (`LearnScreen`) : « APPRENDRE · Le bhop en 3 temps » ; trois étapes (numéro incliné 81 px, titre
+  Oswald 600 30, phrase 21) écrites depuis la légende de la démo aux touches du joueur (`InfosRules.learnSteps`, sans
+  auto-bhop la première dit d'appuyer à chaque atterrissage). **L'étape allumée suit la démo** (`InfosRules.stepFor` :
+  gauche tenue = 2, droite = 3, gardée entre deux virages, 1 quand la boucle repart ; `DemoPlayer.new(…, onFrame)`) :
+  fond blanc, numéro jaune. S'ENTRAÎNER (principal) et REJOUER LE TUTORIEL (fantôme) en bas. Panneau 885 px (ancré à
+  droite 75, haut 165) : « DÉMO · étape » et pastille rouge « EN BOUCLE », puis **la vraie démo rejouée** (le lecteur
+  640 x 360 agrandi à 795 px, mode `compact`) à la place de l'illustration fixe de la maquette (grosse vitesse,
+  segments, touches, souris : le lecteur les montre déjà, en direct) ; la hauteur du panneau suit la démo (591 px au
+  lieu de 840), le mot géant « BHOP » se voit dessous.
+- **Feedback** (`FeedbackScreen`) : « FEEDBACK · Signale un bug ou partage une idée » ; MESSAGE et, à droite, « 10 À 500
+  CARACTÈRES » champ vide puis « n / 500 » (gris sous 10) ; champ (fond `Card`, filet jaune de 6 px, Roboto 26,
+  « Ton message… ») jusqu'à la ligne d'état (envoi, refus du serveur en rouge) ; ENVOYER (300 px, atténué tant que le
+  message est trop court ou pendant l'envoi) et ANNULER (240 px). Envoi réussi : bandeau vert (message du serveur) à la
+  place des boutons, puis retour seul à l'accueil après 2 s comme avant. **Pas de TYPE Bug / Idée / Autre** : le
+  serveur ne reçoit que le texte (décision de l'utilisateur, à ajouter plus tard : voir #795). Carte « ON LIT TOUT · SUIS LA SUITE SUR LE DISCORD »
+  (780 x 215, ancrée à droite 90, haut 570, coin coupé de 36) avec l'adresse sélectionnable.
+- **Piège : un enfant en Scale dans un cadre à taille automatique** (filet `Size = (0, 6, 1, 0)`, coin coupé de
+  `UIKit.cutCorner`) le fait grandir sans fin, et un `UIListLayout` range aussi le coin coupé avec les textes (carte
+  CRÉDITS pleine hauteur, carré rouge en tête de la carte Discord, vus en Studio). Cartes Podium à hauteur fixe,
+  contenu placé à la main.
+- **Piège de test : Studio a le webhook du feedback.** Un ENVOYER en playtest poste vraiment dans le salon (et compte
+  dans le quota de la semaine). Pour voir succès ou refus sans rien poster : en contexte `Server`,
+  `ReplicatedStorage.FeedbackAck:FireClient(player, true, "Merci pour ton feedback !")` (ou `false` et un message du
+  serveur, « Réessaie dans {n} s. »).
+- Mesures (Studio, simulateur 1920 x 1080) : rubriques d'Infos à y 201, 297, 393 (maquette 205, 301, 397) ; lignes de
+  COMMANDES 62 px ; carte Discord y 570 à 785 (maquette 570 à 785) ; démo 795 x 447 (cote calculée, non mesurée). 21:9 : panneaux collés au bord
+  droit, bloc allongé ; 16:10 : colonne et champ du feedback prolongés en bas.
+- Écarts connus avec la maquette : pas d'interlettrage ; numéros des étapes droits (la maquette les penche avec leur
+  case) ; démo rejouée au lieu de l'illustration ; panneau d'Apprendre plus court ; 12 raccourcis au lieu de 8 ;
+  adresse du Discord sans bouton, en blanc ; pas de choix de TYPE ; pas de « Nouveau message » après l'envoi (l'écran
+  se ferme seul).
+
+## Menu en partie et ses Réglages (charte Podium)
+
+Touche P en partie (vivant ou mort). Code : `src/client/ui/InGameMenu.luau` (habillage et routage des touches, logique
+inchangée, voir « Menu en partie » dans « Comment c'est construit ») et `SettingsModal.luau` (habillage des Réglages
+en partie, logique dans `SettingsMenu`) ; surcouches `PodiumPage.overlay` (ScreenGui DisplayOrder 3 et racine à
+l'échelle, **sans fond** : la partie continue et se voit autour). Maquettes : `L-Pause`, `M-Reglages-Partie`
+(`.png`, `.html`). Règles pures `InGameMenuRules` (`backdropTransparency`, `kicker`, testées).
+
+- **Voile** (`InGameMenuBackdrop`, DisplayOrder 2, actif : retient les clics) : encre à 45 % sur l'accueil du menu,
+  74 % sous les Réglages (`InGameMenuRules.backdropTransparency`), en fondu entre les deux.
+- **Accueil (L)** : colonne d'encre à 92 % et filet jaune de 12 px **inclinés de 8°** (pas 12° : `skewX(-8deg)` de la
+  maquette, origine en bas à gauche), pieds à x −90 (780 px) et 678 : `UIKit.tiltedBand`, rectangle tourné dont le
+  bord gauche passe par son pied, posé depuis le bas de l'écran, donc toute hauteur (16:10 : la colonne descend).
+  « PAUSE · DIZZY » (Oswald 600 21, gris, map jouée `MapSelection.currentName`, « PAUSE » seul sans map) à x 60, y 255 ;
+  MENU (Oswald 700 96) ; choix de 510 x 96 inclinés tous les 114 px (REPRENDRE jaune, les autres `Card2`, survol
+  `#22252E`), libellé Oswald 45 à 39 px du bord ; rappel « P REPRENDRE · LA PARTIE CONTINUE » (keycap claire, Roboto
+  700 20) ancré à 180 px du bas. Entraînement : MASQUER / AFFICHER LA DÉMO en choix de plus après RÉGLAGES, QUITTER
+  L'ENTRAÎNEMENT à la place de MENU PRINCIPAL ; tutoriel : la sortie est masquée. Plus d'écart avant MENU PRINCIPAL
+  (la maquette espace les trois choix pareil).
+- **Réglages (M)** : panneau d'encre à 90 % de 1380 x 900, centré à l'horizontale et 54 px sous le centre (x 270, y 144
+  à 1080p, sous le chrono), filet jaune de 6 px en haut ; RÉGLAGES (Oswald 45) puis les catégories en onglets inclinés
+  de 45 px (Oswald 600 20, `Card` au repos, jaune ouvert, survol `#22252E`), ordre de la maquette ; lignes de 69 px
+  sur 1296 px (999 dans VISEUR et LUNETTE) ; VISEUR et LUNETTE : cases CLAIR et SOMBRE de 255 x 180 l'une sous l'autre à droite des lignes ;
+  pied : « LA PARTIE CONTINUE PENDANT LES RÉGLAGES » (Roboto 700 18) à gauche, RÉTABLIR (fantôme) et RETOUR (jaune),
+  66 px, à droite. RETOUR ramène à l'accueil du menu, Échap et P ferment tout. 21:9 : panneau centré, la partie se
+  voit des deux côtés ; 16:10 : échelle 1, panneau descendu de 60 px.
+- **Mesures** (Studio, simulateur 1920 x 1080, `AbsolutePosition` + 58 px de barre Roblox) : « PAUSE » y 255 à 286,
+  MENU y 304 (216 px de large, maquette 216), choix y 435, 549, 663 (maquette 435, 549, 663), rappel y 858 à 900 ;
+  panneau des Réglages x 270 à 1650, y 144 à 1044 ; onglets y 192 à 238, GÉNÉRAL à x 526 (maquette 528) ; lignes tous les
+  69 px depuis y 269 (maquette 271 ; interligne du titre porté de 65 à 67 px ensuite, 271 calculé, non remesuré) ; rails x 876 à 1191 (maquette 875 à 1190), choix x 948 à 1311 ; aperçu x 1353 à 1608, y 271 et 466 ;
+  RÉTABLIR x 1245 à 1422 (maquette 1215 à 1415), RETOUR 1446 à 1608 (maquette 1433 à 1612).
+- Écarts connus avec la maquette : pas d'interlettrage (onglets, boutons et notes 5 à 18 % moins larges : VISEUR finit
+  à x 1381 au lieu de 1430) ; viseur de l'aperçu à sa vraie taille (la maquette le grossit 4,5 fois, comme sur la page
+  du menu principal) ; mots du jeu (« COUPÉE », palette du viseur). Chrono (calque `RoundTimerOverMenu`) et compteur
+  de vitesse (accueil seulement, `HUDRules.speedOverMenu`) passent au-dessus du menu, comme la maquette (section
+  suivante).
+
+## HUD en partie (charte Podium)
+
+Maquettes `G-HUD`, `Q-Lunette` (et l'état de fin de manche de `R-Couteau-Fin`), `.png` et `.html`. Cotes de la maquette
+1080p : racines de bord `UIKit.scaledRoot(gui, true, true)` (option `podium` : échelle min(largeur / 1920, hauteur /
+1080) au lieu de hauteur / 720), multipliée par l'**Échelle du HUD** (#250, inchangée) ; le timer garde son ancre
+(`TimerAnchor`) dont l'`UIScale` convertit le repère 720 de `RoundHUD` en repère 1080 (x Échelle du HUD). Règles de
+visibilité inchangées (`HUDRules.gameHudVisible`, `hudHidden`, menu) **sauf en lunette** (ci-dessous) ; nouvelles règles
+pures testées : `speedSegments`, `weaponBarShown`, `speedOverMenu`, `killFeedParts`, `hudMasked`, `hitmarkerVisible`.
+
+- **Chrono et rang** (`RoundHUD.buildTimer`) : pastille d'encre à 78 % inclinée de 66 px à y 21, filet bas jaune de 4 px,
+  chrono et rang Oswald 45 séparés d'un filet blanc à 25 %, total « /8 » en gris secondaire (texte riche) ; dessous
+  « FREE FOR ALL · RANG » (Roboto 700 16, mot du jeu à la place de « CHACUN POUR SOI »). **Fin de manche à 20 s**
+  (`HUDRules.LOW_TIME_THRESHOLD`, 30 avant) : chrono et filet en `#FF4D4D`, clignotement gardé, bande rouge
+  « DERNIÈRES 20 SECONDES » à y 144, sous la série de kills quand elle est affichée. Série de kills (#364) gardée,
+  cotes x 1,5 (crâne 60 px). Au-dessus du menu en partie ouvert comme avant (`RoundTimerOverMenu`).
+- **Vitesse** (`Speedometer`) : chiffre blanc Oswald 87 **droit** (la maquette le penche de −8° : texte droit, règle de la
+  charte), ombre décalée de 3 px vers le bas (l'ombre floue n'existe pas), « U/S » Oswald 600 22 à 12 px du chiffre sur
+  sa ligne de base ; six segments de 45 x 10 inclinés de 20°, jaunes une fois allumés (`HUDRules.speedSegments` : la
+  ligne `speedFill` du jeu, pleine à 180, soit 30 U/S par segment, pas les 70 de la maquette, dont les chiffres sont
+  ceux de CS). Plus de nom de palier ni de rouge au dernier palier. Au-dessus de la colonne du menu en partie ouvert sur
+  son accueil (`HUDRules.speedOverMenu`, `HUDState.menuView`), sous le voile des Réglages.
+- **Armes** (`WeaponBar`) : un bloc incliné par arme, dans l'ordre des emplacements (1 en haut), à 42 px du bord droit et
+  du bas, 9 px d'écart ; arme en main 69 px (encre à 80 %, filet jaune de 6 px, touche sur case jaune 30 px, rendu
+  180 x 48, nom Oswald 700 27), au repos 51 px (encre à 55 %, case blanche à 20 %, rendu 108 x 33, nom Oswald 600 22
+  `#C9CDD4`, tout à 85 %). Rendu : `UIKit.weaponSilhouette` texturé avec le **skin équipé** (LocalInventory), canon à
+  gauche, couteau couché, sans ciel (coût). Libellé de la case = touche réglée (1, 2 par défaut). Estompe après 2,5 s
+  gardée ; effacée en lunette (`HUDRules.weaponBarShown`).
+- **Commandes tactiles** (`TouchControls`, #781) : chaque bouton est posé en cote absolue depuis un bord (`src/shared/TouchLayout.luau`,
+  table `BUTTONS` : distance du bord droit, puis du bord haut ou décalage depuis la mi-hauteur), jamais relativement à un
+  autre bouton. Une nouvelle commande : sa ligne dans `BUTTONS`, et le test `TouchLayout.spec.luau` vérifie qu'aucun
+  cercle n'en recouvre un autre de 360 à 1350 px de racine. Le `ScreenGui` est en `ScreenInsets = DeviceSafeInsets` : les cotes
+  partent du bord de la zone sûre (encoche). Cause du défaut : ARME était à mi-hauteur − 170, donc sous le bas de MENU
+  seulement à partir d'environ 550 px de racine ; un téléphone (racine 490 px) la faisait remonter dessus. Mesuré avant / après
+  (viewport réel Studio 841 x 368 et 666 x 353) : ARME y 36-76 → 64-104, MENU y 16-58. La barre d'armes (échelle Podium)
+  n'est pas passée sous SAUT sur ces téléphones (marge de 29 px en 841 x 368) : non modifiée.
+- **Kill feed** (`KillFeed`) : pastilles inclinées de 39 px tous les 45 (encre à 60 %, 72 % pour celles du joueur avec
+  filet jaune de 4 px à gauche), à 36 px du bord droit et 24 du haut ; Roboto 700 20 : tueur blanc, victime gris clair,
+  nom du joueur local en jaune ; arme en texte gris 16 (la maquette met une image de l'arme : une `ViewportFrame` par
+  ligne coûterait à la frame du kill, #606), icône du tir à la tête gardée ; mort sans tueur : victime puis « CHUTE ».
+  Préfixe BOT atténué gardé (#133). Les clips (#534, #586) montent le même feed réduit de 720 / 1080.
+- **Piste écartée (décision de l'utilisateur, 20/12) : la confirmation « +1 · NOM » sous le viseur de la maquette.**
+  Construite puis retirée : le kill est déjà signalé par le hitmarker, les sons, l'effet de kill et le kill feed.
+- **Lunette** (`ScopeOverlay`) : cercle de 960 px de diamètre (cotes 1080p, échelle de l'écran : 89 % de la hauteur en
+  16:9, au lieu de toute la hauteur avant), masque noir, fils noirs à 85 % de 3 px sur tout le cercle, rien au
+  centre (point jaune retiré, #805 ; plus d'estompe des branches) : c'est le réglage par défaut, fils et point se règlent
+  dans Réglages > LUNETTE (section « Réglages (charte Podium) »). **On ne voit que la lunette** (décision de l'utilisateur, 20/12, contre la
+  maquette Q-Lunette) : `HUDState.scoped` efface chrono, rang, série, bande de fin de manche, vitesse, barre d'armes,
+  affichage des touches, kill feed (`HUDRules.hudMasked`, appliquée par `GameStateController.applyHudHidden`,
+  `keyDisplayVisible` et `RoundHUD.applyTimerLayer`), classement et nom de la map (racine Podium de `RoundHUD`),
+  hitmarker (`HUDRules.hitmarkerVisible`, le son reste) et le fil du chat (`canShow` d'`init.client`) ; tout revient à la
+  sortie de la lunette. La pastille « AWP · LUNETTE ×2 » de la maquette n'existe pas (construite à l'étape 2 puis
+  retirée). Avant : chrono, vitesse, kill feed, touches et hitmarker restaient affichés, la barre d'armes et la pastille
+  aussi selon l'étape. Gardés : les commandes tactiles (entrées, pas affichage).
+- **Piège : `Position` d'un bloc ancré à droite.** Les emplacements de la barre sont posés à chaque changement d'arme :
+  `UDim2.fromOffset(0, y)` effaçait leur `Scale` x de 1 et les collait à gauche de la barre (mesuré x 1186 à 1438 au lieu
+  de finir à 1878) ; garder `UDim2.new(1, 0, 0, y)`.
+- **Studio** : attribut joueur `DebugHudHidden` (true / false, contexte `Server` ou `Client`) pour masquer le HUD, la
+  touche H ne passant pas par le MCP ; fin de manche : `RoundState` envoyé en boucle (`{ state = "active", timeLeft =
+  19 }`, toutes les 0,05 s, le serveur renvoie le vrai temps chaque seconde). Le compte de test a l'Échelle du HUD à
+  75 % : comparer à la maquette après avoir forcé les racines de bord à 1 (affichage seulement).
+- **Mesures** (Studio, simulateur 1920 x 1080, Échelle 100 % forcée à l'affichage, `AbsolutePosition` + 58 px) : chrono
+  y 21 à 87 ; segments y 1028 à 1038 (maquette 1028 à 1038) ; arme en main y 909 à 978, au repos y 987 à 1038, bord
+  droit x 1878 (= 1920 − 42) ; feed en haut à droite y 24. **Performance**
+  (même parcours, 12 s en avançant et sautant, puis 3 bilans de l'overlay F3) : instances du HUD 265 avant, 314 après (308 sans la confirmation retirée ensuite)
+  (+49 : vitesse 14 → 27, armes 36 → 58, timer 116 → 124) ; **0 instance créée en 12 s** avant comme
+  après ; image médiane 16,7 ms les deux fois (60 i/s), p99 18,5 → 18,3 ms ; CPU 4,0 à 4,7 → 3,9 à 5,0 ms ; script
+  `mouvement` (qui pousse la vitesse) 0,16 à 0,18 → 0,14 à 0,15 ms. Écart dans le bruit de Studio.
+- Écarts connus avec la maquette : pas d'interlettrage ; chiffre de vitesse droit ; pas d'ombre floue ; arme du kill feed
+  en texte ; « FREE FOR ALL » au lieu de « CHACUN POUR SOI » ; segment de 30 U/S ; série de kills et affichage des
+  touches (#197, hors DA) en plus ; libellé de la case = touche réglée.
+
+## Classement, écran de mort et arrivée sur la map (charte Podium)
+
+Maquettes `N-Classement`, `O-Elimine`, `P-Arrivee` (`.png`, `.html`). Code : `RoundHUD` (logique inchangée : Tab ou croix
+bas maintenus, `ScoreUpdate`, `PlayerDied`, décompte de réapparition, `HUDRules.mapTitle`). Ces trois écrans vivent dans
+une **racine Podium** de `RoundHUD` (`PodiumRoot`, `UIKit.scaledRoot(gui, false, true)` : cotes 1080p, sans Échelle du
+HUD, comme avant), sous la racine 720 du timer et de l'écran de fin (ZIndex 0 / 1) : le timer reste devant leurs
+voiles. L'écran de fin de manche garde ses lignes « Ligne de mire » (`scoreRow`, étape 6). Règles pures testées :
+`leaderboardInfo`, `mapTitleInfo`, `deathCause`.
+
+- **Classement** : voile d'encre à 55 % sur tout l'écran ; tableau de 1050 px centré à y 165 : « CLASSEMENT » (Oswald 66)
+  et à droite « FREE FOR ALL · DIZZY · 8 JOUEURS » (Roboto 700 20 `#C9CDD4`, map jouée et nombre de lignes du classement,
+  joueurs et bots) ; barre jaune des colonnes (# JOUEUR KILLS MORTS K/M, Oswald 600 20, 48 px) ; lignes de 69 px tous
+  les 75, encre `Card` / `Card2` à 90 % alternées, rang Oswald 30 (le premier dans un bloc jaune incliné de 45 px), nom
+  Roboto 700 26 (préfixe BOT en petit gris, #133), KILLS blancs, MORTS `#C9CDD4`, K/M Oswald ; ligne du joueur en jaune à
+  14 % avec filet jaune de 6 px, nom jaune et « (toi) » gris ; au-delà de 8 lignes elles rapetissent
+  (`PodiumRules.fitRows`, 45 px au moins). Dessous : « MAINTIENS [TAB] POUR GARDER LE CLASSEMENT ». Classement ouvert,
+  le `ScreenGui` passe en DisplayOrder 1 : vitesse, armes, touches et kill feed sous le voile, seul le timer devant
+  (comme la maquette).
+- **Écran de mort** : scène grise et assombrie (`deathGrade` : saturation −1, luminosité −0,12) ; vignettage rouge
+  `#D7263D` à 35 % par quatre bandes en dégradé sur 30 % de chaque bord (pas de dégradé radial dans Roblox, coins plus
+  denses) ; bloc rouge incliné de 144 px à y 375 « ÉLIMINÉ » (Oswald 120) à ombre d'encre décalée de 15 px ; pastille
+  d'encre de 51 px (Oswald 600 27) : « CHUTE », ou « PAR BOT SIMONE · AWP » suivi de l'icône du tir à la tête
+  (`HUDRules.deathCause` : plus de titre « ÉLIMINÉ PAR » ni de nom en grand) ; « RÉAPPARITION » (Roboto 700 21) et
+  chiffre jaune Oswald 72 à y 705, pulsation à chaque seconde, puis « RÉAPPARITION… » sans chiffre ; barre de 390 x 12
+  inclinée de 20° qui se remplit en un seul tween sur le délai de réapparition. Conseil d'un débutant (#291) : pastille
+  d'encre sous la barre, thème en blanc puis la phrase `#C9CDD4` (absent de la maquette). Kill feed et timer restent
+  devant.
+- **Arrivée sur la map** : pastille jaune « MAP » de 39 px à y 177, nom de la map en Oswald 144 à ombre d'encre décalée de
+  9 px, puis « FREE FOR ALL · 5 MINUTES » (durée `GameConfig.ROUND_DURATION`) ; 2,5 s puis fondu, comme avant. **Pas de
+  nombre de joueurs** : à l'arrivée, les scores ne comptent pas encore les bots (mesuré : « 1 JOUEUR » pour 8 en jeu).
+- **Studio** : écran de mort tenu par `workspace:SetAttribute("DebugSpawnFail", true)` (le client abandonne et revient au
+  lobby au bout de quelques secondes : capturer tout de suite) ; conseils : `DebugBeginner` ; cause avec tueur :
+  `PlayerDied:FireAllClients({ victimId = <UserId>, killerName = "Simone", killerIsBot = true, weapon = "AWP",
+  headshot = true, ... })` juste après la mort ; nom de la map : il ne s'affiche qu'au changement de map, pour une
+  capture remettre à la main les transparences du cadre `PodiumRoot.MapTitle` (textes et pastille posés par le jeu).
+- **Mesures** (simulateur 1920 x 1080, `AbsolutePosition` + 58 px) : tableau x 435 à 1485, titre y 165 à 231 (336 px de
+  large, maquette 338), barre y 249 à 297, lignes y 303 à 372 … 828 à 897, rappel y 918 à 960, bloc du premier x 468 à
+  513 (= maquette) ; bloc « ÉLIMINÉ » y 375 à 519 (x 700 à 1220, maquette 677 à 1245 : interlettrage), cause y 540 à 591,
+  décompte y 705 à 777, barre x 765 à 1155 y 792 à 804 (= maquette) ; « MAP » y 177 à 216, nom (glyphes) y 240 à 361,
+  infos y 371 à 401. 16:10 et 21:9 : écrans centrés, voile et vignettage sur toute la surface.
+- Écarts connus avec la maquette : pas d'interlettrage ; « FREE FOR ALL » au lieu de « CHACUN POUR SOI » ; vignettage
+  en bandes ; conseil en plus ; « CHUTE » sans la phrase « TU ES TOMBÉ DE LA RAMPE » ; rappel « TAB » même à la manette ;
+  pas de nombre de joueurs à l'arrivée.
+
+## Fin de round, vote et meilleure action (charte Podium)
+
+Maquettes `S-Fin-Round`, `T-Meilleure-Action` (et `R-Couteau-Fin` : HUD couteau en fin de manche, déjà couvert par la
+section « HUD en partie »), `.png` et `.html`. Code : `RoundHUD` (écran de fin, `buildResultBanner`, `showResult`,
+`resultRow`), `MapVotePanel` (vote), `HighlightPlayer` (`buildGui` du clip) ; règles pures `RoundEndRules` (en-tête du
+vainqueur, compteurs, état et pastille des cartes, légende du clip ; testées). Logique inchangée : `RoundResult`,
+`MapVote`, durées (`GameConfig.RESULT_DURATION`, `MAP_VOTE_DURATION`, `MAP_VOTE_REVEAL`), clip (#499).
+
+- **Écran de fin** : page d'encre **opaque** dans la racine Podium de `RoundHUD` (les personnages sont déjà détruits ;
+  le chrono est masqué tant qu'elle est affichée, `applyTimerLayer`), grand bloc `P.Slab.Round` et mot géant « ROUND ».
+  Colonne à x 48 : pastille jaune « ROUND TERMINÉ » (39 px, y 114) ; « BOT » (Roboto 700 21 gris, y 168) au-dessus du
+  nom d'un bot vainqueur ; nom Oswald 156 à y 190, rétréci pour tenir en 720 px (mesure `GetTextBoundsAsync`, comme
+  l'Inventaire) ; « REMPORTE LE ROUND · 20 KILLS » (Oswald 600 33, kills en jaune ; « TU REMPORTES » pour le joueur) ;
+  égalité et aucun vainqueur : titre seul. Tableau à y 430 : en-têtes Oswald 600 18 gris, lignes de 66 px tous les 72
+  (fond `Card`, colonnes 72 / reste / 90 / 90 / 90), podium puis ligne du joueur s'il n'y est pas ; filet jaune de 6 px
+  et rang jaune pour le vainqueur (pas de jaune sur une égalité) ; ligne du joueur en jaune à 12 % avec filet, nom jaune
+  et « (toi) » ; noms comme au classement de Tab (préfixe BOT petit et gris). Dollars de la manche (#394, absents de la
+  maquette) : liasse verte de la barre du menu et « +7 500 » 21 px sous la dernière ligne.
+- **Vote** (`MapVotePanel`, ancré à 42 px du bord droit, y 156) : « PROCHAINE MAP » Oswald 60, à droite le total
+  (« 6 VOTES ») et le décompte « 0:08 » dans une case d'encre (rangés depuis le bord, le total y vient quand le décompte
+  disparaît). Cartes de 810 x 192 tous les 210 (`PodiumRules.fitRows` au-delà de ce qui tient) : fond encre à 90 % rendu
+  opaque, vignette 300 px, nom Oswald 60, « n votes » Roboto 700 22, pastille inclinée VOTER (encre, contour blanc à
+  25 %). Clic = vote du joueur : cadre jaune de 6 px et pastille jaune TON VOTE ; reclic sans effet (le serveur ne retire
+  pas un vote, `RoundEndRules.castsVote`). Fermeture : décompte retiré, gagnante cernée de jaune, autres effacées (vignette
+  à 60 %, textes à 55 %), TON VOTE resté sur une perdante passe en encre (le jaune reste à la gagnante). Sans vote (map
+  forcée) : une seule carte, la map suivante. Manette : `GamepadCursor` comme avant.
+- **Meilleure action** (`HighlightPlayer`, racine `UIKit.podiumRoot`) : bandes d'encre de 96 px en haut et 180 px en bas
+  (au lieu de 10 % de l'écran chacune), pastille rouge « ● REPLAY » dans la bande du haut, bandeau jaune de 1140 x 195
+  incliné (pied à x 0, `UIKit.tiltedBand`), dessus en encre : « MEILLEURE ACTION » (Oswald 24), « BOT », nom du tireur
+  (Oswald 108), « AWP · BOT GASTON » (Oswald 600 30 ; plusieurs kills : « AWP · 3 KILLS ») ; à droite « PROCHAINE MAP »
+  gris et la map (Oswald 84) ; kill feed Podium à 36 px du bord, 24 px sous la bande du haut.
+- **Piège : la ligne Roblox d'Oswald a plus de marge que le CSS.** À cote CSS égale, le haut des capitales tombe 8 à
+  25 px plus bas que la maquette (nom des cartes, ligne du nom du clip, map suivante) : recaler sur les glyphes de la
+  capture, pas sur la boîte. Pas d'alignement sur la ligne de base : BOT et le détail sont remontés à la main.
+- **Piège de mesure : la vidéo de `video_capture` fait 1152 x 640**, pas 1152 x 648 (16:9). Une image lue à l'échelle 0,6
+  sur les deux axes place tout 10 à 13 px trop haut vers le bas de l'écran (recalage faux, défait ensuite). Mesurer sur
+  l'image remise à 1920 x 1080 par axe, en comptant les lignes de pixels du texte, contre la maquette au même format.
+- **Studio** : aucune commande ne finit une manche ; contexte `Server`, `ReplicatedStorage.RoundResult:FireClient(player,
+  { outcome = "winner", winnerId = -1, scores = { … }, vote = { options = { "Dizzy", "Radoub", "Ski2" }, counts = { … },
+  duration = 120 } })` (joueur en partie) tient l'écran 2 min ; `MapVote:FireClient(player, { phase = "closed", counts,
+  winner })` le ferme (1,5 s : filmer, `video_capture`). Dollars : `RoundDollars` posé après l'envoi (le serveur le remet
+  à nil hors fin de manche réelle). Le clip ne vient que d'une vraie fin de manche (5 min, bots).
+- **Mesures** (simulateur 1920 x 1080, `AbsolutePosition` + 58 px) : pastille y 114 à 153, BOT 168 à 193, nom 190 à 328,
+  sous-titre 345 à 394, en-têtes 430 à 472, lignes 478 / 550 / 622 / 694 (= maquette) ; vote x 1068 à 1878, titre y 156
+  à 245, case du décompte 197 à 245, cartes 266 / 476 / 686, vignettes 300 x 180, pastilles y 386 à 430 (= maquette).
+  Clip (capture) : bande du haut 0 à 94, bandeau jaune à y 886, bord haut droit x 1180, REPLAY x 1667 à 1796 ; lignes
+  de pixels du texte (clip réel, image remise à 1080p) : MEILLEURE ACTION dès y 920, nom 960 à 1047, BOT 1031 à 1047,
+  PROCHAINE MAP 937 à 953, map 972 à 1040 (maquette 920, 961 à 1047, 1031 à 1047, 937 à 953, 971 à 1040).
+  16:10 : écran entier à l'échelle 1, colonne et cartes en haut ; 21:9 : bloc allongé, vote collé au bord droit, le mot
+  géant se voit entre le filet et le vote (règle d'ancrage, comme le lobby).
+- Écarts connus avec la maquette : pas d'interlettrage ; « 6 VOTES » au lieu de « 6 / 8 VOTES » (le client ne sait pas
+  combien de joueurs votent) ; reclic sans retrait du vote (ces deux-là : voir #798) ; dollars de la manche en plus ; état « vote fermé » absent de
+  la maquette (choix ci-dessus) ; arme du kill feed du clip en texte (comme le HUD) ; pastille REPLAY sans interlettrage
+  (x 1667 au lieu de 1648).
+
+## Niveau de compte (#728, charte Podium)
+
+Pas de maquette : composé avec les pièces de la charte (`UIKit.slant`, `UIKit.podiumText`, couleurs `UITheme.Podium`).
+Règles et barème : `docs/economie.md`, « Niveau de compte ». Le client lit les attributs du Player (`LocalLevel`) ;
+règles d'affichage pures dans `LevelRules` (`gauge`, `gaugeSteps`, `cratesBetween`, `titleOf`) et
+`RoundEndRules.levelNote`, testées.
+
+- **Barre du menu** (`LevelBadge`, posé par `PodiumBar` devant les monnaies) : bloc jaune incliné « NIV. 12 » (Oswald
+  26, texte d'encre, 45 px), puis le titre (Oswald 600 20, blanc) et dessous une jauge de 6 px de haut, de la largeur du
+  titre (64 px au moins ; fond blanc à 15 %, remplissage jaune), de l'XP faite dans le niveau. Masqué tant que
+  `AccountXp` n'est pas publié.
+- **Barre qui manque de place** (#821, `PodiumRules.barFit`) : jamais de chevauchement. Le titre et la jauge se masquent
+  d'abord (seul « NIV. n » reste), puis, en dernier recours, onglets et bloc de droite rétrécissent ensemble (`UIScale`).
+  Les largeurs de référence sont prises à facteur 1 et niveau complet, sinon la barre oscille. Piège : une largeur
+  mesurée sous `UIScale` puis divisée par le facteur bouge de quelques px (arrondi du texte) ; sans hystérésis, la barre
+  change de facteur à chaque frame (vu en 1000 × 940 : 24 000 changements par seconde). Un ancêtre rétréci pose
+  l'attribut `FitScale`, que `UIKit.fitWidth` déduit de ses mesures.
+- **Écran de fin de manche** (`RoundHUD`, `buildResultLevel`/`paintLevel`) : sous les dollars (15 px d'écart), même
+  bloc « NIV. n » (39 px), titre (Oswald 600 24), « +N XP » en jaune, jauge de la largeur du tableau (12 px), puis la
+  note du passage de niveau en jaune (« NIVEAU 16 ATTEINT », « … · CAISSE BASIQUE À OUVRIR AU SHOP »). La jauge part de
+  l'XP d'avant (`AccountXp − RoundXp`) 0,4 s après l'arrivée de `RoundXp`, se remplit en 0,8 s réparties sur les
+  niveaux traversés (pleine, puis vide au niveau suivant ; 4 niveaux au plus montrés), puis la note apparaît. Sans
+  `RoundXp` (AFK, écriture pas encore passée) : jauge figée au niveau courant, sans gain.
+- **Classement Tab** : « NIV. n » en petit gris (taille et couleur du préfixe BOT) après le nom de chaque joueur
+  (attribut `AccountLevel`, lu sur le Player), « (toi) » compris ; pas de niveau sur l'écran de fin ni dans le kill
+  feed (décision de l'utilisateur).
+- **Shop** : pastille jaune « 2 GAGNÉES » avant le prix sur la ligne de la gamme qui a des caisses de palier ; sur la
+  fiche, bouton « OUVRIR GRATUITEMENT · n » (encre cernée de jaune, texte jaune, à gauche d'ACHETER) qui joue la même
+  roulette et le même résultat qu'un achat ; ROUVRIR du résultat devient « ROUVRIR GRATUITEMENT » (sans icône de
+  monnaie) tant qu'il en reste.
+- **Piège : annuler le tween en vol.** Repeindre la jauge (nouvel attribut, autre segment) sans `Cancel` du tween en
+  cours le laisse finir par-dessus la nouvelle valeur (vu en jeu : jauge pleine au niveau 15 au lieu de 6 %). D'où
+  `stopLevelTween` avant chaque segment et chaque peinture.
+- **Studio** : `DebugXp` (Player, contexte serveur) crédite de l'XP par la vraie transaction et pose `RoundXp` ; pour
+  voir la jauge, afficher l'écran de fin par `RoundResult:FireClient` (méthode de « Fin de round » ci-dessus) puis poser
+  `DebugXp`. Une réapparition dans une manche active efface `RoundXp` : l'écran garde le gain déjà montré.
+- Captures de la vérification du 21/12/2026 : menu NIV. 1 et NIV. 10, shop (pastille et bouton), résultat d'une caisse
+  de palier (doublon remboursé), Tab, fin de manche (niveau atteint, jauge à 30 %).
+
+## Shop (charte Podium)
+
+Onglet SHOP (avec `SHOP_ENABLED`, #744). Maquette `F-Shop` (`.png`, `.html`). Code : `src/client/ui/ShopScreen.luau`
+(gabarit `PodiumPage`, ScreenGui DisplayOrder 2), règles pures `ShopScreenRules` (testées). Logique d'achat, de refus, de
+restriction (#395), de réponse gardée (#400) et d'ouverture de test inchangée (sections « Achat d'une caisse »,
+« Packs de gemmes » plus bas). La salle de présentation 3D (#347) et son ouverture (#332) sont retirées (#792).
+
+- **Fond opaque**, scène 3D masquée comme les autres pages ; grand bloc à la couleur de la monnaie de la caisse
+  choisie (`P.Slab.Shop` orange pour les dollars, `ShopGems` bleu pour les gemmes), mot géant « CAISSE ».
+- **Caisses de saison (#730)** : deux caisses « SAISON 1 », même modèle, une par gamme (basique en dollars, premium en
+  gemmes, `docs/economie.md` « Caisses de saison ») ; la bande du couvercle prend la couleur de la monnaie (vert
+  dollars 61/190/106, cyan gemmes 76/201/255). **Pochoir invisible depuis #792** : « S1 » est une SurfaceGui, qu'un
+  ViewportFrame ne dessine pas ; les deux caisses se distinguent par la bande et le fond de la fiche (choix de
+  l'utilisateur, variante A). Piste rejetée (21/12/2026) : l'icône de la monnaie (liasse, diamant) en Decal sur le
+  dessus du couvercle (variante B).
+- **Colonne** (x 48, y 126, 732 px) : « SHOP · Caisses de skins » ; un groupe par monnaie (CAISSES EN DOLLARS puis EN
+  GEMMES, groupe vide masqué) ; lignes de 87 px tous les 96 (fond `Card`, choisie en
+  blanc à texte d'encre, survol `#22252E`) : caisse rendue 108 x 69, nom Oswald 28, prix Roboto 700 24 et l'icône
+  Podium de la monnaie (liasse des dollars, losange bleu des gemmes, comme la barre). PACKS DE GEMMES · VOIR → en bas (fantôme incliné,
+  contour blanc à 25 %), seulement si les packs sont ouvrables (joueur connu non restreint, vrais ids ou Studio).
+- **Barre du haut** : « + » jaune incliné 51 x 45 après les gemmes, seulement sur la page Shop et aux mêmes conditions
+  (`MainMenu.setGemPlus`) ; il ouvre aussi la fenêtre des packs. La récompense du jour ne se décale plus au shop.
+- **Caisse choisie** : rendu de la vraie caisse (`CrateModel.of`, bande de sa collection) 570 x 330 tourné de
+  −5° (ancré à 105 du bord droit, y 123), vue de trois quarts de haut. Le pochoir (SurfaceGui) n'est pas dessiné par un
+  ViewportFrame.
+- **Fiche** (ancrée à droite 66, y 468, alignée à droite) : pastille d'encre « CAISSE EN GEMMES », nom Oswald 120 à
+  ombre, « 1 skin au hasard · un doublon rend 4 000 à 20 000 $ » (remboursements du catalogue, à la place du « tu en
+  as déjà 2 » de la maquette : il n'y a pas de stock de caisses) ; OUVERTURE DE TEST (fantôme, admin et Studio, à la
+  place du « OUVRIR LA TIENNE (n) » de la maquette) et ACHETER · prix + icône (jaune, ombre d'encre décalée de 8 px ;
+  « ACHAT… » pendant l'écriture ; atténué `Card2` avec la pastille TOUT OBTENU ou INDISPONIBLE DANS TA RÉGION à
+  cheval sur son coin). Refus et résultat : pastille d'encre sous les boutons, 3 s (rouge `#FF4D4D`, blanc pour un
+  résultat).
+- **Contenu** (ancré à droite 66, en bas 36, 825 px) : « CONTENU · n / N POSSÉDÉS », légende des chances par rareté
+  (◆◆◆◆ 2 % … ◆ 72 % en premium, ◆◆◆ 3 % … ◆ 80 % en basique), calculées sur la caisse (`ShopCatalog.rarityChances`,
+  somme exacte 100 %, #730 ; additionner les chances arrondies des skins donnait 72,01 % avec 17 communs), ordonnées
+  par `ShopScreenRules.rarityOdds`. Cartes de 96 px, cinq par rangée, du plus rare au plus courant (encre à 72 %, coin
+  coupé de 15, barre de rareté, arme habillée, nom, coche jaune si possédé, rendu à 55 % sinon) ; **plus de chance par
+  skin sur les cartes** (#730 : chances par rareté seulement). Deux rangées visibles ; au-delà (41 et 47 skins), la
+  grille défile verticalement (ScrollingFrame, molette, barre blanche de 6 px dans la marge de droite) ; calée sur
+  une rangée entière à l'arrêt (`ShopScreenRules.snapRow` : 0,12 s sans mouvement ni doigt posé, puis glissement de
+  0,18 s ; au moins une rangée dans le sens du mouvement, un cran de molette = une rangée en 1080p comme en 720p ; pas
+  et borne relus sur les tailles absolues, UIScale de la page) : jamais de rangée coupée au repos. **Piège :**
+  `CanvasPosition` est en px de l'écran, pas en px de maquette (720p : rangée de 70 px, un cran de molette en fait
+  plus) ; un pas fixe de 105 tombait entre deux rangées. Odds toujours visibles, joueur restreint compris (règle des
+  objets aléatoires payants).
+- **Rendu des cartes** (retour de relecture) : cadre agrandi de 1,5 et calé à droite, plus clair (`Ambient` 215) ; une
+  arme de profil est bien plus longue que haute, elle déborde donc à gauche (bout du canon coupé par la carte) pour
+  atteindre la hauteur des images de la maquette. Mesuré sur TREMPE : 121 x 25 px avant, ~138 x 36 après (maquette
+  135 x 40). Noms longs : sans la chance, CUIR DE CORDOUE et PIED-DE-POULE tiennent sur leur ligne (vu en Studio).
+  **Couteaux** (`WeaponConfig.Weapons[…].IsMelee`) : zoom ×1, ils restent dans la carte (une pointe qui dépasse fait
+  bizarre, contrairement au canon). **Aperçu au survol** : bulle de 330 x 180 posée sur la page (pas dans la grille, qui
+  la couperait), au-dessus de la carte, avec l'arme en grand dans son skin, son nom et la barre de rareté ; masquée à la
+  sortie, au défilement, au changement de caisse et pendant la roulette ; au doigt, un toucher l'affiche 2,5 s.
+- **Cadrage de la caisse** : calculé sur les huit coins de la boîte projetés sur les axes de la caméra (marge de 6 %).
+  L'ancienne sphère englobante resserrée à 72 % coupait le coin avant bas d'une caisse vue de trois quarts, de haut.
+- **Coût de construction** (#730, Studio, temps Lua mesuré par `os.clock`, instrumentation retirée) : grille faite au
+  premier affichage d'une caisse, 41 cartes en 28,5 ms, 47 en 32,9 ms (10 cartes avant : 5,4 à 10,5 ms) ; bande de la
+  roulette 17,9 à 22,3 ms (avant 8,9 à 26,0 ms : toujours 33 cartes). Durées d'image non mesurables dans ce Studio
+  (pics à 60 ms au repos pendant les appels MCP).
+- **Ouverture** : ACHETER (ou l'ouverture de test) réussi → la roulette 2D en plein écran (section suivante), puis
+  l'écran de résultat dans la page.
+
+## Roulette d'ouverture (charte Podium)
+
+**Décision de l'utilisateur (20/12/2026)** : la salle 3D et son ouverture (#332) sont retirées (« ça ne colle pas avec
+le style du design ») ; à la place, une roulette de skins en 2D. Code : `src/client/ui/ShopRoulette.luau`, règles pures
+dans `ShopScreenRules` (`rouletteStrip`, `rouletteDistance`, `rouletteOffset`, `rouletteReach`, `rouletteSettle`, `rouletteDone`, testées).
+Pas de maquette : composée avec les pièces de la charte.
+
+- **Place : plein écran** (retour de l'utilisateur, 20/12 : « on n'est pas dans l'ambiance si ça ne prend pas tout
+  l'écran », « ça devrait même masquer la barre en haut ») : ScreenGui `ShopRoulette` (DisplayOrder 6, au-dessus de
+  la barre du menu 4, des packs 3 et du chat 5, sous le fondu 50) activé le temps de la roulette ; rien du menu ne se
+  voit (barre, colonne, caisse, fiche, contenu, récompense du jour). Un bouton invisible plein écran capte les clics :
+  le clic qui passe n'atteint pas un onglet dessous. Seuls les boutons Roblox (coin haut gauche) restent.
+- **Fond** : celui du bloc étendu à tout l'écran (`UIKit.podiumSlab(root, couleur, true)` : barre comprise, sans le
+  filet jaune incliné, rayures et mot géant « CAISSE » en trois lignes centrées sur l'écran), à la couleur du bloc de
+  la caisse.
+- **Bande droite** (l'inclinaison de -12° est retirée : « je ne vois pas ce que ça apporte ») : rail opaque sur toute
+  la largeur (encre à 82 % mêlée à la couleur du bloc, 344 px de haut, centré), 33 cartes de 408 x 248 tous les 424
+  (les cartes du contenu agrandies de 4,25 : encre à 72 %, coin coupé de 36, barre de 10 et losanges de rareté, arme
+  habillée cadrée comme le contenu, nom Roboto 700 30 calé avant les losanges), un peu moins de cinq cartes en 16:9
+  (à 356 x 216, vu en Studio, le rail ne prenait que 28 % de la hauteur). Les places sont tirées au hasard parmi les
+  skins de la caisse selon les chances affichées (décor) ; la 27e attend le skin du serveur ; 5 cartes à gauche du
+  repère au départ, 6 après le gagnant : la bande couvre la moitié d'un 32:9 de chaque côté (`rouletteReach`,
+  testé). Repère jaune droit de 6 px sur toute la hauteur du rail ; au-dessus, « OUVERTURE » (Roboto 700 24 gris) et
+  le nom de la caisse (Oswald 72), centrés ; « CLIC · PASSER » dessous.
+- **Mouvement** (retour de l'utilisateur, 20/12 : « elle s'arrête assez vite sur le dernier » ; 4 s, 5 s au plus) :
+  courbe en sortie d'ordre 5 (4 avant) longue de 4,08 s, arrêtée à l'écran à ~3,5 s : la fin du ralentissement
+  s'allonge plutôt que la course entière (approche de la dernière carte en 1,6 s au lieu de 0,9 s, 90 % de la course
+  en 1,5 s au lieu de 1,1 s). Arrêt de la carte gagnante sous le repère, décalé au hasard de 35 % de sa largeur au
+  plus ; à l'arrêt visible (`rouletteSettle` : reste < 0,5 px), anneau jaune de 4 px, carte agrandie de 10 % et passée
+  devant ses voisines (découpe à la hauteur du rail : elle n'est pas rognée), 0,5 s, puis l'écran de résultat dans
+  la page. Mesuré (flux réel, 1920 x 1080) : 4,02 s au total, bande immobile à 3,49-3,54 s, anneau à 3,51 s.
+  Un clic, un toucher, une touche ou A passent tout de suite au résultat (mesuré : clic à 1,87 s ; clic sur l'onglet
+  INVENTAIRE à 1,55 s, la page reste SHOP ; Échap à 2,20 s, le menu Roblox s'ouvre aussi, rien ne reste bloqué).
+  Shop fermé pendant la roulette (partie lancée par `DebugPlaytest` à 2,25 s) : couche éteinte, bande vidée.
+- **Piège : la fin d'une courbe d'arrêt ne se voit pas.** Un décalage d'UDim est entier : à l'ordre 5 sur 3,5 s,
+  la bande ne bougeait plus dès ~3,0 s alors que l'anneau attendait 3,5 s (0,5 s de temps mort, vu en Studio).
+  L'anneau et la fin se calent sur l'arrêt visible (`rouletteSettle`), pas sur la longueur de la courbe.
+- **Piège : coin coupé et anneau.** Le carré tourné du coin coupé (`UIKit.cutCorner`, ZIndex 50) entaillait l'anneau
+  jaune du gagnant en haut à droite : il est masqué sur le gagnant à l'arrêt.
+- **Rendus** : faits pendant la demande, couche éteinte ; un ViewportFrame ne se dessine qu'affiché, la première
+  image de la roulette montre donc des cartes sans arme (une image de la vidéo à 30 i/s, invisible à cette vitesse).
+- **Serveur** : rien n'est décidé côté client. La bande se fait pendant la demande (`prepare`, au clic) ; la carte du
+  gagnant est peinte à la réponse (`play`). Refus (SOLDE INSUFFISANT, restriction, échec) : bande retirée, message comme
+  avant ; réponse gardée shop fermé (#400) : la roulette se joue au retour sur le shop.
+- **Performance** (Studio, simulateur, ouverture de test et ROUVRIR par le serveur) : 180 images par roulette de 3 s,
+  médiane 16,6 à 16,7 ms, p99 17,9 à 18,5 ms, max 18,2 à 23,4 ms en 16:9, 16:10 et 21:9 ; à 4 s (1920 x 1080) :
+  240 images, médiane 16,6 ms, p99 18,4 à 18,6 ms, max 21,7 ms ; une seule instance créée
+  pendant l'animation (l'UIScale du gagnant), rien reconstruit à chaque image ; la bande (~950 instances, 32 rendus)
+  est libérée à la fin. Un premier passage a relevé une image à 74 ms (non reproduite sur les cinq suivants).
+- **Studio** : `DebugCrateOpening = "skinId|rareté[|N]"` (contexte Client, page ouverte) joue la roulette sans le serveur.
+- Pistes non retenues : la salle 3D de #332 (rejetée par l'utilisateur) ; un compteur de vitesse ou un son par carte
+  (non demandés).
+
+## Résultat d'une ouverture (charte Podium)
+
+Maquette `U-Ouverture` (`.png`, `.html`). Code : `src/client/ui/ShopResult.luau` (gabarit `PodiumPage`, ScreenGui
+`ShopResult`), mené par `ShopScreen` ; règles pures `ShopScreenRules.result` et `hasAccentedCapital` (testées).
+
+- **Bloc** à la couleur de la rareté obtenue (`P.Rarity[…].slab`), nom du skin en mot géant ; arme habillée en grand
+  (cadre de la maquette 960 x 450 à x 900, y 255, agrandi de 9 % comme l'Inventaire, canon à gauche, ciel neutre) et
+  son ombre d'encre à 45 % décalée de 24 / 27 (silhouette non texturée, le drop-shadow de la maquette). Un effet de tir
+  se montre sur l'AWP dans le skin qui l'inspire.
+- **Colonne** (x 48, y 126) : caisse ouverte 81 px et « CAISSE SAISON 1 » ; arme tirée lue dans la ligne du contenu
+  (« AWP » ou « M9 », une caisse de saison mêle les armes, #730) ; pastille inclinée NOUVEAU (jaune) ou
+  DOUBLON (blanche) ; arme (« AWP », « EFFET DE TIR ») ; nom Oswald 144, rétréci pour tenir en 720 px, descendu de
+  14 px quand une capitale est accentuée (l'accent d'ÉPURE touchait « AWP ») ; trait et rareté dans sa couleur ;
+  « Ajouté à ton inventaire », « Tu l'avais déjà · +4 000 $ remboursés » (doublon acheté), « Tu l'avais déjà, il reste
+  dans ton inventaire » (ouverture de test) ; « n / N skins de la caisse ». Achat rejoué au verdict inconnu (#400) :
+  pastille ACHAT ÉCRIT, « Le skin est dans ton inventaire ».
+- **Boutons** : ÉQUIPER (nouveau ; remote `EquipItem`, devient « ✓ ÉQUIPÉ » à la réponse du serveur) ou VOIR
+  L'INVENTAIRE (doublon : `MainMenu.open("inventory")` puis `InventoryScreen.focus(id)`, son emplacement et sa carte
+  regardée) ; ROUVRIR · prix + icône (refait la même demande, achat ou ouverture de test « ROUVRIR (TEST) » ;
+  « ACHAT… » pendant la demande ; atténué comme ACHETER : tout possédé, joueur restreint) ; RETOUR AU SHOP. Refus de
+  ROUVRIR : pastille rouge au-dessus des boutons, 3 s. Pas de « + » des gemmes dans la barre (maquette).
+- Le sélecteur APERÇU NOUVEAU / DOUBLON de la maquette est un outil de maquette : absent du jeu.
+- **Studio** : `DebugCrateOpening = "result:skinId|rareté[|N]"` montre l'écran tout de suite (avec N : doublon remboursé
+  de N dollars), sans la salle ni le serveur.
+- **Mesures** (simulateur 1920 x 1080, `AbsolutePosition` + 58) : caisse x 48 à 129 y 126 à 207, libellé x 147, pastille
+  y 270 à 315, arme y 333, nom y 364 à 495, rareté y 515 à 559, ligne y 577, compte y 623, ÉQUIPER y 873 à 963, ROUVRIR et
+  RETOUR y 981 à 1056 (x 48 à 399 et 417 à 768), rendu x 900 à 1860 y 255 à 705 avant l'agrandissement : = maquette.
+  Page affichée : 296 instances, 3 ViewportFrame, 0 créée en 4 s, image médiane 16,7 ms, p99 18,3 ms. 16:10 : colonne
+  et boutons ancrés en bas ; 21:9 : bloc allongé, rendu ancré à gauche comme l'Inventaire.
+- Écarts connus avec la maquette : arme moins haute que l'image de la maquette (rendu aux vraies proportions de l'AWP, la
+  maquette raccourcit le canon) ; pastille NOUVEAU droite (la maquette penche le texte) ; pas d'interlettrage ; remboursement
+  écrit sur un doublon (la maquette n'en parle pas) ; ROUVRIR suivi de l'icône de la monnaie.
+- **Performance** : ViewportFrame faits à la première ouverture de la page (lignes de la colonne, grande caisse, cartes
+  de la caisse affichée) et gardés par caisse (cartes d'une autre caisse faites quand on la choisit) ; un changement
+  d'inventaire ne repeint que les coches. Mesuré dans Studio avant #730 (4 caisses de 10 cartes, 1920 x 1080, 5 s sur
+  la page) : 680 instances, 0 créée, image médiane 16,7 ms, p99 18,4 ms. Avec les caisses de saison (2 lignes, 41 et 47
+  cartes) : coût de construction dans « Contenu » ci-dessus, durées d'image non mesurées.
+- **Studio** : `DebugCrateOpening` (contexte Client, page ouverte) : `crate:N` choisit la caisse N, `status:motif`
+  affiche un refus (`insufficient`, `region`…) sans rien acheter (sur le résultat s'il est affiché), `skinId|rareté[|N]`
+  joue l'ouverture sans le serveur, `result:skinId|rareté[|N]` montre le résultat tout de suite.
+  ACHETER actif avec le compte propriétaire : `DebugInventory = "default"` (Server) ; restreint : attribut
+  `PaidRandomRestricted` (Server).
+- **Mesures** (simulateur 1920 x 1080, `AbsolutePosition` + 58) : libellé du groupe y 201, lignes y 243 / 339 / 435 / 531
+  (= maquette), rendu x 60 à 168, nom à x 189, prix fini à 756 ; caisse x 1245 à 1815, y 123 à 453 ; pastille y 468,
+  ligne des doublons y 630, boutons y 677 à 752 (maquette 681 à 756) ; contenu x 1029 à 1854, en-tête y 795, cartes
+  y 843 et 948 (= maquette) ; « + » x 1827 à 1878.
+- Écarts connus avec la maquette : pas d'interlettrage ; pas de
+  « OUVRIR LA TIENNE (n) » ni de « tu en as déjà n » (pas de stock de caisses) ; pas de pastille « 3 » sur INVENTAIRE
+  (pas de compteur de nouveautés) ; pas d'ombre floue sous la caisse ; caisse vue de face-droite (la maquette, de
+  face-gauche) ; canon des armes des cartes coupé à gauche ; récompense du jour (charte d'avant, #800) posée sur le haut
+  du bloc.
+
+## La direction précédente : « Ligne de mire »
+
+Remplacée par la charte Podium (en tête de ce document) ; gardée pour l'historique, les pistes rejetées et les pièges
+encore valables. Seules la fenêtre des packs et la récompense du jour en portent encore l'habillage (#800). Pour le shop,
+les sections « Shop : salle de présentation », « Ouverture d'une caisse » et « Portant des tenues » décrivent la salle
+3D, son ouverture et son portant, **retirés en #792** (code supprimé ; reste la caisse, `CrateModel`) : historique
+seulement. « Achat d'une caisse » garde les règles d'achat, toujours en service ; son interface est celle des pages
+Podium « Shop », « Roulette d'ouverture » et « Résultat d'une ouverture ».
 
 **Principe : l'interface est faite de la matière du jeu.** Le déclic est venu d'un exemple de jeu de samouraï, dont la roue
 d'armes est faite d'encre, de sang et de vrais sabres. Ici, la matière est le canyon de rampes, l'AWP et le tir.
@@ -87,52 +818,16 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
 
 ## Comment c'est construit
 
-- `src/client/ui/MainMenu.luau` : accueil (titre, onglets, fiche de statistiques, écran d'équipement ; rien ne se
-  tire). **Écran d'équipement (#280, disposition de #308, `src/client/ui/EquipmentScreen.luau`)** : l'onglet ARMES le
-  porte. **Disposition validée par l'utilisateur en #308**, d'après une capture d'un écran de choix d'arme d'un autre
-  FPS, prise pour sa disposition et non pour son style (palette et police inchangées). Tout tient à gauche, le personnage est au tiers droit (`MenuScene`, section « Menu : accueil sur la map »).
-  De haut en bas : « ÉQUIPEMENT » puis l'emplacement actif en Oswald gras 52 px à ombre, suivi de l'étiquette ambrée
-  « EMPLACEMENT n » ; à droite du titre, rendu texturé de l'arme montrée (`UIKit.weaponSilhouette` avec `textured`, un
-  `ViewportFrame` par viewmodel, gardé) ; nom « AWP / D'ORIGINE » avec l'étiquette « ÉQUIPÉ » pleine en rouge d'impact,
-  ou « CLIC POUR ÉQUIPER » en contour quand l'arme survolée ne l'est pas, catégorie de l'arme dessous ; onglets
-  « 1 · SNIPER » et « 2 · COUTEAU » (`MenuShot.boxChoice` : actif en boîte ambrée à texte sombre, survol en rouge
-  d'impact) ; grille de
-  cartes sur quatre colonnes : la rangée des armes possédées, puis « SKINS · ARME » et les rangées de skins (silhouette,
-  nom, coche et trait rouge d'impact sur l'équipé, contour rouge au survol). **Rareté d'un skin** (choix de
-  l'utilisateur) : bande de 4 px à sa couleur sur le bord gauche de la carte et son nom (COMMUN, RARE, EXCEPTIONNEL, LÉGENDAIRE en rouge vif) en
-  couleur en haut à gauche, mini-rendu descendu et réduit d'autant ; dans la ligne de nom, étiquette pleine à sa couleur
-  entre le nom et « ÉQUIPÉ » (texte sombre sur le gris de COMMUN). Rareté lue dans la caisse de l'arme
-  (`ShopCatalog.rarityOf`) : un skin qu'aucune caisse ne donne et le skin d'origine n'en ont pas, et les
-  skins restent dans l'ordre du catalogue (tri par rareté écarté). Les cases restantes d'une rangée sont
-  vides et barrées d'une croix : elles tiennent la grille tant qu'il y a une ou deux armes. La grille est une
-  `ScrollingFrame` qui descend jusqu'au-dessus de l'aide (une rangée et demie de skins visible, la rangée coupée montre
-  qu'il y a une suite, fine barre ambrée) : armes, libellé et skins défilent, titre, nom et onglets restent fixes. La
-  molette la fait défiler (sens naturel, pas le réglage de la barre d'armes), d'une rangée par cran quand la souris est
-  ailleurs sur l'accueil ; elle ne change plus d'emplacement (sinon les skins au-delà de la première rangée étaient
-  inaccessibles). Changer d'emplacement remonte la grille, équiper un skin garde la position. Aide en bas à gauche,
-  touches en boîte (« MOLETTE » défiler, « CLIC » équiper, « ENREGISTRÉ AUSSITÔT »). **Plus de stats d'arme**
-  (barres dégâts, cadence, précision retirées en #308 : inutiles tant qu'aucune autre arme n'est prévue).
-  Un clic sur un onglet ou sa touche (réglée dans TOUCHES, 1 et 2 par défaut) change d'emplacement actif (SNIPER à
-  l'arrivée et au retour sur l'accueil). Le personnage tient l'arme de
-  la carte survolée, sinon celle de l'emplacement actif ; le nom et le rendu suivent. Un clic équipe : remote
-  `EquipItem`, l'écran ne change qu'à la réponse du serveur (attribut `EquippedItems`, les deux attributs posés
-  ensemble ne déclenchent qu'une mise à jour, `LocalInventory.onChanged` différé), pas d'affichage optimiste. **Seuls
-  les items possédés apparaissent**, jamais grisés ni verrouillés. Piège : le fond de coin (`cornerScrim`
-  « BottomLeft ») est créé après la colonne de gauche ; à ZIndex égal il passait devant et voilait la grille, il est
-  donc en ZIndex 0. Non traité : en 4:3, la grille passe sur le personnage. La grille s'arrête au-dessus de la fiche de
-  statistiques quand la fenêtre est trop étroite pour les mettre côte à côte (16:10, 4:3 ; `avoidStats`, comparaison
-  des positions absolues) ; en 16:9 elle descend jusqu'à l'aide.
-  Pistes rejetées : liste en texte seul qui s'ouvre au clic sur un emplacement (premier rendu de #280, refusé :
-  « quand il faut deviner quelque chose en UX c'est une mauvaise chose ») ; armes puis skins en deux temps avec retour
-  « ‹ ARMES » ; emplacements à gauche et liste à droite du personnage (#280, remplacé en #308). **Libellés ambrés :
-  16 px gras à ombre** (`UIKit.accentLabel`) ; à 13 px avec contour noir, l'utilisateur les trouvait illisibles (la
-  taille plus que la couleur). Les onglets sont dans leur propre `ScreenGui` (`MenuTabs`, DisplayOrder 4), au-dessus des écrans
-  secondaires, avec le titre du jeu (« SURF FFA », « COMBAT DE SURF »), affiché sur toutes les pages (#308). **Onglet
-  ouvert en os vif souligné d'ambre** (#308) : avant, JOUER était le seul onglet marqué (plus gros, souligné de
-  rouge) et l'onglet ouvert à peine plus clair, on ne savait pas sur quelle page on était. JOUER reste plus gros ;
-  depuis #523 il ouvre une page (le lobby) et se souligne comme les autres quand elle est ouverte. Sous les onglets, un message ponctuel (`MainMenu.showNotice`, 5 s, rouge d'impact à ombre) explique un
-  retour au menu imprévu, par exemple une apparition impossible (#219) ; rendu provisoire, pas encore validé.
-- **Fiche de statistiques (#301, `src/client/ui/StatsCard.luau`)** : sur l'accueil (pas d'onglet en plus, choix de
+- `src/client/ui/MainMenu.luau` : menu (barre du haut `PodiumBar`, page Inventaire, rien ne se tire), décrit dans
+  « Charte Podium » et « Inventaire » en tête de ce document. Les onglets sont dans leur propre `ScreenGui` (`MenuTabs`,
+  DisplayOrder 4), au-dessus des écrans secondaires. **Ancien écran d'équipement (#280, disposition de #308,
+  `EquipmentScreen`, retiré pour l'Inventaire Podium)** : grille à gauche du personnage, rareté en bande et libellé,
+  aide de touches en bas ; son code est dans l'historique git. Pistes rejetées alors, toujours valables : liste en
+  texte seul qui s'ouvre au clic sur un emplacement (« quand il faut deviner quelque chose en UX c'est une mauvaise
+  chose ») ; armes puis skins en deux temps avec retour « ‹ ARMES » ; libellés de 13 px (illisibles, la taille plus que
+  la couleur) ; la molette ne change pas d'emplacement (sinon les skins au-delà de la première rangée sont
+  inaccessibles).
+- **Fiche de statistiques (#301, `src/client/ui/StatsCard.luau`)** : **retirée de l'accueil depuis l'Inventaire Podium (décision du 18/12), elle revient avec l'étape Lobby (maquette E-Accueil)** ; avant, sur l'accueil (pas d'onglet en plus, choix de
   l'utilisateur), en bas à droite sous les pieds du personnage (#308 : la grille d'équipement occupe la gauche, la
   fiche prend la place des stats d'arme de la référence), sur un fond de coin (`cornerScrim` « BottomRight »). Cinq
   colonnes de 74 px séparées par des filets comme les onglets (~460 px en tout : à 84 px, la fiche mordait sur la
@@ -145,7 +840,8 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   les kills, sans décimale à partir de 100), compteurs en chiffres complets sous 10 000 (espace des milliers dès 1 000)
   puis abrégés et tronqués (« 12.3k », « 1.2M »). Les kills et morts face aux bots ne comptent pas
   (`ParticipantRules.killCountsInStats`) : la fiche ne suit donc pas le classement d'une manche jouée contre des bots.
-- `src/client/ui/MenuPage.luau` : gabarit des écrans secondaires (Réglages, Infos, Feedback, menu en partie), sans
+- `src/client/ui/MenuPage.luau` : gabarit des écrans « Ligne de mire » (fenêtre des packs de gemmes ; menu en partie et Réglages,
+  Infos, Apprendre et Feedback sont passés sur `PodiumPage`), sans
   panneau : bloc centré de 780 px (`page.block`, cotes exportées : `BlockWidth`, `PageTitleY`, `TabsY`, `ContentTop`,
   `ContentBottom`) sur le voile du classement. Choix de l'utilisateur en #117, confirmé en #308. Titre centré (Oswald
   gras 40 px à ombre), toujours affiché : au menu sous les onglets, en partie sous le timer du round, resté visible
@@ -153,19 +849,20 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   marquer l'actif ; `page.action(texte, action)` : actions en bas au centre, dans l'ordre des appels ; `page.choice` :
   choix en texte, os atténué au repos, os vif une fois choisi (`setSelected`), rouge d'impact au survol.
   `MenuPage.followTopbar` et les cotes `Edge`, `TitleY`, `TitleSize` servent à la colonne de gauche de l'accueil.
-- Réglages (`SettingsMenu.luau`) : catégories en onglets en boîte sous le titre (#308 ; avant, colonne à gauche avec
-  barre ambrée sur l'active, disposition C de #117), lignes de 46 px sur toute la largeur du bloc (nom, contrôle,
-  valeur os à ombre, filet). Place : 9 lignes au plus par catégorie avant les actions (`MenuPage.ContentBottom`), pas de
+- Réglages en partie (`SettingsModal.luau`, logique dans `SettingsMenu.luau`) : habillage Podium depuis #792, section
+  « Menu en partie et ses Réglages (charte Podium) ». Avant : onglets en boîte de `MenuPage` (#308), lignes de 46 px.
+  Règles communes aux deux habillages :
+  9 lignes au plus par catégorie avant les actions, pas de
   défilement ; une section qui ne tient pas devient une catégorie (VISEUR, #251). Un curseur sans décimale donne des
   entiers (px du viseur) ; les autres gardent leur précision (ne pas arrondir : les sensibilités déjà sauvegardées
-  changeraient au chargement). Contrôles : curseur (trace continue, poignée en pastille os, rouge au survol ; une barre segmentée ferait perdre
+  changeraient au chargement). Contrôles : curseur (rail continu ; une barre segmentée ferait perdre
   la précision de la sensibilité) et choix fermé « ‹ VALEUR › ». RÉTABLIR remet la catégorie affichée à ses valeurs par
   défaut. Ajouter un réglage : une ligne dans `buildCategories` (avec son champ dans `PlayerSettings` pour qu'il soit
-  conservé) ; une catégorie sans réglage n'est pas créée.
+  conservé), elle apparaît dans les deux habillages ; une catégorie sans réglage n'est pas créée.
   TOUCHES (#100) : chaque ligne nomme l'action et la valeur donne le geste (choix de l'utilisateur : « Arme suivante :
   MOLETTE BAS », pas « Molette vers le haut : PRÉCÉDENTE »). « Arme suivante » (MOLETTE BAS par défaut) et « Arme
   précédente » (MOLETTE HAUT) portent le même réglage et se suivent ; AUCUNE coupe la molette. Les gestes de molette
-  s'affichent en icônes (#254, `UIKit.mouseIcon`, option `icon` de `addPicker`) : souris dessinée en Frames (contour,
+  s'affichaient en icônes dans l'ancienne modale (#254, `UIKit.mouseIcon`, option `icon` de `addPicker`, gardée sans usage ; les deux habillages Podium écrivent « MOLETTE BAS » en keycap) : souris dessinée en Frames (contour,
   molette pleine), chevron au-dessus (vers le haut) ou en dessous (vers le bas), en os à ombre de 1 px (à 2 ou 3 px le
   chevron se lit en double ; corps de 14x20 px : plus large, la souris passait pour un œuf) ; AUCUNE reste en texte. L'icône
   « clic molette » (`wheelClick`, sans chevron) existe mais ne sert pas : le clic molette n'est pas une touche proposée.
@@ -177,10 +874,10 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   d'impact sur la ligne. Seules les lettres, les chiffres du haut et les touches F sont proposées : libellés courts dans
   la barre d'armes. RÉTABLIR remet molette et touches ensemble.
 - Menu en partie (`InGameMenu.luau`, #157) : la touche `PlayerSettings.MENU_KEY` (P, seule constante de cette touche :
-  réservée pour la barre d'armes, rappelée dans Infos) ouvre en partie un écran `MenuPage` titré « MENU » : colonne
+  réservée pour la barre d'armes, rappelée dans Infos) ouvre en partie le menu (habillage Podium depuis #792, section « Menu en partie et ses Réglages (charte Podium) » ; avant, écran `MenuPage` : colonne
   centrée de choix en texte (taille 40) REPRENDRE (os vif), RÉGLAGES, puis MENU PRINCIPAL écarté ; aide en bas au
-  centre, touche en boîte : « P REPRENDRE », puis « LA PARTIE CONTINUE ». RÉGLAGES remplace l'accueil par l'écran Réglages (présentation `modal`,
-  même écran que celui du menu principal, sans copie) dont RETOUR revient à l'accueil du menu. P referme tout, Échap
+  centre). RÉGLAGES remplace l'accueil par l'écran Réglages (présentation `modal`,
+  même logique `SettingsMenu` que celui du menu principal, son propre habillage `SettingsModal`) dont RETOUR revient à l'accueil du menu. P referme tout, Échap
   aussi (Roblox ouvre son menu par-dessus ; `GuiService.MenuOpened` ferme tout). Le jeu n'est pas en pause (FFA) : le
   menu est une surcouche, sur un voile noir à part (`InGameMenuBackdrop`, DisplayOrder 2, actif : il retient les clics
   pour qu'ils ne partent pas en tirs) qui reste posé quand les Réglages remplacent l'accueil. Tant qu'il est ouvert :
@@ -202,8 +899,8 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
 - CoreGui Roblox désactivés dans `init.client.luau` : `PlayerList`, `Backpack`, `Health` (#307 : la barre de vie native
   apparaissait au premier dégât, au-dessus du kill feed, et restait jusqu'au menu). Pas d'affichage de la vie dans le HUD
   pour l'instant (choix de l'utilisateur) ; s'il en faut un, le brancher sur `HUDRules.gameHudVisible`.
-- `src/client/ui/Speedometer.luau` : compteur de vitesse, en bas à gauche : chiffres os droits de 72 px avec ombre noire décalée, alignés à droite d'une case fixe (le palier et l'unité ne bougent pas), nom du palier et « U/S » ambrés à droite, bande ambrée horizontale crantée aux seuils, tout passe au rouge d'impact au dernier palier (`HUDRules.speedTier`, `speedFill`). Sur un fond sombre sans bord : image de dégradé de coin (`tools/ui/make_corner_scrim.py`, `assets/ui/hud/`) teintée par `ImageColor3`. Jusqu'à #308 : piste « Titrage », chiffres de 92 px penchés de -6° et bande en biais (`UITheme.Layout.HudLean`, retiré).
-- `src/client/ui/WeaponBar.luau` : barre d'armes en bas à droite ; remplace le Backpack Roblox
+- `src/client/ui/Speedometer.luau` : compteur de vitesse, en bas à gauche, **charte Podium depuis #792** (section « HUD en partie (charte Podium) ») ; avant : chiffres os droits de 72 px avec ombre noire décalée, alignés à droite d'une case fixe (le palier et l'unité ne bougent pas), nom du palier et « U/S » ambrés à droite, bande ambrée horizontale crantée aux seuils, tout passe au rouge d'impact au dernier palier (`HUDRules.speedTier`, `speedFill`). Sur un fond sombre sans bord : image de dégradé de coin (`tools/ui/make_corner_scrim.py`, `assets/ui/hud/`) teintée par `ImageColor3`. Jusqu'à #308 : piste « Titrage », chiffres de 92 px penchés de -6° et bande en biais (`UITheme.Layout.HudLean`, retiré).
+- `src/client/ui/WeaponBar.luau` : barre d'armes en bas à droite (charte Podium depuis #792, section « HUD en partie (charte Podium) » ; l'aspect décrit ci-dessous est l'ancien) ; remplace le Backpack Roblox
   (`CoreGuiType.Backpack` désactivé dans `init.client.luau`). Par arme : silhouette plate tirée des MeshParts de son viewmodel
   (bras exclus) dans un `ViewportFrame` blanc teinté par `ImageColor3`, nom et touche. L'arme en main est en os, avec son
   numéro et un trait en rouge d'impact, les autres sont grisées ; toute la barre (fond compris) disparaît 2,5 s après le dernier changement d'arme
@@ -292,8 +989,8 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   `HUDRules.keyDisplayMode`), le réglage sauvegardé restant intact.
   Vérifié en Studio avec `user_keyboard_input` (`keyDown` W/D/S/Espace/Ctrl/R passent en partie et enfoncent les touches) ; le clic de
   souris M1/M2 n'a pas été simulé. Coordonnées de clic des onglets du menu : y négatif (`AbsolutePosition` du bouton).
-- `src/client/ui/RoundHUD.luau` : timer et rang en haut au centre (chiffres os droits avec ombre, libellés ambrés, fondu
-  sombre de bord (`cornerScrim` « Top »), timer en rouge d'impact sous 30 s) ; classement sous Tab : pas de panneau, voile sombre
+- `src/client/ui/RoundHUD.luau` : timer et rang en haut au centre (charte Podium depuis #792, section « HUD en partie (charte Podium) » ; avant : chiffres os droits avec ombre, libellés ambrés, fondu
+  sombre de bord (`cornerScrim` « Top »), timer en rouge d'impact sous 30 s) ; classement sous Tab (charte Podium depuis #792, section « Classement, écran de mort et arrivée sur la map ») ; avant : pas de panneau, voile sombre
   central qui s'efface vers les côtés, titre « CLASSEMENT » sur un filet ambre, colonnes KILLS / MORTS / K/M (les mots de la fiche de statistiques,
   #308), ligne du joueur
   sur une bande rouge d'impact **droite** (penchée, elle se lisait mal en face des colonnes).
@@ -301,7 +998,7 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   `TimerLayer`) passent dans un `ScreenGui` à part (`RoundTimerOverMenu`, DisplayOrder 4, au-dessus du voile 2 et de la
   page 3), selon `HUDRules.roundTimerOverMenu` ; le titre « MENU » / « RÉGLAGES » est dessous. Menu fermé, le calque
   revient dans `RoundHUD` en ZIndex 0, sous les voiles du classement et du résultat comme avant.
-  Réapparition : la scène reste visible, désaturée (`ColorCorrectionEffect`), sans voile plein ; en bas au centre, sur
+  Réapparition (charte Podium depuis #792, même section ; avant) : la scène reste visible, désaturée (`ColorCorrectionEffect`), sans voile plein ; en bas au centre, sur
   un fondu de bord (`cornerScrim` « Bottom »), « ÉLIMINÉ » en rouge d'impact (le joueur a été touché), compte à rebours en gros
   chiffres os à ombre, libellé ambré « RÉAPPARITION ». Au-dessus du compte à rebours (#102) : « ÉLIMINÉ PAR », nom du
   tueur en os, arme en ambre suivie de l'icône du tir à la tête (18 px, voir kill feed) ; sans tueur, « ÉLIMINÉ » puis
@@ -361,7 +1058,7 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   de variantes) au commit `12d8b023`, à reprendre si on y revient.
   **Piège de test :** un `Humanoid` mort ne revient pas à la vie en remettant `Health` à 1 (il retombe à 0) : pour
   enchaîner des kills sur la cible `DebugDummy`, relancer `DebugPlaytest` (cible neuve) ou tuer des bots figés.
-- `src/client/ui/KillFeed.luau` (#102) : en haut à droite, sans fond, une ligne par mort (tueur et victime en os, arme
+- `src/client/ui/KillFeed.luau` (#102) : en haut à droite (charte Podium depuis #792, section « HUD en partie (charte Podium) » ; avant : sans fond, une ligne par mort (tueur et victime en os, arme
   en ambre plus petite), 4 lignes, 5 s chacune ; les lignes du joueur sont sur une bande rouge d'impact droite qui
   s'efface vers la gauche, comme sa ligne au classement. Affiché vivant ou mort (`HUDRules.killFeedVisible`), pas au
   menu ni au résultat. Le clip de la partie a son propre feed (#534), même rendu, sous la bande noire du haut : sans
@@ -374,28 +1071,13 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   Le crâne est réservé à la série de kills. Une image ne passe pas dans un texte RichText : une ligne est une rangée
   de morceaux (`UIListLayout`), un texte à ombre par morceau, et la bande du joueur suit la largeur de la rangée.
   `HUDRules.killDetail` renvoie le libellé de l'arme et, à part, s'il faut l'icône (testé). Icône préchargée à l'init.
-  Fin de round : voile central du classement, « ROUND TERMINÉ » ambré, nom du vainqueur en os géant, filet ambre,
-  « REMPORTE LE ROUND » ; le rouge d'impact n'apparaît que si le joueur gagne (bande derrière son nom). Sans vainqueur
-  (#295) : « AUCUN VAINQUEUR » (aucun kill) ou « ÉGALITÉ » (mêmes kills et mêmes morts en tête) à la place du nom, sans
-  sous-titre. Dessous, le podium (3 premiers) puis, après un écart, la ligne du joueur s'il n'y est pas : ce sont les
-  lignes du classement de Tab (`scoreRow`, en-têtes `columnHeaders`, tri `HUDRules.sortScores`), pas un second dessin.
-  Pas de classement complet à la fin : Tab maintenu remplace l'écran de fin par le classement, rendu au relâchement
-  (jamais l'un sur l'autre). Contenu composé par `HUDRules.readRoundResult` (nom du vainqueur résolu par son id dans les
-  scores de `RoundResult`) ; ordre et issue de la manche dans `src/shared/ScoreRules.luau`, communs au serveur.
-  Rotation des maps (#594) : sous les crédits, à place fixe (rien ne saute quand les crédits arrivent), « PROCHAINE MAP »
-  ambré puis le nom en os (`HUDRules.nextMapName`, absent si la map ne change pas). À l'arrivée dans une manche sur une
-  map pas encore annoncée : « MAP » ambré sur un filet et le nom en os géant sous le timer, 2,5 s puis fondu
-  (`RoundHUD.showMapTitle`, `HUDRules.mapTitle`).
-  **Vote de la map suivante (#721)** : `MapVotePanel`, construit dans le contenu du bandeau de fin à la place de
-  « PROCHAINE MAP » (`RoundHUD.showResult`, `resultVote`). Libellé ambré « VOTE · PROCHAINE MAP » + décompte, puis trois
-  cartes de front (216 px, vignette 16:9 de 122 px, nom en os, compteur de votes en direct). Couleurs : **rouge
-  d'impact = survol et vote du joueur** (le vote, plus épais), **ambre = map gagnante** ; au repos, filet os. À la
-  fermeture le libellé redevient « PROCHAINE MAP », la gagnante est cernée d'ambre et les autres s'effacent à moitié.
-  Un clic = un vote, changeable tant que le vote est ouvert ; manette via `GamepadCursor`. Vignettes et leurs ids :
-  `docs/maps.md`. **Piège, hauteur serrée :** le contenu du bandeau (vainqueur, podium, crédits, puis le panneau) est
-  plus haut qu'avant ; dans une fenêtre basse (685 px de haut mesurés) « ROUND TERMINÉ » arrive juste sous le timer du
-  haut. Rien ne se chevauche mais c'est serré : ne pas ajouter de ligne au bandeau sans remesurer à cette hauteur
-  (`MapVotePanel.HEIGHT` = 188 px).
+  Fin de round et vote de la map suivante (#295, #594, #721) : charte Podium depuis #792, section « Fin de round, vote
+  et meilleure action (charte Podium) ». Toujours vrai : Tab maintenu remplace l'écran de fin par le classement, rendu
+  au relâchement (jamais l'un sur l'autre) ; contenu composé par `HUDRules.readRoundResult` (vainqueur résolu par son id
+  dans les scores de `RoundResult`), ordre et issue de la manche dans `src/shared/ScoreRules.luau`, communs au serveur ;
+  sans vainqueur (#295) : « AUCUN VAINQUEUR » (aucun kill) ou « ÉGALITÉ » (mêmes kills et mêmes morts en tête). À
+  l'arrivée dans une manche sur une map pas encore annoncée : `RoundHUD.showMapTitle`, `HUDRules.mapTitle` (charte
+  Podium, section « Classement, écran de mort et arrivée »). Vignettes des maps et leurs ids : `docs/maps.md`.
 - `UIKit.cornerScrim` : fond de coin du HUD (`assets/ui/hud/scrim_coin.png`) dans les quatre orientations, par rotation ;
   `Top` / `Bottom` : fond centré sur un bord (`scrim_bord.png`, `make_corner_scrim.py --edge`), `size` = largeur totale.
   Rien n'est penché dans le HUD depuis #308 (le compteur de vitesse l'était, de -6°).
@@ -418,10 +1100,11 @@ return model:FindFirstChildWhichIsA("Decal", true).Texture
 ## Démos rejouées (écran Apprendre, #285)
 
 **Où :** écran Apprendre (`LearnScreen`), onglet APPRENDRE du menu principal, juste avant JOUER (on apprend le geste,
-puis on joue ; JOUER n'est plus pile au centre avec six onglets). Rien au premier lancement. Le lecteur 640x360 (16:9)
-seul, sa légende en une ligne dessus ; pas de texte dessous : l'ancien texte de SURFER (`surfLines`) expliquait le surf,
-pas le bhop montré, il a été retiré (2026-11-14). Pas d'onglets : le contenu commence à leur hauteur. Page du menu comme Feedback, pas un état de jeu comme Infos ; le lecteur est libéré à RETOUR, à un autre onglet
-et au départ en partie (`SPAWNING`, `IN_ROUND`).
+puis on joue). Rien au premier lancement. Disposition Podium depuis #792 (section « Infos, Apprendre, Feedback (charte
+Podium) ») : le lecteur, en mode `compact`, dans le panneau de droite, les trois étapes du geste à gauche ; l'ancien
+texte de SURFER (`surfLines`) expliquait le surf, pas le bhop montré, il a été retiré (2026-11-14). Page du menu comme
+Feedback, pas un état de jeu comme Infos ; le lecteur est libéré à un autre onglet et au départ en partie (`SPAWNING`,
+`IN_ROUND`).
 - Déplacé d'Infos (onglet SURFER retiré, Infos s'ouvre sur COMMANDES) : Infos sert de référence, pas de tuto.
 - L'écran de mort renvoie à la démo : les conseils BHOP et AIR STRAFE finissent par « Démo : APPRENDRE. »
   (`InfosRules.DEMO_POINTER`), en texte (souris verrouillée pendant la mort ; une mini-démo sur l'écran de mort coûterait
@@ -529,7 +1212,9 @@ Le joueur rejoue lui-même le geste de la démo, la démo sous les yeux.
 ## Lobby (#523)
 
 JOUER ouvre le lobby, même seul (un clic de plus, même chemin pour tous) ; LANCER entre dans la manche. Comportement et
-règles du groupe : `docs/architecture.md` « Lobby entre amis ».
+règles du groupe : `docs/architecture.md` « Lobby entre amis ». **Habillage remplacé par la charte Podium** (section
+« Lobby (charte Podium, page d'arrivée) ») : ce qui suit décrit l'ancien rendu « Ligne de mire » (plus de RETOUR, le
+lobby est la page d'arrivée) ; les mots des états, des statuts et des messages sont restés.
 
 - **Gabarit des écrans secondaires** (`LobbyScreen`, `MenuPage`) : titre « LOBBY », personnage recentré derrière le bloc.
   À la place des onglets en boîte, une ligne ambrée dit qui lance : « INVITE TES AMIS OU LANCE SEUL » (seul),
@@ -552,9 +1237,9 @@ règles du groupe : `docs/architecture.md` « Lobby entre amis ».
 - Studio : `DebugFriends` (cf. `docs/architecture.md`) pour voir la liste remplie ; groupe à 2 avec l'onglet Test,
   « Clients and Servers », 2 joueurs (`DebugFriends` sur chacun, REJOINDRE l'autre).
 
-## Onglet TENUE de l'écran d'équipement (#521)
+## Emplacement TENUE de l'Inventaire (#521)
 
-Troisième onglet de l'écran d'équipement (« 3 · TENUE »), après SNIPER et COUTEAU : carte D'ORIGINE puis tenues
+Depuis l'Inventaire Podium, 3e emplacement (TENUE) avec `InventoryRules.OUTFITS_ENABLED`, même langage visuel (non vérifié en jeu : tenues masquées). Avant, troisième onglet de l'écran d'équipement (« 3 · TENUE »), après SNIPER et COUTEAU : carte D'ORIGINE puis tenues
 possédées, chacune avec un portrait du buste habillé (`UIKit.outfitPortrait`) et sa rareté. Survoler une carte habille
 le personnage de l'accueil (`MenuScene.previewOutfit`), cliquer l'équipe ; quitter l'onglet remet la tenue équipée.
 Pas de rendu d'arme dans cet onglet. L'achat se fait au shop, sur le portant à vêtements (voir « Portant des tenues ») :
@@ -563,7 +1248,7 @@ l'écran d'équipement ne montre que les tenues possédées, comme pour les arme
 ## Règles des écrans secondaires
 
 - Rien ne se tire (#130) : souris système, un clic agit tout de suite. Un curseur de réglage se place d'un clic, puis se glisse.
-- Réglages en partie (menu en partie, touche P) : même écran sur un voile sombre.
+- Réglages en partie (menu en partie, touche P) : mêmes réglages en surcouche Podium sur le voile du menu (`SettingsModal`).
 - Piste rejetée (#130) : un impact de balle laissé sur chaque élément cliqué, et le hitmarker comme curseur partout. Peu beau et peu lisible.
 
 ## Pièges connus
@@ -732,7 +1417,14 @@ uv run tools/ui/capture.py place restore; curl.exe -s "http://127.0.0.1:34991/qu
 ```
 
 - **Viewport en 16:9 :** il dépend de la disposition de Studio. Sur ce poste (1920x1080, échelle 125 %), une fenêtre
-  de 1655x1080 donne 1349x759 px ; ailleurs, ajuster la largeur jusqu'à un ratio de 1,778 (affiché par `rect`).
+  de 1655x1080 donnait 1349x759 px, et 1633x1080 donne 1324x745 px avec la disposition du 2026-12-16 ; toujours
+  vérifier, ajuster la largeur jusqu'à un ratio de 1,778 (affiché par `rect`).
+- **Clics simulés :** les coordonnées de `user_mouse_input` sont celles d'`AbsolutePosition` (centre =
+  `AbsolutePosition + AbsoluteSize / 2`), sans ajouter l'inset de la barre Roblox ; les onglets du haut ont donc un Y
+  négatif (-24), et le clic passe quand même.
+- **Rafales :** une boucle de `/shot` lancée en tâche de fond Bash (`run_in_background`), pas en `Start-Job`
+  PowerShell (le job meurt avec l'appel). Juger les images en grand avant de les nommer : la planche de `sheet` est
+  trop petite pour voir si la barre d'armes est affichée.
 - **Repérer le viewport :** en contexte `Client`, poser un `ScreenGui` plein écran (`IgnoreGuiInset`, `ScreenInsets.None`,
   `DisplayOrder` 10000) avec un `Frame` magenta (255, 0, 255), capturer, lancer `rect`, puis le détruire.
 - **Curseur :** le curseur simulé par `user_mouse_input` (une main jaune) apparaît dans l'image. Au menu, le garer en
@@ -783,7 +1475,7 @@ workspace pendant la partie) :
   droit de l'image et laisse la gauche à l'écran d'équipement. Un lacet plutôt qu'un décalage (`shift`) : la caméra
   ne bouge pas, elle ne risque pas d'entrer dans un mur du couloir. Hors de l'onglet ARMES, le lacet revient à 0 en
   douceur (`MenuScene.setCentered`, appelé par `MainMenu.setPage`) : le personnage repasse au centre, derrière le bloc
-  de l'écran ouvert. Flou du fond : `DepthOfFieldEffect` posé sous la caméra le temps du menu.
+  de l'écran ouvert. **Depuis l'Inventaire Podium**, la scène n'est plus rendue sur l'accueil (`MenuScene.setHidden`, fond opaque) et réapparaît directement centrée sur les autres pages (lacet posé, sans pivot). Flou du fond : `DepthOfFieldEffect` posé sous la caméra le temps du menu.
   À la fermeture, `MenuScene.stop` rend `CameraConfig.DEFAULT_FOV`, jamais un FOV capturé à l'ouverture (#352) : au
   premier menu la caméra vaut encore 70 (défaut Roblox), et `FPSCamera.init` peut passer avant `stop` (personnage
   arrivé complet avant la fin des volets), qui remettait alors 70 en partie. Mesure : en contexte `Client`, écouter
@@ -806,21 +1498,26 @@ workspace pendant la partie) :
 | Tenue fusil du jeu (épaulé) vue de face | Le canon pointe vers la caméra et la crosse cache le buste |
 | Garde du couteau du jeu vue de face | Avant-bras levé vers la caméra : on croit qu'il salue |
 
-## Shop et monnaie masqués (#744)
+## Shop masqué (#744)
 
-**Masqués depuis le 15/12/2026**, en attendant le remaniement des caisses, de la monnaie et de l'XP (#734, #736) :
-interrupteur unique `EconomyRules.SHOP_ENABLED = false` (`src/shared/EconomyRules.luau`). Coupé, le menu n'a plus
-d'onglet SHOP (ARMES · INFOS · APPRENDRE · JOUER · RÉGLAGES · FEEDBACK), ni solde et jeton en haut à droite, ni
-récompense du jour, ni gains du jour, ni « + CRÉDITS » (inaccessibles avec le shop) ; le bandeau de fin de manche
-(`RoundHUD`) ne montre plus de crédits (`EconomyRules.roundBanner` rend nil). Les tenues restent masquées par leur
+**Masqué du 15/12/2026 au 21/12/2026, rallumé par #730** (caisses de saison) : interrupteur
+`EconomyRules.SHOP_ENABLED`, aujourd'hui `true`. Onglet SHOP, récompense du jour, « + » des gemmes et onglet EFFET
+reviennent ; les tenues restent masquées (`InventoryRules.OUTFITS_ENABLED`, #704). Ce qui suit décrit l'état coupé, à
+retrouver en remettant l'interrupteur à `false`. Coupé, le menu n'a plus d'onglet SHOP (ARMES ·
+INFOS · APPRENDRE · JOUER · RÉGLAGES · FEEDBACK), ni récompense du jour, ni « + GEMMES » (inaccessibles avec le shop).
+Le solde en dollars en haut à droite et le « +N $ » de fin de manche restent visibles depuis #736 (interrupteur
+`EARNING_ENABLED`, voir « Dollars ») ; les gemmes ne s'affichent nulle part. Les tenues restent masquées par leur
 propre interrupteur (`InventoryRules.OUTFITS_ENABLED`, #704 : pas d'onglet TENUE). L'onglet EFFET de l'équipement
-est masqué par `SHOP_ENABLED` (les effets viennent des caisses) : l'équipement n'a plus que 1 · SNIPER et 2 · COUTEAU.
-Le code des écrans (`ShopScreen`,
-`ShopScene`, `CreditPackWindow`, `DailyRewardBlock`, `OutfitShopPanel`) reste en place, construit mais jamais ouvert.
-Réactiver : `SHOP_ENABLED = true` (côté serveur aussi, cf. `docs/economie.md`). Les sections ci-dessous décrivent les
-écrans tels qu'ils reviendront.
+est masqué par `SHOP_ENABLED` (les effets viennent des caisses) ; avec le shop, l'Inventaire Podium a son emplacement EFFET (section « Inventaire »).
+Le code des écrans (`ShopScreen`, `ShopRoulette`, `ShopResult`, `CreditPackWindow`, `DailyRewardBlock`) reste en place,
+construit mais jamais ouvert. Réactiver : `SHOP_ENABLED = true` (côté serveur aussi, cf. `docs/economie.md`) ; les
+écrans qui reviendront sont décrits par les sections Podium « Shop », « Roulette d'ouverture » et « Résultat d'une
+ouverture » plus haut.
 
 ## Shop : salle de présentation (#347)
+
+**Retirée en #792 (20/12/2026, décision de l'utilisateur : remplacée par la page Shop Podium et la roulette 2D).** Code
+supprimé (`ShopScene`), sauf la caisse habillée (`CrateModel`). Section gardée pour l'historique et les pièges.
 
 **Validé par l'utilisateur sur planche (14/11/2026), construit dans Roblox** (`ShopScene`, `ShopScreen`,
 `ShopCatalog`, onglet SHOP entre ARMES et INFOS). Le shop se fait en deux étapes : la présentation des caisses (ici),
@@ -865,7 +1562,9 @@ l'étiquette BIENTÔT jusqu'à #393 (voir « Achat d'une caisse »).
 
 ![Vue d'ensemble validée](ui/shop/vue_ensemble_ui.png)
 
-- **Composition d'une caisse (choix de l'utilisateur, 17/11/2026) : 4 COMMUNS, 3 RARES, 2 EXCEPTIONNELS, 1 LÉGENDAIRE**
+- **Historique, remplacé par les caisses de saison (#730, `docs/economie.md` « Caisses de saison ») :** ce qui suit
+  décrit les caisses par arme vendues jusqu'au 21/12/2026.
+  **Composition d'une caisse (choix de l'utilisateur, 17/11/2026) : 4 COMMUNS, 3 RARES, 2 EXCEPTIONNELS, 1 LÉGENDAIRE**
   (`perCrate` de `ShopCatalog.RARITIES`), et un skin n'est que dans une caisse. Une caisse qu'on ne peut pas remplir
   n'est pas en vente : ses skins attendent dans `ShopCatalog.RESERVE` (rareté gardée pour qui les possède déjà) jusqu'à
   ce qu'une arme en ait assez. En vente : trois caisses, une par arme et par série, dans l'ordre de la vitrine série 1
@@ -883,10 +1582,12 @@ l'étiquette BIENTÔT jusqu'à #393 (voir « Achat d'une caisse »).
   remplir la composition. Ouverture : 4e palier de couleur LÉGENDAIRE (paliers sur les bouffées de
   2,25 / 2,85 / 3,6 s, avant la tension) et tenue de la silhouette de 1,1 s, la plus longue. Le pochoir du couvercle est posé par le jeu, propre à chaque caisse (« S1-AWP », « FM-M9 », #434, `docs/assets.md`). Doublons possibles : le
   tirage suit les chances affichées même si le skin est déjà possédé ; un achat rembourse alors une part du prix
-  (#393), l'ouverture de test ne donne rien de plus. Tout est dans `ShopCatalog`. L'étiquette de la vitrine (3,4 studs) tient « AWP · SÉRIE 1 » + « 500 CRÉDITS »
-  (vérifié en Studio) ; sous-titre de la vue d'ensemble « SKINS ET EFFETS DE TIR » (« UNE PAR ARME ET PAR SÉRIE » avant la caisse d'effets, #566). Depuis #391, le prix est le jeton
-  du crédit suivi du montant : sur l'étiquette, le jeton (32 px) remplace le mot CRÉDITS, qui ne tiendrait plus ; dans la
-  vue détail, jeton (34 px), montant puis CRÉDITS. Le solde est en haut à droite de la barre du menu (voir « Crédits »).
+  (#393), l'ouverture de test ne donne rien de plus. Tout est dans `ShopCatalog`. L'étiquette de la vitrine (3,4 studs) tenait « AWP · SÉRIE 1 » + « 500 CRÉDITS »
+  (vérifié en Studio avant #736) ; sous-titre de la vue d'ensemble « SKINS ET EFFETS DE TIR » (« UNE PAR ARME ET PAR SÉRIE » avant la caisse d'effets, #566). Depuis #391, le prix est le montant
+  suivi de l'icône de sa monnaie, comme au solde du menu (#755 : liasse pour une caisse basique, gemme pour une
+  premium, selon `ShopCatalog.currencyOf`) : sur l'étiquette, l'icône (32 px) remplace le nom de la monnaie, qui ne
+  tiendrait plus ; dans la vue détail, montant puis icône (34 px, repeinte à chaque caisse), sans unité écrite. Le solde est en haut à
+  droite de la barre du menu (voir « Dollars » et « Gemmes »).
 - **Modèle de la caisse (validé le 14/11/2026, #332)** : caisse d'armes en bois (piste B de
   `docs/ui/shop/planche_caisses.png`) : planches, cadre et écharpe en Z, coins et moraillons en acier, poignées en
   corde, bande peinte de la collection sur l'avant et le dessus du couvercle, numéro au pochoir. Elle reprend le bois des
@@ -1025,6 +1726,10 @@ lumière bleutée baignait toute la salle et écrasait les lampes. Rendu éclair
 
 ## Ouverture d'une caisse (#332)
 
+**Retirée en #792 (20/12/2026, « ça ne colle pas avec le style du design ») : remplacée par la roulette 2D** (section
+Podium « Roulette d'ouverture »). Code supprimé (`CrateOpening`, `CrateOpeningRules`, `ShopScene.playOpening`, debug
+`DebugCrateOpeningTime`). Section gardée pour l'historique.
+
 **Validée par l'utilisateur le 15/11/2026 sur vidéo côte à côte** (`tools/anim/side_by_side.py`, Apex à gauche, jeu
 à droite). Dans la vue détail, ACHETER (ou l'ouverture de test) demande le tirage au serveur (`CrateService`), puis la scène joue l'ouverture sur
 le socle ; la colonne de l'interface disparaît, puis la révélation affiche « OBTENU », l'arme et le skin, la rareté dans
@@ -1074,7 +1779,7 @@ Règles serveur : `docs/architecture.md`, « Achat d'une caisse ». Dans la vue 
 
 - **Contenu** : en-têtes os atténués « CHANCE » (au-dessus de la colonne des raretés) et « SI DOUBLON » (calé à
   droite), 16 px. Chaque ligne : skin, rareté et chance en pour cent (`ShopCatalog.chances`, total exactement 100 %,
-  « 1,07 % » s'il le faut), puis jeton 18 px et crédits rendus pour un doublon de cette rareté. Visible avant l'achat
+  « 1,07 % » s'il le faut), puis dollars rendus pour un doublon de cette rareté, suivis de la liasse (24 px, #755) (part d'une caisse basique, #736). Visible avant l'achat
   (règle Roblox des objets aléatoires payants).
 - **ACHETER** : contour os, survol en rouge d'impact, comme l'ancien OUVRIR. Pendant la demande : « ACHAT… », contour
   atténué, pas de second clic, « ‹ SHOP » et les flèches de la caisse voisine figés (l'ouverture se joue sur le socle de
@@ -1100,9 +1805,13 @@ Règles serveur : `docs/architecture.md`, « Achat d'une caisse ». Dans la vue 
   ACHETER reste ouvert, le serveur répond `region` s'il le faut.
 - **Ouverture de test** (admin et Studio) : « OUVERTURE DE TEST · GRATUITE », texte os atténué 16 px sous ACHETER ;
   OUVRIR ne remplace plus ACHETER. Pour tester l'achat avec le compte propriétaire (admin, donc TOUT OBTENU), poser
-  `DebugInventory = "default"` (contexte serveur) ; `DebugCredits` donne des crédits.
+  `DebugInventory = "default"` (contexte serveur) ; `DebugDollars` et `DebugGems` donnent des dollars et des gemmes ; `DebugDailyReward = true` (contexte serveur) remet la
+  récompense du jour à récupérer (#758).
 
 ## Portant des tenues (#543)
+
+**Retiré en #792 avec la salle 3D** (code supprimé : `OutfitRack`, `OutfitRackRules`, `OutfitShopPanel` ; l'achat
+`BuyOutfit` reste côté serveur). À refaire en Podium avec le retour des tenues (#704). Section gardée pour l'historique.
 
 **Planche validée par l'utilisateur le 18/11/2026, construit dans Roblox** (`OutfitRack`, `ShopScene`, `ShopScreen`,
 `OutfitShopPanel`). Les tenues de personnage (#521) s'achètent au shop sur un portant à vêtements (référence de
@@ -1130,8 +1839,8 @@ l'utilisateur : portant métallique blanc, montants perforés, deux barres). Ach
   d'un skin. Écartée : la variante gros plan.
 - **Rang** (`OutfitRackRules.slots`) : 6 cintres par barre au moins, tenues au milieu dans l'ordre du catalogue (prix
   puis nom), cintres vides de part et d'autre (comme le stock sans marque de la vitrine : un portant à moitié vide fait
-  magasin en rupture) ; au-delà de 6 tenues, les cintres se serrent. Étiquette os sur la traverse du haut : nom, jeton
-  et prix, ou POSSÉDÉE.
+  magasin en rupture) ; au-delà de 6 tenues, les cintres se serrent. Étiquette os sur la traverse du haut : nom, prix
+  et gemme, ou POSSÉDÉE.
 - **Réglé dans Studio** : cadre blanc en plastique lisse (en métal, il sortait gris foncé sous les lampes) ; deux
   lampes au plafond devant le portant, 2,4 et 75° (celles de la vitrine, 1,3 et 60°, laissaient montants et cadre dans
   l'ombre), allumées face au portant seulement.
@@ -1158,88 +1867,151 @@ python -I tools/shop/outfit_sheet.py <rendus> <planches> [préfixe]
   compris. Debout sur le socle, sa tête arrive à 0,6 stud de la cloche de la suspension (`LAMP_LIFT` 0,7) : la planche
   remonte la cloche de 2 studs.
 
-## Crédits (#391)
+## Dollars (#736, icône #752 ; jeton des crédits de #391)
 
-Monnaie du jeu (règles et sauvegarde : `docs/architecture.md`, « Crédits » et « Gains en jouant »). Achat des
-caisses : « Achat d'une caisse (#393) ».
+Monnaie gagnée en jouant (règles : `docs/economie.md`, « Deux monnaies » ; sauvegarde : `docs/architecture.md`,
+« Monnaies »). Les gemmes ont leur solde au menu depuis #755 (ci-dessous). Achat des caisses : « Achat d'une caisse
+(#393) ».
 
-- **Jeton** (choisi par l'utilisateur le 15/11/2026, sans référence précise) : pièce en laiton, le métal des douilles,
-  frappée d'un réticule en creux (cercle, quatre branches, point central), tranche plus claire en haut à gauche, liseré
-  sombre pour rester lisible sur l'os des étiquettes du shop comme sur le fond sombre du menu. En couleur, pas teinté :
-  le laiton fait la monnaie. Branches et cercle de 9 px sur 128 : à 7, le réticule s'empâtait à 18 px.
-  `uv run tools/ui/make_credit_icon.py assets/ui/credits/jeton_credit.png --preview <planche.png>` (planche : l'icône
-  de 18 à 128 px sur fond sombre et sur os), Decal 103980310535300, image `WalletRules.ICON`, posé par
-  `UIKit.creditIcon` (ombre noire décalée comme le tir à la tête).
-- Pistes écartées (même question) : douille seule (se lit « munitions »), plaque d'identité (mal lue en petit), « C »
-  barré (générique).
+- **Icône des dollars** (#752, choisie par l'utilisateur le 15/12/2026) : liasse de billets verte vue de 3/4, ceinturée
+  d'orange, liseré sombre, **après** le montant en os (ordre français), à **36 px** de côté (montant en 24 ou 26 px : à
+  26, l'utilisateur la trouvait trop petite). Image du Creator Store utilisée telle quelle, rien de publié : Decal
+  92551349837161 « dinheiro » (emanuel14480), image 99926930625580 (`WalletRules.DOLLAR_ICON`, id de l'image retrouvé
+  par l'Asset Delivery API, cf. `docs/assets.md`), posée par `UIKit.dollarIcon` (ombre noire décalée de 2 px, même
+  code que le jeton). Si l'image disparaît du Creator Store (retirée, modérée), la republier en Decal du créateur de
+  l'expérience. Plus de jeton en laiton dans l'interface depuis #755 (voir « Gemmes »).
+- Pistes écartées (#752) :
+  - « $ » ambré typographique (#736, `UIKit.dollarSign`) : l'utilisateur voulait « un dessin de stack de billets ou
+    quelque chose du genre plutôt que juste un dollar ».
+  - Liasse générée par script (`make_dollar_icon.py`, Pillow, dans l'esprit du jeton) en trois variantes : éventail
+    vert, pile de 3/4 à bande ambrée, liasse kaki ceinturée de laiton. Jugées « pas ouf » : pas assez de couleurs,
+    trop petites. La référence de l'utilisateur : icônes de jeu mobile brillantes, liasse vert vif à bande crème.
+  - Billets os à encre sépia (tons de la DA) : à 26 px, ils se lisaient « domino » puis « livre ouvert » ; le vert fait
+    l'argent.
+  - Le Creator Store a des dizaines de liasses de ce style (recherche « cash icon », « money stack », Decals) : le
+    chercher avant de dessiner une icône d'objet courant.
+
+- **Jeton retiré (#755)** : le jeton en laiton frappé d'un réticule (choisi le 15/11/2026 pour les crédits de #391) a
+  disparu de l'interface, remplacé par la liasse (dollars) et la gemme. `WalletRules.ICON` et `UIKit.creditIcon` sont
+  supprimés ; `tools/ui/make_credit_icon.py` et `assets/ui/credits/jeton_credit.png` restent, sans usage. Pistes écartées
+  à l'époque : douille seule (se lit « munitions »), plaque d'identité, « C » barré.
 - **Solde** : en haut à droite de la barre du menu, à hauteur des onglets, sur toutes les pages (dans `MenuTabs`, donc
-  au-dessus du shop) : jeton 26 px puis montant en os à ombre (Oswald gras 24 px), chiffres groupés par trois
+  au-dessus du shop) : montant en os à ombre (Oswald gras 24 px) puis l'icône des dollars (36 px), chiffres groupés par trois
   (`WalletRules.format`), « — » tant que le solde n'est pas chargé. Rien dans le HUD en partie (#394 : les gains se
-  lisent à la fin de la manche, pas pendant).
-- **Gains du jour (#394)** : sur la page SHOP seulement, sous le solde, alignés à droite : « GAINS DU JOUR » en libellé
-  ambré, puis « N / 250 » en os à ombre (Oswald gras 18 px), « — / 250 » tant que ce n'est pas chargé. Hors de la
-  colonne du shop (vue d'ensemble et vue détail), que l'achat de caisse (#393) remplit.
-- **Fin de manche (#394)** : sous la dernière ligne du classement de l'écran de fin, centrés : jeton 26 px, « +N
-  CRÉDITS » en os à ombre (Oswald gras 26 px), puis « PLAFOND DU JOUR ATTEINT » en libellé ambré si les gains du jour
-  ont atteint 250 (seul s'il n'y a rien gagné). Rien si la manche n'a rien rapporté sous le plafond, ou si le solde ne
-  peut pas changer (Studio sans accès aux API).
+  lisent à la fin de la manche, pas pendant). Les gemmes suivent sur la même ligne (voir « Gemmes »).
+- **Fin de manche (#394, #736)** : sous la dernière ligne du classement de l'écran de fin, centrés : « +N » en os à ombre
+  (Oswald gras 26 px) puis l'icône des dollars (36 px ; rangée de 36 px de haut, attribut `RoundDollars`). Rien si la
+  manche n'a rien rapporté, ou si le solde
+  ne peut pas changer. Plus de « GAINS DU JOUR » ni de « PLAFOND DU JOUR ATTEINT » (plus de plafond par jour, #736).
 - **Prix du shop** : voir « Shop : salle de présentation ».
+
+## Gemmes (#755)
+
+Monnaie payante (Robux, `docs/economie.md`) : le socle (`WalletRules`, `WalletStore`, `LocalWallet`) vient de #736, #755
+l'a rendue visible.
+
+- **Icône** (choisie par l'utilisateur le 16/12/2026) : diamant bleu facetté à contour sombre, vue de 3/4, même style que
+  la liasse. Creator Store, Decal 120462456764736 « Diamond Icon » (hrabren89, domaine public), image
+  `WalletRules.GEM_ICON` (70960725607923), utilisée telle quelle, rien de publié. Posée par `UIKit.gemIcon` (ombre noire
+  décalée de 2 px). Secours si elle disparaît du Creator Store : Decals 136381410613643 (gemme violette à contour),
+  82727604000705 (diamant cyan), 101741244912614 (diamant violet), aimées aussi par l'utilisateur.
+- **Solde** : sur la ligne des dollars, après eux : « 25 000 [liasse]   120 [gemme] », icône de 36 px, 20 px d'écart
+  en plus des 8 px de la ligne ; visible même à 0, « — » tant que l'attribut `Gems` n'est pas posé ; suit le
+  changement sans animation. Affichage seul : pas cliquable (les packs Robux reviendront avec le shop, #730).
+- **Prix** : toujours le montant puis l'icône de sa monnaie, comme au solde (« 100 [gemme] », « 4 000 [liasse] »).
+  `WalletRules.ICONS[monnaie]` donne l'image de chaque monnaie, `UIKit.currencyIcon` / `setCurrencyIcon` la
+  posent (la vue détail d'une caisse repeint la sienne selon `ShopCatalog.currencyOf`). Plus de mot « $ » ni
+  « GEMMES » : caisse basique = liasse, premium = gemme (étiquettes 3D de la vitrine, vue détail), tenues = gemme
+  (portant, vue détail), pack de gemmes = gemme au-dessus du montant, remboursement d'un doublon = liasse.
+- Debug Studio : `DebugGems` (contexte serveur, comme `DebugDollars`) pose un solde de gemmes de session.
 
 ## Récompense du jour (#616)
 
 Règles : `docs/economie.md`. `src/client/ui/DailyRewardBlock.luau`, construit par `MainMenu` dans `MenuTabs`.
 
 - **Place (choix de l'utilisateur, 29/11/2026)** : bloc compact sous le solde, aligné à droite, sur toutes les pages du
-  menu (y = 68, la place de « GAINS DU JOUR ») ; au shop, sous « + CRÉDITS » (y = 148). Piste écartée : fenêtre centrée
+  menu (y = 68) ; au shop, sous « + GEMMES » (y = 148). Piste écartée : fenêtre centrée
   à la première arrivée du jour (plus visible, mais interrompt le joueur à chaque connexion).
-- **Contenu** : « RÉCOMPENSE DU JOUR » en libellé ambré ; dessous, jeton 22 px, « +250 » en os à ombre (Oswald gras
-  22 px) et RÉCUPÉRER dans un contour os de 2 px (124 x 34, Oswald gras 18 px, texte en rouge d'impact au survol : le
-  bouton « + CRÉDITS » du shop). Récupérée : « PROCHAINE DANS 9 H 12 » (« 12 MIN » sous l'heure) en os à ombre,
+- **Contenu** : « RÉCOMPENSE DU JOUR » en libellé ambré ; dessous, « +N » (`DailyRewardRules.AMOUNT`, en dollars depuis
+  #736) en os à ombre (Oswald gras 22 px), la liasse des dollars (28 px, #753 : à 22 px le détail des billets se
+  perdait) et RÉCUPÉRER dans un contour os de 2 px (124 x 34, Oswald gras 18 px, texte en rouge d'impact au survol : le
+  bouton « + GEMMES » du shop). Récupérée : « PROCHAINE DANS 9 H 12 » (« 12 MIN » sous l'heure) en os à ombre,
   repeint toutes les 20 s. Refus : une ligne en rouge d'impact 3 s (« DÉJÀ RÉCUPÉRÉE », « SOLDE EN CHARGEMENT »,
   « RÉESSAIE PLUS TARD »). Masqué tant que l'attribut `DailyReward` n'est pas posé (solde pas chargé).
-- **Au clic** : bouton atténué pendant l'écriture ; le solde affiché est figé (l'attribut `Credits` arrive avant la
-  réponse du serveur), puis 8 jetons partent du jeton du bloc en arc (0,55 s chacun, 0,06 s d'écart) jusqu'au jeton du
-  solde, qui bat à chaque arrivée (`Motion.Pop`) ; dès le premier, le montant compte jusqu'au nouveau solde (0,6 s).
+- **Au clic** : bouton atténué pendant l'écriture ; le solde affiché est figé (l'attribut `Dollars` arrive avant la
+  réponse du serveur), puis 8 liasses (28 px) partent de celle du bloc en arc (0,55 s chacune, 0,06 s d'écart) jusqu'à la
+  liasse du solde, qui bat à chaque arrivée (`Motion.Pop`) ; dès le premier, le montant compte jusqu'au nouveau solde (0,6 s).
 
+## Packs de gemmes (#395, #736)
 
-Achat de crédits en Robux (règles : `docs/economie.md`). Sur la page SHOP seulement :
+Achat de gemmes en Robux (règles : `docs/economie.md`). Sur la page SHOP seulement (masquée) :
 
-- **« + CRÉDITS »** en haut à droite, sous « GAINS DU JOUR » (y = 100, contour os 2 px, Oswald gras 18 px, survol en
+- **« + GEMMES »** en haut à droite, sous le solde (y = 100, contour os 2 px, Oswald gras 18 px, survol en
   rouge d'impact comme ACHETER, en plus petit). Montré à un joueur **connu** comme non restreint (attribut
   `PaidRandomRestricted` = false), sur la vitrine ou la vue détail, pas pendant une ouverture ; hors de Studio,
-  seulement une fois les vrais ids des produits collés (`CreditPacks.isReady`).
+  seulement une fois les vrais ids des produits collés (`GemPacks.isReady`).
 - **Fenêtre** (`CreditPackWindow`, gabarit des écrans secondaires `MenuPage` : bloc centré sur un voile, sans panneau,
-  sous la barre du menu dont le solde reste visible) : titre « PACKS DE CRÉDITS », quatre packs côte à côte (#555,
-  colonnes de 180 px espacées de 20 dans les 780 px du bloc ; jeton 56 px, montant Oswald gras 52 px, « CRÉDITS », prix « 99 R$ » dans un contour os comme ACHETER), une ligne atténuée
-  « PAIEMENT EN ROBUX · LES CRÉDITS ARRIVENT DÈS QUE ROBLOX CONFIRME L'ACHAT », RETOUR en bas au centre. Pendant
+  sous la barre du menu dont le solde reste visible) : titre « PACKS DE GEMMES », quatre packs côte à côte (#555,
+  colonnes de 180 px espacées de 20 dans les 780 px du bloc ; gemme 56 px, montant Oswald gras 52 px (plus de mot « GEMMES », #755), prix « 99 R$ » dans un contour os comme ACHETER), une ligne atténuée
+  « PAIEMENT EN ROBUX · LES GEMMES ARRIVENT DÈS QUE ROBLOX CONFIRME L'ACHAT », RETOUR en bas au centre. Pendant
   qu'elle est ouverte, la colonne du shop et l'aide de la vitrine sont masquées (elles chevaucheraient le bloc ou
-  parleraient de caisses inertes) et la salle ne réagit plus à la souris (`ShopScene.setInteractive`). Un voile plein
+  parleraient de caisses inertes) (avant #792, la salle 3D ne réagissait plus non plus à la souris). Un voile plein
   écran (`Scrim`, 0,35) passe sous le voile central : sans lui, les étiquettes claires de la vitrine ressortaient sur
   les côtés et concurrençaient les packs (vu dans Studio). Un clic sur un prix : le serveur ouvre le prompt de Roblox ; un refus s'affiche
-  sous les packs (étiquette rouge d'impact, 3 s), les crédits reçus en ambre (« +500 CRÉDITS »).
+  sous les packs (étiquette rouge d'impact, 3 s), les gemmes reçues en ambre (« +100 GEMMES »).
 - Le prix en Robux s'écrit « R$ » : pas d'icône Robux dans les polices de l'interface.
 
-![Planche du jeton](ui/credits/planche_jeton.png)
+## Écran de chargement et volets « DÉPLOIEMENT » (#480, charte Podium #792)
 
-## Écran de chargement (#480)
+Maquette `V-Chargement` (`.png`, `.html`). Une seule page, `src/first/LoadingPage.luau` (ReplicatedFirst : ne dépend que
+de `LoadingRules`, sans UIKit, ReplicatedStorage n'étant pas encore là au lancement), construite par l'écran de
+chargement (`LoadingScreen`, DisplayOrder 60) et par les volets d'entrée en partie (`ui/Transition`, DisplayOrder 50).
+Code : `src/first/` (`ReplicatedFirst`), cf. `docs/architecture.md`.
 
-Mêmes volets que « DÉPLOIEMENT » (`Transition`) : fond soleil (`SunWhite`), libellé Oswald gras 64 px (`Ground`), et
-dessous un curseur qui va et vient sur un trait (pas de barre ni de pourcentage : la progression de Roblox avance mal,
-bloquée puis par sauts). Code : `src/first/` (`ReplicatedFirst`), cf. `docs/architecture.md`.
-
-- **Lancement (« CHARGEMENT ») :** affiché à la première image à la place de l'écran de Roblox, levé (volets qui
-  s'ouvrent) quand le jeu est chargé et la scène du menu construite et préchargée (`MenuScene.isReady`,
-  `ContentProvider:PreloadAsync` de la copie de la map et du personnage), au moins 0,8 s pour ne pas clignoter, au plus
-  30 s quoi qu'il arrive. Dans un playtest Studio, levé avant 2,5 s.
-- **Téléportation (« ENTRAÎNEMENT » / « RETOUR EN PARTIE ») :** `TrainingClient` confie une copie de l'écran à Roblox
-  (`TeleportService:SetTeleportGui`) avant la demande, ferme les volets quand le serveur répond `teleporting`, les
-  rouvre sur `failed` (ou 30 s sans départ). À l'arrivée, `Loading.client` remontre l'écran fermé avec le libellé lu dans
-  les données de téléportation (`{ training = boolean }`), à la place du gui de Roblox. Ne se vérifie que dans le jeu
-  publié.
+- **Page** (cotes 1080p, une `UIScale` min(largeur / 1920, hauteur / 1080), comme `UIKit.podiumRoot`) : encre, grand bloc
+  `P.Slab.Home` sur toute la hauteur (pied à x 840, rayures noires à 10 %, filet jaune à x 816) ; colonne à x 60 :
+  pastille jaune (y 225, 39 px) avec le moment (CHARGEMENT, DÉPLOIEMENT, ENTRAÎNEMENT, RETOUR EN PARTIE, REJOINDRE UN
+  AMI), nom de la map en Oswald 180 (y 282 ; « SURF FFA » tant que la map n'est pas connue), « FREE FOR ALL · 5
+  MINUTES » (Roboto 700 22 gris, y 462), barre de 10 segments inclinés de 20° (y 566, 18 px), carte ASTUCE (y 718, filet
+  jaune, hauteur suivant le conseil) ; vignette de la map (`LoadingRules.THUMBNAILS`, 600 x 338, cadre d'encre de 9 px,
+  ombre jaune décalée de 21 px) ancrée à 171 px du bord droit, y 321. Jetons copiés de `UITheme.Podium`, le test de
+  `LoadingRules` vérifie qu'ils le suivent.
+- **Données réelles** : map, infos et conseil viennent du client (`GameStateController.loadingDetails` : map jouée, ou
+  celle de la manche suivante après une fin de manche ; durée `GameConfig.ROUND_DURATION` ; conseils de l'écran de mort
+  #291 aux touches du joueur, le suivant à chaque affichage, pour tous les joueurs). Au lancement, la page s'ouvre sur
+  « SURF FFA » sans vignette ni conseil à la première image, puis se remplit dès que le client a démarré
+  (`LoadingScreen.setDetails`, dans `init.client`).
+- **Barre d'attente** : 3 segments jaunes qui vont et viennent (`LoadingRules.sweepStart`), pas de pourcentage : la
+  progression de Roblox avance mal, bloquée puis par sauts. Pas de ligne « CHARGEMENT DE LA MAP 70 % » (rien de réel à y
+  mettre).
+- **Apparition et retrait** : fondu de toute la page en `Motion.Shutter` (0,45 s, durée des anciens volets : le temps
+  avant jeu ne change pas). Une apparition très rapide (entre deux manches, 0,03 s mesuré) retire la page avant qu'elle
+  se voie, comme les anciens volets.
+- **Lancement (« CHARGEMENT ») :** affiché à la première image à la place de l'écran de Roblox, levé quand le jeu est
+  chargé et la scène du menu construite et préchargée (`MenuScene.isReady`, `ContentProvider:PreloadAsync` de la copie
+  de la map et du personnage), au moins 0,8 s pour ne pas clignoter, au plus 30 s quoi qu'il arrive.
+- **Téléportation (« ENTRAÎNEMENT » / « RETOUR EN PARTIE ») :** `TrainingClient` confie une copie de la page à Roblox
+  (`TeleportService:SetTeleportGui`, barre arrêtée) avant la demande, l'affiche quand le serveur répond `teleporting`, la
+  retire sur `failed` (ou 30 s sans départ). À l'arrivée, `Loading.client` remontre la page avec le libellé lu dans les
+  données de téléportation (`{ training = boolean }`), à la place du gui de Roblox. Ne se vérifie que dans le jeu publié
+  (non vérifié en charte Podium).
 - **Arrivée sur l'entraînement :** le client demande tout de suite l'apparition ; sous l'écran de chargement,
-  `Transition.close` ferme ses volets d'un coup, puis l'écran se retire sans animation (`uncover(true)`) : on passe de
-  « ENTRAÎNEMENT » à « DÉPLOIEMENT » sans rien voir glisser. Piège : la scène du menu n'y est jamais finie (le menu se
-  referme aussitôt), l'écran se lève donc aussi dès que le client a quitté le menu ; sans ça, il restait 30 s.
+  `Transition.close` affiche sa page d'un coup, puis l'écran se retire sans animation (`uncover(true)`). Piège : la
+  scène du menu n'y est jamais finie (le menu se referme aussitôt), l'écran se lève donc aussi dès que le client a
+  quitté le menu ; sans ça, il restait 30 s.
+- **Mesure du temps avant jeu** (Studio, simulateur 1920 x 1080, repères `[Loading]` de la sortie, Studio seulement) :
+  écran du lancement levé après 3,62 / 3,52 / 3,49 s avant la charte Podium (médiane 3,52), 3,91 / 3,66 / 4,21 / 3,68 /
+  3,51 / 3,45 s après (médiane 3,67) : plages qui se recouvrent, écart dans le bruit de Studio. Page fermée de 0,13 à
+  0,15 s à l'entrée par `DebugPlaytest` avant, 0,14 à 0,16 s après ; 0,03 s entre deux manches avant comme après. Page :
+  207 instances (dont ~150 rayures).
+- **Cotes mesurées** (`AbsolutePosition` + 58 px) : pastille x 60 y 225 à 264, titre y 282 à 444 (glyphes y 301 à 444,
+  maquette 300 à 440), infos y 462 à 489, segments x 60 à 764 y 566 à 584, carte y 718 à 838 (1 ligne), vignette x 1140 à
+  1740 y 330 à 668 (= maquette). 16:10 : à l'échelle 1, colonne en haut, bloc prolongé en bas ; 21:9 : vignette collée au
+  bord droit, grand bloc bleu vide entre le filet et elle (règle d'ancrage, comme le lobby).
+- Écarts connus avec la maquette : pas d'image floutée de la map dans le bloc (il faudrait publier une image) ; pas de
+  pourcentage ni de ligne « CHARGEMENT DE LA MAP » ; barre en va-et-vient au lieu d'une progression ; « FREE FOR ALL · 5
+  MINUTES » au lieu de « CHACUN POUR SOI · 8 JOUEURS » (mots du HUD, nombre de joueurs inconnu à ce moment) ; pas
+  d'interlettrage ; au lancement, première image sans map ni conseil.
 - **Shop :** pas de volets, un voile noir (`RoomVeil` de `ShopScreen`) sous l'interface, plein écran : 0,3 s noir puis
   fondu de 0,45 s, la salle « s'allume » au lieu d'apparaître pendant que l'éclairage Future s'installe. Durées
   choisies à l'œil, temps d'installation de l'éclairage non mesuré.

@@ -36,7 +36,7 @@ function PurchaseRemote.guard<A, R>(
 end
 
 -- Cette méthode permet de brancher un remote d'achat lorsque le serveur démarre : `admit` (CheatLog.admit) sinon
--- `refuse("rate")`, puis `buy`, puis `onBought` s'il existe (avant la réponse au client), puis la réponse. Shop coupé
+-- `refuse("rate")`, puis `buy`, puis `onBought` s'il existe (sous `pcall` + `warn`, avant la réponse au client), puis la réponse. Shop coupé
 -- (#744, `EconomyRules.SHOP_ENABLED`) : `refuse("disabled")` sans achat ni `onBought` (aucune analytics).
 function PurchaseRemote.connect<A, R>(
 	remote: RemoteFunction,
@@ -54,7 +54,11 @@ function PurchaseRemote.connect<A, R>(
 		end
 		local result = buy(player, arg)
 		if onBought then
-			onBought(player, arg, result)
+			-- Analytics : une erreur ici ne doit pas faire perdre la réponse d'un achat déjà écrit (#565)
+			local ok, err = pcall(onBought, player, arg, result)
+			if not ok then
+				warn("[PurchaseRemote] onBought en erreur pour", remote.Name, player.Name, ":", err)
+			end
 		end
 		return result
 	end

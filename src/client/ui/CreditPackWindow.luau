@@ -1,15 +1,15 @@
--- Fenêtre des packs de crédits (#395, docs/ui.md « Packs de crédits ») : ouverte par « + CRÉDITS » sous le solde, sur la
--- page SHOP. Écran secondaire du menu (`MenuPage` : bloc centré sur un voile, sans panneau) : titre, trois packs côte à
--- côte (jeton, montant, CRÉDITS, prix en Robux dans un contour os comme ACHETER), une ligne d'explication, RETOUR.
--- Un clic sur un prix demande le prompt d'achat au serveur (remote `BuyCreditPack`), qui l'ouvre ou le refuse
--- (joueur restreint) ; les crédits arrivent ensuite par ProcessReceipt et le solde de la barre du menu suit. Masquée pour
+-- Fenêtre des packs de gemmes (#395, gemmes depuis #736 ; docs/ui.md « Packs de gemmes ») : ouverte par « + GEMMES »
+-- sous le solde, sur la page SHOP. Écran secondaire du menu (`MenuPage` : bloc centré sur un voile, sans panneau) :
+-- titre, packs côte à côte (gemme, montant, prix en Robux dans un contour os comme ACHETER), une ligne
+-- d'explication, RETOUR. Un clic sur un prix demande le prompt d'achat au serveur (remote `BuyCreditPack`), qui l'ouvre
+-- ou le refuse (joueur restreint) ; les gemmes arrivent ensuite par ProcessReceipt. Masquée pour
 -- un joueur restreint ou dont la restriction n'est pas encore connue (attribut `PaidRandomRestricted`).
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local CreditPacks = require(Shared:WaitForChild("CreditPacks"))
+local GemPacks = require(Shared:WaitForChild("GemPacks"))
 local NetworkProtocol = require(Shared:WaitForChild("NetworkProtocol"))
 local PurchaseGuard = require(Shared:WaitForChild("PurchaseGuard"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
@@ -70,8 +70,8 @@ local fetching: { [number]: boolean } = {}
 local priceLabels: { [number]: { TextLabel } } = {}
 
 -- Cette méthode permet de repeindre le prix d'un pack (texte et ombre) lorsque son prix lu arrive.
-local function paintPrice(pack: CreditPacks.Pack)
-	local text = CreditPacks.priceLabel(pack, fetchedPrices[pack.productId])
+local function paintPrice(pack: GemPacks.Pack)
+	local text = GemPacks.priceLabel(pack, fetchedPrices[pack.productId])
 	local labels = priceLabels[pack.productId]
 	if labels then
 		for _, label in labels do
@@ -82,7 +82,7 @@ end
 
 -- Cette méthode permet de lire le prix d'un pack sur son Developer Product lorsque la fenêtre est construite ;
 -- une seule tentative par produit, en différé, sans jamais bloquer ni afficher d'erreur : échec ou attente = config.
-local function fetchPrice(pack: CreditPacks.Pack)
+local function fetchPrice(pack: GemPacks.Pack)
 	local productId = pack.productId
 	if fetchedPrices[productId] or fetching[productId] then
 		return
@@ -94,7 +94,7 @@ local function fetchPrice(pack: CreditPacks.Pack)
 		end)
 		fetching[productId] = nil
 		local robux = if ok and type(info) == "table" then info.PriceInRobux else nil
-		if CreditPacks.displayRobux(pack, robux) == robux then
+		if GemPacks.displayRobux(pack, robux) == robux then
 			fetchedPrices[productId] = robux
 			paintPrice(pack)
 		end
@@ -117,13 +117,13 @@ end)
 
 -- Cette méthode permet de demander au serveur le prompt d'achat d'un pack lorsque le joueur clique sur son prix ; une
 -- demande à la fois, réponse affichée seulement en cas de refus (le prompt de Roblox suffit sinon).
-local function requestPack(pack: CreditPacks.Pack)
+local function requestPack(pack: GemPacks.Pack)
 	-- Commencé avant l'appel : le serveur ouvre le prompt avant de répondre, sa fin peut arriver avant la réponse
 	local id = PurchaseGuard.start(guard, pack.productId)
 	if not id then
 		return
 	end
-	awaitingCredits = pack.credits
+	awaitingCredits = pack.gems
 	setPricesEnabled(false)
 	task.delay(PROMPT_TIMEOUT, function()
 		endPurchase(PurchaseGuard.timedOut(guard, id))
@@ -165,9 +165,9 @@ local function onPromptFinished(userId: number, productId: number, isPurchased: 
 	endPurchase(true)
 end
 
--- Cette méthode permet de construire un pack (jeton, montant, CRÉDITS, prix en Robux dans un contour os) lorsque la
+-- Cette méthode permet de construire un pack (gemme, montant, prix en Robux dans un contour os) lorsque la
 -- fenêtre est construite.
-local function buildPack(parent: Frame, pack: CreditPacks.Pack, order: number)
+local function buildPack(parent: Frame, pack: GemPacks.Pack, order: number)
 	local column = UIKit.frame({
 		Name = pack.id,
 		BackgroundTransparency = 1,
@@ -182,7 +182,7 @@ local function buildPack(parent: Frame, pack: CreditPacks.Pack, order: number)
 		Padding = UDim.new(0, 8),
 		Parent = column,
 	})
-	UIKit.creditIcon(column, PACK_ICON, 3, { LayoutOrder = 1 })
+	UIKit.gemIcon(column, PACK_ICON, { LayoutOrder = 1 })
 	local amount = UIKit.frame({
 		Name = "Amount",
 		BackgroundTransparency = 1,
@@ -192,7 +192,7 @@ local function buildPack(parent: Frame, pack: CreditPacks.Pack, order: number)
 	})
 	UIKit.shadowedText(amount, {
 		Name = "Value",
-		Text = WalletRules.format(pack.credits),
+		Text = WalletRules.format(pack.gems),
 		FontFace = F.Display,
 		TextSize = AMOUNT_SIZE,
 		TextColor3 = C.Bone,
@@ -200,17 +200,6 @@ local function buildPack(parent: Frame, pack: CreditPacks.Pack, order: number)
 		Size = UDim2.fromScale(1, 1),
 		ZIndex = 2,
 	}, 3)
-	UIKit.text({
-		Name = "Currency",
-		Text = WalletRules.CURRENCY,
-		FontFace = F.DisplayMedium,
-		TextSize = UITheme.TextSize.Min,
-		TextColor3 = C.TextSoft,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.fromOffset(PACK_WIDTH, 22),
-		LayoutOrder = 3,
-		Parent = column,
-	})
 	-- Écart avant le prix : le contour se détache du montant
 	UIKit.frame({
 		Name = "Gap",
@@ -228,7 +217,7 @@ local function buildPack(parent: Frame, pack: CreditPacks.Pack, order: number)
 	})
 	UIKit.stroke(button, C.Bone, 2)
 	local choice = MenuShot.textChoice({
-		text = CreditPacks.priceLabel(pack),
+		text = GemPacks.priceLabel(pack),
 		font = F.Display,
 		size = 24,
 		color = C.Bone,
@@ -259,7 +248,7 @@ local function onBalance(balance: number?)
 	local expected = awaitingCredits
 	if opened and expected and balance and lastBalance and balance - lastBalance == expected then
 		awaitingCredits = nil
-		showStatus("+{amount} CRÉDITS", true, { amount = WalletRules.format(expected) })
+		showStatus("+{amount} GEMMES", true, { amount = WalletRules.format(expected) })
 	end
 	lastBalance = balance
 end
@@ -267,7 +256,7 @@ end
 -- Cette méthode permet de construire la fenêtre (cachée) lorsque le menu est initialisé ; `onClose` ramène au shop.
 function CreditPackWindow.init(onClose: () -> ())
 	-- Sous les onglets du menu (4), au-dessus du shop (2) : le solde de la barre reste visible et suit les achats
-	page = MenuPage.new("CreditPackWindow", 3, "PACKS DE CRÉDITS")
+	page = MenuPage.new("CreditPackWindow", 3, "PACKS DE GEMMES")
 	-- Sous le voile central : la vitrine du shop garde des étiquettes claires qui ressortaient sur les côtés du voile
 	-- et concurrençaient les packs (vu dans Studio) ; toute la salle est assombrie
 	UIKit.frame({
@@ -292,12 +281,12 @@ function CreditPackWindow.init(onClose: () -> ())
 		Padding = UDim.new(0, PACK_GAP),
 		Parent = row,
 	})
-	for i, pack in CreditPacks.onSale() do
+	for i, pack in GemPacks.onSale() do
 		buildPack(row, pack, i)
 	end
 	UIKit.text({
 		Name = "Note",
-		Text = "PAIEMENT EN ROBUX  ·  LES CRÉDITS ARRIVENT DÈS QUE ROBLOX CONFIRME L'ACHAT",
+		Text = "PAIEMENT EN ROBUX  ·  LES GEMMES ARRIVENT DÈS QUE ROBLOX CONFIRME L'ACHAT",
 		FontFace = F.DisplayMedium,
 		TextSize = UITheme.TextSize.Min,
 		TextColor3 = C.Muted,
@@ -312,7 +301,7 @@ function CreditPackWindow.init(onClose: () -> ())
 	status.ZIndex = 3
 	status.Visible = false
 	page.action("RETOUR", onClose)
-	LocalWallet.observe(onBalance)
+	LocalWallet.observe(onBalance, WalletRules.GEMS)
 	MarketplaceService.PromptProductPurchaseFinished:Connect(onPromptFinished)
 	-- Restriction connue après l'ouverture (ou changée en Studio) : la fenêtre se ferme
 	LocalWallet.observeRestricted(function(restricted: boolean?)
@@ -329,7 +318,7 @@ function CreditPackWindow.show()
 		return
 	end
 	status.Visible = false
-	lastBalance = LocalWallet.balance()
+	lastBalance = LocalWallet.balance(WalletRules.GEMS)
 	-- Un achat lancé avant la fermeture garde les prix inactifs jusqu'à la fin de son prompt (ou PROMPT_TIMEOUT)
 	setPricesEnabled(not guard.active)
 	page.show()

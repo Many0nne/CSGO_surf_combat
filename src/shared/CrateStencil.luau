@@ -1,4 +1,4 @@
--- Place du pochoir sur le couvercle de la caisse du shop (#434, #456) : source unique des cotes, lue par ShopScene (pose),
+-- Place du pochoir sur le couvercle de la caisse du shop (#434, #456) : source unique des cotes, lue par CrateModel (pose),
 -- par tools/shop/crate_model.py (le générateur refuse une caisse dont une pièce masquerait le texte, il relit les lignes
 -- `AT`/`SIZE`/`INK_HEIGHT` ci-dessous : garder ce format) et par tools/rbxm/verify_place.luau (boîtes des pièces de
 -- Crate.rbxm). Module sans dépendance ni type Roblox (chargé tel quel par Lune). Repère : pivot de la caisse (centre du

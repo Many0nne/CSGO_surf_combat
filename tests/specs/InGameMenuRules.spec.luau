@@ -80,4 +80,29 @@ return function(T, Loader)
 			T.expectEqual(Rules.isOpen("settings"), true)
 		end)
 	end)
+
+	T.describe("InGameMenuRules.backdropTransparency", function()
+		T.it("voile d'encre à 45 % sur l'accueil du menu, 74 % sous les Réglages, rien menu fermé", function()
+			T.expectEqual(Rules.backdropTransparency("main"), 0.55)
+			T.expectEqual(Rules.backdropTransparency("settings"), 0.26)
+			T.expectEqual(Rules.backdropTransparency("closed"), 1)
+		end)
+	end)
+
+	T.describe("InGameMenuRules.kicker", function()
+		T.it("écrit « PAUSE · » et la map jouée en majuscules", function()
+			local template, args = Rules.kicker("Radoub")
+			T.expectEqual(template, "PAUSE · {map}")
+			T.expectEqual(args and args.map, "RADOUB")
+		end)
+
+		T.it("écrit « PAUSE » seul sans map connue", function()
+			for _, name in { false, "", 3 } do
+				local template, args = Rules.kicker(name)
+				T.expectEqual(template, "PAUSE", tostring(name))
+				T.expectEqual(args, nil, tostring(name))
+			end
+			T.expectEqual((Rules.kicker(nil)), "PAUSE")
+		end)
+	end)
 end

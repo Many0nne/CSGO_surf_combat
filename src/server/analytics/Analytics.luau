@@ -1,6 +1,7 @@
 -- Analytics du jeu (#527) : seul module qui appelle AnalyticsService, côté serveur. Il tient l'état de chaque joueur
 -- (écran signalé par le client, phase en partie, manches jouées, série de morts, visites du shop) et en tire les
--- funnels (onboarding, session, shop, packs Robux), l'économie des crédits et les événements de départ et de blocage.
+-- funnels (onboarding, session, shop, packs Robux), l'économie des dollars et des gemmes et les événements de départ et
+-- de blocage.
 -- Étapes, noms et valeurs des champs : shared/AnalyticsRules. Points d'appel : server/init.server (branchement),
 -- CrateService, OutfitService, ReceiptService, InventoryStore (rappels). Lecture des tableaux de bord : docs/analytics.md.
 --
@@ -32,6 +33,8 @@ export type Deps = {
 	-- Serveur d'entraînement (#345) : ni onboarding, ni morts comptées
 	training: boolean,
 }
+-- Soldes d'un joueur après un achat (#736), nil s'ils ne sont pas connus
+export type Balances = { dollars: number?, gems: number? }
 
 type State = {
 	name: string,
@@ -166,17 +169,20 @@ local function custom(d: Deps, player: Player, name: string, value: number, fiel
 	)
 end
 
--- Cette méthode permet d'envoyer un mouvement de crédits lorsqu'il est écrit (source : gagnés, sink : dépensés).
+-- Cette méthode permet d'envoyer un mouvement d'une monnaie (`currency` : "dollars" ou "gems", #736) lorsqu'il est
+-- écrit (source : gagnés ou achetés, sink : dépensés).
 local function economy(
 	d: Deps,
 	player: Player,
 	isSource: boolean,
+	currency: string,
 	amount: number,
 	endingBalance: number,
 	transaction: string,
 	sku: string
 )
-	if amount <= 0 then
+	local name = R.CURRENCIES[currency]
+	if amount <= 0 or not name then
 		return
 	end
 	emit(
@@ -187,14 +193,14 @@ local function economy(
 			player.Name,
 			if isSource then "source" else "sink",
 			amount,
-			R.CURRENCY,
+			name,
 			transaction,
 			sku,
 			endingBalance
 		),
 		player,
 		if isSource then d.flow.source else d.flow.sink,
-		R.CURRENCY,
+		name,
 		amount,
 		math.max(endingBalance, 0),
 		transaction,
@@ -531,11 +537,20 @@ Analytics.leftRound = guarded("leftRound", function(d: Deps, player: Player)
 end)
 
 -- Cette méthode permet de suivre un achat de caisse lorsque le serveur a répondu : étape ACHETER (toute demande
--- traitée), puis pour un achat réussi étape Caisse ouverte, crédits dépensés (prix) et remboursés (doublon), skin
--- retenu pour l'étape Skin équipé. `balance` : solde après l'achat (nil s'il n'est pas connu).
+-- traitée), puis pour un achat réussi étape Caisse ouverte, prix dépensé dans la monnaie de la caisse (`currency`,
+-- dollars ou gemmes) et doublon remboursé en dollars, skin retenu pour l'étape Skin équipé. `balances` : soldes après
+-- l'achat (nil s'ils ne sont pas connus).
 Analytics.crateBought = guarded(
 	"crateBought",
-	function(d: Deps, player: Player, crateId: string, result: any, price: number?, balance: number?)
+	function(
+		d: Deps,
+		player: Player,
+		crateId: string,
+		result: any,
+		price: number?,
+		currency: string?,
+		balances: Balances
+	)
 		local state = states[player]
 		if not state then
 			return
@@ -549,20 +564,23 @@ Analytics.crateBought = guarded(
 			state.boughtSkins[result.skinId] = state.shopId :: string
 		end
 		local refund = if type(result.refund) == "number" then result.refund else 0
-		local final = balance or 0
-		if type(price) == "number" then
-			economy(d, player, false, price, final - refund, R.Transaction.SHOP, crateId)
+		local dollars = balances.dollars or 0
+		if type(price) == "number" and type(currency) == "string" then
+			-- Payée en dollars : le solde d'après l'achat comprend déjà le remboursement, retiré pour le débit
+			local paidIn = (if currency == "gems" then balances.gems else balances.dollars) or 0
+			local afterDebit = if currency == "gems" then paidIn else paidIn - refund
+			economy(d, player, false, currency, price, afterDebit, R.Transaction.SHOP, crateId)
 		end
-		economy(d, player, true, refund, final, R.Transaction.SHOP, crateId)
+		economy(d, player, true, "dollars", refund, dollars, R.Transaction.SHOP, crateId)
 	end
 )
 
 -- Cette méthode permet de compter un achat de tenue au portant (#543) lorsque le serveur a répondu : étape ACHETER (toute
--- demande traitée), puis pour un achat réussi étape Tenue achetée, crédits dépensés (prix lu dans la réponse), tenue
--- retenue pour l'étape Tenue équipée. `balance` : solde après l'achat (nil s'il n'est pas connu).
+-- demande traitée), puis pour un achat réussi étape Tenue achetée, prix dépensé dans sa monnaie (lus dans la réponse),
+-- tenue retenue pour l'étape Tenue équipée. `balances` : soldes après l'achat (nil s'ils ne sont pas connus).
 Analytics.outfitBought = guarded(
 	"outfitBought",
-	function(d: Deps, player: Player, outfitId: string, result: any, balance: number?)
+	function(d: Deps, player: Player, outfitId: string, result: any, balances: Balances)
 		local state = states[player]
 		if not state then
 			return
@@ -573,8 +591,9 @@ Analytics.outfitBought = guarded(
 		end
 		outfitStep(d, player, state, R.Outfit.BOUGHT)
 		state.boughtOutfits[outfitId] = state.shopId :: string
-		if type(result.price) == "number" then
-			economy(d, player, false, result.price, balance or 0, R.Transaction.SHOP, outfitId)
+		if type(result.price) == "number" and type(result.currency) == "string" then
+			local after = (if result.currency == "gems" then balances.gems else balances.dollars) or 0
+			economy(d, player, false, result.currency, result.price, after, R.Transaction.SHOP, outfitId)
 		end
 	end
 )
@@ -609,7 +628,7 @@ Analytics.equipped = guarded("equipped", function(d: Deps, player: Player, skinI
 	funnelStep(d, player, R.SHOP_FUNNEL, shopId, R.Shop.EQUIPPED)
 end)
 
--- Cette méthode permet de compter l'ouverture du prompt Roblox d'un pack de crédits lorsque le serveur l'a demandée.
+-- Cette méthode permet de compter l'ouverture du prompt Roblox d'un pack de gemmes lorsque le serveur l'a demandée.
 Analytics.packPrompted = guarded("packPrompted", function(d: Deps, player: Player, packId: string)
 	local state = states[player]
 	if state then
@@ -617,27 +636,63 @@ Analytics.packPrompted = guarded("packPrompted", function(d: Deps, player: Playe
 	end
 end)
 
--- Cette méthode permet de compter un reçu de pack traité lorsque ses crédits sont écrits : étape Reçu traité et
--- crédits achetés (IAP). `credits` : crédits réellement ajoutés ; `balance` : solde après le reçu.
+-- Cette méthode permet de compter un reçu de pack traité lorsque ses gemmes sont écrites : étape Reçu traité et gemmes
+-- achetées (IAP). `gems` : gemmes réellement ajoutées ; `balance` : solde de gemmes après le reçu.
 Analytics.packCredited = guarded(
 	"packCredited",
-	function(d: Deps, player: Player, packId: string, credits: number, balance: number?)
+	function(d: Deps, player: Player, packId: string, gems: number, balance: number?)
 		local state = states[player]
 		if state then
 			packStep(d, player, state, R.Packs.RECEIPT, packId)
 		end
-		economy(d, player, true, credits, balance or credits, R.Transaction.IAP, packId)
+		economy(d, player, true, "gems", gems, balance or gems, R.Transaction.IAP, packId)
 	end
 )
 
--- Cette méthode permet de compter la récompense du jour (#616) lorsqu'elle est récupérée.
+-- Cette méthode permet de compter la récompense du jour (#616, en dollars) lorsqu'elle est récupérée.
 Analytics.dailyReward = guarded("dailyReward", function(d: Deps, player: Player, amount: number, balance: number?)
-	economy(d, player, true, amount, balance or amount, R.Transaction.TIMED_REWARD, R.DAILY_REWARD_SKU)
+	economy(d, player, true, "dollars", amount, balance or amount, R.Transaction.TIMED_REWARD, R.DAILY_REWARD_SKU)
 end)
 
--- Cette méthode permet de compter des crédits gagnés en jouant lorsqu'ils sont crédités (kill, manche, victoire).
+-- Cette méthode permet de compter les niveaux de compte atteints (#728) lorsque l'XP d'une manche est écrite : un
+-- événement NiveauAtteint par niveau franchi (valeur = niveau), avec la caisse de palier qu'il donne et sa classe.
+-- `crateAt` : gamme de la caisse d'un niveau (LevelRules.crateAt). Rien sur un serveur d'entraînement.
+Analytics.levelUp = guarded(
+	"levelUp",
+	function(d: Deps, player: Player, levelBefore: number, levelAfter: number, crateAt: (number) -> string?)
+		if d.training then
+			return
+		end
+		for level = levelBefore + 1, levelAfter do
+			custom(d, player, R.Event.LEVEL_UP, level, {
+				[F.ONE] = R.tierCrateLabel(crateAt(level)),
+				[F.TWO] = R.levelBucket(level),
+			})
+		end
+	end
+)
+
+-- Cette méthode permet de compter les dollars rendus par le doublon d'une caisse de palier (#728, gratuite) lorsque son
+-- ouverture est écrite ; rien pour un skin neuf ou un refus.
+Analytics.tierCrateOpened = guarded("tierCrateOpened", function(d: Deps, player: Player, result: any, balance: number?)
+	if type(result) ~= "table" or result.ok ~= true or type(result.refund) ~= "number" then
+		return
+	end
+	economy(
+		d,
+		player,
+		true,
+		"dollars",
+		result.refund,
+		balance or result.refund,
+		R.Transaction.GAMEPLAY,
+		R.TIER_CRATE_SKU
+	)
+end)
+
+-- Cette méthode permet de compter des dollars gagnés en jouant lorsqu'ils sont crédités (kill, manche, victoire, place).
 Analytics.playGain = guarded("playGain", function(d: Deps, player: Player, amount: number, balance: number?)
-	economy(d, player, true, amount, balance or amount, R.Transaction.GAMEPLAY, R.PLAY_GAIN_SKU)
+	economy(d, player, true, "dollars", amount, balance or amount, R.Transaction.GAMEPLAY, R.PLAY_GAIN_SKU)
 end)
 
 -- Cette méthode permet de clore le suivi d'un joueur lorsqu'il quitte le jeu : temps sur le dernier écran, étape

@@ -7,6 +7,8 @@ fichiers m9_Handle_*.png acceptés). Une vue = un PNG <sortie>_<vue>.png, fond t
 Usage :
   blender -b assets/sniper/Sniper.blend --factory-startup --python tools/skins/render_views.py -- awp <dossier> <sortie>
   blender -b --factory-startup --python tools/skins/render_views.py -- m9 <dossier> <sortie> --glb <m9.glb>
+  blender -b --factory-startup --python tools/skins/render_views.py -- karambit <dossier> <sortie> --glb <karambit.glb>
+    (.glb de assets/karambit_knife/skins/build_skin_model.py, cartes BLADE_* ; le manche garde ses cartes d'origine)
 Options : --samples N (64), --res LxH (1200x800), --exposure E (0, en diaphragmes), --hdri <nom> (studiolights/world : city, courtyard, interior...),
 --views a,b (toutes par défaut).
 """
@@ -91,6 +93,17 @@ if WEAPON == "m9":
 	for o in meshes:
 		o.data.materials.clear()
 		o.data.materials.append(mat)
+elif WEAPON == "karambit":
+	for o in list(bpy.data.objects):
+		bpy.data.objects.remove(o)
+	bpy.ops.import_scene.gltf(filepath=opt("--glb", ""))
+	meshes = [o for o in scene.objects if o.type == "MESH"]
+	skins = {"BLADE": pbr_material("BLADE_skin", "BLADE")}
+	# le manche n'a jamais de skin : ses cartes viennent du modèle
+	TEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "karambit_knife", "textures_cgtrader")
+	skins["GRIP"] = pbr_material("GRIP_skin", "Karambit_CG")
+	for o in meshes:
+		o.data.materials[0] = skins[o.data.materials[0].name]
 else:
 	meshes = [o for o in scene.objects if o.type == "MESH" and o.visible_get()]
 	for o in meshes:
@@ -161,6 +174,14 @@ if WEAPON == "m9":
 	views["inventaire"] = lambda: place(axis + other, tip + other, length * 1.85, 50)
 	views["revers"] = lambda: place(axis - other, tip - other, length * 1.85, 50)
 	views["lame"] = lambda: place(axis + other * 0.3, other - axis * 0.3 + flat * 0.4, length * 1.3, 60, center + tip * length * 0.22)
+elif WEAPON == "karambit":
+	# x épaisseur, +y pointe, +z dos ; cadrages dans le sens vu par le joueur (creux du tranchant en haut)
+	X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
+	center = Vector((pts.min(0) + pts.max(0)) / 2)
+	views["face_a"] = lambda: place(Y, -Z, length * 1.45, 50)  # au repos
+	views["face_b"] = lambda: place(-Y, -Z, length * 1.45, 50)  # à l'Inspect
+	views["dos"] = lambda: place(Y, -X, length * 1.45, 50)
+	views["trois_quarts"] = lambda: place(Y + X * 0.25, -Z - X * 0.5, length * 1.45, 50)  # face A et dessous du manche
 else:
 	X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 	views["profil"] = lambda: place(X, Z, length * 1.15, 50)
@@ -179,6 +200,12 @@ else:
 	views["zoom_avant"] = lambda: place(X, Z, length * 1.15 / 4, 50, photo(2580, 470))
 	views["zoom_joint"] = lambda: place(X, Z, length * 1.15 / 4, 50, photo(2430, 450))
 	views["zoom_joint_droit"] = lambda: place(-X, Z, length * 1.15 / 4, 50, photo(2430, 450))
+	# skins complets (#771) : dessus et dessous de l'arme, lunette vue d'en haut et d'en bas côté joueur, chargeur
+	views["dessus"] = lambda: place(X, Y, length * 1.15, 50)
+	views["dessous"] = lambda: place(X, -Y, length * 1.15, 50)
+	views["lunette"] = lambda: place(X, Z + Y * 0.8, length * 0.55, 50, photo(2407, 179))
+	views["lunette_dessous"] = lambda: place(X, Z - Y * 0.8, length * 0.55, 50, photo(2407, 179))
+	views["chargeur"] = lambda: place(X, Z, length * 0.35, 50, photo(2544, 552))
 
 wanted = VIEWS.split(",") if VIEWS else list(views)
 for name in wanted:

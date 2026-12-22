@@ -14,14 +14,20 @@
 -- et résolu à chaque usage contre les items possédés : un item qui n'est plus possédé (rôle retiré) laisse la place à
 -- l'équipement par défaut, sans effacer le choix enregistré.
 --
--- Portefeuille (#396) : les crédits vivent dans le même enregistrement (clé `wallet`, format de WalletRules), pour
--- qu'une seule UpdateAsync change à la fois le solde et les objets (achat de caisse #393, reçu Robux #395). La fusion
+-- Portefeuille (#396, deux monnaies depuis #736) : dollars et gemmes vivent dans le même enregistrement (clé `wallet`,
+-- format de WalletRules), pour qu'une seule UpdateAsync change à la fois les soldes et les objets (achat de caisse
+-- #393, reçu Robux #395). La fusion
 -- (`mergeForSave`) réunit les objets, l'équipement choisi et les lots de gains de la session, puis applique s'il y en a
 -- une l'opération d'une transaction (`Operation`), qui peut refuser selon l'état stocké. Contrat dans
 -- docs/architecture.md (« Crédits »).
+--
+-- Niveau de compte (#728) : progression (clé `progress`, format de LevelRules : XP, caisses de palier à ouvrir, manches
+-- créditées) dans le même enregistrement, pour qu'une caisse de palier s'ouvre en une seule écriture (skin ou doublon
+-- remboursé en dollars). Elle ne change que par une opération de transaction ; une sauvegarde ordinaire la recopie.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local EconomyRules = require(ReplicatedStorage.Shared.EconomyRules)
+local LevelRules = require(ReplicatedStorage.Shared.LevelRules)
 local WalletRules = require(ReplicatedStorage.Shared.WalletRules)
 
 local InventoryRules = {}
@@ -33,7 +39,8 @@ export type Slot = "sniper" | "knife"
 -- affiché, son nom dans la caisse (`appearance`), sa rareté, le style joué au tir (`shotEffect`, cf. ShotEffectRules) et
 -- le skin dont il s'inspire (`inspiredBy`, duo skin + effet : rien de plus, il s'équipe avec n'importe quel skin). Une tenue
 -- (#521) porte son nom affiché, son dossier d'apparence (ReplicatedStorage.Outfits.<appearance>, cf. CharacterAppearance),
--- sa rareté (id de ShopCatalog.RARITIES), son prix en crédits et deux lignes de description (vue détail du shop, #543).
+-- sa rareté (id de ShopCatalog.RARITIES), son prix et sa monnaie (`currency`, WalletRules.Currency : gemmes pour les
+-- tenues, #736) et deux lignes de description (vue détail du shop, #543).
 export type Item = {
 	id: string,
 	type: ItemType,
@@ -46,6 +53,7 @@ export type Item = {
 	inspiredBy: string?,
 	rarity: string?,
 	price: number?,
+	currency: string?,
 	description: string?,
 }
 -- Items possédés : ensemble d'ids du catalogue
@@ -56,14 +64,22 @@ export type Owned = { [string]: boolean }
 export type Loadout = { weapon: string, skin: string? }
 -- Équipement par emplacement ; une version enregistrée peut être partielle, une version résolue est complète
 export type Equipped = { [string]: Loadout }
--- Enregistrement de PlayerInventory_v1 (schéma 3 ; le schéma 1 n'avait pas `wallet`, #396, le 2 pas `wallet.rewardDay`, #616)
-export type Record = { schemaVersion: number, items: { string }, equipped: Equipped?, wallet: WalletRules.Wallet }
+-- Enregistrement de PlayerInventory_v1 (schéma 5 ; le schéma 1 n'avait pas `wallet`, #396, le 2 pas `wallet.rewardDay`,
+-- #616, le 3 avait des crédits à la place des dollars et des gemmes, #736, le 4 pas `progress`, #728)
+export type Record = {
+	schemaVersion: number,
+	items: { string },
+	equipped: Equipped?,
+	wallet: WalletRules.Wallet,
+	progress: LevelRules.Progress,
+}
 -- Gains d'une session envoyés avec une écriture : lots pas encore confirmés et numéro du dernier lot envoyé (`upTo`,
 -- celui d'une transaction compris : il marque l'opération comme appliquée)
 export type WalletChange = { session: string, batches: { WalletRules.Batch }, upTo: number }
 -- Opération d'une transaction : reçoit une copie de l'enregistrement fusionné (stocké + session), renvoie
 -- l'enregistrement voulu, ou nil pour refuser (rien n'est écrit), et un résultat libre rendu à l'appelant. Pure : Roblox
--- peut l'appeler plusieurs fois. Seuls `wallet` (compteurs, jour, reçus) et les ajouts à `items` sont gardés.
+-- peut l'appeler plusieurs fois. Seuls `wallet` (compteurs, jour, reçus), `progress` (#728) et les ajouts à `items` sont
+-- gardés.
 export type Operation = (record: Record) -> (Record?, any)
 -- Issue d'une fusion : sans opération (`merged`), opération appliquée (`applied`), déjà appliquée par une écriture
 -- signalée en échec (`replayed`, rien de réappliqué), refusée par l'opération (`rejected`, rien à écrire) ou format
@@ -73,7 +89,12 @@ export type MergeStatus = "merged" | "applied" | "replayed" | "rejected" | "refu
 -- 2 (#396) : portefeuille `wallet` ; un enregistrement 1 se relit avec le portefeuille de départ et se réécrit en 2.
 -- 3 (#616) : `wallet.rewardDay` (récompense du jour) ; relevé pour qu'un serveur d'avant, qui ne connaît pas ce champ,
 -- refuse un enregistrement 3 au lieu de l'effacer (la récompense se récupérerait deux fois). Un 2 se relit avec 0.
-InventoryRules.SCHEMA_VERSION = 3
+-- 4 (#736) : `wallet.dollars` et `wallet.gems` remplacent les crédits (`earned`, `purchased`, `day`, `dayEarned`) ; un
+-- 3 se relit avec des soldes à 0, sans conversion (personne n'avait de solde, #744), reçus et marques gardés. Relevé pour
+-- qu'un serveur d'avant refuse un enregistrement 4 au lieu de le réécrire sans les soldes.
+-- 5 (#728) : `progress` (niveau de compte : XP, caisses de palier, manches créditées) ; un 4 se relit avec la progression
+-- de départ. Relevé pour qu'un serveur d'avant refuse un enregistrement 5 au lieu de le réécrire sans la progression.
+InventoryRules.SCHEMA_VERSION = 5
 -- Attribut informatif posé par le serveur sur le Player (ids séparés par des virgules) : il n'ouvre aucun droit, le
 -- serveur ne le relit jamais (comme l'attribut `Role`, #266)
 InventoryRules.ATTRIBUTE = "OwnedItems"
@@ -292,6 +313,15 @@ InventoryRules.ITEMS = {
 		name = "IREZUMI",
 		appearance = "irezumi",
 	},
+	-- Légendaire illustré (#771), en réserve : mosaïque byzantine de Ravenne, paon à la traîne ocellée sur fond de
+	-- tesselles d'or métallique, sur toute l'arme (assets/awp/skins/mosaique.py)
+	{
+		id = "skin.awp.mosaique",
+		type = "skin",
+		weapon = "weapon.awp",
+		name = "MOSAÏQUE",
+		appearance = "mosaique",
+	},
 	-- Skins M9 : COUCHANT, RELEVÉ, RECUIT (#268, #337, motifs calculés) ; ÉMAIL, PATROUILLE, ART DÉCO dessinés pour la
 	-- M9 (#420, assets/m9/skins/) à la place d'IMPACT, STRATE et SILLAGE
 	{
@@ -470,7 +500,15 @@ InventoryRules.ITEMS = {
 		name = "ZONE",
 		appearance = "zone",
 	},
-	-- Tenues de personnage (#521) : achetées en crédits (portant du shop), l'admin les a toutes ; cartes et tête dans
+	-- COUCHANT sur le karambit (#827, assets/karambit_knife/skins/couchant.py) : en réserve, l'admin seul l'a
+	{
+		id = "skin.karambit.couchant",
+		type = "skin",
+		weapon = "weapon.karambit",
+		name = "COUCHANT",
+		appearance = "couchant",
+	},
+	-- Tenues de personnage (#521) : achetées en gemmes (#736, crédits d'avant ÷ 5 ; portant du shop), l'admin les a toutes ; cartes et tête dans
 	-- assets/rbx/Outfits/<appearance>.rbxm (fabrication : docs/assets.md, « Tenues de personnage »)
 	{
 		id = "outfit.mercure",
@@ -478,7 +516,8 @@ InventoryRules.ITEMS = {
 		name = "MERCURE",
 		appearance = "mercure",
 		rarity = "exceptional",
-		price = 2500,
+		price = 500,
+		currency = "gems",
 		description = "Chrome liquide sur tout le corps, reflet du ciel peint dans la matière.",
 	},
 	-- Agents dans l'esprit de CS (#521, direction du 18/11/2026) : volumes ajoutés (MeshParts OutfitAttach) en plus des
@@ -489,7 +528,8 @@ InventoryRules.ITEMS = {
 		name = "DÉMINEUR",
 		appearance = "demineur",
 		rarity = "legendary",
-		price = 5000,
+		price = 1000,
+		currency = "gems",
 		description = "Casque fermé à visière, plastron et tablier de protection, épaulières à liseré laiton.",
 	},
 	{
@@ -498,7 +538,8 @@ InventoryRules.ITEMS = {
 		name = "ABRI",
 		appearance = "abri",
 		rarity = "exceptional",
-		price = 2500,
+		price = 500,
+		currency = "gems",
 		description = "Combinaison étanche moutarde, masque à gaz à deux filtres, gants et bottes scellés au ruban.",
 	},
 	-- Effets de tir (#566) : obtenus par la caisse d'effets (ShopCatalog), équipés à part du skin. Chacun s'inspire d'un
@@ -635,7 +676,8 @@ end
 
 -- Cette méthode permet de savoir si une valeur relue du DataStore est d'un format que cette version sait réécrire :
 -- absente (nouveau joueur), ou table de schéma connu (pas plus récent) dont `items` est une liste ou absent,
--- `equipped` (#280) une table ou absent et `wallet` (#396) un portefeuille réécrivable ou absent (schéma 1).
+-- `equipped` (#280) une table ou absent, `wallet` (#396) un portefeuille réécrivable ou absent (schéma 1) et `progress`
+-- (#728) une progression réécrivable ou absente (schéma 4 et avant).
 local function isWritable(data: any): boolean
 	if data == nil then
 		return true
@@ -650,31 +692,44 @@ local function isWritable(data: any): boolean
 	return (data.items == nil or type(data.items) == "table")
 		and (data.equipped == nil or type(data.equipped) == "table")
 		and WalletRules.isWritable(data.wallet)
+		and LevelRules.isWritable(data.progress)
 end
 
--- Cette méthode permet de décider des ids, du droit d'écrire, de l'équipement et du portefeuille relus au chargement :
--- échec ou format inconnu/plus récent → sauvegarde coupée ; rien ou schéma 1 sans `wallet` → portefeuille de départ.
-function InventoryRules.loadOutcome(ok: boolean, data: any): ({ string }, boolean, Equipped, WalletRules.Wallet)
+-- Cette méthode permet de décider des ids, du droit d'écrire, de l'équipement, du portefeuille et de la progression
+-- (#728) relus au chargement : échec ou format inconnu/plus récent → sauvegarde coupée ; rien, schéma 1 sans `wallet`
+-- ou schéma 4 sans `progress` → portefeuille ou progression de départ.
+function InventoryRules.loadOutcome(
+	ok: boolean,
+	data: any
+): ({ string }, boolean, Equipped, WalletRules.Wallet, LevelRules.Progress)
 	if not ok then
-		return {}, false, {}, WalletRules.empty()
+		return {}, false, {}, WalletRules.empty(), LevelRules.empty()
 	end
 	local tableData = if type(data) == "table" then data else nil
 	local writable = isWritable(data)
 	return InventoryRules.sanitizeStored(tableData and tableData.items),
 		writable,
 		InventoryRules.sanitizeEquipped(tableData and tableData.equipped),
-		if writable then WalletRules.read(tableData and tableData.wallet) else WalletRules.empty()
+		if writable then WalletRules.read(tableData and tableData.wallet) else WalletRules.empty(),
+		if writable then LevelRules.read(tableData and tableData.progress) else LevelRules.empty()
 end
 
 -- Cette méthode permet de construire la valeur écrite dans le DataStore lorsqu'un inventaire est sauvegardé ;
--- l'équipement n'est écrit que s'il y en a un (choisi ou déjà enregistré), le portefeuille toujours (départ s'il manque).
-function InventoryRules.payload(stored: { string }, equipped: Equipped?, wallet: WalletRules.Wallet?): Record
+-- l'équipement n'est écrit que s'il y en a un (choisi ou déjà enregistré), le portefeuille et la progression toujours
+-- (départ s'ils manquent).
+function InventoryRules.payload(
+	stored: { string },
+	equipped: Equipped?,
+	wallet: WalletRules.Wallet?,
+	progress: LevelRules.Progress?
+): Record
 	local hasEquipped = equipped ~= nil and next(equipped) ~= nil
 	return {
 		schemaVersion = InventoryRules.SCHEMA_VERSION,
 		items = table.clone(stored),
 		equipped = if hasEquipped then table.clone(equipped :: Equipped) else nil,
 		wallet = WalletRules.read(wallet),
+		progress = LevelRules.read(progress),
 	}
 end
 
@@ -691,13 +746,18 @@ local function deepCopy(value: any): any
 	return copy
 end
 
--- Cette méthode permet de garder d'un enregistrement rendu par une opération ce qu'elle peut changer : ids ajoutés et
--- portefeuille (marques de lots de la fusion) ; nil si ce portefeuille n'est pas valide (négatif, au-delà du plafond).
+-- Cette méthode permet de garder d'un enregistrement rendu par une opération ce qu'elle peut changer : ids ajoutés,
+-- portefeuille (marques de lots de la fusion) et progression (#728) ; nil si ce portefeuille ou cette progression ne
+-- sont pas valides (négatif, au-delà du plafond).
 local function adoptOperation(merged: Record, proposed: any): Record?
 	if type(proposed) ~= "table" or proposed.wallet == nil or not WalletRules.isWritable(proposed.wallet) then
 		return nil
 	end
-	-- Un reçu mal formé serait retiré en silence par `WalletRules.read` : les crédits achetés seraient écrits sans leur
+	-- Progression absente ou mal formée : refuser plutôt que la remettre à zéro en silence
+	if proposed.progress == nil or not LevelRules.isWritable(proposed.progress) then
+		return nil
+	end
+	-- Un reçu mal formé serait retiré en silence par `WalletRules.read` : les gemmes achetées seraient écrites sans leur
 	-- PurchaseId, et le reçu rejoué par Roblox crédité deux fois (#395). Refuser plutôt.
 	if type(proposed.wallet.receipts) == "table" then
 		for _, id in ipairs(proposed.wallet.receipts) do
@@ -719,6 +779,7 @@ local function adoptOperation(merged: Record, proposed: any): Record?
 		items = InventoryRules.sanitizeStored(ids, math.huge),
 		equipped = merged.equipped,
 		wallet = wallet,
+		progress = LevelRules.read(proposed.progress),
 	}
 end
 
@@ -755,7 +816,13 @@ function InventoryRules.mergeForSave(
 	local nextWallet = if wallet
 		then WalletRules.applyBatches(oldWallet, wallet.session, wallet.batches, wallet.upTo)
 		else oldWallet
-	local record = InventoryRules.payload(InventoryRules.sanitizeStored(merged, math.huge), keptEquipped, nextWallet)
+	-- Progression (#728) : seule une opération la change, la fusion recopie celle stockée
+	local record = InventoryRules.payload(
+		InventoryRules.sanitizeStored(merged, math.huge),
+		keptEquipped,
+		nextWallet,
+		LevelRules.read(if type(old) == "table" then old.progress else nil)
+	)
 	if not op then
 		return record, "merged"
 	end

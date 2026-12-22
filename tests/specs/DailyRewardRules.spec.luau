@@ -1,4 +1,4 @@
--- DailyRewardRules (#616) : récupération une fois par jour UTC, crédits dans `earned` hors plafond du jour, plafond du
+-- DailyRewardRules (#616) : récupération une fois par jour UTC, dollars ajoutés (#736), plafond du
 -- solde, attribut relu par le client, état et temps restant affichés par le menu.
 return function(T, Loader)
 	local Loaded = Loader.new({})
@@ -8,18 +8,17 @@ return function(T, Loader)
 	local DAY = 20421
 
 	T.describe("DailyRewardRules : récupération", function()
-		T.it("nouveau joueur : solde de départ 0, la récompense donne 250 le premier jour", function()
+		T.it("nouveau joueur : solde de départ 0, la récompense donne AMOUNT dollars le premier jour", function()
 			T.expectEqual(Wallet.STARTING_BALANCE, 0)
 			local w = Wallet.empty()
 			T.expectEqual(w.rewardDay, 0)
 			local claimed, amount = Reward.claim(w, DAY)
 			T.expect(claimed ~= nil)
-			T.expectEqual(amount, 250)
-			T.expectEqual(Wallet.balance(claimed :: any), 250)
-			T.expectEqual((claimed :: any).earned, 250, "dans les gagnés")
+			T.expectEqual(amount, Reward.AMOUNT)
+			T.expectEqual(Wallet.balance(claimed :: any, "dollars"), Reward.AMOUNT, "en dollars")
+			T.expectEqual(Wallet.balance(claimed :: any, "gems"), 0, "jamais en gemmes")
 			T.expectEqual((claimed :: any).rewardDay, DAY)
-			T.expectEqual((claimed :: any).dayEarned, 0, "hors plafond des gains en jouant")
-			T.expectEqual(w.earned, 0, "pure : l'original ne change pas")
+			T.expectEqual(w.dollars, 0, "pure : l'original ne change pas")
 		end)
 
 		T.it("une seule fois par jour, de nouveau le lendemain", function()
@@ -28,7 +27,7 @@ return function(T, Loader)
 			T.expectEqual(again, nil)
 			T.expectEqual(reason, "claimed")
 			local tomorrow = Reward.claim(w, DAY + 1) :: any
-			T.expectEqual(Wallet.balance(tomorrow), 500)
+			T.expectEqual(Wallet.balance(tomorrow, "dollars"), 2 * Reward.AMOUNT)
 			T.expectEqual(tomorrow.rewardDay, DAY + 1)
 		end)
 
@@ -47,22 +46,22 @@ return function(T, Loader)
 
 		T.it("écrêtée au plafond du solde", function()
 			local w = Wallet.empty()
-			w.earned = Wallet.MAX_BALANCE - 100
+			w.dollars = Wallet.MAX_BALANCE - 100
 			local claimed, amount = Reward.claim(w, DAY)
 			T.expectEqual(amount, 100)
-			T.expectEqual(Wallet.balance(claimed :: any), Wallet.MAX_BALANCE)
+			T.expectEqual(Wallet.balance(claimed :: any, "dollars"), Wallet.MAX_BALANCE)
 		end)
 	end)
 
 	T.describe("DailyRewardRules : portefeuille relu", function()
 		T.it("garde le jour récupéré, l'ignore s'il est absent (portefeuille d'avant #616)", function()
-			T.expectEqual(Wallet.read({ earned = 10, purchased = 0, rewardDay = DAY }).rewardDay, DAY)
-			T.expectEqual(Wallet.read({ earned = 10, purchased = 0 }).rewardDay, 0)
+			T.expectEqual(Wallet.read({ dollars = 10, gems = 0, rewardDay = DAY }).rewardDay, DAY)
+			T.expectEqual(Wallet.read({ dollars = 10, gems = 0 }).rewardDay, 0)
 		end)
 
 		T.it("jour récupéré illisible : portefeuille non réécrivable", function()
-			T.expect(not Wallet.isWritable({ earned = 10, purchased = 0, rewardDay = -3 }))
-			T.expect(not Wallet.isWritable({ earned = 10, purchased = 0, rewardDay = "x" }))
+			T.expect(not Wallet.isWritable({ dollars = 10, gems = 0, rewardDay = -3 }))
+			T.expect(not Wallet.isWritable({ dollars = 10, gems = 0, rewardDay = "x" }))
 		end)
 	end)
 

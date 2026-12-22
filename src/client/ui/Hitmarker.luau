@@ -1,7 +1,7 @@
 -- Hitmarker (#44, dessin #467) : éclats d'impact au centre de l'écran quand le serveur confirme une touche (HitShards),
 -- os à ombre noire. Un tir à la tête les affiche en rouge d'impact (#60) ; un kill les fait plus grands, tenus plus
 -- longtemps et jaillir plus loin. Chaque touche confirmée joue aussi un son de touche, de tête ou de kill (HitSound,
--- #402, #726).
+-- #402, #726). Effacé en lunette comme le reste du HUD (HUDRules.hitmarkerVisible, #792) ; le son reste.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -10,6 +10,8 @@ local NetworkProtocol = require(Shared:WaitForChild("NetworkProtocol"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local HitSound = require(script.Parent.Parent.systems.audio.HitSound)
 local HitShards = require(script.Parent.HitShards)
+local HUDRules = require(script.Parent.HUDRules)
+local HUDState = require(script.Parent.HUDState)
 local UIKit = require(script.Parent.UIKit)
 
 local HIT_COLOR = UITheme.Colors.Bone
@@ -27,13 +29,14 @@ local KILL_FADE = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirectio
 
 local Hitmarker = {}
 
+local gui: ScreenGui?
 local scale: UIScale?
 local shards: HitShards.Shards?
 
 -- Cette méthode permet de construire le marqueur, caché, lorsque le client démarre (image préchargée pour la première
 -- touche).
 local function build()
-	local screenGui = UIKit.create("ScreenGui", {
+	local screenGui: ScreenGui = UIKit.create("ScreenGui", {
 		Name = "Hitmarker",
 		ResetOnSpawn = false,
 		ScreenInsets = Enum.ScreenInsets.None, -- centre exact de l'écran, celui de la caméra
@@ -49,6 +52,8 @@ local function build()
 	})
 	scale = UIKit.create("UIScale", { Parent = marker })
 	shards = HitShards.build(marker, SHARD_INNER, SHARD_LENGTH, 1)
+	gui = screenGui
+	screenGui.Enabled = HUDRules.hitmarkerVisible(HUDState.get())
 end
 
 -- Cette méthode permet de faire jaillir le marqueur lorsqu'une touche est confirmée ; une nouvelle touche relance
@@ -71,6 +76,11 @@ end
 function Hitmarker.init()
 	HitSound.init()
 	build()
+	HUDState.onChanged(function(hud)
+		if gui then
+			gui.Enabled = HUDRules.hitmarkerVisible(hud)
+		end
+	end)
 	NetworkProtocol.getRemote(NetworkProtocol.Names.HIT_CONFIRM).OnClientEvent
 		:Connect(function(isKill: boolean, isHeadshot: boolean)
 			Hitmarker.show(isKill == true, isHeadshot == true)

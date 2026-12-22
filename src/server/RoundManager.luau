@@ -35,8 +35,8 @@ local playerDiedRmt: RemoteEvent
 
 local timerConn: RBXScriptConnection?
 -- Appelé à chaque fin de manche avec les participants en jeu et le vainqueur (nil sans vainqueur : aucun kill, égalité
--- parfaite en tête ou aucun participant), branché par init
-local roundEndHandler: ((participants: { Participant }, winner: Participant?) -> ())? = nil
+-- parfaite en tête ou aucun participant) et leurs scores (classement, place des gains en dollars #736), branché par init
+local roundEndHandler: ((participants: { Participant }, winner: Participant?, scores: { Score }) -> ())? = nil
 -- Kill compté (tueur crédité), avec le dernier coup de la victime : notation du clip de la partie (#499), branché par init
 local killHandler: ((victim: Participant, killer: Participant, hit: LastHit) -> ())? = nil
 -- Appelé à la fin du résultat (bandeau puis clip de la partie, joué dans la map de la manche), juste avant le retour à
@@ -130,7 +130,7 @@ local function endRound()
 	-- Stats persistantes (#296)
 	if roundEndHandler then
 		-- À part : une erreur du handler ne bloque pas la fin de manche (personnages détruits, retour à idle)
-		task.spawn(roundEndHandler, participants, if winnerId then Participants.get(winnerId) else nil)
+		task.spawn(roundEndHandler, participants, if winnerId then Participants.get(winnerId) else nil, inPlayScores)
 	end
 
 	-- Personnages détruits (joueurs et bots) : les clients en jeu enchaînent après la bannière (#300), par une demande
@@ -423,7 +423,7 @@ function RoundManager.init(remotes: {
 	scoreUpdate: RemoteEvent,
 	roundResult: RemoteEvent,
 	playerDied: RemoteEvent,
-	onRoundEnd: ((participants: { Participant }, winner: Participant?) -> ())?,
+	onRoundEnd: ((participants: { Participant }, winner: Participant?, scores: { Score }) -> ())?,
 	onKill: ((victim: Participant, killer: Participant, hit: LastHit) -> ())?,
 	highlight: Highlight?,
 	beforeIdle: (() -> ())?,

@@ -1,7 +1,7 @@
 -- Récompense du jour (#616, docs/ui.md « Récompense du jour ») : bloc compact sous le solde de la barre du menu, sur
--- toutes les pages. « RÉCOMPENSE DU JOUR » en libellé ambré, puis jeton, « +250 » et RÉCUPÉRER (contour os, rouge
--- d'impact au survol, comme « + CRÉDITS » du shop) ; une fois récupérée, « PROCHAINE DANS 9 H 12 ». Au clic, le serveur
--- écrit la récupération (remote `ClaimDailyReward`) ; à sa réponse, des jetons volent du bloc jusqu'au jeton du solde,
+-- toutes les pages. « RÉCOMPENSE DU JOUR » en libellé ambré, puis « +250 », la liasse des dollars (#753) et RÉCUPÉRER
+-- (contour os, rouge d'impact au survol, comme « + GEMMES » du shop) ; une fois récupérée, « PROCHAINE DANS 9 H 12 ». Au
+-- clic, le serveur écrit la récupération (remote `ClaimDailyReward`) ; à sa réponse, des liasses volent du bloc jusqu'à celle du solde,
 -- qui compte jusqu'au nouveau montant. Masqué tant que l'attribut `DailyReward` n'est pas posé (solde pas chargé).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,6 +12,7 @@ local DailyRewardRules = require(Shared:WaitForChild("DailyRewardRules"))
 local NetworkProtocol = require(Shared:WaitForChild("NetworkProtocol"))
 local Locale = require(Shared:WaitForChild("Locale"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
+local WalletRules = require(Shared:WaitForChild("WalletRules"))
 local MenuShot = require(script.Parent.MenuShot)
 local UIKit = require(script.Parent.UIKit)
 
@@ -21,18 +22,18 @@ local F = UITheme.Fonts
 local DailyRewardBlock = {}
 
 local ROW_HEIGHT = 34 -- hauteur de la ligne d'action (celle du bouton)
-local BUTTON_SIZE = Vector2.new(124, ROW_HEIGHT) -- comme « + CRÉDITS » du shop
-local ICON_SIZE = 22
+local BUTTON_SIZE = Vector2.new(124, ROW_HEIGHT) -- comme « + GEMMES » du shop
+local ICON_SIZE = 28 -- liasse : à 22 px, le détail des billets se perdait
 local AMOUNT_SIZE = 22
 local TEXT_SIZE = 18
 local REFRESH_PERIOD = 20 -- s entre deux repaints du temps restant (minutes affichées)
 local STATUS_TIME = 3 -- s d'affichage d'un refus
--- Jetons qui volent jusqu'au solde : nombre, décalage entre deux départs, durée d'un vol, hauteur de l'arc (px)
+-- Liasses qui volent jusqu'au solde : nombre, décalage entre deux départs, durée d'un vol, hauteur de l'arc (px)
 local FLY_COUNT = 8
 local FLY_STAGGER = 0.06
 local FLY_TIME = 0.55
 local FLY_ARC = 60
-local FLY_SIZE = 22
+local FLY_SIZE = 28
 
 -- Messages d'un refus (gabarit français, traduit par Locale)
 local REFUSALS: { [string]: string } = {
@@ -109,8 +110,8 @@ end
 -- Cette méthode permet de faire voler un jeton de `from` à `to` sur un arc lorsque la récompense est récupérée ;
 -- `onArrive` est appelé à l'arrivée, le jeton disparaît.
 local function flyCoin(root: Frame, from: Vector2, to: Vector2, delay: number, onArrive: () -> ())
-	local coin = UIKit.creditIcon(root, FLY_SIZE, 2, {
-		Name = "FlyingCredit",
+	local coin = UIKit.dollarIcon(root, FLY_SIZE, {
+		Name = "FlyingDollar",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(from.X, from.Y),
 		Visible = false,
@@ -183,13 +184,13 @@ function DailyRewardBlock.build(parent: Frame, right: number, top: number, hooks
 		Size = UDim2.fromScale(0, 1),
 	})
 
-	-- Ligne d'action : jeton, « +250 », RÉCUPÉRER
+	-- Ligne d'action : « +250 », liasse (#753), RÉCUPÉRER
 	local readyRow = makeRow(frame, "Ready", 2, ROW_HEIGHT, 8)
-	local sourceIcon = UIKit.creditIcon(readyRow, ICON_SIZE, 2, { LayoutOrder = 1 })
-	shadowedBox(readyRow, 2, {
+	local sourceIcon = UIKit.dollarIcon(readyRow, ICON_SIZE, { LayoutOrder = 2 })
+	shadowedBox(readyRow, 1, {
 		Name = "Amount",
 		Text = "+{amount}",
-		TextArgs = { amount = DailyRewardRules.AMOUNT },
+		TextArgs = { amount = WalletRules.format(DailyRewardRules.AMOUNT) },
 		FontFace = F.Display,
 		TextSize = AMOUNT_SIZE,
 		TextColor3 = C.Bone,

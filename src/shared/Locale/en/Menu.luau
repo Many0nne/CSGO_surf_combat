@@ -4,7 +4,6 @@ return {
 	-- Menu principal
 	["SURF FFA"] = "SURF FFA",
 	["COMBAT DE SURF"] = "SURF COMBAT",
-	["GAINS DU JOUR"] = "DAILY EARNINGS",
 
 	-- Récompense du jour (#616)
 	["RÉCOMPENSE DU JOUR"] = "DAILY REWARD",
@@ -19,6 +18,9 @@ return {
 	["REPRENDRE"] = "RESUME",
 	["LA PARTIE CONTINUE"] = "THE GAME GOES ON",
 	["MENU PRINCIPAL"] = "MAIN MENU",
+	["PAUSE"] = "PAUSE",
+	["PAUSE · {map}"] = "PAUSE · {map}",
+	["LA PARTIE CONTINUE PENDANT LES RÉGLAGES"] = "THE GAME GOES ON WHILE IN SETTINGS",
 
 	-- Transition vers la partie
 	["DÉPLOIEMENT"] = "DEPLOYING",
@@ -47,4 +49,24 @@ return {
 	["ENTRAÎNEMENT"] = "TRAINING",
 	["RETOUR EN PARTIE"] = "BACK TO GAME",
 	["REJOINDRE UN AMI"] = "JOINING A FRIEND",
+	["ASTUCE"] = "TIP",
+
+	-- Page Podium Feedback (maquette K-Feedback)
+	["Signale un bug ou partage une idée"] = "Report a bug or share an idea",
+	["MESSAGE"] = "MESSAGE",
+	["{min} À {max} CARACTÈRES"] = "{min} TO {max} CHARACTERS",
+	["{n} / {max}"] = "{n} / {max}",
+	["Ton message…"] = "Your message…",
+	["ON LIT TOUT"] = "WE READ EVERYTHING",
+	["SUIS LA SUITE SUR LE DISCORD"] = "FOLLOW UP ON THE DISCORD",
+	-- Niveau de compte (#728) : niveau court (barre du menu, classement Tab, fin de manche) et titres des paliers
+	["NIV. {n}"] = "LVL {n}",
+	["RECRUE"] = "RECRUIT",
+	["SURFEUR"] = "SURFER",
+	["TIREUR"] = "SHOOTER",
+	["VÉTÉRAN"] = "VETERAN",
+	["ÉLITE"] = "ELITE",
+	["AS"] = "ACE",
+	["MAÎTRE"] = "MASTER",
+	["LÉGENDE"] = "LEGEND",
 }

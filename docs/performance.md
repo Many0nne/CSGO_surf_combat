@@ -387,6 +387,29 @@ navigation 11 → 22 s) varient autant. Coût propre mesuré : l'enregistreur de
 figeage d'un record côté serveur 1 à 14 ms, une fois par record (journal `[Highlight]`). Pistes et tirs du serveur
 sont comptés dans le repère `srv historique`. Pendant la lecture (phase de résultat) : non mesuré à l'overlay.
 
+### Clip de plusieurs kills, en plans (mesure du 2026-12-22)
+
+Le clip montre toute la chaîne de kills, temps morts coupés ; l'historique passe de 10 à 85 s. Studio, Dizzy, 7 bots,
+tireur humain, journal `[Highlight]` :
+
+| Clip | Durée (réelle) | Taille | Pistes copiées (tranche la plus longue) | Caméra écrite |
+|---|---|---|---|---|
+| 3 kills (~ l'ancien maximum de 8 s) | 7,5 s (9,1 s) | 10,1 Ko | 2,1 ms (2,1 ms) | 0,6 ms |
+| 4 kills | 9,3 s (12,2 s) | 12,7 Ko | 6,5 ms (3,4 ms) | 1,9 ms |
+| 6 kills | 12,9 s (18,5 s) | 17,8 Ko | 2,9 ms (2,9 ms) | 0,8 ms |
+| 7 kills | 14,8 s (21,6 s) | 21,0 Ko | 6,1 ms (3,4 ms) | 2,1 ms |
+| 12 kills | 20,0 s (35,9 s) | 28,6 Ko | 3,9 ms (3,3 ms) | 1,1 ms |
+
+- La copie des pistes cède la main au-delà de 3 ms par frame (`FREEZE_BUDGET`, repère « srv clip ») : la frame ne grandit
+  pas avec la chaîne, seul le nombre de frames augmente. La première apparence copiée tombe dans la première tranche.
+- Chaque record d'une chaîne ne demande au client que la caméra qui manque (au plus 4 s par kill, testé), pas tout le
+  clip : le coût réseau par kill reste celui d'un clip simple. Le clip entier ne part qu'une fois, à la fin de la manche.
+- Mémoire des tampons (calculée, non mesurée) : caméra du client 2 550 échantillons de 9 nombres (~0,4 Mo) ; piste serveur
+  2 835 relevés par participant (~0,14 Mo), soit ~1,1 Mo à 8 participants.
+- **Piège : une piste lue après la réapparition de la victime.** Le figeage relit des kills vieux de plusieurs secondes :
+  la victime a déjà réapparu, et sa mort est un trou au milieu de la piste, plus son bout. `trackAt` tient la dernière
+  position au début d'un trou comme en bout de piste, sinon le figurant disparaît juste avant de mourir.
+
 ## Frame du kill et premier usage des effets (#606, mesure du 2026-11-25)
 
 Audit du client : des frames où beaucoup de travail tombe ensemble, au kill (corps, kill feed, scores) et au premier tir

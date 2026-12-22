@@ -1,9 +1,9 @@
--- Réglages (MenuPage) : bloc centré sur un voile, titre, catégories en onglets en boîte (#308), lignes de réglages
--- dessous (nom, contrôle, valeur), RÉTABLIR et RETOUR en bas au centre. Deux présentations du même écran : « page » à
--- même la scène du menu principal et « modal », ouverte depuis le menu en partie
--- (InGameMenu, #157, qui pose le voile sombre, libère la souris et route les touches), toutes deux à la souris système
--- (#130). Pour ajouter un réglage : une entrée dans `buildCategories`, et un champ dans PlayerSettings s'il doit être
--- conservé entre les sessions (LocalSettings, #100).
+-- Réglages : logique de l'écran (valeurs, enregistrement, saisie des touches), dessinée par deux habillages
+-- (SettingsRules.Skin) qui portent chacun leurs propres lignes. « page » : onglet RÉGLAGES du menu principal, charte
+-- « Podium » (SettingsPodium, maquette H-Reglages). « modal » : ouvert depuis le menu en partie (InGameMenu, #157, qui
+-- pose le voile sombre, libère la souris et route les touches), présentation d'avant Podium (SettingsModal) jusqu'à la
+-- refonte du menu en partie. Les deux à la souris système (#130). Pour ajouter un réglage : une entrée dans
+-- `buildCategories`, et un champ dans PlayerSettings s'il doit être conservé entre les sessions (LocalSettings, #100).
 local Lighting = game:GetService("Lighting")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,46 +17,42 @@ local LocalInventory = require(script.Parent.Parent.systems.inventory.LocalInven
 local LocalSettings = require(script.Parent.Parent.systems.settings.LocalSettings)
 local Crosshair = require(script.Parent.Crosshair)
 local HUDRules = require(script.Parent.HUDRules)
-local MenuPage = require(script.Parent.MenuPage)
-local MenuShot = require(script.Parent.MenuShot)
+local ScopeOverlay = require(script.Parent.ScopeOverlay)
+local SettingsModal = require(script.Parent.SettingsModal)
+local SettingsPodium = require(script.Parent.SettingsPodium)
+local SettingsRules = require(script.Parent.SettingsRules)
 local UIKit = require(script.Parent.UIKit)
-
-local C = UITheme.Colors
-local F = UITheme.Fonts
-local Motion = UITheme.Motion
 
 export type Mode = "page" | "modal"
 
 local SettingsMenu = {}
 
--- Lignes sous les onglets (px à 720 de haut), sur toute la largeur du bloc ; celles de VISEUR laissent à droite la
--- place de l'aperçu
-local ROWS_TOP = MenuPage.ContentTop
-local ROW_WIDTH = MenuPage.BlockWidth
-local ROW_HEIGHT = 46 -- 9 lignes au plus avant les actions (MenuPage.ContentBottom)
-local NAME_WIDTH = 246
-local VALUE_WIDTH = 70
-local VALUE_SIZE = 26
-local VALUE_SHADOW = 3
-local PICK_WIDTH = 120
--- Ombre des icônes de molette (#254) : 1 px, à 2 ou 3 px (ombre des valeurs) le chevron se lisait en double
-local ICON_SHADOW = 1
 local KEY_HINT_TIME = 1.5 -- s d'affichage du refus d'une touche (« RÉSERVÉE AU JEU »)
--- Aperçu du viseur (#251), à droite des lignes : deux cases, fond clair et fond sombre, viseur à sa vraie taille en px
-local PREVIEW_GAP_X = 24 -- px entre les lignes et l'aperçu
-local PREVIEW_SIZE = 100 -- 75 px à l'échelle minimale (0,75) : le plus grand viseur (36 px du centre) y tient
-local PREVIEW_GAP = 6
-local PREVIEW_LIGHT = Color3.fromRGB(222, 214, 200) -- sable clair, comme un ciel ou une rampe éclairée
-local PREVIEW_DARK = Color3.fromRGB(28, 30, 34) -- mur ou sol dans l'ombre
 
--- `sync` reporte sur la ligne les réglages sauvegardés, une fois arrivés du serveur
-type Row = { reset: () -> (), sync: (PlayerSettings.Settings) -> () }
-type Category = { title: string, rows: Frame, width: number, list: { Row }, rowCount: number }
--- Saisie d'une touche en cours : emplacement, choix affiché, rappel qui remet la ligne au repos
+-- `sync` reporte sur la ligne les réglages sauvegardés (chargement, ouverture d'un habillage) ; `visible` dit si la
+-- ligne est montrée (compte d'options)
+type Row = { reset: () -> (), sync: (PlayerSettings.Settings) -> (), frame: Frame }
+type Category = {
+	title: string,
+	box: SettingsRules.CategoryFrame,
+	list: { Row },
+	rowCount: number,
+	hasKeys: boolean,
+	hasChoices: boolean,
+}
+-- Une présentation construite : son habillage, ses catégories, la catégorie affichée et de quoi la marquer
+type View = {
+	skin: SettingsRules.Skin,
+	categories: { Category },
+	selected: number,
+	mark: ((number, string?) -> ())?,
+}
+-- Saisie d'une touche en cours : ligne (habillage compris), rappel qui remet la ligne au repos
 type Capture = { id: string, finish: () -> () }
 
-local page: MenuPage.Page?
-local open = false
+local views: { [string]: View } = {} -- par Mode
+local current: View? -- présentation construite en ce moment (buildCategories), puis celle qui est ouverte
+local openMode: Mode? = nil
 local onClosedCallback: (() -> ())?
 -- Rappel de fermeture propre à l'ouverture en cours (retour au menu en partie), oublié une fois appelé
 local onceClosed: (() -> ())?
@@ -67,17 +63,11 @@ local fpsCamRef: {
 	getScopeMultiplier: () -> number,
 	setGamepadSensitivity: (number) -> (),
 }?
-local categories: { Category } = {}
--- Marque l'onglet de la catégorie affichée (MenuPage.tabs), une fois les onglets posés
-local markCategory: ((number) -> ())?
-local selected = 1
 -- Vrai pendant la construction et le report des réglages chargés : les lignes appliquent leur valeur sans la renvoyer
 -- comme un choix du joueur (LocalSettings garderait sinon les valeurs par défaut à la place des réglages sauvegardés)
 local syncing = false
 local capture: Capture?
--- Cadre mis à l'échelle de l'écran (UIKit.scaledRoot) : l'aperçu du viseur annule son échelle
-local scaledRoot: Frame?
--- Traitement de la touche pressée pendant une saisie, par ligne de touche (KeyBinding.id)
+-- Traitement de la touche pressée pendant une saisie, par ligne de touche (habillage + KeyBinding.id)
 local keyHandlers: { [string]: (Enum.KeyCode) -> () } = {}
 
 -- Cette méthode permet d'enregistrer un réglage choisi par le joueur lorsqu'une ligne change de valeur, sauf pendant
@@ -88,64 +78,33 @@ local function store(field: string, value: any)
 	end
 end
 
--- Cette méthode permet de doubler la valeur d'une ligne d'une ombre noire décalée qui suit son texte lorsqu'elle est construite.
-local function shadowValue(value: TextBox | TextLabel)
-	local shadow = UIKit.text({
-		Name = value.Name .. "Shadow",
-		Text = value.Text,
-		FontFace = value.FontFace,
-		TextSize = value.TextSize,
-		TextColor3 = C.Black,
-		TextTransparency = 0.35,
-		TextXAlignment = value.TextXAlignment,
-		AnchorPoint = value.AnchorPoint,
-		Position = value.Position + UDim2.fromOffset(VALUE_SHADOW, VALUE_SHADOW),
-		Size = value.Size,
-		ZIndex = value.ZIndex - 1,
-		Parent = value.Parent,
-	})
-	value:GetPropertyChangedSignal("Text"):Connect(function()
-		shadow.Text = value.Text
-	end)
+-- Cette méthode permet de lancer `fn` sans que les lignes n'enregistrent rien lorsque des réglages sont reportés
+-- (chargement, autre habillage, langue).
+local function quietly(fn: () -> ())
+	local was = syncing
+	syncing = true
+	fn()
+	syncing = was
 end
 
--- Cette méthode permet de créer une ligne vide (nom à gauche, filet en bas) sous les lignes existantes d'une catégorie
--- lorsqu'un réglage y est ajouté ; renvoie la ligne et son nom.
+-- Cette méthode permet de renvoyer la présentation en construction lorsqu'une ligne s'y ajoute.
+local function view(): View
+	assert(current, "SettingsMenu : aucune présentation en construction")
+	return current
+end
+
+-- Cette méthode permet de créer une ligne vide sous les lignes existantes d'une catégorie lorsqu'un réglage y est
+-- ajouté ; renvoie la ligne et son nom.
 local function makeRow(category: Category, name: string): (Frame, TextLabel)
 	local index = category.rowCount
 	category.rowCount += 1
-	local row = UIKit.frame({
-		Name = name,
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, index * ROW_HEIGHT),
-		Size = UDim2.fromOffset(category.width, ROW_HEIGHT),
-		Parent = category.rows,
-	})
-	UIKit.frame({
-		Name = "Rule",
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, 0, 0, 1),
-		BackgroundColor3 = C.Bone,
-		BackgroundTransparency = 0.88,
-		Parent = row,
-	})
-	local label = UIKit.text({
-		Name = "Name",
-		Text = name,
-		FontFace = F.DisplayMedium,
-		TextSize = 22,
-		TextColor3 = C.Bone,
-		Size = UDim2.new(0, NAME_WIDTH, 1, 0),
-		Parent = row,
-	})
-	return row, label
+	return view().skin.row(category.box, index, name)
 end
 
--- Cette méthode permet d'ajouter un réglage à curseur (trace, poignée en impact, valeur éditable) à une catégorie lorsque
--- l'écran est construit : un clic place la valeur, puis la poignée se glisse ; `field` est le champ de
--- PlayerSettings où la valeur est conservée ; `snap` garde la valeur à la précision affichée ; `percent` affiche
--- « 50 % » (pourcents entiers, #282).
+-- Cette méthode permet d'ajouter un réglage à curseur à une catégorie lorsque l'écran est construit : un clic place la
+-- valeur, puis la poignée se glisse, la valeur s'édite aussi au clavier ; `field` est le champ de PlayerSettings où la
+-- valeur est conservée ; `snap` garde la valeur à la précision affichée ; `percent` affiche « 50 % » (pourcents
+-- entiers, #282).
 local function addSlider(
 	category: Category,
 	name: string,
@@ -165,70 +124,11 @@ local function addSlider(
 	end
 	local currentVal = default
 	local row, label = makeRow(category, name)
+	local parts = view().skin.slider(row, label)
+	local valBox = parts.valueBox
 
-	local valBox = UIKit.create("TextBox", {
-		Name = "Value",
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.fromScale(1, 0.5),
-		Size = UDim2.fromOffset(VALUE_WIDTH, 36),
-		BackgroundTransparency = 1,
-		FontFace = F.Display,
-		TextSize = VALUE_SIZE,
-		TextColor3 = C.Bone,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		ClearTextOnFocus = false,
-		Text = display(default),
-		ZIndex = 2,
-		Parent = row,
-	})
-	shadowValue(valBox)
-	local valLine = UIKit.frame({
-		Name = "Underline",
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, 0, 0, 1),
-		BackgroundColor3 = C.Accent,
-		BackgroundTransparency = 1,
-		Parent = valBox,
-	})
-	valBox.Focused:Connect(function()
-		UIKit.tween(valLine, Motion.Hover, { BackgroundTransparency = 0 })
-	end)
-
-	-- Trace entre le nom et la valeur : zone cliquable haute contenant le trait, la traînée ambrée et l'impact
-	local hit = UIKit.button({
-		Name = "Track",
-		Text = "",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, NAME_WIDTH + 10, 0.5, 0),
-		Size = UDim2.new(1, -(NAME_WIDTH + 10 + VALUE_WIDTH + 16), 0, 34),
-		BackgroundTransparency = 1,
-		Parent = row,
-	})
-	local track = UIKit.frame({
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.fromScale(0, 0.5),
-		Size = UDim2.new(1, 0, 0, 3),
-		BackgroundColor3 = C.Bone,
-		BackgroundTransparency = 0.65,
-		Parent = hit,
-	})
-	local fill = UIKit.frame({ Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.Accent, Parent = track })
-	local handle = UIKit.frame({
-		Name = "Handle",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.fromOffset(14, 14),
-		BackgroundColor3 = C.Bone,
-		ZIndex = 2,
-		Parent = track,
-	})
-	UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = handle })
-	UIKit.stroke(handle, C.Black, 1.5)
-	local handleScale = UIKit.create("UIScale", { Parent = handle })
-	UIKit.hover(hit, handleScale, { Scale = 1 }, { Scale = 1.25 })
-	UIKit.hover(hit, handle, { BackgroundColor3 = C.Bone }, { BackgroundColor3 = C.HitRed })
-	UIKit.hover(hit, label, { TextColor3 = C.Bone }, { TextColor3 = C.HitRed })
-
+	-- Cette méthode permet d'appliquer une valeur (bornée, arrondie si `snap`) lorsque le joueur glisse, clique, tape
+	-- une valeur ou que des réglages sont reportés.
 	local function applyValue(v: number)
 		-- `snap` (viseur) : valeur gardée à la précision affichée ; les sensibilités gardent la leur (valeurs sauvegardées)
 		if snap then
@@ -236,16 +136,13 @@ local function addSlider(
 		end
 		v = math.clamp(v, minVal, maxVal)
 		currentVal = v
-		local t = (v - minVal) / (maxVal - minVal)
-		fill.Size = UDim2.fromScale(t, 1)
-		handle.Position = UDim2.fromScale(t, 0.5)
+		parts.paint(SettingsRules.fraction(v, minVal, maxVal))
 		valBox.Text = display(v)
 		onChange(v)
 		store(field, v)
 	end
 
 	valBox.FocusLost:Connect(function()
-		UIKit.tween(valLine, Motion.Hover, { BackgroundTransparency = 1 })
 		local num = if percent then HUDRules.parsePercent(valBox.Text) else tonumber(valBox.Text)
 		if num then
 			applyValue(num)
@@ -254,15 +151,16 @@ local function addSlider(
 		end
 	end)
 
+	-- Cette méthode permet de lire la valeur sous la souris (bord gauche du repère = minimum) lorsqu'elle clique ou glisse.
 	local function valueFromMouse(inputPos: Vector3): number
-		local absPos = track.AbsolutePosition
-		local absSize = track.AbsoluteSize
+		local absPos = parts.track.AbsolutePosition
+		local absSize = parts.track.AbsoluteSize
 		local t = math.clamp((inputPos.X - absPos.X) / absSize.X, 0, 1)
 		return minVal + (maxVal - minVal) * t
 	end
 
 	local dragging = false
-	hit.InputBegan:Connect(function(inp)
+	parts.hit.InputBegan:Connect(function(inp)
 		if inp.UserInputType == Enum.UserInputType.MouseButton1 then
 			dragging = true
 			applyValue(valueFromMouse(inp.Position))
@@ -281,113 +179,59 @@ local function addSlider(
 
 	applyValue(default)
 	table.insert(category.list, {
+		frame = row,
 		reset = function()
 			applyValue(default)
 		end,
 		sync = function(settings)
-			applyValue((settings :: any)[field])
+			local value = (settings :: any)[field]
+			if type(value) == "number" then
+				applyValue(value)
+			end
 		end,
 	})
 end
 
--- Cette méthode permet d'ajouter un réglage à choix fermé (« ‹ VALEUR › », flèches à cliquer, en boucle) à une catégorie
--- lorsque l'écran est construit ; `options` (libellé, valeur, couleur ou icône en option), `field` (champ de PlayerSettings),
--- `width` (PICK_WIDTH par défaut) ; `keepOnReset` : RÉTABLIR ne touche pas à cette ligne.
+-- Cette méthode permet d'ajouter un réglage à choix fermé (« ‹ VALEUR › », en boucle) à une catégorie lorsque l'écran
+-- est construit ; `options` (libellé, valeur, couleur ou icône en option), `field` (champ de PlayerSettings), `width`
+-- (largeur de la valeur dans la présentation modale) ; `keepOnReset` : RÉTABLIR ne touche pas à cette ligne ; `keycap` :
+-- la page Podium montre la valeur en touche (gestes de molette de TOUCHES).
 local function addPicker(
 	category: Category,
 	name: string,
 	field: string,
-	options: { { label: string, value: any, color: Color3?, icon: UIKit.MouseIconKind? } },
+	options: { SettingsRules.PickerOption },
 	initial: number,
 	default: number,
 	onChange: (any) -> (),
 	width: number?,
-	keepOnReset: boolean?
+	keepOnReset: boolean?,
+	keycap: boolean?
 )
-	local current = initial
+	local currentIndex = initial
 	local row = makeRow(category, name)
-	local picker = UIKit.frame({
-		Name = "Picker",
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.fromScale(1, 0.5),
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, 36),
-		Parent = row,
-	})
-	UIKit.create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Right,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Parent = picker,
-	})
-	local holder = UIKit.frame({
-		Name = "ValueHolder",
-		BackgroundTransparency = 1,
-		LayoutOrder = 2,
-		Size = UDim2.fromOffset(width or PICK_WIDTH, 36),
-		Parent = picker,
-	})
-	local value = UIKit.text({
-		Name = "Value",
-		FontFace = F.Display,
-		TextSize = 22,
-		TextColor3 = C.Bone,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.fromScale(1, 1),
-		ZIndex = 2,
-		Parent = holder,
-	})
-	shadowValue(value)
-	-- Option dessinée (#254, gestes de molette) : icône os à ombre décalée à la place du libellé, gardé comme nom
-	local icons: { [number]: Frame } = {}
-	for i, option in options do
-		if option.icon then
-			local icon = UIKit.frame({
-				Name = option.label,
-				BackgroundTransparency = 1,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromOffset(UIKit.MouseIconSize.X, UIKit.MouseIconSize.Y),
-				Visible = false,
-				Parent = holder,
-			})
-			local shadow = UIKit.mouseIcon(icon, option.icon, C.Black, 0.35)
-			shadow.Position = UDim2.fromOffset(ICON_SHADOW, ICON_SHADOW)
-			shadow.ZIndex = 1
-			UIKit.mouseIcon(icon, option.icon, C.Bone).ZIndex = 2
-			icons[i] = icon
-		end
-	end
+	local show: (number) -> ()
 
+	-- Cette méthode permet d'afficher et d'appliquer l'option `index` (en boucle) lorsque le joueur clique une flèche ou
+	-- que des réglages sont reportés.
 	local function apply(index: number)
-		current = (index - 1) % #options + 1
-		Locale.apply(value, if options[current].icon then "" else options[current].label)
-		for i, icon in icons do
-			icon.Visible = i == current
-		end
-		value.TextColor3 = options[current].color or C.Bone
-		onChange(options[current].value)
-		store(field, options[current].value)
+		currentIndex = (index - 1) % #options + 1
+		show(currentIndex)
+		onChange(options[currentIndex].value)
+		store(field, options[currentIndex].value)
 	end
 
-	assert(page, "SettingsMenu : la page doit exister avant ses lignes")
-	for _, arrow in { { text = "‹", step = -1, order = 1 }, { text = "›", step = 1, order = 3 } } do
-		local choice = page.choice({
-			text = arrow.text,
-			size = 22,
-			layoutOrder = arrow.order,
-			parent = picker,
-			action = function()
-				apply(current + arrow.step)
-			end,
-		})
-		UIKit.padding(choice.button :: any, 0, 8, 2, 8)
+	show = view().skin.picker(row, options, width, keycap == true, function(step: number)
+		apply(currentIndex + step)
+	end)
+	if keycap then
+		category.hasKeys = true
+	else
+		category.hasChoices = true
 	end
-
 	apply(initial)
 	table.insert(category.list, {
+		frame = row,
 		reset = function()
 			if not keepOnReset then
 				apply(default)
@@ -402,16 +246,6 @@ local function addPicker(
 			end
 		end,
 	})
-end
-
--- Cette méthode permet de remplacer le texte d'un choix et de son ombre lorsque la touche affichée change ; le texte
--- (« APPUIE… », nom de touche) est traduit et suit la langue.
-local function setChoiceText(choice: MenuShot.Choice, text: string)
-	for _, child in choice.button:GetChildren() do
-		if child:IsA("TextLabel") then
-			Locale.apply(child, text)
-		end
-	end
 end
 
 -- Cette méthode permet de terminer la saisie de touche en cours (la ligne revient à sa touche) lorsque le joueur a
@@ -454,51 +288,33 @@ type KeyBinding = {
 -- Cette méthode permet d'ajouter une ligne de touche réglable (nom, touche à cliquer) lorsque l'écran est construit : un
 -- clic sur la touche attend la suivante, Échap annule, une touche refusée (jeu, autre action) affiche la raison.
 local function addKeyBinding(category: Category, name: string, binding: KeyBinding): (() -> (), Frame, TextLabel)
-	assert(page, "SettingsMenu : la page doit exister avant ses lignes")
-	local id = binding.id
+	local skin = view().skin
+	local id = skin.name .. ":" .. binding.id
 	local row, label = makeRow(category, name)
-	local choice: MenuShot.Choice
-	local hint = UIKit.text({
-		Name = "Hint",
-		Text = "",
-		FontFace = F.DisplayMedium,
-		TextSize = 17,
-		TextColor3 = C.HitRed,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -(VALUE_WIDTH + 50), 0.5, 0),
-		Size = UDim2.fromOffset(180, 24),
-		Parent = row,
-	})
+	category.hasKeys = true
+	local parts: SettingsRules.KeyParts
 	local hintToken = 0
 
 	-- Cette méthode permet de reposer la touche affichée lorsque les réglages changent, sauf pendant la saisie de la ligne.
 	local function refresh()
 		if not (capture and capture.id == id) then
-			setChoiceText(choice, LocalSettings.keyText(binding.current()))
+			parts.setText(LocalSettings.keyText(binding.current()))
 		end
 	end
 
-	choice = page.choice({
-		text = LocalSettings.keyText(binding.current()),
-		size = VALUE_SIZE,
-		anchor = Vector2.new(1, 0.5),
-		position = UDim2.fromScale(1, 0.5),
-		parent = row,
-		action = function()
-			endCapture()
-			capture = {
-				id = id,
-				finish = function()
-					hint.Text = ""
-					choice.setSelected(false)
-					refresh()
-				end,
-			}
-			choice.setSelected(true)
-			setChoiceText(choice, "APPUIE…")
-		end,
-	})
+	parts = skin.key(row, LocalSettings.keyText(binding.current()), function()
+		endCapture()
+		capture = {
+			id = id,
+			finish = function()
+				parts.setHint("")
+				parts.setSelected(false)
+				refresh()
+			end,
+		}
+		parts.setSelected(true)
+		parts.setText("APPUIE…")
+	end)
 
 	-- Cette méthode permet de traiter la touche pressée pendant la saisie de cette ligne : touche acceptée (échange
 	-- éventuel entre deux emplacements), ou refus affiché un instant en gardant la saisie ouverte.
@@ -511,15 +327,16 @@ local function addKeyBinding(category: Category, name: string, binding: KeyBindi
 		end
 		hintToken += 1
 		local token = hintToken
-		Locale.apply(hint, (KEY_REFUSALS :: any)[reason] or "TOUCHE NON PROPOSÉE")
+		parts.setHint((KEY_REFUSALS :: any)[reason] or "TOUCHE NON PROPOSÉE")
 		task.delay(KEY_HINT_TIME, function()
 			if token == hintToken then
-				hint.Text = ""
+				parts.setHint("")
 			end
 		end)
 	end
 
 	table.insert(category.list, {
+		frame = row,
 		reset = function()
 			endCapture()
 			LocalSettings.update(binding.reset())
@@ -571,33 +388,48 @@ local HUD_BINDING: KeyBinding = {
 	end,
 }
 
--- Cette méthode permet d'afficher les lignes de la catégorie choisie et de marquer son onglet (boîte ambrée) lorsque le
--- joueur clique sur une catégorie ou rouvre l'écran.
-local function selectCategory(index: number)
-	selected = index
-	for i, category in categories do
-		category.rows.Visible = i == index
+-- Cette méthode permet de compter les lignes montrées d'une catégorie et de l'écrire dans la colonne lorsqu'elle est
+-- posée ou qu'une ligne apparaît ou disparaît.
+local function updateCount(target: View, index: number)
+	local count = 0
+	for _, row in target.categories[index].list do
+		if row.frame.Visible then
+			count += 1
+		end
 	end
-	if markCategory then
-		markCategory(index)
+	target.skin.setCount(index, count)
+end
+
+-- Cette méthode permet de donner l'aide d'une catégorie (touches à cliquer, choix ‹ ›) lorsqu'elle est affichée.
+local function hintOf(category: Category): string?
+	return SettingsRules.hint(category.hasKeys, category.hasChoices)
+end
+
+-- Cette méthode permet d'afficher les lignes de la catégorie choisie et de la marquer lorsque le joueur clique sur une
+-- catégorie ou rouvre l'écran.
+local function selectCategory(target: View, index: number)
+	target.selected = index
+	for i, category in target.categories do
+		category.box.frame.Visible = i == index
+	end
+	if target.mark then
+		target.mark(index, hintOf(target.categories[index]))
 	end
 end
 
--- Cette méthode permet de créer une catégorie (conteneur de lignes sous les onglets) lorsque l'écran est construit ; les
--- onglets sont posés ensuite, une fois toutes les catégories connues (buildTabs). `width` : largeur des lignes
--- (ROW_WIDTH par défaut).
-local function addCategory(block: Frame, title: string, width: number?): Category
-	local index = #categories + 1
-	local rows = UIKit.frame({
-		Name = title,
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, ROWS_TOP),
-		Size = UDim2.new(0, ROW_WIDTH, 1, -ROWS_TOP),
-		Visible = false,
-		Parent = block,
-	})
-	local category: Category = { title = title, rows = rows, width = width or ROW_WIDTH, list = {}, rowCount = 0 }
-	categories[index] = category
+-- Cette méthode permet de créer une catégorie (conteneur de lignes de l'habillage) lorsque l'écran est construit ; ses
+-- lignes sont posées ensuite. `preview` : VISEUR, qui fait de la place à l'aperçu.
+local function addCategory(title: string, preview: boolean?): Category
+	local target = view()
+	local category: Category = {
+		title = title,
+		box = target.skin.category(title, preview == true),
+		list = {},
+		rowCount = 0,
+		hasKeys = false,
+		hasChoices = false,
+	}
+	table.insert(target.categories, category)
 	return category
 end
 
@@ -610,8 +442,10 @@ end
 
 -- Cette méthode permet de construire la catégorie TOUCHES (molette, puis une touche par arme) lorsque l'écran est
 -- initialisé ; les lignes de touches suivent chaque changement (échange entre deux emplacements, chargement, RÉTABLIR).
-local function buildKeysCategory(block: Frame)
-	local keys = addCategory(block, "TOUCHES")
+local function buildKeysCategory()
+	local target = view()
+	local keys = addCategory("TOUCHES")
+	local keysIndex = #target.categories
 	-- Une ligne par action, la valeur est le geste : les deux lignes portent le même réglage (`wheel`) vu de chaque
 	-- côté, et suivent l'une l'autre (HAUT sur l'une met BAS sur l'autre, AUCUNE coupe la molette)
 	local wheelRows = {
@@ -640,16 +474,15 @@ local function buildKeysCategory(block: Frame)
 				default = i
 			end
 		end
-		addPicker(keys, wheelRow.name, "wheel", wheelRow.options, default, default, function() end, 150)
+		addPicker(keys, wheelRow.name, "wheel", wheelRow.options, default, default, function() end, 150, false, true)
 		table.insert(wheelSyncs, keys.list[#keys.list].sync)
 	end
 	LocalSettings.onChanged(function(settings)
-		local wasSyncing = syncing
-		syncing = true
-		for _, sync in wheelSyncs do
-			sync(settings)
-		end
-		syncing = wasSyncing
+		quietly(function()
+			for _, sync in wheelSyncs do
+				sync(settings)
+			end
+		end)
 	end)
 	-- Une ligne par emplacement (#280 : SNIPER, COUTEAU), nommée d'après l'arme équipée et masquée sans arme : l'équipement
 	-- peut arriver ou changer après la construction
@@ -673,17 +506,18 @@ local function buildKeysCategory(block: Frame)
 			local name = names[slot]
 			entry.row.Visible = name ~= nil
 			if name then
-				entry.row.Position = UDim2.fromOffset(0, nextRow * ROW_HEIGHT)
+				entry.row.Position = UDim2.fromOffset(0, target.skin.rowY(keys.box, nextRow))
 				nextRow += 1
 			end
-			if not name and capture and capture.id == "slot" .. slot then
+			if not name and capture and capture.id == target.skin.name .. ":slot" .. slot then
 				endCapture()
 			end
 			local weapon = if name then HUDRules.weaponLabel(name) else ""
 			Locale.apply(entry.label, KEY_ROW_TEMPLATE, { slot = slot, name = weapon })
 			entry.row.Name = keyRowName(slot, weapon)
 		end
-		hudRow.Position = UDim2.fromOffset(0, nextRow * ROW_HEIGHT)
+		hudRow.Position = UDim2.fromOffset(0, target.skin.rowY(keys.box, nextRow))
+		updateCount(target, keysIndex)
 	end
 	relabel()
 	LocalInventory.onChanged(relabel)
@@ -694,53 +528,22 @@ local function buildKeysCategory(block: Frame)
 	end)
 end
 
--- Cette méthode permet de construire l'aperçu du viseur (une case claire, une case sombre, l'une sous l'autre) à
--- droite des lignes lorsque la catégorie VISEUR est construite ; le viseur y est à sa taille réelle en px malgré la
--- mise à l'échelle de l'écran. Posé dans le conteneur de la catégorie : il n'apparaît qu'avec elle.
+-- Cette méthode permet de construire l'aperçu du viseur (une case claire, une case sombre) lorsque la catégorie VISEUR
+-- est construite ; le viseur y est à sa taille réelle en px malgré la mise à l'échelle de l'écran.
 local function buildCrosshairPreview(category: Category)
-	local preview = UIKit.frame({
-		Name = "Preview",
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(category.width + PREVIEW_GAP_X, 0),
-		Size = UDim2.fromOffset(PREVIEW_SIZE, 26 + PREVIEW_SIZE * 2 + PREVIEW_GAP),
-		Parent = category.rows,
-	})
-	UIKit.accentLabel(preview, {
-		Name = "Label",
-		Text = "APERÇU",
-		Size = UDim2.new(1, 0, 0, 20),
-	})
-	-- Mise à l'échelle de l'écran (UIKit.scaledRoot, attribut Scale) compensée : le viseur garde ses px comme en jeu
-	local root = scaledRoot
+	-- Mise à l'échelle de l'écran (attribut Scale de la racine de l'habillage) compensée : le viseur garde ses px comme en jeu
+	local root = view().skin.root
 	local redraws: { (PlayerSettings.Settings) -> () } = {}
-	for i, background in { PREVIEW_LIGHT, PREVIEW_DARK } do
-		local pane = UIKit.frame({
-			Name = if i == 1 then "Light" else "Dark",
-			Position = UDim2.fromOffset(0, 26 + (i - 1) * (PREVIEW_SIZE + PREVIEW_GAP)),
-			Size = UDim2.fromOffset(PREVIEW_SIZE, PREVIEW_SIZE),
-			BackgroundColor3 = background,
-			ClipsDescendants = true,
-			Parent = preview,
-		})
-		local unscaled = UIKit.frame({
-			Name = "Unscaled",
-			BackgroundTransparency = 1,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromOffset(0, 0),
-			Parent = pane,
-		})
-		local scale = UIKit.create("UIScale", { Parent = unscaled })
+	for i, center in view().skin.preview(category.box) do
+		local scale = UIKit.create("UIScale", { Parent = center })
 		-- Cette méthode permet d'annuler l'échelle de l'écran sur le viseur de l'aperçu lorsque la résolution change.
 		local function unscale()
-			local s = root and root:GetAttribute("Scale")
+			local s = root:GetAttribute("Scale")
 			scale.Scale = if type(s) == "number" and s > 0 then 1 / s else 1
 		end
 		unscale()
-		if root then
-			root:GetAttributeChangedSignal("Scale"):Connect(unscale)
-		end
-		redraws[i] = Crosshair.mount(unscaled)
+		root:GetAttributeChangedSignal("Scale"):Connect(unscale)
+		redraws[i] = Crosshair.mount(center)
 	end
 
 	-- Cette méthode permet de redessiner l'aperçu lorsque le style du viseur change (curseur glissé, choix, chargement).
@@ -755,8 +558,8 @@ end
 
 -- Cette méthode permet de construire la catégorie VISEUR (#251 : visée simplifiée, puis style du crosshair et son
 -- aperçu) lorsque l'écran est initialisé ; RÉTABLIR y remet le style d'origine sans couper la visée simplifiée.
-local function buildCrosshairCategory(block: Frame): Category
-	local crosshair = addCategory(block, "VISEUR", ROW_WIDTH - PREVIEW_GAP_X - PREVIEW_SIZE)
+local function buildCrosshairCategory(): Category
+	local crosshair = addCategory("VISEUR", true)
 	local defaults = PlayerSettings.CROSSHAIR
 	-- Visée simplifiée (#195) : affiche le crosshair, coupée par défaut ; Crosshair suit LocalSettings
 	local aimOptions = { { label = "ACTIVÉE", value = true }, { label = "COUPÉE", value = false } }
@@ -801,12 +604,74 @@ local function buildCrosshairCategory(block: Frame): Category
 	return crosshair
 end
 
--- Cette méthode permet de construire les catégories et leurs réglages lorsque l'écran est initialisé ; une catégorie
--- sans réglage n'est pas créée.
-local function buildCategories(block: Frame)
+-- Cette méthode permet de poser une ligne de couleur de la lunette (palette UITheme.ScopePalette, libellé dans sa
+-- teinte, le noir en blanc) lorsque la catégorie LUNETTE est construite.
+local function addScopeColor(category: Category, name: string, field: string, default: string)
+	local options = {}
+	local index = 1
+	for i, entry in UITheme.ScopePalette do
+		options[i] = { label = entry.label, value = entry.id, color = if entry.plain then nil else entry.color }
+		if entry.id == default then
+			index = i
+		end
+	end
+	addPicker(category, name, field, options, index, index, function() end)
+end
+
+-- Cette méthode permet de construire la catégorie LUNETTE (fils et point de la lunette des armes à scope, séparés du
+-- viseur) et son aperçu lorsque l'écran est initialisé ; RÉTABLIR y remet la lunette d'origine.
+local function buildScopeCategory()
+	local scope = addCategory("LUNETTE", true)
+	local defaults = PlayerSettings.SCOPE
+	addScopeColor(scope, "Couleur des fils", "scopeColor", defaults.color)
+	for _, size in
+		{
+			{ name = "Épaisseur", field = "scopeThickness", range = defaults.thickness },
+			{ name = "Écart central", field = "scopeGap", range = defaults.gap },
+		}
+	do
+		local range = size.range
+		addSlider(scope, size.name, size.field, range.min, range.max, range.default, 0, function() end, true)
+	end
+	local showOptions = { { label = "AFFICHÉ", value = true }, { label = "MASQUÉ", value = false } }
+	local dotDefault = if defaults.dot then 1 else 2
+	addPicker(scope, "Point central", "scopeDot", showOptions, dotDefault, dotDefault, function() end)
+	local dotSize = defaults.dotSize
+	addSlider(
+		scope,
+		"Taille du point",
+		"scopeDotSize",
+		dotSize.min,
+		dotSize.max,
+		dotSize.default,
+		0,
+		function() end,
+		true
+	)
+	addScopeColor(scope, "Couleur du point", "scopeDotColor", defaults.dotColor)
+
+	-- Aperçu : le centre de la lunette à sa taille en jeu (la lunette et les Réglages ont la même échelle Podium), fils
+	-- d'un bord à l'autre de chaque case, sur fond clair et sombre
+	local redraws: { (PlayerSettings.Settings) -> () } = {}
+	for i, center in view().skin.preview(scope.box) do
+		redraws[i] = ScopeOverlay.mount(center.Parent :: GuiObject)
+	end
+	-- Cette méthode permet de redessiner l'aperçu de la lunette lorsque son réglage change (curseur, choix, chargement).
+	local function redraw(settings: PlayerSettings.Settings)
+		for _, redrawPane in redraws do
+			redrawPane(settings)
+		end
+	end
+	redraw(LocalSettings.get())
+	LocalSettings.onChanged(redraw)
+end
+
+-- Cette méthode permet de construire les catégories et leurs réglages de la présentation en construction lorsque
+-- l'écran est initialisé ; une catégorie sans réglage n'est pas créée.
+local function buildCategories()
 	-- GÉNÉRAL (#518) : en tête, ouvert par défaut, réglages qui ne sont ni des contrôles, ni du son, ni de l'affichage
 	-- (choix de l'utilisateur : la langue n'avait rien à faire dans GRAPHISMES, les aides non plus)
-	local general = addCategory(block, "GÉNÉRAL")
+	local general = addCategory("GÉNÉRAL")
 	-- Langue du jeu (#518) : français ou anglais, chaque nom écrit dans sa langue ; sans choix, celle du compte Roblox
 	-- (LocalSettings). Gardée par RÉTABLIR : rétablir l'affichage ne doit pas changer la langue sous les yeux du joueur
 	local languageOptions = {}
@@ -818,10 +683,9 @@ local function buildCategories(block: Frame)
 	-- La langue affichée peut changer sans le joueur (langue du compte au démarrage, réglages chargés) : la ligne la suit
 	local languageRow = general.list[#general.list]
 	Locale.onChanged(function(language)
-		local wasSyncing = syncing
-		syncing = true
-		languageRow.sync({ language = language } :: any)
-		syncing = wasSyncing
+		quietly(function()
+			languageRow.sync({ language = language } :: any)
+		end)
 	end)
 	-- Conseils de l'écran de mort des débutants (#291) ; GameStateController suit LocalSettings
 	local tipOptions = { { label = "ACTIVÉS", value = true }, { label = "COUPÉS", value = false } }
@@ -842,7 +706,7 @@ local function buildCategories(block: Frame)
 		150
 	)
 
-	local mouse = addCategory(block, "SOURIS")
+	local mouse = addCategory("SOURIS")
 	addSlider(
 		mouse,
 		"Sensibilité",
@@ -867,7 +731,7 @@ local function buildCategories(block: Frame)
 	end)
 
 	-- Visée au stick droit (#276) : multiplicateur de la vitesse de rotation (CameraConfig.GAMEPAD_TURN_RATE)
-	local gamepad = addCategory(block, "MANETTE")
+	local gamepad = addCategory("MANETTE")
 	addSlider(
 		gamepad,
 		"Sensibilité",
@@ -885,12 +749,12 @@ local function buildCategories(block: Frame)
 
 	-- Auto-bhop (#255) : saut automatique tant qu'Espace est maintenu, activé par défaut ; BhopSystem suit LocalSettings
 	local bhopOptions = { { label = "ACTIVÉ", value = true }, { label = "COUPÉ", value = false } }
-	local movement = addCategory(block, "MOUVEMENT")
+	local movement = addCategory("MOUVEMENT")
 	local bhopDefault = if PlayerSettings.DEFAULT_AUTO_BHOP then 1 else 2
 	addPicker(movement, "Auto-bhop", "autoBhop", bhopOptions, bhopDefault, bhopDefault, function() end, 150)
 
 	-- Volume (#249) en pourcents entiers : général (tous les sons), armes, annonces et pas (en plus du général) ; SoundChannels suit LocalSettings
-	local audio = addCategory(block, "SON")
+	local audio = addCategory("SON")
 	local volume = PlayerSettings.VOLUME
 	addSlider(
 		audio,
@@ -967,9 +831,9 @@ local function buildCategories(block: Frame)
 		true
 	)
 
-	buildKeysCategory(block)
+	buildKeysCategory()
 
-	local graphics = addCategory(block, "GRAPHISMES")
+	local graphics = addCategory("GRAPHISMES")
 	-- Ombres du soleil sur ce poste seulement (#88) : la passe d'ombres est le plus gros coût GPU de la map ;
 	-- par défaut, l'état de la place
 	local shadowOptions = { { label = "ACTIVÉES", value = true }, { label = "COUPÉES", value = false } }
@@ -999,43 +863,43 @@ local function buildCategories(block: Frame)
 		true
 	)
 
-	buildCrosshairPreview(buildCrosshairCategory(block))
-end
-
--- Cette méthode permet de poser les onglets des catégories sous le titre lorsque toutes les catégories sont créées ;
--- changer de catégorie annule une saisie de touche en cours.
-local function buildTabs(built: MenuPage.Page)
-	local titles = {}
-	for i, category in categories do
-		titles[i] = category.title
-	end
-	markCategory = built.tabs(titles, function(index: number)
-		endCapture()
-		selectCategory(index)
-	end)
+	buildCrosshairPreview(buildCrosshairCategory())
+	buildScopeCategory()
 end
 
 -- Cette méthode permet de remettre aux valeurs par défaut les réglages de la catégorie affichée lorsque le joueur clique
 -- sur RÉTABLIR.
-local function resetCategory()
-	for _, row in categories[selected].list do
+local function resetCategory(target: View)
+	for _, row in target.categories[target.selected].list do
 		row.reset()
 	end
 end
 
--- Cette méthode permet d'ouvrir ou fermer l'écran lorsque le joueur clique sur RÉGLAGES, RETOUR, ou que le menu le
--- ferme ; à la fermeture, le rappel de l'ouverture en cours puis celui du menu principal sont prévenus.
-local function setOpen(state: boolean)
-	if not page or state == open then
+-- Cette méthode permet de reporter les réglages en cours sur toutes les lignes d'une présentation lorsqu'ils arrivent
+-- du serveur ou qu'elle s'ouvre (l'autre présentation a pu les changer), sans rien renvoyer au serveur.
+local function syncView(target: View, settings: PlayerSettings.Settings)
+	quietly(function()
+		for _, category in target.categories do
+			for _, row in category.list do
+				row.sync(settings)
+			end
+		end
+	end)
+end
+
+-- Cette méthode permet d'ouvrir une présentation, ou de fermer celle qui est ouverte (`nil`), lorsque le joueur clique
+-- sur RÉGLAGES, RETOUR, ou que le menu la ferme ; à la fermeture, le rappel de l'ouverture en cours puis celui du menu
+-- principal sont prévenus.
+local function setOpen(mode: Mode?)
+	if mode == openMode then
 		return
 	end
-	open = state
-	if state then
-		page.show()
-		selectCategory(selected)
-	else
+	local previous = openMode and views[openMode]
+	if previous then
 		endCapture()
-		page.hide()
+		previous.skin.hide()
+		openMode = nil
+		current = nil
 		local once = onceClosed
 		onceClosed = nil
 		if once then
@@ -1045,45 +909,56 @@ local function setOpen(state: boolean)
 			onClosedCallback()
 		end
 	end
+	local target = mode and views[mode]
+	if target then
+		openMode = mode
+		current = target
+		syncView(target, LocalSettings.get())
+		target.skin.show()
+		selectCategory(target, target.selected)
+	end
 end
 
--- Cette méthode permet de poser RÉTABLIR puis RETOUR (action principale, en os vif) en bas au centre lorsque l'écran
--- est construit.
-local function buildActions(built: MenuPage.Page)
-	built.action("RÉTABLIR", resetCategory)
-	built
-		.action("RETOUR", function()
-			setOpen(false)
-		end)
-		.setSelected(true)
+-- Cette méthode permet de construire une présentation (son habillage, ses catégories, leurs lignes et leur colonne)
+-- lorsque l'écran s'initialise.
+local function buildView(skin: SettingsRules.Skin): View
+	local target: View = { skin = skin, categories = {}, selected = 1, mark = nil }
+	current = target
+	quietly(buildCategories)
+	local titles = {}
+	for i, category in target.categories do
+		titles[i] = category.title
+	end
+	target.mark = skin.tabs(titles, function(index: number)
+		endCapture()
+		selectCategory(target, index)
+	end)
+	for index in target.categories do
+		updateCount(target, index)
+	end
+	skin.actions(function()
+		resetCategory(target)
+	end, function()
+		setOpen(nil)
+	end)
+	selectCategory(target, 1)
+	current = nil
+	return target
 end
 
--- Cette méthode permet de construire l'écran lorsque le client démarre (touches routées par InGameMenu).
+-- Cette méthode permet de construire les deux présentations lorsque le client démarre (touches routées par InGameMenu).
 function SettingsMenu.init(fpsCam: typeof(fpsCamRef))
-	if page then
+	if views.page then
 		return
 	end
 	fpsCamRef = fpsCam
-
-	local built = MenuPage.new("SettingsMenu", 3, "RÉGLAGES")
-	page = built
-	scaledRoot = built.group.Parent :: Frame
-
-	syncing = true
-	buildCategories(built.block)
-	syncing = false
-	buildTabs(built)
-	buildActions(built)
-	selectCategory(1)
+	views.page = buildView(SettingsPodium.new())
+	views.modal = buildView(SettingsModal.new())
 	-- Réglages sauvegardés arrivés du serveur : chaque ligne les affiche et les applique (caméra, ombres)
 	LocalSettings.onLoaded(function(settings)
-		syncing = true
-		for _, category in categories do
-			for _, row in category.list do
-				row.sync(settings)
-			end
+		for _, target in views do
+			syncView(target, settings)
 		end
-		syncing = false
 	end)
 end
 
@@ -1113,24 +988,25 @@ function SettingsMenu.setOnClosed(callback: () -> ())
 	onClosedCallback = callback
 end
 
--- Cette méthode permet d'ouvrir l'écran lorsque le joueur clique sur RÉGLAGES (`_mode` dit d'où : même rendu depuis
--- #308) ; `onClosed` est appelé une fois, à la fermeture de cette ouverture (retour au menu en partie).
-function SettingsMenu.open(_mode: Mode, onClosed: (() -> ())?)
-	if open then
+-- Cette méthode permet d'ouvrir l'écran lorsque le joueur clique sur RÉGLAGES : `mode` « page » (onglet du menu
+-- principal, charte Podium) ou « modal » (menu en partie) ; `onClosed` est appelé une fois, à la fermeture de cette
+-- ouverture (retour au menu en partie).
+function SettingsMenu.open(mode: Mode, onClosed: (() -> ())?)
+	if openMode then
 		return
 	end
 	onceClosed = onClosed
-	setOpen(true)
+	setOpen(mode)
 end
 
 -- Cette méthode permet de fermer l'écran s'il est ouvert lorsque le joueur quitte la page ou lance une partie.
 function SettingsMenu.close()
-	setOpen(false)
+	setOpen(nil)
 end
 
 -- Cette méthode permet de savoir si l'écran est ouvert lorsqu'un module doit s'y adapter.
 function SettingsMenu.isOpen(): boolean
-	return open
+	return openMode ~= nil
 end
 
 return SettingsMenu

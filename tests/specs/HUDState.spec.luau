@@ -56,6 +56,23 @@ return function(T, Loader)
 			T.expectEqual(hud.scoped, true)
 		end)
 
+		T.it("pose la vue du menu en partie et son ouverture dans le même instantané", function()
+			local HUDState = Loader.new():require("src/client/ui/HUDState")
+			local calls = 0
+			HUDState.onChanged(function()
+				calls += 1
+			end)
+			HUDState.setMenuView("main")
+			T.expectEqual(HUDState.get().menuOpen, true)
+			T.expectEqual(HUDState.get().menuView, "main")
+			HUDState.setMenuView("settings")
+			T.expectEqual(HUDState.get().menuOpen, true)
+			HUDState.setMenuView("closed")
+			T.expectEqual(HUDState.get().menuOpen, false)
+			T.expectEqual(HUDState.get().menuView, "closed")
+			T.expectEqual(calls, 3)
+		end)
+
 		T.it("ne prévient personne quand la valeur ne change pas", function()
 			local HUDState = Loader.new():require("src/client/ui/HUDState")
 			local count = 0

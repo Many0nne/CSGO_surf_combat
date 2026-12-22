@@ -1,9 +1,10 @@
--- Kill feed (#102) en haut à droite : une ligne par mort (tueur en os, arme en ambre suivie de l'icône du tir à la tête
--- s'il y a lieu, victime en os), la plus récente
--- en haut, HUDRules.KILL_FEED_MAX lignes pendant HUDRules.KILL_FEED_DURATION s. Les lignes où le joueur local est tueur
--- ou victime sont posées sur une bande rouge d'impact droite, comme sa ligne au classement.
--- Le feed du HUD est une instance (`init`, `add`, `setVisible`) ; le clip de la partie (#534) en monte une autre dans
--- son interface (`mount`, `push`, `destroy`), même rendu.
+-- Kill feed (#102) en haut à droite, charte « Podium » (maquette G-HUD, docs/ui.md « HUD en partie (charte Podium) ») :
+-- une pastille inclinée d'encre de 39 px par mort (tueur, arme suivie de l'icône du tir à la tête s'il y a lieu,
+-- victime ; mort sans tueur : victime puis « CHUTE », HUDRules.killFeedParts), la plus récente en haut,
+-- HUDRules.KILL_FEED_MAX lignes pendant HUDRules.KILL_FEED_DURATION s. Les lignes du joueur local (tueur ou victime)
+-- ont un filet jaune à gauche et son nom en jaune.
+-- Le feed du HUD est une instance (`init`, `add`, `setVisible`) ; les clips (#534, #586) en montent une autre dans leur
+-- interface (`mount`, `push`, `destroy`), même rendu. Seules les nouvelles lignes sont construites (#606).
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,24 +16,35 @@ local UIKit = require(script.Parent.UIKit)
 local HUDRules = require(script.Parent.HUDRules)
 
 local C = UITheme.Colors
-local F = UITheme.Fonts
+local P = UITheme.Podium
+local PC = P.Colors
+local PF = P.Fonts
 
-local ROW_HEIGHT = 28
-local MARGIN_TOP = 64 -- sous la barre Roblox
-local MARGIN_RIGHT = 20
-local WIDTH = 420
-local NAME_SIZE = 18
-local DETAIL_SIZE = 16 -- plancher des textes (UITheme.TextSize.Min, #308)
-local SHADOW = 2 -- décalage de l'ombre des textes et de l'icône
-local PART_GAP = 10 -- entre tueur, arme et victime (les trois espaces de l'ancienne ligne d'un seul texte)
--- Icône du tir à la tête (#365) après le libellé de l'arme : un peu plus haute que ses lettres, la tête reste lisible
-local ICON_SIZE = 20
-local ICON_GAP = 4
+-- Cotes de la maquette (px à 1080p, G-HUD.html) : pastilles de 39 px tous les 45, à 36 px du bord droit et 24 du haut
+local ROW_HEIGHT = 39
+local ROW_PITCH = 45
+local MARGIN_TOP = 24
+local MARGIN_RIGHT = 36
+local WIDTH = 720
+local PAD = 18
+local BORDER = 4 -- filet jaune des lignes du joueur
+local PART_GAP = 12
+local NAME_CSS = 20
+local DETAIL_CSS = 16
+local MINE_INK = 0.28 -- encre à 72 %
+local OTHER_INK = 0.4 -- encre à 60 %
+local VICTIM_COLOR = Color3.fromRGB(201, 205, 212) -- #C9CDD4
+local MINE_VICTIM_COLOR = Color3.fromRGB(230, 232, 236) -- #E6E8EC
+-- Icône du tir à la tête (#365) après le libellé de l'arme, un peu plus haute que ses lettres
+local ICON_SIZE = 24
+local ICON_GAP = 6
+-- Clips (#534, #586) : leur racine est à l'échelle d'une maquette de 720 px de haut, le feed y est réduit d'autant
+local CLIP_UNITS = 720 / 1080
 
 local KillFeed = {}
 
--- Liste de lignes posée dans une interface ; `root` porte l'attribut Scale de UIKit.scaledRoot (largeur de la bande) ;
--- `rows` : la ligne affichée de chaque mort encore listée (#606 : seules les nouvelles sont construites)
+-- Liste de lignes posée dans une interface ; `rows` : la ligne affichée de chaque mort encore listée (#606 : seules les
+-- nouvelles sont construites)
 export type Feed = {
 	root: GuiObject,
 	list: Frame,
@@ -59,149 +71,127 @@ local hidden = false -- HUD masqué par le joueur (HUDRules.hudHidden) : le feed
 
 local escape = HUDRules.escapeRichText
 
--- Cette méthode permet d'écrire un texte en couleur RichText (ou brut, pour l'ombre) lorsqu'un nom est composé.
-local function paint(text: string, color: Color3, colored: boolean): string
-	if not colored then
-		return text
-	end
+-- Cette méthode permet d'écrire un texte en couleur RichText lorsqu'un nom est composé.
+local function paint(text: string, color: Color3): string
 	return string.format('<font color="#%s">%s</font>', color:ToHex(), text)
 end
 
--- Cette méthode permet de composer le nom d'un tueur ou d'une victime lorsqu'une ligne est construite : préfixe BOT
--- atténué devant le nom d'un bot, il se lit sans prendre le pas sur le nom (décision 5 de #133).
-local function nameText(text: string, isBot: boolean?, colored: boolean): string
-	local painted = paint(escape(text), C.Bone, colored)
-	return if isBot then paint(ParticipantRules.BOT_PREFIX, C.Muted, colored) .. " " .. painted else painted
+-- Cette méthode permet de composer un nom lorsqu'une ligne est construite : préfixe BOT atténué devant un bot (décision
+-- 5 de #133), nom du joueur local en jaune, tueur en blanc, victime en gris clair.
+local function nameText(part: HUDRules.KillFeedPart, mine: boolean): string
+	local color = if part.isMe
+		then PC.Signal
+		elseif part.role == "killer" then PC.Text
+		elseif mine then MINE_VICTIM_COLOR
+		else VICTIM_COLOR
+	local painted = paint(escape(part.text), color)
+	return if part.isBot then paint(ParticipantRules.BOT_PREFIX, C.Muted) .. " " .. painted else painted
 end
 
--- Cette méthode permet de poser un morceau de ligne (texte à ombre noire, largeur selon le texte) lorsqu'une ligne est
--- construite ; `raw` est le même texte sans couleurs, pour l'ombre que les couleurs RichText écraseraient.
-local function linePart(parent: GuiObject, name: string, order: number, text: string, raw: string, size: number)
-	local holder = UIKit.frame({
-		Name = name,
-		BackgroundTransparency = 1,
+-- Cette méthode permet de poser un morceau de texte d'une ligne (largeur selon le texte) lorsqu'elle est construite.
+local function textPart(parent: GuiObject, order: number, text: string, css: number, color: Color3)
+	UIKit.podiumText({
+		Name = "Part" .. order,
+		RichText = true,
+		Text = text,
+		css = css,
+		FontFace = PF.BodyBold,
+		TextColor3 = color,
 		AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.fromOffset(0, ROW_HEIGHT),
 		LayoutOrder = order,
+		ZIndex = 2,
 		Parent = parent,
 	})
-	local _, shadow = UIKit.shadowedText(holder, {
-		Name = "Text",
-		RichText = true,
-		Text = text,
-		FontFace = F.Display,
-		TextSize = size,
-		TextColor3 = C.Bone,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, ROW_HEIGHT),
-		ZIndex = 2,
-	}, SHADOW)
-	shadow.Text = raw
-	shadow.ZIndex = 1
 end
 
--- Cette méthode permet de poser les morceaux d'une ligne de droite à gauche (tueur, arme et icône du tir à la tête,
--- victime) lorsqu'elle est affichée ; l'icône remplace le mot « TÊTE » (#365), elle ne passe pas dans un texte RichText.
+-- Cette méthode permet de poser les morceaux d'une ligne de gauche à droite (HUDRules.killFeedParts) lorsqu'elle est
+-- affichée ; l'icône du tir à la tête suit l'arme (#365), elle ne passe pas dans un texte RichText.
 local function buildLine(line: Frame, entry: HUDRules.KillFeedEntry)
 	UIKit.create("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Right,
 		VerticalAlignment = Enum.VerticalAlignment.Center,
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		Padding = UDim.new(0, PART_GAP),
 		Parent = line,
 	})
-	if entry.killer then
-		linePart(
-			line,
-			"Killer",
-			1,
-			nameText(entry.killer, entry.killerIsBot, true),
-			nameText(entry.killer, entry.killerIsBot, false),
-			NAME_SIZE
-		)
+	for order, part in HUDRules.killFeedParts(entry) do
+		if part.kind == "name" then
+			textPart(line, order, nameText(part, entry.mine), NAME_CSS, PC.Text)
+		else
+			local detail = UIKit.frame({
+				Name = "Detail",
+				BackgroundTransparency = 1,
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromOffset(0, ROW_HEIGHT),
+				LayoutOrder = order,
+				ZIndex = 2,
+				Parent = line,
+			})
+			UIKit.create("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, ICON_GAP),
+				Parent = detail,
+			})
+			if part.text ~= "" then
+				textPart(detail, 1, escape(part.text), DETAIL_CSS, PC.Text2)
+			end
+			if part.headshot then
+				UIKit.headshotIcon(detail, ICON_SIZE, 1, { LayoutOrder = 2, ZIndex = 2 })
+			end
+		end
 	end
-	local detail, headshot = HUDRules.killDetail(entry.killer, entry.weapon, entry.headshot)
-	local weapon = UIKit.frame({
-		Name = "Weapon",
-		BackgroundTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, ROW_HEIGHT),
-		LayoutOrder = 2,
-		Parent = line,
-	})
-	UIKit.create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, ICON_GAP),
-		Parent = weapon,
-	})
-	if detail ~= "" then
-		linePart(weapon, "Label", 1, paint(detail, C.Accent, true), detail, DETAIL_SIZE)
-	end
-	if headshot then
-		UIKit.headshotIcon(weapon, ICON_SIZE, SHADOW, { LayoutOrder = 2 })
-	end
-	linePart(
-		line,
-		"Victim",
-		3,
-		nameText(entry.victim, entry.victimIsBot, true),
-		nameText(entry.victim, entry.victimIsBot, false),
-		NAME_SIZE
-	)
 end
 
--- Cette méthode permet de construire une ligne du feed (morceaux à ombre, bande rouge si elle concerne le joueur)
--- lorsqu'une nouvelle mort y est affichée ; `render` la place ensuite à son rang.
+-- Cette méthode permet de construire une ligne du feed (pastille inclinée, filet jaune si elle concerne le joueur,
+-- morceaux de texte) lorsqu'une nouvelle mort y est affichée ; `render` la place ensuite à son rang.
 local function buildRow(feed: Feed, entry: HUDRules.KillFeedEntry): Frame
-	local root = feed.root
 	local row = UIKit.frame({
 		Name = "Row",
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, ROW_HEIGHT),
 		Parent = feed.list,
 	})
-	local band = nil
+	local left = PAD + (if entry.mine then BORDER else 0)
+	local pill = UIKit.slant({
+		Name = "Pill",
+		Color = PC.Ink,
+		Transparency = if entry.mine then MINE_INK else OTHER_INK,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.fromOffset(2 * PAD, ROW_HEIGHT),
+		Parent = row,
+	})
 	if entry.mine then
-		band = UIKit.frame({
-			Name = "MeBand",
-			BackgroundColor3 = C.HitRed,
-			BackgroundTransparency = 0.2,
-			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, 8, 0.5, 0),
-			Size = UDim2.fromOffset(0, ROW_HEIGHT - 4),
-			Parent = row,
-		})
-		UIKit.create("UIGradient", {
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.35, 0.35),
-				NumberSequenceKeypoint.new(1, 0),
-			}),
-			Parent = band,
+		UIKit.slant({
+			Name = "Border",
+			Color = PC.Signal,
+			Size = UDim2.fromOffset(BORDER, ROW_HEIGHT),
+			ZIndex = 1,
+			Parent = pill,
 		})
 	end
 	local line = UIKit.frame({
 		Name = "Line",
 		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.fromScale(1, 0.5),
+		Position = UDim2.fromOffset(left, 0),
 		AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.fromOffset(0, ROW_HEIGHT),
-		Parent = row,
+		ZIndex = 2,
+		Parent = pill,
 	})
 	buildLine(line, entry)
-	if band then
-		-- La largeur de la ligne n'est connue qu'une fois les textes mesurés ; AbsoluteSize compte l'échelle du HUD
-		local function fitBand()
-			local scale = root:GetAttribute("Scale") or 1
-			band.Size = UDim2.fromOffset(line.AbsoluteSize.X / scale + 40, ROW_HEIGHT - 4)
+	-- Largeur de la pastille sur son contenu, connue une fois les textes mesurés (rapport écran / maquette de la liste)
+	local function fit()
+		local units = feed.list.AbsoluteSize.X / WIDTH
+		if units > 0 then
+			pill.Size = UDim2.fromOffset(line.AbsoluteSize.X / units + left + PAD, ROW_HEIGHT)
 		end
-		fitBand()
-		line:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitBand)
 	end
+	fit()
+	line:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	return row
 end
 
@@ -229,29 +219,33 @@ local function renderFeed(feed: Feed)
 			feed.rows[entry] = row
 		end
 		row.Name = "Row" .. i
-		row.Position = UDim2.fromOffset(0, (i - 1) * ROW_HEIGHT)
+		row.Position = UDim2.fromOffset(0, (i - 1) * ROW_PITCH)
 	end
 end
 
 local render = PerfMarkers.wrap("kill : feed", renderFeed)
 
--- Cette méthode permet de poser un feed vide dans une interface lorsqu'elle se construit (HUD, clip de la partie) :
--- liste ancrée en haut à droite à `position`, dans `root` (racine de UIKit.scaledRoot).
-function KillFeed.mount(root: GuiObject, position: UDim2): Feed
+-- Cette méthode permet de poser un feed vide dans une interface lorsqu'elle se construit (HUD, clips) : liste ancrée en
+-- haut à droite à `position`, dans `root`. `podium` : racine aux cotes 1080p (HUD) ; sinon racine de 720 px (clips), le
+-- feed y est réduit pour garder ses proportions.
+function KillFeed.mount(root: GuiObject, position: UDim2, podium: boolean?): Feed
 	local list = UIKit.frame({
 		Name = "KillFeedList",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 0),
 		Position = position,
-		Size = UDim2.fromOffset(WIDTH, ROW_HEIGHT * HUDRules.KILL_FEED_MAX),
+		Size = UDim2.fromOffset(WIDTH, ROW_PITCH * HUDRules.KILL_FEED_MAX),
 		Parent = root,
 	}) :: Frame
+	if not podium then
+		UIKit.create("UIScale", { Scale = CLIP_UNITS, Parent = list })
+	end
 	return { root = root, list = list, entries = {}, rows = {}, alive = true }
 end
 
 -- Cette méthode permet d'ajouter une mort à un feed lorsqu'elle arrive ; la ligne disparaît d'elle-même après
--- KILL_FEED_DURATION.
-function KillFeed.push(feed: Feed, line: FeedLine)
+-- KILL_FEED_DURATION ; `me` dit si le tueur ou la victime est le joueur local (son nom en jaune).
+function KillFeed.push(feed: Feed, line: FeedLine, me: { killer: boolean, victim: boolean }?)
 	local now = os.clock()
 	feed.entries = HUDRules.pushKillFeed(feed.entries, {
 		killer = line.killer,
@@ -261,6 +255,8 @@ function KillFeed.push(feed: Feed, line: FeedLine)
 		weapon = line.weapon,
 		headshot = line.headshot,
 		mine = line.mine,
+		killerIsMe = me ~= nil and me.killer,
+		victimIsMe = me ~= nil and me.victim,
 		at = now,
 	}, now)
 	render(feed)
@@ -284,7 +280,7 @@ function KillFeed.destroy(feed: Feed)
 	feed.list:Destroy()
 end
 
--- Cette méthode permet de créer le feed du HUD (masqué) lorsque le client démarre.
+-- Cette méthode permet de créer le feed du HUD (masqué, racine de bord à l'échelle 1080p) lorsque le client démarre.
 function KillFeed.init()
 	local screen = UIKit.create("ScreenGui", {
 		Name = "KillFeed",
@@ -294,8 +290,8 @@ function KillFeed.init()
 		Enabled = false,
 		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
 	})
-	local scaled = UIKit.scaledRoot(screen, true)
-	hud = KillFeed.mount(scaled, UDim2.new(1, -MARGIN_RIGHT, 0, MARGIN_TOP))
+	local scaled = UIKit.scaledRoot(screen, true, true)
+	hud = KillFeed.mount(scaled, UDim2.new(1, -MARGIN_RIGHT, 0, MARGIN_TOP), true)
 	gui = screen
 	-- Icône de tête chargée d'avance : chargée à sa première apparition, elle manquerait à la première ligne (#364)
 	task.spawn(function()
@@ -303,11 +299,17 @@ function KillFeed.init()
 	end)
 end
 
--- Cette méthode permet d'ajouter une mort au feed du HUD lorsque PlayerDied arrive.
+-- Cette méthode permet d'ajouter une mort au feed du HUD lorsque PlayerDied arrive ; le nom du joueur local s'y écrit
+-- en jaune.
 function KillFeed.add(death: HUDRules.Death)
-	if hud then
-		KillFeed.push(hud, death)
+	if not hud then
+		return
 	end
+	local localId = Players.LocalPlayer.UserId
+	KillFeed.push(hud, death, {
+		killer = death.killer ~= nil and not death.killerIsBot and death.killerId == localId,
+		victim = not death.victimIsBot and death.victimId == localId,
+	})
 end
 
 -- Cette méthode permet d'afficher ou masquer le feed du HUD lorsque l'état client change (HUDRules.killFeedVisible) ;

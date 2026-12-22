@@ -30,8 +30,8 @@ même tâche : une issue par correction, une fois les premières données collec
 ## Écrans signalés par le client
 
 `loading` (écran de chargement), `playing` (en partie : arrivée, vivant, mort ou bannière, précisé par le serveur),
-`menu_home`, `menu_shop`, `menu_infos`, `menu_learn`, `menu_settings`, `menu_feedback`, `menu_lobby` (lobby, #523), `shop_detail` (détail d'une
-caisse), `shop_outfit` (détail d'une tenue au portant, #543), `crate_opening` (animation d'ouverture), `credit_packs` (fenêtre des packs Robux). Composés dans
+`menu_home` (onglet INVENTAIRE ; page d'arrivée du menu jusqu'à l'étape Podium du lobby), `menu_shop`, `menu_infos`, `menu_learn`, `menu_settings`, `menu_feedback`, `menu_lobby` (lobby, #523 ; page d'arrivée du menu depuis l'étape Podium du lobby : comparer les durées et les départs avant / après avec prudence), `shop_detail` (détail d'une
+caisse), `shop_outfit` (détail d'une tenue au portant, #543 ; plus émis depuis le retrait du portant, #792), `crate_opening` (roulette d'ouverture et écran de résultat, #792 ; avant : animation 3D dans la salle), `credit_packs` (fenêtre des packs Robux). Composés dans
 `init.client` (`LoadingScreen.isCovering`, `GameStateController.getState`, `ShopScreen.analyticsScreen`,
 `MainMenu.getPage`). Un écran tenu moins de 0,5 s peut ne pas être vu.
 
@@ -100,7 +100,7 @@ retour au détail restent dans la visite.
 | Étape | Nom | Émise par |
 |---|---|---|
 | 1 | Onglet SHOP | entrée dans le shop |
-| 2 | Détail d'une caisse | écran `shop_detail` |
+| 2 | Détail d'une caisse | écran `shop_detail` : depuis la page Shop Podium (#792), dès que le joueur choisit une caisse dans la colonne (la page s'ouvre déjà sur la première, comptée `menu_shop` ; un achat de la première sans autre choix saute cette étape) |
 | 3 | ACHETER | toute demande `BuyCrate` traitée (refus compris : solde insuffisant, restreint…) |
 | 4 | Caisse ouverte | achat réussi (`CrateService.init`, rappel `onBought`) |
 | 5 | Skin équipé | `EquipItem` accepté d'un skin obtenu par une caisse achetée pendant la session (rappel de `InventoryStore.init`), compté dans la visite de l'achat |
@@ -113,7 +113,7 @@ shop). Vérifié en Studio le 18/11/2026 : étapes 1, 2 et 3 puis dépense 2 500
 
 | Étape | Nom | Émise par |
 |---|---|---|
-| 1 | Détail d'une tenue | écran `shop_outfit` (`ShopScreen.analyticsScreen`, vue détail d'une tenue) |
+| 1 | Détail d'une tenue | écran `shop_outfit` (vue détail d'une tenue ; plus émis depuis le retrait du portant, #792 : le funnel `Tenues` reste vide tant que les tenues ne reviennent pas) |
 | 2 | ACHETER | toute demande `BuyOutfit` traitée (refus compris : déjà possédée, solde insuffisant…) |
 | 3 | Tenue achetée | achat réussi (`OutfitService.init`, rappel `onBought`) |
 | 4 | Tenue équipée | `EquipItem` accepté (emplacement `outfit`) d'une tenue achetée pendant la session, compté dans la visite de l'achat |
@@ -126,21 +126,29 @@ Une visite = une ouverture de la fenêtre des packs. Champ 1 des étapes 2 et 3 
 |---|---|---|
 | 1 | Packs affichés | écran `credit_packs` |
 | 2 | Prompt d'achat | prompt Roblox ouvert par le serveur (`ReceiptService`, rappel `onPrompted`) |
-| 3 | Reçu traité | crédits d'un reçu écrits (`ReceiptService.handle`, rappel `onCredited` ; pas un reçu rejoué) |
+| 3 | Reçu traité | gemmes d'un reçu écrites (`ReceiptService.handle`, rappel `onCredited` ; pas un reçu rejoué) |
 
-## Économie (`LogEconomyEvent`, monnaie `Credits`)
+## Économie (`LogEconomyEvent`, monnaies `Dollars` et `Gems`, #736)
+
+Deux monnaies (`AnalyticsRules.CURRENCIES`) : `Dollars` (gagnés en jouant, remboursements, récompense du jour) et
+`Gems` (achetées en Robux). Avant #736, une seule monnaie `Credits`.
 
 | Flux | Type de transaction | Objet (SKU) | Émis par |
 |---|---|---|---|
-| Source | `Gameplay` | `jeu` | gain en jouant crédité (kill, manche, victoire ; `CreditGains`, dépendance `credit` de `init.server`) |
-| Source | `IAP` | id du pack | crédits d'un reçu écrits |
-| Source | `TimedReward` | `recompense_jour` | récompense du jour récupérée (#616, `DailyRewardService`) |
-| Sink | `Shop` | id de la caisse | achat de caisse réussi (prix) |
-| Source | `Shop` | id de la caisse | remboursement d'un doublon tiré |
-| Sink | `Shop` | id de la tenue | achat d'une tenue au portant réussi (prix, #543) |
+| Source | `Gameplay` | `jeu` | dollars gagnés en jouant (kill, manche, victoire, place ; `DollarGains`, dépendance `credit` de `init.server`) |
+| Source | `IAP` | id du pack | gemmes d'un reçu écrites |
+| Source | `TimedReward` | `recompense_jour` | récompense du jour récupérée, en dollars (#616, `DailyRewardService`) |
+| Sink | `Shop` | id de la caisse | achat de caisse réussi (prix, dans la monnaie de la caisse : dollars basique, gemmes premium) |
+| Source | `Shop` | id de la caisse | remboursement d'un doublon tiré (toujours en dollars) |
+| Sink | `Shop` | id de la tenue | achat d'une tenue au portant réussi (prix dans sa monnaie, gemmes, #543) |
+| Source | `Gameplay` | `caisse_palier` | doublon d'une caisse de palier du niveau de compte remboursé en dollars (#728, `LevelService`) ; un skin neuf n'émet rien |
 
-Solde final : `WalletStore.balance` après l'opération (pour la dépense d'une caisse remboursée : solde final moins le
-remboursement, le flux réel étant débit puis remboursement).
+Solde final : `WalletStore.balance` de la monnaie après l'opération (pour la dépense en dollars d'une caisse remboursée :
+solde final moins le remboursement, le flux réel étant débit puis remboursement).
+
+Ids de caisse depuis #730 : `crate.season1.basic` et `crate.season1.premium` (caisses de saison). Les anciens SKU
+`crate.awp.serie1`, `crate.m9.serie1`, `crate.awp.serie2` et `crate.m9.serie2` ne sont plus émis ; comparer les périodes
+par gamme (monnaie du flux), pas par id.
 
 ## Événements personnalisés (`LogCustomEvent`)
 
@@ -151,6 +159,7 @@ remboursement, le flux réel étant débit puis remboursement).
 | `MenuAvantJouer` | temps entre la première arrivée au menu et le premier clic sur JOUER (s), une fois | ancienneté | | |
 | `MortsSansKill` | longueur de la série, aux paliers 3, 5 et 10 | ancienneté | | |
 | `Mort` | 1 | zone de la map (`A1`…`D4`) | cause (`chute`, `bot`, `joueur`) | |
+| `NiveauAtteint` (#728) | niveau de compte atteint, un événement par niveau franchi | caisse de palier gagnée (`basique`, `premium`, `aucune`) | classe du niveau (`2-4`, `5-9`, `10-19`, `20-49`, `50-99`, `100+`) | |
 
 - **Endroit au départ** : l'écran du client, ou en partie `partie_arrivee` (apparition en cours, retour au menu),
   `partie_vivant`, `partie_mort`, `partie_resultat` (bannière de fin de manche).
@@ -158,6 +167,12 @@ remboursement, le flux réel étant débit puis remboursement).
   `1`→`4` selon Z croissant (`AnalyticsRules.zone`). Position de la racine au moment de la mort : pour une chute, là où
   le joueur a quitté la map à peu près. Pour situer une zone : `AnalyticsRules.zone` sur une position relevée en jeu.
 - Rien de `Mort` ni de `MortsSansKill` sur un serveur d'entraînement.
+- **`NiveauAtteint`** (#728) : émis par `LevelService` (rappel `onLevelUp` de `init.server` → `Analytics.levelUp`) une
+  fois l'XP de la manche **écrite** (pas sur un rejeu dont le résultat est inconnu), un événement par niveau franchi
+  (les premiers niveaux peuvent tomber à plusieurs dans une manche). Rien sur un serveur d'entraînement. Vérifié dans
+  Studio le 21/12/2026 (`DebugXp` = 5 100 : niveaux 2 à 10, `basique` aux niveaux 5 et 10). Sert à suivre la vitesse de
+  progression réelle face à la simulation (`docs/economie.md`, « Niveau de compte ») et à repérer un compte qui monte
+  trop vite (script qui contourne #401).
 
 ## Lire les tableaux de bord
 
@@ -165,7 +180,7 @@ Creator Hub → l'expérience → **Analytics** :
 
 - **Funnels** : l'onboarding (où décrochent les nouveaux), puis les funnels récurrents `Session`, `Shop`, `Tenues`, `PacksRobux`
   (conversion d'une étape à l'autre).
-- **Economy** : sources et puits de `Credits` par type de transaction et SKU.
+- **Economy** : sources et puits de `Dollars` et de `Gems` par type de transaction et SKU.
 - **Custom events** : `Depart` découpé par le champ 1 donne où l'on quitte le jeu (ex. beaucoup de `menu_home` avec
   `0` manche : bloqués au menu) ; `Mort` découpé par zone et cause montre la rampe où l'on tombe le plus ; `TempsEcran`
   et `MenuAvantJouer` donnent les temps moyens.

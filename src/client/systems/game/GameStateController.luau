@@ -1,7 +1,10 @@
+local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local LoadingScreen = require(ReplicatedFirst:WaitForChild("LoadingScreen"))
+local Locale = require(Shared:WaitForChild("Locale"))
 local NetworkProtocol = require(Shared:WaitForChild("NetworkProtocol"))
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local MapSelection = require(Shared:WaitForChild("MapSelection"))
@@ -84,6 +87,9 @@ local deadWatch: SpawnRequestRules.DeadWatch? = nil
 -- Tutoriel en cours (#702) : état IN_ROUND (HUD de mouvement, caméra FPS), sans HUD de manche, bannière de fin, kill
 -- feed ni retour au menu ; son personnage retiré ne fait pas passer en DEAD
 local tutorialActive = false
+-- Changement d'onglet en cours (closeScreens) : la page d'arrivée (lobby) n'est pas rouverte entre la fermeture de
+-- l'écran quitté et l'ouverture du suivant (sinon « open » puis « close » partaient au serveur pour rien)
+local switchingPage = false
 
 -- ── Caméra ─────────────────────────────────────────────────────────────────
 
@@ -110,10 +116,10 @@ local function applyGameHud()
 	end
 end
 
--- Cette méthode permet de cacher ou rendre vitesse, barre d'armes et kill feed lorsque l'état du HUD change
--- (HUDRules.hudHidden) ; leur visibilité de base reste celle d'applyGameHud.
+-- Cette méthode permet de cacher ou rendre vitesse, barre d'armes et kill feed lorsque l'état du HUD change (HUD masqué
+-- par le joueur ou lunette affichée, HUDRules.hudMasked) ; leur visibilité de base reste celle d'applyGameHud.
 local function applyHudHidden(hud: HUDState.Snapshot)
-	local hidden = HUDRules.hudHidden(hud)
+	local hidden = HUDRules.hudMasked(hud)
 	Speedometer.setHidden(hidden)
 	WeaponBar.setHidden(hidden)
 	KillFeed.setHidden(hidden)
@@ -155,7 +161,42 @@ end
 local startRespawnWatch: () -> ()
 local setState: (newState: State) -> ()
 
+-- Conseil de la page de chargement : le suivant à chaque affichage
+local loadingTip = 0
+
+-- Cette méthode permet de composer ce que la page de chargement dit de la partie lorsqu'elle s'affiche (lancement,
+-- entrée en partie) : map jouée (`nextRound` : celle de la manche suivante, annoncée en fin de manche), « FREE FOR ALL ·
+-- 5 MINUTES » et un conseil (#291, touches du joueur) précédé de son thème, textes traduits.
+local function loadingDetails(nextRound: boolean): LoadingScreen.Details
+	local map = if nextRound then MapSelection.nextName() or MapSelection.currentName() else MapSelection.currentName()
+	local infoTemplate, infoArgs = HUDRules.mapTitleInfo(GameConfig.ROUND_DURATION)
+	local settings = LocalSettings.get()
+	local tips = InfosRules.deathTips({
+		entries = HUDRules.keyDisplayEntries("full"),
+		keyText = LocalSettings.keyText,
+		autoBhop = settings.autoBhop,
+	})
+	loadingTip += 1
+	local tip = BeginnerRules.pickTip(tips, true, true, loadingTip)
+	local tipText: string? = nil
+	if tip then
+		local args: { [string]: any } = {}
+		for name, value in tip.args or {} do
+			args[name] = if type(value) == "string" then Locale.t(value) else value
+		end
+		tipText = Locale.t("{topic} :", { topic = Locale.t(tip.topic) }) .. " " .. Locale.t(tip.text, args)
+	end
+	return { map = map, info = Locale.t(infoTemplate, infoArgs), tip = tipText }
+end
+
+-- Cette méthode permet de donner à l'écran de chargement du lancement ce que le client sait de la partie (map jouée,
+-- infos, conseil) lorsque le client a démarré.
+function GameStateController.loadingDetails(): LoadingScreen.Details
+	return loadingDetails(false)
+end
+
 local function applyState(newState: State)
+	local previous = state
 	state = newState
 	if newState ~= "IN_ROUND" then
 		-- Mort, fin de manche ou retour au menu : la série de kills de l'annonceur repart à 0
@@ -197,11 +238,18 @@ local function applyState(newState: State)
 
 	if newState == "MENU" then
 		SettingsMenu.close()
-		-- Retour de partie : le menu repart de l'accueil. Le serveur est prévenu que le joueur n'est plus en partie pour son
-		-- groupe (#523) : LeaveRound ne part pas sur tous les chemins (manche finie pendant l'écran de mort)
+		-- Retour de partie : le menu repart de sa page d'arrivée, le lobby. Le serveur est prévenu que le joueur n'est plus
+		-- en partie pour son groupe (#523) : LeaveRound ne part pas sur tous les chemins (manche finie pendant l'écran de
+		-- mort) ; le lobby rouvert l'y note ensuite (sauf changement d'onglet en cours : l'onglet choisi s'ouvre à la place)
 		LobbyScreen.hide(true)
 		PartyClient.close()
 		MainMenu.show()
+		if TrainingClient.isTraining() then
+			-- Serveur d'entraînement (#345) : pas de lobby, JOUER y entre directement en partie
+			MainMenu.setPage("inventory")
+		elseif not switchingPage then
+			LobbyScreen.show()
+		end
 		InfosScreen.hide()
 		RoundHUD.hide()
 		-- La caméra et le curseur (souris système) sont pilotés par le menu
@@ -215,6 +263,7 @@ local function applyState(newState: State)
 		SettingsMenu.close()
 		FeedbackScreen.hide()
 		LearnScreen.hide()
+		-- Page « DÉPLOIEMENT » : la map de la manche à venir (après une fin de manche, celle du vote ou de la rotation)
 		Transition.close(function()
 			if state == "SPAWNING" then
 				-- Le shop garde sa salle sous les volets : la caméra ne saute pas à l'accueil pendant qu'ils se ferment
@@ -224,7 +273,7 @@ local function applyState(newState: State)
 				MainMenu.hide()
 				InfosScreen.hide()
 			end
-		end)
+		end, loadingDetails(previous == "RESULT"))
 	elseif newState == "IN_ROUND" then
 		PerfMarkers.run("spawn : shop", ShopScreen.hide)
 		PerfMarkers.run("spawn : lobby", LobbyScreen.hide, true)
@@ -692,18 +741,11 @@ function GameStateController.getState(): State
 	return state
 end
 
--- Cette méthode permet d'ouvrir Réglages à même la scène lorsque le joueur le demande depuis l'accueil du menu (rien
--- sur un autre écran du menu ni pendant les volets).
-local function openSettingsPage()
-	if state == "MENU" and MainMenu.getPage() == "home" then
-		SettingsMenu.open("page")
-		MainMenu.setPage("settings")
-	end
-end
-
--- Cette méthode permet de revenir à l'accueil du menu lorsque le joueur change d'onglet depuis un écran ouvert (onglet
--- ARMES, ou avant d'ouvrir un autre écran) : tout écran secondaire se ferme, le lobby prévient le serveur qu'il le quitte.
-local function goHome()
+-- Cette méthode permet de fermer l'écran ouvert du menu (Infos, Feedback, Apprendre, Shop, lobby, Réglages) lorsque le
+-- joueur change d'onglet, avant d'ouvrir le suivant : le lobby prévient le serveur qu'il le quitte, et la page d'arrivée
+-- n'est pas rouverte entre-temps (`switchingPage`).
+local function closeScreens()
+	switchingPage = true
 	if state == "INFOS" then
 		setState("MENU")
 	end
@@ -712,11 +754,12 @@ local function goHome()
 	ShopScreen.hide()
 	LobbyScreen.hide()
 	SettingsMenu.close()
-	MainMenu.setPage("home")
+	switchingPage = false
 end
 
--- Cette méthode permet d'ouvrir le lobby (#523) lorsque le joueur clique JOUER, ou qu'il vient d'entrer dans le groupe
--- d'un ami ; sur un serveur d'entraînement (seul par serveur, #388), JOUER entre directement en partie.
+-- Cette méthode permet d'ouvrir le lobby, page d'arrivée du menu (#523), lorsque le joueur clique JOUER, revient d'un
+-- écran (RETOUR, fermeture) ou vient d'entrer dans le groupe d'un ami ; sur un serveur d'entraînement (seul par
+-- serveur, #388), JOUER entre directement en partie.
 local function openLobby()
 	if TrainingClient.isTraining() then
 		GameStateController.requestPlay()
@@ -725,11 +768,44 @@ local function openLobby()
 	if state ~= "MENU" and state ~= "INFOS" then
 		return
 	end
-	if MainMenu.getPage() ~= "home" then
-		goHome()
+	if MainMenu.getPage() == "lobby" and LobbyScreen.isOpen() then
+		return
 	end
+	closeScreens()
 	MainMenu.setPage("lobby")
 	LobbyScreen.show()
+end
+
+-- Cette méthode permet de revenir à la page d'arrivée du menu lorsqu'un écran se ferme de lui-même (Feedback,
+-- Apprendre, Réglages) ; sur un serveur d'entraînement, le lobby n'existe pas : retour à l'Inventaire.
+local function goHome()
+	if TrainingClient.isTraining() then
+		closeScreens()
+		MainMenu.setPage("inventory")
+		return
+	end
+	openLobby()
+end
+
+-- Cette méthode permet d'ouvrir l'onglet INVENTAIRE lorsque le joueur le choisit (barre du haut, MODIFIER du lobby).
+local function openInventory()
+	closeScreens()
+	MainMenu.setPage("inventory")
+end
+
+-- Cette méthode permet d'ouvrir Réglages à même la scène lorsque le joueur choisit l'onglet, ou tape la touche du menu
+-- sur la page d'arrivée ou l'Inventaire (rien sur un autre écran du menu ni pendant les volets).
+local function openSettingsPage(fromKey: boolean?)
+	local page = MainMenu.getPage()
+	if state ~= "MENU" and state ~= "INFOS" then
+		return
+	end
+	if fromKey and (state ~= "MENU" or (page ~= "lobby" and page ~= "inventory")) then
+		return
+	end
+	closeScreens()
+	SettingsMenu.open("page")
+	MainMenu.setPage("settings")
 end
 
 -- Cette méthode permet de faire entrer le joueur dans la manche lorsque son hôte lance (#523) : seulement s'il attend
@@ -770,24 +846,29 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 
 	-- UI
 	FeedbackScreen.init(function() -- fermer Feedback
-		MainMenu.setPage("home")
+		goHome()
 	end)
+	-- Onglets : chaque rappel ferme l'écran ouvert avant d'ouvrir le sien ; JOUER ouvre le lobby (#523), page d'arrivée
 	MainMenu.init(
 		fromMenu(openLobby),
-		fromMenu(function() -- Infos ; JOUER ouvre le lobby (#523)
+		fromMenu(function() -- Infos
+			closeScreens()
 			setState("INFOS")
 		end),
 		fromMenu(function() -- Feedback
+			closeScreens()
 			MainMenu.setPage("feedback")
 			FeedbackScreen.show()
 		end),
 		fromMenu(openSettingsPage),
-		fromMenu(goHome),
+		fromMenu(openInventory),
 		fromMenu(function() -- Apprendre (#285)
+			closeScreens()
 			MainMenu.setPage("learn")
 			LearnScreen.show()
 		end),
 		fromMenu(function() -- Shop (#347)
+			closeScreens()
 			MainMenu.setPage("shop")
 			ShopScreen.show()
 		end)
@@ -802,7 +883,7 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 			if SettingsMenu.isOpen() then
 				SettingsMenu.close()
 			else
-				openSettingsPage()
+				openSettingsPage(true)
 			end
 		end,
 		leaveLabel = if training then TrainingClient.actionLabel() else nil,
@@ -812,8 +893,9 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 			else nil,
 	})
 	SettingsMenu.setOnClosed(function()
-		if state == "MENU" then
-			MainMenu.setPage("home")
+		-- Fermés par un changement d'onglet : l'onglet choisi s'ouvre, pas la page d'arrivée
+		if state == "MENU" and not switchingPage then
+			goHome()
 		end
 	end)
 	InfosScreen.init(function() -- fermer infos
@@ -822,15 +904,15 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 	ShopScreen.init()
 	-- Lobby entre amis (#523) : LANCER entre dans la manche comme JOUER le faisait, mêmes règles d'apparition
 	LobbyScreen.init({
-		onBack = fromMenu(goHome),
 		onLaunch = GameStateController.requestPlay,
 		onNotice = MainMenu.showNotice,
+		onInventory = fromMenu(openInventory),
 	})
 	PartyClient.init(onPartyGo, openLobby, MainMenu.showNotice)
 	LearnScreen.init(
 		function() -- fermer Apprendre
 			LearnScreen.hide()
-			MainMenu.setPage("home")
+			goHome()
 		end,
 		{ label = TrainingClient.actionLabel(), action = TrainingClient.request },
 		if training

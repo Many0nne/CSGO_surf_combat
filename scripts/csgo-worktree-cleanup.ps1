@@ -9,6 +9,8 @@
     sans merge. Fermer ou archiver un thread ne supprime jamais rien a lui seul.
   Un thread settled qui recoit un nouveau message redevient actif : rien n'est touche. Une session inscrite
   pas encore rattachee a un thread (premier tour en cours) et active depuis moins de 30 min bloque aussi l'entree.
+  Une session qui tient le verrou Studio de la branche, inscrite ou non, garde son Rojo tant que son thread est actif ou
+  qu'elle a ecrit son transcript depuis moins de 30 min ; elle ne retient pas un worktree dont la PR est close (#718).
   Le lien worktree -> threads vient du registre worktrees\.owners.json, rempli par csgo-worktree.ps1.
   Garde-fous de suppression : rien n'est supprime s'il reste des modifications non commitees, ou des commits
   absents d'origin (sauf ceux contenus dans une PR mergee, cas du squash-merge avec branche distante supprimee).
@@ -54,11 +56,53 @@ function Write-Log([string]$Message, [switch]$Once) {
 }
 
 # Cette methode permet de savoir si une session Claude a ecrit son transcript recemment (moins de 30 min),
-# lorsqu'elle n'est pas encore rattachee a un thread T3 : elle est alors consideree comme active.
+# lorsqu'elle n'est pas encore rattachee a un thread T3, ou qu'elle tient le verrou Studio : elle est alors consideree comme active.
 function Test-RecentSession([string]$SessionId) {
+  $claudeDir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
   $limit = (Get-Date).AddMinutes(-30)
-  [bool](Get-ChildItem (Join-Path $HOME '.claude\projects\*') -Filter "$SessionId.jsonl" -File -ErrorAction SilentlyContinue |
+  # Chemin complet avec joker de dossier : `projects\*` + -Filter ne descend pas dans les dossiers de projet (#718).
+  [bool](Get-ChildItem (Join-Path $claudeDir "projects\*\$SessionId.jsonl") -File -ErrorAction SilentlyContinue |
     Where-Object { $_.LastWriteTime -gt $limit })
+}
+
+# Cette methode permet de lire l'etat des threads T3 donnes lorsqu'il faut juger s'ils travaillent ; $null si le statut est
+# illisible (Python absent, base verrouillee), sans l'erreur que leverait ConvertFrom-Json sur une sortie vide.
+function Get-ThreadStates {
+  $raw = Invoke-T3Threads status @args
+  if ($raw) { $raw | ConvertFrom-Json }
+}
+
+# Cette methode permet de lire le verrou Studio sous le mutex de csgo-worktree.ps1 (jamais a moitie ecrit) lorsqu'il faut
+# epargner une branche dont le detenteur travaille ; 'occupe' si le mutex ne se libere pas, $null si libre ou illisible.
+function Get-StudioLock {
+  $file = Join-Path $runDir 'studio.lock'
+  $m = New-Object System.Threading.Mutex($false, 'Local\csgo-studio-lock')
+  $owned = $false
+  try {
+    try { $owned = $m.WaitOne(10000) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
+    if (-not $owned) { return 'occupe' }
+    if (-not (Test-Path $file)) { return $null }
+    try { return Get-Content $file -Raw | ConvertFrom-Json } catch { return $null }
+  } finally {
+    if ($owned) { $m.ReleaseMutex() }
+    $m.Dispose()
+  }
+}
+
+# Cette methode permet de savoir si une session qui tient le verrou Studio de la branche travaille encore (thread actif, ou
+# transcript recent si T3 la montre au repos entre deux runs), lorsque le nettoyage s'apprete a arreter son Rojo (#718).
+function Test-StudioHolderBusy([string]$Branch) {
+  $lock = Get-StudioLock
+  # Verrou en cours de modification : on ne sait pas qui le tient, Rojo est garde jusqu'au passage suivant.
+  if ($lock -eq 'occupe') { return $true }
+  if (-not ($lock -and $lock.branch -eq $Branch)) { return $false }
+  $sessions = @($lock.sessions | Where-Object { $_ })
+  if (@($sessions | Where-Object { Test-RecentSession $_ })) { return $true }
+  $held = @(@($lock.threads) + @(foreach ($s in $sessions) { Invoke-T3Threads thread-of $s }) | Where-Object { $_ } | Select-Object -Unique)
+  if (-not $held) { return $false }
+  # Statut illisible : detenteur considere actif, comme les threads inscrits (#697).
+  $states = Get-ThreadStates @held
+  return [bool](-not $states -or @($held | Where-Object { $states.$_ -eq 'active' }))
 }
 
 # Cette methode permet de lister les PR d'une branche (etat, commit de tete) lorsqu'il faut savoir si son travail est merge.
@@ -119,7 +163,7 @@ try {
     if ($recentUnresolved) { continue }
     if (-not $threads) { continue }  # session hors T3 (terminal) : jamais supprime automatiquement
     # Statut illisible (Python absent, base verrouillee) : threads consideres actifs, rien n'est arrete (#697).
-    $states = Invoke-T3Threads status @threads | ConvertFrom-Json
+    $states = Get-ThreadStates @threads
     if (-not $states) { Write-Log "STATUT T3 ILLISIBLE pour $branch : rien n'est touche" -Once; continue }
     if (@($threads | Where-Object { $states.$_ -notin 'settled', 'archived', 'deleted', 'missing' })) { continue }
 
@@ -132,6 +176,9 @@ try {
     # Palier 1 : threads termines mais travail non clos (PR ouverte ou absente) -> arret de Rojo seulement.
     if (-not ($delivered -or $abandoned)) {
       if (-not (Test-Path (Join-Path $runDir "$slug.pid"))) { continue }
+      # Session qui tient le verrou Studio de la branche, inscrite ou non (relecteur, thread lance dans un worktree
+      # existant) : Rojo garde tant qu'elle travaille. Elle ne retient pas un worktree dont la PR est close (#718).
+      if (Test-StudioHolderBusy $branch) { continue }
       if ($DryRun) { Write-Host "A ARRETER $branch"; continue }
       & $worktreeScript $branch -Stop *>&1 | Out-Null
       Write-Log "ARRETE $branch (threads termines, PR non mergee)"

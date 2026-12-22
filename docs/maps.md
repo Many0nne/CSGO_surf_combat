@@ -77,7 +77,7 @@ dans Studio). En jeu :
   playtest solo), couverts par les tests Lune seulement (200 tirages réels : les 3 maps sortent).
 - **Vignettes** : `assets/ui/maps/<Map>.png` (480 × 270, LFS), vue aérienne de chaque map, publiées en Decal
   (`tools/publish_asset.sh`, cf. `docs/assets.md`). Id de l'image (pas du Decal) dans
-  `MapVotePanel.THUMBNAILS` : Dizzy `136917848458924` (Decal 101988178960608), Radoub `71843602386314` (Decal
+  `LoadingRules.THUMBNAILS` (`src/first`, lu aussi par `MapVotePanel` et la page de chargement) : Dizzy `136917848458924` (Decal 101988178960608), Radoub `71843602386314` (Decal
   88483088663529), Ski2 `101461123030398` (Decal 135544857653739). **Les refaire** (map modifiée ou nouvelle map) :
   en Studio (Edit), caméra en plongée sur la zone jouable, FOV 40° ; masquer les autres maps (`LocalTransparencyModifier`
   = 1 sur leurs pièces, sans sauvegarder la place : en Edit les 3 maps sont dans `Workspace.Maps` et du décor d'une
@@ -87,7 +87,7 @@ dans Studio). En jeu :
   (forme du chantier et hangar bleu), Ski2 en vue de dessus (tracé des rampes ; la map est presque carrée, elle
   n'occupe que ~53 % de la largeur en 16:9, contre ~80 % pour les deux autres). Les cadres jaunes de Ski2 sont les
   néons des boosts (`BoostFx`), visibles en jeu : gardés. Une map sans vignette garde un fond sombre avec son nom.
-  Ajouter une map = l'ajouter à `MAP_ROTATION`, sa vignette, et son id dans `THUMBNAILS`.
+  Ajouter une map = l'ajouter à `MAP_ROTATION`, sa vignette, et son id dans `LoadingRules.THUMBNAILS`.
 
 Coût mesuré (20/11/2026, Studio, playtest solo : client et serveur dans le même processus, fenêtre bridée par
 Studio, 40 à 68 ms par image au repos ; Dizzy 19 939 pièces ; Radoub habillée (#596) 6 725 pièces, maquette 406) :
@@ -929,7 +929,12 @@ elles reviennent 4 s plus tard, nouveau décompte si quelqu'un est resté ; Ski2
   vrai chemin de la chute) ou `above:<nom>` (posé sur le toit de la cage) ; journal `[Prison]` dans la console (décompte,
   ouverture, sorties, tirs refusés). Viser et tirer depuis le MCP : commandes `aim` et `attack` du remote
   `DebugPlaytest` envoyées au client (contexte Server), pas un `require` (autre instance).
-- Hors périmètre : les 4 rampes tournantes de la prison d'origine, un son d'ouverture.
+- **Sons** (#746, `PrisonClient`) : « Jail Cell Door 1 (SFX) » de Pro Sound Effects (`rbxassetid://9114884923`)
+  découpé par `PlaybackRegion` : claquement (0,25 à 1,0 s) au début de la vague d'ouverture, cliquetis et choc (1,3 à
+  2,2 s) recalés pour que le choc tombe quand les barreaux arrivent en butée. Joués en 3D au centre de `Cell` (pleins
+  jusqu'à 45 studs, coupés à 300), canal général (`SoundChannels.general` : les dossiers des maps ne sont pas suivis).
+  Choisi sans référence ni écoute de l'utilisateur, d'après l'enveloppe mesurée (commentaire en tête de `PrisonClient`).
+- Hors périmètre : les 4 rampes tournantes de la prison d'origine.
 
 ### Coutures et crête des rails (#667, mouvement)
 

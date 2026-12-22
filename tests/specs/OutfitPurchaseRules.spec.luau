@@ -10,16 +10,14 @@ return function(T, Loader)
 	local Wallet = loader:require("src/shared/WalletRules")
 
 	-- Cette méthode permet de construire un enregistrement stocké lorsqu'un test applique l'opération.
-	local function record(earned: number, purchased: number, items: { string })
+	local function record(dollars: number, gems: number, items: { string })
 		local w = Wallet.empty()
-		w.earned = earned
-		w.purchased = purchased
-		w.day = 20000
-		w.dayEarned = 120
-		return { schemaVersion = 2, items = items, wallet = w }
+		w.dollars = dollars
+		w.gems = gems
+		return { schemaVersion = 4, items = items, wallet = w }
 	end
 
-	local ORDER = { outfitId = "outfit.test", price = 2500, rarity = "exceptional" }
+	local ORDER = { outfitId = "outfit.test", price = 500, currency = "gems", rarity = "exceptional" }
 
 	T.describe("OutfitPurchaseRules.order", function()
 		T.it("chaque tenue du catalogue avec un prix est en vente, au prix et à la rareté du catalogue", function()
@@ -30,6 +28,7 @@ return function(T, Loader)
 					T.expect(order ~= nil, "en vente : " .. item.id .. " (" .. tostring(why) .. ")")
 					T.expectEqual(order.outfitId, item.id)
 					T.expectEqual(order.price, item.price)
+					T.expectEqual(order.currency, item.currency or "gems", "tenues en gemmes (#736)")
 					T.expectEqual(order.rarity, item.rarity)
 					count += 1
 				end
@@ -65,43 +64,48 @@ return function(T, Loader)
 	end)
 
 	T.describe("OutfitPurchaseRules.operation", function()
-		T.it("débite le prix exact (achetés d'abord) et ajoute la tenue, plafond du jour intact", function()
-			local rec, added = Rules.operation(ORDER)(record(3000, 1000, { "skin.awp.balise" }))
+		T.it("débite le prix exact dans sa monnaie (gemmes) et ajoute la tenue, dollars intacts (#736)", function()
+			local rec, added = Rules.operation(ORDER)(record(30000, 800, { "skin.awp.balise" }))
 			T.expect(rec ~= nil)
-			T.expectEqual(rec.wallet.purchased, 0, "achetés d'abord")
-			T.expectEqual(rec.wallet.earned, 1500)
-			T.expectEqual(rec.wallet.earned + rec.wallet.purchased, 4000 - 2500, "solde exact")
+			T.expectEqual(rec.wallet.gems, 300, "gemmes débitées")
+			T.expectEqual(rec.wallet.dollars, 30000, "dollars intacts")
 			T.expect(table.find(rec.items, "outfit.test") ~= nil, "tenue ajoutée")
 			T.expectEqual(#rec.items, 2)
-			T.expectEqual(rec.wallet.dayEarned, 120, "hors plafond du jour")
 			T.expectEqual(added, "outfit.test")
+		end)
+
+		T.it("prix en dollars (monnaie du catalogue) : débite les dollars", function()
+			local inDollars = { outfitId = "outfit.test", price = 20000, currency = "dollars", rarity = "rare" }
+			local rec = Rules.operation(inDollars)(record(25000, 50, {}))
+			T.expectEqual(rec.wallet.dollars, 5000)
+			T.expectEqual(rec.wallet.gems, 50)
 		end)
 
 		T.it("tenue déjà stockée : enregistrement gardé sans débit, résultat `owned`", function()
 			-- Écrit tel quel : l'écriture réunit les items stockés à ceux de la session, qui apprend la tenue
-			local rec, why = Rules.operation(ORDER)(record(9000, 0, { "outfit.test" }))
+			local rec, why = Rules.operation(ORDER)(record(0, 9000, { "outfit.test" }))
 			T.expect(rec ~= nil, "pas de refus : la session doit relire les items")
-			T.expectEqual(rec.wallet.earned, 9000, "rien de débité")
+			T.expectEqual(rec.wallet.gems, 9000, "rien de débité")
 			T.expectEqual(#rec.items, 1, "pas de doublon")
 			T.expectEqual(why, "owned")
 		end)
 
-		T.it("solde stocké insuffisant : refus `insufficient`", function()
-			local rec, why = Rules.operation(ORDER)(record(2000, 499, {}))
+		T.it("solde de gemmes insuffisant (les dollars ne comptent pas) : refus `insufficient`", function()
+			local rec, why = Rules.operation(ORDER)(record(1000000, 499, {}))
 			T.expectEqual(rec, nil)
 			T.expectEqual(why, "insufficient")
 		end)
 
 		T.it("solde juste suffisant : passe à 0", function()
-			local rec = Rules.operation(ORDER)(record(1250, 1250, {}))
-			T.expectEqual(rec.wallet.earned + rec.wallet.purchased, 0)
+			local rec = Rules.operation(ORDER)(record(0, 500, {}))
+			T.expectEqual(rec.wallet.gems, 0)
 		end)
 
 		T.it("pure : même résultat à chaque appel sur le même enregistrement", function()
 			local op = Rules.operation(ORDER)
-			local a = op(record(3000, 0, {}))
-			local b = op(record(3000, 0, {}))
-			T.expectEqual(a.wallet.earned, b.wallet.earned)
+			local a = op(record(0, 3000, {}))
+			local b = op(record(0, 3000, {}))
+			T.expectEqual(a.wallet.gems, b.wallet.gems)
 			T.expectEqual(#a.items, #b.items)
 		end)
 	end)
@@ -112,7 +116,8 @@ return function(T, Loader)
 			T.expectEqual(reply.ok, true)
 			T.expectEqual(reply.outfitId, "outfit.test")
 			T.expectEqual(reply.rarity, "exceptional")
-			T.expectEqual(reply.price, 2500)
+			T.expectEqual(reply.price, 500)
+			T.expectEqual(reply.currency, "gems")
 			T.expectEqual(reply.replayed, nil)
 		end)
 

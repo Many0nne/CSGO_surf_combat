@@ -639,17 +639,34 @@ avant-bras et couteau en bloc, allers-retours de l'interpolation entre clés. M�
 
 **Notification Rojo qui couvre le coin bas droit du viewport** (non fermable par le MCP en mode Edit : bouton absent de
 `CoreGui`, `user_mouse_input` refusé en Edit) : **tourner la scène, pas la caméra**. Studio ignore le roulis de la
-caméra en mode Edit (13/12 : `cam.CFrame = camCF * CFrame.Angles(0, 0, math.pi)` rend à l'endroit, la notification
+caméra en mode Edit (13/12 : `cam.CFrame = camCF * CFrame.Angles(0, 0, math.pi)` ne tourne pas l'image, la notification
 reste dans le cadre). Caméra à `camCF`, pièces posées à `camCF * CFrame.Angles(0, 0, math.pi) * pose` : les images
 sortent retournées, `redresser.py` les remet à l'endroit et la notification tombe dans le coin haut gauche, à recouvrir
-de la couleur du fond. Vérifier sur une capture (cube de vue) avant de redresser (#714).
+de la couleur du fond. Vérifier sur une capture (cube de vue) avant de redresser (#714). `chain_render.luau` applique
+ce retournement ; redressement : `uv run tools/anim/redresser.py <dossier> [--recadre x0,y0,x1,y1] [--coin 0.30,0.12] [--fond R,G,B]`.
 
-**Rendu sans HTTP quand le port 34990 est pris** (seul port localhost autorisé par Studio ; une autre tâche peut y
-laisser son serveur) : poses amenées par Rojo (JSON temporaire dans `src/shared`, devenu ModuleScript, supprimé après),
+**Studio n'accepte en HTTP que `localhost:34990`** (liste blanche non modifiable : « not in the Assistant HTTP
+allowlist » pour 34991). Si une autre tâche tient ce port avec son `studio_server.py`, ne pas la couper : utiliser le
+mode de secours ci-dessous. Le mode normal (`capture_server.py`, `CAPTURE_PORT=34990`) reste inchangé quand le port est libre.
+
+**Rendu sans HTTP quand le port 34990 est pris** (mode de secours : `tools/anim/sync_capture.py`) : poses amenées par Rojo (JSON temporaire dans `src/shared`, devenu ModuleScript, supprimé après),
 chaque pose tenue 0,45 s avec un repère d'interface (`CoreGui`) dont la couleur code l'index de l'image
 (R = 20 + 3 × (i % 72), G = 0, B = 60 + 6 × (i // 72)), et un script qui capture la fenêtre en continu
 (`find_window`/`grab` de `capture_server.py`) et enregistre l'image quand le même index est lu deux fois. 294 images
-en une réservation. Script et méthode : #714.
+en une réservation.
+Côté Studio : `tools/anim/sync_render.luau` (à coller dans `execute_luau`, mode Edit) lit les poses dans
+`src/shared/__Poses.json` (JSON de capture_server.py, devenu ModuleScript `Shared.__Poses` ; à supprimer avant le
+commit), retourne la scène, tient chaque pose 0,45 s et dessine un cadre `CoreGui` en bas à droite du viewport
+(R = 20 + 3 × (i % 72), G = 0, B = 60 + 6 × (i // 72)).
+Côté disque, à lancer avant le rendu : `uv run tools/anim/sync_capture.py <dossier> <nombre_images> [x,y]` (pixel du
+repère dans la fenêtre Studio ; défaut 1574,890 pour une fenêtre 1938 × 1038, à remesurer sur une capture si la
+fenêtre change ; code 1 s'il manque des images après 60 s + 0,7 s par image). Puis
+`uv run tools/anim/redresser.py <dossier> --recadre 12,256,1624,938` (viewport de cette fenêtre) : le repère, retourné
+avec la scène, tombe sous le recouvrement du coin haut gauche.
+Essai du 21/12 (port 34990 tenu par un faux serveur de test) : 12 poses synthétiques, 12/12 images, 0 manquante,
+~0,05 s par capture de fenêtre (643 captures pour 23 s dont 2 s de départ), repère 1574,890. Notification Rojo :
+jamais apparue dans le viewport (ni à la connexion, ni à une synchro de fichier) : la taille du coin `0.30,0.12` n'est
+**pas mesurée** sur une vraie notification (#714). Limites : si la notification couvre le repère, `sync_capture.py` n'en lit plus et le dit après 15 s ; le fichier `src/shared/__Poses.json` est ignoré par git.
 
 **Prise 3P sans playtest** : en playtest, `DebugPlaytest` ancre le personnage et l'arme disparaît au moindre respawn. En
 mode Edit, cloner `StarterPlayer.StarterCharacter`, ancrer, poser chaque pièce le long des Motor6D
@@ -737,6 +754,19 @@ Republier : `inspect_raccords.py build`, `make_rbxm.luau … Inspect`, `publish.
   donnée, figer la piste (`AdjustSpeed(0)`, `TimePosition`) dans le même appel que sa recherche.
 - **Ne pas relancer `inspect_track.py inspect`** : il lit `export/anim_Inspect.json` comme base, qui est désormais la
   sortie d'`inspect_raccords.py`. Un changement de l'Inspect part de la S3 (`45b556af`) dans `inspect_raccords.py`.
+
+### Descente du Stab (16/12, `stab_descente.py build Q3`)
+
+Le Stab en jeu est Q3 (id `110218184989624`) : Q2 recopiée avant 12 et après 22, entre les deux une seule courbe
+d'orientation du couteau (`Q3_NODES`) et un bras réglé sur celui de L (`LameQ3`, variable `STAB_Q2` = piste Q2).
+Mesures, vidéos : `worktrees/.briefs/karambit-695-stab-aspect`, `karambit-695-stab-zigzag`.
+
+**Piège : des clés d'aspect réglées image par image se contredisent entre elles.** Q2 (clés 15 à 21, chacune juste à
+l'écran) faisait partir la lame, l'arrêter, la ramener puis la relancer (« petit zigzag » vu par l'utilisateur) : retour
+de 3,3° du cap à 17,75, vitesse de 0,4 à 6,1 °/quart d'image. Avant de rendre, contrôler **au quart d'image** les
+changements de sens (cap, angle à l'écran, pointe, face, grand axe du bras) et la vitesse (pas de quart sous 70 % du
+plus rapide d'avant, saut ≤ 1 °/q). **Démarrer la rotation pendant la tenue** (dès 12-13), plutôt qu'une ligne lente
+qui arrive presque arrêtée sur la première clé. Préférer peu de nœuds réglés sur ces critères à des clés par image.
 
 **Écarts connus** (à reprendre, #695 reste ouverte) :
 - **Inspect, tour 1** (5,25 → 6,25) : le couteau part à 29°/quart d'image en une image (saut de 17°/q), hérité de la S3.

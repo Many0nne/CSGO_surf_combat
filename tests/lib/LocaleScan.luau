@@ -13,10 +13,9 @@ LocaleScan.ROOTS = { "src/client", "src/first" }
 LocaleScan.FILES = {
 	"src/shared/ShopCatalog.luau",
 	"src/shared/UITheme.luau",
-	"src/shared/CrateOpeningRules.luau",
 	"src/shared/InventoryRules.luau",
 	"src/shared/WeaponSkins.luau",
-	"src/shared/CreditPacks.luau",
+	"src/shared/GemPacks.luau",
 	"src/shared/WalletRules.luau",
 	"src/shared/PartyRules.luau",
 	"src/shared/FriendRules.luau",
@@ -25,10 +24,17 @@ LocaleScan.FILES = {
 	"src/server/FeedbackService.luau",
 	"src/shared/ChatRules.luau",
 	"src/shared/WeaponConfig.luau",
+	"src/shared/LevelRules.luau", -- titres et niveau court (#728)
 }
 -- Sous-chemins ignorés : outils de debug (overlay F3, routes de perf, enregistreurs), jamais vus d'un joueur
 -- LoadingRules : table bilingue propre à ReplicatedFirst (tourne avant Locale), vérifiée par LoadingRules.spec
-LocaleScan.SKIP = { "src/client/debug/", "src/client/ui/DemoClipRules.luau", "src/first/LoadingRules.luau" }
+-- PodiumGlyphs : lettres et paires de la police bitmap des gros titres (#803), pas des textes affichés
+LocaleScan.SKIP = {
+	"src/client/debug/",
+	"src/client/ui/DemoClipRules.luau",
+	"src/first/LoadingRules.luau",
+	"src/client/ui/PodiumGlyphs.luau",
+}
 
 -- Textes affichés tels quels dans les deux langues
 LocaleScan.ALLOWED = {

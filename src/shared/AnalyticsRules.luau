@@ -54,9 +54,11 @@ local SHOP_SCREENS = {
 	[S.CREDIT_PACKS] = true,
 }
 
--- Écrans du menu principal par page de MainMenu (client/ui/MainMenu.luau, type Page)
+-- Écrans du menu principal par page de MainMenu (client/ui/MainMenu.luau, type Page). L'onglet INVENTAIRE garde
+-- `menu_home` (ancienne page d'accueil, continuité des tableaux de bord) ; depuis l'étape Podium du lobby, la page
+-- d'arrivée est `menu_lobby`
 local MENU_PAGES = {
-	home = S.HOME,
+	inventory = S.HOME,
 	shop = S.SHOP,
 	infos = S.INFOS,
 	learn = S.LEARN,
@@ -168,6 +170,9 @@ AnalyticsRules.Event = {
 	DEATH_STREAK = "MortsSansKill",
 	-- Mort d'un joueur en partie ; champs : zone de la map, cause
 	DEATH = "Mort",
+	-- Passage de niveau de compte (#728), un par niveau atteint ; valeur = niveau atteint ; champs : caisse de palier
+	-- gagnée, classe du niveau
+	LEVEL_UP = "NiveauAtteint",
 }
 
 -- Clés des champs personnalisés (Enum.AnalyticsCustomFieldKeys.CustomField0N.Name), trois au plus par événement
@@ -177,8 +182,9 @@ AnalyticsRules.Field = {
 	THREE = "CustomField03",
 }
 
--- Monnaie du jeu pour LogEconomyEvent, et types de transaction (Enum.AnalyticsEconomyTransactionType.<x>.Name)
-AnalyticsRules.CURRENCY = "Credits"
+-- Monnaies du jeu pour LogEconomyEvent (#736 : dollars gagnés, gemmes achetées), par WalletRules.Currency, et types de
+-- transaction (Enum.AnalyticsEconomyTransactionType.<x>.Name)
+AnalyticsRules.CURRENCIES = { dollars = "Dollars", gems = "Gems" }
 AnalyticsRules.Transaction = {
 	GAMEPLAY = "Gameplay",
 	IAP = "IAP",
@@ -187,8 +193,10 @@ AnalyticsRules.Transaction = {
 }
 -- Objet de la récompense du jour (#616)
 AnalyticsRules.DAILY_REWARD_SKU = "recompense_jour"
--- Objet d'un gain en jouant (kill, manche, victoire : non distingués par WalletStore.addPlayGain)
+-- Objet d'un gain en dollars en jouant (kill, manche, victoire, place : non distingués par WalletStore.addDollars)
 AnalyticsRules.PLAY_GAIN_SKU = "jeu"
+-- Objet des dollars rendus par le doublon d'une caisse de palier (#728, gagnée en jouant, gratuite)
+AnalyticsRules.TIER_CRATE_SKU = "caisse_palier"
 
 -- Paliers de morts d'affilée sans kill signalés une fois chacun par série
 AnalyticsRules.DEATH_STREAK_MARKS = { 3, 5, 10 }
@@ -216,6 +224,33 @@ function AnalyticsRules.roundsBucket(rounds: number): string
 		return "4-9"
 	end
 	return "10+"
+end
+
+-- Cette méthode permet de ranger un niveau de compte (#728) dans une classe bornée lorsqu'il part dans un champ.
+function AnalyticsRules.levelBucket(level: number): string
+	if level < 5 then
+		return "2-4"
+	elseif level < 10 then
+		return "5-9"
+	elseif level < 20 then
+		return "10-19"
+	elseif level < 50 then
+		return "20-49"
+	elseif level < 100 then
+		return "50-99"
+	end
+	return "100+"
+end
+
+-- Cette méthode permet de nommer la caisse de palier gagnée en atteignant un niveau (#728, gamme ou nil) lorsqu'elle
+-- part dans un champ.
+function AnalyticsRules.tierCrateLabel(kind: string?): string
+	if kind == "basic" then
+		return "basique"
+	elseif kind == "premium" then
+		return "premium"
+	end
+	return "aucune"
 end
 
 -- Cette méthode permet de nommer l'ancienneté d'un joueur lorsqu'elle part dans un champ : nouveau (aucune

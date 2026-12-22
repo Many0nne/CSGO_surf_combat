@@ -2,6 +2,7 @@
 -- mise à l'échelle selon la résolution. Les valeurs de style viennent toutes de UITheme.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local ContentProvider = game:GetService("ContentProvider")
 
 local UITheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("UITheme"))
 local WalletRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WalletRules"))
@@ -10,6 +11,9 @@ local WeaponSkins = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChil
 local CharacterAppearance = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CharacterAppearance"))
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local HUDRules = require(script.Parent.HUDRules)
+local PodiumRules = require(script.Parent.PodiumRules)
+local PodiumGlyphRules = require(script.Parent.PodiumGlyphRules)
+local PodiumGlyphs: PodiumGlyphRules.Font = require(script.Parent.PodiumGlyphs) :: any
 local EffectClock = require(script.Parent.Parent.systems.game.EffectClock)
 
 local C = UITheme.Colors
@@ -124,11 +128,18 @@ function UIKit.headshotIcon(parent: GuiObject, size: number, shadowOffset: numbe
 	return holder
 end
 
--- Cette méthode permet de poser le jeton du crédit (doublé d'une ombre noire décalée si `shadowOffset` > 0) lorsqu'un
--- solde ou un prix est affiché ; renvoie son cadre, à la taille du jeton.
-function UIKit.creditIcon(parent: Instance, size: number, shadowOffset: number, props: { [string]: any }?): Frame
+-- Cette méthode permet de poser une icône de monnaie en couleur (doublée d'une ombre noire décalée si `shadowOffset` > 0)
+-- lorsqu'un solde, un gain ou un prix est affiché ; renvoie son cadre carré, de côté `size`.
+local function walletIcon(
+	name: string,
+	image: string,
+	parent: Instance,
+	size: number,
+	shadowOffset: number,
+	props: { [string]: any }?
+): Frame
 	local holder = UIKit.frame({
-		Name = "Credit",
+		Name = name,
 		BackgroundTransparency = 1,
 		Size = UDim2.fromOffset(size, size),
 	})
@@ -143,18 +154,55 @@ function UIKit.creditIcon(parent: Instance, size: number, shadowOffset: number, 
 		end
 		UIKit.create("ImageLabel", {
 			Name = if shadow then "IconShadow" else "Icon",
-			Image = WalletRules.ICON,
+			Image = image,
 			ImageColor3 = if shadow then C.Black else C.White,
 			ImageTransparency = if shadow then 0.35 else 0,
 			BackgroundTransparency = 1,
 			Position = if shadow then UDim2.fromOffset(shadowOffset, shadowOffset) else UDim2.new(),
 			Size = UDim2.fromScale(1, 1),
+			ScaleType = Enum.ScaleType.Fit,
 			ZIndex = if shadow then 1 else 2,
 			Parent = holder,
 		})
 	end
 	holder.Parent = parent
 	return holder
+end
+
+-- Cette méthode permet de poser l'icône des dollars (#752 : liasse de billets verte, ombre noire décalée de 2 px) après
+-- un solde ou un gain en dollars lorsqu'il est affiché ; `size` = côté de l'icône, renvoie son cadre.
+function UIKit.dollarIcon(parent: Instance, size: number, props: { [string]: any }?): Frame
+	return walletIcon("Dollar", WalletRules.DOLLAR_ICON, parent, size, 2, props)
+end
+
+-- Cette méthode permet de poser l'icône des gemmes (#755 : diamant bleu, ombre noire décalée de 2 px) après un solde ou
+-- un prix en gemmes lorsqu'il est affiché ; `size` = côté de l'icône, renvoie son cadre.
+function UIKit.gemIcon(parent: Instance, size: number, props: { [string]: any }?): Frame
+	return walletIcon("Gem", WalletRules.GEM_ICON, parent, size, 2, props)
+end
+
+-- Cette méthode permet de poser l'icône de la monnaie d'un prix (ombre noire décalée de `shadowOffset` px) lorsqu'un
+-- prix ou un montant est affiché ; renvoie son cadre, que `setCurrencyIcon` peut repeindre.
+function UIKit.currencyIcon(
+	currency: WalletRules.Currency,
+	parent: Instance,
+	size: number,
+	shadowOffset: number,
+	props: { [string]: any }?
+): Frame
+	local name = if currency == WalletRules.GEMS then "Gem" else "Dollar"
+	return walletIcon(name, WalletRules.ICONS[currency], parent, size, shadowOffset, props)
+end
+
+-- Cette méthode permet de repeindre une icône de monnaie posée par `currencyIcon` lorsque la monnaie du prix change
+-- (la vue détail passe d'une caisse en dollars à une caisse en gemmes).
+function UIKit.setCurrencyIcon(holder: Instance, currency: WalletRules.Currency)
+	holder.Name = if currency == WalletRules.GEMS then "Gem" else "Dollar"
+	for _, child in holder:GetChildren() do
+		if child:IsA("ImageLabel") then
+			child.Image = WalletRules.ICONS[currency]
+		end
+	end
 end
 
 -- Taille des libellés ambrés du menu (#280) : à 13 px avec contour noir, l'utilisateur les trouvait illisibles
@@ -244,13 +292,18 @@ end
 -- Cette méthode permet de dessiner la silhouette plate d'une arme, de profil, à partir des MeshParts de son viewmodel
 -- (bras exclus) lorsqu'une icône d'arme est créée (barre d'armes, équipement) ; la teinte vient de ImageColor3.
 -- `textured` (#308) : l'arme garde ses textures et ses couleurs, éclairée, pour un grand rendu plutôt qu'une icône ;
--- habillée du skin `skinId` (#268, nil : d'origine).
+-- habillée du skin `skinId` (#268, nil : d'origine). `mirrored` (Inventaire Podium) : vue de l'autre face, pointe à
+-- gauche, comme les rendus de la maquette. `lie` (cartes et emplacements de l'Inventaire) : une arme plus haute que
+-- longue (Karambit debout dans WeaponProfile) est couchée d'un quart de tour à l'image, pour être cadrée comme les
+-- autres armes, à une taille comparable.
 function UIKit.weaponSilhouette(
 	parent: GuiObject,
 	viewmodelName: string,
 	aspect: number,
 	textured: boolean?,
-	skinId: string?
+	skinId: string?,
+	mirrored: boolean?,
+	lie: boolean?
 ): ViewportFrame
 	local fov = 15
 	local viewport = UIKit.create("ViewportFrame", {
@@ -295,10 +348,30 @@ function UIKit.weaponSilhouette(
 	end
 	-- Vue de profil, pointe à droite, même face que l'aperçu du shop (WeaponProfile, #429) : caméra sur le +Z du profil
 	local profile, _, extents = WeaponProfile.of(model, viewmodelName)
-	local halfHeight = math.max(extents.X / 2 / aspect, extents.Y / 2) * 1.08
+	local width, height = extents.X, extents.Y
+	local roll = 0
+	-- Arme dont l'autre flanc est nu (MIASMA, #802) : sa face reste montrée, pointe à droite ou image tournée
+	local mirrorMode = if mirrored then WeaponProfile.mirrorOf(viewmodelName) else "back"
+	if mirrorMode ~= "back" then
+		mirrored = false
+		roll = if mirrorMode == "roll" then 180 else 0
+	end
+	if lie and height > width then
+		-- Quart de tour de la caméra autour de sa visée : l'image tourne d'autant, la hauteur devient la longueur
+		width, height = height, width
+		roll += if mirrored then -90 else 90
+	end
+	local halfHeight = math.max(width / 2 / aspect, height / 2) * 1.08
 	local distance = halfHeight / math.tan(math.rad(fov / 2)) + extents.Z
 	local camera = UIKit.create("Camera", { FieldOfView = fov, Parent = viewport })
-	camera.CFrame = profile * CFrame.new(0, 0, distance)
+	camera.CFrame = if mirrored
+		then profile * CFrame.Angles(0, math.pi, 0) * CFrame.new(0, 0, distance)
+		else profile * CFrame.new(0, 0, distance)
+	if mirrored then
+		-- Lumière du côté de la caméra, un peu plongeante : la lumière par défaut éclairait l'autre face
+		viewport.LightDirection = (camera.CFrame.LookVector - camera.CFrame.UpVector * 0.6).Unit
+	end
+	camera.CFrame *= CFrame.Angles(0, 0, math.rad(roll))
 	viewport.CurrentCamera = camera
 	return viewport
 end
@@ -623,7 +696,9 @@ end
 -- Cette méthode permet de créer le cadre racine d'un ScreenGui mis à l'échelle de la résolution lorsque l'écran est construit :
 -- les maquettes sont en 720 px de haut, le contenu est agrandi ou réduit en gardant le cadre plein écran. `edge` : racine
 -- d'éléments de bord du HUD, qui suit en plus l'échelle du HUD (#250) ; l'attribut Scale vaut alors l'échelle totale.
-function UIKit.scaledRoot(gui: ScreenGui, edge: boolean?): Frame
+-- `podium` (HUD en charte Podium, #792) : cotes de la maquette 1080p, échelle min(largeur / 1920, hauteur / 1080)
+-- (PodiumRules.scale) au lieu de la hauteur / 720.
+function UIKit.scaledRoot(gui: ScreenGui, edge: boolean?, podium: boolean?): Frame
 	local root = UIKit.frame({ Name = "Root", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = gui })
 	local scale = UIKit.create("UIScale", { Parent = root })
 	local floorTexts: (() -> ())? = nil
@@ -631,6 +706,11 @@ function UIKit.scaledRoot(gui: ScreenGui, edge: boolean?): Frame
 		local camera = workspace.CurrentCamera
 		local height = camera and camera.ViewportSize.Y or UITheme.Layout.ReferenceHeight
 		local s = math.clamp(height / UITheme.Layout.ReferenceHeight, 0.75, 1.6)
+		if podium then
+			local artboard = UITheme.Podium
+			local view = if camera then camera.ViewportSize else Vector2.new(artboard.Width, artboard.Height)
+			s = PodiumRules.scale(view.X, view.Y)
+		end
 		if edge then
 			s *= hudFactor
 		end
@@ -718,7 +798,8 @@ function UIKit.fadeIn(root: Instance, info: TweenInfo, delay: number?)
 		rest = {}
 		for _, inst in root:GetDescendants() do
 			local props = FADE_PROPS[inst.ClassName]
-			if props then
+			-- Les lettres d'un gros titre en image (#803) suivent la transparence de leur texte, déjà animée
+			if props and not inst:GetAttribute("PodiumGlyph") then
 				local values = {}
 				for _, prop in props do
 					values[prop] = (inst :: any)[prop]
@@ -851,6 +932,753 @@ function UIKit.closeButton(parent: GuiObject): TextButton
 	end
 	UIKit.pressFeedback(btn)
 	return btn
+end
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Charte « Podium » (docs/ui.md) : racine à l'échelle 1920 x 1080, textes en px de la maquette, éléments inclinés de
+-- 12° (rectangle tourné dans un cadre qui le découpe en haut et en bas), losanges de rareté, coin coupé, grand bloc.
+-- ---------------------------------------------------------------------------------------------------------------------
+
+local P = UITheme.Podium
+local PC = P.Colors
+local PF = P.Fonts
+local COS_SKEW = math.cos(math.rad(P.Skew))
+local CSS_ATTR = "PodiumCss" -- taille de la maquette d'un texte Podium (px CSS)
+local KIND_ATTR = "PodiumKind" -- famille du texte : « display » (Oswald) ou « body » (Roboto Condensed)
+local GLYPH_ATTR = "PodiumGlyph" -- lettre d'un gros titre en image (#803) : suit son texte, pas les fondus
+-- Attribut de workspace (debug, captures avant/après) : vrai, tous les gros titres reviennent au texte natif agrandi
+local NATIVE_TITLES_ATTR = "DebugNativeTitles"
+-- Rectangle tourné du grand bloc : assez large et haut pour couvrir un écran 32:9 et un 4:3 une fois tourné
+local SLAB_RECT = Vector2.new(3600, 6000)
+-- Fond plein écran : pied loin à gauche, assez large pour couvrir un 32:9 de bord à bord et le haut d'un 4:3
+local SLAB_FULL_RECT = Vector2.new(6000, 6000)
+-- Icônes de monnaie Podium (#802) : liasse de billets d'avant la refonte (#752, 36 px, validée par l'utilisateur) pour les
+-- dollars, diamant bleu facetté d'origine (#755) pour les gemmes
+local CURRENCY_DOLLAR_SIZE = 36
+local CURRENCY_GEM_SIZE = 30
+
+-- Cette méthode permet d'afficher dans une icône de monnaie Podium la liasse (dollars) ou le diamant (gemmes) lorsque
+-- l'icône est posée ou que la monnaie du prix change ; le cadre prend la taille de l'image montrée.
+function UIKit.setPodiumCurrency(holder: Frame, currency: string)
+	local gem = currency == WalletRules.GEMS
+	holder.Size = if gem
+		then UDim2.fromOffset(CURRENCY_GEM_SIZE, CURRENCY_GEM_SIZE)
+		else UDim2.fromOffset(CURRENCY_DOLLAR_SIZE, CURRENCY_DOLLAR_SIZE)
+	local shape = holder:FindFirstChild("Gem") :: GuiObject?
+	local dollar = holder:FindFirstChild("Dollar") :: GuiObject?
+	if shape then
+		shape.Visible = gem
+	end
+	if dollar then
+		dollar.Visible = not gem
+	end
+end
+
+-- Cette méthode permet de poser l'icône d'une monnaie dans un écran Podium (solde, prix, gain) lorsqu'il se construit :
+-- liasse pour les dollars, diamant bleu pour les gemmes (images en couleur, seulement atténuées par
+-- `setPodiumCurrencyColor`). Renvoie le cadre, à passer à `setPodiumCurrency` si la monnaie change.
+function UIKit.podiumCurrency(parent: Instance, currency: string, props: { [string]: any }?): Frame
+	local holder = UIKit.frame({ Name = "Currency", BackgroundTransparency = 1 })
+	local zIndex = 1
+	if props then
+		for key, value in props do
+			(holder :: any)[key] = value
+		end
+		zIndex = props.ZIndex or zIndex
+	end
+	for _, spec in
+		{
+			{ name = "Gem", image = WalletRules.GEM_ICON, size = CURRENCY_GEM_SIZE },
+			{ name = "Dollar", image = WalletRules.DOLLAR_ICON, size = CURRENCY_DOLLAR_SIZE },
+		}
+	do
+		local icon = walletIcon(spec.name, spec.image, holder, spec.size, 2, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			ZIndex = zIndex,
+		})
+		for _, image in icon:GetChildren() do
+			if image:IsA("ImageLabel") then
+				image.ZIndex += zIndex - 1
+			end
+		end
+	end
+	UIKit.setPodiumCurrency(holder, currency)
+	holder.Parent = parent
+	return holder
+end
+
+-- Cette méthode permet de repeindre une icône de monnaie Podium lorsqu'un bouton qui la porte change d'état : liasse
+-- des dollars et diamant des gemmes gardent leurs couleurs, à demi effacés si `dimmed`.
+function UIKit.setPodiumCurrencyColor(holder: Frame, dimmed: boolean?)
+	for _, name in { "Gem", "Dollar" } do
+		local icon = holder:FindFirstChild(name)
+		if icon then
+			for _, image in icon:GetChildren() do
+				if image:IsA("ImageLabel") then
+					local base = if image.Name == "IconShadow" then 0.35 else 0
+					image.ImageTransparency = if dimmed then 1 - (1 - base) * 0.4 else base
+				end
+			end
+		end
+	end
+end
+local SLAB_FULL_LEFT = -2000
+local SLAB_WORDS = 3 -- le mot géant est répété trois fois
+
+export type PodiumSlab = {
+	frame: Frame,
+	setColor: (color: Color3) -> (),
+	setWord: (word: string) -> (),
+}
+
+-- Cette méthode permet de poser la taille d'un texte Podium à l'échelle de sa racine lorsque l'échelle change ou que
+-- le texte arrive : plancher appliqué aux petits textes (PodiumRules.flooredCss), rien pour les textes agrandis.
+local function applyPodiumText(label: TextLabel, scale: number)
+	local css = label:GetAttribute(CSS_ATTR)
+	local kind = label:GetAttribute(KIND_ATTR)
+	if type(css) ~= "number" or label:FindFirstChild("PodiumGrow") then
+		return
+	end
+	label.TextSize = (PodiumRules.textSize(css, if kind == "display" then "display" else "body", scale))
+end
+
+-- Cette méthode permet de créer la racine d'un ScreenGui Podium lorsque l'écran est construit : une seule UIScale,
+-- min(largeur / 1920, hauteur / 1080), cadre toujours plein écran (les blocs s'ancrent à leurs bords) ; l'attribut
+-- Scale vaut l'échelle. Les textes posés par `UIKit.podiumText` y suivent le plancher des petits écrans.
+function UIKit.podiumRoot(gui: ScreenGui): Frame
+	local root =
+		UIKit.frame({ Name = "PodiumRoot", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = gui })
+	local scale = UIKit.create("UIScale", { Parent = root })
+	local function update()
+		local camera = workspace.CurrentCamera
+		local view = if camera then camera.ViewportSize else Vector2.new(P.Width, P.Height)
+		local s = PodiumRules.scale(view.X, view.Y)
+		scale.Scale = s
+		root.Size = UDim2.fromScale(1 / s, 1 / s)
+		root:SetAttribute("Scale", s)
+		for _, inst in root:GetDescendants() do
+			if isText(inst) then
+				applyPodiumText(inst :: TextLabel, s)
+			end
+		end
+	end
+	root.DescendantAdded:Connect(function(inst)
+		if isText(inst) then
+			local s = root:GetAttribute("Scale")
+			applyPodiumText(inst :: TextLabel, if type(s) == "number" then s else 1)
+		end
+	end)
+	update()
+	local camera = workspace.CurrentCamera
+	if camera then
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(update)
+	end
+	return root
+end
+
+-- Cette méthode permet de poser un texte Podium lorsqu'un écran se construit : `css` = taille de la maquette (px à 1080p),
+-- `kind` = « display » (Oswald, défaut Oswald 700) ou « body » (Roboto Condensed, défaut 400). Au-delà du plafond de
+-- TextSize, une UIScale agrandit le texte : sa taille (`Size`) doit alors être en Offset seulement. `className` :
+-- « TextButton » ou « TextBox » au lieu d'un TextLabel (valeur éditable, touche cliquable).
+function UIKit.podiumText(props: { [string]: any }): TextLabel
+	local css: number = props.css
+	local kind = props.kind or "body"
+	local parent = props.Parent
+	local className = props.className or "TextLabel"
+	local textProps = table.clone(props)
+	textProps.css = nil
+	textProps.kind = nil
+	textProps.className = nil
+	textProps.Parent = nil
+	textProps.FontFace = textProps.FontFace or (if kind == "display" then PF.Display else PF.Body)
+	textProps.TextColor3 = textProps.TextColor3 or PC.Text
+	local size, grow = PodiumRules.textSize(css, kind, 1)
+	textProps.TextSize = size
+	local boxSize = textProps.Size
+	if grow > 1 and typeof(boxSize) == "UDim2" then
+		textProps.Size = UDim2.fromOffset(boxSize.X.Offset / grow, boxSize.Y.Offset / grow)
+	end
+	local label: TextLabel
+	if className == "TextLabel" then
+		label = UIKit.text(textProps)
+	else
+		textProps.BackgroundTransparency = textProps.BackgroundTransparency or 1
+		textProps.BorderSizePixel = 0
+		textProps.TextXAlignment = textProps.TextXAlignment or Enum.TextXAlignment.Left
+		textProps.AutoButtonColor = if className == "TextButton" then false else nil
+		label = UIKit.create(className, textProps)
+	end
+	label:SetAttribute(CSS_ATTR, css)
+	label:SetAttribute(KIND_ATTR, kind)
+	if grow > 1 then
+		UIKit.create("UIScale", { Name = "PodiumGrow", Scale = grow, Parent = label })
+	end
+	label.Parent = parent
+	return label
+end
+
+-- Cette méthode permet de dire si la police d'un titre est celle de la planche (Oswald 700 droit) lorsqu'il choisit
+-- entre l'image et le texte natif.
+local function isGlyphFont(font: Font): boolean
+	return font.Family == PF.Display.Family
+		and font.Weight == Enum.FontWeight.Bold
+		and font.Style == Enum.FontStyle.Normal
+end
+
+-- Titres en image vivants (#803) et leur mise en page : refaite tous ensemble quand les planches arrivent ou que
+-- DebugNativeTitles change (une seule connexion ; table faible en clés et en valeurs : la mise en page n'est retenue
+-- que par les connexions de son label, coupées à sa destruction)
+local liveTitles: { [TextLabel]: () -> () } = setmetatable({}, { __mode = "kv" }) :: any
+local sheetsPublished = PodiumGlyphs.sheets[1] ~= nil and PodiumGlyphs.sheets[1] ~= "rbxassetid://0"
+local sheetsLoaded = false
+local glyphsWatched = false
+
+-- Cette méthode permet de refaire la mise en page de tous les gros titres en image lorsque leurs conditions communes
+-- changent (planches chargées, attribut de debug).
+local function relayoutTitles()
+	for _, relayout in liveTitles do
+		relayout()
+	end
+end
+
+-- Cette méthode permet de lancer une seule fois le préchargement des planches et l'écoute de DebugNativeTitles
+-- lorsque le premier gros titre est posé : tant que les planches ne sont pas chargées, le texte natif reste affiché
+-- (sinon le titre serait vide le temps du téléchargement).
+local function watchGlyphs()
+	if glyphsWatched then
+		return
+	end
+	glyphsWatched = true
+	workspace:GetAttributeChangedSignal(NATIVE_TITLES_ATTR):Connect(relayoutTitles)
+	if not sheetsPublished then
+		return
+	end
+	task.spawn(function()
+		pcall(ContentProvider.PreloadAsync, ContentProvider, PodiumGlyphs.sheets)
+		sheetsLoaded = true
+		relayoutTitles()
+	end)
+end
+
+-- Cette méthode permet de doubler un texte Podium par la police bitmap lorsqu'il dépasse le plafond de TextSize à
+-- l'écran (#803) : une ImageLabel par lettre, recalée à chaque changement du texte, de sa taille ou de sa boîte, et qui
+-- suit sa couleur et sa transparence ; le texte natif est alors masqué par un UIGradient transparent (sans toucher à
+-- sa transparence, à ses fondus ni à sa taille automatique), sinon il reste affiché.
+local function attachGlyphs(label: TextLabel)
+	local holder = UIKit.frame({
+		Name = "PodiumGlyphs",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = label.ZIndex,
+		Parent = label,
+	})
+	local mask = UIKit.create("UIGradient", {
+		Name = "PodiumGlyphMask",
+		Transparency = NumberSequence.new(1),
+		Enabled = false,
+		Parent = label,
+	})
+	local pool: { ImageLabel } = {}
+	local used = 0
+
+	-- Cette méthode permet de recopier couleur et transparence du texte sur les lettres lorsqu'elles changent (fondus).
+	local function paint()
+		for i = 1, used do
+			local glyph = pool[i]
+			glyph.ImageColor3 = label.TextColor3
+			glyph.ImageTransparency = label.TextTransparency
+		end
+	end
+
+	-- Cette méthode permet de poser les lettres, ou de rendre la main au texte natif, lorsque le titre change.
+	local function relayout()
+		-- Agrandissement total jusqu'à l'écran (racine Podium x PodiumGrow), lu sur un côté en Offset et de taille fixe
+		local size = label.Size
+		local auto = label.AutomaticSize
+		local fixedY = size.Y.Scale == 0
+			and size.Y.Offset > 0
+			and auto ~= Enum.AutomaticSize.Y
+			and auto ~= Enum.AutomaticSize.XY
+		local fixedX = size.X.Scale == 0 and size.X.Offset > 0 and auto == Enum.AutomaticSize.None
+		local ratio = if fixedY
+			then label.AbsoluteSize.Y / size.Y.Offset
+			elseif fixedX then label.AbsoluteSize.X / size.X.Offset
+			else 0
+		local box = if ratio > 0 then label.AbsoluteSize / ratio else Vector2.zero
+		local layout = nil
+		if
+			sheetsLoaded
+			and not workspace:GetAttribute(NATIVE_TITLES_ATTR)
+			and ratio > 0
+			and box.X > 0
+			and label.TextSize * ratio > P.MaxTextSize
+			and not label.RichText
+			and not label.TextWrapped
+			and isGlyphFont(label.FontFace)
+		then
+			local truncates = label.TextTruncate ~= Enum.TextTruncate.None and auto == Enum.AutomaticSize.None
+			local maxWidth = if truncates then box.X else nil
+			layout = PodiumGlyphRules.layout(label.Text, PodiumGlyphs, label.TextSize, maxWidth)
+		end
+		if not layout then
+			mask.Enabled = false
+			for i = 1, used do
+				pool[i].Visible = false
+			end
+			used = 0
+			return
+		end
+		mask.Enabled = true
+		holder.ZIndex = label.ZIndex
+		local left = PodiumGlyphRules.alignOffset(label.TextXAlignment.Name, box.X, layout.width)
+		local top = PodiumGlyphRules.alignOffset(label.TextYAlignment.Name, box.Y, layout.height)
+		for i, item in layout.items do
+			local glyph = pool[i]
+			if not glyph then
+				glyph = UIKit.create("ImageLabel", {
+					Name = "Glyph",
+					BackgroundTransparency = 1,
+					Parent = holder,
+				})
+				glyph:SetAttribute(GLYPH_ATTR, true)
+				pool[i] = glyph
+			end
+			glyph.Image = PodiumGlyphs.sheets[item.sheet]
+			glyph.ImageRectOffset = Vector2.new(item.rectX, item.rectY)
+			glyph.ImageRectSize = Vector2.new(item.rectW, item.rectH)
+			-- En Scale de la boîte : un Offset de UDim2 est entier, il décalait les lettres d'un px avant agrandissement
+			glyph.Position = UDim2.fromScale((left + item.x) / box.X, (top + item.y) / box.Y)
+			glyph.Size = UDim2.fromScale(item.w / box.X, item.h / box.Y)
+			glyph.ZIndex = label.ZIndex
+			glyph.Visible = true
+		end
+		for i = #layout.items + 1, used do
+			pool[i].Visible = false
+		end
+		used = #layout.items
+		paint()
+	end
+
+	for _, prop in
+		{
+			"Text",
+			"TextSize",
+			"FontFace",
+			"TextXAlignment",
+			"TextYAlignment",
+			"TextTruncate",
+			"Size",
+			"AbsoluteSize",
+			"AutomaticSize",
+			"ZIndex",
+		}
+	do
+		label:GetPropertyChangedSignal(prop):Connect(relayout)
+	end
+	label:GetPropertyChangedSignal("TextColor3"):Connect(paint)
+	label:GetPropertyChangedSignal("TextTransparency"):Connect(paint)
+	liveTitles[label] = relayout
+	watchGlyphs()
+	relayout()
+end
+
+-- Cette méthode permet de poser un gros titre Podium (même props que `UIKit.podiumText`, `Size` en Offset) lorsqu'il
+-- peut dépasser le plafond de TextSize à l'écran (#803) : au-delà, ses lettres sont des images d'une planche Oswald 700
+-- rendue à 2x, nettes à toute taille ; en dessous, ou pour une lettre absente de la planche, texte natif inchangé.
+-- Le titre reste un TextLabel : texte, taille (ajustement à la largeur), couleur et fondus se pilotent comme avant.
+function UIKit.podiumTitle(props: { [string]: any }): TextLabel
+	local label = UIKit.podiumText(props)
+	attachGlyphs(label)
+	return label
+end
+
+-- Cette méthode permet de poser un élément incliné de 12° (bouton, pastille, bloc) lorsqu'un écran Podium se construit :
+-- `Size` donne la boîte droite (hauteur en Offset), le parallélogramme la déborde de la moitié de son décalage à gauche
+-- en bas et à droite en haut, comme un skewX(-12deg) CSS centré. Renvoie la boîte (le contenu, droit, s'y pose) et le
+-- remplissage (couleur, transparence, contour). `Stroke` = { Color, Thickness, Transparency } : contour intérieur.
+-- `Angle` : autre inclinaison que 12° (rail et poignée des curseurs des Réglages, 20°).
+function UIKit.slant(props: { [string]: any }): (Frame, Frame)
+	local size: UDim2 = props.Size
+	local height = size.Y.Offset
+	local angle: number = props.Angle or P.Skew
+	local cosAngle = math.cos(math.rad(angle))
+	local shift = PodiumRules.skewShift(height, angle)
+	local holder = UIKit.frame({
+		Name = props.Name or "Slant",
+		BackgroundTransparency = 1,
+		Position = props.Position or UDim2.new(),
+		AnchorPoint = props.AnchorPoint or Vector2.zero,
+		Size = size,
+		LayoutOrder = props.LayoutOrder or 0,
+		ZIndex = props.ZIndex or 1,
+		Visible = if props.Visible == nil then true else props.Visible,
+		Parent = props.Parent,
+	})
+	local clip = UIKit.frame({
+		Name = "Clip",
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		Position = UDim2.fromOffset(-shift / 2, 0),
+		Size = UDim2.new(1, shift, 1, 0),
+		ZIndex = 0,
+		Parent = holder,
+	})
+	local fill = UIKit.frame({
+		Name = "Fill",
+		BackgroundColor3 = props.Color or PC.Ink,
+		BackgroundTransparency = props.Transparency or 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Rotation = angle,
+		Size = UDim2.new(cosAngle, -shift * cosAngle, 0, PodiumRules.rotatedHeight(P.Width * 1.5, height, angle)),
+		ZIndex = 0,
+		Parent = clip,
+	})
+	local stroke = props.Stroke
+	if stroke then
+		local thickness = stroke.Thickness or 3
+		local border = UIKit.create("UIStroke", {
+			Color = stroke.Color,
+			Thickness = thickness,
+			Transparency = stroke.Transparency or 0,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+			Parent = fill,
+		})
+		pcall(function()
+			(border :: any).BorderStrokePosition = (Enum :: any).BorderStrokePosition.Inner
+		end)
+		-- Haut et bas : le rectangle tourné dépasse du cadre, son contour n'y passe pas
+		for _, bottom in { false, true } do
+			UIKit.frame({
+				Name = if bottom then "StrokeBottom" else "StrokeTop",
+				BackgroundColor3 = stroke.Color,
+				BackgroundTransparency = stroke.Transparency or 0,
+				Position = if bottom then UDim2.new(0, 0, 1, -thickness) else UDim2.fromOffset(shift, 0),
+				Size = UDim2.new(1, -shift, 0, thickness),
+				ZIndex = 0,
+				Parent = clip,
+			})
+		end
+	end
+	return holder, fill
+end
+
+-- Cette méthode permet de tracer le contour en pointillés d'un élément incliné de `size` px de maquette (boîte droite
+-- d'un `UIKit.slant`) lorsqu'une place libre ou en attente du lobby est posée (`border: dashed` de la maquette) : tirets
+-- de `dash` px tous les `dash + gap` px, à plat en haut et en bas, inclinés de 12° sur les côtés. Renvoie le cadre.
+function UIKit.dashedSlant(
+	parent: GuiObject,
+	size: Vector2,
+	color: Color3,
+	transparency: number,
+	thickness: number,
+	dash: number,
+	gap: number
+): Frame
+	local holder = UIKit.frame({
+		Name = "Dashes",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 1,
+		Parent = parent,
+	})
+	local shift = PodiumRules.skewShift(size.Y)
+	local pitch = dash + gap
+	-- Cette méthode permet de poser un tiret centré en (x, y), de longueur `length`, droit ou incliné.
+	local function tick(x: number, y: number, length: number, vertical: boolean)
+		UIKit.frame({
+			Name = "Dash",
+			BackgroundColor3 = color,
+			BackgroundTransparency = transparency,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(x, y),
+			Size = if vertical then UDim2.fromOffset(thickness, length) else UDim2.fromOffset(length, thickness),
+			Rotation = if vertical then P.Skew else 0,
+			Parent = holder,
+		})
+	end
+	-- Haut (décalé à droite) et bas (décalé à gauche), comme un skewX(-12deg) centré
+	local count = math.max(1, math.floor((size.X + gap) / pitch))
+	local start = (size.X - (count * pitch - gap)) / 2
+	for i = 0, count - 1 do
+		local x = start + i * pitch + dash / 2
+		tick(x + shift / 2, thickness / 2, dash, false)
+		tick(x - shift / 2, size.Y - thickness / 2, dash, false)
+	end
+	-- Côtés : du bas vers le haut, le long de la pente de 12°
+	local edge = size.Y / math.cos(math.rad(P.Skew))
+	local sideCount = math.max(1, math.floor((edge + gap) / pitch))
+	local sideStart = (edge - (sideCount * pitch - gap)) / 2
+	for i = 0, sideCount - 1 do
+		local t = (sideStart + i * pitch + dash / 2) / edge
+		local y = size.Y * (1 - t)
+		local offset = -shift / 2 + shift * t
+		tick(offset + thickness / 2, y, dash, true)
+		tick(size.X + offset - thickness / 2, y, dash, true)
+	end
+	return holder
+end
+
+-- Cette méthode permet de caler la largeur de `target` sur celle de `source` (plus `extra` px de maquette) lorsque le
+-- contenu d'un élément Podium change de taille (texte, langue) ; `onFit(largeur)` suit. Une taille automatique ne sert
+-- pas ici : elle boucle avec les éléments inclinés, dont les cadres sont en Scale. Un ancêtre rétréci par une UIScale
+-- l'annonce par son attribut « FitScale » (barre du menu, #821).
+function UIKit.fitWidth(target: GuiObject, source: GuiObject, extra: number, onFit: ((number) -> ())?)
+	local function fit()
+		local root = source:FindFirstAncestor("PodiumRoot")
+		local scale = root and root:GetAttribute("Scale")
+		local width = source.AbsoluteSize.X / (if type(scale) == "number" and scale > 0 then scale else 1)
+		local ancestor = source.Parent
+		while ancestor and ancestor ~= root do
+			local shrink = ancestor:GetAttribute("FitScale")
+			if type(shrink) == "number" and shrink > 0 then
+				width /= shrink
+			end
+			ancestor = ancestor.Parent
+		end
+		target.Size = UDim2.new(0, width + extra, target.Size.Y.Scale, target.Size.Y.Offset)
+		if onFit then
+			onFit(width)
+		end
+	end
+	source:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	task.defer(fit)
+end
+
+-- Ciel neutre des rendus d'arme (#772) : sans `Sky`, un ViewportFrame n'a pas d'éclairage d'environnement et les skins
+-- (normal map, rugosité) paraissent plats et flous. Côtés : image grise sombre déjà publiée (décor de #772), haut et
+-- bas : texture grise du moteur ; rien à publier.
+local ENV_SKY_SIDE = "rbxassetid://78255567370244"
+local ENV_SKY_POLE = "rbxasset://textures/SurfacesDefault.png"
+local envSkySource: Sky? = nil
+
+-- Cette méthode permet de donner un ciel neutre à un rendu d'arme lorsqu'il doit montrer le relief et les reflets du skin.
+function UIKit.addEnvironmentSky(viewport: ViewportFrame): Sky
+	if not envSkySource then
+		local source = Instance.new("Sky")
+		source.Name = "EnvironmentSky"
+		source.SkyboxBk = ENV_SKY_SIDE
+		source.SkyboxFt = ENV_SKY_SIDE
+		source.SkyboxLf = ENV_SKY_SIDE
+		source.SkyboxRt = ENV_SKY_SIDE
+		source.SkyboxUp = ENV_SKY_POLE
+		source.SkyboxDn = ENV_SKY_POLE
+		source.CelestialBodiesShown = false
+		source.StarCount = 0
+		envSkySource = source
+	end
+	local sky = (envSkySource :: Sky):Clone()
+	sky.Parent = viewport
+	return sky
+end
+
+-- Cette méthode permet de poser (ou de redessiner) les losanges d'une rareté lorsqu'une carte, un filtre ou une pastille
+-- l'affiche : `count` losanges pleins à la couleur, un losange vide pour 0 (d'origine) ; `css` = taille de la maquette du
+-- glyphe ◆. Le cadre prend la largeur de la rangée.
+function UIKit.diamonds(holder: Frame, count: number, color: Color3, css: number)
+	for _, child in holder:GetChildren() do
+		if child.Name == "Diamond" then
+			child:Destroy()
+		end
+	end
+	local diagonal = math.floor(css * 0.8 + 0.5)
+	local pitch = css * 0.95 + 1.5
+	local shown = math.max(count, 1)
+	holder.Size = UDim2.fromOffset(math.floor((shown - 1) * pitch + diagonal + 0.5), diagonal)
+	local side = diagonal / math.sqrt(2)
+	for i = 0, shown - 1 do
+		local diamond = UIKit.frame({
+			Name = "Diamond",
+			BackgroundColor3 = color,
+			BackgroundTransparency = if count == 0 then 1 else 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(diagonal / 2 + i * pitch, diagonal / 2),
+			Size = UDim2.fromOffset(side, side),
+			Rotation = 45,
+			Parent = holder,
+		})
+		if count == 0 then
+			UIKit.stroke(diamond, color, 1.5)
+		end
+	end
+end
+
+-- Cette méthode permet de couper le coin haut droit d'un cadre à 45° (`size` px le long de chaque bord) lorsqu'une carte
+-- ou un panneau Podium est posé : un carré tourné à la couleur du fond, par-dessus le contenu et le contour.
+function UIKit.cutCorner(frame: GuiObject, size: number, color: Color3): Frame
+	frame.ClipsDescendants = true
+	local side = size * math.sqrt(2)
+	return UIKit.frame({
+		Name = "CutCorner",
+		BackgroundColor3 = color,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.fromOffset(side, side),
+		Rotation = 45,
+		ZIndex = 50,
+		Parent = frame,
+	})
+end
+
+-- Cette méthode permet de tracer le contour (filet de `thickness` px, intérieur) le long du biais d'un coin coupé par
+-- `cutCorner` lorsqu'un cadre cerné d'un UIStroke intérieur doit garder son contour fermé (carte sélectionnée de
+-- l'Inventaire) : barre tournée de 45° posée sur le coin, ses bouts débordent et sont coupés par le cadre.
+function UIKit.cutCornerEdge(frame: GuiObject, size: number, thickness: number, color: Color3): Frame
+	local inset = thickness / 2 / math.sqrt(2) -- milieu du filet, décalé du biais vers l'intérieur du cadre
+	return UIKit.frame({
+		Name = "CutCornerEdge",
+		BackgroundColor3 = color,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -size / 2 - inset, 0, size / 2 + inset),
+		Size = UDim2.fromOffset(size * math.sqrt(2) + 4 * thickness, thickness),
+		Rotation = 45,
+		ZIndex = 51,
+		Parent = frame,
+	})
+end
+
+-- Cette méthode permet de poser un rectangle tourné de 12° (ou `angle` degrés) dont le bord gauche passe par le point x
+-- du bas de `clip` lorsque le grand bloc, son filet ou une bande inclinée est construit (le cadre découpe le haut et le
+-- bas).
+local function slabRect(clip: Frame, name: string, left: number, size: Vector2, color: Color3, angle: number?): Frame
+	local x, y = PodiumRules.slabCenter(left, 0, size.X, angle)
+	return UIKit.frame({
+		Name = name,
+		BackgroundColor3 = color,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0, x, 1, y),
+		Size = UDim2.fromOffset(size.X, size.Y),
+		Rotation = angle or P.Skew,
+		ZIndex = 0,
+		Parent = clip,
+	})
+end
+
+-- Cette méthode permet de poser une bande inclinée sur toute la hauteur de `parent` (pied à `left` px de maquette,
+-- largeur horizontale `width`, haut décalé vers la droite de `angle` degrés, comme un skewX CSS d'origine « left
+-- bottom ») lorsqu'une colonne ou un filet de surcouche est construit (menu en partie : colonne d'encre et filet jaune
+-- à 8°) ; elle suit la hauteur de l'écran. Renvoie le rectangle (couleur, transparence).
+function UIKit.tiltedBand(
+	parent: GuiObject,
+	props: {
+		name: string,
+		left: number,
+		width: number,
+		angle: number,
+		color: Color3,
+		zIndex: number?,
+	}
+): Frame
+	local clip = UIKit.frame({
+		Name = props.name,
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = props.zIndex or 0,
+		Parent = parent,
+	})
+	local cosAngle = math.cos(math.rad(props.angle))
+	return slabRect(
+		clip,
+		"Fill",
+		props.left,
+		Vector2.new(props.width * cosAngle, SLAB_RECT.Y),
+		props.color,
+		props.angle
+	)
+end
+
+-- Cette méthode permet de construire le grand bloc coloré incliné des menus Podium (sous la barre du haut jusqu'en bas,
+-- pied à SlabLeft, s'étire jusqu'au bord droit), avec ses rayures, le filet jaune à sa gauche et le mot géant en contour
+-- répété trois fois, lorsqu'une page Podium se construit ; renvoie de quoi changer sa couleur et son mot. `fullScreen` :
+-- le même fond sur tout l'écran (barre comprise, sans filet, mot centré en hauteur), roulette d'ouverture du shop.
+function UIKit.podiumSlab(parent: GuiObject, color: Color3, fullScreen: boolean?): PodiumSlab
+	local top = if fullScreen then 0 else P.HeaderHeight
+	local clip = UIKit.frame({
+		Name = "Slab",
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		Position = UDim2.fromOffset(0, top),
+		Size = UDim2.new(1, 0, 1, -top),
+		ZIndex = 0,
+		Parent = parent,
+	})
+	local rect = if fullScreen then SLAB_FULL_RECT else SLAB_RECT
+	local fill = slabRect(clip, "Fill", if fullScreen then SLAB_FULL_LEFT else P.SlabLeft, rect, color)
+	-- Rayures dans le repère du bloc : parallèles à son bord, StripePitch px d'écart mesurés à l'horizontale
+	for i = 0, math.ceil(rect.X / (P.StripePitch * COS_SKEW)) do
+		UIKit.frame({
+			Name = "Stripe",
+			BackgroundColor3 = C.Black,
+			BackgroundTransparency = P.StripeTransparency,
+			Position = UDim2.fromOffset(i * P.StripePitch * COS_SKEW, 0),
+			Size = UDim2.new(0, P.StripeWidth * COS_SKEW, 1, 0),
+			ZIndex = 0,
+			Parent = fill,
+		})
+	end
+	if not fullScreen then
+		slabRect(
+			clip,
+			"SignalStripe",
+			P.SlabStripeLeft,
+			Vector2.new(P.SlabStripeWidth * COS_SKEW, SLAB_RECT.Y),
+			PC.Signal
+		)
+	end
+	local lineHeight = P.OutlineSize * P.OutlineLineHeight
+	-- Plein écran : les trois lignes centrées sur l'écran (la roulette se compose autour du centre)
+	local words = UIKit.frame({
+		Name = "Words",
+		BackgroundTransparency = 1,
+		AnchorPoint = if fullScreen then Vector2.new(0.5, 0.5) else Vector2.zero,
+		Position = if fullScreen then UDim2.fromScale(0.5, 0.5) else UDim2.fromOffset(PodiumRules.outlineLeft(), 0),
+		Size = if fullScreen then UDim2.new(1, 0, 0, SLAB_WORDS * lineHeight) else UDim2.fromScale(1, 1),
+		ZIndex = 1,
+		Parent = clip,
+	})
+	local wordsTop = if fullScreen then 0 else PodiumRules.OUTLINE_TOP
+	local labels: { TextLabel } = {}
+	for i = 1, SLAB_WORDS do
+		local label = UIKit.podiumText({
+			Name = "Word" .. i,
+			css = P.OutlineSize,
+			kind = "display",
+			Text = "",
+			TextTransparency = 1,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			TextXAlignment = if fullScreen then Enum.TextXAlignment.Center else nil,
+			AnchorPoint = if fullScreen then Vector2.new(0.5, 0) else nil,
+			Position = if fullScreen
+				then UDim2.new(0.5, 0, 0, (i - 1) * lineHeight)
+				else UDim2.fromOffset(0, wordsTop + (i - 1) * lineHeight),
+			Size = UDim2.fromOffset(4000, lineHeight),
+			Parent = words,
+		})
+		local grow = label:FindFirstChild("PodiumGrow")
+		local factor = if grow and grow:IsA("UIScale") then grow.Scale else 1
+		UIKit.create("UIStroke", {
+			Color = PC.Text,
+			Thickness = P.OutlineStroke / factor,
+			Transparency = P.OutlineTransparency,
+			Parent = label,
+		})
+		table.insert(labels, label)
+	end
+	return {
+		frame = clip,
+		-- Cette méthode permet de changer la couleur du bloc lorsque la page ou la rareté montrée change.
+		setColor = function(newColor: Color3)
+			fill.BackgroundColor3 = newColor
+		end,
+		-- Cette méthode permet de changer le mot géant (nom propre, non traduit) lorsque le skin ou la page change.
+		setWord = function(word: string)
+			for _, label in labels do
+				label.Text = word
+			end
+		end,
+	}
 end
 
 return UIKit

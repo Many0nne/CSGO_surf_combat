@@ -88,6 +88,10 @@ local current: string? = nil
 local currentSkin: string? = nil -- skin montré sur l'arme tenue (#268, nil : d'origine)
 local running = false
 local paused = false -- shop ouvert (#347) : sa propre salle tient la caméra
+-- Inventaire ouvert (charte Podium, fond opaque) : la caméra regarde le ciel au-dessus de la scène, rien n'est rendu.
+-- Plutôt que sortir la copie du workspace : la remettre coûte ~0,1 s à chaque changement d'onglet (#253)
+local hidden = false
+local HIDDEN_LIFT = Vector3.new(0, 10000, 0)
 local building = false
 -- Textures et maillages de la scène chargés (#480) : l'écran de chargement du lancement attend ce moment
 local preloaded = false
@@ -321,6 +325,12 @@ local function update(dt: number)
 	if paused then
 		return
 	end
+	if hidden then
+		local camera = workspace.CurrentCamera
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.CFrame = CFrame.lookAt(baseCFrame.Position + HIDDEN_LIFT, baseCFrame.Position + HIDDEN_LIFT * 2)
+		return
+	end
 	-- Démonstration d'un effet de tir (#575, onglet EFFET) : elle tient la caméra, sans le flou de l'accueil
 	local staged = EffectStage.isShowing()
 	if blur then
@@ -358,7 +368,19 @@ end
 function MenuScene.setPaused(value: boolean)
 	paused = value
 	if blur then
-		blur.Enabled = not value
+		blur.Enabled = not value and not hidden
+	end
+end
+
+-- Cette méthode permet de ne plus rendre la scène (caméra tournée vers le ciel, sans flou) lorsque l'Inventaire, à fond
+-- opaque, est ouvert, puis de la rendre lorsqu'une autre page du menu s'ouvre.
+function MenuScene.setHidden(value: boolean)
+	if hidden and not value then
+		yaw = yawTarget -- la scène réapparaît déjà cadrée, sans pivoter depuis le cadrage de l'ancien accueil
+	end
+	hidden = value
+	if blur then
+		blur.Enabled = not value and not paused
 	end
 end
 
@@ -519,7 +541,7 @@ function MenuScene.start()
 	effect.InFocusRadius = FOCUS_RADIUS
 	effect.FarIntensity = FAR_BLUR
 	effect.NearIntensity = 0
-	effect.Enabled = not paused
+	effect.Enabled = not paused and not hidden
 	effect.Parent = workspace.CurrentCamera
 	blur = effect
 	connection = RunService.RenderStepped:Connect(PerfMarkers.wrap("menu 3D", update))

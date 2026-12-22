@@ -115,7 +115,7 @@ local WeaponProfile = luau.load(fs.readFile("src/shared/WeaponProfile.luau"), {
 })()
 
 -- Cette méthode permet de vérifier qu'un viewmodel a sa pièce de référence de profil lorsqu'un rendu le pose à plat :
--- MeshPart visible enfant direct (seules celles-là sont clonées par UIKit et ShopScene), sinon le sens n'est plus garanti.
+-- MeshPart visible enfant direct (seules celles-là sont clonées par UIKit), sinon le sens n'est plus garanti.
 local function checkReference(vm)
 	local reference = WeaponProfile.REFERENCES[vm.Name]
 	if not reference then
@@ -327,7 +327,7 @@ for _, mapName in rbxmNames("assets/rbx/Maps") do
 	end
 end
 
--- Props (assets/rbx/Props) : la caisse du shop doit garder les pièces que ShopScene habille et recolore (#332)
+-- Props (assets/rbx/Props) : la caisse du shop doit garder les pièces que CrateModel habille et recolore (#332)
 local CRATE_PARTS = {
 	"Interior",
 	"BodyPlanks",
@@ -373,7 +373,7 @@ else
 	end
 	-- Pochoir posé par le jeu, propre à chaque caisse (#434) : un « LidStencil » dans le mesh doublerait le texte
 	if crateModel:FindFirstChild("LidStencil") then
-		fail("Props.Crate.LidStencil présent : le pochoir est posé par ShopScene (#434), pas modelé")
+		fail("Props.Crate.LidStencil présent : le pochoir est posé par CrateModel (#434), pas modelé")
 	end
 	-- Place du pochoir (CrateStencil, #456) face aux boîtes des pièces, dans le repère du pivot : une caisse régénérée
 	-- avec d'autres cotes ne doit pas l'enfoncer dans le bois, le laisser flotter ni le glisser sous la bande

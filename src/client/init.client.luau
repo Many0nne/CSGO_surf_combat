@@ -26,6 +26,7 @@ local SoundChannels = require(script.systems.settings.SoundChannels)
 local MusicPlayer = require(script.systems.audio.MusicPlayer)
 local UIKit = require(script.ui.UIKit)
 local HUDRules = require(script.ui.HUDRules)
+local HUDState = require(script.ui.HUDState)
 local Speedometer = require(script.ui.Speedometer)
 local WeaponBar = require(script.ui.WeaponBar)
 local Crosshair = require(script.ui.Crosshair)
@@ -175,6 +176,9 @@ LoadingScreen.setReadiness(function()
 	local state = GameStateController.getState()
 	return MenuScene.isReady() or (state ~= "MENU" and state ~= "INFOS")
 end, Transition.isClosed)
+-- Charte Podium (#792) : la page du lancement montre la map jouée, les infos du mode et un conseil dès que le client
+-- les connaît (avant : le nom du jeu)
+LoadingScreen.setDetails(GameStateController.loadingDetails)
 -- Analytics (#527) : écran courant signalé au serveur à chaque changement (chargement, partie, onglet, vue du shop)
 AnalyticsClient.init(function(): string?
 	if LoadingScreen.isCovering() then
@@ -186,16 +190,18 @@ AnalyticsClient.init(function(): string?
 	end
 	return ShopScreen.analyticsScreen() or AnalyticsRules.menuScreen(MainMenu.getPage())
 end)
--- Chat (#541) : fenêtre native masquée, fil du jeu en bas à gauche, en partie et sur l'accueil du menu (pas pendant le
--- chargement, ni menu en partie, Réglages ou autre écran du menu ouvert : ils occupent la même zone)
+-- Chat (#541) : fenêtre native masquée, fil du jeu en bas à gauche, en partie et sur l'Inventaire du menu (pas pendant
+-- le chargement, ni menu en partie, Réglages ou autre écran du menu ouvert : ils occupent la même zone ; ni sur le
+-- lobby, dont la liste d'amis occupe le bas à gauche)
 ChatFeed.init({
 	canShow = function(): boolean
-		if LoadingScreen.isCovering() or InGameMenu.isOpen() or SettingsMenu.isOpen() then
+		-- Lunette affichée : on ne voit que la lunette (#792), le fil revient à sa sortie
+		if LoadingScreen.isCovering() or InGameMenu.isOpen() or SettingsMenu.isOpen() or HUDState.get().scoped then
 			return false
 		end
 		local state = GameStateController.getState()
 		if state == "MENU" or state == "INFOS" then
-			return MainMenu.getPage() == "home" and ShopScreen.analyticsScreen() == nil
+			return MainMenu.getPage() == "inventory" and ShopScreen.analyticsScreen() == nil
 		end
 		return true
 	end,

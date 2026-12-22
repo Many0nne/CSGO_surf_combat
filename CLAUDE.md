@@ -77,6 +77,11 @@ modification hors du dépôt) se confirme toujours avec lui.
 - **Comparer avant de montrer :** un rendu (modèle, skin, animation, écran) se compare soi-même à la référence, au même
   cadrage et au même FOV, avant d'être montré à l'utilisateur. Lister les écarts constatés ; ne pas lui déléguer cette
   première comparaison.
+- **Relevé de référence complet, trous remontés :** avant de construire d'après une référence, la relever sur toute la
+  plage visible, pas sur quelques images. Toute image restée « indéterminée » ou « peu sûre » devient une question
+  fermée posée à l'utilisateur (gros plan, lectures A / B) avant de construire : sinon la variante extrapole, et on
+  lui annonce « conforme à la référence » ce qui n'a pas été mesuré. Un compte rendu dit ce qui est mesuré et ce qui
+  ne l'est pas.
 
 ## Délégation
 
@@ -95,6 +100,13 @@ bonne, ou s'arrêter sur un résultat moyen, sans que personne ne le confronte �
   Pas au niveau : renvoyer au délégué (`t3_thread_send`) des retours précis et chiffrés, sans montrer l'étape à
   l'utilisateur. Au niveau : la montrer à l'utilisateur (captures, vidéo, scénario de test, lettres à choisir), puis
   transmettre son retour au délégué.
+- **Plafond de passes par délégué** : un même délégué reçoit au plus **3 passes** (livraison initiale + 2 renvois de
+  retours). Au-delà, ou dès que son fil devient lourd (comptes rendus à rallonge, compactages), ne plus lui renvoyer
+  d'envoi : lancer un **thread neuf** (`t3_thread_launch`) dans le même worktree, avec un brief autonome et court
+  (décisions acquises, état de la branche et fichiers utiles, ce qui reste, retours à appliquer), puis arrêter l'ancien.
+  Raison : un fil qui empile les passes accumule du contexte, coûte cher et force l'utilisateur à compacter.
+  Le relecteur applique la même discipline : il garde ses comptes rendus courts et ne recopie pas les captures ni les
+  sorties dans son fil.
 - **Merge** : par le relecteur, une fois la dernière étape validée par l'utilisateur et la CI verte.
 
 ## Worktrees (travail en parallèle)
@@ -123,9 +135,11 @@ Script idempotent, à relancer au début de chaque tâche (PowerShell, depuis la
 - Lancer `bash tools/check.sh`, `rojo build` et `lune run …` depuis le worktree concerné.
 - Nettoyage auto (registre `worktrees/.owners.json`) : `scripts/csgo-worktree-cleanup.ps1` arrête Rojo quand les threads T3
   du worktree ne sont plus actifs (settled, archivés), et supprime le worktree quand la PR de la branche est mergée
-  (ou fermée sans merge) et que tout est poussé ; la branche locale est aussi supprimée si la PR est mergée. Fermer ou
-  archiver un thread ne supprime jamais rien à lui seul. Tâche planifiée (toutes les 10 min, à réinstaller sur un nouveau
-  poste) : `scripts/install-cleanup-task.ps1`. À chaque passage, elle avance aussi le checkout principal sur `origin/main`
+  (ou fermée sans merge) et que tout est poussé ; la branche locale est aussi supprimée si la PR est mergée. Une session
+  qui tient le verrou Studio de la branche, inscrite ou non (relecteur, thread lancé dans un worktree existant), garde
+  son Rojo tant que son thread est actif ou qu'elle a écrit son transcript depuis moins de 30 min ; elle ne retient pas
+  un worktree dont la PR est close (#718). Fermer ou archiver un thread ne supprime jamais rien à lui seul. Tâche
+  planifiée (toutes les 10 min, à réinstaller sur un nouveau poste) : `scripts/install-cleanup-task.ps1`. À chaque passage, elle avance aussi le checkout principal sur `origin/main`
   (fast-forward, seulement s'il est sur `main` sans modification).
 - Tests de limites des scripts (bac à sable jetable dans `%TEMP%`, faux `gh`/T3/Rojo, ~3 min, Windows seulement, hors CI) :
   `Import-Module Pester -RequiredVersion 3.4.0; Invoke-Pester tests/scripts`. À lancer après toute modification de
@@ -151,8 +165,11 @@ par un verrou, `worktrees/.run/studio.lock`. Faire d'abord tout ce qui se passe 
   réservation connecte Studio au worktree toute seule (patch accepté sans clic), et la libération le renvoie sur `34872`.
   Sinon (plugin officiel, Studio en Play), la réservation indique s'il faut faire Disconnect et le port à saisir.
   Il ne suit que la place publiée de CSGO (ouverte depuis Roblox, pas un `.rbxlx` local) : cf. son README.
-- Un verrou est repris d'office si son détenteur n'a plus de worktree, plus de Rojo ou plus de thread T3 actif : un
-  agent qui s'arrête sans libérer ne bloque pas les autres.
+- Le verrou retient les sessions qui l'ont pris pour sa branche (et leurs threads T3) : tant que l'une d'elles
+  travaille (thread actif, ou transcript écrit depuis moins de 30 min), le nettoyage n'arrête pas son Rojo et une autre
+  branche ne le reprend pas. Il est repris d'office si son worktree est supprimé ou son Rojo arrêté, ou si ni ces
+  sessions ni les threads inscrits de la branche ne sont plus actifs : un agent qui s'arrête sans libérer ne bloque pas
+  les autres. Une session seule à le tenir peut le déplacer sur une autre branche.
 - Une tâche qui attend l'avis de l'utilisateur garde le verrou jusqu'à son retour : regrouper ces demandes.
 - Blender : la session avec interface (MCP `blender`) est unique et sert une tâche à la fois. Les traitements par
   script passent par `blender -b --factory-startup` (un processus par commande, parallélisable), cf. `docs/maps.md` et

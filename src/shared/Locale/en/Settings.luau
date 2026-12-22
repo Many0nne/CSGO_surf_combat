@@ -9,7 +9,18 @@ return {
 	["SON"] = "SOUND",
 	["GRAPHISMES"] = "GRAPHICS",
 	["VISEUR"] = "CROSSHAIR",
+	["LUNETTE"] = "SCOPE",
 	["APERÇU"] = "PREVIEW",
+
+	-- Page Podium (maquette H-Reglages)
+	["Enregistré aussitôt"] = "Saved instantly",
+	["{n} option"] = "{n} option",
+	["{n} options"] = "{n} options",
+	["CLIC SUR ‹ › POUR CHANGER"] = "CLICK ‹ › TO CHANGE",
+	["CLIC SUR UNE TOUCHE POUR CHANGER"] = "CLICK A KEY TO CHANGE",
+	["CHANGER"] = "CHANGE",
+	["CLAIR"] = "LIGHT",
+	["SOMBRE"] = "DARK",
 
 	-- Lignes
 	["Sensibilité"] = "Sensitivity",
@@ -35,6 +46,9 @@ return {
 	["Point central"] = "Center dot",
 	["Contour"] = "Outline",
 	["Opacité"] = "Opacity",
+	["Couleur des fils"] = "Line color",
+	["Couleur du point"] = "Dot color",
+	["Taille du point"] = "Dot size",
 	["Arme suivante"] = "Next weapon",
 	["Arme précédente"] = "Previous weapon",
 	["Arme {slot} · {name}"] = "Weapon {slot} · {name}",
@@ -67,7 +81,8 @@ return {
 	["PRISE PAR LE HUD"] = "USED BY HUD",
 	["PRISE PAR UNE ARME"] = "USED BY A WEAPON",
 
-	-- Couleurs du viseur (UITheme.CrosshairPalette)
+	-- Couleurs du viseur (UITheme.CrosshairPalette) et de la lunette (UITheme.ScopePalette : le noir en plus)
+	["NOIR"] = "BLACK",
 	["OS"] = "BONE",
 	["BLANC"] = "WHITE",
 	["AMBRE"] = "AMBER",

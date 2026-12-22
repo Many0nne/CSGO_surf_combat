@@ -18,6 +18,8 @@ local PerfRules = require(Shared:WaitForChild("PerfRules"))
 local ParticipantRules = require(Shared:WaitForChild("ParticipantRules"))
 local CollisionGroups = require(Shared:WaitForChild("CollisionGroups"))
 local AnalyticsRules = require(Shared:WaitForChild("AnalyticsRules"))
+local WalletRules = require(Shared:WaitForChild("WalletRules"))
+local LevelRules = require(Shared:WaitForChild("LevelRules"))
 local MovementPresets = require(Shared:WaitForChild("MovementPresets"))
 
 local SpawnManager = require(script.SpawnManager)
@@ -25,7 +27,7 @@ local SpawnProtection = require(script.SpawnProtection)
 local RoundManager = require(script.RoundManager)
 local StatsStore = require(script.StatsStore)
 local WalletStore = require(script.WalletStore)
-local CreditGains = require(script.CreditGains)
+local DollarGains = require(script.DollarGains)
 local SettingsStore = require(script.SettingsStore)
 local InventoryStore = require(script.InventoryStore)
 local CrateService = require(script.CrateService)
@@ -33,6 +35,7 @@ local OutfitService = require(script.OutfitService)
 local PaidRandomPolicy = require(script.PaidRandomPolicy)
 local ReceiptService = require(script.ReceiptService)
 local DailyRewardService = require(script.DailyRewardService)
+local LevelService = require(script.LevelService)
 local Roles = require(script.Roles)
 local Validator = require(script.Validator)
 local Participants = require(script.Participants)
@@ -132,6 +135,10 @@ buyCrateRmt.Parent = ReplicatedStorage
 local buyOutfitRmt = Instance.new("RemoteFunction")
 buyOutfitRmt.Name = N.BUY_OUTFIT
 buyOutfitRmt.Parent = ReplicatedStorage
+-- Caisse de palier du niveau de compte (#728) : RemoteFunction, le client attend l'écriture avant de jouer l'ouverture
+local openTierCrateRmt = Instance.new("RemoteFunction")
+openTierCrateRmt.Name = N.OPEN_TIER_CRATE
+openTierCrateRmt.Parent = ReplicatedStorage
 -- Pack de crédits en Robux (#395) : RemoteFunction, le serveur ouvre le prompt Roblox (refusé à un joueur restreint)
 local buyCreditPackRmt = Instance.new("RemoteFunction")
 buyCreditPackRmt.Name = N.BUY_CREDIT_PACK
@@ -176,30 +183,54 @@ end)
 StatsStore.init()
 SettingsStore.init(getSettingsRmt, saveSettingsRmt)
 -- Inventaire (#267) : StarterPack vidé, Tools donnés selon l'équipement (#280), armes non possédées refusées par le
--- Validator. Crédits (#391, #396) : portefeuille dans le même enregistrement, API WalletStore ; achat des caisses (#393)
--- par CrateService ; gains en jouant (#394) par CreditGains, branché plus bas (kills dans onDeathCounted, manche jouée
--- et victoire dans onRoundEnd)
+-- Validator. Monnaies (#391, #396, #736) : dollars et gemmes dans le même enregistrement, API WalletStore ; achat des
+-- caisses (#393) par CrateService ; gains en dollars en jouant (#394) par DollarGains, branché plus bas (kills dans
+-- onDeathCounted, manche jouée, victoire et place dans onRoundEnd)
 InventoryStore.init(equipItemRmt, SpawnManager.isSpawning, Analytics.equipped)
 Validator.setOwnership(InventoryStore.ownsTool)
 -- Objets aléatoires payants (#395) : restriction de PolicyService demandée à l'arrivée de chaque joueur, mise en cache
 PaidRandomPolicy.init()
--- Analytics (#527) : chaque achat traité, avec le solde après l'achat
-CrateService.init(openCrateRmt, buyCrateRmt, function(player, crateId, result, price)
-	Analytics.crateBought(player, crateId, result, price, WalletStore.balance(player))
+
+-- Cette méthode permet de lire les deux soldes d'un joueur après un achat lorsque les analytics comptent ses mouvements.
+local function balancesOf(player: Player): Analytics.Balances
+	return {
+		dollars = WalletStore.balance(player, WalletRules.DOLLARS),
+		gems = WalletStore.balance(player, WalletRules.GEMS),
+	}
+end
+
+-- Analytics (#527) : chaque achat traité, avec les soldes après l'achat
+CrateService.init(openCrateRmt, buyCrateRmt, function(player, crateId, result, price, currency)
+	Analytics.crateBought(player, crateId, result, price, currency, balancesOf(player))
 end)
--- Tenues au portant du shop (#543) : achat direct en crédits ; analytics de chaque achat traité, solde après l'achat
+-- Tenues au portant du shop (#543) : achat direct en gemmes (#736) ; analytics de chaque achat traité, soldes après
 OutfitService.init(buyOutfitRmt, function(player, outfitId, result)
-	Analytics.outfitBought(player, outfitId, result, WalletStore.balance(player))
+	Analytics.outfitBought(player, outfitId, result, balancesOf(player))
 end)
--- Packs de crédits en Robux (#395) : seul callback ProcessReceipt du jeu, prompt d'achat ouvert par le serveur
 DailyRewardService.init(claimDailyRewardRmt, function(player, amount)
-	Analytics.dailyReward(player, amount, WalletStore.balance(player))
+	Analytics.dailyReward(player, amount, WalletStore.balance(player, WalletRules.DOLLARS))
 end)
+-- Niveau de compte (#728) : XP de fin de manche (bilans de DollarGains, branché dans onRoundEnd), caisses de palier
+-- ouvertes au shop ; analytics des niveaux atteints et des doublons remboursés ; lignes [LevelService] dans Studio
+LevelService.init(openTierCrateRmt, {
+	onLevelUp = function(player, applied)
+		Analytics.levelUp(player, applied.levelBefore, applied.levelAfter, LevelRules.crateAt)
+	end,
+	onTierCrate = function(player, _crateId, result)
+		Analytics.tierCrateOpened(player, result, WalletStore.balance(player, WalletRules.DOLLARS))
+	end,
+	log = if RunService:IsStudio()
+		then function(message: string)
+			print("[LevelService] " .. message)
+		end
+		else nil,
+})
+-- Packs de gemmes en Robux (#395, #736) : seul callback ProcessReceipt du jeu, prompt d'achat ouvert par le serveur
 ReceiptService.init(buyCreditPackRmt, {
 	onPrompted = Analytics.packPrompted,
-	-- Cette méthode permet de compter les crédits d'un reçu écrit (analytics, #527) avec le solde qui en résulte.
-	onCredited = function(player, packId, credits)
-		Analytics.packCredited(player, packId, credits, WalletStore.balance(player))
+	-- Cette méthode permet de compter les gemmes d'un reçu écrit (analytics, #527) avec le solde qui en résulte.
+	onCredited = function(player, packId, gems)
+		Analytics.packCredited(player, packId, gems, WalletStore.balance(player, WalletRules.GEMS))
 	end,
 })
 FeedbackService.init(sendFeedbackRmt, feedbackAckRmt)
@@ -221,11 +252,14 @@ RoundManager.init({
 	roundResult = roundResultRmt,
 	playerDied = playerDiedRmt,
 	-- Stats persistantes (#296) : une manche jouée pour chaque joueur en jeu à la fin, gagnée pour le vainqueur (par id) ;
-	-- crédits (#394) : manche jouée et victoire, gains de la manche publiés pour le bandeau de fin
-	onRoundEnd = function(participants, winner)
-		-- À part : une erreur des crédits ne prive pas les joueurs de leurs stats de manche (sans attente, il s'exécute
-		-- tout de suite, avant la destruction des personnages)
-		task.spawn(CreditGains.onRoundEnd, participants, winner)
+	-- dollars (#394, #736) : manche jouée, victoire et place, gains de la manche publiés pour le bandeau de fin
+	onRoundEnd = function(participants, winner, scores)
+		-- À part : une erreur des gains ne prive pas les joueurs de leurs stats de manche (sans attente, il s'exécute
+		-- tout de suite, avant la destruction des personnages). Niveau de compte (#728) : XP d'après le bilan de chaque
+		-- joueur mesuré par DollarGains, même au plafond de dollars
+		task.spawn(function()
+			LevelService.onRoundEnd(DollarGains.onRoundEnd(participants, winner, scores))
+		end)
 		for _, participant in participants do
 			if participant.player then
 				StatsStore.recordRoundEnd(participant.player, winner ~= nil and winner.id == participant.id)
@@ -244,23 +278,26 @@ RoundManager.init({
 })
 MapVote.init({ remote = mapVoteRmt, forced = MapRotation.forced, onWinner = MapRotation.setNext })
 
--- Gains de crédits en jouant (#394) : rien en entraînement ni hors manche active ; lignes [CreditGains] dans Studio
-CreditGains.init({
+-- Gains en dollars en jouant (#394, #736) : rien en entraînement ni hors manche active ; lignes [DollarGains] dans Studio
+DollarGains.init({
 	training = training,
 	roundActive = RoundManager.isActive,
 	-- Cette méthode permet de créditer un gain en jouant et de le compter dans l'économie des analytics (#527).
-	credit = function(player: Player, amount: number, day: number): number?
-		local credited = WalletStore.addPlayGain(player, amount, day)
+	credit = function(player: Player, amount: number): number?
+		if amount <= 0 then
+			-- Rien à créditer (plafond de manche, manche non jouée) : nil seulement si le solde ne peut pas changer
+			return if WalletStore.canChange(player) then 0 else nil
+		end
+		local credited = WalletStore.addDollars(player, amount)
 		if credited and credited > 0 then
-			Analytics.playGain(player, credited, WalletStore.balance(player))
+			Analytics.playGain(player, credited, WalletStore.balance(player, WalletRules.DOLLARS))
 		end
 		return credited
 	end,
-	now = os.time,
 	clock = os.clock,
 	log = if RunService:IsStudio()
 		then function(message: string)
-			print("[CreditGains] " .. message)
+			print("[DollarGains] " .. message)
 		end
 		else nil,
 })
@@ -613,7 +650,7 @@ local function onDeathCounted(participant: Participants.Participant, killer: Par
 		return
 	end
 	-- Crédits du kill (#394), tout de suite ; un bot tué rapporte aussi (BOT_KILL), un bot tueur rien
-	CreditGains.onKill(killer, participant)
+	DollarGains.onKill(killer, participant)
 	-- Une mort infligée par un bot ne compte que dans le round (décision 6 de #133)
 	local player = participant.player
 	if player and ParticipantRules.countsInStats(participant.isBot, killer and killer.isBot) then
@@ -643,7 +680,7 @@ local function onParticipantCharacter(participant: Participants.Participant, cha
 			-- En premier : une demande d'apparition est refusée pendant RESPAWN_DELAY (#171), même si la suite échoue
 			SpawnManager.noteDeath(player)
 			-- Fin du temps en vie de la manche (#394), avant le corps
-			CreditGains.onDespawn(player, char)
+			DollarGains.onDespawn(player, char)
 		end
 		local killer = RoundManager.onCharacterDied(participant, respawn)
 		onDeathCounted(participant, killer)
@@ -666,7 +703,12 @@ local function onCharacterAdded(player: Player, char: Model)
 	task.spawn(InventoryStore.syncTools, player)
 	-- Temps en vie dans la manche (#394, manche jouée sans kill) : de l'apparition à la mort (onParticipantCharacter) ou
 	-- à la disparition du personnage (retour au menu, fin de manche)
-	CreditGains.onSpawn(player, char)
+	DollarGains.onSpawn(player, char)
+	-- XP de la manche précédente effacée à l'apparition dans une manche active (#728) ; pendant la bannière de fin, la
+	-- jauge la garde
+	if RoundManager.isActive() then
+		LevelService.onSpawn(player)
+	end
 	-- Analytics (#527) : apparition comptée si le personnage est gardé (une arrivée pendant la bannière de fin est
 	-- détruite tout de suite par SpawnManager)
 	task.defer(function()
@@ -677,7 +719,7 @@ local function onCharacterAdded(player: Player, char: Model)
 		end
 	end)
 	char.Destroying:Connect(function()
-		CreditGains.onDespawn(player, char)
+		DollarGains.onDespawn(player, char)
 	end)
 	onParticipantCharacter(Participants.fromPlayer(player), char, function()
 		-- Jamais par-dessus un personnage vivant ni un spawn en vol (#171)
@@ -730,7 +772,7 @@ CharacterSync.init(characterSyncRmt, movementCorrectionRmt, function(char: Model
 	FootstepService.observe(char, pos)
 end, { height = KillZone.height, kill = KillZone.kill })
 -- Activité réelle de la manche (#401) : portée d'un joueur sur ses positions acceptées sans signalement
-CharacterSync.setMoveListener(CreditGains.onMove)
+CharacterSync.setMoveListener(DollarGains.onMove)
 -- Pistes du clip de la partie (#499) : toutes les positions acceptées, joueurs et bots
 CharacterSync.setPositionListener(HighlightService.recordPosition)
 
@@ -891,7 +933,7 @@ local function onHitVerdict(
 		-- Activité réelle de la manche (#401) : seulement une touche qui a fait des dégâts (pas un corps, pas un
 		-- ForceField)
 		if outcome then
-			CreditGains.onHit(player)
+			DollarGains.onHit(player)
 			Analytics.damage(player)
 		end
 		return outcome
@@ -1142,8 +1184,14 @@ local function setupPlayer(player: Player)
 		Analytics.setNewcomer(player, StatsStore.isNewcomer(player))
 	end)
 	if RunService:IsStudio() then
-		player:GetAttributeChangedSignal("DebugCredits"):Connect(function()
-			WalletStore.applyDebug(player)
+		for _, attribute in WalletStore.DEBUG_ATTRIBUTES do
+			player:GetAttributeChangedSignal(attribute):Connect(function()
+				WalletStore.applyDebug(player)
+			end)
+		end
+		-- Niveau de compte (#728) : XP de debug créditée par la vraie transaction
+		player:GetAttributeChangedSignal(LevelService.DEBUG_ATTRIBUTE):Connect(function()
+			LevelService.applyDebug(player)
 		end)
 	end
 	task.spawn(SettingsStore.load, player)
@@ -1175,7 +1223,7 @@ Players.PlayerRemoving:Connect(function(player)
 	forgetCombatState(participant)
 	RoundManager.removeParticipant(participant)
 	Participants.remove(participant)
-	CreditGains.forget(player)
+	DollarGains.forget(player)
 	-- départ d'un joueur : ses Instances et connexions doivent avoir disparu au relevé (cf. docs/performance.md)
 	task.delay(5, MemoryTracker.snapshot, "départ de " .. player.Name)
 end)

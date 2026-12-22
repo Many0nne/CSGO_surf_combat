@@ -6,8 +6,10 @@
 -- avec le viewmodel de son arme et de son skin (changements d'arme rejoués avec la piste Equip), ses tirs (piste Shoot
 -- et ses sons) ; les tirs des figurants sont
 -- entendus en 3D, les victimes tombent en ragdoll (DeathRagdoll), chaque kill du tireur s'inscrit au kill feed (#534,
--- même rendu qu'en partie, sous la bande du haut). Tout est détruit à la fin (figurants, viewmodel,
--- sons, corps, interface, liaison de rendu).
+-- même rendu qu'en partie, sous la bande du haut). Un clip de plusieurs kills est une suite de plans (temps morts coupés,
+-- HighlightClipRules.montage) : à chaque coupe, bref passage au noir sous l'interface, et plus rien du plan précédent
+-- (corps, rayons, sons, pistes du viewmodel : enterSegment). Tout est détruit à la fin (figurants, viewmodel, sons, corps,
+-- interface, liaison de rendu).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
@@ -26,11 +28,15 @@ local ViewmodelClone = require(script.Parent.Parent.weapon.ViewmodelClone)
 local DeathRagdoll = require(script.Parent.Parent.game.DeathRagdoll)
 local ShotEffects = require(script.Parent.Parent.weapon.ShotEffects)
 local SoundChannels = require(script.Parent.Parent.settings.SoundChannels)
+local Locale = require(ReplicatedStorage.Shared.Locale)
 local KillFeed = require(script.Parent.Parent.Parent.ui.KillFeed)
 local UIKit = require(script.Parent.Parent.Parent.ui.UIKit)
+local PodiumRules = require(script.Parent.Parent.Parent.ui.PodiumRules)
+local RoundEndRules = require(script.Parent.Parent.Parent.ui.RoundEndRules)
 
 local C = UITheme.Colors
-local F = UITheme.Fonts
+local PC = UITheme.Podium.Colors
+local PF = UITheme.Podium.Fonts
 
 local HighlightPlayer = {}
 
@@ -39,16 +45,53 @@ local BIND_NAME = "HighlightReplay"
 local ACTORS_FOLDER = "HighlightActors"
 local ACTORS_WAIT = 3 -- s d'attente des figurants publiés par le serveur
 local FADE = 0.3 -- s de fondu au noir à l'entrée et à la sortie
+local CUT_FADE = 0.1 -- s de passage au noir de chaque côté d'une coupe entre deux kills
 -- Une victime reste couchée (ragdoll) au moins ce temps (s) avant que sa piste puisse la remontrer (réapparition)
 local DOWN_TIME = 1.5
 -- Recul maximal (s) sur la piste d'une victime morte dans un trou de sa piste, pour y poser son corps
 local LAST_ROW_WINDOW = 1
 -- Vitesse verticale (studs/s) au-delà de laquelle un figurant est en l'air (saut, surf) pour son animation
 local AIR_SPEED = 2
-local BAR_HEIGHT = 0.1 -- part de l'écran de chaque bande noire du cadre cinéma
--- Kill feed du clip : à droite comme en partie, juste sous la bande noire du haut (px à l'échelle du HUD)
-local FEED_MARGIN_RIGHT = 20
-local FEED_MARGIN_TOP = 12
+-- Interface du clip, charte Podium (maquette T-Meilleure-Action, px à 1080p) : bandes d'encre de 96 et 180 px ; pastille
+-- « ● REPLAY » de 42 px à y 27, finie à 128 px du bord droit ; bandeau jaune de 1140 x 195 incliné, pied à x 0 ; légende
+-- à x 60 : « MEILLEURE ACTION » (Oswald 24), puis BOT (Roboto 700 24), nom (Oswald 108), arme et victime (Oswald 600 30)
+-- espacés de 21 px ; « PROCHAINE MAP » (Oswald 600 22 gris) et la map (Oswald 84) à 60 px du bord droit ; kill feed à
+-- 36 px du bord droit, 24 px sous la bande du haut. Cotes verticales recalées sur les glyphes de la capture (la ligne
+-- Roblox d'Oswald a plus de marge que le CSS, docs/ui.md)
+local TOP_BAR = 96
+local BOTTOM_BAR = 180
+local REPLAY_RIGHT = 128
+local REPLAY_TOP = 27
+local REPLAY_HEIGHT = 42
+local REPLAY_PAD = 18
+local REPLAY_GAP = 12
+local REPLAY_DOT = 12
+local REPLAY_CSS = 21
+local BANNER_WIDTH = 1140
+local BANNER_HEIGHT = 195
+local CAPTION_LEFT = 60
+local BOTTOM_BAR_TEXT_TOP = 168
+local TITLE_CSS = 24
+local TITLE_HEIGHT = 35
+-- Bas de la ligne du nom à 3 px du bas de l'écran : la ligne Roblox d'Oswald 108 garde ~26 px sous le pied des
+-- lettres (pied du nom à y 1040 comme la maquette)
+local NAME_ROW_BOTTOM = 3
+local NAME_HEIGHT = 160
+local NAME_GAP = 21
+local KICKER_CSS = 24
+local KICKER_DROP = 24 -- remontée du pied de BOT jusqu'à celui du nom
+local NAME_CSS = 108
+local DETAIL_CSS = 30
+local DETAIL_DROP = 22
+local NEXT_RIGHT = 60
+local NEXT_TOP_FROM_BOTTOM = 152
+local NEXT_TITLE_CSS = 22
+local NEXT_TITLE_HEIGHT = 32
+local NEXT_NAME_CSS = 84
+local NEXT_NAME_HEIGHT = 122
+local NEXT_NAME_LIFT = 18
+local FEED_MARGIN_RIGHT = 36
+local FEED_MARGIN_TOP = 24
 
 type Actor = {
 	id: number,
@@ -59,7 +102,7 @@ type Actor = {
 	decals: { Decal },
 	animator: any?, -- CharacterAnimator
 	visible: boolean,
-	downAt: number?, -- instant (s du clip) de sa mort dans le clip
+	downAt: number?, -- instant de sa mort dans le clip (temps réel, HighlightClipRules.sourceTime : coupes comprises)
 	lastPos: Vector3?,
 	velocity: Vector3, -- vitesse sur sa piste à la dernière image (élan donné à son ragdoll)
 }
@@ -74,6 +117,11 @@ type Session = {
 	folder: Folder,
 	gui: ScreenGui,
 	fade: Frame,
+	cutVeil: Frame,
+	povRanges: { HighlightClipRules.RowRange },
+	actorRanges: { HighlightClipRules.RowRange },
+	segment: number, -- plan joué
+	bodies: number, -- victimes vues tomber
 	feed: KillFeed.Feed,
 	equips: { HighlightClipRules.Equip },
 	nextEquip: number,
@@ -204,6 +252,8 @@ local function setVisible(actor: Actor, visible: boolean)
 		return
 	end
 	actor.visible = visible
+	-- L'arme 3P est remise visible à chaque image par WeaponThirdPersonView : cet attribut la lui fait cacher
+	actor.model:SetAttribute(WeaponThirdPerson.HIDDEN_ATTR, not visible)
 	local modifier = if visible then 0 else 1
 	for _, part in actor.parts do
 		part.LocalTransparencyModifier = modifier
@@ -217,8 +267,11 @@ end
 -- par le serveur, posé hors champ et caché jusqu'à sa première position ; nil sans apparence ou piste lisible.
 local function buildActor(session: Session, source: Instance, entry: { id: number, track: string }): Actor?
 	local template = source:FindFirstChild(tostring(entry.id))
-	local rows =
-		HighlightClipRules.decodeSeries(entry.track, HighlightClipRules.ACTOR_SCALES, HighlightClipRules.ACTOR_HZ * 20)
+	local rows = HighlightClipRules.decodeSeries(
+		entry.track,
+		HighlightClipRules.ACTOR_SCALES,
+		HighlightClipRules.ACTOR_HZ * (HighlightClipRules.MAX_DURATION + 2)
+	)
 	if not (template and template:IsA("Model")) or not rows then
 		return nil
 	end
@@ -254,11 +307,21 @@ local function buildActor(session: Session, source: Instance, entry: { id: numbe
 end
 
 -- Cette méthode permet de placer chaque figurant à l'instant t du clip lorsqu'une image est rendue : position et cap
--- interpolés, animation de déplacement d'après sa vitesse, caché hors de sa piste et pendant sa mort.
+-- interpolés dans le plan joué, animation de déplacement d'après sa vitesse, caché hors de sa piste et pendant sa mort.
 local function placeActors(session: Session, t: number, dt: number)
+	local segment = session.clip.segments[session.segment]
+	local range = session.actorRanges[session.segment]
+	local now = segment.from + (t - segment.at)
 	for _, actor in session.actors do
-		local present = HighlightClipRules.sampleRows(actor.rows, HighlightClipRules.ACTOR_HZ, t, actorSample, 4)
-		local down = actor.downAt ~= nil and t >= actor.downAt and t < actor.downAt + DOWN_TIME
+		local present = HighlightClipRules.sampleRows(
+			actor.rows,
+			HighlightClipRules.ACTOR_HZ,
+			t - segment.at,
+			actorSample,
+			4,
+			range
+		)
+		local down = actor.downAt ~= nil and now >= actor.downAt and now < actor.downAt + DOWN_TIME
 		if not present or down then
 			setVisible(actor, false)
 			actor.lastPos = nil
@@ -268,7 +331,7 @@ local function placeActors(session: Session, t: number, dt: number)
 		actor.root.CFrame = CFrame.new(pos) * CFrame.Angles(0, actorSample[4], 0)
 		local reborn = not actor.visible
 		setVisible(actor, true)
-		if reborn and actor.downAt and t >= actor.downAt then
+		if reborn and actor.downAt and now >= actor.downAt then
 			-- Réapparu dans le clip : le ragdoll a masqué ses pièces, montrées de nouveau par setVisible
 			actor.downAt = nil
 		end
@@ -289,14 +352,17 @@ local function placeActors(session: Session, t: number, dt: number)
 end
 
 -- Cette méthode permet de poser un figurant caché sur sa dernière position connue avant t (au plus LAST_ROW_WINDOW s
--- plus tôt) lorsqu'il meurt dans un trou de sa piste ; il redevient visible, sinon rien ne change.
-local function placeAtLastRow(actor: Actor, t: number)
+-- plus tôt, dans le plan joué) lorsqu'il meurt dans un trou de sa piste ; il redevient visible, sinon rien ne change.
+local function placeAtLastRow(session: Session, actor: Actor, t: number)
 	if actor.downAt then
 		return
 	end
 	local hz = HighlightClipRules.ACTOR_HZ
-	local last = math.clamp(math.floor(t * hz) + 1, 1, #actor.rows)
-	for i = last, math.max(1, last - math.ceil(LAST_ROW_WINDOW * hz)), -1 do
+	local range = session.actorRanges[session.segment]
+	local rel = t - session.clip.segments[session.segment].at
+	local final = math.min(range.first + range.count - 1, #actor.rows)
+	local last = math.clamp(range.first + math.floor(rel * hz), range.first, math.max(final, range.first))
+	for i = last, math.max(range.first, last - math.ceil(LAST_ROW_WINDOW * hz)), -1 do
 		local row = actor.rows[i]
 		if row then
 			actor.root.CFrame = CFrame.new(row[1], row[2], row[3]) * CFrame.Angles(0, row[4], 0)
@@ -305,6 +371,62 @@ local function placeAtLastRow(actor: Actor, t: number)
 			return
 		end
 	end
+end
+
+-- Cette méthode permet de couper net au plan suivant lorsque la lecture y arrive : corps, rayons, sons et pistes du
+-- viewmodel du plan précédent retirés, figurants sans élan (ils ne glissent pas d'un plan à l'autre), tirs restés avant
+-- la coupe oubliés. L'arme en main du nouveau plan est posée ensuite par sa première entrée (render).
+local function enterSegment(session: Session, index: number)
+	session.segment = index
+	DeathRagdoll.clear()
+	ShotEffects.clearTracers()
+	for _, sound in session.sounds do
+		sound:Destroy()
+	end
+	table.clear(session.sounds)
+	for _, conn in session.conns do
+		conn:Disconnect()
+	end
+	table.clear(session.conns)
+	local held = session.viewmodel
+	if held then
+		for _, track in held.tracks do
+			track:Stop(0)
+		end
+		for _, inst in held.model:GetDescendants() do
+			if inst:IsA("Sound") then
+				inst:Stop()
+			end
+		end
+		local idle = held.tracks.Idle
+		if idle then
+			idle:Play(0)
+		end
+	end
+	for _, actor in session.actors do
+		actor.lastPos = nil
+		actor.velocity = Vector3.zero
+	end
+	local shots = session.clip.shots
+	local at = session.clip.segments[index].at
+	while session.nextShot <= #shots and shots[session.nextShot].t < at do
+		session.nextShot += 1
+	end
+end
+
+-- Cette méthode permet de doser le passage au noir lorsqu'une image tombe près d'une coupe : 0 en plein plan, 1 sur la
+-- coupe (aucun au début ni à la fin du clip, qui ont leur propre fondu).
+local function cutDarkness(session: Session, t: number): number
+	local segments = session.clip.segments
+	local segment = segments[session.segment]
+	local distance = math.huge
+	if session.segment > 1 then
+		distance = t - segment.at
+	end
+	if session.segment < #segments then
+		distance = math.min(distance, segment.at + segment.duration - t)
+	end
+	return 1 - math.clamp(distance / CUT_FADE, 0, 1)
 end
 
 -- Cette méthode permet de détruire tout ce que le clip a créé (liaison de rendu, connexions, figurants et leurs
@@ -349,7 +471,16 @@ local function finish(session: Session)
 	if current == session then
 		current = nil
 	end
-	log(string.format("lecture finie à %.2f s sur %.2f s", session.elapsed, session.clip.duration))
+	log(
+		string.format(
+			"lecture finie à %.2f s sur %.2f s : %d kill(s) annoncé(s), %d au kill feed, %d corps tombé(s)",
+			session.elapsed,
+			session.clip.duration,
+			#session.clip.kills,
+			session.nextKill - 1,
+			session.bodies
+		)
+	)
 	cleanup(session)
 	task.spawn(session.onDone)
 end
@@ -364,14 +495,29 @@ local function render(session: Session, dt: number)
 	local clip = session.clip
 	session.elapsed += dt
 	local t = session.elapsed
-	if HighlightClipRules.sampleRows(session.pov, HighlightClipRules.POV_HZ, t, sample) then
+	local index = HighlightClipRules.segmentAt(clip.segments, t)
+	if index ~= session.segment then
+		enterSegment(session, index)
+	end
+	local segment = clip.segments[index]
+	if
+		HighlightClipRules.sampleRows(
+			session.pov,
+			HighlightClipRules.POV_HZ,
+			t - segment.at,
+			sample,
+			nil,
+			session.povRanges[index]
+		)
+	then
 		camera.CameraType = Enum.CameraType.Scriptable
 		camera.CFrame = CFrame.new(sample[1], sample[2] + sample[4], sample[3])
 			* CFrame.Angles(0, math.rad(-sample[5]), 0)
 			* CFrame.Angles(math.rad(sample[6]), 0, 0)
 	end
 	while session.nextEquip <= #session.equips and session.equips[session.nextEquip].t <= t do
-		equipHeld(session, session.equips[session.nextEquip], session.nextEquip > 1)
+		-- Arme en main au début d'un plan (ou changée avant la coupe) : posée sans piste Equip
+		equipHeld(session, session.equips[session.nextEquip], session.equips[session.nextEquip].t > segment.at + 1e-6)
 		session.nextEquip += 1
 	end
 	local held = session.viewmodel
@@ -411,113 +557,267 @@ local function render(session: Session, dt: number)
 		local kill = clip.kills[session.nextKill]
 		session.nextKill += 1
 		KillFeed.push(session.feed, HighlightClipRules.killFeedLine(clip, kill))
-		local actor = session.actors[kill.victimId]
+		-- Image si longue qu'elle a sauté la coupe : la ligne du kill feed reste, pas le corps d'un plan déjà fini
+		local actor = if kill.t >= segment.at then session.actors[kill.victimId] else nil
 		local wasVisible = actor ~= nil and actor.visible
 		if actor and not actor.visible then
 			-- Piste trouée à l'instant de la mort : le corps tombe de la dernière position connue juste avant
-			placeAtLastRow(actor, kill.t)
+			placeAtLastRow(session, actor, kill.t)
 		end
-		if actor and actor.visible then
+		local fell = actor ~= nil and actor.visible
+		if actor and fell then
 			local weapon = if type(kill.weapon) == "string" then kill.weapon else clip.weapon
 			DeathRagdoll.spawn(actor.model, kill.direction, weapon, kill.headshot, actor.velocity)
 			setVisible(actor, false)
-			actor.downAt = kill.t
+			actor.downAt = HighlightClipRules.sourceTime(clip.segments, kill.t)
+			session.bodies += 1
 		end
 		log(
 			string.format(
-				"kill à %.2f s : victime %d, figurant %s, %s",
+				"kill %d/%d à %.2f s (plan %d) : victime %d, figurant %s, %s",
+				session.nextKill - 1,
+				#clip.kills,
 				kill.t,
+				index,
 				kill.victimId,
 				if actor then "présent" else "absent",
-				if wasVisible then "visible" elseif actor and actor.downAt == kill.t then "repris" else "sans corps"
+				if wasVisible then "visible" elseif fell then "repris" else "sans corps"
 			)
 		)
 	end
 	local remaining = clip.duration - t
 	session.fade.BackgroundTransparency = math.clamp(math.min(t, remaining) / FADE, 0, 1)
+	session.cutVeil.BackgroundTransparency = 1 - cutDarkness(session, t)
 	if t >= clip.duration then
 		finish(session)
 	end
 end
 
--- Cette méthode permet de construire l'interface du clip lorsqu'il démarre : bandes noires du cadre cinéma, titre
--- « MEILLEURE ACTION » et nom du tireur, map du round suivant à droite (#721), kill feed vide (à l'échelle du HUD), voile
--- de fondu (noir d'abord).
-local function buildGui(clip: HighlightClipRules.Clip): (ScreenGui, Frame, KillFeed.Feed)
+-- Cette méthode permet de construire l'interface du clip lorsqu'il démarre, charte Podium (maquette T-Meilleure-Action,
+-- cotes 1080p) : bandes d'encre de 96 px en haut et 180 px en bas, pastille rouge « ● REPLAY » dans la bande du haut,
+-- bandeau jaune incliné en bas à gauche (« MEILLEURE ACTION », BOT, nom du tireur, arme et victime), map du round
+-- suivant à droite (#721), kill feed vide sous la bande du haut, voile de fondu (noir d'abord) et voile des coupes, sous
+-- toute l'interface (seule la vue du jeu passe au noir entre deux kills).
+local function buildGui(clip: HighlightClipRules.Clip): (ScreenGui, Frame, Frame, KillFeed.Feed)
 	local gui = UIKit.create("ScreenGui", {
 		Name = "HighlightClip",
 		IgnoreGuiInset = true,
 		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = 40,
 	}) :: ScreenGui
-	for _, top in { true, false } do
-		UIKit.frame({
-			Name = if top then "TopBar" else "BottomBar",
-			AnchorPoint = Vector2.new(0, if top then 0 else 1),
-			Position = UDim2.fromScale(0, if top then 0 else 1),
-			Size = UDim2.fromScale(1, BAR_HEIGHT),
-			BackgroundColor3 = C.Black,
-			Parent = gui,
-		})
-	end
-	local caption = UIKit.frame({
-		Name = "Caption",
+	local cutVeil = UIKit.frame({
+		Name = "CutVeil",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = C.Black,
 		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 32, 1, -16),
-		Size = UDim2.new(1, -64, BAR_HEIGHT, -16),
-		ZIndex = 2,
+		ZIndex = 0,
 		Parent = gui,
 	})
-	UIKit.accentLabel(caption, {
-		Name = "Title",
-		Text = "MEILLEURE ACTION",
-		Size = UDim2.new(1, 0, 0, 20),
+	local root = UIKit.podiumRoot(gui)
+	UIKit.frame({
+		Name = "TopBar",
+		BackgroundColor3 = PC.Ink,
+		Size = UDim2.new(1, 0, 0, TOP_BAR),
+		Parent = root,
 	})
-	local _, shadow = UIKit.shadowedText(caption, {
-		Name = "Killer",
-		Text = string.upper(clip.killerName),
-		FontFace = F.Display,
-		TextSize = 30,
-		TextColor3 = C.Bone,
-		Position = UDim2.fromOffset(0, 20),
-		Size = UDim2.new(1, 0, 0, 34),
+	UIKit.frame({
+		Name = "BottomBar",
+		BackgroundColor3 = PC.Ink,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, BOTTOM_BAR),
+		Parent = root,
+	})
+	-- Pastille « ● REPLAY » (rouge Éliminé), dans la bande du haut
+	local replay = UIKit.slant({
+		Name = "Replay",
+		Color = PC.Eliminated,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -REPLAY_RIGHT, 0, REPLAY_TOP),
+		Size = UDim2.fromOffset(2 * REPLAY_PAD, REPLAY_HEIGHT),
+		ZIndex = 2,
+		Parent = root,
+	})
+	local replayContent = UIKit.frame({
+		Name = "Content",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, REPLAY_HEIGHT),
 		ZIndex = 3,
-	}, 2)
-	shadow.ZIndex = 2
-	-- Map du round suivant (#721 : gagnante du vote), à droite dans la bande du bas, en miroir du titre
+		Parent = replay,
+	})
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, REPLAY_GAP),
+		Parent = replayContent,
+	})
+	local dot = UIKit.frame({
+		Name = "Dot",
+		BackgroundColor3 = PC.Text,
+		Size = UDim2.fromOffset(REPLAY_DOT, REPLAY_DOT),
+		LayoutOrder = 1,
+		ZIndex = 3,
+		Parent = replayContent,
+	})
+	UIKit.create("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = dot })
+	local replayLabel = UIKit.podiumText({
+		Name = "Label",
+		Text = "",
+		css = REPLAY_CSS,
+		kind = "display",
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, REPLAY_HEIGHT),
+		LayoutOrder = 2,
+		ZIndex = 3,
+		Parent = replayContent,
+	})
+	Locale.apply(replayLabel, "REPLAY")
+	UIKit.fitWidth(replay, replayContent, 2 * REPLAY_PAD)
+
+	-- Bandeau jaune incliné en bas à gauche (pied à x 0), légende d'encre posée dessus
+	local banner = UIKit.frame({
+		Name = "Banner",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, BANNER_HEIGHT),
+		ZIndex = 2,
+		Parent = root,
+	})
+	UIKit.tiltedBand(banner, {
+		name = "Slab",
+		left = 0,
+		width = BANNER_WIDTH,
+		angle = UITheme.Podium.Skew,
+		color = PC.Signal,
+		zIndex = 2,
+	})
+	local victims = {}
+	local killerIsBot = false
+	for _, kill in clip.kills do
+		local line = HighlightClipRules.killFeedLine(clip, kill)
+		killerIsBot = line.killerIsBot
+		table.insert(victims, { name = line.victim, isBot = line.victimIsBot })
+	end
+	local caption = RoundEndRules.caption(clip.killerName, killerIsBot, clip.weapon, victims)
+	local title = UIKit.podiumText({
+		Name = "Title",
+		Text = "",
+		css = TITLE_CSS,
+		kind = "display",
+		TextColor3 = PC.Ink,
+		Position = UDim2.new(0, CAPTION_LEFT, 1, -BOTTOM_BAR_TEXT_TOP),
+		Size = UDim2.fromOffset(BANNER_WIDTH, TITLE_HEIGHT),
+		ZIndex = 4,
+		Parent = root,
+	})
+	Locale.apply(title, "MEILLEURE ACTION")
+	-- Ligne du nom : BOT, nom (Oswald 108) puis arme et victime, alignés sur le pied des lettres
+	local nameRow = UIKit.frame({
+		Name = "NameRow",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, CAPTION_LEFT, 1, -NAME_ROW_BOTTOM),
+		Size = UDim2.fromOffset(BANNER_WIDTH, NAME_HEIGHT),
+		ZIndex = 4,
+		Parent = root,
+	})
+	UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Bottom,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, NAME_GAP),
+		Parent = nameRow,
+	})
+	local parts = {
+		{
+			name = "Kicker",
+			text = caption.kicker,
+			css = KICKER_CSS,
+			kind = "body",
+			font = PF.BodyBold,
+			drop = KICKER_DROP,
+		},
+		{ name = "Killer", text = caption.name, css = NAME_CSS, kind = "display", font = PF.Display, drop = 0 },
+		{ name = "Detail", text = "", css = DETAIL_CSS, kind = "display", font = PF.DisplaySemi, drop = DETAIL_DROP },
+	}
+	for order, part in parts do
+		if part.text == nil then
+			continue
+		end
+		local height = PodiumRules.lineHeight(part.css, part.kind :: any)
+		-- Cadre à la hauteur du texte, remonté de `drop` px pour poser son pied sur celui du nom
+		local holder = UIKit.frame({
+			Name = part.name,
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(0, height + part.drop),
+			LayoutOrder = order,
+			ZIndex = 4,
+			Parent = nameRow,
+		})
+		-- Nom du tueur (x 1,57) : lettres en image au-delà de 100 px (#803)
+		local makeText: ({ [string]: any }) -> TextLabel = if part.name == "Killer"
+			then UIKit.podiumTitle
+			else UIKit.podiumText
+		local label = makeText({
+			Name = "Text",
+			Text = part.text,
+			css = part.css,
+			kind = part.kind,
+			FontFace = part.font,
+			TextColor3 = PC.Ink,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, height),
+			ZIndex = 4,
+			Parent = holder,
+		})
+		if part.name == "Detail" then
+			Locale.apply(label, caption.detail, caption.detailArgs)
+		end
+		UIKit.fitWidth(holder, label, 0)
+	end
+	-- Map du round suivant (#721 : gagnante du vote), à droite dans la bande du bas
 	local nextName = MapSelection.nextName()
 	if nextName then
-		local nextCaption = UIKit.frame({
+		local nextLabel = UIKit.podiumText({
+			Name = "NextTitle",
+			Text = "",
+			css = NEXT_TITLE_CSS,
+			kind = "display",
+			FontFace = PF.DisplaySemi,
+			TextColor3 = PC.Text2,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -NEXT_RIGHT, 1, -NEXT_TOP_FROM_BOTTOM),
+			Size = UDim2.fromOffset(600, NEXT_TITLE_HEIGHT),
+			ZIndex = 4,
+			Parent = root,
+		})
+		Locale.apply(nextLabel, "PROCHAINE MAP")
+		UIKit.podiumTitle({
 			Name = "NextMap",
-			BackgroundTransparency = 1,
-			AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, -32, 1, -16),
-			Size = UDim2.new(0.5, -32, BAR_HEIGHT, -16),
-			ZIndex = 2,
-			Parent = gui,
-		})
-		UIKit.accentLabel(nextCaption, {
-			Name = "Title",
-			Text = "PROCHAINE MAP",
-			TextXAlignment = Enum.TextXAlignment.Right,
-			Size = UDim2.new(1, 0, 0, 20),
-		})
-		local _, nextShadow = UIKit.shadowedText(nextCaption, {
-			Name = "MapName",
 			Text = string.upper(nextName),
-			FontFace = F.Display,
-			TextSize = 30,
-			TextColor3 = C.Bone,
+			css = NEXT_NAME_CSS,
+			kind = "display",
 			TextXAlignment = Enum.TextXAlignment.Right,
-			Position = UDim2.fromOffset(0, 20),
-			Size = UDim2.new(1, 0, 0, 34),
-			ZIndex = 3,
-		}, 2)
-		nextShadow.ZIndex = 2
+			AnchorPoint = Vector2.new(1, 0),
+			-- Remonté de NEXT_NAME_LIFT : marge de la ligne Roblox au-dessus des capitales (mesuré)
+			Position = UDim2.new(1, -NEXT_RIGHT, 1, -NEXT_TOP_FROM_BOTTOM + NEXT_TITLE_HEIGHT - NEXT_NAME_LIFT),
+			Size = UDim2.fromOffset(800, NEXT_NAME_HEIGHT),
+			ZIndex = 4,
+			Parent = root,
+		})
 	end
-	local feed =
-		KillFeed.mount(UIKit.scaledRoot(gui, true), UDim2.new(1, -FEED_MARGIN_RIGHT, BAR_HEIGHT, FEED_MARGIN_TOP))
+	local feed = KillFeed.mount(
+		UIKit.scaledRoot(gui, true, true),
+		UDim2.new(1, -FEED_MARGIN_RIGHT, 0, TOP_BAR + FEED_MARGIN_TOP),
+		true
+	)
 	local fade = UIKit.frame({
 		Name = "Fade",
 		Size = UDim2.fromScale(1, 1),
@@ -526,7 +826,7 @@ local function buildGui(clip: HighlightClipRules.Clip): (ScreenGui, Frame, KillF
 		ZIndex = 10,
 		Parent = gui,
 	})
-	return gui, fade, feed
+	return gui, fade, cutVeil, feed
 end
 
 -- Cette méthode permet de savoir si un clip est en cours de lecture lorsque l'état du jeu change.
@@ -561,7 +861,7 @@ function HighlightPlayer.play(clip: HighlightClipRules.Clip, onDone: () -> ())
 		task.spawn(onDone)
 		return
 	end
-	local gui, fade, feed = buildGui(clip)
+	local gui, fade, cutVeil, feed = buildGui(clip)
 	gui.Parent = playerGui
 	local folder = Instance.new("Folder")
 	folder.Name = "HighlightReplay"
@@ -573,6 +873,11 @@ function HighlightPlayer.play(clip: HighlightClipRules.Clip, onDone: () -> ())
 		folder = folder,
 		gui = gui,
 		fade = fade,
+		cutVeil = cutVeil,
+		povRanges = HighlightClipRules.rowRanges(clip.segments, HighlightClipRules.POV_HZ),
+		actorRanges = HighlightClipRules.rowRanges(clip.segments, HighlightClipRules.ACTOR_HZ),
+		segment = 1,
+		bodies = 0,
 		feed = feed,
 		equips = HighlightClipRules.equipTimeline(clip),
 		nextEquip = 1,
@@ -635,14 +940,16 @@ function HighlightPlayer.play(clip: HighlightClipRules.Clip, onDone: () -> ())
 		end
 		log(
 			string.format(
-				"lecture : %s, %.1f s, %d/%d figurant(s), viewmodel(s) %s, %d changement(s) d'arme, POV %s",
+				"lecture : %s, %.1f s en %d plan(s), %d kill(s) annoncé(s), %d/%d figurant(s), viewmodel(s) %s, %d entrée(s) d'arme, POV %s",
 				clip.killerName,
 				clip.duration,
+				#clip.segments,
+				#clip.kills,
 				built,
 				#clip.actors,
 				if #weapons > 0 then table.concat(weapons, ", ") else "aucun",
 				#session.equips - 1,
-				if clip.degraded then "serveur" else "du client"
+				if clip.degraded then "serveur (au moins en partie)" else "du client"
 			)
 		)
 		render(session, 0)

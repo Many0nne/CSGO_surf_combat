@@ -11,6 +11,8 @@ local HUDState = {}
 export type Snapshot = {
 	gameState: string,
 	menuOpen: boolean,
+	-- Vue du menu en partie (« closed », « main », « settings ») ; nil tant qu'il ne s'est jamais ouvert
+	menuView: string?,
 	scoped: boolean,
 	replay: boolean,
 	-- HUD masqué par le joueur (touche `hudKey`, HudToggle) : état de session, remis à false au retour au menu
@@ -80,6 +82,12 @@ end
 -- pose ou retire sa surcouche.
 function HUDState.setMenuOpen(isOpen: boolean)
 	set("menuOpen", isOpen)
+end
+
+-- Cette méthode permet de signaler la vue du menu en partie (« closed », accueil « main », Réglages « settings ») et
+-- son ouverture en un seul instantané lorsque InGameMenu change de vue.
+function HUDState.setMenuView(view: string)
+	setFields({ menuOpen = view ~= "closed", menuView = view })
 end
 
 -- Cette méthode permet de signaler la lunette affichée ou refermée lorsque ScopeOverlay change de visibilité.

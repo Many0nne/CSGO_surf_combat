@@ -297,8 +297,13 @@ end
 -- Cette méthode permet de suivre le cycle du regard d'un bot en combat lorsqu'il voit une cible (#141, sans tir avant
 -- #143) : il se tourne vers elle dès qu'il la voit, tire après REACTION_TIME puis COMBAT_AIM_TIME (seenFor : temps
 -- depuis qu'il la voit), puis rend son regard à sa course pendant COMBAT_COOLDOWN (sinceShot : temps depuis le
--- dernier tir, nil si aucun). Renvoie (regarde la cible, tire maintenant).
-function BotBehaviorRules.combatGaze(seenFor: number, sinceShot: number?): (boolean, boolean)
+-- dernier tir, nil si aucun). Au couteau (melee, #706), regard gardé sur la cible et coup dès REACTION_TIME passé :
+-- la cadence de l'arme espace les coups. Renvoie (regarde la cible, tire maintenant).
+function BotBehaviorRules.combatGaze(seenFor: number, sinceShot: number?, melee: boolean?): (boolean, boolean)
+	if melee then
+		-- Contact bref (bhop) : ni la visée de l'AWP ni sa pause de COMBAT_COOLDOWN, sinon aucun coup ne part (#706)
+		return true, seenFor >= BotConfig.REACTION_TIME
+	end
 	if sinceShot and sinceShot < BotConfig.COMBAT_COOLDOWN then
 		return false, false
 	end
