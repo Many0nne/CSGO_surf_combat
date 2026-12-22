@@ -19,11 +19,10 @@ MARK_BOX = (320, 680, 500, 840)  # toile, face A : petite marque « K » gravée
 BEVEL_NX = (0.955, 0.985)  # |normale x| : en dessous le texel est sur un biseau, au-dessus sur le plat
 BEVEL_BONE = 0.6  # part d'ivoire sur le biseau fin du creux, poli (M9 : 0,6)
 OUTER_BONE = 0.15  # large biseau de la courbe extérieure : même anodisation que le plat, à peine éclaircie (0,6 : bande rose)
-# Anneau : la garde de la M9 (rampe à 0,82) paraît noire en jeu sur un si petit volume. Bleu-violet, marbrage moins
-# profond, puis éclairci vers RING_LIGHT : en métal, la couleur est le reflet, seule une teinte claire le remonte.
+# Anneau : en métal comme le reste. La garde de la M9 (rampe à 0,82) paraît noire en jeu sur un si petit volume : bleu-violet,
+# marbrage moins profond, teinte tirée vers RING_LIGHT. Pas moins métallique : la part diffuse le rend lavande pâle sur planche.
 RING_V, RING_SHADE = 0.78, 0.6
-RING_LIGHT, RING_LIFT = np.array([150, 125, 255]) / 255, 0.8
-RING_METAL = 0.3  # en métal pur il ne reflète que le ciel sombre de la map ; en partie diffus, sa teinte reçoit la lumière
+RING_LIGHT, RING_LIFT = np.array([140, 115, 255]) / 255, 0.95
 BEVEL_REACH = 120  # toile : un biseau longe le contour ; la gorge du talon, plus loin, n'en est pas un
 
 
@@ -65,6 +64,6 @@ def paint(kn):
 
 	ring = ms.sunset_color(np.clip(RING_V + sw * 0.4, 0, 1), RING_SHADE + (1 - RING_SHADE) * lum, veins)
 	ring = mix(ring, RING_LIGHT * (0.55 + 0.45 * lum[..., None]), RING_LIFT)
-	c.paint(c.piece["Frame"], ring, 0.08, RING_METAL, detail=0.4, ao=0.5)
+	c.paint(c.piece["Frame"], ring, 0.08, 1, detail=0.4, ao=0.5)
 
 	c.height = (brush * (0.25 + 0.4 * inner) * c.piece["Blade"]).astype(np.float32)

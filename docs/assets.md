@@ -992,8 +992,8 @@ Chaîne dans `assets/karambit_knife/skins/` ; cartes d'un skin (`BLADE_*.png`) d
 - **COUCHANT** (`couchant.py`, port de celui de la M9) : rampe entre x 361 et la pointe. Le mesh a deux biseaux (large
   sur la courbe extérieure, fin dans le creux), pris sur `|normale x|` près du contour (la gorge du talon n'en est pas un).
   Seul le biseau du creux est poli clair : le large, traité pareil, faisait une bande rose unie. L'anneau peint comme la
-  garde de la M9 est presque noir en jeu : il est éclairci et peu métallique (0,3). En métal pur, même teinte claire, il
-  ne gagnait que 20 à 30 % de luminance (le métal ne reflète que le ciel sombre de la map).
+  garde de la M9 est presque noir en jeu : teinte tirée vers un bleu-violet clair, en métal. Peu métallique (0,3), il gagnait
+  en jeu mais devenait lavande pâle et plastique sur la planche (éclairage plus fort) : juger les deux.
 - **Comparer deux couteaux sur planche** : remettre la M9 dans le repère du karambit (x épaisseur, +y pointe) avant le
   rendu ; sinon leurs plats reflètent des parties différentes de l'HDRI et l'un paraît bien plus sombre.
 - **Essai en jeu sans publier** (mode Edit) : meshs en `EditableMesh` (`CreateMeshPartAsync`), cartes en `EditableImage`
