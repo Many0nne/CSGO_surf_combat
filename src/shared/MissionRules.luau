@@ -293,6 +293,16 @@ local function all(missions: Missions, test: (Mission) -> boolean): boolean
 	return true
 end
 
+-- Cette méthode permet de savoir si une mission a avancé le jour des compteurs lorsque ce jour se ferme.
+local function hasPlayed(missions: Missions): boolean
+	for _, n in missions.counts do
+		if n > 0 then
+			return true
+		end
+	end
+	return false
+end
+
 -- Cette méthode permet de passer au jour `day` lorsqu'il est plus récent que celui des compteurs : remise à zéro, et ce
 -- qui était fini sans être récupéré (« Se connecter » et la caisse des trois compris) ajouté à `owed`. Pure : rend les
 -- missions et `rewardDay` à jour ; un jour passé (serveur en retard) ne change rien.
@@ -302,8 +312,9 @@ function MissionRules.advance(raw: any, rewardDay: number, day: number): (Missio
 		return missions, rewardDay
 	end
 	local owed = table.clone(missions.owed)
-	-- Jour 0 : jamais joué une mission, rien à verser
-	if missions.day > 0 then
+	-- Rien à verser pour un jour sans avancée : un versement d'office ouvre le jour suivant sans que le joueur ait joué, et
+	-- « Se connecter », toujours faite, serait sinon versée à chaque visite sans un clic
+	if hasPlayed(missions) then
 		local allDone, allClaimed = true, true
 		for _, mission in MissionRules.ofDay(missions.day) do
 			local done = countOf(missions, mission) >= mission.target

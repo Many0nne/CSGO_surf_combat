@@ -62,7 +62,7 @@ local currentPage: Page = MainMenu.LANDING
 local noticeGeneration = 0
 -- Solde affiché (#616, #731) : figé pendant le vol des billets d'une récompense, puis compté jusqu'à la valeur reçue
 local balanceScale: UIScale?
-local balanceHeld = false
+local balanceHolds = 0 -- récompenses demandées dont les billets ne sont pas encore arrivés
 local balanceShown: number? = nil
 local balanceLatest: number? = nil
 local balanceCount = 0
@@ -107,7 +107,7 @@ local function bindBalance()
 	end
 	LocalWallet.observe(function(balance: number?)
 		balanceLatest = balance
-		if not balanceHeld then
+		if balanceHolds == 0 then
 			balanceCount += 1
 			paintBalance(balance)
 		end
@@ -118,13 +118,17 @@ end
 -- Cette méthode permet de figer le solde affiché lorsque la récompense d'une mission est demandée (l'attribut arrive avant
 -- la réponse du serveur, les jetons doivent l'apporter).
 local function holdBalance()
-	balanceHeld = true
+	balanceHolds += 1
 end
 
 -- Cette méthode permet de rendre le solde affiché lorsque les jetons arrivent (`animate` : compte jusqu'au nouveau
--- montant en BALANCE_COUNT_TIME) ou que la récupération échoue (valeur posée tout de suite).
+-- montant en BALANCE_COUNT_TIME) ou que la récupération échoue (valeur posée tout de suite) ; encore figé si une autre
+-- récompense a été demandée entre-temps : c'est elle qui le rendra.
 local function releaseBalance(animate: boolean)
-	balanceHeld = false
+	balanceHolds = math.max(balanceHolds - 1, 0)
+	if balanceHolds > 0 then
+		return
+	end
 	balanceCount += 1
 	local generation = balanceCount
 	local from, to = balanceShown, balanceLatest

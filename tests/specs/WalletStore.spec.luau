@@ -2021,6 +2021,44 @@ return function(T, Loader)
 			T.expectEqual(storedBalance(ds, 1), 15000)
 		end)
 
+		T.it("versée d'office puis connexions sans jouer ni cliquer : rien de plus les jours suivants", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			onDayOf(sched, "kills")
+			local alice = server.join(1)
+			for _ = 1, 10 do
+				kill(server, sched, alice, nil, 0)
+			end
+			server.leave(alice)
+			for _ = 1, 3 do
+				sched.advance(1)
+				sched.epoch += 86400
+				server.leave(server.join(1))
+				T.expectEqual(storedBalance(ds, 1), 15000)
+			end
+		end)
+
+		T.it("clic pendant le versement d'office de la veille : attend son tour, payé", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			onDayOf(sched, "kills")
+			local alice = server.join(1)
+			for _ = 1, 10 do
+				kill(server, sched, alice, nil, 0)
+			end
+			sched.advance(60)
+			sched.epoch += 86400
+			ds.latency = 2
+			sched.task.spawn(server.Missions.settle, alice)
+			local state = claim(server, sched, alice, "login")
+			T.expectEqual(state.done, false, "en attente, pas refusé")
+			sched.advance(60)
+			T.expectEqual(state.reply.ok, true)
+			T.expectEqual(storedBalance(ds, 1), 25000, "la veille une fois, puis aujourd'hui")
+		end)
+
 		T.it("minuit en pleine session : avancées des deux jours gardées chacune à son jour", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)

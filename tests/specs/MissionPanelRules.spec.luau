@@ -49,6 +49,13 @@ return function(T, Loader)
 			T.expect(small[1].mission.kind ~= "login" and small[2].mission.kind ~= "login")
 		end)
 
+		T.it("réponse à RÉCUPÉRER : refusée mais payée (minuit passé), pas un échec", function()
+			T.expect(Rules.gavePayout({ ok = false, reason = "unknown", dollars = 5000, xp = 100, crates = 0 }))
+			T.expect(Rules.gavePayout({ ok = false, dollars = 0, xp = 0, crates = 1 }))
+			T.expect(not Rules.gavePayout({ ok = false, reason = "claimed" }))
+			T.expect(not Rules.gavePayout({}))
+		end)
+
 		T.it("avancée écrite, coche une fois finie, rappel si une récompense attend", function()
 			local list = entries()
 			T.expectEqual(list[1].state, "ready", "se connecter")

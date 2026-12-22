@@ -334,6 +334,17 @@ return function(T, Loader)
 			T.expectEqual(acc.wallet.rewardDay, DAY, "se connecter du nouveau jour reste à récupérer")
 		end)
 
+		T.it("versement d'office puis visites sans jouer : « Se connecter » n'est pas versée toute seule", function()
+			local acc = Rules.pay(account(finished(DAY)), nil, DAY + 1)
+			for day = DAY + 2, DAY + 4 do
+				T.expect(not Rules.hasOwed(acc.missions, acc.wallet.rewardDay, day), "jour " .. day)
+				local none, reason = Rules.pay(acc, nil, day)
+				T.expectEqual(none, nil)
+				T.expectEqual(reason, "nothing")
+			end
+			T.expectEqual(acc.wallet.dollars, 20000)
+		end)
+
 		T.it("déjà récupérées en partie : seul le reste est dû", function()
 			local today = Rules.ofDay(DAY)
 			local acc = Rules.pay(account(finished(DAY)), "login", DAY)

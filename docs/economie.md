@@ -389,7 +389,8 @@ Remplacent la récompense du jour (#616), devenue la mission « Se connecter ».
   d'office** (`missions.owed`) à la connexion suivante, au passage de minuit ou avec la récompense suivante ; minuit
   UTC tombe en pleine soirée en Amérique, et un joueur qui enchaîne les rounds ne repasse pas par le menu. « Se
   connecter » est versée aussi si une autre mission a avancé ce jour-là ; un jour où le joueur n'a fait que passer sans
-  cliquer est perdu, comme avant.
+  cliquer est perdu, comme avant. Piège : le versement d'office enregistre le jour en cours sans que le joueur ait joué ;
+  `MissionRules.advance` exige donc une avancée, sinon « Se connecter » serait versée à chaque visite suivante.
 - Pas de remplacement d'une mission (version suivante) ; missions de la semaine : #841.
 - Interrupteurs : missions coupées avec les gains (`EARNING_ENABLED`) ; caisse des trois coupée avec le shop
   (`SHOP_ENABLED`), les dollars et l'XP restent. Rien sur un serveur d'entraînement (ni avancée, ni récompense).

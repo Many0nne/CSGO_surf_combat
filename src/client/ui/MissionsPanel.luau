@@ -87,6 +87,7 @@ end
 -- l'activer : `paint` n'est appelé que lorsqu'il est affiché, et une fois à l'activation.
 local function follow(frame: Frame, paint: () -> ()): (boolean) -> ()
 	local active = false
+	-- Cette méthode permet de redessiner le panneau lorsque ce qu'il montre change et qu'il est affiché.
 	local function refresh()
 		if active then
 			paint()
@@ -322,7 +323,7 @@ function MissionsPanel.tiles(
 			end
 			if type(answer.crates) == "number" and answer.crates > 0 then
 				notice(CRATE_NOTICE, nil, true)
-			elseif answer.ok ~= true then
+			elseif answer.ok ~= true and not Rules.gavePayout(answer) then
 				notice(REFUSALS[answer.reason] or REFUSAL_DEFAULT)
 			end
 			origin:Destroy()

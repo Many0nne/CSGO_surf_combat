@@ -79,6 +79,17 @@ function MissionPanelRules.anyReady(entries: { MissionRules.Entry }): boolean
 	return false
 end
 
+-- Cette méthode permet de savoir si la réponse du serveur à RÉCUPÉRER a versé quelque chose : après minuit UTC, la mission
+-- de la veille est refusée mais payée avec les jours passés, et un message d'erreur serait faux.
+function MissionPanelRules.gavePayout(answer: { [string]: any }): boolean
+	for _, field in { "dollars", "xp", "crates" } do
+		if type(answer[field]) == "number" and answer[field] > 0 then
+			return true
+		end
+	end
+	return false
+end
+
 -- Cette méthode permet d'écrire l'avancée d'une mission dans une liste : « 4 / 10 », ou une coche une fois finie.
 function MissionPanelRules.countText(entry: MissionRules.Entry): string
 	return if entry.state == "open" then string.format("%d / %d", entry.count, entry.mission.target) else "✓"

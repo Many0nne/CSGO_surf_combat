@@ -1742,6 +1742,9 @@ end
 
 function RoundHUD.hide()
 	resultShown = false
+	if resultMissions then
+		resultMissions.setActive(false)
+	end
 	if gui then
 		gui.Enabled = false
 		applyTimerLayer()

@@ -6,7 +6,8 @@
 -- fois, additionnée entre deux serveurs). Rien sur un serveur d'entraînement ; une manche AFK (#401) ne compte pas.
 -- Récompense (remote `ClaimMission`, RemoteFunction, id de la mission) : une transaction décidée sur l'enregistrement
 -- stocké, donc donnée une seule fois ; une demande en vol par joueur. Ce qui était fini la veille sans être récupéré est
--- versé tout seul (`settle`) au chargement, au passage de minuit UTC ou avec la récompense suivante.
+-- versé tout seul (`settle`) au chargement, au passage de minuit UTC ou avec la récompense suivante ; un clic pendant ce
+-- versement attend son tour (InventoryStore.transact) au lieu d'être refusé.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -178,15 +179,9 @@ local function pay(o: Options, player: Player, id: string?): (string, any)
 	return status, result
 end
 
--- Cette méthode permet de réserver le tour d'un joueur pendant une écriture de récompense, puis de le rendre toujours ;
--- nil si une demande est déjà en vol.
-local function exclusive(player: Player, fn: () -> (string, any)): (string?, any)
-	if inFlight[player] then
-		return nil, nil
-	end
-	inFlight[player] = true
-	local ok, status, result = pcall(fn)
-	inFlight[player] = nil
+-- Cette méthode permet d'écrire les récompenses dues (cf. `pay`) sans que son erreur ne remonte ; `failed` si elle échoue.
+local function safePay(o: Options, player: Player, id: string?): (string, any)
+	local ok, status, result = pcall(pay, o, player, id)
 	if not ok then
 		warn("[MissionService] récompense en erreur pour", player.Name, ":", status)
 		return "failed", nil
@@ -201,12 +196,13 @@ function MissionService.claim(player: Player, id: string): Reply
 	if not o then
 		return { ok = false, reason = EconomyRules.DISABLED_REASON }
 	end
-	local status, result = exclusive(player, function()
-		return pay(o, player, id)
-	end)
-	if not status then
+	if inFlight[player] then
 		return { ok = false, reason = "busy" }
-	elseif status == "ok" then
+	end
+	inFlight[player] = true
+	local status, result = safePay(o, player, id)
+	inFlight[player] = nil
+	if status == "ok" then
 		if type(result) ~= "table" then
 			-- Écrite par un essai signalé en échec : versée, montants inconnus (les attributs publiés font foi)
 			return { ok = true }
@@ -233,9 +229,7 @@ function MissionService.settle(player: Player)
 		return
 	end
 	if MissionRules.hasOwed(missions, rewardDay :: number, EconomyRules.day(os.time())) then
-		exclusive(player, function()
-			return pay(o, player, nil)
-		end)
+		safePay(o, player, nil)
 	end
 end
 

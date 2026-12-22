@@ -68,7 +68,7 @@ avoir à lancer le jeu. Direction artistique et construction de chaque écran : 
 - **Hitmarker et effet de kill** : non capturés (trop brefs pour une rafale de captures, ~4 images/s ; deux essais le
   2026-12-16).
 - **Élimination par un adversaire** à jour, fin de round gagnée par le joueur (bande rouge d'impact).
-- **Écran de chargement, récompense du jour, tutoriel jouable, mode entraînement, chat ouvert, prison de Ski2,
+- **Écran de chargement, missions du jour, tutoriel jouable, mode entraînement, chat ouvert, prison de Ski2,
   onglet TENUE** : non capturés.
 - **Shop et caisses** : masqués depuis #744.
 - **Affichage des touches en mode `full`**, viseur par défaut : il aurait fallu changer les réglages enregistrés du
