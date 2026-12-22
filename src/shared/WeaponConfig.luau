@@ -163,12 +163,13 @@ WeaponConfig.Weapons = {
 		-- Prise inversée reprise du viewmodel (#695, A1) : le manche traverse le poing (axe Z de la main), anneau côté
 		-- pouce (en haut), lame sous le poing et recourbée vers l'avant ; couteau avancé de 0,45 au bout des doigts. Rotation =
 		-- avant-bras fin → main R15 (X → -Z, Y → Y, Z → X) appliquée à la prise du viewmodel (assets/karambit_viewmodel).
+		-- Position : celle de l'ancien modèle, plus l'écart entre les centres des deux `Handle` (le manche ne bouge pas).
 		ThirdPerson = {
 			Scale = 1,
 			Grip = CFrame.new(
-				0,
-				-0.45,
-				-0.2,
+				-0.00393,
+				-0.43413,
+				-0.19277,
 				-0.99503,
 				-0.09851,
 				-0.01482,

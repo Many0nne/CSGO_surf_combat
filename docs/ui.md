@@ -275,11 +275,11 @@ Logique inchangée : textes à touches recomposés (`InfosRules`, `InfosContext`
 et limites serveur (`FeedbackService`).
 
 - **Infos** (`InfosScreen`) : « INFOS · Tout sur Surf FFA » ; rubriques de 87 px tous les 96 (Oswald 600 32) :
-  COMMANDES (« n raccourcis »), CRÉDITS (« Physique »), À PROPOS (« Discord ») ; carte « SURF FFA · COMBAT DE SURF » à
+  COMMANDES (« n raccourcis »), CRÉDITS (« Physique, modèles 3D »), À PROPOS (« Discord ») ; carte « SURF FFA · COMBAT DE SURF » à
   filet jaune en bas de la colonne. Panneau 918 px (ancré à droite 60, haut 144, bas 36). COMMANDES : toutes les lignes
   du jeu (12 aujourd'hui : la maquette en montre 8, sans molette, HUD, classement ni menu), keycap à gauche dans une
   colonne de 210 px, action en Roboto 700 24 ; lignes de 84 px réduites pour tenir sans défilement
-  (`PodiumRules.fitRows`, 62 px pour 12, 56 au moins). CRÉDITS : carte à filet vert « PHYSIQUE » + la phrase du jeu.
+  (`PodiumRules.fitRows`, 62 px pour 12, 56 au moins). CRÉDITS : une carte à filet vert par crédit (`CREDITS`), « PHYSIQUE » puis « MODÈLES 3D » (auteurs CC BY, #695, #842).
   À PROPOS : la phrase du jeu, puis l'adresse du Discord en texte sélectionnable (`TextBox` non éditable) : Roblox
   n'ouvre pas de lien externe, pas de bouton « REJOINDRE LE DISCORD » (décision de l'utilisateur).
 - **Apprendre** (`LearnScreen`) : « APPRENDRE · Le bhop en 3 temps » ; trois étapes (numéro incliné 81 px, titre

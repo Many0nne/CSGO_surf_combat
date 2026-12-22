@@ -2,7 +2,7 @@
 -- d'encre opaque ; colonne à gauche (INFOS · Tout sur Surf FFA, une ligne par rubrique : COMMANDES, CRÉDITS, À PROPOS,
 -- la rubrique ouverte en jaune ; carte SURF FFA · COMBAT DE SURF en bas) ; grand bloc vert « INFOS » à droite, panneau
 -- opaque à coin coupé posé dessus avec la rubrique : lignes « touche en keycap → action » (COMMANDES, composées depuis
--- KeyBindings et les réglages du joueur, #290), carte PHYSIQUE (CRÉDITS), Discord (À PROPOS). L'explication du bhop et
+-- KeyBindings et les réglages du joueur, #290), cartes PHYSIQUE et MODÈLES 3D (CRÉDITS), Discord (À PROPOS). L'explication du bhop et
 -- sa démo sont dans l'écran Apprendre (#285, LearnScreen).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -54,7 +54,7 @@ local KEY_CSS = 20
 local ACTION_CSS = 24
 local RULE = 1.5
 local RULE_TRANSPARENCY = 0.92
--- CRÉDITS : carte à filet vert ; À PROPOS : phrase et adresse du Discord
+-- CRÉDITS : une carte à filet vert par crédit ; À PROPOS : phrase et adresse du Discord
 local CREDIT_PAD = 33
 local CREDIT_LABEL_CSS = 20
 local CREDIT_TEXT_CSS = 33
@@ -63,16 +63,36 @@ local CREDIT_TEXT_CSS = 33
 local CREDIT_LABEL_HEIGHT = 30
 local CREDIT_TEXT_HEIGHT = 44
 local CREDIT_HEIGHT = 2 * CREDIT_PAD + CREDIT_LABEL_HEIGHT + 12 + CREDIT_TEXT_HEIGHT
+-- Ligne d'appoint d'un crédit (licence, adresse) sous son texte, et écart entre deux cartes
+local CREDIT_DETAIL_CSS = 22
+local CREDIT_DETAIL_HEIGHT = 32
+local CREDIT_GAP = 24
 local ABOUT_TEXT_CSS = 33
 local ABOUT_ADDRESS_CSS = 26
 local SLAB_WORD = "INFOS"
 local DISCORD = "discord.gg/ZwWrnVG2ar"
 
+-- Crédits affichés. Un modèle CC BY doit citer titre, auteur, licence et modifications (SOURCE.md de son asset)
+type Credit = { label: string, text: string, detail: string? }
+local CREDITS: { Credit } = {
+	{ label = "PHYSIQUE", text = "Physique inspirée du Source SDK (surf de CS:GO)." },
+	{
+		label = "MODÈLES 3D",
+		text = "« Karambit CS:GO » par Davidgnl7, modifié.",
+		detail = "Licence CC BY 4.0 · sketchfab.com/Davidgnl7",
+	},
+	{
+		label = "MODÈLES 3D",
+		text = "« Butterfly Knife NOX Balisong »",
+		detail = "Par Frobin_G, modifié · CC BY 4.0 · sketchfab.com/frobin",
+	},
+}
+
 -- Rubriques de la colonne, dans l'ordre de la maquette ; `sub` : texte d'appoint à droite de la ligne
 type Section = { title: string, sub: string?, kind: "keys" | "credits" | "about" }
 local SECTIONS: { Section } = {
 	{ title = "COMMANDES", kind = "keys" },
-	{ title = "CRÉDITS", sub = "Physique", kind = "credits" },
+	{ title = "CRÉDITS", sub = "Physique, modèles 3D", kind = "credits" },
 	{ title = "À PROPOS", sub = "Discord", kind = "about" },
 }
 
@@ -151,12 +171,15 @@ local function renderKeys()
 	InfosContext.apply(rows[1].sub, "{n} raccourcis", { n = #list })
 end
 
--- Cette méthode permet de remplir CRÉDITS (carte PHYSIQUE à filet vert) lorsque la rubrique s'affiche.
-local function renderCredits()
+-- Cette méthode permet de poser la carte d'un crédit (filet vert, libellé, texte, ligne d'appoint éventuelle) à la hauteur
+-- `top` lorsque CRÉDITS s'affiche ; renvoie la hauteur de la carte.
+local function addCredit(credit: Credit, top: number): number
+	local height = CREDIT_HEIGHT + (if credit.detail then CREDIT_DETAIL_HEIGHT else 0)
 	local card = UIKit.frame({
 		Name = "Credit",
 		BackgroundColor3 = PC.Card,
-		Size = UDim2.fromOffset(CONTENT_WIDTH, CREDIT_HEIGHT),
+		Position = UDim2.fromOffset(0, top),
+		Size = UDim2.fromOffset(CONTENT_WIDTH, height),
 		Parent = content,
 	})
 	UIKit.frame({
@@ -167,7 +190,7 @@ local function renderCredits()
 	})
 	addText({
 		Name = "Label",
-		Text = "PHYSIQUE",
+		Text = credit.label,
 		css = CREDIT_LABEL_CSS,
 		kind = "display",
 		FontFace = PF.DisplaySemi,
@@ -178,13 +201,36 @@ local function renderCredits()
 	})
 	addText({
 		Name = "Text",
-		Text = "Physique inspirée du Source SDK (surf de CS:GO).",
+		Text = credit.text,
 		css = CREDIT_TEXT_CSS,
 		FontFace = PF.BodyBold,
 		Position = UDim2.fromOffset(CARD_RULE + CREDIT_PAD, CREDIT_PAD + CREDIT_LABEL_HEIGHT + 12),
 		Size = UDim2.new(1, -(CARD_RULE + 2 * CREDIT_PAD), 0, CREDIT_TEXT_HEIGHT),
 		Parent = card,
 	})
+	if credit.detail then
+		addText({
+			Name = "Detail",
+			Text = credit.detail,
+			css = CREDIT_DETAIL_CSS,
+			TextColor3 = PC.SubText,
+			Position = UDim2.fromOffset(
+				CARD_RULE + CREDIT_PAD,
+				CREDIT_PAD + CREDIT_LABEL_HEIGHT + 12 + CREDIT_TEXT_HEIGHT
+			),
+			Size = UDim2.new(1, -(CARD_RULE + 2 * CREDIT_PAD), 0, CREDIT_DETAIL_HEIGHT),
+			Parent = card,
+		})
+	end
+	return height
+end
+
+-- Cette méthode permet de remplir CRÉDITS (une carte par crédit, de haut en bas) lorsque la rubrique s'affiche.
+local function renderCredits()
+	local top = 0
+	for _, credit in CREDITS do
+		top += addCredit(credit, top) + CREDIT_GAP
+	end
 end
 
 -- Cette méthode permet de remplir À PROPOS (phrase, adresse du Discord à sélectionner) lorsque la rubrique s'affiche ;

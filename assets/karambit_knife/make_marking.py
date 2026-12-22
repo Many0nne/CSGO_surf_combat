@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONT = "C:/Windows/Fonts/bahnschrift.ttf"
-TEXT = "BRISANT"  # « la vague qui déferle » : clin d'œil au surf, sobre
+TEXT = "SURF"  # choix de l'utilisateur (22/12/2026), à la place de « BRISANT »
 S = 900  # pixels par pouce
 
 

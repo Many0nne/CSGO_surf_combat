@@ -357,9 +357,28 @@ l'export). Trois objets, un par matériau (lame, ferrures, cuir), donc trois Mes
 - **Dépliage** : lame à plat par côté (moitié droite de la texture pour x >= 0, marquage d'un seul côté), pièces de révolution
   en cylindre (u = angle, v = y), garde et fonds plats en planaire dans la zone médiane de la texture (sinon stries radiales).
 
-## Karambit : modèle CGTrader (#695)
+## Karambit : modèle CS:GO de Davidgnl7 (#695)
 
-**Modèle en jeu : le « Karambit knife » de CGTrader, licence Royalty Free** (source, licence et modifications :
+**Modèle en jeu depuis le 22/12/2026 : « Karambit CS:GO » de Davidgnl7, CC BY 4.0** (`assets/karambit_knife/SOURCE.md`),
+crédité dans INFOS > CRÉDITS (`CREDITS` d'`InfosScreen`) : un modèle CC BY doit y citer titre, auteur, licence et
+modification. Chaîne, dans `assets/karambit_knife/` : `csgo_import.py` (pose, découpe, UV), `csgo_textures.py` (cartes
+peintes), `csgo_preview.py` / `.luau` (aperçu Studio sans publier), `export_csgo.py` (FBX), `csgo_install.luau` (viewmodel).
+
+- **Publié** (créateur 434916384) : `Karambit_CSGO_Mesh` (Model, `Blade`, `Frame`, `Handle`, `HandleStuds`)
+  `88519853502433` ; deux séries de cartes, `BLADE` (lame, anneau) et `GRIP` (manche), dans `texture_ids_csgo.json`.
+- **Échelle comprise** : le mesh est publié à la taille du viewmodel (`Size = MeshSize`, pas de × 1,3 comme l'ancien).
+- **Le manche n'a pas bougé** : pièces posées dans le repère de l'ancien `Handle`, `C1` du Motor6D `Handle`, pivots et `Grip`
+  3P corrigés de l'écart entre les deux centres (0,018 stud). Les pistes publiées restent donc valables.
+- **Aspect retenu : la passe 2** (lame sombre d'une seule matière). La lame plus claire de la passe 3 a été écartée.
+- **`GetAssetFetchStatus` ne dit rien des cartes** : couleur, rugosité et métal restent à `None`, Roblox les charge en un
+  paquet. Pour contrôler la première sortie d'une arme, `CaptureService:CaptureScreenshot` à l'apparition du viewmodel,
+  puis les images dans des `ImageLabel`.
+
+- **Brancher de nouvelles pistes** : `install_anims.luau` remplace les seules `Animation` du viewmodel (`docs/animations.md`).
+
+## Karambit : ancien modèle CGTrader (#695)
+
+**Modèle en jeu jusqu'au 22/12/2026 : le « Karambit knife » de CGTrader, licence Royalty Free** (source, licence et modifications :
 `assets/karambit_knife/SOURCE.md`). Il est pris tel quel ; seuls l'échelle, l'orientation, le décimage et la découpe
 changent. Chaîne : `cgtrader_import.py` (pose dans le repère du jeu), `cgtrader_lod.py` (réduction), `export_cgtrader.py`
 (FBX), `cgtrader_maps.py` (cartes). Ids publiés : `assets/karambit_knife/texture_ids_cgtrader.json`.
@@ -454,7 +473,8 @@ changent. Chaîne : `cgtrader_import.py` (pose dans le repère du jeu), `cgtrade
 
 ## Balisong : modèle Sketchfab « NOX Balisong » (#725)
 
-**Modèle de Frobin_G, licence CC BY 4.0** (crédit et modifications : `assets/balisong_knife/SOURCE.md`). Même démarche
+**Modèle de Frobin_G, licence CC BY 4.0** (crédit et modifications : `assets/balisong_knife/SOURCE.md` ; crédité dans INFOS > CRÉDITS,
+liste `CREDITS` d'`InfosScreen`, #842 : tout asset CC BY ajouté au jeu y prend une entrée). Même démarche
 que le karambit et l'OTF : pris tel quel, seuls l'échelle, l'orientation, la découpe et les cartes changent. Chaîne :
 `balisong_import.py` (pose, pièces, pivots, contrôle de course ; bibliothèque des autres scripts), `balisong_maps.py`
 (cartes, marquages effacés), `export_balisong.py` (FBX en studs), `balisong_boards.py` + `balisong_compose.py`
@@ -985,6 +1005,10 @@ qu'ensuite. Puis publier et cataloguer (étapes 4 et 5 de « Fabriquer un skin �
     (vaguelettes, filets des carreaux) s'éclaircit à la densité de la lame (~210 texels par unité).
 
 ### Skins du karambit (#769, #827)
+
+**À refaire sur le nouveau modèle (#695).** Tout ce qui suit (UV, gabarit, cartes) vaut pour l'ancien couteau CGTrader.
+COUCHANT est peint sur son ancienne lame : retiré du catalogue (`InventoryRules`) et de la réserve (`ShopCatalog`), donc
+non équipable ; ses fichiers restent (`assets/skins/couchant/Karambit/`, `assets/rbx/Skins/Karambit/couchant.model.json`).
 
 **Règle (utilisateur) : un skin du karambit n'habille que la partie métal, la lame et l'anneau** (`Blade`, `Frame`). Le
 manche (`Handle`, `HandleStuds`) garde toujours ses cartes d'origine : le skin ne les fournit pas, `WeaponSkins` remet
