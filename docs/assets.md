@@ -991,8 +991,8 @@ Chaîne dans `assets/karambit_knife/skins/` ; cartes d'un skin (`BLADE_*.png`) d
 - **Logo gravé** : la carte de normales de la lame porte une petite marque « K » au talon, à effacer sous un dessin.
 - **COUCHANT** (`couchant.py`, port de celui de la M9) : rampe entre x 361 et la pointe. Le mesh a deux biseaux (large
   sur la courbe extérieure, fin dans le creux), pris sur `|normale x|` près du contour (la gorge du talon n'en est pas un).
-  Seul le biseau du creux est poli clair : le large, traité pareil, faisait une bande rose unie. Marbrage et veines moins
-  noirs que sur la M9 (`SHADE_FLOOR`, `VEIN`) : sur la petite lame ils faisaient des trous. Anneau : la recette du talon,
+  Seul le biseau du creux est poli clair : le large, traité pareil, faisait une bande rose unie. Marbrage et veines de la M9
+  (`SHADE_FLOOR`, `VEIN`), choix de l'utilisateur soleil dans le dos parmi trois niveaux de noir. Anneau : la recette du talon,
   un peu éclaircie (`RING_LIFT`), sinon presque noir en jeu.
 - **Juger un skin au soleil** : face regardée éclairée, référence comprise (une référence à l'ombre fait ajouter du noir).
   En jeu, caméra dos au soleil (`CFrame.lookAt(p, p - Lighting:GetSunDirection())`). Sur planche, un métal poli ne renvoie

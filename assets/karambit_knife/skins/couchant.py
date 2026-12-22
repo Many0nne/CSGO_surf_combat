@@ -13,9 +13,9 @@ ms, mix, smooth = common.ms, common.mix, common.smooth
 
 # Grandes nappes (M9 : 1,3 sur une lame plus longue) : les couleurs se lisent au repos, où la lame est petite.
 FREQ = 1.4
-# Ombrage du marbrage et force des veines, propres au karambit (M9, `sunset_color` : 0,16 et 0,6). Sa lame, petite, se
-# trouait de noir : jugé soleil dans le dos, face regardée éclairée (une référence à l'ombre fait ajouter du noir).
-SHADE_FLOOR, VEIN = 0.38, 0.35
+# Ombrage du marbrage et force des veines : ceux de la M9 (`sunset_color`). Choisi par l'utilisateur soleil dans le dos ;
+# juger un skin sur une référence à l'ombre fait croire à un noir que la M9 n'a pas.
+SHADE_FLOOR, VEIN = 0.16, 0.6
 HEEL_U = 361  # toile : à gauche, la lame est cachée par la garde (gabarit.py) ; la rampe tient entre ici et la pointe
 MARK_BOX = (320, 680, 500, 840)  # toile, face A : petite marque « K » gravée dans la carte de normales
 BEVEL_NX = (0.955, 0.985)  # |normale x| : en dessous le texel est sur un biseau, au-dessus sur le plat
@@ -38,7 +38,7 @@ def _erase_mark(c):
 
 
 def anodize(v, lum, veins):
-	"""Cette méthode permet de colorer la lame comme `sunset_color`, avec des creux moins sombres."""
+	"""Cette méthode permet de colorer la lame comme `sunset_color`, au ton voulu."""
 	shade = SHADE_FLOOR + (1.06 - SHADE_FLOOR) * lum
 	return ms.ramp(v, ms.SUNSET) * shade[..., None] * (1 - VEIN * veins[..., None])
 
