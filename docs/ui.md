@@ -1034,16 +1034,28 @@ Essais successifs (maquettes HTML sur la page privée « Surf FFA, direction Vit
   victimName = "Cible", victimIsBot = true, killerId = <UserId>, killerName = "x", killerIsBot = false, weapon = "AWP",
   headshot = false })` compte un kill du joueur (une ligne de kill feed en plus).
 - **Marque de mise à prix (#825, `src/client/systems/game/BountyMark.luau`, réglages dans `BountyMarkRules`)** : vue
-  des autres joueurs, jamais du marqué. Crâne hachuré de la série, en os à **contour noir** (copies noires décalées) :
-  teint en rouge ou avec la seule ombre du HUD, le dessin éclaté ne se reconnaît pas en petit sur un fond clair.
-  Traînée rouge d'impact (`Trail`), qui part du buste. Cachés par le décor (jamais `AlwaysOnTop`) ; le crâne
-  s'éteint en plus si ni la tête ni le corps ne sont en vue (2 rayons, 10 fois par seconde) : il ne dépasse pas d'un
-  muret. De loin, crâne et traînée gardent une taille minimale, en part de la hauteur d'écran. **Piège : le
-  poursuivant.** Une traînée de longueur fixe passe sur la caméra de celui qui suit et lui couvrait jusqu'à la moitié
-  de l'écran : sa durée est bornée pour qu'elle s'efface à 60 % de la distance (`trailLifetime`). Mesuré sur Ski2 :
-  crâne reconnaissable à 400 studs, repérable à 800 dans la brume. Test dans Studio : `BountyId` de
-  ReplicatedStorage (contexte `Server`, id d'un bot, -1…) pose la marque ; `DebugBountyMark` de Workspace (contexte
-  `Client`) change la variante.
+  des autres joueurs, jamais du marqué. Le crâne de série, essayé d'abord, a été écarté par l'utilisateur : la marque a
+  son propre signe, une **couronne en volume** (`BountyCrown`, assemblage de Parts, aucun asset publié), une légère aura
+  et une traînée (`Trail`) qui part du buste. Trois variantes de forme et d'aura (A, B, C) tant que le choix n'est pas fait.
+  - **Matière :** or en `SmoothPlastic` éclairé par trois petites lumières portées par la couronne. En `Neon`, l'or vire
+    au jaune citron ou à l'orange et perd son relief ; sans lumière à elle, la couronne est brune à contre-jour. Portée
+    des lumières courte : plus longue, elle fait des taches grises sur les rampes. Un `Highlight` sombre (liseré) la
+    détache du ciel orangé de Ski2.
+  - **Taille :** 2,5 studs de près, puis 38 px au moins (écran de 1080 px, FOV 90°) : reconnue de 40 à 400 studs.
+    L'écart avec la tête grandit avec elle, sinon elle couvre le joueur vu d'en haut.
+  - **Piège, la tête saute :** par rapport à la racine, elle bouge d'environ 2 studs en une frame quand les animations
+    changent (saut, tir, réception). La couronne suit la racine, qui est fluide, et ne rejoint la tête que doucement
+    (`followHead`).
+  - **Piège, le poursuivant :** une traînée de longueur fixe passe sur la caméra de celui qui suit et lui couvrait
+    jusqu'à la moitié de l'écran : elle s'efface à 60 % de la distance (`trailLifetime`).
+  - **Ligne de vue :** rien n'est `AlwaysOnTop`, et tout s'éteint si ni la tête ni le corps ne sont en vue (2 rayons,
+    10 fois par seconde), lumières comprises.
+  - **Coût :** suivi 5 à 9 µs par frame ; changement d'échelle (`ScaleTo`) 0,5 à 1,6 ms selon le nombre de pièces, 10 fois
+    par seconde au plus quand la distance change. Pièces fusionnées par couleur (`UnionAsync`, serveur ou Studio
+    seulement) : 0,07 à 0,11 ms.
+  - Test dans Studio : `BountyId` de ReplicatedStorage (contexte `Server`, id d'un bot, -1…) pose la marque ;
+    `DebugBountyMark` (`A`, `B`, `C`) et `DebugBountyTrail` (`or`, `rouge`) de Workspace (contexte `Client`) changent le
+    rendu à chaud. Une vraie série du serveur réécrit `BountyId`.
 - **Hitmarker (#467, `src/client/ui/Hitmarker.luau`, dessin dans `HitShards.luau`)** : quatre éclats d'impact sur les
   diagonales (le réticule en croix de la lunette reste dégagé), pointe vers le centre, base cassée vers l'extérieur ;
   os à ombre noire de 1 px, comme le texte du HUD. À chaque touche confirmée, ils jaillissent de 4 px vers l'extérieur

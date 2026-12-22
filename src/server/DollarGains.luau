@@ -13,6 +13,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local EconomyRules = require(ReplicatedStorage.Shared.EconomyRules)
+local LevelRules = require(ReplicatedStorage.Shared.LevelRules)
 local ScoreRules = require(ReplicatedStorage.Shared.ScoreRules)
 
 -- Participant vu par ce module (Participants.Participant) : seuls ces champs sont lus
@@ -44,8 +45,8 @@ type RoundState = {
 	lifeReach: number,
 	reach: number,
 	hits: number,
-	playerBounties: number,
-	botBounties: number,
+	bounties: number, -- primes touchées (#825), rang de la suivante
+	bountyXp: number,
 }
 
 local DollarGains = {}
@@ -76,8 +77,8 @@ local function newRound(): RoundState
 		lifeReach = 0,
 		reach = 0,
 		hits = 0,
-		playerBounties = 0,
-		botBounties = 0,
+		bounties = 0,
+		bountyXp = 0,
 	}
 end
 
@@ -134,7 +135,8 @@ function DollarGains.onKill(killer: Participant?, victim: Participant)
 end
 
 -- Cette méthode permet de compter une prime (#825) au bilan de la manche lorsqu'un joueur abat le participant mis à
--- prix : payée en XP avec la manche (LevelRules.roundXp), jamais en dollars ; mêmes exclusions qu'un kill.
+-- prix : moitié moins à chaque prime du même tueur dans la manche (LevelRules.bountyXp), payée en XP avec la manche,
+-- jamais en dollars ; mêmes exclusions qu'un kill.
 function DollarGains.onBounty(killer: Participant?, victim: Participant)
 	local d = deps
 	if not d or not killer or killer.isBot or not killer.player or killer.id == victim.id then
@@ -145,13 +147,19 @@ function DollarGains.onBounty(killer: Participant?, victim: Participant)
 	end
 	local player = killer.player :: Player
 	local state = roundOf(player)
-	if victim.isBot then
-		state.botBounties += 1
-	else
-		state.playerBounties += 1
-	end
+	state.bounties += 1
+	local gain = LevelRules.bountyXp(state.bounties, victim.isBot)
+	state.bountyXp += gain
 	if d.log then
-		d.log(string.format("prime %s : joueurs %d, bots %d", player.Name, state.playerBounties, state.botBounties))
+		d.log(
+			string.format(
+				"prime %s : +%d XP (%d de la manche, %d XP)",
+				player.Name,
+				gain,
+				state.bounties,
+				state.bountyXp
+			)
+		)
 	end
 end
 
@@ -295,8 +303,7 @@ export type RoundSummary = {
 	playerKills: number,
 	botKills: number,
 	beaten: number,
-	playerBounties: number,
-	botBounties: number,
+	bountyXp: number,
 }
 
 -- Cette méthode permet de créditer manche jouée, victoire et place des joueurs en jeu et de publier leurs gains
@@ -333,8 +340,7 @@ function DollarGains.onRoundEnd(
 					playerKills = state.playerKills,
 					botKills = state.botKills,
 					beaten = standing.beaten,
-					playerBounties = state.playerBounties,
-					botBounties = state.botBounties,
+					bountyXp = state.bountyXp,
 				})
 			end)
 			if not ok then

@@ -188,7 +188,7 @@ palier redevient un objet aléatoire payant (voir « Objet aléatoire payant ? �
 | n-ième kill de joueur de la manche | 20 × 0,9^(n−1) | même décroissance que les dollars |
 | n-ième kill de bot de la manche | 10 × 0,85^(n−1) | moitié d'un kill de joueur, ~67 XP au plus par manche |
 | Place | 25 par humain fini derrière soi (7 au plus, serveur de 8) | seuls les humains dont la manche est jouée comptent (comme `DollarGains.standingOf`) : 0 sans un autre vrai joueur ; la victoire est comprise dans la place |
-| Prime de mise à prix (#825) | 100 par joueur mis à prix abattu, 50 par bot | en plus du kill, sans décroissance ; payée avec la manche (`DollarGains.onBounty`, `LevelRules.roundXp`), ni dollars ni gemmes. **Pas comprise dans la simulation** ci-dessous |
+| Prime de mise à prix (#825) | 100 par joueur mis à prix abattu, 50 par bot, × 0,5^(n−1) pour la n-ième prime du même tueur dans la manche | en plus du kill ; joueurs et bots partagent le même rang (100, 50, 25… ; un bot en 2e prime vaut 25) ; remise à zéro à chaque manche ; payée avec la manche (`DollarGains.onBounty`, `LevelRules.roundXp`), ni dollars ni gemmes. **Pas comprise dans la simulation** ci-dessous |
 | Missions (#731) | réservé | à ajouter avec #731, puis refaire la simulation |
 
 **Pas de plafond d'XP**, ni par manche ni par jour : une manche jouée rapporte toujours, même quand les dollars de la

@@ -40,8 +40,7 @@ export type Summary = {
 	playerKills: number,
 	botKills: number,
 	beaten: number,
-	playerBounties: number,
-	botBounties: number,
+	bountyXp: number,
 }
 export type Result = CratePurchaseRules.Reply
 -- Rappels branchés par init.server (analytics, journal de Studio)

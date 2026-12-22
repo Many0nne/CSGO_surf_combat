@@ -217,7 +217,7 @@ RemoteShotSounds.init(GameStateController.getState)
 FootstepSounds.init(GameStateController.getState)
 -- Flamme de bouche et rayon de leurs tirs, sur leur arme 3P (#54), hors écrans du menu
 ShotEffects.init(GameStateController.getState)
--- Mise à prix (#825) : traînée rouge et crâne du marqué, en partie seulement
+-- Mise à prix (#825) : couronne, aura et traînée du marqué, en partie seulement
 BountyMark.init(GameStateController.getState)
 -- Musique de fond (#286) : coupée par défaut ; un volume au menu, un en partie, baissée pendant les annonces vocales
 MusicPlayer.init(GameStateController.getState, KillAnnouncer.isSpeaking)

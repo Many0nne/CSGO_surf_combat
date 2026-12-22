@@ -620,31 +620,35 @@ return function(T, Loader)
 		end)
 
 		T.it(
-			"primes de mise à prix (#825) : au bilan par type, sans dollar, oubliées à la manche suivante",
+			"primes de mise à prix (#825) : moitié moins à chaque prime du tueur, sans dollar, oubliées à la manche suivante",
 			function()
 				local env = setup()
 				local a, b = participant(makePlayer("alice")), participant(makePlayer("bob"))
 				local bot = participant(nil)
 				env.Gains.onBounty(a, b)
+				env.Gains.onBounty(a, b)
 				env.Gains.onBounty(a, bot)
+				env.Gains.onBounty(b, bot)
+				env.Gains.onBounty(b, a)
 				env.Gains.onBounty(bot, a)
 				env.Gains.onBounty(nil, a)
 				env.Gains.onBounty(a, a)
 				T.expectEqual(env.credited.alice, nil, "aucun dollar")
 				local summaries = env.Gains.onRoundEnd({ a, b, bot }, nil)
-				T.expectEqual(summaryOf(summaries, a.player).playerBounties, 1)
-				T.expectEqual(summaryOf(summaries, a.player).botBounties, 1)
-				T.expectEqual(summaryOf(summaries, b.player).playerBounties, 0)
+				T.expectEqual(summaryOf(summaries, a.player).bountyXp, 100 + 50 + 13, "joueur, joueur, bot")
+				T.expectEqual(summaryOf(summaries, b.player).bountyXp, 50 + 50, "bot, joueur : rang propre à chacun")
 				local nextRound = env.Gains.onRoundEnd({ a }, nil)
-				T.expectEqual(summaryOf(nextRound, a.player).playerBounties, 0)
+				T.expectEqual(summaryOf(nextRound, a.player).bountyXp, 0)
+				env.Gains.onBounty(a, b)
+				T.expectEqual(
+					summaryOf(env.Gains.onRoundEnd({ a }, nil), a.player).bountyXp,
+					100,
+					"rang remis à zéro à la manche suivante"
+				)
 				env.active = false
 				env.Gains.onBounty(a, b)
 				env.active = true
-				T.expectEqual(
-					summaryOf(env.Gains.onRoundEnd({ a }, nil), a.player).playerBounties,
-					0,
-					"hors manche active"
-				)
+				T.expectEqual(summaryOf(env.Gains.onRoundEnd({ a }, nil), a.player).bountyXp, 0, "hors manche active")
 			end
 		)
 
