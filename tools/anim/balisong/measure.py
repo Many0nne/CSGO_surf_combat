@@ -19,6 +19,7 @@ from scipy.spatial import ConvexHull
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import rig  # noqa: E402
+from attacks import SWITCH  # noqa: E402
 from inspect_fit import late  # noqa: E402
 
 # notre piste, geste de CS:GO, décalage du geste dans notre piste (s)
@@ -92,6 +93,16 @@ def fist(track, keys):
 	return dist, turn
 
 
+def slip(frames):
+	"""Cette méthode permet de rendre de combien le couteau se déplace dans le repère de l'avant-bras (studs, au milieu du
+	manche ; degrés entre l'axe du manche et celui du bras) : 0 = prise rigide."""
+	local = np.array([rig.inv(rig.mat(f["RightLowerArm"])) @ rig.mat(f["Handle"]) for f in frames])
+	mid = local[:, :3, 3] + local[:, :3, 2]
+	# la section du bras est carrée : un quart de tour autour de son axe ne se voit pas, on mesure hauteur et distance à l'axe
+	seen = np.column_stack([mid[:, 1], np.hypot(mid[:, 0], mid[:, 2])])
+	return float(np.linalg.norm(seen - seen[-1], axis=1).max()), float(np.ptp(np.degrees(np.arccos(np.clip(local[:, 1, 2], -1, 1)))))
+
+
 def overshoot(f):
 	"""Cette méthode permet de rendre de combien le bout du manche libre (son axe) dépasse de la silhouette du bras à
 	l'écran, en pixels sur 1920 x 1080 (négatif : dedans)."""
@@ -112,7 +123,7 @@ def main():
 	for name, gesture, offset in PAIRS:
 		res = {}
 		for label, tracks in (("avant", old), ("après", new)):
-			shift = late if name == "Inspect" and label == "après" else lambda t: t
+			shift = late if name == "Inspect" else lambda t: t
 			rows = compare(tracks[name], ref[gesture], offset, shift)
 			res[label] = rows
 			cells = []
@@ -144,6 +155,35 @@ def main():
 	for label, tracks in (("avant", old), ("après", new)):
 		d, a = fist(tracks["Inspect"], ref["inspect1"])
 		out.append(f"| {label} | {np.median(d):.1f} % ({max(d):.1f}) | {np.median(a):.0f}° ({max(a):.0f}) |")
+
+	out += ["", "## Le couteau dans le bras, image par image (240 i/s)", "", "Écart le plus grand à la position finale : 0 = rigide.", "",
+		"| Piste | Moment | Avant | Après |", "|---|---|---|---|"]
+	for name in ("Equip", "Inspect", "Shoot", "Shoot2", "Stab", "Idle"):
+		cut = SWITCH.get(name)
+		for label, lo, hi in ((("tout", 0, 9),) if cut is None else (("frappe", 1 / 60, cut - 0.006), ("retour", cut + 0.001, 9))):
+			cells = []
+			for tracks in (old, new):
+				cells.append("%.3f stud, %.1f°" % slip([f for f in tracks[name]["frames"] if lo <= f["t"] <= hi]) if name in tracks else "-")
+			out.append(f"| {name} | {label} | " + " | ".join(cells) + " |")
+	out += ["", "## Equip : par où sort la lame", "", "Pointe de la lame par rapport aux pivots, à mi-ouverture (la lame à angle droit du manche tenu).", "",
+		"| Piste | Instant | Vers la caméra | Vers le haut |", "|---|---|---|---|"]
+	for label, tracks in (("avant", old), ("après", new)):
+		best = None
+		for f in tracks["Equip"]["frames"]:
+			q = points(f)
+			b, h = q[1] - q[0], q[2] - q[0]
+			c = abs(b @ h) / np.linalg.norm(b) / np.linalg.norm(h)
+			if best is None or c < best[0]:
+				best = (c, f["t"], b)
+		out.append(f"| {label} | {best[1]:.2f} s | {best[2][2]:+.2f} stud | {best[2][1]:+.2f} stud |")
+	out += ["", "## Inspect : mouvement pendant l'observation (1,0 à 2,45 s, pixels 1080p)", "", "| Piste | Chemin de la pointe | Chemin des pivots | Inclinaison de la lame |", "|---|---|---|---|"]
+	for label, tracks in (("avant", old), ("après", new)):
+		held = tracks["Inspect"]["frames"][240:588]
+		q = np.array([rig.project(points(f)[:2]) * [1920, 1080] for f in held])
+		way = np.linalg.norm(np.diff(q, axis=0), axis=2).sum(axis=0)
+		x = np.array([rig.mat(f["Handle"])[:3, 0] for f in held])
+		mean = x.mean(axis=0) / np.linalg.norm(x.mean(axis=0))
+		out.append(f"| {label} | {way[1]:.0f} px | {way[0]:.0f} px | {np.degrees(np.arccos(np.clip(x @ mean, -1, 1))).max():.1f}° |")
 
 	import matplotlib
 

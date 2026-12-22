@@ -321,8 +321,8 @@ node tools/anim/viewer/capture.mjs shots <visionneuse.html> <dossier> Equip@0.25
 Les pistes sont écrites directement sur le rig à bras fins (`write_track.luau`), sans passer par `thin_arms_redraw`.
 
 ```bash
-# <source> : Balisong_BalB.rbxm, M9_Idle/Shoot/Shoot2.rbxm, Bal_Equip.rbxm, poses.json (poses.mjs, anciennes pistes, 240 i/s)
-uv run tools/anim/balisong/balisong.py <source> <sortie> [Equip Inspect Shoot Shoot2]
+# <source> : Balisong_BalB.rbxm, Bal_Equip.rbxm, poses.json (poses.mjs, anciennes pistes, 240 i/s)
+uv run tools/anim/balisong/balisong.py <source> <sortie> [Equip Inspect Shoot Shoot2 Stab Idle]
 node tools/anim/viewer/poses.mjs <viewmodel.rbxm> <poses.json> 240 Equip=<sortie>/Equip.rbxm [...]
 uv run tools/anim/balisong/measure.py <source>/poses.json <poses.json> <mesures.md> <vitesses.png>
 # vidéo à trois volets : référence | ancienne | nouvelle
@@ -333,19 +333,23 @@ node tools/anim/viewer/capture.mjs video <visionneuse.html> <sortie.mp4> Inspect
   relevés (`reference.json`), avec une vitesse lisse et le bout du bras hors champ. Inspect 1 : 0,5 % de l'écran et 4°
   d'écart médian, contre 18 % et 134° pour la piste réglée à la main. Une tenue a besoin de points à chaque instant
   résolu, sinon la pose dérive entre deux.
-- **Le bout du bras est la main (E3) :** placer le couteau juste ne suffit pas. En E2 le bras passait à côté, à 55°, et ne
-  couvrait que 40 % du manche tenu : le couteau « volait ». La prise (`rig.weld`) est à 45°, l'axe du bras passe dans le
-  manche, et la section est tournée pour qu'une arête couvre le talon : le manche entre dans le poing côté pivots et n'en
-  ressort pas. Rejeté : arête droit vers l'œil avec l'axe reculé de 0,33 (le talon ressort en îlot au milieu du bras).
-- **Contrôler la prise sur toutes les images** (`rig.grip_check`, tableau de `measure.py`) : part du manche couverte
-  (poing de CS:GO : environ 78 % ; Inspect : 70 %, pire 62 %), talon caché, jour nul, part de l'écran prise par le bras.
-- **Direction du bras :** ajustée elle aussi sur l'avant-bras de CS:GO (`C`, `W` de `reference.json`) ; sans ce poids, le
-  bras devient un poteau vertical à la présentation. Trop fort, il rapproche la lame et sort sa pointe du cadre :
-  `LENGTH` retient la longueur de lame.
+- **Une seule prise pour toutes les pistes, repos et attaques compris (`rig.GRIP`, E4) :** deux prises raccordées pendant le
+  retour font glisser le couteau dans le bras (0,45 à 0,69 stud et 33° en E2), et l'utilisateur le voit tout de suite.
+  C'est le bras du repos qui s'ajuste, jamais le couteau. Contrôle : tableau « Le couteau dans le bras » de `measure.py`,
+  0 partout.
+- **Bras derrière la face B, devant la face A :** la même prise donne les manches devant la paume à la présentation et le
+  dos de la main devant le manche au repos, comme CS:GO. Recul de 0,46 : à 0,38, la lame traverse le bras en s'ouvrant.
+- **Attaques :** la frappe garde le bras de la M9 (son jeu de poignet est validé) ; le bras passe à la prise commune quand il
+  est hors cadre (`attacks.SWITCH`), donc tout le retour visible est rigide.
+- **Sens d'ouverture :** la lame passe toujours par le côté `+y` de la Handle. Pour qu'elle sorte vers la caméra (Draw 1),
+  `+y` pointe vers la droite à l'entrée puis vers nous ; `+y` vers le fond la fait venir d'en bas (E2, E3 : rejeté). Un
+  angle juste à l'écran ne tranche pas la profondeur : regarder la taille de la pointe et ce qui passe devant la main.
+- **Trajet de l'Equip en instants imposés**, pas à l'abscisse : une rotation y « coûte » du chemin et retarde le roulis.
+- **Tenue :** l'ajustement laisse l'inclinaison de la lame dériver (20°) si rien ne la retient : poids `STILL`.
+- **Marqueur `Stab Sound` :** il résout l'impact du coup (`WeaponSystem`), pas seulement le son. `write_track.luau` le remet sur
+  les attaques et refuse une piste dont le marqueur tombe hors d'une clé (oublié en E2 et E3 : aucun dégât en jeu).
 - **Bras droit :** le bras prolonge l'avant-bras (cas admis par `ThinArms.check`), donc aucun coude à cacher.
-- **Vitesse tenue :** dans `equip.py`, le trajet est parcouru à une allure à une seule bosse et l'ouverture fournit à chaque
-  pas ce que le bras ne donne pas, pour que la pointe garde sa vitesse jusqu'à la butée.
-- **Manche libre écarté en V :** 7° (38° chez CS:GO) ; au-delà, son bout sort nettement du bras.
+- **Manche libre écarté en V :** 10° (38° chez CS:GO).
 - **Comparer au bon coup :** notre taille 1 va vers la droite (CS:GO à 6:21 de la vidéo des couteaux), la taille 2 vers la
   gauche (celle du ralenti).
 

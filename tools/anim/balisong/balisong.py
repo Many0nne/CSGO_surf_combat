@@ -2,10 +2,11 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy", "scipy"]
 # ///
-"""Pistes du balisong d'après le Butterfly de CS:GO (#725, T2) : Equip, Inspect, tailles 1 et 2. Écrit les .rbxm finaux.
+"""Pistes du balisong d'après le Butterfly de CS:GO (#725, T2) : Equip, Inspect, tailles, estoc et repos, même prise du bras. Écrit les
+.rbxm finaux.
 
-Usage (racine du worktree) : uv run tools/anim/balisong/balisong.py <dossier source> <dossier de sortie> [Equip Inspect Shoot Shoot2]
-Dossier source : Balisong_BalB.rbxm, M9_Idle/Shoot/Shoot2.rbxm, Bal_Equip.rbxm et poses.json (viewer/poses.mjs, 240 i/s).
+Usage (racine du worktree) : uv run tools/anim/balisong/balisong.py <dossier source> <dossier de sortie> [Equip Inspect Shoot Shoot2 Stab Idle]
+Dossier source : Balisong_BalB.rbxm, Bal_Equip.rbxm et poses.json (viewer/poses.mjs, 240 i/s).
 """
 
 import json
@@ -22,8 +23,7 @@ import equip  # noqa: E402
 import inspect_fit  # noqa: E402
 import rig  # noqa: E402
 
-NAMES = {"Equip": "Bal_Equip", "Inspect": "Bal_Inspect", "Shoot": "Bal_Shoot", "Shoot2": "Bal_Shoot2"}
-GRIP = (45.0, -1, 0.08, 1.17, 0.60)  # prise en travers : cf. docs/animations.md
+NAMES = {"Equip": "Bal_Equip", "Inspect": "Bal_Inspect", "Shoot": "Bal_Shoot", "Shoot2": "Bal_Shoot2", "Stab": "Bal_Stab", "Idle": "Bal_Idle"}
 
 
 def main():
@@ -33,12 +33,9 @@ def main():
 	old = json.load(open(os.path.join(source, "poses.json")))["tracks"]
 	f = old["Idle"]["frames"][0]
 	home = rig.mat(f["Handle"])
-	idle = rig.inv(home) @ rig.mat(f["RightLowerArm"])
-	bent = rig.inv(rig.mat(f["RightLowerArm"])) @ rig.mat(f["RightUpperArm"])
-	across = rig.weld(*GRIP, idle)
 	hand = rig.inv(rig.mat(f["RightHand"])) @ home
-	ctx = {"home": home, "idle": idle, "across": across, "bent": bent, "hand": rig.inv(hand), "old": old}
-	makers = {"Equip": equip.keys, "Inspect": inspect_fit.keys, "Shoot": attacks.first, "Shoot2": attacks.second}
+	ctx = {"home": home, "grip": rig.weld(*rig.GRIP), "hand": rig.inv(hand), "old": old}
+	makers = {"Equip": equip.keys, "Inspect": inspect_fit.keys, "Shoot": attacks.first, "Shoot2": attacks.second, "Stab": attacks.stab, "Idle": attacks.idle}
 	poses = {}
 	for name in wanted:
 		keys = makers[name](ctx)
@@ -47,8 +44,9 @@ def main():
 			for d in rig.arm_defects(rig.mat(k["parts"]["RightLowerArm"]), rig.mat(k["parts"]["RightUpperArm"])):
 				bad.setdefault(d, []).append(round(k["t"], 3))
 		print(name, "défauts de cadrage :", {d: (len(v), v[0], v[-1]) for d, v in bad.items()} or "aucun")
-		poses[name] = {"name": NAMES[name], "keys": keys}
-	path = os.path.join(out, "keys.json")
+		marks = [{"t": attacks.MARKERS[name], "name": "Stab Sound"}] if name in attacks.MARKERS else []
+		poses[name] = {"name": NAMES[name], "keys": keys, "markers": marks, "loop": name == "Idle"}
+	path = os.path.join(out, "keys_%s.json" % "_".join(wanted))  # un fichier par lot : les lots peuvent tourner en parallèle
 	json.dump(poses, open(path, "w"))
 	run = ["lune", "run", os.path.join(HERE, "write_track.luau"), os.path.join(source, "Balisong_BalB.rbxm"), os.path.join(source, "Bal_Equip.rbxm"), path, out]
 	r = subprocess.run([a.replace("\\", "/") for a in run], capture_output=True, text=True, encoding="utf-8")

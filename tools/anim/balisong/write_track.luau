@@ -4,7 +4,7 @@
 -- Usage (racine du worktree) :
 --   lune run tools/anim/balisong/write_track.luau <viewmodel.rbxm> <gabarit.rbxm> <poses.json> <dossier de sortie>
 -- Gabarit : piste du même rig qui a les Poses SafeHandle, Blade, BiteHandle et Latch (sa première image donne le bras
--- gauche, caché). poses.json : { <piste> = { name, keys = { { t, parts = { <pièce> = 12 nombres }, q = 3 angles } } } }.
+-- gauche, caché). poses.json : { <piste> = { name, keys = { { t, parts = { <pièce> = 12 nombres }, q = 3 angles } }, markers = { { t, name } }, loop } }.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
@@ -40,12 +40,12 @@ local fakeCF = fake.C0 * fakePose.CFrame * fake.C1:Inverse()
 for id, track in serde.decode("json", fs.readFile(posesPath)) do
 	local ks = template:Clone()
 	ks.Name = track.name
-	ks.Loop = false
-	ks.Priority = roblox.Enum.AnimationPriority.Action
+	ks.Loop = track.loop
+	ks.Priority = if track.loop then roblox.Enum.AnimationPriority.Idle else roblox.Enum.AnimationPriority.Action
 	for _, c in ks:GetChildren() do
 		c.Parent = nil
 	end
-	local worst = 0
+	local worst, marked = 0, 0
 	for _, k in track.keys do
 		local kf = first:Clone()
 		kf.Time = k.t
@@ -63,8 +63,17 @@ for id, track in serde.decode("json", fs.readFile(posesPath)) do
 		kf:FindFirstChild("Blade", true).CFrame = CFrame.Angles(k.q[1], 0, 0)
 		kf:FindFirstChild("BiteHandle", true).CFrame = CFrame.Angles(k.q[2], 0, 0)
 		kf:FindFirstChild("Latch", true).CFrame = CFrame.Angles(k.q[3], 0, 0)
+		for _, mark in track.markers do
+			if math.abs(mark.t - k.t) < 1e-6 then
+				local m = roblox.Instance.new("KeyframeMarker")
+				m.Name = mark.name
+				m.Parent = kf
+				marked += 1
+			end
+		end
 		kf.Parent = ks
 	end
+	assert(marked == #track.markers, id .. " : marqueur sans clé")
 	local out = outDir .. "/" .. id .. ".rbxm"
 	fs.writeFile(out, roblox.serializeModel({ ks }))
 	print(string.format("%s : %d clés, %.3f s, écart %.1e stud -> %s", id, #track.keys, track.keys[#track.keys].t, worst, out))

@@ -18,9 +18,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 END = 4.0
 HOLD = (0.93, 2.62)  # présentation tenue : la vie est ajoutée ensuite
 FACING = 0.55  # part de la face visée tournée vers l'œil
-LENGTH = 15.0  # poids de la longueur de lame à l'écran
-ARM_AIM = 5.0  # poids de la direction du bras de CS:GO
-SPREAD = 7.0  # écart des manches à la présentation (degrés ; 38 chez CS:GO, borné par la silhouette du bras)
+LENGTH = 2.5  # poids de la longueur de lame à l'écran
+STILL = 6.0  # poids de l'immobilité pendant la tenue
+SPREAD = 10.0  # écart des manches à la présentation (degrés ; 38 chez CS:GO)
 
 # angle à l'écran du manche tenu et face vue (1 = A, celle du repos ; -1 = B) : relevé, trous comblés par la lame ouverte
 GUIDE = [(0.10, 318, -1), (0.147, 285, -1), (0.187, 270, -1), (0.227, 255, -1), (0.267, 246, -1), (0.307, 248, -1), (0.367, 257, -1),
@@ -44,12 +44,6 @@ def smooth(x):
 	return x * x * x * (10 - 15 * x + 6 * x * x)
 
 
-def weld_weight(t):
-	"""Cette méthode permet de rendre la part de la prise en travers : elle s'installe pendant le roulis du départ et se
-	quitte au ras du bas de l'écran."""
-	return smooth(np.asarray(t) / 0.26) * (1 - smooth((np.asarray(t) - 3.26) / 0.50))
-
-
 def grid():
 	"""Cette méthode permet de rendre les instants résolus : 60 i/s pendant les gestes, clairsemés pendant la tenue."""
 	a = np.arange(0, HOLD[0] + 1e-6, 1 / 60)
@@ -67,13 +61,13 @@ def curves():
 	return tuple(PchipInterpolator(*map(np.array, zip(*tab))) for tab in (Q_BLADE, Q_FREE))
 
 
-def solve(idle_handle, weld_idle, weld_across, verbose=True):
-	"""Cette méthode permet de rendre (instants, poses de la Handle) de l'Inspect à partir du repos et des deux prises."""
+def solve(idle_handle, grip, verbose=True):
+	"""Cette méthode permet de rendre (instants, poses de la Handle) de l'Inspect à partir du repos et de la prise."""
 	ref = json.load(open(os.path.join(HERE, "reference.json")))["inspect1"]
 	ts = grid()
 	n = len(ts)
 	ql, qf = (c(ts) for c in curves())
-	welds = np.array([rig.blend_weld(weld_idle, weld_across, w) for w in weld_weight(ts)])
+	welds = np.tile(grip, (n, 1, 1))
 
 	# départ : repos, puis orientation à plat face à l'œil d'après GUIDE
 	rots, when = [idle_handle[:3, :3]], [0.0]
@@ -107,11 +101,8 @@ def solve(idle_handle, weld_idle, weld_across, verbose=True):
 	d0 = np.interp(ts, [0, 0.2, 2.9, 3.2, END], [-idle_handle[2, 3], 2.35, 2.35, 2.65, -idle_handle[2, 3]])
 	x0 = np.column_stack([px, np.log(d0), np.zeros((n, 3))])
 	face = np.interp(ts, [0, 0.07, 0.115, 3.28, 3.36, 3.44], [1, 0, -1, -1, 0.0, 1])
-	# direction du bras à l'écran : celle de l'avant-bras de CS:GO (centre du poing -> poignet)
-	aim = np.array([k["W"] for k in keys], float) - [k["C"] for k in keys]
-	aim /= np.linalg.norm(aim, axis=1)[:, None]
-	sure = (at > 0.12) & (at < 3.17)
 	dt = np.diff(ts)
+	still = ((ts[:-1] >= HOLD[0]) & (ts[1:] <= HOLD[1])).astype(float)
 
 	def poses(x):
 		d = np.exp(x[:, 2])
@@ -140,10 +131,6 @@ def solve(idle_handle, weld_idle, weld_across, verbose=True):
 		# bout du bras hors de l'écran
 		low = np.einsum("nij,njk->nik", r, welds[:, :3, :3])
 		lp = pos + np.einsum("nij,nj->ni", r, welds[:, :3, 3])
-		fist = rig.project(np.stack([lp - low[:, :, 1] * 1.2, lp - low[:, :, 1] * 0.6], 1)) * [16 / 9, 1]
-		run = fist[:, 1] - fist[:, 0]
-		run = run[idx] + (run[idx + 1] - run[idx]) * frac[:, None]
-		out.append(((run / (np.linalg.norm(run, axis=1)[:, None] + 1e-3) - aim) * sure[:, None] * ARM_AIM).ravel())
 		e = lp + low[:, :, 1] * (rig.LOWER / 2 + rig.UPPER - rig.WIDTH * 1.5)
 		deep, m = -e[:, 2], 0.62
 		out.append(np.maximum(0, np.minimum(e[:, 1] + deep + m, 16 / 9 * deep + m - e[:, 0])) * 8)
@@ -162,6 +149,8 @@ def solve(idle_handle, weld_idle, weld_across, verbose=True):
 			ends = np.concatenate([pos[a] - idle_handle[:3, 3], Rot.from_matrix(idle_handle[:3, :3].T @ r[a]).as_rotvec()])
 			nxt = np.concatenate([pos[b] - idle_handle[:3, 3], Rot.from_matrix(idle_handle[:3, :3].T @ r[b]).as_rotvec()])
 			out += [ends * 300, nxt * 12]
+		# présentation tenue : la lame ne dérive pas (sans cela, l'ajustement l'inclinait de 20° sans qu'on l'ait demandé)
+		out.append((np.column_stack([np.diff(pos, axis=0) / dt[:, None], rel]) * still[:, None] * STILL).ravel())
 		return np.concatenate(out)
 
 	# voisinage dans le temps : chaque résidu ne dépend que de quelques instants (jacobienne creuse)
@@ -180,9 +169,9 @@ def solve(idle_handle, weld_idle, weld_across, verbose=True):
 			s[np.nonzero(hit)[0][:, None], np.arange(k * 6, k * 6 + 6)] = 1
 		m1 = len(keys) * 2 + len(keys) * 6 + len(keys) * 3  # position, directions, longueurs
 		for k in range(n):
-			for row in (m1 + k, m1 + n + 2 * len(keys) + k, m1 + 2 * n + 2 * len(keys) + k):
+			for row in (m1 + k, m1 + n + k, m1 + 2 * n + k):
 				s[row, k * 6 : k * 6 + 6] = 1
-		speed = m1 + 3 * n + 2 * len(keys) + (n - 2) * 5 + (n - 2) * 3
+		speed = m1 + 3 * n + (n - 2) * 5 + (n - 2) * 3
 		for k in range(n - 1):
 			s[speed + k, k * 6 : k * 6 + 12] = 1
 		return s
@@ -199,18 +188,18 @@ def solve(idle_handle, weld_idle, weld_across, verbose=True):
 
 
 def life(t):
-	"""Cette méthode permet de rendre les petits mouvements de vie de la présentation : dérive lente, respiration, et une
-	lame qu'on incline de quelques degrés pour la regarder ; nuls hors de la tenue."""
+	"""Cette méthode permet de rendre les petits mouvements de vie de la présentation : une respiration légère (E2, 9°
+	d'inclinaison de la lame, bougeait trop) ; nuls hors de la tenue."""
 	w = smooth((t - 0.80) / 0.45) * (1 - smooth((t - 2.28) / 0.36))
 	u = t - 0.93
-	move = np.array([0.030 * math.sin(2.1 * u + 0.3), 0.035 * math.sin(3.3 * u) + 0.02 * u, 0.05 * math.sin(1.7 * u + 0.8)]) * w
-	turn = np.radians([3.0 * math.sin(2.6 * u + 0.4), 9.0 * math.sin(3.4 * u - 0.5), 2.5 * math.sin(1.9 * u)]) * w
+	move = np.array([0.012 * math.sin(2.1 * u + 0.3), 0.016 * math.sin(2.6 * u), 0.015 * math.sin(1.7 * u + 0.8)]) * w
+	turn = np.radians([1.0 * math.sin(2.6 * u + 0.4), 2.2 * math.sin(2.4 * u - 0.5), 0.8 * math.sin(1.9 * u)]) * w
 	return move, turn
 
 
 def keys(ctx):
 	"""Cette méthode permet de rendre les clés de l'Inspect (120 i/s pendant les gestes, 60 i/s ailleurs)."""
-	ts, fit = solve(ctx["home"], ctx["idle"], ctx["across"])
+	ts, fit = solve(ctx["home"], ctx["grip"])
 
 	pos = CubicSpline(ts, fit[:, :3, 3])
 
@@ -226,6 +215,5 @@ def keys(ctx):
 		h[:3, :3] = Rot.from_rotvec(turn).as_matrix() @ rot(t).as_matrix()
 		if t == 0 or t == END:
 			h = ctx["home"]
-		straight = rig.ease(min(t / 0.05, (END - 0.03 - t) / 0.40))
-		out.append(rig.key(ctx, t, h, float(weld_weight(t)), float(ql(t)), float(qf(t)), latch[i], straight))
+		out.append(rig.key(ctx, t, h, float(ql(t)), float(qf(t)), latch[i]))
 	return out
