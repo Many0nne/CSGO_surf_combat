@@ -30,7 +30,7 @@ export type Deps = {
 -- kill suivant, #736), dollars gagnés, secondes en vie cumulées, début de la vie en cours (nil : pas en vie dans la
 -- manche) et son personnage, activité réelle (#401 : écart horizontal au point d'apparition de la vie en cours, somme
 -- des seuls pas propres, et sa plus grande longueur dans cette vie ; portée des vies terminées de la manche,
--- additionnées ; touches qui ont fait des dégâts)
+-- additionnées ; touches qui ont fait des dégâts), joueurs et bots mis à prix abattus (#825, XP seulement)
 type RoundState = {
 	kills: number,
 	playerKills: number,
@@ -44,6 +44,8 @@ type RoundState = {
 	lifeReach: number,
 	reach: number,
 	hits: number,
+	playerBounties: number,
+	botBounties: number,
 }
 
 local DollarGains = {}
@@ -74,6 +76,8 @@ local function newRound(): RoundState
 		lifeReach = 0,
 		reach = 0,
 		hits = 0,
+		playerBounties = 0,
+		botBounties = 0,
 	}
 end
 
@@ -126,6 +130,28 @@ function DollarGains.onKill(killer: Participant?, victim: Participant)
 	local credited = credit(d, player, state, EconomyRules.killGain(victim.isBot, rank))
 	if d.log then
 		d.log(string.format("kill %s : +%s (manche %d)", player.Name, tostring(credited), state.earned))
+	end
+end
+
+-- Cette méthode permet de compter une prime (#825) au bilan de la manche lorsqu'un joueur abat le participant mis à
+-- prix : payée en XP avec la manche (LevelRules.roundXp), jamais en dollars ; mêmes exclusions qu'un kill.
+function DollarGains.onBounty(killer: Participant?, victim: Participant)
+	local d = deps
+	if not d or not killer or killer.isBot or not killer.player or killer.id == victim.id then
+		return
+	end
+	if not EconomyRules.canTrack(d.training, d.roundActive()) then
+		return
+	end
+	local player = killer.player :: Player
+	local state = roundOf(player)
+	if victim.isBot then
+		state.botBounties += 1
+	else
+		state.playerBounties += 1
+	end
+	if d.log then
+		d.log(string.format("prime %s : joueurs %d, bots %d", player.Name, state.playerBounties, state.botBounties))
 	end
 end
 
@@ -269,6 +295,8 @@ export type RoundSummary = {
 	playerKills: number,
 	botKills: number,
 	beaten: number,
+	playerBounties: number,
+	botBounties: number,
 }
 
 -- Cette méthode permet de créditer manche jouée, victoire et place des joueurs en jeu et de publier leurs gains
@@ -305,6 +333,8 @@ function DollarGains.onRoundEnd(
 					playerKills = state.playerKills,
 					botKills = state.botKills,
 					beaten = standing.beaten,
+					playerBounties = state.playerBounties,
+					botBounties = state.botBounties,
 				})
 			end)
 			if not ok then

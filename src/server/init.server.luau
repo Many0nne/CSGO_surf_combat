@@ -20,6 +20,7 @@ local CollisionGroups = require(Shared:WaitForChild("CollisionGroups"))
 local AnalyticsRules = require(Shared:WaitForChild("AnalyticsRules"))
 local WalletRules = require(Shared:WaitForChild("WalletRules"))
 local LevelRules = require(Shared:WaitForChild("LevelRules"))
+local BountyRules = require(Shared:WaitForChild("BountyRules"))
 local MovementPresets = require(Shared:WaitForChild("MovementPresets"))
 
 local SpawnManager = require(script.SpawnManager)
@@ -94,6 +95,8 @@ local roundResultRmt = makeRemote(N.ROUND_RESULT)
 -- Vote de la map suivante sur le bandeau de fin (#721) : vote du client, compteurs et gagnante pour tous
 local mapVoteRmt = makeRemote(N.MAP_VOTE)
 local playerDiedRmt = makeRemote(N.PLAYER_DIED)
+-- Mise à prix (#825) : annonces du marquage et de la chute, pour tous
+local bountyRmt = makeRemote(N.BOUNTY)
 local leaveRoundRmt = makeRemote(N.LEAVE_ROUND)
 local sendFeedbackRmt = makeRemote(N.SEND_FEEDBACK)
 local feedbackAckRmt = makeRemote(N.FEEDBACK_ACK)
@@ -275,6 +278,20 @@ RoundManager.init({
 	beforeIdle = MapRotation.onRoundEnded,
 	-- Vote de la map suivante (#721) : ouvert avec le bandeau, la gagnante remplace la map de la rotation
 	mapVote = { open = MapVote.open, run = MapVote.run },
+	-- Mise à prix (#825) : marqué publié aux clients (attribut, lu aussi par un joueur arrivé après) et annoncé ; prime
+	-- de celui qui l'abat ajoutée au bilan de sa manche, payée en XP avec elle
+	bounty = {
+		changed = function(marked, streak)
+			ReplicatedStorage:SetAttribute(BountyRules.ATTRIBUTE, if marked then marked.id else nil)
+			if marked then
+				bountyRmt:FireAllClients(BountyRules.markedMessage(marked, streak))
+			end
+		end,
+		broken = function(victim, streak, killer)
+			bountyRmt:FireAllClients(BountyRules.brokenMessage(victim, streak, killer))
+			DollarGains.onBounty(killer, victim)
+		end,
+	},
 })
 MapVote.init({ remote = mapVoteRmt, forced = MapRotation.forced, onWinner = MapRotation.setNext })
 

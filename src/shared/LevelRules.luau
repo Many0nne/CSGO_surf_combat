@@ -13,8 +13,16 @@ local LevelRules = {}
 
 export type CrateKind = "basic" | "premium"
 -- Bilan d'une manche d'un joueur, mesuré par le serveur (DollarGains) : manche jouée (#401, AFK exclu), kills de joueurs
--- et de bots, humains (manche jouée) finis derrière lui au classement (0 sans autre vrai joueur)
-export type Summary = { played: boolean, playerKills: number, botKills: number, beaten: number }
+-- et de bots, humains (manche jouée) finis derrière lui au classement (0 sans autre vrai joueur), joueurs et bots mis à
+-- prix abattus (#825, absents : aucun)
+export type Summary = {
+	played: boolean,
+	playerKills: number,
+	botKills: number,
+	beaten: number,
+	playerBounties: number?,
+	botBounties: number?,
+}
 -- Progression enregistrée : XP totale, plus haut niveau dont la caisse a été donnée, caisses de palier gagnées pas encore
 -- ouvertes, clés des dernières manches créditées (une manche rejouée n'est jamais comptée deux fois)
 export type Progress = { xp: number, rewarded: number, crates: { basic: number, premium: number }, rounds: { string } }
@@ -29,6 +37,9 @@ LevelRules.BOT_KILL          = 10   -- 1er kill de bot : moitié d'un kill de jo
 LevelRules.BOT_KILL_DECAY    = 0.85 -- chaque kill de bot suivant vaut 0,85 fois le précédent (~67 XP au plus)
 LevelRules.PLACE_PER_HUMAN   = 25   -- par humain fini derrière soi ; la victoire est comprise dans la place
 LevelRules.PLACE_MAX_HUMANS  = 7    -- serveur de 8 joueurs
+-- Prime de mise à prix (#825, choix de l'utilisateur du 22/12/2026), en plus du kill ; non comprise dans la simulation
+LevelRules.BOUNTY_PLAYER     = 100  -- joueur mis à prix abattu
+LevelRules.BOUNTY_BOT        = 50   -- bot mis à prix abattu : moitié d'un joueur, comme un kill
 -- Courbe linéaire : passer du niveau n au niveau n + 1 coûte LEVEL_BASE + LEVEL_STEP × (n − 1) XP
 LevelRules.LEVEL_BASE        = 400
 LevelRules.LEVEL_STEP        = 40
@@ -90,7 +101,7 @@ local function decaying(base: number, decay: number, count: number): number
 end
 
 -- Cette méthode permet de calculer l'XP d'une manche lorsqu'elle se termine : 0 si elle n'est pas jouée (AFK, #401),
--- sinon manche jouée, kills décroissants (bot moitié d'un joueur) et place parmi les humains. Sans plafond.
+-- sinon manche jouée, kills décroissants (bot moitié d'un joueur), place parmi les humains et primes. Sans plafond.
 function LevelRules.roundXp(summary: Summary): number
 	if not summary.played then
 		return 0
@@ -99,6 +110,8 @@ function LevelRules.roundXp(summary: Summary): number
 		+ decaying(LevelRules.PLAYER_KILL, LevelRules.PLAYER_KILL_DECAY, summary.playerKills)
 		+ decaying(LevelRules.BOT_KILL, LevelRules.BOT_KILL_DECAY, summary.botKills)
 		+ LevelRules.PLACE_PER_HUMAN * math.clamp(math.floor(summary.beaten), 0, LevelRules.PLACE_MAX_HUMANS)
+		+ LevelRules.BOUNTY_PLAYER * (summary.playerBounties or 0)
+		+ LevelRules.BOUNTY_BOT * (summary.botBounties or 0)
 end
 
 -- Cette méthode permet de donner l'XP à gagner pour passer du niveau `level` au suivant lorsqu'une jauge ou la courbe
