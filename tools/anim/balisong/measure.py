@@ -77,6 +77,21 @@ def speeds(track):
 	return {n: np.linalg.norm(np.gradient(q, 1 / 240, axis=0), axis=1) for n, q in (("bras", grip), ("lame", p[:, 1]), ("manche libre", p[:, 3]))}
 
 
+def fist(track, keys):
+	"""Cette méthode permet de rendre, par instant du relevé, l'écart entre le bout du bras et le poing de CS:GO (% de la
+	largeur d'écran, relevé lu à ±15 px soit 2,3 %) et l'écart de direction de l'avant-bras (degrés)."""
+	dist, turn = [], []
+	for k in keys:
+		f = at(track, late(k["t"]))
+		h, arm = rig.mat(f["Handle"]), rig.mat(f["RightLowerArm"])
+		d, mid = arm[:3, 1], h[:3, 3] + h[:3, 2] * 0.95
+		p = arm[:3, 3] + d * ((mid - arm[:3, 3]) @ d)
+		s = rig.project(np.array([p, p + d * 0.6])) * [640, 360]
+		dist.append(np.linalg.norm(s[0] - k["C"]) / 6.4)
+		turn.append(abs((angle(s[1] - s[0]) - angle(np.array(k["W"], float) - k["C"]) + 180) % 360 - 180))
+	return dist, turn
+
+
 def overshoot(f):
 	"""Cette méthode permet de rendre de combien le bout du manche libre (son axe) dépasse de la silhouette du bras à
 	l'écran, en pixels sur 1920 x 1080 (négatif : dedans)."""
@@ -90,7 +105,7 @@ def overshoot(f):
 def main():
 	old, new = (json.load(open(p))["tracks"] for p in sys.argv[1:3])
 	ref = json.load(open(os.path.join(HERE, "reference.json")))
-	out = ["# T2 : écart à CS:GO, avant et après", "",
+	out = ["# Balisong : écart à CS:GO et prise, avant et après", "",
 		"Position = distance entre pivots, en % de la largeur d'écran ; angles à l'écran en degrés ; médiane (pire). Relevé lu à ±4 px (0,6 %) et ±3°.", "",
 		"| Geste | Piste | Position | Lame | Manche tenu | Manche libre | Bonne face |", "|---|---|---|---|---|---|---|"]
 	detail = []
@@ -111,6 +126,25 @@ def main():
 			f = lambda n, u: f"{a[n]:.0f}{u} → {b[n]:.0f}{u}" if n in a else "-"
 			detail.append(f"| {a['t']:.3f} | {a['pos']:.1f} % → {b['pos']:.1f} % | {f('T', '°')} | {f('H', '°')} | {f('F', '°')} |")
 
+	out += ["", "## Le bras tient le couteau", "",
+		"Toutes les images à 60 i/s où le manche tenu est visible. Couvert = part visible du manche tenu devant ou dans le bras (poing de CS:GO : environ 78 %).",
+		"Talon = dépassement du bout du manche tenu (négatif : caché dans le bras). Jour = distance entre manche et bras. Bras = part de l'écran (CS:GO, main et couteau compris : 14 % au plus).", "",
+		"| Piste | Couvert : médiane | Couvert : pire | Talon : pire | Jour : pire | Bras : pire |", "|---|---|---|---|---|---|"]
+	for name in ("Equip", "Inspect", "Shoot", "Shoot2"):
+		for label, tracks in (("avant", old), ("après", new)):
+			g = [(f["t"], rig.grip_check(f)) for f in tracks[name]["frames"][::4]]
+			g = [(t, x) for t, x in g if x]
+			# le bras n'est pas encore entré dans l'image : seule la tête du manche se voit
+			late_in = [(t, x) for t, x in g if x["area"] > 0.01]
+			worst = min(late_in, key=lambda q: q[1]["cover"])
+			butts = [x["butt"] for _, x in g if x["butt"] != -1.0]
+			out.append(f"| {name} {label} | {np.median([x['cover'] for _, x in late_in]) * 100:.0f} % | {worst[1]['cover'] * 100:.0f} % à {worst[0]:.2f} s | "
+				+ (f"{max(butts):+.0f} px" if butts else "hors cadre") + f" | {max(x['gap'] for _, x in g):.2f} stud | {max(x['area'] for _, x in g) * 100:.0f} % |")
+	out += ["", "| Inspect face au poing de CS:GO | Centre du poing | Direction du bras |", "|---|---|---|"]
+	for label, tracks in (("avant", old), ("après", new)):
+		d, a = fist(tracks["Inspect"], ref["inspect1"])
+		out.append(f"| {label} | {np.median(d):.1f} % ({max(d):.1f}) | {np.median(a):.0f}° ({max(a):.0f}) |")
+
 	import matplotlib
 
 	matplotlib.use("Agg")
@@ -119,7 +153,7 @@ def main():
 	fig, axes = plt.subplots(2, 1, figsize=(10, 7), sharex=True, sharey=True, constrained_layout=True)
 	out += ["", "## Equip : vitesses", "", "Creux = baisse la plus forte entre deux pics, de l'entrée à l'image (0,08 s) à la butée, puis jusqu'au repos.", "",
 		"| Piste | Pièce | Pic (studs/s) | Pire creux avant la butée | Pire creux jusqu'au repos |", "|---|---|---|---|---|"]
-	for ax, (label, tracks, stop) in zip(axes, (("Avant (E5B)", old, 0.45), ("Après (T2)", new, 0.45))):
+	for ax, (label, tracks, stop) in zip(axes, (("Avant", old, 0.45), ("Après", new, 0.45))):
 		for (n, v), color in zip(speeds(tracks["Equip"]).items(), ("#c2703d", "#3b6ea5", "#6b8e3d")):
 			ax.plot(np.arange(len(v)) / 240, v, label=n, color=color, lw=2)
 			d1, t1 = dips(v, 0.08, stop)

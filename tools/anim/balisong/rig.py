@@ -8,6 +8,7 @@ Espace caméra du jeu : X à droite, Y en haut, -Z devant, FOV 90° vertical en 
 import math
 
 import numpy as np
+from scipy.spatial import ConvexHull
 from scipy.spatial.transform import Rotation as Rot
 
 BLADE, HANDLE = 1.72, 1.90  # pivots -> pointe, pivots -> bout du manche (studs)
@@ -36,22 +37,24 @@ def inv(m):
 	return r
 
 
-def weld(angle, centre, ahead, like):
-	"""Cette méthode permet de rendre la pose de l'avant-bras dans le repère Handle lorsqu'il est soudé en travers du
-	manche : `angle` depuis le manche (plan des pivots, côté +y), axe passant par `centre`, bout `ahead` studs devant ;
-	parmi les quatre roulis équivalents d'une section carrée, celui qui est le plus proche de `like`."""
-	a = math.radians(angle)
+def weld(angle, front, sunk, centre, ahead, like):
+	"""Cette méthode permet de rendre la pose de l'avant-bras dans le repère Handle lorsqu'il empoigne le manche en travers :
+	`angle` depuis le manche (côté +y), `front` = face du couteau tournée vers l'œil (1 = A, -1 = B), `sunk` = recul de l'axe
+	derrière le couteau, `centre` = hauteur sur le manche, bout `ahead` studs devant. La section est tournée pour qu'une
+	arête couvre le talon : le manche entre dans le poing côté pivots et n'en ressort pas."""
+	a, tilt = math.radians(angle), math.radians(25)
 	d = np.array([0.0, math.sin(a), math.cos(a)])
+	corner = np.array([0.0, -math.cos(a), math.sin(a)]) * math.cos(tilt) + np.array([front, 0.0, 0.0]) * math.sin(tilt)
 	best = None
 	for k in range(4):
-		x = Rot.from_rotvec(d * k * math.pi / 2).apply([1.0, 0.0, 0.0])
+		x = Rot.from_rotvec(d * (k + 0.5) * math.pi / 2).apply(corner)
 		r = np.column_stack([x, d, np.cross(x, d)])
 		gap = Rot.from_matrix(like[:3, :3].T @ r).magnitude()
 		if best is None or gap < best[0]:
 			best = (gap, r)
 	m = np.eye(4)
 	m[:3, :3] = best[1]
-	m[:3, 3] = np.array(centre) + d * (LOWER / 2 - ahead)
+	m[:3, 3] = np.array([-front * sunk, 0.0, centre]) + d * (LOWER / 2 - ahead)
 	return m
 
 
@@ -186,3 +189,46 @@ def key(ctx, t, handle, w, ql, course, latch_angle, straight=None):
 	upper = upper_arm(lower, ctx["bent"], min(1.0, w * 12) if straight is None else straight)
 	parts = {"RightUpperArm": upper, "RightLowerArm": lower, "RightHand": handle @ ctx["hand"], "Handle": handle}
 	return {"t": float(t), "parts": {n: cframe(m) for n, m in parts.items()}, "q": np.radians([ql, course - ql, latch_angle]).tolist()}
+
+
+def outline(m, size):
+	"""Cette méthode permet de rendre la silhouette d'une boîte à l'écran (demi-plans, pixels 1920 x 1080), coupée au plan
+	proche ; None si elle est derrière la caméra."""
+	h = np.array(size) / 2
+	c = np.array([(m @ np.array([a * h[0], b * h[1], e * h[2], 1]))[:3] for a in (-1, 1) for b in (-1, 1) for e in (-1, 1)])
+	pts = [p for p in c if -p[2] > 0.1]
+	for i in range(8):
+		for j in range(i + 1, 8):
+			if bin(i ^ j).count("1") == 1 and (-c[i][2] > 0.1) != (-c[j][2] > 0.1):
+				pts.append(c[i] + (c[j] - c[i]) * ((-0.1 - c[i][2]) / (c[j][2] - c[i][2])))
+	if len(pts) < 4:
+		return None
+	return ConvexHull(project(np.array(pts)) * [1920, 1080]).equations
+
+
+def outside(outlines, p):
+	"""Cette méthode permet de rendre de combien des points (pixels) sortent d'un ensemble de silhouettes (négatif : dedans)."""
+	return np.min([(np.atleast_2d(p) @ e[:, :2].T + e[:, 2]).max(axis=1) for e in outlines if e is not None], axis=0)
+
+
+PIXELS = np.stack(np.meshgrid(np.arange(6, 1920, 12), np.arange(6, 1080, 12)), -1).reshape(-1, 2).astype(float)
+
+
+def grip_check(frame):
+	"""Cette méthode permet de mesurer la prise sur une image (CFrames par pièce) : part visible du manche tenu qui recouvre
+	le bras, dépassement du talon (px), distance manche / bras (studs), part de l'écran prise par le bras ; None si le
+	manche tenu est hors de l'image."""
+	handle, lower, upper = (mat(frame[n]) for n in ("Handle", "RightLowerArm", "RightUpperArm"))
+	arm = [outline(lower, (WIDTH, LOWER, WIDTH)), outline(upper, (WIDTH, UPPER, WIDTH))]
+	z = np.linspace(0, HANDLE, 40)
+	line = handle[:3, 3] + np.outer(z, handle[:3, 2]) + handle[:3, 1] * 0.117
+	s = project(line) * [1920, 1080]
+	seen = (-line[:, 2] > 0.1) & (s[:, 0] > 0) & (s[:, 0] < 1920) & (s[:, 1] > 0) & (s[:, 1] < 1080)
+	area = float(np.mean(outside(arm, PIXELS) <= 0)) if any(e is not None for e in arm) else 0.0
+	if seen.sum() < 6 or all(e is None for e in arm):
+		return None
+	out = outside(arm, s)
+	local = (line - lower[:3, 3]) @ lower[:3, :3]
+	gap = np.linalg.norm(np.maximum(np.abs(local) - [WIDTH / 2, LOWER / 2, WIDTH / 2], 0), axis=1).min() - 0.09
+	return {"cover": float(np.mean(out[seen] <= 0)), "butt": float(out[-1]) if seen[-1] else -1.0, "gap": max(float(gap), 0.0), "area": area,
+		"all": bool(seen.all())}

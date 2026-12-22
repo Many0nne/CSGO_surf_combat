@@ -13,10 +13,10 @@ OPEN = (0.08, 0.45)  # départ du manche libre, claquement
 # pose du manche tenu : instant visé (indicatif, l'allure vient de `pace`), pivots à l'écran (x, y de 0 à 1), profondeur, direction du manche tenu (pivots -> bout)
 # et côté +y (celui du bras et du passage de la lame), espace caméra
 PATH = [
-	(0.00, 0.60, 1.30, 0.95, (0.30, -0.80, 0.52), (0.10, -0.50, -0.86)),
-	(0.11, 0.60, 0.82, 1.65, (0.32, -0.62, 0.72), (0.10, -0.72, -0.68)),
-	(0.24, 0.605, 0.60, 2.50, (0.36, -0.40, 0.84), (0.08, -0.90, -0.42)),
-	(0.37, 0.61, 0.555, 3.05, (0.42, -0.30, 0.86), (0.05, -0.96, -0.29)),
+	(0.00, 0.60, 1.24, 1.30, (0.30, -0.80, 0.52), (0.10, -0.50, -0.86)),
+	(0.11, 0.60, 0.80, 2.05, (0.32, -0.62, 0.72), (0.10, -0.72, -0.68)),
+	(0.24, 0.605, 0.60, 2.75, (0.36, -0.40, 0.84), (0.08, -0.90, -0.42)),
+	(0.37, 0.61, 0.555, 3.15, (0.42, -0.30, 0.86), (0.05, -0.96, -0.29)),
 	(0.50, 0.625, 0.615, 3.15, (0.62, -0.32, 0.72), (0.00, -0.94, -0.34)),
 	(0.64, 0.655, 0.725, 3.00, (0.80, -0.42, 0.42), (-0.12, -0.80, 0.30)),
 ]
@@ -112,7 +112,7 @@ def keys(ctx):
 	ql, course = fold(np.interp(times, *throw(handle_at)))
 	k = np.clip((times - OPEN[1]) / 0.07, 0, 1)
 	course = course + 3 * np.sin(np.pi * k) * (1 - k)  # petit rebond contre la butée
-	across = rig.weld(55, (-0.42, 0, 1.30), 0.75, ctx["idle"])  # bras derrière le couteau vu de l'œil : l'ouverture se voit
+	across = rig.weld(45.0, 1, 0.08, 1.35, 0.55, ctx["idle"])  # bras derrière le couteau vu de l'œil : l'ouverture se voit
 	ctx = dict(ctx, across=across)
 	loose = rig.latch(times, course)
 	out = []

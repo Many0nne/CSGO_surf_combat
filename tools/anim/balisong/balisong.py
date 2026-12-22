@@ -23,7 +23,7 @@ import inspect_fit  # noqa: E402
 import rig  # noqa: E402
 
 NAMES = {"Equip": "Bal_Equip", "Inspect": "Bal_Inspect", "Shoot": "Bal_Shoot", "Shoot2": "Bal_Shoot2"}
-ANGLE, CENTRE, AHEAD = 55.0, (0.42, 0.0, 1.65), 0.75  # prise en travers : cf. docs/animations.md
+GRIP = (45.0, -1, 0.08, 1.17, 0.60)  # prise en travers : cf. docs/animations.md
 
 
 def main():
@@ -35,7 +35,7 @@ def main():
 	home = rig.mat(f["Handle"])
 	idle = rig.inv(home) @ rig.mat(f["RightLowerArm"])
 	bent = rig.inv(rig.mat(f["RightLowerArm"])) @ rig.mat(f["RightUpperArm"])
-	across = rig.weld(ANGLE, CENTRE, AHEAD, idle)
+	across = rig.weld(*GRIP, idle)
 	hand = rig.inv(rig.mat(f["RightHand"])) @ home
 	ctx = {"home": home, "idle": idle, "across": across, "bent": bent, "hand": rig.inv(hand), "old": old}
 	makers = {"Equip": equip.keys, "Inspect": inspect_fit.keys, "Shoot": attacks.first, "Shoot2": attacks.second}

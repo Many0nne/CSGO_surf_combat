@@ -333,12 +333,19 @@ node tools/anim/viewer/capture.mjs video <visionneuse.html> <sortie.mp4> Inspect
   relevés (`reference.json`), avec une vitesse lisse et le bout du bras hors champ. Inspect 1 : 0,5 % de l'écran et 4°
   d'écart médian, contre 18 % et 134° pour la piste réglée à la main. Une tenue a besoin de points à chaque instant
   résolu, sinon la pose dérive entre deux.
-- **Prise en travers (55°) :** le bras est à côté du plan des pivots, pas dedans : lame et manche libre passent devant lui.
-  La prise revient à celle de l'Idle pendant un mouvement rapide ou au ras du bas de l'écran.
+- **Le bout du bras est la main (E3) :** placer le couteau juste ne suffit pas. En E2 le bras passait à côté, à 55°, et ne
+  couvrait que 40 % du manche tenu : le couteau « volait ». La prise (`rig.weld`) est à 45°, l'axe du bras passe dans le
+  manche, et la section est tournée pour qu'une arête couvre le talon : le manche entre dans le poing côté pivots et n'en
+  ressort pas. Rejeté : arête droit vers l'œil avec l'axe reculé de 0,33 (le talon ressort en îlot au milieu du bras).
+- **Contrôler la prise sur toutes les images** (`rig.grip_check`, tableau de `measure.py`) : part du manche couverte
+  (poing de CS:GO : environ 78 % ; Inspect : 70 %, pire 62 %), talon caché, jour nul, part de l'écran prise par le bras.
+- **Direction du bras :** ajustée elle aussi sur l'avant-bras de CS:GO (`C`, `W` de `reference.json`) ; sans ce poids, le
+  bras devient un poteau vertical à la présentation. Trop fort, il rapproche la lame et sort sa pointe du cadre :
+  `LENGTH` retient la longueur de lame.
 - **Bras droit :** le bras prolonge l'avant-bras (cas admis par `ThinArms.check`), donc aucun coude à cacher.
 - **Vitesse tenue :** dans `equip.py`, le trajet est parcouru à une allure à une seule bosse et l'ouverture fournit à chaque
   pas ce que le bras ne donne pas, pour que la pointe garde sa vitesse jusqu'à la butée.
-- **Manche libre écarté en V :** borné par la silhouette du bras (10°, contre 38° chez CS:GO), sinon il semble voler.
+- **Manche libre écarté en V :** 7° (38° chez CS:GO) ; au-delà, son bout sort nettement du bras.
 - **Comparer au bon coup :** notre taille 1 va vers la droite (CS:GO à 6:21 de la vidéo des couteaux), la taille 2 vers la
   gauche (celle du ralenti).
 
