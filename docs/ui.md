@@ -560,6 +560,25 @@ règles d'affichage pures dans `LevelRules` (`gauge`, `gaugeSteps`, `cratesBetwe
 - Captures de la vérification du 21/12/2026 : menu NIV. 1 et NIV. 10, shop (pastille et bouton), résultat d'une caisse
   de palier (doublon remboursé), Tab, fin de manche (niveau atteint, jauge à 30 %).
 
+## Fragments de caisse (#729, charte Podium)
+
+Pas de maquette : composé avec les pièces de la charte. Barème et règles : `docs/economie.md`, « Fragments de caisse ».
+Code : `src/client/ui/FragmentPanel.luau` ; textes et étapes de l'animation purs dans `RoundEndRules` (`fragmentNote`,
+`fragmentCrateNote`, `fragmentSteps`), testés.
+
+- **Dix pastilles inclinées** (19 x 24 px, jaune allumée, blanc à 15 % éteinte), une par fragment, et le compte « 7 / 10 »
+  (masqué sous l'échelle 0,7 : téléphone, textes au plancher).
+- **Écran de fin de round** : sur la ligne des dollars, calés à droite. Pas de ligne en plus : avec quatre lignes de
+  classement, le niveau et les missions, la colonne descend déjà à y ~1 013 sur 1 080. « +4 FRAGMENTS » en jaune, pastilles
+  allumées une à une (0,14 s) 0,4 s après l'arrivée du bilan ; à la dixième, « +1 CAISSE À OUVRIR AU SHOP » et les pastilles
+  repartent du reste. Gain nul expliqué en gris : « FRAGMENTS : 2 JOUEURS MINIMUM » ou « FRAGMENTS : MAXIMUM DU JOUR ».
+- **Shop** : bloc « FRAGMENTS DE CAISSE » sous les caisses de la colonne, avec la règle et la progression. La caisse gagnée
+  s'ouvre par le bouton des caisses de palier (« OUVRIR GRATUITEMENT · n »).
+- Attributs : `Fragments` (total, publié avec les soldes), `RoundFragments` (« gain|caisses|raison », posé avec `RoundXp`,
+  effacé à l'apparition : l'écran garde ce qu'il a montré).
+- **Studio** : `DebugFragments` (Player, contexte serveur, nombre) crédite par la vraie transaction, plafond du jour compris ;
+  écran de fin par `RoundResult:FireClient` (« Fin de round » ci-dessus), à poser après l'envoi.
+
 ## Shop (charte Podium)
 
 Onglet SHOP (avec `SHOP_ENABLED`, #744). Maquette `F-Shop` (`.png`, `.html`). Code : `src/client/ui/ShopScreen.luau`

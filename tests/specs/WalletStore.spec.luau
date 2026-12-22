@@ -2888,10 +2888,15 @@ return function(T, Loader)
 				winRound(server, sched, alice, 1)
 			end
 			T.expectEqual(storedProgress(ds, 1).fragments.today, 0, "farm de bots")
+			T.expectEqual(alice.attributes.RoundFragments, "0|0|players")
 			local writes = ds.writes
 			winRound(server, sched, alice, 2)
 			T.expectEqual(storedProgress(ds, 1).fragments.count, Fragment.BY_PLACE[1])
 			T.expectEqual(ds.writes, writes + 1, "une seule écriture avec l'XP")
+			T.expectEqual(alice.attributes.Fragments, Fragment.BY_PLACE[1])
+			T.expectEqual(alice.attributes.RoundFragments, Fragment.BY_PLACE[1] .. "|0|")
+			server.Levels.onSpawn(alice)
+			T.expectEqual(alice.attributes.RoundFragments, nil, "effacé à l'apparition")
 		end)
 
 		T.it("fragments : plafond du jour tenu entre deux serveurs, rouvert le lendemain", function()

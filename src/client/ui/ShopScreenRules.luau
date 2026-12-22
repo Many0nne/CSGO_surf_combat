@@ -49,7 +49,7 @@ end
 
 -- Cette méthode permet de placer les libellés et les lignes des groupes dans la colonne (haut de chaque élément, px
 -- depuis le haut de la colonne) lorsque la colonne du shop se construit.
-function ShopScreenRules.layout(groups: { Group }): { GroupLayout }
+function ShopScreenRules.layout(groups: { Group }): ({ GroupLayout }, number)
 	local result = {}
 	local y = ShopScreenRules.LIST_TOP
 	for _, group in groups do
@@ -61,7 +61,7 @@ function ShopScreenRules.layout(groups: { Group }): { GroupLayout }
 		table.insert(result, { labelTop = y, rows = rows })
 		y = rows[#rows] + ShopScreenRules.ROW_HEIGHT + ShopScreenRules.GROUP_GAP
 	end
-	return result
+	return result, y
 end
 
 -- Cette méthode permet de compter les skins d'une caisse déjà possédés lorsque l'en-tête du contenu (« 8 / 10 POSSÉDÉS »)

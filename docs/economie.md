@@ -464,11 +464,13 @@ Le « + » comprend les 10 000 $ de connexion, qui existaient déjà. Niveaux (c
 inchangées à une par an près. Effet voulu : les missions pèsent lourd pour une session courte, peu pour un gros joueur.
 Aucune gemme donnée.
 
-## Fragments de caisse (#729, étape 1 ; barème à valider par l'utilisateur)
+## Fragments de caisse (#729, barème validé le 22/12/2026)
 
 Chaque manche jouée contre de vrais joueurs rapporte des **fragments** selon la place ; **10 fragments = 1 caisse basique**
 de la saison en vente. Décisions de l'utilisateur (22/12/2026) : tout le monde gagne, en dégressif ; plafond par jour ;
 minimum de vrais joueurs ; en plus du niveau de compte (#728) et des missions (#731). Aucune gemme, aucune caisse premium.
+**Barème retenu : B (4 / 3 / 2 / 1, 40 fragments par jour), minimum de 2 vrais joueurs.** Affichage : `docs/ui.md`,
+« Fragments de caisse ».
 
 ### Règles (`FragmentRules`)
 
@@ -492,7 +494,7 @@ profil sur 12 semaines, graine 729, vraies règles. **Kills, places et nombre de
 mesurés.** Moyen (1 h/jour) et intensif (3 h/jour) : 20 % de manches à 2 vrais joueurs, 60 % à 4 (place au hasard), 20 % de
 très bonnes manches à 4. Minimum de 2 vrais joueurs :
 
-| | A | **B (recommandé)** | C |
+| | A | **B (retenu)** | C |
 |---|---|---|---|
 | Fragments 1er / 2e / 3e / suivants | 3 / 2 / 1 / 1 | **4 / 3 / 2 / 1** | 6 / 4 / 3 / 2 |
 | Plafond par jour | 20 (2 caisses) | **40 (4 caisses)** | 60 (6 caisses) |
@@ -521,9 +523,9 @@ Autres profils, barème B (caisses de fragments par semaine) :
 | Farmeur de bots seul (3 h/jour) | **0** | **0** |
 | Deux comptes qui jouent ensemble (3 h/jour) | 28 | 0 |
 
-- **B recommandé** : A est au plafond presque chaque jour après une heure, le mur que #734 veut supprimer ; C double presque
+- **B retenu** : A est au plafond presque chaque jour après une heure, le mur que #734 veut supprimer ; C double presque
   les caisses gratuites du joueur moyen et dévalue celle des missions.
-- **Minimum de 2 recommandé** : 3 priverait de tout les serveurs peu remplis. Le risque (un second compte actif) est borné par
+- **Minimum de 2 retenu** : 3 priverait de tout les serveurs peu remplis. Le risque (un second compte actif) est borné par
   le plafond : 4 caisses basiques par jour, ~10 % de ce que ce joueur gagne déjà en dollars, sans gemme.
 
 ### Objet aléatoire payant ?

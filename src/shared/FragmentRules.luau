@@ -23,13 +23,22 @@ export type Gain = { amount: number, day: number }
 -- Résultat d'un crédit : fragments ajoutés (plafond du jour déduit), caisses basiques données
 export type Applied = { gained: number, crates: number }
 
--- Barème B, recommandé à l'étape 1 de #729, à valider par l'utilisateur
+-- Bilan de la manche publié au client : fragments ajoutés, caisses données, raison d'un gain nul (`players` : pas assez de
+-- vrais joueurs, `cap` : plafond du jour)
+export type Round = { gained: number, crates: number, reason: string? }
+
+-- Barème B, validé par l'utilisateur le 22/12/2026 (simulation : docs/economie.md)
 FragmentRules.BY_PLACE    = { 4, 3, 2 } -- 1er, 2e, 3e parmi les vrais joueurs
 FragmentRules.OTHERS      = 1           -- places suivantes, et toute place sans kill
 FragmentRules.MIN_PLAYERS = 2           -- vrais joueurs (manche jouée, soi compris) pour que la place compte
 FragmentRules.DAILY_CAP   = 40          -- fragments au plus par jour UTC
 FragmentRules.PER_CRATE   = 10          -- fragments pour une caisse basique
 FragmentRules.MAX_COUNT   = 999_999     -- garde-fou du format enregistré
+
+-- Attributs informatifs du Player, posés par le serveur, jamais relus par lui : fragments pas encore convertis, bilan de la
+-- dernière manche (`encodeRound`, effacé à l'apparition)
+FragmentRules.ATTRIBUTE       = "Fragments"
+FragmentRules.ROUND_ATTRIBUTE = "RoundFragments"
 -- stylua: ignore end
 
 -- Cette méthode permet de savoir si une valeur est un entier positif ou nul borné lorsqu'un champ relu est vérifié.
@@ -51,6 +60,42 @@ function FragmentRules.roundGain(summary: Summary): number
 		return FragmentRules.OTHERS
 	end
 	return FragmentRules.BY_PLACE[place] or FragmentRules.OTHERS
+end
+
+-- Cette méthode permet de dire pourquoi une manche jouée ne rapporte aucun fragment lorsque l'écran de fin l'explique ;
+-- nil si elle en rapporte ou s'il n'y a rien à dire (AFK, sans score, shop coupé).
+function FragmentRules.refusal(summary: Summary): string?
+	if not (EconomyRules.SHOP_ENABLED and summary.played and summary.place) then
+		return nil
+	end
+	return if (summary.players or 0) < FragmentRules.MIN_PLAYERS then "players" else nil
+end
+
+-- Cette méthode permet d'écrire le bilan de la manche dans l'attribut du Player lorsque sa transaction est écrite :
+-- « gain|caisses|raison » ; nil s'il n'y a rien à montrer.
+function FragmentRules.encodeRound(applied: Applied?, reason: string?): string?
+	if reason then
+		return "0|0|" .. reason
+	elseif not applied then
+		return nil
+	end
+	return applied.gained .. "|" .. applied.crates .. "|" .. (if applied.gained <= 0 then "cap" else "")
+end
+
+-- Cette méthode permet de relire le bilan de la manche lorsque l'écran de fin l'affiche ; nil s'il est absent ou illisible.
+function FragmentRules.decodeRound(value: any): Round?
+	if type(value) ~= "string" then
+		return nil
+	end
+	local gained, crates, reason = string.match(value, "^(%d+)|(%d+)|(%a*)$")
+	if not gained then
+		return nil
+	end
+	return {
+		gained = tonumber(gained) :: number,
+		crates = tonumber(crates) :: number,
+		reason = if reason ~= "" then reason else nil,
+	}
 end
 
 -- Cette méthode permet de créer les fragments d'un joueur qui n'en a pas encore (enregistrement d'avant le schéma 7).

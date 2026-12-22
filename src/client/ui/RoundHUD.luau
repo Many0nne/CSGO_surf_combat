@@ -25,6 +25,7 @@ local EffectClock = require(script.Parent.Parent.systems.game.EffectClock)
 local HitShards = require(script.Parent.HitShards)
 local MapVotePanel = require(script.Parent.MapVotePanel)
 local MissionsPanel = require(script.Parent.MissionsPanel)
+local FragmentPanel = require(script.Parent.FragmentPanel)
 local MapVoteRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MapVoteRules"))
 local HUDRules = require(script.Parent.HUDRules)
 local RoundEndRules = require(script.Parent.RoundEndRules)
@@ -262,6 +263,7 @@ local leaderboardHint: Frame
 -- Missions du jour (#731) : à gauche du classement, et sous le niveau à la fin du round ; dessinées seulement affichées
 local boardMissions: MissionsPanel.List
 local resultMissions: MissionsPanel.List
+local resultFragments: FragmentPanel.Result -- fragments de caisse (#729), à droite des dollars
 local podiumRoot: Frame -- racine Podium (1080p) : classement, écran de mort, nom de la map
 local respawnRoot: Frame
 local respawnPanel: Frame
@@ -1474,6 +1476,7 @@ local function buildResultBanner(root: Frame)
 		ZIndex = 3,
 		Parent = resultCredits,
 	})
+	resultFragments = FragmentPanel.result(column, RESULT_WIDTH - RESULT_COLUMNS.padRight, RESULT_DOLLARS_HEIGHT)
 	buildResultLevel(column)
 	resultMissions = MissionsPanel.result(column, RESULT_WIDTH - RESULT_COLUMNS.padLeft - RESULT_COLUMNS.padRight)
 	-- Vote de la map suivante (#721) sur le grand bloc, ancré au bord droit
@@ -2218,6 +2221,8 @@ function RoundHUD.showResult(data: any, vote: MapVoteRules.Opening?, onPick: ((s
 	local dollarsTop = rowsTop + math.max(count * pitch - RESULT_ROW_GAP, 0) + RESULT_DOLLARS_GAP
 	resultCredits.Position = UDim2.fromOffset(0, dollarsTop)
 	paintCredits()
+	resultFragments.frame.Position = UDim2.fromOffset(0, dollarsTop)
+	resultFragments.show()
 	-- Niveau de compte (#728) sous les dollars ; un nouvel écran de fin rejoue le remplissage de la jauge
 	resultLevel.Position = UDim2.fromOffset(0, dollarsTop + RESULT_DOLLARS_HEIGHT + RESULT_LEVEL_GAP)
 	levelAnimatedGain = nil

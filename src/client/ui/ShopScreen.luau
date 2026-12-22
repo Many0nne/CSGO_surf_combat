@@ -30,6 +30,7 @@ local LocalLevel = require(script.Parent.Parent.systems.inventory.LocalLevel)
 local LevelRules = require(Shared:WaitForChild("LevelRules"))
 local CrateArt = require(script.Parent.CrateArt)
 local CreditPackWindow = require(script.Parent.CreditPackWindow)
+local FragmentPanel = require(script.Parent.FragmentPanel)
 local InventoryScreen = require(script.Parent.InventoryScreen)
 local MainMenu = require(script.Parent.MainMenu)
 local PodiumPage = require(script.Parent.PodiumPage)
@@ -1086,7 +1087,10 @@ end
 -- lorsque la page se construit.
 local function buildColumn()
 	local groups = Rules.groups(#ShopCatalog.CRATES, currencyOf)
-	for g, place in Rules.layout(groups) do
+	local places, bottom = Rules.layout(groups)
+	-- Progression vers la prochaine caisse gagnée (#729), sous le dernier groupe
+	FragmentPanel.shop(page.column, bottom, ROW_WIDTH)
+	for g, place in places do
 		UIKit.podiumText({
 			Name = "Group" .. g,
 			Text = groups[g].label,
