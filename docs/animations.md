@@ -287,6 +287,35 @@ helper de playtest.
 
 Si un clone reste dans `Workspace` après une erreur de rendu, supprimer `__AnimPreview` à la main.
 
+### Visionneuse three.js (`tools/anim/viewer/`, #725)
+
+Pour itérer sur un mouvement sans Studio ni publication : une page HTML autonome (≈ 9 Mo, hors ligne) qui joue les pistes
+`.rbxm` sur le vrai viewmodel, au FOV du jeu, à côté de la vidéo de référence calée image par image. La page lit le binaire
+Roblox lui-même (`rbxm.js`) : **le fichier montré est celui qu'on publie**, aucune conversion. Elle ouvre aussi un `.rbxm`
+déposé dans la fenêtre.
+
+```bash
+# config : viewmodel, pistes, passages de la référence (format en tête du script) ; ~2 s une fois les caches remplis
+uv run tools/anim/viewer/make_viewer.py <config.json> <visionneuse.html>
+# vidéo « référence | nous », ×1 à 60 i/s puis ×0,25 à 240 instants/s (≈ 45 s pour un Inspect) ; images seules ; page
+node tools/anim/viewer/capture.mjs video <visionneuse.html> <sortie.mp4> Inspect:inspect1
+node tools/anim/viewer/capture.mjs shots <visionneuse.html> <dossier> Equip@0.25,0.42
+```
+
+- **Le viewmodel doit être celui des pistes** : une piste à bras redessinés ne joue juste que sur le rig écrit par la même
+  commande (`thin_arms_redraw.luau … --write <vm.rbxm>`), les C0/C1 des bras dépendent de la variante de prise.
+- **Fidélité mesurée contre l'Animator de Studio** (22/12, 10 instants dont 9 entre deux clés, 6 pistes sauf Shoot) :
+  pièces à 0,0007 stud et 0,04° au pire, soit 0,17 px en 1920 × 1080 ; contours à 1,6 px pour 95 % des points (un pixel de
+  la capture ; 3,2 px sur un des dix instants).
+  À refaire si `rbxm.js` change : `studio_check.luau` (mode d'emploi en tête), puis `fidelity.py`. L'éclairage n'est pas
+  celui du jeu : juger la matière d'un skin dans Studio.
+- **Courbes de Pose** : `Linear` et `Constant` seulement ; une autre courbe est refusée avec un message, pas approchée.
+- **Vidéo et 3D dans la même image** : une balise `<video>` affichée directement a deux images d'écran d'avance sur le
+  WebGL (35 ms mesurées à ×1). La page copie donc l'image vidéo dans un canevas en même temps qu'elle pose la 3D.
+- **Caler un ralenti** : chercher pour chaque image à vitesse réelle la plus ressemblante du ralenti, puis ajuster des
+  droites par morceaux. Le facteur n'est pas constant (référence du Butterfly : 20/3 pendant les gestes, ≈ 1,6 à 2 pendant
+  les poses tenues, temps hors cadre raccourci).
+
 ## Décrire le mouvement
 
 - **Reproduire une référence : mesurer toute la trajectoire.** Relever la garde et la pointe à l'écran toutes les 0,05 s
