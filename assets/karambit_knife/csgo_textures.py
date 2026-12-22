@@ -24,14 +24,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RES, SS = 1024, 4
 # Couleurs (sRGB) : réglées pour que la capture Studio de profil, dos au soleil du jeu (17 h 54, lumière chaude), donne
 # les teintes mesurées sur la référence ; vues hors du jeu, elles tirent donc un peu vers le vert
-PLAT, CREUX, GORGE = (78, 79, 74), (66, 67, 62), (71, 72, 67)
-BISEAU, FIL, TRANCHANT = (176, 176, 160), (222, 219, 211), (128, 129, 121)
-ANNEAU, ANNEAU_ARETE = (54, 52, 48), (108, 105, 98)
-MANCHE, DENT, STRIE, STRIE_FOND, QUADRILLE = (106, 109, 103), (104, 110, 108), (111, 117, 113), (68, 68, 63), (104, 104, 97)
-METAL = {"plat": 0.25, "creux": 0.25, "gorge": 0.25, "biseau": 0.35, "fil": 0.5, "tranchant": 0.3}
-ROUGH = {"plat": 0.46, "creux": 0.42, "gorge": 0.46, "biseau": 0.36, "fil": 0.26, "tranchant": 0.36}
-COLOR = {"plat": PLAT, "creux": CREUX, "gorge": GORGE, "biseau": BISEAU, "fil": FIL, "tranchant": TRANCHANT}
-CELL = (0.0245, 0.0118)  # maille du grain du manche, en studs (le long du manche, en travers)
+# Lame : une seule matière partout (couleur, métal, rugosité). Le clair du biseau vient de la lumière, jamais de la carte ;
+# pas de métal, sinon le creux reflète le sol ; rugosité assez basse pour que le biseau s'allume, assez haute pour ne pas
+# éblouir soleil dans le dos (essai de seize couples dans Studio). Seule la bande lissée entre biseau et creux (« plat »)
+# est plus mate.
+LAME, LAME_METAL, LAME_ROUGH = (88, 88, 82), 0.0, 0.235
+PLAT, PLAT_ROUGH = (86, 84, 79), 0.42
+ANNEAU, ANNEAU_ARETE = (50, 48, 44), (100, 97, 90)
+MANCHE, DENT, STRIE, STRIE_FOND, QUADRILLE = (84, 84, 77), (100, 104, 101), (108, 112, 107), (66, 64, 59), (100, 101, 92)
+# Motifs du manche mesurés sur la référence (spectre de la zone entière) : pas en pixels de l'image de profil, angle du
+# trait en degrés (0 = horizontal, sens trigonométrique), poids
+GRAIN = ((3.73, 179, 1.0), (3.81, 147, 0.97), (3.60, 32, 0.66))
+QUADRILLAGE = ((6.13, 18), (6.30, 131))
 # Similitude entre l'image de profil (1200 x 628) et le couteau : pointe et ergot, en pixels et en (y, z)
 REF_TIP, REF_SPUR = np.array([105.0, 510.0]), np.array([1095.0, 418.0])
 rng = np.random.default_rng(695)
@@ -90,15 +94,17 @@ def on_canvas(img, y, z):
 	return map_coordinates(img, [(0.4 - z) * 700, (1.8 - y) * 700], order=1, mode="constant")
 
 
-def grain(a, b):
-	"""Cette méthode permet de calculer le grain tressé du manche : rangs de mailles allongées en quinconce, séparés par des
-	sillons ondulés. Renvoie le relief (0 = sillon, 1 = sommet) et la hauteur dans la maille (0 = bas, 1 = haut)."""
-	u, v = 2 * np.pi * a / CELL[0], b / CELL[1]
-	edges = np.stack([np.floor(v) + d + 0.21 * np.cos(u + np.pi * (np.floor(v) + d)) for d in (-1, 0, 1, 2)])
-	low = np.where(edges <= v, edges, -np.inf).max(0)
-	high = np.where(edges > v, edges, np.inf).min(0)
-	t = (v - low) / np.maximum(high - low, 1e-3)
-	return smooth(np.minimum(t, 1 - t) * (high - low), 0.0, 0.42), t
+def wave(x, y, pitch, angle):
+	"""Cette méthode permet de calculer la phase (en tours) d'une famille de traits, en pixels de la référence (y vers le bas)."""
+	t = np.radians(angle)
+	return (x * np.sin(t) + y * np.cos(t)) / pitch
+
+
+def grain(x, y, drift):
+	"""Cette méthode permet de calculer le grain fin du manche : trois ondes croisées, mailles allongées à l'horizontale ;
+	`drift` décale lentement les phases pour éviter une trame trop régulière. Renvoie un relief centré, écart type 1."""
+	h = sum(w * np.cos(2 * np.pi * (wave(x, y, p, a) + 0.10 * drift * s)) for (p, a, w), s in zip(GRAIN, (1, -0.7, 0.5)))
+	return h / np.sqrt(sum(w * w for *_, w in GRAIN) / 2)
 
 
 def normals(height, den, mask):
@@ -150,8 +156,10 @@ def marking(pos, tip, spur):
 	at = lambda px: tip - np.array([(k * complex(*(np.array(px) - REF_TIP))).real, (k * complex(*(np.array(px) - REF_TIP))).imag])  # noqa: E731
 	art = np.asarray(Image.open(os.path.join(HERE, "marking.png")).convert("RGBA"), dtype=np.float32)
 	color, alpha = np.zeros(pos.shape), np.zeros(pos.shape[:2])
+	cols, rows = (np.nonzero(art[:, :960, 3].max(a) > 0)[0] for a in (0, 1))  # mot : à gauche de l'emblème
+	WORD = (cols[0] - 4, rows[0] - 4, cols[-1] + 5, rows[-1] + 5)
 	# morceau de l'image, centre visé sur la référence (px), largeur visée (px), angle de lecture (degrés)
-	for (x0, y0, x1, y1), centre, width, turn in (((490, 215, 962, 310), (357, 239), 58, -9), ((980, 184, 1216, 356), (411, 229), 38, -6), ((1328, 150, 1384, 210), (458, 197), 10, -6)):
+	for (x0, y0, x1, y1), centre, width, turn in ((WORD, (371, 238), 34, -8), ((980, 184, 1216, 356), (411, 229), 38, -6), ((1328, 150, 1384, 210), (458, 197), 10, -6)):
 		c = at(centre)
 		a = np.angle(k) + np.radians(turn)
 		right, down = -(pos[..., 1] - c[0]), -(pos[..., 2] - c[1])
@@ -165,78 +173,62 @@ def marking(pos, tip, spur):
 		take = al > alpha
 		color[take] = (np.stack(premult, -1) / np.maximum(al, 1e-3)[..., None])[take]
 		alpha = np.maximum(alpha, al)
-	return np.clip(color, 0, 255), alpha, at
+	inv = lambda y, h: (-(y - tip[0]) - 1j * (h - tip[1])) / k + complex(*REF_TIP)  # noqa: E731
+	return np.clip(color, 0, 255), alpha, at, inv
 
 
 def paint_blade(box, zones):
-	"""Cette méthode permet de peindre la lame (plat et creux foncés satinés, biseaux clairs, fil poli) et l'anneau."""
+	"""Cette méthode permet de peindre la lame, d'une seule matière hors bande lissée, et l'anneau."""
 	pos, _, ao, edge, den, mask = load("BLADE", box)
 	z = zone_masks(zones["Blade"] + zones["Frame"])
 	x, y, h = pos[..., 0], pos[..., 1], pos[..., 2]
 	side = np.where(x > 0, 7.3, 0.0)
 	total = np.maximum(sum(z.values()), 1e-3)
-	color = sum(m[..., None] * np.array(COLOR.get(k, ANNEAU), float) for k, m in z.items()) / total[..., None]
-	# vers la pointe, le biseau se resserre et se redresse : il rejoint peu à peu la teinte du fil
-	color = mix(color, np.array(FIL, float), 0.55 * smooth(y, 1.15, 1.5) * z["biseau"])
-	rough = sum(m * ROUGH.get(k, 0.52) for k, m in z.items()) / total
-	metal = sum(m * METAL.get(k, 0.12) for k, m in z.items()) / total
 	blade = np.clip(1 - z["frame"], 0, 1)
-	dark = np.clip(z["plat"] + z["creux"] + z["gorge"], 0, 1)
-	bright = np.clip(z["biseau"] + z["tranchant"], 0, 1)
+	flat = z["plat"] / total
+	color = mix(mix(np.full(pos.shape, LAME, float), np.array(PLAT, float), flat), np.array(ANNEAU, float), 1 - blade)
+	rough = mix(mix(np.full_like(x, LAME_ROUGH), np.full_like(x, PLAT_ROUGH), flat), np.full_like(x, 0.52), 1 - blade)
+	metal = np.where(blade > 0.5, LAME_METAL, 0.12)
 	pts = pos[mask & (blade > 0.5)]
 	tip = pts[pts[:, 2].argmin(), 1:]
 	ring = pos[mask & (blade < 0.5)]
 	spur = ring[ring[:, 1].argmin(), 1:]
 
-	# acier : nuages larges, puis brossage fin en travers de la lame (rayons de l'arc du dos)
+	# acier : nuages larges et moirage léger, les mêmes du biseau au tranchant (aucun effet propre à une facette)
 	clouds = sample(noise(512, 6, 18), y + side, h, 1 / 160)
 	ang, rad = np.arctan2(h + 0.9333, y - 0.5823), np.hypot(y - 0.5823, h + 0.9333)
-	brush = sample(noise(1024, 0.8) + 0.6 * noise(1024, 2), ang * 1.1 + side, rad / 14, 1 / 700)
-	# moirage léger du creux : bandes obliques larges et irrégulières, comme sur la référence
 	moire = np.sin((ang * 1.1 + 0.18 * clouds * 0.12 + rad * 0.35) * 2 * np.pi / 0.105) * smooth(clouds, -1.2, 1.0)
-	color *= (1 + 0.055 * clouds + 0.006 * brush * dark + 0.022 * brush * bright + 0.05 * moire * z["creux"])[..., None]
-	rough += 0.02 * clouds + 0.003 * brush
-
-	# usure : bord du creux près du tranchant éraillé, arêtes du plat éclaircies, rayures
-	near_cut = np.zeros_like(x)
-	near_flat = np.zeros_like(x)
-	uvpx = np.median(den[mask & (blade > 0.5)])
-	cut = distance_transform_edt(z["tranchant"] < 0.5) / uvpx
-	bev = distance_transform_edt(z["biseau"] < 0.5) / uvpx
-	fray = sample(noise(1024, 0.9) + 0.8 * noise(1024, 3) + 0.6 * noise(1024, 12), y + side, h, 1 / 420)
-	near_cut = (0.55 * np.exp(-cut / 0.009) + np.exp(-cut / 0.022) * smooth(fray, -0.4, 1.8)) * np.clip(z["creux"] + z["gorge"], 0, 1)
-	near_flat = np.exp(-bev / 0.006) * smooth(fray, -0.6, 0.9) * z["plat"]
-	worn = np.clip(0.42 * near_cut + 0.5 * near_flat, 0, 1)
+	steel = blade * (1 - flat)
+	color *= (1 + 0.035 * clouds + 0.03 * moire * steel)[..., None]
+	rough += 0.008 * clouds * steel
+	fray = sample(noise(1024, 0.9) + 0.8 * noise(1024, 3), y + side, h, 1 / 420)
 
 	def along():
 		"""Cette méthode permet de tirer un point dans le creux, plutôt vers le tranchant et le talon."""
 		t, r = rng.uniform(0.35, 1.4), 0.685 + abs(rng.normal(0, 0.05))
 		return 0.5823 + r * 1.1588 * np.cos(t), -0.9333 + r * 1.1588 * np.sin(t)
 
-	fine = np.where(x > 0, on_canvas(scratches(170, (0.02, 0.11), along), y, h), on_canvas(scratches(170, (0.02, 0.11), along), y, h))
-	worn = np.clip(worn + 0.3 * fine * dark, 0, 1)
-	color = mix(color, np.array(TRANCHANT, float) * 0.88, worn)
-	metal = mix(metal, np.full_like(metal, 0.7), worn)
-	rough = mix(rough, np.full_like(rough, 0.36), worn)
-	color *= (1 - 0.12 * fine * bright)[..., None]
+	fine = np.where(x > 0, on_canvas(scratches(150, (0.02, 0.11), along), y, h), on_canvas(scratches(150, (0.02, 0.11), along), y, h))
+	color *= (1 + 0.22 * fine * steel)[..., None]  # rayures fines : à peine plus claires que l'acier
+	rough += 0.05 * fine * steel
 
 	# anneau : arêtes adoucies et polies par le doigt
 	ring_edge = smooth(edge, 0.02, 0.2) * z["frame"] * smooth(clouds, -1.8, 0.8)
 	color = mix(color, np.array(ANNEAU_ARETE, float), 0.75 * ring_edge)
 	metal = mix(metal, np.full_like(metal, 0.7), ring_edge * 0.7)
 
-	ink, alpha, at = marking(pos, tip, spur)
+	ink, alpha, at, to_ref = marking(pos, tip, spur)
 	alpha = alpha * z["plat"] * (1 - 0.35 * smooth(fray, 0.6, 1.6))
 	color = mix(color, ink, alpha)
 	metal = mix(metal, np.zeros_like(metal), alpha)
 	rough = mix(rough, np.full_like(rough, 0.6), alpha)
 	color *= (0.72 + 0.28 * smooth(ao, 0.2, 0.95))[..., None]
-	height = 0.000008 * brush - 0.0001 * fine
+	height = -0.0001 * fine
 	save("BLADE", color, rough, metal, normals(np.where(mask, height, 0), den, mask), mask)
-	return at
+	return at, to_ref
 
 
-def paint_grip(box, zones, at):
+def paint_grip(box, zones, at, to_ref):
 	"""Cette méthode permet de peindre le manche : grain tressé, crans lisses gris, panneau strié, panneau quadrillé."""
 	pos, nrm, ao, edge, den, mask = load("GRIP", box)
 	z = zone_masks(zones["Handle"] + zones["HandleStuds"])
@@ -246,23 +238,23 @@ def paint_grip(box, zones, at):
 	color = sum(m[..., None] * np.array(base[k], float) for k, m in z.items()) / total[..., None]
 	n = np.abs(nrm)
 	flank = smooth(n[..., 0], 0.35, 0.6)
-	# flancs : grain lu dans le plan du profil, incliné comme le manche ; dessus et dessous : lu en travers
-	tilt = np.radians(-9)
-	a, b = y * np.cos(tilt) + h * np.sin(tilt), -y * np.sin(tilt) + h * np.cos(tilt)
-	across = [np.where(n[..., 2] > n[..., 1], *pair) for pair in zip(grain(y, x), grain(h, x))]
-	g, rise = (s * flank + t * (1 - flank) for s, t in zip(grain(a, b), across))
+	# flancs : grain lu dans l'image de profil ; dessus et dessous : même grain, lu en travers
+	image = to_ref(y, h)
+	scale = abs(to_ref(1.0, 0.0) - to_ref(0.0, 0.0))  # pixels de la référence par stud
+	drift = sample(noise(512, 9), y, h, 1 / 160)
+	across = grain(np.where(n[..., 2] > n[..., 1], image.real, image.imag), x * scale, drift)
+	g = grain(image.real, image.imag, drift) * flank + across * (1 - flank)
 	body = z["corps"]
 	clouds = sample(noise(512, 5, 16), y, h + x, 1 / 160)
-	# maille : haut éclairé, bas et sillon sombres
-	color *= (1 + body * (0.24 * (g - 0.62) + 0.20 * (rise - 0.5)) + 0.045 * clouds)[..., None]
+	color *= (1 + 0.075 * body * g + 0.035 * clouds)[..., None]
 
-	# quadrillage : filets croisés à ±45° environ, carreaux de valeurs légèrement différentes
-	p, q = (y * 0.80 + h * 0.60) / 0.024, (-y * 0.55 + h * 0.84) / 0.024
+	# quadrillage : filets fins, carreaux de valeurs légèrement différentes
+	p, q = (wave(image.real, image.imag, *f) for f in QUADRILLAGE)
 	line = np.minimum(np.abs(p - np.round(p)), np.abs(q - np.round(q)))
-	groove = 1 - smooth(line, 0.02, 0.13)
+	groove = 1 - smooth(line, 0.03, 0.17)
 	tile = np.mod(np.sin(np.floor(p + 0.5) * 12.9898 + np.floor(q + 0.5) * 78.233) * 43758.5453, 1)
 	quad = z["quadrille"]
-	color *= (1 + quad * (0.07 * (tile - 0.5) - 0.13 * groove))[..., None]
+	color *= (1 + quad * (0.045 * (tile - 0.5) - 0.065 * groove))[..., None]
 
 	for spot in ((671, 210), (733, 227), (844, 256)):  # vis noyées du panneau, à peine visibles
 		c = at(spot)
@@ -270,15 +262,15 @@ def paint_grip(box, zones, at):
 
 	# usure : arêtes et crêtes frottées, plus claires ; creux des doigts un peu plus sombres
 	wear = smooth(edge, 0.03, 0.22) * smooth(clouds, -1.6, 1.0)
-	color = mix(color, np.array((142, 136, 131), float), 0.45 * wear * np.clip(total, 0, 1))
+	color = mix(color, np.array((118, 115, 107), float), 0.35 * wear * np.clip(total, 0, 1))
 	color *= (0.60 + 0.40 * smooth(ao, 0.15, 0.95))[..., None]
 	# repère rouge du flanc, près de la garde
 	dot = np.array(at((468, 217)))
 	red = 1 - smooth(np.hypot(y - dot[0], h - dot[1]), 0.0085, 0.0115)
 	red *= (n[..., 0] > 0.8) * body
 	color = mix(color, np.array((196, 48, 44), float), red)
-	rough = 0.72 - 0.05 * g * body - 0.10 * z["dent"] - 0.12 * z["strie"] + 0.02 * clouds - 0.12 * wear
-	height = body * 0.0017 * g * (1 - red) + quad * (-0.0007 * groove) + 0.0002 * clouds
+	rough = 0.74 - 0.01 * g * body - 0.10 * z["dent"] - 0.12 * z["strie"] + 0.02 * clouds - 0.12 * wear
+	height = body * 0.00035 * g * (1 - red) + quad * (-0.0005 * groove) + 0.0002 * clouds
 	save("GRIP", color, rough, np.zeros_like(rough), normals(np.where(mask, height, 0), den, mask), mask)
 
 
@@ -288,8 +280,7 @@ def main():
 		box = json.load(fh)
 	with open(ZONES, encoding="utf-8") as fh:
 		zones = json.load(fh)
-	at = paint_blade(box, zones)
-	paint_grip(box, zones, at)
+	paint_grip(box, zones, *paint_blade(box, zones))
 	print("OK", OUT)
 
 

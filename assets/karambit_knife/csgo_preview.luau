@@ -71,7 +71,7 @@ end
 
 -- Cette méthode permet de construire les deux couteaux, de capturer chaque vue, puis de tout remettre en place.
 local function run()
-	local saved = { cam.CFrame, cam.FieldOfView, cam.CameraType }
+	local saved = { cam.CFrame, cam.FieldOfView, cam.CameraType, Lighting.ClockTime }
 	local folder = Instance.new("Folder")
 	folder.Name = "__KarambitPreview"
 	folder.Archivable = false
@@ -110,9 +110,7 @@ local function run()
 		clone.Parent = folder
 		folder.Parent = workspace
 		cam.CameraType = Enum.CameraType.Scriptable
-		local sun = Lighting:GetSunDirection()
 		local eye = Vector3.new(16, 4000, 3313) -- au-dessus de tout décor
-		local game90 = CFrame.lookAt(eye, eye - Vector3.new(sun.X, 0, sun.Z))
 		local parked = CFrame.new(0, -400, 0)
 		-- profil : face A (−x) tournée vers la caméra, pointe à gauche, dos en haut
 		local profile = CFrame.fromMatrix(Vector3.new(-0.33, 0.25, -2.6), -Vector3.zAxis, Vector3.yAxis, Vector3.xAxis)
@@ -124,10 +122,17 @@ local function run()
 			{ "profil_ancien", 50, profile, false, false },
 			{ "gros_plan_lame", 22, profile * CFrame.new(0, 0.05, 1.48), true, false },
 			{ "gros_plan_manche", 22, profile * CFrame.new(0, -0.25, 0.36), true, false },
+			-- lumière : même profil, soleil du jeu de côté (lacet de la vue), puis soleil haut (13 h)
+			{ "lumiere_gauche", 50, profile, true, false, 60 },
+			{ "lumiere_droite", 50, profile, true, false, -60 },
+			{ "lumiere_haute", 50, profile, true, false, 0, 13 },
+			{ "jeu_haute", 90, grip, true, true, 0, 13 },
 		}
-		print("[csgo_preview] construit, soleil", sun, "heure", Lighting.ClockTime)
 		for i, view in views do
-			local name, fov, knife, isNew, arms = table.unpack(view)
+			local name, fov, knife, isNew, arms, yaw, clock = table.unpack(view)
+			local low = Vector3.new(-0.917, 0, -0.399) -- soleil du jeu (17,9 h), ramené à l'horizontale
+			local game90 = CFrame.lookAt(eye, eye - low) * CFrame.Angles(0, math.rad(yaw or 0), 0)
+			Lighting.ClockTime = clock or saved[4]
 			cam.FieldOfView = fov
 			cam.CFrame = game90
 			for part, cf in rel do
@@ -141,16 +146,17 @@ local function run()
 			for _, piece in new do
 				piece.part.CFrame = if isNew then game90 * knife * piece.at else parked
 			end
-			task.wait(if i == 1 then 3 else 0.6)
+			task.wait(if i == 1 then 3 elseif clock then 1.5 else 0.6)
 			Http:GetAsync(BASE .. "/shot?name=" .. name)
 		end
 	end)
-	cam.CFrame, cam.FieldOfView, cam.CameraType = saved[1], saved[2], saved[3]
+	cam.CFrame, cam.FieldOfView, cam.CameraType, Lighting.ClockTime = table.unpack(saved)
 	folder:Destroy()
 	for _, image in images do
 		image:Destroy() -- budget mémoire des EditableImage de Studio
 	end
-	print("[csgo_preview] fin", ok, err, "viewport", cam.ViewportSize)
+	_G.KPreview = `fin {ok} {err} viewport {cam.ViewportSize} heure {Lighting.ClockTime}`
+	print("[csgo_preview]", _G.KPreview)
 end
 
 task.spawn(run)
