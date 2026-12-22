@@ -3,9 +3,8 @@
 -- écrans secondaires, qui s'ouvrent dessous. Le menu s'ouvre sur le lobby (JOUER, #523, LobbyScreen, page `LANDING`),
 -- d'où LANCER fait entrer dans la manche. L'onglet INVENTAIRE (InventoryScreen, dans la racine de ce menu) et le lobby
 -- sont sur fond d'encre opaque, grand bloc incliné, la scène 3D de l'accueil masquée (MenuScene.setHidden) ; les autres
--- pages gardent le personnage du jeu en pose sur une copie de la map (#253, MenuScene) derrière leur bloc. Récompense du
--- jour (#616, DailyRewardBlock) sous le solde, avec le shop. Chaque onglet passe par son rappel, qui ferme l'écran
--- ouvert (GameStateController).
+-- pages gardent le personnage du jeu en pose sur une copie de la map (#253, MenuScene) derrière leur bloc. Chaque
+-- onglet passe par son rappel, qui ferme l'écran ouvert (GameStateController).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -16,12 +15,11 @@ local WalletRules = require(Shared:WaitForChild("WalletRules"))
 local EconomyRules = require(Shared:WaitForChild("EconomyRules"))
 local LocalWallet = require(script.Parent.Parent.systems.inventory.LocalWallet)
 local MenuScene = require(script.Parent.Parent.systems.game.MenuScene)
+local DollarFlight = require(script.Parent.DollarFlight)
 local InventoryScreen = require(script.Parent.InventoryScreen)
 local MenuCursor = require(script.Parent.MenuCursor)
-local MenuPage = require(script.Parent.MenuPage)
 local MenuShot = require(script.Parent.MenuShot)
 local PodiumBar = require(script.Parent.PodiumBar)
-local DailyRewardBlock = require(script.Parent.DailyRewardBlock)
 local UIKit = require(script.Parent.UIKit)
 
 export type Page = "inventory" | "shop" | "infos" | "learn" | "settings" | "feedback" | "lobby"
@@ -31,12 +29,8 @@ local MainMenu = {}
 -- Page d'arrivée du menu : le lobby (maquette E-Accueil, décision de l'utilisateur)
 MainMenu.LANDING = "lobby" :: Page
 
-local EDGE = MenuPage.Edge -- marge de la maquette (px à 720 de haut), pour la récompense du jour
 local NOTICE_TIME = 5 -- s d'affichage du message sous la barre (apparition impossible, #219)
--- Récompense du jour (#616), sous le solde sur toutes les pages (le « + » des packs est dans la barre depuis le Shop
--- Podium). Encore en cotes de 720 px de haut (charte d'avant Podium), dans sa propre racine
-local REWARD_Y = 68
-local BALANCE_COUNT_TIME = 0.6 -- s pour compter jusqu'au nouveau solde à l'arrivée des jetons
+local BALANCE_COUNT_TIME = 0.6 -- s pour compter jusqu'au nouveau solde à l'arrivée des billets
 -- Onglets, de gauche à droite ; JOUER (le lobby, page d'arrivée) est l'appel à l'action, APPRENDRE juste avant (#285 :
 -- on apprend le geste, puis on joue), SHOP à côté d'INVENTAIRE (#347 : les caisses donnent les skins).
 -- JOUER : bloc jaune cerné de blanc quand le lobby est la page ouverte
@@ -49,7 +43,7 @@ local TABS = {
 	{ key = "settings", text = "RÉGLAGES" },
 	{ key = "feedback", text = "FEEDBACK" },
 }
--- Shop masqué (#744, EconomyRules.SHOP_ENABLED) : ni onglet SHOP, ni récompense du jour, ni gemmes (inaccessibles sans
+-- Shop masqué (#744, EconomyRules.SHOP_ENABLED) : ni onglet SHOP, ni gemmes (inaccessibles sans
 -- le shop) ; le solde en dollars reste (#736, EconomyRules.EARNING_ENABLED)
 if not EconomyRules.SHOP_ENABLED then
 	for i = #TABS, 1, -1 do
@@ -60,14 +54,15 @@ if not EconomyRules.SHOP_ENABLED then
 end
 local gui: ScreenGui
 local tabsGui: ScreenGui
+local tabsRoot: Frame -- racine de la barre : les billets d'une récompense y volent (#731)
 local content: Frame -- page Inventaire (charte Podium)
 local bar: PodiumBar.Bar
 local callbacks: { [string]: (() -> ())? } = {}
 local currentPage: Page = MainMenu.LANDING
 local noticeGeneration = 0
--- Solde affiché (#616) : figé pendant le vol des jetons de la récompense, puis compté jusqu'à la valeur reçue
+-- Solde affiché (#616, #731) : figé pendant le vol des billets d'une récompense, puis compté jusqu'à la valeur reçue
 local balanceScale: UIScale?
-local balanceHeld = false
+local balanceHolds = 0 -- récompenses demandées dont les billets ne sont pas encore arrivés
 local balanceShown: number? = nil
 local balanceLatest: number? = nil
 local balanceCount = 0
@@ -102,7 +97,7 @@ local function bindGems()
 end
 
 -- Cette méthode permet de suivre le solde en dollars de la barre (« — » tant qu'il n'est pas chargé) lorsque le menu
--- est initialisé ; il suit l'attribut `Dollars` (LocalWallet), compté par la récompense du jour (#616).
+-- est initialisé ; il suit l'attribut `Dollars` (LocalWallet), compté à l'arrivée d'une récompense de mission (#731).
 local function bindBalance()
 	balanceScale = UIKit.create("UIScale", { Parent = bar.dollarIcon })
 	-- Cette méthode permet d'écrire un montant du solde lorsque le solde change ou qu'il compte (#616).
@@ -112,7 +107,7 @@ local function bindBalance()
 	end
 	LocalWallet.observe(function(balance: number?)
 		balanceLatest = balance
-		if not balanceHeld then
+		if balanceHolds == 0 then
 			balanceCount += 1
 			paintBalance(balance)
 		end
@@ -120,16 +115,20 @@ local function bindBalance()
 	bindGems()
 end
 
--- Cette méthode permet de figer le solde affiché lorsque la récompense du jour est demandée (l'attribut arrive avant
+-- Cette méthode permet de figer le solde affiché lorsque la récompense d'une mission est demandée (l'attribut arrive avant
 -- la réponse du serveur, les jetons doivent l'apporter).
 local function holdBalance()
-	balanceHeld = true
+	balanceHolds += 1
 end
 
 -- Cette méthode permet de rendre le solde affiché lorsque les jetons arrivent (`animate` : compte jusqu'au nouveau
--- montant en BALANCE_COUNT_TIME) ou que la récupération échoue (valeur posée tout de suite).
+-- montant en BALANCE_COUNT_TIME) ou que la récupération échoue (valeur posée tout de suite) ; encore figé si une autre
+-- récompense a été demandée entre-temps : c'est elle qui le rendra.
 local function releaseBalance(animate: boolean)
-	balanceHeld = false
+	balanceHolds = math.max(balanceHolds - 1, 0)
+	if balanceHolds > 0 then
+		return
+	end
 	balanceCount += 1
 	local generation = balanceCount
 	local from, to = balanceShown, balanceLatest
@@ -161,19 +160,25 @@ local function pulseBalance()
 	UIKit.tween(scale, UITheme.Motion.Pop, { Scale = 1 })
 end
 
--- Cette méthode permet de construire le bloc de la récompense du jour (#616) sous le solde lorsque le menu est
--- initialisé (shop ouvert) ; il garde les cotes de 720 px de haut, dans sa propre racine.
-local function buildReward(root: Frame)
-	DailyRewardBlock.build(root, EDGE, REWARD_Y, {
-		root = root,
-		target = function()
-			return bar.dollarIcon
-		end,
-		holdBalance = holdBalance,
-		releaseBalance = releaseBalance,
-		pulseBalance = pulseBalance,
-	})
-end
+-- Solde de la barre pendant une récompense de mission (#731), pour le lobby : figé à la demande, puis des billets volent de
+-- l'élément cliqué jusqu'à lui et il compte dès le premier arrivé
+MainMenu.reward = {
+	hold = holdBalance,
+	release = releaseBalance,
+	-- Cette méthode permet de faire voler les billets de `from` jusqu'au solde lorsque la récompense est écrite.
+	celebrate = function(from: GuiObject)
+		if not (bar and tabsGui.Enabled and bar.dollarIcon.Visible) then
+			releaseBalance(true)
+			return
+		end
+		DollarFlight.launch(tabsRoot, from, bar.dollarIcon, function(rank: number)
+			pulseBalance()
+			if rank == 1 then
+				releaseBalance(true)
+			end
+		end)
+	end,
+}
 
 -- Cette méthode permet de construire la page Inventaire (fond d'encre opaque, grand bloc, écran Inventaire) dans sa
 -- racine Podium lorsque le menu est initialisé.
@@ -230,14 +235,12 @@ function MainMenu.init(
 	-- La barre passe au-dessus des écrans secondaires (DisplayOrder 2 et 3), qui s'ouvrent dessous
 	tabsGui = makeGui("MenuTabs", 4)
 	buildInventory()
-	bar = PodiumBar.build(UIKit.podiumRoot(tabsGui), TABS, goTo, EconomyRules.SHOP_ENABLED)
+	tabsRoot = UIKit.podiumRoot(tabsGui)
+	bar = PodiumBar.build(tabsRoot, TABS, goTo, EconomyRules.SHOP_ENABLED)
 	if EconomyRules.EARNING_ENABLED then
 		bindBalance()
 	else
 		bar.wallet.Visible = false
-	end
-	if EconomyRules.SHOP_ENABLED then
-		buildReward(UIKit.scaledRoot(tabsGui))
 	end
 	MainMenu.setPage(MainMenu.LANDING)
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
@@ -278,14 +281,15 @@ end
 
 -- Cette méthode permet d'afficher un message sous la barre pendant NOTICE_TIME lorsque l'orchestrateur doit
 -- expliquer un retour au menu imprévu (apparition impossible, #219) ; un nouveau message remplace le précédent. `text` est le
--- gabarit français (`{nom}` + `args`), traduit dans la langue du joueur (#518).
-function MainMenu.showNotice(text: string, args: { [string]: any }?)
+-- gabarit français (`{nom}` + `args`), traduit dans la langue du joueur (#518) ; `good` : bonne nouvelle (caisse gagnée,
+-- #731), pas une erreur.
+function MainMenu.showNotice(text: string, args: { [string]: any }?, good: boolean?)
 	if not bar then
 		return
 	end
 	noticeGeneration += 1
 	local generation = noticeGeneration
-	PodiumBar.setNotice(bar, text, args)
+	PodiumBar.setNotice(bar, text, args, good)
 	task.delay(NOTICE_TIME, function()
 		if generation == noticeGeneration then
 			PodiumBar.setNotice(bar, nil)

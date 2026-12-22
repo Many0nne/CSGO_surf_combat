@@ -296,7 +296,8 @@ local function standingOf(
 end
 
 -- Bilan de la manche d'un joueur rendu par `onRoundEnd` pour le niveau de compte (#728, LevelService) : mesuré ici
--- par le serveur, indépendant des dollars crédités (plafond de manche compris)
+-- par le serveur, indépendant des dollars crédités (plafond de manche compris). `rank` : place au classement de la
+-- manche, bots compris (missions du jour, #731 ; nil sans score)
 export type RoundSummary = {
 	player: Player,
 	played: boolean,
@@ -304,7 +305,25 @@ export type RoundSummary = {
 	botKills: number,
 	beaten: number,
 	bountyXp: number,
+	rank: number?,
 }
+
+-- Cette méthode permet de donner la place d'un participant au classement de la manche, bots compris, lorsqu'elle se
+-- termine : 1 + ceux qui passent strictement devant (à égalité parfaite, même place) ; nil sans score.
+local function rankOf(participant: Participant, scores: { ScoreRules.Score }): number?
+	for _, own in scores do
+		if own.id == participant.id then
+			local rank = 1
+			for _, score in scores do
+				if ScoreRules.compare(score, own) < 0 then
+					rank += 1
+				end
+			end
+			return rank
+		end
+	end
+	return nil
+end
 
 -- Cette méthode permet de créditer manche jouée, victoire et place des joueurs en jeu et de publier leurs gains
 -- (`RoundDollars`) lorsque RoundManager termine une manche, avant la destruction des personnages ; toutes les manches
@@ -341,6 +360,7 @@ function DollarGains.onRoundEnd(
 					botKills = state.botKills,
 					beaten = standing.beaten,
 					bountyXp = state.bountyXp,
+					rank = rankOf(participant, scores or {}),
 				})
 			end)
 			if not ok then

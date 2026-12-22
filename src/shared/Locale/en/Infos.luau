@@ -26,6 +26,8 @@ return {
 	["MODÈLES 3D"] = "3D MODELS",
 	["« Karambit CS:GO » par Davidgnl7, modifié."] = "“Karambit CS:GO” by Davidgnl7, modified.",
 	["Licence CC BY 4.0 · sketchfab.com/Davidgnl7"] = "CC BY 4.0 license · sketchfab.com/Davidgnl7",
+	["« Butterfly Knife NOX Balisong »"] = "“Butterfly Knife NOX Balisong”",
+	["Par Frobin_G, modifié · CC BY 4.0 · sketchfab.com/frobin"] = "By Frobin_G, modified · CC BY 4.0 · sketchfab.com/frobin",
 
 	-- À PROPOS
 	["Envie de donner ton avis ou de filer un coup de main ? Rejoins le Discord : discord.gg/ZwWrnVG2ar"] = "Want to share your thoughts or lend a hand? Join the Discord: discord.gg/ZwWrnVG2ar",

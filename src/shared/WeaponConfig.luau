@@ -235,8 +235,8 @@ WeaponConfig.Weapons = {
 			Inspect = {},
 		},
 	},
-	-- Balisong (#725) : mêmes dégâts, cadences et portée que la M9, et ses animations (provisoires, couteau ouvert et
-	-- rigide) ; modèle NOX (assets/balisong_knife). Réservé à l'admin pour l'instant (InventoryRules).
+	-- Balisong (#725) : mêmes dégâts, cadences et portée que la M9, modèle NOX (assets/balisong_knife) et animations
+	-- propres (tools/anim/balisong), manches et lame articulés. Réservé à l'admin pour l'instant (InventoryRules).
 	Balisong = {
 		Name = "Balisong",
 		Category = "COUTEAU",
@@ -250,7 +250,7 @@ WeaponConfig.Weapons = {
 		RunSpeedMultiplier = 1.0,
 		EquipTime = 1, -- 1 s, valeur CS:GO des couteaux
 		ShootAnimTime = 0.4, -- verrou d'action, comme la M9
-		ShootAnimations = { "Shoot", "Shoot2" }, -- pistes de la M9, jouées en alternance
+		ShootAnimations = { "Shoot", "Shoot2" }, -- coups du clic gauche, joués en alternance
 		AttackFadeTime = 0, -- les coups partent sans fondu : la piste commence sur la pose de repos
 		-- Clic droit : estoc, mêmes dégâts et cadence que l'estoc de la M9.
 		SecondaryAttack = { Animation = "Stab", Damage = 65, FireDelay = 1, HitFireDelay = 1.1, AnimTime = 1 },

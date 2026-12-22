@@ -24,10 +24,15 @@
 -- Niveau de compte (#728) : progression (clé `progress`, format de LevelRules : XP, caisses de palier à ouvrir, manches
 -- créditées) dans le même enregistrement, pour qu'une caisse de palier s'ouvre en une seule écriture (skin ou doublon
 -- remboursé en dollars). Elle ne change que par une opération de transaction ; une sauvegarde ordinaire la recopie.
+--
+-- Missions du jour (#731) : avancée et récompenses dues (clé `missions`, format de MissionRules) dans le même
+-- enregistrement. L'avancée part dans les lots de gains de la session (`Batch.missions`), donc additionnée entre deux
+-- serveurs et jamais comptée deux fois ; les récompenses se versent par une opération de transaction.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local EconomyRules = require(ReplicatedStorage.Shared.EconomyRules)
 local LevelRules = require(ReplicatedStorage.Shared.LevelRules)
+local MissionRules = require(ReplicatedStorage.Shared.MissionRules)
 local WalletRules = require(ReplicatedStorage.Shared.WalletRules)
 
 local InventoryRules = {}
@@ -64,22 +69,24 @@ export type Owned = { [string]: boolean }
 export type Loadout = { weapon: string, skin: string? }
 -- Équipement par emplacement ; une version enregistrée peut être partielle, une version résolue est complète
 export type Equipped = { [string]: Loadout }
--- Enregistrement de PlayerInventory_v1 (schéma 5 ; le schéma 1 n'avait pas `wallet`, #396, le 2 pas `wallet.rewardDay`,
--- #616, le 3 avait des crédits à la place des dollars et des gemmes, #736, le 4 pas `progress`, #728)
+-- Enregistrement de PlayerInventory_v1 (schéma 6 ; le schéma 1 n'avait pas `wallet`, #396, le 2 pas `wallet.rewardDay`,
+-- #616, le 3 avait des crédits à la place des dollars et des gemmes, #736, le 4 pas `progress`, #728, le 5 pas
+-- `missions`, #731)
 export type Record = {
 	schemaVersion: number,
 	items: { string },
 	equipped: Equipped?,
 	wallet: WalletRules.Wallet,
 	progress: LevelRules.Progress,
+	missions: MissionRules.Missions,
 }
 -- Gains d'une session envoyés avec une écriture : lots pas encore confirmés et numéro du dernier lot envoyé (`upTo`,
 -- celui d'une transaction compris : il marque l'opération comme appliquée)
 export type WalletChange = { session: string, batches: { WalletRules.Batch }, upTo: number }
 -- Opération d'une transaction : reçoit une copie de l'enregistrement fusionné (stocké + session), renvoie
 -- l'enregistrement voulu, ou nil pour refuser (rien n'est écrit), et un résultat libre rendu à l'appelant. Pure : Roblox
--- peut l'appeler plusieurs fois. Seuls `wallet` (compteurs, jour, reçus), `progress` (#728) et les ajouts à `items` sont
--- gardés.
+-- peut l'appeler plusieurs fois. Seuls `wallet` (compteurs, jour, reçus), `progress` (#728), `missions` (#731) et les
+-- ajouts à `items` sont gardés.
 export type Operation = (record: Record) -> (Record?, any)
 -- Issue d'une fusion : sans opération (`merged`), opération appliquée (`applied`), déjà appliquée par une écriture
 -- signalée en échec (`replayed`, rien de réappliqué), refusée par l'opération (`rejected`, rien à écrire) ou format
@@ -94,7 +101,10 @@ export type MergeStatus = "merged" | "applied" | "replayed" | "rejected" | "refu
 -- qu'un serveur d'avant refuse un enregistrement 4 au lieu de le réécrire sans les soldes.
 -- 5 (#728) : `progress` (niveau de compte : XP, caisses de palier, manches créditées) ; un 4 se relit avec la progression
 -- de départ. Relevé pour qu'un serveur d'avant refuse un enregistrement 5 au lieu de le réécrire sans la progression.
-InventoryRules.SCHEMA_VERSION = 5
+-- 6 (#731) : `missions` (missions du jour : avancée, récompenses récupérées et dues) ; un 5 se relit avec des missions
+-- neuves. Relevé pour qu'un serveur d'avant refuse un enregistrement 6 au lieu de le réécrire sans les missions
+-- récupérées (une récompense serait donnée deux fois).
+InventoryRules.SCHEMA_VERSION = 6
 -- Attribut informatif posé par le serveur sur le Player (ids séparés par des virgules) : il n'ouvre aucun droit, le
 -- serveur ne le relit jamais (comme l'attribut `Role`, #266)
 InventoryRules.ATTRIBUTE = "OwnedItems"
@@ -130,7 +140,7 @@ InventoryRules.Type = {
 -- Catalogue : tous les items du jeu. Ajouter une arme = une ligne ici (et son Tool dans assets/rbx/Tools).
 InventoryRules.ITEMS = {
 	{ id = "weapon.awp", type = "weapon", tool = "AWP", slot = "sniper" },
-	-- Balisong (#725) : réservé à l'admin le temps de ses animations, comme le karambit (animations de la M9)
+	-- Balisong (#725) : réservé à l'admin pour l'instant, comme le karambit
 	{ id = "weapon.balisong", type = "weapon", tool = "Balisong", slot = "knife" },
 	-- Karambit (#695) : réservé à l'admin pour l'instant (il a tout le catalogue) ; ni DEFAULT_ITEMS, ni boutique, ni caisse
 	{ id = "weapon.karambit", type = "weapon", tool = "Karambit", slot = "knife" },
@@ -670,8 +680,8 @@ end
 
 -- Cette méthode permet de savoir si une valeur relue du DataStore est d'un format que cette version sait réécrire :
 -- absente (nouveau joueur), ou table de schéma connu (pas plus récent) dont `items` est une liste ou absent,
--- `equipped` (#280) une table ou absent, `wallet` (#396) un portefeuille réécrivable ou absent (schéma 1) et `progress`
--- (#728) une progression réécrivable ou absente (schéma 4 et avant).
+-- `equipped` (#280) une table ou absent, `wallet` (#396) un portefeuille réécrivable ou absent (schéma 1), `progress`
+-- (#728) une progression réécrivable ou absente (schéma 4 et avant) et `missions` (#731) de même (schéma 5 et avant).
 local function isWritable(data: any): boolean
 	if data == nil then
 		return true
@@ -687,17 +697,25 @@ local function isWritable(data: any): boolean
 		and (data.equipped == nil or type(data.equipped) == "table")
 		and WalletRules.isWritable(data.wallet)
 		and LevelRules.isWritable(data.progress)
+		and MissionRules.isWritable(data.missions)
 end
 
--- Cette méthode permet de décider des ids, du droit d'écrire, de l'équipement, du portefeuille et de la progression
--- (#728) relus au chargement : échec ou format inconnu/plus récent → sauvegarde coupée ; rien, schéma 1 sans `wallet`
--- ou schéma 4 sans `progress` → portefeuille ou progression de départ.
+-- Cette méthode permet de décider des ids, du droit d'écrire, de l'équipement, du portefeuille, de la progression
+-- (#728) et des missions (#731) relus au chargement : échec ou format inconnu/plus récent → sauvegarde coupée ; partie
+-- absente (schéma d'avant) → valeur de départ.
 function InventoryRules.loadOutcome(
 	ok: boolean,
 	data: any
-): ({ string }, boolean, Equipped, WalletRules.Wallet, LevelRules.Progress)
+): (
+	{ string },
+	boolean,
+	Equipped,
+	WalletRules.Wallet,
+	LevelRules.Progress,
+	MissionRules.Missions
+)
 	if not ok then
-		return {}, false, {}, WalletRules.empty(), LevelRules.empty()
+		return {}, false, {}, WalletRules.empty(), LevelRules.empty(), MissionRules.empty()
 	end
 	local tableData = if type(data) == "table" then data else nil
 	local writable = isWritable(data)
@@ -705,17 +723,19 @@ function InventoryRules.loadOutcome(
 		writable,
 		InventoryRules.sanitizeEquipped(tableData and tableData.equipped),
 		if writable then WalletRules.read(tableData and tableData.wallet) else WalletRules.empty(),
-		if writable then LevelRules.read(tableData and tableData.progress) else LevelRules.empty()
+		if writable then LevelRules.read(tableData and tableData.progress) else LevelRules.empty(),
+		if writable then MissionRules.read(tableData and tableData.missions) else MissionRules.empty()
 end
 
 -- Cette méthode permet de construire la valeur écrite dans le DataStore lorsqu'un inventaire est sauvegardé ;
--- l'équipement n'est écrit que s'il y en a un (choisi ou déjà enregistré), le portefeuille et la progression toujours
--- (départ s'ils manquent).
+-- l'équipement n'est écrit que s'il y en a un (choisi ou déjà enregistré), le portefeuille, la progression et les
+-- missions toujours (départ s'ils manquent).
 function InventoryRules.payload(
 	stored: { string },
 	equipped: Equipped?,
 	wallet: WalletRules.Wallet?,
-	progress: LevelRules.Progress?
+	progress: LevelRules.Progress?,
+	missions: MissionRules.Missions?
 ): Record
 	local hasEquipped = equipped ~= nil and next(equipped) ~= nil
 	return {
@@ -724,6 +744,7 @@ function InventoryRules.payload(
 		equipped = if hasEquipped then table.clone(equipped :: Equipped) else nil,
 		wallet = WalletRules.read(wallet),
 		progress = LevelRules.read(progress),
+		missions = MissionRules.read(missions),
 	}
 end
 
@@ -741,14 +762,17 @@ local function deepCopy(value: any): any
 end
 
 -- Cette méthode permet de garder d'un enregistrement rendu par une opération ce qu'elle peut changer : ids ajoutés,
--- portefeuille (marques de lots de la fusion) et progression (#728) ; nil si ce portefeuille ou cette progression ne
--- sont pas valides (négatif, au-delà du plafond).
+-- portefeuille (marques de lots de la fusion), progression (#728) et missions (#731) ; nil si l'un d'eux n'est pas
+-- valide (négatif, au-delà du plafond).
 local function adoptOperation(merged: Record, proposed: any): Record?
 	if type(proposed) ~= "table" or proposed.wallet == nil or not WalletRules.isWritable(proposed.wallet) then
 		return nil
 	end
 	-- Progression absente ou mal formée : refuser plutôt que la remettre à zéro en silence
 	if proposed.progress == nil or not LevelRules.isWritable(proposed.progress) then
+		return nil
+	end
+	if proposed.missions == nil or not MissionRules.isWritable(proposed.missions) then
 		return nil
 	end
 	-- Un reçu mal formé serait retiré en silence par `WalletRules.read` : les gemmes achetées seraient écrites sans leur
@@ -774,6 +798,7 @@ local function adoptOperation(merged: Record, proposed: any): Record?
 		equipped = merged.equipped,
 		wallet = wallet,
 		progress = LevelRules.read(proposed.progress),
+		missions = MissionRules.read(proposed.missions),
 	}
 end
 
@@ -810,12 +835,23 @@ function InventoryRules.mergeForSave(
 	local nextWallet = if wallet
 		then WalletRules.applyBatches(oldWallet, wallet.session, wallet.batches, wallet.upTo)
 		else oldWallet
+	-- Missions (#731) : avancée des lots pas encore comptés (même marque de session que les dollars)
+	local missions = MissionRules.read(if type(old) == "table" then old.missions else nil)
+	if wallet then
+		local applied = WalletRules.appliedSeq(oldWallet, wallet.session)
+		for _, batch in wallet.batches do
+			if batch.seq > applied and batch.missions then
+				missions, nextWallet.rewardDay = MissionRules.apply(missions, nextWallet.rewardDay, batch.missions)
+			end
+		end
+	end
 	-- Progression (#728) : seule une opération la change, la fusion recopie celle stockée
 	local record = InventoryRules.payload(
 		InventoryRules.sanitizeStored(merged, math.huge),
 		keptEquipped,
 		nextWallet,
-		LevelRules.read(if type(old) == "table" then old.progress else nil)
+		LevelRules.read(if type(old) == "table" then old.progress else nil),
+		missions
 	)
 	if not op then
 		return record, "merged"

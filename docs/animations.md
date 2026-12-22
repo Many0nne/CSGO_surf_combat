@@ -287,6 +287,106 @@ helper de playtest.
 
 Si un clone reste dans `Workspace` après une erreur de rendu, supprimer `__AnimPreview` à la main.
 
+### Visionneuse three.js (`tools/anim/viewer/`, #725)
+
+Pour itérer sur un mouvement sans Studio ni publication : une page HTML autonome (≈ 9 Mo, hors ligne) qui joue les pistes
+`.rbxm` sur le vrai viewmodel, au FOV du jeu, à côté de la vidéo de référence calée image par image. La page lit le binaire
+Roblox lui-même (`rbxm.js`) : **le fichier montré est celui qu'on publie**, aucune conversion. Elle ouvre aussi un `.rbxm`
+déposé dans la fenêtre.
+
+```bash
+# config : viewmodel, pistes, passages de la référence (format en tête du script) ; ~2 s une fois les caches remplis
+uv run tools/anim/viewer/make_viewer.py <config.json> <visionneuse.html>
+# vidéo « référence | nous », ×1 à 60 i/s puis ×0,25 à 240 instants/s (≈ 45 s pour un Inspect) ; images seules ; page
+node tools/anim/viewer/capture.mjs video <visionneuse.html> <sortie.mp4> Inspect:inspect1
+node tools/anim/viewer/capture.mjs shots <visionneuse.html> <dossier> Equip@0.25,0.42
+```
+
+- **Le viewmodel doit être celui des pistes** : une piste à bras redessinés ne joue juste que sur le rig écrit par la même
+  commande (`thin_arms_redraw.luau … --write <vm.rbxm>`), les C0/C1 des bras dépendent de la variante de prise.
+- **Fidélité mesurée contre l'Animator de Studio** (22/12, 10 instants dont 9 entre deux clés, 6 pistes sauf Shoot) :
+  pièces à 0,0007 stud et 0,04° au pire, soit 0,17 px en 1920 × 1080 ; contours à 1,6 px pour 95 % des points (un pixel de
+  la capture ; 3,2 px sur un des dix instants).
+  À refaire si `rbxm.js` change : `studio_check.luau` (mode d'emploi en tête), puis `fidelity.py`. L'éclairage n'est pas
+  celui du jeu : juger la matière d'un skin dans Studio.
+- **Courbes de Pose** : `Linear` et `Constant` seulement ; une autre courbe est refusée avec un message, pas approchée.
+- **Vidéo et 3D dans la même image** : une balise `<video>` affichée directement a deux images d'écran d'avance sur le
+  WebGL (35 ms mesurées à ×1). La page copie donc l'image vidéo dans un canevas en même temps qu'elle pose la 3D.
+- **Caler un ralenti** : chercher pour chaque image à vitesse réelle la plus ressemblante du ralenti, puis ajuster des
+  droites par morceaux. Le facteur n'est pas constant (référence du Butterfly : 20/3 pendant les gestes, ≈ 1,6 à 2 pendant
+  les poses tenues, temps hors cadre raccourci).
+
+### Balisong : pistes calculées d'après CS:GO (`tools/anim/balisong/`, #725)
+
+Les pistes sont écrites directement sur le rig à bras fins (`write_track.luau`), sans passer par `thin_arms_redraw`.
+
+```bash
+# <source> : Balisong_BalB.rbxm, M9_Idle.rbxm, M9_Stab.rbxm, Bal_Equip.rbxm, poses.json (poses.mjs, anciennes pistes, 240 i/s)
+uv run tools/anim/balisong/balisong.py <source> <sortie> [Equip Inspect Shoot Shoot2 Stab Idle]
+node tools/anim/viewer/poses.mjs <viewmodel.rbxm> <poses.json> 240 Equip=<sortie>/Equip.rbxm [...]
+uv run tools/anim/balisong/measure.py <source>/poses.json <poses.json> <mesures.md> <vitesses.png> [<source>/poses.json]
+# vidéo à trois volets : référence | ancienne | nouvelle
+node tools/anim/viewer/capture.mjs video <visionneuse.html> <sortie.mp4> InspectA+Inspect:inspect1
+# publier, puis brancher (ids dans export/ids.json ; Studio déconnecté de ce serveur Rojo pendant l'écriture)
+bash tools/anim/publish.sh "$(cygpath -m "$PWD")/assets/balisong_viewmodel/export" Balisong_ Equip Idle Inspect Shoot Shoot2 Stab
+rojo build <projet ne contenant que assets/rbx/ViewModels/Balisong.rbxm> -o <ancien>.rbxmx
+lune run tools/anim/balisong/install_anims.luau <ancien>.rbxmx assets/balisong_viewmodel/rig.rbxm \
+  assets/balisong_viewmodel/export/ids.json assets/rbx/ViewModels/Balisong.rbxm
+```
+
+**En jeu depuis le 22/12** (Equip A de T7 : recentrage pendant le coup de poignet). Pistes publiées et ids :
+`assets/balisong_viewmodel/export/`. `rig.rbxm` = viewmodel sur lequel les pistes sont calculées (bras droit recalé pour la
+prise du balisong) : `install_anims.luau` recopie ses joints, sinon les pistes jouent faux. Contrôle en jeu, 14 instants
+figés sur les cinq pistes d'action : 0,005 stud, 0,34° et 1,1 px au pire d'écart avec la visionneuse.
+
+Trois règles qui ont fait la différence, à reprendre pour un autre couteau articulé :
+
+1. **La prise est celle du repos, et elle ne change pas à l'écran.** Un déplacement du couteau dans la main ne passe que
+   caché par un mouvement rapide (coup de poignet) ou hors cadre.
+2. **La continuité se juge à l'écran, en px/s,** pas en studs/s : aucun creux de vitesse entre deux temps d'un geste.
+3. **Le sens se lit sur la référence** (par où passe la lame, quelle face, quel coup va vers quel côté) avant tout
+   ajustement de points : un ajustement juste dans le mauvais sens est à refaire en entier.
+
+- **Ajuster au lieu de poser à l'œil :** `inspect_fit.py` cherche la pose du couteau dont la projection tombe sur les points
+  relevés (`reference.json`), avec une vitesse lisse et le bout du bras hors champ. Inspect 1 : 0,5 % de l'écran et 4°
+  d'écart médian, contre 18 % et 134° pour la piste réglée à la main. Une tenue a besoin de points à chaque instant
+  résolu, sinon la pose dérive entre deux.
+- **Le repos ne se touche pas :** couteau au milieu de la main (piste d'origine). En E4, tout avait été aligné sur la prise en
+  travers de l'Inspect pour supprimer le glissement : rejeté (« littéralement en dehors de la main »). Repos et estoc sont
+  copiés tels quels, les tailles gardent leur bras d'origine.
+- **Changer de prise à l'écran se voit :** recentrer le couteau dans la main au moment où il est déplié (E5, 0,13 s) a été
+  rejeté. Le garder au centre tout du long (E6) cache la branche tenue dans le bras. L'Equip sort donc le couteau décalé de
+  0,35 stud, sans rotation (`equip.ASIDE`), et le recentre pendant le coup de poignet (`CENTRE_A`), fini avant la butée ;
+  `CENTRE_B` (piste `EquipB`) étale le recentrage sur la redescente. En dessous de 0,35, la branche perce le bras par éclats :
+  juger sur l'image, une mesure d'occlusion par boîtes la donne visible à 60 % dès 0,24.
+  L'Inspect change de prise (`rig.GRIP` en travers) pendant le roulis du départ et sous le bord de l'écran, validé.
+- **Pas d'arrêt après l'ouverture de l'Equip, même si CS:GO en a un :** Draw 1 tient la lame presque immobile de 0,39 à 0,57 s ;
+  chez nous, l'utilisateur y voit un défaut. Un demi-tour (remonter puis retomber) passe forcément par une vitesse
+  presque nulle : `equip.after` fait suivre au bras un trajet arqué dans le sens où la butée le lance déjà, et interdit à
+  la vitesse de remonter.
+- **Mesurer la vitesse à l'écran (px/s), pas en studs/s :** un geste vers le fond paraît rapide en studs et immobile à
+  l'image (E5 : arrêt manqué par la mesure, vu par l'utilisateur). Imposer seulement des points à l'écran ne suffit pas non
+  plus : la pose part en vrille en profondeur, il faut aussi guider la rotation et la profondeur.
+- **Retour naturel :** un dépassement en crochet (le trajet s'enroule autour du repos) donne de la vie sans arrêt, un
+  aller-retour sur la même ligne en crée un. Une décélération droite vers le repos a été jugée mécanique (E4). Pour
+  l'Inspect, `rig.settle` : ressort amorti, rotation plus molle que la position.
+- **Cadre vide :** pendant le plongeon, 0,06 s ; à 0,2 s, l'arme semble avoir disparu.
+- **Bras derrière la face B, devant la face A :** la prise en travers montre les manches devant la paume à la présentation.
+  Recul de 0,46 : à 0,38, la lame traverse le bras en s'ouvrant.
+- **Sens d'ouverture :** la lame passe toujours par le côté `+y` de la Handle. Pour qu'elle sorte vers la caméra (Draw 1),
+  `+y` pointe vers la droite à l'entrée puis vers nous ; `+y` vers le fond la fait venir d'en bas (E2, E3 : rejeté). Un
+  angle juste à l'écran ne tranche pas la profondeur : regarder la taille de la pointe et ce qui passe devant la main.
+- **Trajet de l'Equip en instants imposés**, pas à l'abscisse : une rotation y « coûte » du chemin et retarde le roulis.
+- **Tenue :** l'ajustement laisse l'inclinaison de la lame dériver (20°) si rien ne la retient : poids `STILL`.
+- **Marqueur `Stab Sound` :** il résout l'impact du coup (`WeaponSystem`), pas seulement le son. `write_track.luau` le remet sur
+  les attaques et refuse une piste dont le marqueur tombe hors d'une clé (oublié en E2 et E3 : aucun dégât en jeu).
+- **Marqueur `Equip Sound` :** à 0,3 s (`equip.SOUND`), comme sur la piste M9 jouée avant. Sans lui, la sortie est muette, et ni
+  la visionneuse ni `DebugPlaytest` ne le signalent. Avant de publier, comparer les marqueurs aux pistes remplacées.
+- **Bras droit :** le bras prolonge l'avant-bras (cas admis par `ThinArms.check`), donc aucun coude à cacher.
+- **Manche libre écarté en V :** 10° (38° chez CS:GO).
+- **Comparer au bon coup :** notre taille 1 va vers la droite (CS:GO à 6:21 de la vidéo des couteaux), la taille 2 vers la
+  gauche (celle du ralenti).
+
 ## Décrire le mouvement
 
 - **Reproduire une référence : mesurer toute la trajectoire.** Relever la garde et la pointe à l'écran toutes les 0,05 s
@@ -322,6 +422,9 @@ Si un clone reste dans `Workspace` après une erreur de rendu, supprimer `__Anim
 - **Regarder des images consécutives**, jamais des images espacées : 8 images réparties sur 1 s ne révèlent pas un saut.
 - **Vérifier que l'arme reste visible** : les bras R15 sont massifs (1,2 stud) et cachent ce qui passe derrière eux
   (bras fins : 0,85, voir « Bras fins »).
+- **Capturer une pose figée en jeu** : `capture_server.py` prend la plus grande fenêtre Studio, donc un autre jeu si deux
+  places sont ouvertes (lire le `title` de sa réponse). Ne pas se caler sur le journal de Studio, écrit avec plusieurs
+  secondes de retard : une capture montre alors la pose voisine. Caler les deux côtés sur l'horloge (#725).
 - **En jeu, comparer des nombres** : figer la piste (`AdjustSpeed(0)`, `TimePosition`) et comparer les CFrames au JSON
   (écart attendu : moins de 0,01 stud). Le client ne peut pas envoyer de requêtes HTTP, et une capture minutée se décale.
 - Ces mesures prouvent que le rig joue bien ce qui est prévu, **pas que le mouvement est beau**. Seule la vidéo côte à

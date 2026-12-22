@@ -3,8 +3,12 @@
 -- de gemmes gratuites. Même méthode que simulate_dollars.luau (#736) : manches types tirées (kills en loi de Poisson),
 -- dollars calculés avec les vraies règles (EconomyRules). Le barème d'XP et les courbes sont les candidats de l'étape 1
 -- (pas encore de LevelRules dans src/) : les remplacer par LevelRules quand il existe.
--- Lancer depuis la racine du dépôt : lune run tools/economy/simulate_levels.luau
+-- Missions du jour (#731, missions.luau) : XP, dollars et caisses de chaque jour joué ajoutés.
+-- Lancer depuis la racine du dépôt : lune run tools/economy/simulate_levels.luau [courbe] [profil] [sans-missions]
+-- (`courbe` : A, B, C ou `-` ; `profil` : 1 à 5 ou `-`). Un profil par processus se lance en parallèle.
+local process = require("@lune/process")
 local Loader = require("../../tests/lib/Loader")
+local MissionSim = require("./missions")
 
 local loaded = Loader.new({})
 local Economy = loaded:require("src/shared/EconomyRules")
@@ -17,6 +21,11 @@ local SEED = 728
 local TIER_EVERY = 5 -- une caisse tous les 5 niveaux (décision de l'utilisateur)
 -- Variante proposée : la caisse de palier est premium (gemmes) aux multiples de 25, basique (dollars) aux autres
 local PREMIUM_EVERY = 25
+
+local ONLY_CURVE = if process.args[1] ~= "-" then process.args[1] else nil
+local ONLY_PROFILE = tonumber(process.args[2])
+local WITH_MISSIONS = process.args[3] ~= "sans-missions"
+local FIRST_DAY = 20809
 
 -- Barème d'XP candidat (étape 1)
 local XP = {
@@ -60,6 +69,7 @@ type Scenario = {
 	humans: number,
 	beaten: () -> number,
 	winP: number,
+	topThree: number, -- chance de finir dans les trois premiers, bots compris (hypothèse, missions #731)
 }
 
 local S: { [string]: Scenario } = {
@@ -73,6 +83,7 @@ local S: { [string]: Scenario } = {
 			return 0
 		end,
 		winP = 0,
+		topThree = 0,
 	},
 	afk = {
 		played = false,
@@ -83,6 +94,7 @@ local S: { [string]: Scenario } = {
 			return 0
 		end,
 		winP = 0,
+		topThree = 0,
 	},
 	botsAvg = {
 		played = true,
@@ -93,6 +105,7 @@ local S: { [string]: Scenario } = {
 			return 0
 		end,
 		winP = 0.2,
+		topThree = 0.5,
 	},
 	botsExpert = {
 		played = true,
@@ -103,6 +116,7 @@ local S: { [string]: Scenario } = {
 			return 0
 		end,
 		winP = 0.8,
+		topThree = 1,
 	},
 	weak = {
 		played = true,
@@ -113,6 +127,7 @@ local S: { [string]: Scenario } = {
 			return math.random(0, 1)
 		end,
 		winP = 0,
+		topThree = 0.1,
 	},
 	avg = {
 		played = true,
@@ -123,6 +138,7 @@ local S: { [string]: Scenario } = {
 			return math.random(0, 3)
 		end,
 		winP = 0.15,
+		topThree = 0.4,
 	},
 	great = {
 		played = true,
@@ -133,15 +149,18 @@ local S: { [string]: Scenario } = {
 			return if math.random() < 0.7 then 3 else 2
 		end,
 		winP = 0.6,
+		topThree = 0.95,
 	},
 }
 
 -- Profil : manches par semaine et mélange de manches types (poids)
-type Profile = { name: string, roundsPerWeek: number, mix: { { scenario: Scenario, weight: number } } }
+-- `days` : jours joués par semaine (missions du jour)
+type Profile = { name: string, roundsPerWeek: number, days: number, mix: { { scenario: Scenario, weight: number } } }
 local PROFILES: { Profile } = {
 	{
 		name = "Occasionnel (1 h/semaine)",
 		roundsPerWeek = ROUNDS_PER_HOUR,
+		days = 1,
 		mix = {
 			{ scenario = S.weak, weight = 0.4 },
 			{ scenario = S.avg, weight = 0.4 },
@@ -151,6 +170,7 @@ local PROFILES: { Profile } = {
 	{
 		name = "Quotidien (1 h/jour)",
 		roundsPerWeek = ROUNDS_PER_HOUR * 7,
+		days = 7,
 		mix = {
 			{ scenario = S.weak, weight = 0.2 },
 			{ scenario = S.avg, weight = 0.6 },
@@ -160,6 +180,7 @@ local PROFILES: { Profile } = {
 	{
 		name = "Régulier (3 h/jour)",
 		roundsPerWeek = ROUNDS_PER_HOUR * 21,
+		days = 7,
 		mix = {
 			{ scenario = S.weak, weight = 0.2 },
 			{ scenario = S.avg, weight = 0.6 },
@@ -169,11 +190,13 @@ local PROFILES: { Profile } = {
 	{
 		name = "Farmeur de bots (3 h/jour)",
 		roundsPerWeek = ROUNDS_PER_HOUR * 21,
+		days = 7,
 		mix = { { scenario = S.botsExpert, weight = 1 } },
 	},
 	{
 		name = "Script anti-#401 (24 h/24)",
 		roundsPerWeek = ROUNDS_PER_HOUR * 24 * 7,
+		days = 7,
 		mix = { { scenario = S.script, weight = 1 } },
 	},
 }
@@ -267,6 +290,9 @@ do
 end
 
 for _, curve in CURVES do
+	if ONLY_CURVE and string.sub(curve.name, 1, 1) ~= ONLY_CURVE then
+		continue
+	end
 	print("")
 	print(string.format("=== Courbe %s (niveau 1 → 2 : %d XP) ===", curve.name, curve.cost(1)))
 	local cumulative = 0
@@ -280,8 +306,17 @@ for _, curve in CURVES do
 		end
 	end
 	print("  XP totale : " .. table.concat(line, " ; "))
-	for _, profile in PROFILES do
+	for index, profile in PROFILES do
+		if ONLY_PROFILE and index ~= ONLY_PROFILE then
+			continue
+		end
 		math.randomseed(SEED)
+		-- Cette méthode permet de tirer une manche vue par les missions selon le mélange du profil.
+		local function missionRound(): MissionSim.Round
+			local s = pick(profile)
+			return { played = s.played, kills = s.botKills + s.playerKills, topThree = s.topThree }
+		end
+		local missionCrates = 0
 		-- reach[m] : somme des manches pour atteindre m (nil si jamais en 52 semaines), reached[m] : joueurs l'ayant atteint
 		local reachSum, reachedCount = {}, {}
 		local cratesByWeek = table.create(WEEKS, 0)
@@ -291,9 +326,18 @@ for _, curve in CURVES do
 		for _ = 1, PLAYERS do
 			local level, xp, rounds = 1, 0, 0
 			for week = 1, WEEKS do
-				for _ = 1, profile.roundsPerWeek do
+				local perDay = profile.roundsPerWeek // profile.days
+				for played = 1, profile.roundsPerWeek do
 					rounds += 1
 					local gained, dollars = playRound(pick(profile))
+					-- Missions du jour récupérées après la deuxième manche (tirées sur toutes les manches du jour)
+					if WITH_MISSIONS and played % perDay == math.min(2, perDay) % perDay then
+						local day = FIRST_DAY + (week - 1) * 7 + played // perDay
+						local mission = MissionSim.day(day, perDay, missionRound)
+						gained += mission.xp
+						dollars += mission.dollars
+						missionCrates += mission.crates
+					end
 					xp += gained
 					dollarsByWeek[week] += dollars
 					while xp >= curve.cost(level) do
@@ -356,10 +400,11 @@ for _, curve in CURVES do
 		end
 		print(
 			string.format(
-				"    1 an : %.1f caisses de palier, dont %.1f aux multiples de %d (variante premium)",
+				"    1 an : %.1f caisses de palier, dont %.1f aux multiples de %d (variante premium) ; %.0f caisses de missions",
 				total / PLAYERS,
 				premiumTotal / PLAYERS,
-				PREMIUM_EVERY
+				PREMIUM_EVERY,
+				missionCrates / PLAYERS
 			)
 		)
 	end

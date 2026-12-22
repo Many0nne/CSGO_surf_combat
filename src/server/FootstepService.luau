@@ -120,6 +120,14 @@ function FootstepService.init(
 	onStep = listener
 end
 
+-- Cette méthode permet de savoir si un personnage est en l'air à sa dernière position jugée lorsqu'un kill compte pour
+-- une mission du jour (#731) : même sol que le mouvement, donc une rampe de surf (et une échelle) compte comme en l'air ;
+-- nil s'il n'est pas suivi.
+function FootstepService.isAirborne(char: Model): boolean?
+	local track = tracks[char]
+	return if track then not track.grounded else nil
+end
+
 FootstepService.observe = PerfMarkers.wrap("srv pas", observe) :: (Model, Vector3) -> ()
 
 return FootstepService

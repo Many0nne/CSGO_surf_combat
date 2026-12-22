@@ -24,6 +24,7 @@ local UIKit = require(script.Parent.UIKit)
 local EffectClock = require(script.Parent.Parent.systems.game.EffectClock)
 local HitShards = require(script.Parent.HitShards)
 local MapVotePanel = require(script.Parent.MapVotePanel)
+local MissionsPanel = require(script.Parent.MissionsPanel)
 local MapVoteRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MapVoteRules"))
 local HUDRules = require(script.Parent.HUDRules)
 local RoundEndRules = require(script.Parent.RoundEndRules)
@@ -114,6 +115,7 @@ local BOARD_NAME_CSS = 26
 local BOARD_BOT_CSS = 16
 local BOARD_YOU_CSS = 18
 local BOT_TEXT = Color3.fromRGB(138, 144, 155) -- #8A909B
+local BOARD_MISSIONS_GAP = 48 -- entre les missions du jour (#731) et le tableau, à leur droite
 local BOARD_HINT_GAP = 15
 local BOARD_HINT_HEIGHT = 42
 local BOARD_HINT_CSS = 20
@@ -196,6 +198,7 @@ local RESULT_NOTE_TOP = 75 -- 51 + 12 + 12
 local RESULT_NOTE_CSS = 18
 local RESULT_NOTE_HEIGHT = 24
 local RESULT_LEVEL_TOTAL = RESULT_NOTE_TOP + RESULT_NOTE_HEIGHT
+local RESULT_MISSIONS_GAP = 18 -- missions du jour (#731) sous la note du niveau
 local RESULT_GAUGE_TIME = 0.8 -- s de remplissage de la jauge (réparti sur les niveaux traversés)
 local RESULT_GAUGE_DELAY = 0.4 -- s avant le remplissage, le temps que l'écran apparaisse
 local RESULT_VOTE_RIGHT = 42
@@ -256,6 +259,9 @@ local rebuildLeaderboard: () -> ()
 local timedScores: (scores: { [number]: HUDRules.Score }) -> ()
 local leaderboardInfo: TextLabel -- « FREE FOR ALL · MAP · n JOUEURS »
 local leaderboardHint: Frame
+-- Missions du jour (#731) : à gauche du classement, et sous le niveau à la fin du round ; dessinées seulement affichées
+local boardMissions: MissionsPanel.List
+local resultMissions: MissionsPanel.List
 local podiumRoot: Frame -- racine Podium (1080p) : classement, écran de mort, nom de la map
 local respawnRoot: Frame
 local respawnPanel: Frame
@@ -743,6 +749,7 @@ local function buildLeaderboard(root: Frame)
 		ZIndex = 2,
 		Parent = board,
 	})
+	boardMissions = MissionsPanel.board(leaderboard, BOARD_WIDTH / 2 + BOARD_MISSIONS_GAP, BOARD_TOP + BOARD_BAR_TOP)
 	local h = PF.DisplaySemi
 	local ink = PC.Ink
 	podiumCells(bar, BOARD_COLUMNS, {
@@ -819,6 +826,7 @@ local function openLeaderboard()
 		rebuildLeaderboard()
 	end
 	leaderboard.Visible = true
+	boardMissions.setActive(true)
 	UIKit.fadeIn(leaderboard, Motion.Hover)
 	for _, row in leaderboardList:GetChildren() do
 		local order = row:GetAttribute("Order")
@@ -1467,6 +1475,7 @@ local function buildResultBanner(root: Frame)
 		Parent = resultCredits,
 	})
 	buildResultLevel(column)
+	resultMissions = MissionsPanel.result(column, RESULT_WIDTH - RESULT_COLUMNS.padLeft - RESULT_COLUMNS.padRight)
 	-- Vote de la map suivante (#721) sur le grand bloc, ancré au bord droit
 	resultVote = MapVotePanel.build(
 		resultRoot,
@@ -1704,6 +1713,7 @@ function RoundHUD.setLeaderboardHeld(held: boolean)
 		openLeaderboard()
 	else
 		leaderboard.Visible = false
+		boardMissions.setActive(false)
 		if resultShown then
 			resultRoot.Visible = true
 		end
@@ -1732,6 +1742,9 @@ end
 
 function RoundHUD.hide()
 	resultShown = false
+	if resultMissions then
+		resultMissions.setActive(false)
+	end
 	if gui then
 		gui.Enabled = false
 		applyTimerLayer()
@@ -2170,6 +2183,7 @@ function RoundHUD.showResult(data: any, vote: MapVoteRules.Opening?, onPick: ((s
 		rebuildLeaderboard()
 	end
 	leaderboard.Visible = tabHeld
+	boardMissions.setActive(tabHeld)
 	gui.DisplayOrder = if tabHeld then LEADERBOARD_ORDER else 0
 	local headline = RoundEndRules.headline(view)
 	resultKicker.Text = headline.kicker or ""
@@ -2208,6 +2222,11 @@ function RoundHUD.showResult(data: any, vote: MapVoteRules.Opening?, onPick: ((s
 	resultLevel.Position = UDim2.fromOffset(0, dollarsTop + RESULT_DOLLARS_HEIGHT + RESULT_LEVEL_GAP)
 	levelAnimatedGain = nil
 	paintLevel()
+	resultMissions.frame.Position = UDim2.fromOffset(
+		RESULT_COLUMNS.padLeft,
+		dollarsTop + RESULT_DOLLARS_HEIGHT + RESULT_LEVEL_GAP + RESULT_LEVEL_TOTAL + RESULT_MISSIONS_GAP
+	)
+	resultMissions.setActive(true)
 	-- Map du round suivant sur le grand bloc : vote (#721), sinon la map suivante seule (#594)
 	if resultVote then
 		if vote and onPick then
@@ -2283,6 +2302,9 @@ end
 
 function RoundHUD.hideResult()
 	resultShown = false
+	if resultMissions then
+		resultMissions.setActive(false)
+	end
 	if resultRoot then
 		resultRoot.Visible = false
 	end

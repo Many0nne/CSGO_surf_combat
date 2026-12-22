@@ -39,8 +39,9 @@ local timerConn: RBXScriptConnection?
 -- Appelé à chaque fin de manche avec les participants en jeu et le vainqueur (nil sans vainqueur : aucun kill, égalité
 -- parfaite en tête ou aucun participant) et leurs scores (classement, place des gains en dollars #736), branché par init
 local roundEndHandler: ((participants: { Participant }, winner: Participant?, scores: { Score }) -> ())? = nil
--- Kill compté (tueur crédité), avec le dernier coup de la victime : notation du clip de la partie (#499), branché par init
-local killHandler: ((victim: Participant, killer: Participant, hit: LastHit) -> ())? = nil
+-- Kill compté (tueur crédité), avec le dernier coup de la victime et la série du tueur sans mourir, celui-ci compris (0 :
+-- kill arrivé après sa mort) : clip de la partie (#499), missions du jour (#731), branché par init
+local killHandler: ((victim: Participant, killer: Participant, hit: LastHit, streak: number) -> ())? = nil
 -- Appelé à la fin du résultat (bandeau puis clip de la partie, joué dans la map de la manche), juste avant le retour à
 -- idle qui autorise les apparitions : rotation des maps (#594)
 local beforeIdleHandler: (() -> ())? = nil
@@ -346,6 +347,7 @@ local function recordDeath(victim: Participant): Participant?
 	lastAttacker[victimId] = nil
 	local brokenStreak = BountyRules.endStreak(streaks, victimId)
 	local killer = if hit and hit.attackerId ~= victimId then Participants.get(hit.attackerId) else nil
+	local killerStreak = 0
 
 	if killer and hit then
 		local as = scores[killer.id]
@@ -354,6 +356,7 @@ local function recordDeath(victim: Participant): Participant?
 			-- Coup porté avant sa propre mort : le kill compte, pas dans la série de sa vie suivante
 			if hit.life == as.deaths and isAlive(killer) then
 				BountyRules.onKill(streaks, killer.id)
+				killerStreak = BountyRules.streakOf(streaks, killer.id)
 			end
 		end
 	end
@@ -367,7 +370,7 @@ local function recordDeath(victim: Participant): Participant?
 	publishMark()
 	-- Après l'annonce : une erreur de la notation ne prive pas les clients du kill feed
 	if killer and hit and killHandler then
-		task.spawn(killHandler, victim, killer, hit)
+		task.spawn(killHandler, victim, killer, hit, killerStreak)
 	end
 	return killer
 end
@@ -488,7 +491,7 @@ function RoundManager.init(remotes: {
 	roundResult: RemoteEvent,
 	playerDied: RemoteEvent,
 	onRoundEnd: ((participants: { Participant }, winner: Participant?, scores: { Score }) -> ())?,
-	onKill: ((victim: Participant, killer: Participant, hit: LastHit) -> ())?,
+	onKill: ((victim: Participant, killer: Participant, hit: LastHit, streak: number) -> ())?,
 	highlight: Highlight?,
 	beforeIdle: (() -> ())?,
 	mapVote: MapVote?,

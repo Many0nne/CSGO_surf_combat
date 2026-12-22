@@ -619,6 +619,21 @@ return function(T, Loader)
 			T.expectEqual(s.beaten, 1, "bob battu ; le bot devant ne compte pas")
 		end)
 
+		T.it("place au classement (missions du jour, #731) : bots compris, égalité à la même place", function()
+			local env = setup()
+			local a, b, c =
+				participant(makePlayer("alice")), participant(makePlayer("bob")), participant(makePlayer("carl"))
+			local bot = participant(nil)
+			local summaries = env.Gains.onRoundEnd({ a, b, c, bot }, nil, {
+				{ id = a.id, isBot = false, kills = 3, deaths = 1 },
+				{ id = b.id, isBot = false, kills = 3, deaths = 1 },
+				{ id = bot.id, isBot = true, kills = 9, deaths = 0 },
+			})
+			T.expectEqual(summaryOf(summaries, a.player).rank, 2)
+			T.expectEqual(summaryOf(summaries, b.player).rank, 2)
+			T.expectEqual(summaryOf(summaries, c.player).rank, nil, "sans score")
+		end)
+
 		T.it(
 			"primes de mise à prix (#825) : moitié moins à chaque prime du tueur, sans dollar, oubliées à la manche suivante",
 			function()

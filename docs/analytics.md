@@ -130,14 +130,16 @@ Une visite = une ouverture de la fenêtre des packs. Champ 1 des étapes 2 et 3 
 
 ## Économie (`LogEconomyEvent`, monnaies `Dollars` et `Gems`, #736)
 
-Deux monnaies (`AnalyticsRules.CURRENCIES`) : `Dollars` (gagnés en jouant, remboursements, récompense du jour) et
+Deux monnaies (`AnalyticsRules.CURRENCIES`) : `Dollars` (gagnés en jouant, remboursements, missions du jour) et
 `Gems` (achetées en Robux). Avant #736, une seule monnaie `Credits`.
 
 | Flux | Type de transaction | Objet (SKU) | Émis par |
 |---|---|---|---|
 | Source | `Gameplay` | `jeu` | dollars gagnés en jouant (kill, manche, victoire, place ; `DollarGains`, dépendance `credit` de `init.server`) |
 | Source | `IAP` | id du pack | gemmes d'un reçu écrites |
-| Source | `TimedReward` | `recompense_jour` | récompense du jour récupérée, en dollars (#616, `DailyRewardService`) |
+| Source | `TimedReward` | `recompense_jour` | mission « Se connecter » récupérée (#731, `MissionService`) ; SKU de la récompense du jour qu'elle remplace (#616), pour garder la même série |
+| Source | `TimedReward` | `mission_<id>` | mission facile ou d'adresse récupérée (#731 ; 8 ids) |
+| Source | `TimedReward` | `mission_jours_passes` | missions finies un jour passé, versées d'office (#731) |
 | Sink | `Shop` | id de la caisse | achat de caisse réussi (prix, dans la monnaie de la caisse : dollars basique, gemmes premium) |
 | Source | `Shop` | id de la caisse | remboursement d'un doublon tiré (toujours en dollars) |
 | Sink | `Shop` | id de la tenue | achat d'une tenue au portant réussi (prix dans sa monnaie, gemmes, #543) |
@@ -160,6 +162,8 @@ par gamme (monnaie du flux), pas par id.
 | `MortsSansKill` | longueur de la série, aux paliers 3, 5 et 10 | ancienneté | | |
 | `Mort` | 1 | zone de la map (`A1`…`D4`) | cause (`chute`, `bot`, `joueur`) | |
 | `NiveauAtteint` (#728) | niveau de compte atteint, un événement par niveau franchi | caisse de palier gagnée (`basique`, `premium`, `aucune`) | classe du niveau (`2-4`, `5-9`, `10-19`, `20-49`, `50-99`, `100+`) | |
+| `MissionCommencee` (#731) | 1 | id de la mission | genre (`facile`, `adresse`) | |
+| `MissionTerminee` (#731) | 1 | id de la mission | genre | les trois du jour finies (`oui`, `non`) |
 
 - **Endroit au départ** : l'écran du client, ou en partie `partie_arrivee` (apparition en cours, retour au menu),
   `partie_vivant`, `partie_mort`, `partie_resultat` (bannière de fin de manche).
@@ -173,6 +177,10 @@ par gamme (monnaie du flux), pas par id.
   Studio le 21/12/2026 (`DebugXp` = 5 100 : niveaux 2 à 10, `basique` aux niveaux 5 et 10). Sert à suivre la vitesse de
   progression réelle face à la simulation (`docs/economie.md`, « Niveau de compte ») et à repérer un compte qui monte
   trop vite (script qui contourne #401).
+- **`MissionCommencee`, `MissionTerminee`** (#731) : première avancée du jour, puis objectif atteint (avant toute
+  récupération), une fois par mission et par jour. « Se connecter » n'en émet pas (son flux d'économie suffit). Leur
+  rapport, par id, dit quelle mission est trop dure ; il remplace les parts supposées de `tools/economy/missions.luau`.
+  Vérifié dans Studio le 22/12/2026.
 
 ## Lire les tableaux de bord
 

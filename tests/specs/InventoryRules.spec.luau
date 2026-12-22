@@ -812,7 +812,7 @@ return function(T, Loader)
 				assert(written)
 				T.expectEqual(status, "merged")
 				T.expectEqual(written.schemaVersion, Rules.SCHEMA_VERSION)
-				T.expectEqual(written.schemaVersion, 5)
+				T.expectEqual(written.schemaVersion, 6)
 				T.expectEqual(written.items[1], "weapon.m9bayonet", "items intacts")
 				T.expectEqual(written.equipped.knife.weapon, "weapon.m9bayonet", "équipement intact")
 				T.expectEqual(Wallet.balance(written.wallet, "dollars"), Wallet.STARTING_BALANCE)
@@ -852,7 +852,7 @@ return function(T, Loader)
 					{ session = "a", batches = { { seq = 1, dollars = 5000 } }, upTo = 1 }
 				)
 				assert(written)
-				T.expectEqual(written.schemaVersion, 5)
+				T.expectEqual(written.schemaVersion, 6)
 				T.expectEqual(written.wallet.dollars, 5000)
 				T.expectEqual((written.wallet :: any).earned, nil, "anciens champs non réécrits")
 				T.expectEqual(written.wallet.rewardDay, 20400)
@@ -1021,12 +1021,12 @@ return function(T, Loader)
 			end
 		end
 
-		T.it("schéma relevé à 5", function()
-			T.expectEqual(Rules.SCHEMA_VERSION, 5)
+		T.it("schéma relevé à 6 par les missions du jour (#731)", function()
+			T.expectEqual(Rules.SCHEMA_VERSION, 6)
 		end)
 
 		T.it(
-			"enregistrement v4 : progression de départ, réécrivable, réécrit en 5 avec soldes et items intacts",
+			"enregistrement v4 : progression de départ, réécrivable, réécrit au schéma courant avec soldes et items intacts",
 			function()
 				local stored, canSave, _, wallet, progress = Rules.loadOutcome(true, v4(30000))
 				T.expect(canSave)
@@ -1037,19 +1037,19 @@ return function(T, Loader)
 				local written, status = Rules.mergeForSave(v4(30000), {}, nil)
 				assert(written)
 				T.expectEqual(status, "merged")
-				T.expectEqual(written.schemaVersion, 5)
+				T.expectEqual(written.schemaVersion, 6)
 				T.expectEqual(written.wallet.dollars, 30000)
 				T.expectEqual(written.items[1], "skin.awp.balise")
 				T.expectEqual(written.progress.xp, 0)
 			end
 		)
 
-		T.it("v4 puis crédit d'une manche : l'XP s'écrit en 5 dans la même UpdateAsync", function()
+		T.it("v4 puis crédit d'une manche : l'XP s'écrit dans la même UpdateAsync", function()
 			local change = { session = "a", batches = { { seq = 1, dollars = 500 } }, upTo = 2 }
 			local written, status, applied = Rules.mergeForSave(v4(100), {}, nil, change, credit("srv:1", 450))
 			assert(written)
 			T.expectEqual(status, "applied")
-			T.expectEqual(written.schemaVersion, 5)
+			T.expectEqual(written.schemaVersion, 6)
 			T.expectEqual(written.progress.xp, 450)
 			T.expectEqual(applied.levelAfter, 2)
 			T.expectEqual(written.wallet.dollars, 600, "lots de gains appliqués avec")
@@ -1093,9 +1093,9 @@ return function(T, Loader)
 			T.expectEqual(status, "refused")
 		end)
 
-		T.it("schéma 6 (plus récent) : refusé", function()
+		T.it("schéma 7 (plus récent) : refusé", function()
 			local newer = v4(0)
-			newer.schemaVersion = 6
+			newer.schemaVersion = 7
 			local _, canSave = Rules.loadOutcome(true, newer)
 			T.expect(not canSave)
 		end)
@@ -1117,6 +1117,100 @@ return function(T, Loader)
 			end)
 			T.expectEqual(erased, nil)
 			T.expectEqual(status, "rejected")
+		end)
+	end)
+
+	T.describe("InventoryRules : missions du jour, schéma 6 (#731)", function()
+		local Wallet = Loader.new({}):require("src/shared/WalletRules")
+		local Level = Loader.new({}):require("src/shared/LevelRules")
+		local Missions = Loader.new({}):require("src/shared/MissionRules")
+		local DAY = 20809
+		local EASY = Missions.ofDay(DAY)[2]
+
+		-- Cette méthode permet de construire un enregistrement de schéma 5 (sans missions) lorsqu'un test part d'un joueur
+		-- d'avant #731.
+		local function v5(rewardDay: number)
+			local w = Wallet.empty()
+			w.dollars = 30000
+			w.rewardDay = rewardDay
+			local progress = Level.empty()
+			progress.xp = 700
+			return { schemaVersion = 5, items = { "skin.awp.balise" }, wallet = w, progress = progress }
+		end
+
+		-- Cette méthode permet de construire un lot qui n'apporte qu'une avancée de mission.
+		local function batch(seq: number, day: number, count: number)
+			return { seq = seq, dollars = 0, missions = { day = day, counts = { [EASY.id] = count } } }
+		end
+
+		T.it("enregistrement v5 : missions neuves, réécrit en 6, le reste intact, rewardDay gardé", function()
+			local _, canSave, _, wallet, progress, missions = Rules.loadOutcome(true, v5(DAY))
+			T.expect(canSave)
+			T.expectEqual(wallet.rewardDay, DAY)
+			T.expectEqual(progress.xp, 700)
+			T.expectEqual(missions.day, 0)
+			local written = Rules.mergeForSave(v5(DAY), {}, nil)
+			assert(written)
+			T.expectEqual(written.schemaVersion, 6)
+			T.expectEqual(written.wallet.dollars, 30000)
+			T.expectEqual(written.wallet.rewardDay, DAY)
+			T.expectEqual(written.progress.xp, 700)
+			T.expectEqual(written.items[1], "skin.awp.balise")
+			T.expectEqual(written.missions.day, 0)
+		end)
+
+		T.it("lots : avancée ajoutée une fois, lot renvoyé ignoré, deux serveurs additionnés", function()
+			local change = { session = "a", batches = { batch(1, DAY, 1) }, upTo = 1 }
+			local first = Rules.mergeForSave(v5(DAY), {}, nil, change)
+			assert(first)
+			T.expectEqual(first.missions.day, DAY)
+			T.expectEqual(first.missions.counts[EASY.id], 1)
+			local again = Rules.mergeForSave(first, {}, nil, change)
+			assert(again)
+			T.expectEqual(again.missions.counts[EASY.id], 1, "lot renvoyé")
+			local other = Rules.mergeForSave(
+				again,
+				{},
+				nil,
+				{ session = "b", batches = { batch(1, DAY, 1) }, upTo = 1 }
+			)
+			assert(other)
+			T.expectEqual(other.missions.counts[EASY.id], math.min(2, EASY.target))
+		end)
+
+		T.it("sauvegarde ordinaire : missions stockées par un autre serveur recopiées", function()
+			local stored = Rules.mergeForSave(
+				v5(DAY),
+				{},
+				nil,
+				{ session = "a", batches = { batch(1, DAY, 1) }, upTo = 1 }
+			)
+			local written = Rules.mergeForSave(stored, { "weapon.m9bayonet" }, nil)
+			assert(written)
+			T.expectEqual(written.missions.counts[EASY.id], 1)
+		end)
+
+		T.it("missions mal formées : sauvegarde coupée, jamais écrasées", function()
+			local bad: any = v5(DAY)
+			bad.schemaVersion = 6
+			bad.missions = { day = -4 }
+			local _, canSave = Rules.loadOutcome(true, bad)
+			T.expect(not canSave)
+			local written, status = Rules.mergeForSave(bad, {}, nil)
+			T.expectEqual(written, nil)
+			T.expectEqual(status, "refused")
+		end)
+
+		T.it("une opération qui efface ou casse les missions est refusée", function()
+			local change = { session = "a", batches = {}, upTo = 1 }
+			for _, broken in { false, { day = -1 } } :: { any } do
+				local written, status = Rules.mergeForSave(v5(DAY), {}, nil, change, function(rec)
+					rec.missions = broken or nil
+					return rec, nil
+				end)
+				T.expectEqual(written, nil)
+				T.expectEqual(status, "rejected")
+			end
 		end)
 	end)
 end
