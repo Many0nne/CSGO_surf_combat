@@ -538,6 +538,41 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("HighlightClipRules.trackSpeed (#731)", function()
+		T.it("vitesse horizontale des derniers instants, même si le dernier paquet date un peu", function()
+			local track = movingTrack(10, 12, 260)
+			for _, late in { 0, 0.05, 0.2 } do
+				T.expect(math.abs(R.trackSpeed(track, 12 + late, 0.3) - 260) < 1, "retard " .. late)
+			end
+		end)
+
+		T.it("téléportation dans la fenêtre : 0, puis de nouveau juste une fois passée", function()
+			local track = R.newTrack()
+			for i = 0, 20 do
+				local x = i * 0.05 * 100 + (if i >= 15 then 90 else 0)
+				R.recordTrack(track, 10 + i * 0.05, Vector3.new(x, 0, 0), 0)
+				if i == 14 or i == 16 then
+					T.expectEqual(math.round(R.trackSpeed(track, 10 + i * 0.05, 0.3)), if i == 14 then 100 else 0)
+				end
+			end
+			T.expectEqual(R.trackSpeed(track, 11, 0.3), 0, "encore dans la fenêtre")
+			R.recordTrack(track, 11.05, Vector3.new(105 + 90, 0, 0), 0)
+			R.recordTrack(track, 11.1, Vector3.new(110 + 90, 0, 0), 0)
+			T.expectEqual(math.round(R.trackSpeed(track, 11.1, 0.3)), 100)
+		end)
+
+		T.it("0 sans relevé récent, sans relevé, ou à l'arrêt ; hauteur ignorée", function()
+			T.expectEqual(R.trackSpeed(movingTrack(10, 12, 260), 13, 0.3), 0, "trop vieux")
+			T.expectEqual(R.trackSpeed(R.newTrack(), 12, 0.3), 0)
+			T.expectEqual(R.trackSpeed(movingTrack(10, 12, 0), 12, 0.3), 0)
+			local falling = R.newTrack()
+			for i = 0, 20 do
+				R.recordTrack(falling, 10 + i * 0.05, Vector3.new(0, -i * 20, 0), 0)
+			end
+			T.expectEqual(R.trackSpeed(falling, 11, 0.3), 0, "chute verticale")
+		end)
+	end)
+
 	T.describe("HighlightClipRules.killFeedLine (#534)", function()
 		local clip = {
 			version = R.VERSION,

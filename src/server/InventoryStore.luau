@@ -20,6 +20,8 @@
 -- Niveau de compte (#728) : la progression (`progress`, LevelRules) suit le même chemin que le portefeuille : relue au
 -- chargement, changée seulement par une transaction (LevelService), adoptée après chaque écriture et publiée dans les
 -- attributs informatifs `AccountXp`, `AccountLevel`, `TierCratesBasic` et `TierCratesPremium`.
+-- Missions du jour (#731) : l'avancée (`addMissions`, MissionService) part dans les mêmes lots que les dollars, une
+-- récompense par une transaction ; attribut informatif `Missions` (MissionRules.encode), avancée en attente comprise.
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -28,9 +30,9 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local StarterPack = game:GetService("StarterPack")
 
-local DailyRewardRules = require(ReplicatedStorage.Shared.DailyRewardRules)
 local InventoryRules = require(ReplicatedStorage.Shared.InventoryRules)
 local LevelRules = require(ReplicatedStorage.Shared.LevelRules)
+local MissionRules = require(ReplicatedStorage.Shared.MissionRules)
 local TutorialRules = require(ReplicatedStorage.Shared.TutorialRules)
 local WalletRules = require(ReplicatedStorage.Shared.WalletRules)
 local CheatLog = require(ServerScriptService.Server.CheatLog)
@@ -66,7 +68,8 @@ local GAINS_SAVE_DELAY = 6
 -- donné ; batches, lots de gains envoyés et pas encore confirmés (renvoyés tels quels) ; gains, dollars gagnés depuis
 -- le dernier lot ; sessionOnly, solde de session de Studio (DebugDollars sans accès aux API), jamais écrit ; loadFailed, la
 -- lecture DataStore a échoué (seul cas où ce solde de session est permis).
--- progress : dernière progression stockée connue (#728), comme `wallet`.
+-- progress : dernière progression stockée connue (#728), comme `wallet`. missions : dernières missions stockées connues
+-- (#731) ; missionGains : leur avancée depuis le dernier lot.
 -- saving : une écriture du profil est en cours ; waiters : transactions en attente de leur tour (FIFO).
 type Profile = {
 	stored: { string },
@@ -89,6 +92,8 @@ type Profile = {
 	sessionOnly: boolean,
 	loadFailed: boolean,
 	progress: LevelRules.Progress,
+	missions: MissionRules.Missions,
+	missionGains: MissionRules.Delta?,
 }
 
 -- Issue d'une transaction : écrite (`ok`, opération appliquée ou déjà appliquée par un essai signalé en échec), refusée
@@ -281,14 +286,32 @@ local function walletBalance(profile: Profile, currency: WalletRules.Currency): 
 	return WalletRules.clamp(stored + pendingGains(profile))
 end
 
--- Cette méthode permet de poser les attributs informatifs `Dollars`, `Gems` (#736) et `DailyReward` (#616, dernier jour
--- de récompense récupéré) lorsque les soldes changent ou sont relus ; rien tant qu'ils ne sont pas connus, pour que le
+-- Cette méthode permet de calculer les missions d'un profil (stockées connues, plus l'avancée pas encore confirmée) et le
+-- dernier jour de « Se connecter » récupéré lorsqu'elles sont publiées ou lues.
+local function missionState(profile: Profile): (MissionRules.Missions, number)
+	local missions, rewardDay = MissionRules.read(profile.missions), profile.wallet.rewardDay
+	for _, batch in profile.batches do
+		if batch.missions then
+			missions, rewardDay = MissionRules.apply(missions, rewardDay, batch.missions)
+		end
+	end
+	if profile.missionGains then
+		missions, rewardDay = MissionRules.apply(missions, rewardDay, profile.missionGains)
+	end
+	return missions, rewardDay
+end
+
+-- Cette méthode permet de poser les attributs informatifs `Dollars`, `Gems` (#736) et `Missions` (#731, absent si elles
+-- sont coupées) lorsque les soldes ou les missions changent ou sont relus ; rien tant qu'ils ne sont pas connus, pour que le
 -- menu affiche « — » plutôt qu'un 0 trompeur.
 local function publishWallet(player: Player, profile: Profile)
 	if walletReady(profile) and profiles[player] == profile and player.Parent then
 		player:SetAttribute(WalletRules.ATTRIBUTE, walletBalance(profile, WalletRules.DOLLARS))
 		player:SetAttribute(WalletRules.GEMS_ATTRIBUTE, walletBalance(profile, WalletRules.GEMS))
-		player:SetAttribute(DailyRewardRules.ATTRIBUTE, profile.wallet.rewardDay)
+		player:SetAttribute(
+			MissionRules.ATTRIBUTE,
+			if MissionRules.enabled() then MissionRules.encode(missionState(profile)) else nil
+		)
 		-- Niveau de compte (#728) : XP totale, niveau (classement Tab des autres joueurs), caisses de palier à ouvrir
 		local progress = profile.progress
 		player:SetAttribute(LevelRules.XP_ATTRIBUTE, progress.xp)
@@ -300,11 +323,13 @@ local function publishWallet(player: Player, profile: Profile)
 end
 
 -- Cette méthode permet d'adopter le portefeuille stocké relu ou écrit lorsqu'une écriture se termine : les lots que
--- sa marque de session couvre y sont déjà, ils ne sont plus à renvoyer. `progress` (#728) : la progression stockée du
--- même enregistrement, adoptée telle quelle.
-local function adoptWallet(profile: Profile, raw: any, progress: any)
-	profile.progress = LevelRules.read(progress)
-	profile.wallet = WalletRules.read(raw)
+-- sa marque de session couvre y sont déjà, ils ne sont plus à renvoyer. La progression (#728) et les missions (#731) du
+-- même enregistrement sont adoptées telles quelles.
+local function adoptWallet(profile: Profile, record: any)
+	local stored = if type(record) == "table" then record else {}
+	profile.progress = LevelRules.read(stored.progress)
+	profile.missions = MissionRules.read(stored.missions)
+	profile.wallet = WalletRules.read(stored.wallet)
 	local applied = WalletRules.appliedSeq(profile.wallet, profile.session)
 	local remaining: { WalletRules.Batch } = {}
 	for _, batch in profile.batches do
@@ -315,14 +340,19 @@ local function adoptWallet(profile: Profile, raw: any, progress: any)
 	profile.batches = remaining
 end
 
--- Cette méthode permet de mettre les dollars en attente dans un nouveau lot numéroté lorsqu'une écriture part.
+-- Cette méthode permet de mettre les dollars et l'avancée des missions en attente dans un nouveau lot numéroté lorsqu'une
+-- écriture part (ou que le jour des missions change).
 local function closeBatch(profile: Profile)
-	if profile.gains <= 0 then
+	if profile.gains <= 0 and not profile.missionGains then
 		return
 	end
 	profile.seq += 1
-	table.insert(profile.batches, { seq = profile.seq, dollars = profile.gains } :: WalletRules.Batch)
+	table.insert(
+		profile.batches,
+		{ seq = profile.seq, dollars = profile.gains, missions = profile.missionGains } :: WalletRules.Batch
+	)
 	profile.gains = 0
+	profile.missionGains = nil
 end
 
 -- Cette méthode permet de préparer la part portefeuille d'une écriture lorsqu'elle part : les gains en attente forment
@@ -461,6 +491,7 @@ local function noteRefused(player: Player, profile: Profile)
 		for _, kind in LevelRules.KINDS do
 			player:SetAttribute(LevelRules.CRATE_ATTRIBUTES[kind], nil)
 		end
+		player:SetAttribute(MissionRules.ATTRIBUTE, nil)
 	end
 end
 
@@ -550,12 +581,12 @@ local function runWrite(
 		-- DataStore joignable : les échecs d'avant ne retardent plus la sauvegarde de ce qui reste (#408)
 		profile.failures = 0
 		-- Rien d'écrit : l'état stocké relu remplace la copie locale ; ce qui a changé pendant l'attente reste à écrire
-		adoptWallet(
-			profile,
-			if type(seen) == "table" then seen.wallet else nil,
-			if type(seen) == "table" then seen.progress else nil
-		)
-		profile.dirty = profile.dirty or wasDirty or #profile.batches > 0 or profile.gains > 0
+		adoptWallet(profile, seen)
+		profile.dirty = profile.dirty
+			or wasDirty
+			or #profile.batches > 0
+			or profile.gains > 0
+			or profile.missionGains ~= nil
 		profile.lastSaveAt = lastSaveAt
 		if opError ~= nil then
 			warn("[InventoryStore] opération en erreur pour", player.Name, ":", opError)
@@ -563,7 +594,7 @@ local function runWrite(
 		return "rejected", result
 	elseif ok then
 		profile.failures = 0
-		adoptWallet(profile, written and written.wallet, written and written.progress)
+		adoptWallet(profile, written)
 		if op then
 			adoptItems(player, profile, written and written.items)
 		end
@@ -610,7 +641,7 @@ end
 local function transactSession(player: Player, profile: Profile, op: InventoryRules.Operation): (TransactStatus, any)
 	profile.seq += 1
 	local change = { session = profile.session, batches = {}, upTo = profile.seq }
-	local record = InventoryRules.payload(profile.stored, nil, profile.wallet, profile.progress)
+	local record = InventoryRules.payload(profile.stored, nil, profile.wallet, profile.progress, profile.missions)
 	local okOp, written, status, result = pcall(InventoryRules.mergeForSave, record, profile.stored, nil, change, op)
 	if not okOp then
 		warn("[InventoryStore] opération en erreur pour", player.Name, ":", written)
@@ -621,6 +652,7 @@ local function transactSession(player: Player, profile: Profile, op: InventoryRu
 	end
 	profile.wallet = WalletRules.read(written.wallet)
 	profile.progress = LevelRules.read(written.progress)
+	profile.missions = MissionRules.read(written.missions)
 	adoptItems(player, profile, written.items)
 	publishWallet(player, profile)
 	return "ok", result
@@ -680,6 +712,8 @@ function InventoryStore.setup(player: Player)
 		sessionOnly = false,
 		loadFailed = false,
 		progress = LevelRules.empty(),
+		missions = MissionRules.empty(),
+		missionGains = nil,
 	}
 	profiles[player] = profile
 	refresh(player, profile)
@@ -715,11 +749,12 @@ function InventoryStore.load(player: Player)
 	if profiles[player] ~= profile then
 		return -- parti pendant le chargement
 	end
-	local stored, canSave, equipped, wallet, progress = InventoryRules.loadOutcome(ok, data)
+	local stored, canSave, equipped, wallet, progress, missions = InventoryRules.loadOutcome(ok, data)
 	profile.stored = stored
 	profile.canSave = canSave
 	profile.wallet = wallet
 	profile.progress = progress
+	profile.missions = missions
 	profile.loadFailed = not ok
 	-- Rien d'enregistré : nil, pour qu'une sauvegarde garde l'équipement qu'un autre serveur aurait écrit entre-temps
 	profile.equipped = if next(equipped) ~= nil then equipped else nil
@@ -756,6 +791,43 @@ function InventoryStore.progress(player: Player): LevelRules.Progress?
 		return nil
 	end
 	return LevelRules.read((profile :: Profile).progress)
+end
+
+-- Cette méthode permet de lire les missions d'un joueur (#731, copie, avancée pas encore écrite comprise) et le dernier
+-- jour de « Se connecter » récupéré lorsqu'un système serveur les consulte ; nil si elles ne peuvent pas changer.
+function InventoryStore.missions(player: Player): (MissionRules.Missions?, number?)
+	local profile = profiles[player]
+	if not walletReady(profile) then
+		return nil, nil
+	end
+	return missionState(profile :: Profile)
+end
+
+-- Cette méthode permet d'ajouter une avancée aux missions d'un joueur (#731, MissionService), écrite en lot numéroté
+-- GAINS_SAVE_DELAY s plus tard avec ses gains ; rend les missions avant et après, nil si elles ne peuvent pas changer.
+function InventoryStore.addMissions(
+	player: Player,
+	delta: MissionRules.Delta
+): (MissionRules.Missions?, MissionRules.Missions?)
+	local profile = profiles[player]
+	if not walletReady(profile) then
+		return nil, nil
+	end
+	local p = profile :: Profile
+	local before = missionState(p)
+	if p.sessionOnly then
+		p.missions, p.wallet.rewardDay = MissionRules.apply(p.missions, p.wallet.rewardDay, delta)
+	else
+		if p.missionGains and p.missionGains.day ~= delta.day then
+			-- Minuit UTC passé entre deux avancées : un lot par jour
+			closeBatch(p)
+		end
+		p.missionGains = MissionRules.mergeDeltas(p.missionGains, delta)
+		p.dirty = true
+		queueSave(player, p, GAINS_SAVE_DELAY)
+	end
+	publishWallet(player, p)
+	return before, (missionState(p))
 end
 
 -- Cette méthode permet de savoir si la lecture de l'inventaire d'un joueur est terminée (réussie ou non) lorsqu'un reçu

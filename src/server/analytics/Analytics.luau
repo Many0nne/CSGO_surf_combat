@@ -649,10 +649,46 @@ Analytics.packCredited = guarded(
 	end
 )
 
--- Cette méthode permet de compter la récompense du jour (#616, en dollars) lorsqu'elle est récupérée.
-Analytics.dailyReward = guarded("dailyReward", function(d: Deps, player: Player, amount: number, balance: number?)
-	economy(d, player, true, "dollars", amount, balance or amount, R.Transaction.TIMED_REWARD, R.DAILY_REWARD_SKU)
+-- Cette méthode permet de compter une mission du jour (#731) qui commence lorsque son avancée quitte zéro.
+Analytics.missionStarted = guarded("missionStarted", function(d: Deps, player: Player, id: string, kind: string)
+	custom(d, player, R.Event.MISSION_STARTED, 1, { [F.ONE] = id, [F.TWO] = R.missionLabel(kind) })
 end)
+
+-- Cette méthode permet de compter une mission du jour (#731) finie lorsque son objectif est atteint ; `allDone` : les trois
+-- du jour le sont.
+Analytics.missionFinished = guarded(
+	"missionFinished",
+	function(d: Deps, player: Player, id: string, kind: string, allDone: boolean)
+		custom(d, player, R.Event.MISSION_FINISHED, 1, {
+			[F.ONE] = id,
+			[F.TWO] = R.missionLabel(kind),
+			[F.THREE] = if allDone then "oui" else "non",
+		})
+	end
+)
+
+-- Cette méthode permet de compter les dollars des missions (#731) lorsqu'une récompense est écrite : ceux des jours passés
+-- versés d'office, puis ceux de la mission récupérée (`id`, nil : aucune). `balance` : solde après l'écriture.
+Analytics.missionPaid = guarded(
+	"missionPaid",
+	function(d: Deps, player: Player, id: string?, dollars: number, owedDollars: number, balance: number?)
+		local after = balance or dollars + owedDollars
+		economy(
+			d,
+			player,
+			true,
+			"dollars",
+			owedDollars,
+			after - dollars,
+			R.Transaction.TIMED_REWARD,
+			R.MISSION_OWED_SKU
+		)
+		if id then
+			local sku = if id == "login" then R.DAILY_REWARD_SKU else R.MISSION_SKU .. id
+			economy(d, player, true, "dollars", dollars, after, R.Transaction.TIMED_REWARD, sku)
+		end
+	end
+)
 
 -- Cette méthode permet de compter les niveaux de compte atteints (#728) lorsque l'XP d'une manche est écrite : un
 -- événement NiveauAtteint par niveau franchi (valeur = niveau), avec la caisse de palier qu'il donne et sa classe.

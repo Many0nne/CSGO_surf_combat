@@ -35,8 +35,8 @@ local CrateService = require(script.CrateService)
 local OutfitService = require(script.OutfitService)
 local PaidRandomPolicy = require(script.PaidRandomPolicy)
 local ReceiptService = require(script.ReceiptService)
-local DailyRewardService = require(script.DailyRewardService)
 local LevelService = require(script.LevelService)
+local MissionService = require(script.MissionService)
 local Roles = require(script.Roles)
 local Validator = require(script.Validator)
 local Participants = require(script.Participants)
@@ -146,10 +146,10 @@ openTierCrateRmt.Parent = ReplicatedStorage
 local buyCreditPackRmt = Instance.new("RemoteFunction")
 buyCreditPackRmt.Name = N.BUY_CREDIT_PACK
 buyCreditPackRmt.Parent = ReplicatedStorage
--- Récompense du jour (#616) : RemoteFunction, le client attend l'écriture avant de faire voler les jetons
-local claimDailyRewardRmt = Instance.new("RemoteFunction")
-claimDailyRewardRmt.Name = N.CLAIM_DAILY_REWARD
-claimDailyRewardRmt.Parent = ReplicatedStorage
+-- Missions du jour (#731) : RemoteFunction, le client attend l'écriture avant de faire voler les billets
+local claimMissionRmt = Instance.new("RemoteFunction")
+claimMissionRmt.Name = N.CLAIM_MISSION
+claimMissionRmt.Parent = ReplicatedStorage
 -- Clip de la partie (#499) : tampon caméra demandé au tireur d'un kill record, renvoyé une fois (HighlightService)
 local highlightPovRmt = makeRemote(N.HIGHLIGHT_POV)
 -- Enregistreur de partie (#582) : lancer, arrêter, morceaux envoyés au joueur qui enregistre (MatchRecorder)
@@ -210,9 +210,6 @@ end)
 OutfitService.init(buyOutfitRmt, function(player, outfitId, result)
 	Analytics.outfitBought(player, outfitId, result, balancesOf(player))
 end)
-DailyRewardService.init(claimDailyRewardRmt, function(player, amount)
-	Analytics.dailyReward(player, amount, WalletStore.balance(player, WalletRules.DOLLARS))
-end)
 -- Niveau de compte (#728) : XP de fin de manche (bilans de DollarGains, branché dans onRoundEnd), caisses de palier
 -- ouvertes au shop ; analytics des niveaux atteints et des doublons remboursés ; lignes [LevelService] dans Studio
 LevelService.init(openTierCrateRmt, {
@@ -225,6 +222,37 @@ LevelService.init(openTierCrateRmt, {
 	log = if RunService:IsStudio()
 		then function(message: string)
 			print("[LevelService] " .. message)
+		end
+		else nil,
+})
+-- Missions du jour (#731) : avancée d'après les kills crédités et le bilan de fin de manche (branchés dans
+-- RoundManager.init), récompenses par le remote ; lignes [MissionService] dans Studio
+MissionService.init(claimMissionRmt, {
+	training = training,
+	-- Cette méthode permet de savoir si le tueur est en l'air (surf compris) à sa dernière position acceptée.
+	isAirborne = function(participant)
+		local char = Participants.characterOf(participant)
+		return if char then FootstepService.isAirborne(char) else nil
+	end,
+	speedOf = HighlightService.horizontalSpeed,
+	onStarted = function(player, mission)
+		Analytics.missionStarted(player, mission.id, mission.kind)
+	end,
+	onFinished = function(player, mission, allDone)
+		Analytics.missionFinished(player, mission.id, mission.kind, allDone)
+	end,
+	-- Cette méthode permet de compter les dollars et les niveaux d'une récompense écrite.
+	onPaid = function(player, paid)
+		local balance = WalletStore.balance(player, WalletRules.DOLLARS)
+		Analytics.missionPaid(player, paid.id, paid.dollars, paid.owedDollars, balance)
+		local level = paid.level
+		if level and level.levelAfter > level.levelBefore then
+			Analytics.levelUp(player, level.levelBefore, level.levelAfter, LevelRules.crateAt)
+		end
+	end,
+	log = if RunService:IsStudio()
+		then function(message: string)
+			print("[MissionService] " .. message)
 		end
 		else nil,
 })
@@ -259,9 +287,11 @@ RoundManager.init({
 	onRoundEnd = function(participants, winner, scores)
 		-- À part : une erreur des gains ne prive pas les joueurs de leurs stats de manche (sans attente, il s'exécute
 		-- tout de suite, avant la destruction des personnages). Niveau de compte (#728) : XP d'après le bilan de chaque
-		-- joueur mesuré par DollarGains, même au plafond de dollars
+		-- joueur mesuré par DollarGains, même au plafond de dollars ; missions du jour (#731) d'après le même bilan
 		task.spawn(function()
-			LevelService.onRoundEnd(DollarGains.onRoundEnd(participants, winner, scores))
+			local summaries = DollarGains.onRoundEnd(participants, winner, scores)
+			task.spawn(MissionService.onRoundEnd, summaries)
+			LevelService.onRoundEnd(summaries)
 		end)
 		for _, participant in participants do
 			if participant.player then
@@ -270,8 +300,12 @@ RoundManager.init({
 			end
 		end
 	end,
-	-- Clip de la partie (#499) : chaque kill crédité est noté ; clip retenu diffusé avec le résultat, oublié à idle
-	onKill = HighlightService.onKill,
+	-- Clip de la partie (#499) : chaque kill crédité est noté ; clip retenu diffusé avec le résultat, oublié à idle.
+	-- Missions du jour (#731) en premier et à part : aucune erreur de l'un ne prive l'autre
+	onKill = function(victim, killer, hit, streak)
+		task.spawn(MissionService.onKill, victim, killer, hit, streak)
+		HighlightService.onKill(victim, killer, hit)
+	end,
 	highlight = { take = HighlightService.take, reset = HighlightService.reset },
 	-- Rotation des maps (#594) : map suivante mise en place après le bandeau et le clip (joué dans la map de la manche),
 	-- avant le retour à idle qui autorise les apparitions
@@ -1195,7 +1229,11 @@ local function setupPlayer(player: Player)
 	player:SetAttribute(MovementPresets.SWITCH_ATTRIBUTE, canSwitch)
 	-- Après les rôles : l'inventaire d'un admin en dépend (#267)
 	InventoryStore.setup(player)
-	task.spawn(InventoryStore.load, player)
+	task.spawn(function()
+		InventoryStore.load(player)
+		-- Missions finies un jour passé et jamais récupérées (#731) : versées dès que l'inventaire est lu
+		MissionService.settle(player)
+	end)
 	task.spawn(function()
 		StatsStore.load(player)
 		Analytics.setNewcomer(player, StatsStore.isNewcomer(player))
@@ -1209,6 +1247,10 @@ local function setupPlayer(player: Player)
 		-- Niveau de compte (#728) : XP de debug créditée par la vraie transaction
 		player:GetAttributeChangedSignal(LevelService.DEBUG_ATTRIBUTE):Connect(function()
 			LevelService.applyDebug(player)
+		end)
+		-- Missions du jour (#731) : remise à zéro, avancée ou récupération par la vraie transaction
+		player:GetAttributeChangedSignal(MissionService.DEBUG_ATTRIBUTE):Connect(function()
+			MissionService.applyDebug(player)
 		end)
 	end
 	task.spawn(SettingsStore.load, player)

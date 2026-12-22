@@ -237,20 +237,13 @@ function LevelRules.read(raw: any): Progress
 	}
 end
 
--- Cette méthode permet de créditer l'XP d'une manche (`key` : identifiant unique de la manche) à une progression
--- lorsque la transaction de fin de manche s'applique : nil et "duplicate" si cette manche est déjà comptée, "invalid"
--- si la clé ou le gain ne le sont pas ; sinon une copie avec l'XP ajoutée et une caisse par palier franchi (jamais deux
--- fois pour un même niveau, `rewarded`). Pure.
-function LevelRules.applyRound(raw: any, key: any, gain: any): (Progress?, any)
-	if type(key) ~= "string" or #key == 0 or #key > LevelRules.MAX_ROUND_KEY_LENGTH then
-		return nil, "invalid"
-	end
-	if not (isCount(gain, LevelRules.MAX_XP) and gain > 0) then
-		return nil, "invalid"
-	end
+-- Cette méthode permet d'ajouter de l'XP à une progression (manche, mission #731) lorsqu'une transaction la crédite :
+-- copie avec une caisse par palier franchi (jamais deux fois pour un même niveau, `rewarded`), et ce qui a changé (nil
+-- sans XP à ajouter). Pure ; à l'appelant de garantir qu'un même gain n'est compté qu'une fois.
+function LevelRules.addXp(raw: any, gain: number): (Progress, Applied?)
 	local progress = LevelRules.read(raw)
-	if table.find(progress.rounds, key) then
-		return nil, "duplicate"
+	if gain <= 0 then
+		return progress, nil
 	end
 	local levelBefore = LevelRules.levelOf(progress.xp)
 	local gained = math.min(gain, LevelRules.MAX_XP - progress.xp)
@@ -272,12 +265,29 @@ function LevelRules.applyRound(raw: any, key: any, gain: any): (Progress?, any)
 		end
 	end
 	progress.rewarded = math.max(progress.rewarded, rewardedTo)
-	table.insert(progress.rounds, key)
-	while #progress.rounds > LevelRules.MAX_ROUND_KEYS do
-		table.remove(progress.rounds, 1)
+	return progress, { gained = gained, levelBefore = levelBefore, levelAfter = levelAfter, crates = granted }
+end
+
+-- Cette méthode permet de créditer l'XP d'une manche (`key` : identifiant unique de la manche) à une progression
+-- lorsque la transaction de fin de manche s'applique : nil et "duplicate" si cette manche est déjà comptée, "invalid"
+-- si la clé ou le gain ne le sont pas ; sinon une copie avec l'XP ajoutée et ses caisses de palier (`addXp`). Pure.
+function LevelRules.applyRound(raw: any, key: any, gain: any): (Progress?, any)
+	if type(key) ~= "string" or #key == 0 or #key > LevelRules.MAX_ROUND_KEY_LENGTH then
+		return nil, "invalid"
 	end
-	return progress,
-		{ gained = gained, levelBefore = levelBefore, levelAfter = levelAfter, crates = granted } :: Applied
+	if not (isCount(gain, LevelRules.MAX_XP) and gain > 0) then
+		return nil, "invalid"
+	end
+	local progress = LevelRules.read(raw)
+	if table.find(progress.rounds, key) then
+		return nil, "duplicate"
+	end
+	local credited, applied = LevelRules.addXp(progress, gain)
+	table.insert(credited.rounds, key)
+	while #credited.rounds > LevelRules.MAX_ROUND_KEYS do
+		table.remove(credited.rounds, 1)
+	end
+	return credited, applied
 end
 
 -- Cette méthode permet de retirer une caisse de palier de la gamme `kind` lorsque son ouverture s'écrit : nil et "none"

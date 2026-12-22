@@ -907,6 +907,7 @@ function GameStateController.init(player: Player, setupCharacter: (char: Model) 
 		onLaunch = GameStateController.requestPlay,
 		onNotice = MainMenu.showNotice,
 		onInventory = fromMenu(openInventory),
+		reward = MainMenu.reward,
 	})
 	PartyClient.init(onPartyGo, openLobby, MainMenu.showNotice)
 	LearnScreen.init(

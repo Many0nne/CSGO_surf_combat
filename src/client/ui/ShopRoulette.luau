@@ -1,6 +1,6 @@
 -- Roulette d'ouverture d'une caisse en charte « Podium » (décision de l'utilisateur, 20/12 : à la place de la salle 3D,
 -- docs/ui.md « Roulette d'ouverture ») : une couche PLEIN ÉCRAN posée par-dessus tout le menu (barre du haut, page du
--- shop, récompense du jour ; retour de l'utilisateur : « il faut que ce soit en plein écran »). Sur le fond du bloc
+-- shop ; retour de l'utilisateur : « il faut que ce soit en plein écran »). Sur le fond du bloc
 -- étendu à tout l'écran, une bande droite de cartes de skins (le contenu de la caisse) défile, ralentit et s'arrête sous
 -- un repère jaune sur le skin tiré par le serveur, puis l'écran de résultat (dans la page) prend la suite. La bande est
 -- faite pendant la demande au serveur (`prepare`), la carte du gagnant seulement à la réponse (`play`) ; une image ne

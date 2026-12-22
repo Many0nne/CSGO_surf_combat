@@ -1,8 +1,10 @@
 -- Simulation du barème des dollars (#736, docs/economie.md « Deux monnaies ») : gains par manche, par heure et caisses
 -- basiques par semaine sur des manches types, calculés avec les vraies règles (EconomyRules, ShopCatalog.BASIC_PRICE).
 -- Les kills par manche sont des hypothèses (non mesurées) : les changer ici si des mesures arrivent (analytics).
+-- Missions du jour (#731, missions.luau) : ce qu'elles ajoutent par jour, selon le nombre de manches jouées.
 -- Lancer depuis la racine du dépôt : lune run tools/economy/simulate_dollars.luau
 local Loader = require("../../tests/lib/Loader")
+local MissionSim = require("./missions")
 
 local loaded = Loader.new({})
 local Economy = loaded:require("src/shared/EconomyRules")
@@ -23,6 +25,7 @@ type Scenario = {
 	humans: number,
 	beaten: () -> number,
 	winP: number,
+	topThree: number, -- chance de finir dans les trois premiers, bots compris (hypothèse, missions #731)
 }
 
 local SCENARIOS: { Scenario } = {
@@ -36,6 +39,7 @@ local SCENARIOS: { Scenario } = {
 			return 0
 		end,
 		winP = 0,
+		topThree = 0,
 	},
 	{
 		name = "Seul contre des bots, moyen",
@@ -47,6 +51,7 @@ local SCENARIOS: { Scenario } = {
 			return 0
 		end,
 		winP = 0.2,
+		topThree = 0.5,
 	},
 	{
 		name = "Seul contre des bots, expert",
@@ -58,6 +63,7 @@ local SCENARIOS: { Scenario } = {
 			return 0
 		end,
 		winP = 0.8,
+		topThree = 1,
 	},
 	{
 		name = "Partie faible",
@@ -69,6 +75,7 @@ local SCENARIOS: { Scenario } = {
 			return math.random(0, 1)
 		end,
 		winP = 0,
+		topThree = 0.1,
 	},
 	{
 		name = "Partie moyenne",
@@ -80,6 +87,7 @@ local SCENARIOS: { Scenario } = {
 			return math.random(0, 3)
 		end,
 		winP = 0.15,
+		topThree = 0.4,
 	},
 	{
 		name = "Très bonne partie",
@@ -91,6 +99,7 @@ local SCENARIOS: { Scenario } = {
 			return if math.random() < 0.7 then 3 else 2
 		end,
 		winP = 0.6,
+		topThree = 0.95,
 	},
 }
 
@@ -160,3 +169,45 @@ for _, s in SCENARIOS do
 		)
 	)
 end
+
+-- Missions du jour (#731) : moyenne sur DAYS jours, à 0 (connexion seule), 3 et 11 manches par jour, et borne haute
+local DAYS = 4000
+local FIRST_DAY = 20809
+print("")
+print("Missions du jour, par jour joué (caisse comptée à son prix)")
+print(string.format("%-30s %9s %8s %8s %8s %10s", "scénario", "manches/j", "$", "XP", "caisse", "part de $"))
+for _, s in SCENARIOS do
+	-- Dollars d'une manche, pour rapporter les missions à ce que le jeu donne le même jour
+	local perRound = 0
+	for _ = 1, SAMPLES do
+		perRound += simulateRound(s) / SAMPLES
+	end
+	local round = { played = s.played, kills = s.botKills + s.playerKills, topThree = s.topThree }
+	for _, count in { 3, ROUNDS_PER_HOUR } do
+		local dollars, xp, crates = 0, 0, 0
+		for day = FIRST_DAY, FIRST_DAY + DAYS - 1 do
+			local gain = MissionSim.day(day, count, function()
+				return round
+			end)
+			dollars += gain.dollars / DAYS
+			xp += gain.xp / DAYS
+			crates += gain.crates / DAYS
+		end
+		local played = perRound * count
+		print(
+			string.format(
+				"%-30s %9d %8.0f %8.0f %8.2f %10s",
+				s.name,
+				count,
+				dollars,
+				xp,
+				crates,
+				if played > 0 then string.format("+%.0f %%", (dollars + crates * CRATE) * 100 / played) else "-"
+			)
+		)
+	end
+end
+local top = MissionSim.day(FIRST_DAY, 0, function()
+	return { played = false, kills = 0, topThree = 0 }
+end, true)
+print(string.format("%-30s %9s %8d %8d %8.2f", "Borne haute (tout fini)", "-", top.dollars, top.xp, top.crates))

@@ -1,8 +1,8 @@
 # Direction artistique de l'interface
 
 Référence pour tout nouvel écran. **Charte « Podium »** (refonte #792, décembre 2026, section suivante) : tous les
-écrans des 19 maquettes y sont passés, chacun validé en jeu par l'utilisateur. Deux éléments du shop sans maquette
-gardent l'habillage d'avant, en attendant #800 : la fenêtre des packs de gemmes et la récompense du jour. La section
+écrans des 19 maquettes y sont passés, chacun validé en jeu par l'utilisateur. Un élément du shop sans maquette
+garde l'habillage d'avant, en attendant #800 : la fenêtre des packs de gemmes. La section
 « Ligne de mire » plus bas garde l'historique et les pièges encore valables (salle du shop, ouverture 3D, achat).
 
 ## Charte « Podium » (étape 1 : socle et Inventaire)
@@ -581,7 +581,7 @@ restriction (#395), de réponse gardée (#400) et d'ouverture de test inchangée
   Podium de la monnaie (liasse des dollars, losange bleu des gemmes, comme la barre). PACKS DE GEMMES · VOIR → en bas (fantôme incliné,
   contour blanc à 25 %), seulement si les packs sont ouvrables (joueur connu non restreint, vrais ids ou Studio).
 - **Barre du haut** : « + » jaune incliné 51 x 45 après les gemmes, seulement sur la page Shop et aux mêmes conditions
-  (`MainMenu.setGemPlus`) ; il ouvre aussi la fenêtre des packs. La récompense du jour ne se décale plus au shop.
+  (`MainMenu.setGemPlus`) ; il ouvre aussi la fenêtre des packs.
 - **Caisse choisie** : rendu de la vraie caisse (`CrateModel.of`, bande de sa collection) 570 x 330 tourné de
   −5° (ancré à 105 du bord droit, y 123), vue de trois quarts de haut. Le pochoir (SurfaceGui) n'est pas dessiné par un
   ViewportFrame.
@@ -632,7 +632,7 @@ Pas de maquette : composée avec les pièces de la charte.
 - **Place : plein écran** (retour de l'utilisateur, 20/12 : « on n'est pas dans l'ambiance si ça ne prend pas tout
   l'écran », « ça devrait même masquer la barre en haut ») : ScreenGui `ShopRoulette` (DisplayOrder 6, au-dessus de
   la barre du menu 4, des packs 3 et du chat 5, sous le fondu 50) activé le temps de la roulette ; rien du menu ne se
-  voit (barre, colonne, caisse, fiche, contenu, récompense du jour). Un bouton invisible plein écran capte les clics :
+  voit (barre, colonne, caisse, fiche, contenu). Un bouton invisible plein écran capte les clics :
   le clic qui passe n'atteint pas un onglet dessous. Seuls les boutons Roblox (coin haut gauche) restent.
 - **Fond** : celui du bloc étendu à tout l'écran (`UIKit.podiumSlab(root, couleur, true)` : barre comprise, sans le
   filet jaune incliné, rayures et mot géant « CAISSE » en trois lignes centrées sur l'écran), à la couleur du bloc de
@@ -724,13 +724,12 @@ Maquette `U-Ouverture` (`.png`, `.html`). Code : `src/client/ui/ShopResult.luau`
 - Écarts connus avec la maquette : pas d'interlettrage ; pas de
   « OUVRIR LA TIENNE (n) » ni de « tu en as déjà n » (pas de stock de caisses) ; pas de pastille « 3 » sur INVENTAIRE
   (pas de compteur de nouveautés) ; pas d'ombre floue sous la caisse ; caisse vue de face-droite (la maquette, de
-  face-gauche) ; canon des armes des cartes coupé à gauche ; récompense du jour (charte d'avant, #800) posée sur le haut
-  du bloc.
+  face-gauche) ; canon des armes des cartes coupé à gauche.
 
 ## La direction précédente : « Ligne de mire »
 
 Remplacée par la charte Podium (en tête de ce document) ; gardée pour l'historique, les pistes rejetées et les pièges
-encore valables. Seules la fenêtre des packs et la récompense du jour en portent encore l'habillage (#800). Pour le shop,
+encore valables. Seule la fenêtre des packs en porte encore l'habillage (#800). Pour le shop,
 les sections « Shop : salle de présentation », « Ouverture d'une caisse » et « Portant des tenues » décrivent la salle
 3D, son ouverture et son portant, **retirés en #792** (code supprimé ; reste la caisse, `CrateModel`) : historique
 seulement. « Achat d'une caisse » garde les règles d'achat, toujours en service ; son interface est celle des pages
@@ -1531,15 +1530,15 @@ workspace pendant la partie) :
 ## Shop masqué (#744)
 
 **Masqué du 15/12/2026 au 21/12/2026, rallumé par #730** (caisses de saison) : interrupteur
-`EconomyRules.SHOP_ENABLED`, aujourd'hui `true`. Onglet SHOP, récompense du jour, « + » des gemmes et onglet EFFET
+`EconomyRules.SHOP_ENABLED`, aujourd'hui `true`. Onglet SHOP, « + » des gemmes et onglet EFFET
 reviennent ; les tenues restent masquées (`InventoryRules.OUTFITS_ENABLED`, #704). Ce qui suit décrit l'état coupé, à
 retrouver en remettant l'interrupteur à `false`. Coupé, le menu n'a plus d'onglet SHOP (ARMES ·
-INFOS · APPRENDRE · JOUER · RÉGLAGES · FEEDBACK), ni récompense du jour, ni « + GEMMES » (inaccessibles avec le shop).
+INFOS · APPRENDRE · JOUER · RÉGLAGES · FEEDBACK), ni « + GEMMES » (inaccessibles avec le shop).
 Le solde en dollars en haut à droite et le « +N $ » de fin de manche restent visibles depuis #736 (interrupteur
 `EARNING_ENABLED`, voir « Dollars ») ; les gemmes ne s'affichent nulle part. Les tenues restent masquées par leur
 propre interrupteur (`InventoryRules.OUTFITS_ENABLED`, #704 : pas d'onglet TENUE). L'onglet EFFET de l'équipement
 est masqué par `SHOP_ENABLED` (les effets viennent des caisses) ; avec le shop, l'Inventaire Podium a son emplacement EFFET (section « Inventaire »).
-Le code des écrans (`ShopScreen`, `ShopRoulette`, `ShopResult`, `CreditPackWindow`, `DailyRewardBlock`) reste en place,
+Le code des écrans (`ShopScreen`, `ShopRoulette`, `ShopResult`, `CreditPackWindow`) reste en place,
 construit mais jamais ouvert. Réactiver : `SHOP_ENABLED = true` (côté serveur aussi, cf. `docs/economie.md`) ; les
 écrans qui reviendront sont décrits par les sections Podium « Shop », « Roulette d'ouverture » et « Résultat d'une
 ouverture » plus haut.
@@ -1835,8 +1834,8 @@ Règles serveur : `docs/architecture.md`, « Achat d'une caisse ». Dans la vue 
   ACHETER reste ouvert, le serveur répond `region` s'il le faut.
 - **Ouverture de test** (admin et Studio) : « OUVERTURE DE TEST · GRATUITE », texte os atténué 16 px sous ACHETER ;
   OUVRIR ne remplace plus ACHETER. Pour tester l'achat avec le compte propriétaire (admin, donc TOUT OBTENU), poser
-  `DebugInventory = "default"` (contexte serveur) ; `DebugDollars` et `DebugGems` donnent des dollars et des gemmes ; `DebugDailyReward = true` (contexte serveur) remet la
-  récompense du jour à récupérer (#758).
+  `DebugInventory = "default"` (contexte serveur) ; `DebugDollars` et `DebugGems` donnent des dollars et des gemmes ; `DebugMission = "reset"` (contexte serveur) remet les
+  missions du jour à zéro, « Se connecter » comprise (#731).
 
 ## Portant des tenues (#543)
 
@@ -1955,22 +1954,31 @@ l'a rendue visible.
   (portant, vue détail), pack de gemmes = gemme au-dessus du montant, remboursement d'un doublon = liasse.
 - Debug Studio : `DebugGems` (contexte serveur, comme `DebugDollars`) pose un solde de gemmes de session.
 
-## Récompense du jour (#616)
+## Missions du jour (#731, charte Podium)
 
-Règles : `docs/economie.md`. `src/client/ui/DailyRewardBlock.luau`, construit par `MainMenu` dans `MenuTabs`.
+Règles et montants : `docs/economie.md`, « Missions du jour ». Code : `MissionsPanel` (trois présentations),
+`MissionPanelRules` (cotes selon l'échelle, textes d'avancée ; testées), `DollarFlight` (vol des billets), `CrateArt`
+(caisse rendue, partagée avec le shop). Remplacent le bloc « Récompense du jour » (#616), posé sous le solde.
 
-- **Place (choix de l'utilisateur, 29/11/2026)** : bloc compact sous le solde, aligné à droite, sur toutes les pages du
-  menu (y = 68) ; au shop, sous « + GEMMES » (y = 148). Piste écartée : fenêtre centrée
-  à la première arrivée du jour (plus visible, mais interrompt le joueur à chaque connexion).
-- **Contenu** : « RÉCOMPENSE DU JOUR » en libellé ambré ; dessous, « +N » (`DailyRewardRules.AMOUNT`, en dollars depuis
-  #736) en os à ombre (Oswald gras 22 px), la liasse des dollars (28 px, #753 : à 22 px le détail des billets se
-  perdait) et RÉCUPÉRER dans un contour os de 2 px (124 x 34, Oswald gras 18 px, texte en rouge d'impact au survol : le
-  bouton « + GEMMES » du shop). Récupérée : « PROCHAINE DANS 9 H 12 » (« 12 MIN » sous l'heure) en os à ombre,
-  repeint toutes les 20 s. Refus : une ligne en rouge d'impact 3 s (« DÉJÀ RÉCUPÉRÉE », « SOLDE EN CHARGEMENT »,
-  « RÉESSAIE PLUS TARD »). Masqué tant que l'attribut `DailyReward` n'est pas posé (solde pas chargé).
-- **Au clic** : bouton atténué pendant l'écriture ; le solde affiché est figé (l'attribut `Dollars` arrive avant la
-  réponse du serveur), puis 8 liasses (28 px) partent de celle du bloc en arc (0,55 s chacune, 0,06 s d'écart) jusqu'à la
-  liasse du solde, qui bat à chaque arrivée (`Motion.Pop`) ; dès le premier, le montant compte jusqu'au nouveau solde (0,6 s).
+**Maquettes** : `Lobby`, `Jeu-Classement` et `Fin` de la refonte #772 (commit `688863a6`), dessinées dans une charte
+annulée depuis (#791). Leur contenu et leur place sont gardés, les pièces sont celles de Podium. **Jamais sur le HUD**.
+
+- **Lobby** (pied de la colonne de gauche) : en-tête « MISSIONS DU JOUR » et « NOUVELLES DANS 9 H 12 », quatre tuiles de
+  363 x 69 px deux par deux (la maquette en a quatre de front : la colonne Podium n'a que 732 px). En cours : nom,
+  « 4 / 10 », gains, barre blanche de 5 px. Finie : toute la tuile devient un bouton jaune incliné : nom de la mission,
+  puis RÉCUPÉRER et ses gains (empilés sur trois lignes sous l'échelle 0,47, téléphones).
+  Récupérée : nom éteint et « Récupéré ✓ ». Quatrième tuile « Finir les trois · +1 caisse basique », puis « À ouvrir au
+  shop » (masquée avec le shop). La liste d'amis défile dans ce qui reste.
+- **Au clic** : solde figé, tuile éteinte pendant l'écriture, puis 8 liasses volent de la tuile au solde, qui compte dès la
+  première. Sous la barre du menu (`MainMenu.showNotice`) : un refus en rouge, une caisse gagnée en jaune.
+- **Tab** (à gauche du classement, haut calé sur la barre jaune, 339 px) : nom, avancée, barre ; « ✓ » et barre jaune une
+  fois finie, « À RÉCUPÉRER AU MENU » si une récompense attend ; case de la caisse dessous.
+- **Fin de round** (sous le niveau de compte) : une colonne par mission.
+- **Téléphone** (échelle sous 0,7) : tuiles du lobby d'au moins 40 px réels de haut (114 px de maquette au plus) ; Tab
+  agrandi jusqu'à 1,4 fois, dans la place que laisse un écran plus long que 16:9 ; fin de round sans « Se connecter »,
+  les deux autres en plus grand.
+- Un panneau ne se redessine que s'il est affiché (`setActive`) : l'attribut `Missions` change à chaque kill.
+- **Studio** : `DebugMission` (attribut Player, contexte serveur) = `"reset"`, `"<id>:<n>"`, `"claim:<id>"`.
 
 ## Packs de gemmes (#395, #736)
 

@@ -7,7 +7,7 @@ Règles d'argent réel du jeu (#395). Stockage des soldes, contrat de `Inventory
 
 Remplacent les crédits (#391 à #744). Décisions de l'utilisateur :
 
-- **Dollars ($)** : gagnés en jouant (manche jouée, kills, victoire, place ; plus tard missions #731 et paliers #728).
+- **Dollars ($)** : gagnés en jouant (manche jouée, kills, victoire, place ; missions du jour #731).
   **Jamais vendus en Robux** : une caisse payée en dollars n'est donc pas un objet aléatoire payant.
 - **Gemmes** : achetées en packs Robux (les anciens Developer Products de crédits), gagnées rarement plus tard (#728,
   #731). Elles paient les caisses premium et les objets choisis sans tirage (tenues ; plus tard vitrine, effets).
@@ -30,7 +30,7 @@ Remplacent les crédits (#391 à #744). Décisions de l'utilisateur :
   Les rendements décroissants dans la manche et le plafond de manche suffisent à ce que farmer ne paie pas ; 3 h de jeu
   rapportent trois fois 1 h, voulu.
 - Interrupteurs séparés : `EconomyRules.EARNING_ENABLED` (gains, solde au menu, « +N $ » : **actifs**) et
-  `SHOP_ENABLED` (shop, récompense du jour, packs : coupés de #744 à #730, **actifs** depuis #730). Les tenues ont
+  `SHOP_ENABLED` (shop, packs, caisse des trois missions : coupés de #744 à #730, **actifs** depuis #730). Les tenues ont
   leur propre interrupteur, toujours coupé (`InventoryRules.OUTFITS_ENABLED`, #704).
 - Developer Products inchangés sur le dashboard (noms « N crédits » gardés dans `GemPacks.PACKS.name`) : à renommer avec
   l'utilisateur quand le shop revient.
@@ -189,7 +189,7 @@ palier redevient un objet aléatoire payant (voir « Objet aléatoire payant ? �
 | n-ième kill de bot de la manche | 10 × 0,85^(n−1) | moitié d'un kill de joueur, ~67 XP au plus par manche |
 | Place | 25 par humain fini derrière soi (7 au plus, serveur de 8) | seuls les humains dont la manche est jouée comptent (comme `DollarGains.standingOf`) : 0 sans un autre vrai joueur ; la victoire est comprise dans la place |
 | Prime de mise à prix (#825) | 100 par joueur mis à prix abattu, 50 par bot, × 0,5^(n−1) pour la n-ième prime du même tueur dans la manche | en plus du kill ; joueurs et bots partagent le même rang (100, 50, 25… ; un bot en 2e prime vaut 25) ; remise à zéro à chaque manche ; payée avec la manche (`DollarGains.onBounty`, `LevelRules.roundXp`), ni dollars ni gemmes. **Pas comprise dans la simulation** ci-dessous |
-| Missions (#731) | réservé | à ajouter avec #731, puis refaire la simulation |
+| Missions du jour (#731) | 100 par mission facile ou d'adresse récupérée | 200 par jour au plus ; versée en récupérant la récompense, pas avec la manche ; simulée dans « Missions du jour » |
 
 **Pas de plafond d'XP**, ni par manche ni par jour : une manche jouée rapporte toujours, même quand les dollars de la
 manche sont au plafond (`ROUND_CAP`). Les kills sont décroissants dans la manche, ce qui suffit à ce que farmer des bots
@@ -287,7 +287,7 @@ Une caisse de palier, basique ou premium, peut donc être donnée et ouverte par
 - Script qui contourne #401 (limite connue, « Manche jouée ») : niveaux et caisses de palier sans jouer ; borné par la
   courbe B (~27 premium par an), à surveiller avec l'événement de passage de niveau.
 - Paliers rapides au début (régulier : 9 caisses la 1re semaine) : voulu pour l'accroche, peu coûteux en basiques.
-- Missions (#731) qui donneraient de l'XP : rapprochent les paliers ; refaire la simulation avant.
+- Missions du jour (#731) : 200 XP par jour au plus, simulées (« Missions du jour ») : paliers à peine rapprochés.
 
 ### Code et enregistrement
 
@@ -332,7 +332,7 @@ Une caisse de palier, basique ou premium, peut donc être donnée et ouverte par
 ## Interrupteur du shop (#744, coupé du 15/12/2026 au 21/12/2026 ; rallumé par #730)
 
 **Actif depuis #730** (`EconomyRules.SHOP_ENABLED = true`, `src/shared/EconomyRules.luau`) : onglet SHOP, les deux
-caisses de saison, récompense du jour, packs de gemmes (`ProcessReceipt`), effets de tir résolus. Les tenues restent
+caisses de saison, caisse des trois missions, packs de gemmes (`ProcessReceipt`), effets de tir résolus. Les tenues restent
 coupées par leur propre interrupteur (`InventoryRules.OUTFITS_ENABLED`, #704). Le blocage régional des caisses premium
 (`PaidRandomPolicy`) est actif : vérifié dans Studio le 21/12/2026 (`DebugPaidRandomRestricted`, achat premium refusé
 `region` avant tout tirage, soldes inchangés, pastille INDISPONIBLE DANS TA RÉGION).
@@ -341,7 +341,7 @@ Les gains en dollars, le solde au menu et le « +N $ » de fin de manche ont leu
 (`EARNING_ENABLED`, voir « Deux monnaies »). Remettre `SHOP_ENABLED = false` coupe à nouveau, comme pendant #744 :
 
 - **Remotes refusés `disabled`**, sans écriture ni analytics : `BuyCrate` et `BuyOutfit` (`PurchaseRemote.connect`, avant
-  l'achat et `onBought`), `ClaimDailyReward` (`DailyRewardService.claim`), `BuyCreditPack` (`ReceiptService.promptFor`,
+  l'achat et `onBought`), `BuyCreditPack` (`ReceiptService.promptFor`,
   aucun prompt Robux ouvert). L'ouverture de test `OpenCrate` (admin et Studio, gratuite, sans débit) n'est pas
   coupée ; elle n'a plus de bouton.
 - **`ProcessReceipt` inchangé** : un reçu déjà payé (prompt d'avant, achat par l'onglet Store de la page du jeu) est
@@ -366,34 +366,103 @@ avaient été désactivés pendant #744, et les renommer en gemmes (« Deux monn
 ## Solde de départ
 
 Un nouveau joueur commence à 0 $ et 0 gemme (`WalletRules.STARTING_BALANCE`). Avant #736 : 0 crédit depuis #616 (les
-250 offerts à l'arrivée, #396, passaient par la récompense du jour) ; piste rejetée alors : une caisse ouverte dès
+250 offerts à l'arrivée, #396, passaient par la récompense du jour, devenue une mission) ; piste rejetée alors : une caisse ouverte dès
 l'arrivée, le joueur devant d'abord jouer avec le couteau de base.
 
-## Récompense du jour (#616)
+## Missions du jour (#731, 22/12/2026)
 
-**Active avec le shop** (coupée de #744 à #730). Depuis #736 : **10 000 $** (`DailyRewardRules.AMOUNT`, moitié d'une caisse basique comme
-les 250 crédits d'avant pour une caisse à 500 ; à revoir quand elle revient), à récupérer une fois par jour UTC, par
-un clic sur RÉCUPÉRER sous le solde du menu (`docs/ui.md`, « Récompense du jour »). Choix de l'utilisateur (29/11/2026), pour la rétention :
+Remplacent la récompense du jour (#616), devenue la mission « Se connecter ». Trois missions par **jour UTC**
+(`EconomyRules.day`), les mêmes pour tous les joueurs :
 
-- **En plus des gains en jouant** (avant #736 : un joueur actif gagnait 500 crédits par jour, plafond du jour compris,
-  une caisse par jour). Pistes écartées : baisser le plafond en jouant (jouer rapporterait moins),
-  supprimer les gains en jouant (plus rien en fin de manche).
-- **Montant fixe**, pas de série de jours consécutifs : rien à perdre en ratant un jour. Écartés : bonus au 7e jour,
-  série croissante (150 → 500).
-- Jour : `EconomyRules.day` (minuit UTC), pas de délai glissant de 24 h.
-- Dollars ajoutés (`WalletRules.credit`), écrêtés au plafond du solde, jamais en gemmes.
+| Mission | Objectifs possibles | Récompense |
+|---|---|---|
+| Se connecter | toujours faite | 10 000 $ |
+| Facile (une par jour) | jouer 2 rounds ; 10 kills ; 2 kills au couteau ; finir dans le top 3 | 5 000 $ + 100 XP |
+| Adresse (une par jour) | 3 kills en l'air ; 1 kill à plus de 150 U/S ; 2 headshots à l'AWP ; 3 kills sans mourir | 5 000 $ + 100 XP |
+| Les trois récupérées | — | 1 caisse basique de la saison en vente (`progress.crates.basic`, ouverte au shop comme une caisse de palier) |
 
-Récupération : remote `ClaimDailyReward` (RemoteFunction, sans argument) → `DailyRewardService.claim` → une
-`InventoryStore.transact` dont l'opération pure (`DailyRewardRules.claim`) relit `wallet.rewardDay` (dernier jour
-récupéré, 0 si jamais) sur le portefeuille **stocké** : refus `claimed` si le jour est déjà récupéré. Deux serveurs ou
-un double clic ne la donnent donc qu'une fois (testé, `tests/specs/WalletStore.spec.luau` « Récompense du jour »). Le
-champ `rewardDay` a fait passer `InventoryRules.SCHEMA_VERSION` à 3 : à la publication, arrêter les serveurs en cours
-(« Shut Down All Servers ») ; sinon un serveur d'avant refuse les enregistrements réécrits en 3 (sauvegarde coupée chez
-lui, au lieu d'effacer le jour récupéré). Le client lit l'attribut `DailyReward` (jour récupéré, posé avec `Dollars`).
-Studio : ligne `[DailyReward]` en sortie ; sans accès aux API, `DebugDollars` passe en portefeuille de session et la
-récompense s'y récupère aussi, en mémoire. Pour la revoir (bloc du menu et vol des billets) : `DebugDailyReward = true`
-(Player, contexte serveur, Studio seulement, #758) remet `rewardDay` à 0 dans la sauvegarde et s'efface ; le montant du
-bloc s'affiche comme le solde (`WalletRules.format`, « +10 000 », #757). Analytics : source `TimedReward`, SKU `recompense_jour`.
+- **Tirage** (`MissionRules.ofDay`) : calculé à partir du jour seul, donc identique sur tous les serveurs et chez le client.
+  Chaque mission sort une fois par cycle de 4 jours, jamais deux jours de suite. Modifier une réserve change le tirage
+  du jour même.
+- **Les bots comptent** partout (kills, place au classement).
+- **Récompense à récupérer** (RÉCUPÉRER, remote `ClaimMission`). **Finie mais pas récupérée à minuit : versée
+  d'office** (`missions.owed`) à la connexion suivante, au passage de minuit ou avec la récompense suivante ; minuit
+  UTC tombe en pleine soirée en Amérique, et un joueur qui enchaîne les rounds ne repasse pas par le menu. « Se
+  connecter » est versée aussi si une autre mission a avancé ce jour-là ; un jour où le joueur n'a fait que passer sans
+  cliquer est perdu, comme avant. Piège : le versement d'office enregistre le jour en cours sans que le joueur ait joué ;
+  `MissionRules.advance` exige donc une avancée, sinon « Se connecter » serait versée à chaque visite suivante.
+- Pas de remplacement d'une mission (version suivante) ; missions de la semaine : #841.
+- Interrupteurs : missions coupées avec les gains (`EARNING_ENABLED`) ; caisse des trois coupée avec le shop
+  (`SHOP_ENABLED`), les dollars et l'XP restent. Rien sur un serveur d'entraînement (ni avancée, ni récompense).
+- Choix d'origine de la récompense du jour, toujours valables : en plus des gains en jouant, montant fixe, pas de série
+  de jours consécutifs (rien à perdre en ratant un jour).
+
+### Ce que le serveur mesure
+
+Rien n'est déclaré par le client : il n'envoie que l'id de la mission à récupérer.
+
+- **Kill crédité** (`RoundManager`, rappel `onKill` → `MissionService.onKill`) : manche active, mort comptée.
+- **En l'air** : sonde de sol du mouvement sur la dernière position acceptée (`FootstepService.isAirborne`). Une rampe de
+  surf n'est pas un sol : **un kill en surf compte**. Une échelle aussi (cas toléré).
+- **Vitesse** : horizontale, sur les 0,3 dernières secondes de positions acceptées (`HighlightService.horizontalSpeed`),
+  strictement plus de 150 (`MissionRules.FAST_SPEED`, 250 au départ, abaissé le 22/12/2026). **Unité : studs/s, ce que le compteur du HUD affiche en « U/S »**, pas l'unité Source (une
+  course = 30, pas 250). Mesuré dans Studio en courant : 22,5 sur le client, 23 sur le serveur. Piège : une téléportation
+  (sortie de prison) donnait 1 904 U/S ; un saut impossible dans la fenêtre annule la vitesse
+  (`HighlightClipRules.TRACK_JUMP_SPEED`).
+- **Kill direct seulement** pour « en l'air » et la vitesse : dernier coup de moins de 0,5 s. Une victime qui tombe dans le
+  vide après un coup compte comme kill, sans ces deux critères.
+- **Kills sans mourir** : série de la mise à prix (`BountyRules`), remise à zéro à la mort et à chaque manche ; la meilleure
+  série du jour est gardée, pas la somme.
+- **Rounds et top 3** : bilan de `DollarGains.onRoundEnd`, manche jouée au sens de #401 (**un AFK n'avance pas**).
+
+### Enregistrement
+
+- Clé `missions` de `PlayerInventory_v1` : `day` (jour des compteurs), `counts`, `claimed`, `owed` (dû des jours passés),
+  **schéma 6**. « Se connecter » garde la marque de la récompense du jour, `wallet.rewardDay` : le jour de la publication,
+  un joueur qui l'a déjà prise ne la touche pas deux fois (vérifié dans Studio sur un enregistrement de schéma 5).
+  Un enregistrement 5 se relit avec des missions neuves. **Publication : « Shut Down All Servers »**, sinon un serveur
+  d'avant refuse les enregistrements réécrits en 6 (sauvegarde coupée chez lui).
+- **Avancée** : dans les lots numérotés des gains en dollars (`WalletRules.Batch.missions`), écrits 6 s après, au départ et
+  à l'arrêt du serveur. Pas d'écriture de plus, lot renvoyé pas recompté, deux serveurs additionnés.
+- **Récompense** : une transaction (`MissionRules.pay`) décidée sur l'enregistrement stocké : refus `claimed`,
+  `unfinished`, `unknown` ; un double clic est répondu `busy`. Dollars, XP (caisses de palier comprises) et caisse
+  dans la même écriture.
+- Attribut informatif `Missions` du Player (`MissionRules.encode`, relu par `MissionRules.view`), avancée en attente
+  comprise.
+- **Studio** : attribut Player `DebugMission` (contexte serveur) = `"reset"`, `"<id>"` ou `"<id>:<n>"` (avancer une
+  mission du jour), `"claim:<id>"` ; lignes `[MissionService]` (faits de chaque kill, avancée, paiement). Un playtest
+  écrit dans la vraie DataStore (piège ci-dessus) : sauvegarder et restaurer l'enregistrement.
+- Tests : `tests/specs/MissionRules.spec.luau`, `tests/specs/WalletStore.spec.luau` (« Missions du jour »),
+  `tests/specs/InventoryRules.spec.luau` (« schéma 6 »).
+
+### Simulation
+
+`lune run tools/economy/simulate_dollars.luau` (seconde table) et `simulate_levels.luau`, avec `tools/economy/missions.luau`.
+**Hypothèses non mesurées** : 10 % des kills au couteau, 30 % en l'air, 5 % à plus de 150 U/S, 15 % de têtes à l'AWP. Par
+jour joué, la caisse comptée à 20 000 $ :
+
+| Scénario | Rounds par jour | $ | XP | Caisses | Ajout aux dollars du jour |
+|---|---|---|---|---|---|
+| AFK | tous | 10 000 | 0 | 0 | — (comme avant #731) |
+| Seul contre des bots, moyen | 3 / 11 | 19 371 / 19 998 | 187 / 200 | 0,88 / 1 | +140 % / +41 % |
+| Partie faible | 3 / 11 | 16 534 / 19 442 | 131 / 189 | 0,42 / 0,89 | +72 % / +29 % |
+| Partie moyenne | 3 / 11 | 19 188 / 19 995 | 184 / 200 | 0,85 / 1 | +55 % / +17 % |
+| Très bonne partie | 3 / 11 | 19 945 / 20 000 | 199 / 200 | 0,99 / 1 | +37 % / +10 % |
+| Borne haute (tout fini) | — | 20 000 | 200 | 1 | ne dépend pas des hypothèses |
+
+Le « + » comprend les 10 000 $ de connexion, qui existaient déjà. Niveaux (courbe B, un an, avec / sans missions) :
+
+| Profil | Niveau 5 | Niveau 20 | Niveau 100 | Caisses de palier par an | dont premium | Caisses de missions par an |
+|---|---|---|---|---|---|---|
+| Occasionnel (1 h/semaine) | 8 / 10 rounds | 65 / 71 | > 1 an | 14 / 13 | 2 / 2 | 52 |
+| Quotidien (1 h/jour) | 7 / 7 | 51 / 55 | 820 / 876 | 46 / 44 | 9 / 8 | 364 |
+| Régulier (3 h/jour) | 7 / 7 | 53 / 55 | 857 / 876 | 79 / 78 | 15 / 15 | 364 |
+| Farmeur de bots (3 h/jour) | 10 / 12 | 85 / 89 | 1 374 / 1 425 | 62 / 61 | 12 / 12 | 364 |
+| Script qui contourne #401 (24 h/24) | — | — | — | 137 / 136 | 27 / 27 | 0 |
+
+**Cibles tenues** : barème par manche inchangé, niveau 2 en 2 rounds, niveau 5 en 7 à 10, caisses premium gratuites
+inchangées à une par an près. Effet voulu : les missions pèsent lourd pour une session courte, peu pour un gros joueur.
+Aucune gemme donnée.
 
 ## Barème des crédits (#554, historique)
 
