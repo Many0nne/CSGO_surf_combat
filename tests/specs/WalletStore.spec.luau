@@ -565,7 +565,7 @@ return function(T, Loader)
 				T.expect(server.Wallet.add(alice, 25))
 				sched.advance(10)
 				local record = ds.data["1"]
-				T.expectEqual(record.schemaVersion, 6)
+				T.expectEqual(record.schemaVersion, 7)
 				T.expectEqual(table.concat(record.items, ","), "skin.awp.balise,weapon.m9bayonet")
 				T.expectEqual(record.equipped.knife.weapon, "weapon.m9bayonet")
 				T.expectEqual(record.wallet.dollars, START + 25)
@@ -1757,7 +1757,7 @@ return function(T, Loader)
 			T.expectEqual(storedBalance(ds, 1), 10000)
 			T.expectEqual(storedBalance(ds, 1, "gems"), 0)
 			T.expectEqual(storedWallet(ds, 1).rewardDay, DAY)
-			T.expectEqual(ds.data["1"].schemaVersion, 6)
+			T.expectEqual(ds.data["1"].schemaVersion, 7)
 			T.expectEqual(alice.attributes.Dollars, 10000)
 			T.expectEqual(shown(sched, alice, "login").state, "claimed")
 			local second = claim(server, sched, alice, "login")
@@ -2178,7 +2178,7 @@ return function(T, Loader)
 				server.Wallet.addDollars(alice, 5000)
 				sched.advance(10)
 				local record = ds.data["1"]
-				T.expectEqual(record.schemaVersion, 6)
+				T.expectEqual(record.schemaVersion, 7)
 				T.expectEqual(record.wallet.gems, 100, "les gemmes converties sont écrites, pas perdues")
 				T.expectEqual(record.wallet.dollars, 5000)
 				T.expectEqual(record.wallet.earned, nil, "anciens champs retirés")
@@ -2613,6 +2613,7 @@ return function(T, Loader)
 
 	T.describe("Niveau de compte (#728, LevelService)", function()
 		local Level = Loader.new({}):require("src/shared/LevelRules")
+		local Fragment = Loader.new({}):require("src/shared/FragmentRules")
 
 		-- Cette méthode permet de lancer le crédit d'une manche (bloquant) dans sa propre coroutine lorsqu'un test le
 		-- demande ; renvoie un état rempli à la fin (`done`, `status`, `result`).
@@ -2659,7 +2660,7 @@ return function(T, Loader)
 				sched.advance(1)
 				-- 100 + 20 + 18 + 10 + 25
 				T.expectEqual(storedProgress(ds, 1).xp, 173)
-				T.expectEqual(ds.data["1"].schemaVersion, 6, "schéma relevé à l'écriture")
+				T.expectEqual(ds.data["1"].schemaVersion, 7, "schéma relevé à l'écriture")
 				T.expectEqual(storedWallet(ds, 1).dollars, 1000, "dollars intacts")
 				T.expectEqual(alice.attributes.RoundXp, 173)
 				T.expectEqual(alice.attributes.AccountXp, 173)
@@ -2867,6 +2868,89 @@ return function(T, Loader)
 				T.expectEqual(server.policy.calls, calls, "PolicyService pas consulté pour une caisse gagnée")
 			end
 		)
+
+		-- Cette méthode permet de finir une manche gagnée contre `players` − 1 vrais joueurs lorsqu'un test crédite des
+		-- fragments (#729).
+		local function winRound(server, sched, player, players: number)
+			local summary = { player = player, played = true, playerKills = 5, botKills = 9, beaten = players - 1 }
+			server.Levels.onRoundEnd({
+				setmetatable({ place = 1, players = players, bountyXp = 0 }, { __index = summary }),
+			})
+			sched.advance(1)
+		end
+
+		T.it("fragments (#729) : seul contre des bots, aucun ; avec un vrai joueur, écrits avec l'XP", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			for _ = 1, 20 do
+				winRound(server, sched, alice, 1)
+			end
+			T.expectEqual(storedProgress(ds, 1).fragments.today, 0, "farm de bots")
+			local writes = ds.writes
+			winRound(server, sched, alice, 2)
+			T.expectEqual(storedProgress(ds, 1).fragments.count, Fragment.BY_PLACE[1])
+			T.expectEqual(ds.writes, writes + 1, "une seule écriture avec l'XP")
+		end)
+
+		T.it("fragments : plafond du jour tenu entre deux serveurs, rouvert le lendemain", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local a, b = makeServer(sched, ds), makeServer(sched, ds)
+			local onA, onB = a.join(1), b.join(1)
+			for _ = 1, Fragment.DAILY_CAP do
+				winRound(a, sched, onA, 4)
+				winRound(b, sched, onB, 4)
+			end
+			T.expectEqual(storedProgress(ds, 1).fragments.today, Fragment.DAILY_CAP)
+			sched.epoch += 86400
+			winRound(b, sched, onB, 4)
+			T.expectEqual(storedProgress(ds, 1).fragments.today, Fragment.BY_PLACE[1])
+		end)
+
+		T.it("fragments : écriture passée mais signalée en échec, comptés une fois", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			ds.commitThenFail = 1
+			winRound(server, sched, alice, 2)
+			sched.advance(30)
+			T.expectEqual(storedProgress(ds, 1).fragments.count, Fragment.BY_PLACE[1])
+		end)
+
+		T.it("10 fragments : une caisse basique en attente, ouverte au shop, doublon remboursé", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			local function earnCrate()
+				local before = alice.attributes.TierCratesBasic
+				for i = 1, Fragment.PER_CRATE do
+					if alice.attributes.TierCratesBasic > before then
+						break
+					end
+					local day = sched.os.time() // 86400
+					local gain = { amount = Fragment.BY_PLACE[1], day = day }
+					sched.task.spawn(server.Levels.creditRound, alice, `f:{sched.now}:{i}`, 1, nil, gain)
+					sched.advance(1)
+				end
+				T.expectEqual(alice.attributes.TierCratesBasic, before + 1)
+			end
+			earnCrate()
+			local first = openTier(server, sched, alice, BASIC, 0)
+			sched.advance(1)
+			T.expectEqual(first.reply.added, true)
+			earnCrate()
+			local second = openTier(server, sched, alice, BASIC, 0)
+			sched.advance(1)
+			T.expectEqual(second.reply.skinId, first.reply.skinId)
+			T.expectEqual(second.reply.added, false)
+			T.expect(second.reply.refund > 0)
+			T.expectEqual(storedWallet(ds, 1).dollars, second.reply.refund)
+			T.expectEqual(storedProgress(ds, 1).crates.basic, 0)
+		end)
 
 		T.it("caisse ouverte sur un autre serveur entre-temps : refus `none`, rien d'écrit", function()
 			local sched = makeScheduler()

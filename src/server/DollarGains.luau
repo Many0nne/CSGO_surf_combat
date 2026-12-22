@@ -256,8 +256,8 @@ local function summarize(d: Deps, state: RoundState): (number, EconomyRules.Acti
 end
 
 -- Cette méthode permet de situer un joueur parmi les humains de la manche lorsqu'elle se termine : autres humains dont la
--- manche compte comme jouée (un AFK ne fait pas nombre) et ceux finis derrière lui au classement (ScoreRules.compare) ;
--- sans score du joueur, aucun humain battu.
+-- manche compte comme jouée (un AFK ne fait pas nombre), ceux finis derrière lui au classement (ScoreRules.compare) et
+-- sa place parmi eux (`place`, #729 : à égalité parfaite, même place) ; sans score du joueur, ni humain battu, ni place.
 local function standingOf(
 	d: Deps,
 	participant: Participant,
@@ -285,19 +285,39 @@ local function standingOf(
 		end
 	end
 	local beaten = 0
+	local place: number? = nil
 	if own then
+		local ahead = 0
 		for _, score in list do
-			if counted[score.id] and ScoreRules.compare(own, score) < 0 then
+			local diff = if counted[score.id] then ScoreRules.compare(own, score) else 0
+			if diff < 0 then
 				beaten += 1
+			elseif diff > 0 then
+				ahead += 1
 			end
 		end
+		place = ahead + 1
 	end
-	return { humans = humans, beaten = beaten }
+	return { humans = humans, beaten = beaten, place = place }
+end
+
+-- Cette méthode permet de compter les vrais joueurs d'une manche lorsqu'elle se termine (#729) : manches jouées (#401),
+-- celles des joueurs partis avant la fin comprises (un adversaire qui abandonne ne prive pas les autres de leur place).
+local function playedCount(d: Deps, finished: { [number]: RoundState }): number
+	local count = 0
+	for _, state in finished do
+		local alive, activity = summarize(d, state)
+		if EconomyRules.played(state.kills, alive, activity) then
+			count += 1
+		end
+	end
+	return count
 end
 
 -- Bilan de la manche d'un joueur rendu par `onRoundEnd` pour le niveau de compte (#728, LevelService) : mesuré ici
 -- par le serveur, indépendant des dollars crédités (plafond de manche compris). `rank` : place au classement de la
--- manche, bots compris (missions du jour, #731 ; nil sans score)
+-- manche, bots compris (missions du jour, #731 ; nil sans score). `place` : place parmi les humains dont la manche est
+-- jouée, `players` : leur nombre (fragments de caisse, #729)
 export type RoundSummary = {
 	player: Player,
 	played: boolean,
@@ -306,6 +326,8 @@ export type RoundSummary = {
 	beaten: number,
 	bountyXp: number,
 	rank: number?,
+	place: number?,
+	players: number,
 }
 
 -- Cette méthode permet de donner la place d'un participant au classement de la manche, bots compris, lorsqu'elle se
@@ -345,6 +367,7 @@ function DollarGains.onRoundEnd(
 	if d.training then
 		return summaries
 	end
+	local players = playedCount(d, finished)
 	for _, participant in participants do
 		local player = participant.player
 		if player and not participant.isBot then
@@ -361,6 +384,8 @@ function DollarGains.onRoundEnd(
 					beaten = standing.beaten,
 					bountyXp = state.bountyXp,
 					rank = rankOf(participant, scores or {}),
+					place = standing.place,
+					players = players,
 				})
 			end)
 			if not ok then
