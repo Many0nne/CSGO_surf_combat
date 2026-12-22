@@ -454,7 +454,8 @@ changent. Chaîne : `cgtrader_import.py` (pose dans le repère du jeu), `cgtrade
 
 ## Balisong : modèle Sketchfab « NOX Balisong » (#725)
 
-**Modèle de Frobin_G, licence CC BY 4.0** (crédit et modifications : `assets/balisong_knife/SOURCE.md`). Même démarche
+**Modèle de Frobin_G, licence CC BY 4.0** (crédit et modifications : `assets/balisong_knife/SOURCE.md` ; crédité dans INFOS > CRÉDITS,
+liste `CREDITS` d'`InfosScreen`, #842 : tout asset CC BY ajouté au jeu y prend une entrée). Même démarche
 que le karambit et l'OTF : pris tel quel, seuls l'échelle, l'orientation, la découpe et les cartes changent. Chaîne :
 `balisong_import.py` (pose, pièces, pivots, contrôle de course ; bibliothèque des autres scripts), `balisong_maps.py`
 (cartes, marquages effacés), `export_balisong.py` (FBX en studs), `balisong_boards.py` + `balisong_compose.py`
