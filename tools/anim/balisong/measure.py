@@ -1,0 +1,148 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy", "scipy", "matplotlib"]
+# ///
+"""Mesures des pistes du balisong (#725) : écart au relevé de CS:GO avant / après (position et orientation du couteau à
+l'écran), vitesses de l'Equip, manche libre dans la silhouette du bras à la présentation.
+
+Usage : uv run tools/anim/balisong/measure.py <anciennes poses.json> <nouvelles poses.json> <mesures.md> <vitesses.png>
+(poses.json : tools/anim/viewer/poses.mjs à 240 i/s)
+"""
+
+import json
+import os
+import sys
+
+import numpy as np
+from scipy.spatial import ConvexHull
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import rig  # noqa: E402
+from inspect_fit import late  # noqa: E402
+
+# notre piste, geste de CS:GO, décalage du geste dans notre piste (s)
+PAIRS = [("Inspect", "inspect1", 0), ("Equip", "draw1", 0), ("Shoot", "revers", 0), ("Shoot2", "taille", 1 / 60)]
+
+
+def points(f):
+	"""Cette méthode permet de rendre pivots, pointe, bout du manche tenu et bout du manche libre (espace caméra)."""
+	h, b, m = rig.mat(f["Handle"]), rig.mat(f["Blade"]), rig.mat(f["BiteHandle"])
+	return np.array([h[:3, 3], b[:3, 3] - b[:3, 2] * 0.982, h[:3, 3] + h[:3, 2] * 1.9, m[:3, 3] + m[:3, 2] * 0.995])
+
+
+def at(track, t):
+	"""Cette méthode permet de rendre l'image de la piste la plus proche de l'instant t (pas de 1/240 s)."""
+	return track["frames"][min(int(round(t * 240)), len(track["frames"]) - 1)]
+
+
+def angle(v):
+	"""Cette méthode permet de rendre l'angle d'un vecteur d'écran (degrés, 90 = haut)."""
+	return np.degrees(np.arctan2(-v[1], v[0])) % 360
+
+
+def compare(track, keys, offset, shift):
+	"""Cette méthode permet de rendre, par instant du relevé, l'écart de position (% de la largeur d'écran), les écarts
+	d'angle (lame, manche tenu, manche libre) et si la bonne face est montrée."""
+	rows = []
+	for k in keys:
+		p = points(at(track, shift(k["t"]) + offset))
+		s = rig.project(p) * [1920, 1080]
+		ref = {n: np.array(k[n], float) * 3 for n in "PTHF" if k[n]}
+		row = {"t": k["t"], "pos": np.linalg.norm(s[0] - ref["P"]) / 19.2}
+		for j, n in ((1, "T"), (2, "H"), (3, "F")):
+			if n in ref and np.linalg.norm(ref[n] - ref["P"]) > 150:
+				row[n] = abs((angle(s[j] - s[0]) - angle(ref[n] - ref["P"]) + 180) % 360 - 180)
+		if k["face"] in "AB":
+			h = rig.mat(at(track, shift(k["t"]) + offset)["Handle"])
+			row["face"] = (h[:3, 0] @ -h[:3, 3] > 0) == (k["face"] == "A")
+		rows.append(row)
+	return rows
+
+
+def dips(v, lo, hi):
+	"""Cette méthode permet de rendre le pire creux d'une vitesse entre deux instants : 1 - minimum local / plus petit des
+	maximums de part et d'autre (0 = bosse unique)."""
+	a, b = int(lo * 240), int(hi * 240)
+	w = v[a:b]
+	left, right = np.maximum.accumulate(w), np.maximum.accumulate(w[::-1])[::-1]
+	d = 1 - w / np.maximum(np.minimum(left, right), 1e-6)
+	return d.max(), (a + int(d.argmax())) / 240
+
+
+def speeds(track):
+	"""Cette méthode permet de rendre les vitesses (studs/s) du poing, de la pointe de lame et du bout du manche libre."""
+	p = np.array([points(f) for f in track["frames"]])
+	grip = np.array([rig.mat(f["Handle"])[:3, 3] + rig.mat(f["Handle"])[:3, 2] * 1.1 for f in track["frames"]])
+	return {n: np.linalg.norm(np.gradient(q, 1 / 240, axis=0), axis=1) for n, q in (("bras", grip), ("lame", p[:, 1]), ("manche libre", p[:, 3]))}
+
+
+def overshoot(f):
+	"""Cette méthode permet de rendre de combien le bout du manche libre (son axe) dépasse de la silhouette du bras à
+	l'écran, en pixels sur 1920 x 1080 (négatif : dedans)."""
+	c = np.array([[a, b, e] for a in (-1, 1) for b in (-1, 1) for e in (-1, 1)]) / 2
+	arm = rig.mat(f["RightLowerArm"])
+	q = arm[:3, 3] + (c * [rig.WIDTH, rig.LOWER, rig.WIDTH]) @ arm[:3, :3].T
+	hull = ConvexHull(rig.project(q[-q[:, 2] > 0.1]) * [1920, 1080])
+	return float((hull.equations[:, :2] @ (rig.project(points(f)[3]) * [1920, 1080]) + hull.equations[:, 2]).max())
+
+
+def main():
+	old, new = (json.load(open(p))["tracks"] for p in sys.argv[1:3])
+	ref = json.load(open(os.path.join(HERE, "reference.json")))
+	out = ["# T2 : écart à CS:GO, avant et après", "",
+		"Position = distance entre pivots, en % de la largeur d'écran ; angles à l'écran en degrés ; médiane (pire). Relevé lu à ±4 px (0,6 %) et ±3°.", "",
+		"| Geste | Piste | Position | Lame | Manche tenu | Manche libre | Bonne face |", "|---|---|---|---|---|---|---|"]
+	detail = []
+	for name, gesture, offset in PAIRS:
+		res = {}
+		for label, tracks in (("avant", old), ("après", new)):
+			shift = late if name == "Inspect" and label == "après" else lambda t: t
+			rows = compare(tracks[name], ref[gesture], offset, shift)
+			res[label] = rows
+			cells = []
+			for n in ("pos", "T", "H", "F"):
+				v = [r[n] for r in rows if n in r]
+				cells.append("-" if not v else ("%.1f %% (%.1f)" if n == "pos" else "%.0f° (%.0f)") % (np.median(v), max(v)))
+			f = [r["face"] for r in rows if "face" in r]
+			out.append(f"| {gesture} | {name} {label} | " + " | ".join(cells) + f" | {sum(f)} / {len(f)} |")
+		detail += ["", f"## {name} face à {gesture}, instant par instant (avant → après)", "", "| t (s) | Position | Lame | Manche tenu | Manche libre |", "|---|---|---|---|---|"]
+		for a, b in zip(res["avant"], res["après"]):
+			f = lambda n, u: f"{a[n]:.0f}{u} → {b[n]:.0f}{u}" if n in a else "-"
+			detail.append(f"| {a['t']:.3f} | {a['pos']:.1f} % → {b['pos']:.1f} % | {f('T', '°')} | {f('H', '°')} | {f('F', '°')} |")
+
+	import matplotlib
+
+	matplotlib.use("Agg")
+	import matplotlib.pyplot as plt
+
+	fig, axes = plt.subplots(2, 1, figsize=(10, 7), sharex=True, sharey=True, constrained_layout=True)
+	out += ["", "## Equip : vitesses", "", "Creux = baisse la plus forte entre deux pics, de l'entrée à l'image (0,08 s) à la butée, puis jusqu'au repos.", "",
+		"| Piste | Pièce | Pic (studs/s) | Pire creux avant la butée | Pire creux jusqu'au repos |", "|---|---|---|---|---|"]
+	for ax, (label, tracks, stop) in zip(axes, (("Avant (E5B)", old, 0.45), ("Après (T2)", new, 0.45))):
+		for (n, v), color in zip(speeds(tracks["Equip"]).items(), ("#c2703d", "#3b6ea5", "#6b8e3d")):
+			ax.plot(np.arange(len(v)) / 240, v, label=n, color=color, lw=2)
+			d1, t1 = dips(v, 0.08, stop)
+			d2, t2 = dips(v, 0.08, 0.88)
+			out.append(f"| {label} | {n} | {v.max():.0f} | {d1 * 100:.0f} % à {t1:.2f} s | {d2 * 100:.0f} % à {t2:.2f} s |")
+		ax.axvline(stop, color="#999", ls=":", lw=1)
+		ax.set_title(label, loc="left")
+		ax.set_ylabel("vitesse (studs/s)")
+		ax.grid(alpha=0.25)
+	axes[0].legend(frameon=False)
+	axes[1].set_xlabel("temps (s) ; pointillé = butée")
+	fig.savefig(sys.argv[4], dpi=110)
+
+	out += ["", "## Présentation : manche libre dans la silhouette du bras", ""]
+	for t in (1.0, 1.4, 1.8, 2.2, 2.6):
+		f = at(new["Inspect"], t)
+		p = points(f)
+		blade = np.linalg.norm((rig.project(p[1]) - rig.project(p[0])) * [16 / 9, 1])
+		out.append(f"- {t:.1f} s : bout du manche libre à {overshoot(f):+.0f} px du bord (négatif = dedans) ; lame {blade * 100:.0f} % de la hauteur d'écran (CS:GO : 37 %)")
+	open(sys.argv[3], "w", encoding="utf-8", newline="\n").write("\n".join(out + detail) + "\n")
+	print("\n".join(out))
+
+
+if __name__ == "__main__":
+	sys.stdout.reconfigure(encoding="utf-8")
+	main()

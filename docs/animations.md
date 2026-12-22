@@ -316,6 +316,32 @@ node tools/anim/viewer/capture.mjs shots <visionneuse.html> <dossier> Equip@0.25
   droites par morceaux. Le facteur n'est pas constant (référence du Butterfly : 20/3 pendant les gestes, ≈ 1,6 à 2 pendant
   les poses tenues, temps hors cadre raccourci).
 
+### Balisong : pistes calculées d'après CS:GO (`tools/anim/balisong/`, #725, T2)
+
+Les pistes sont écrites directement sur le rig à bras fins (`write_track.luau`), sans passer par `thin_arms_redraw`.
+
+```bash
+# <source> : Balisong_BalB.rbxm, M9_Idle/Shoot/Shoot2.rbxm, Bal_Equip.rbxm, poses.json (poses.mjs, anciennes pistes, 240 i/s)
+uv run tools/anim/balisong/balisong.py <source> <sortie> [Equip Inspect Shoot Shoot2]
+node tools/anim/viewer/poses.mjs <viewmodel.rbxm> <poses.json> 240 Equip=<sortie>/Equip.rbxm [...]
+uv run tools/anim/balisong/measure.py <source>/poses.json <poses.json> <mesures.md> <vitesses.png>
+# vidéo à trois volets : référence | ancienne | nouvelle
+node tools/anim/viewer/capture.mjs video <visionneuse.html> <sortie.mp4> InspectA+Inspect:inspect1
+```
+
+- **Ajuster au lieu de poser à l'œil :** `inspect_fit.py` cherche la pose du couteau dont la projection tombe sur les points
+  relevés (`reference.json`), avec une vitesse lisse et le bout du bras hors champ. Inspect 1 : 0,5 % de l'écran et 4°
+  d'écart médian, contre 18 % et 134° pour la piste réglée à la main. Une tenue a besoin de points à chaque instant
+  résolu, sinon la pose dérive entre deux.
+- **Prise en travers (55°) :** le bras est à côté du plan des pivots, pas dedans : lame et manche libre passent devant lui.
+  La prise revient à celle de l'Idle pendant un mouvement rapide ou au ras du bas de l'écran.
+- **Bras droit :** le bras prolonge l'avant-bras (cas admis par `ThinArms.check`), donc aucun coude à cacher.
+- **Vitesse tenue :** dans `equip.py`, le trajet est parcouru à une allure à une seule bosse et l'ouverture fournit à chaque
+  pas ce que le bras ne donne pas, pour que la pointe garde sa vitesse jusqu'à la butée.
+- **Manche libre écarté en V :** borné par la silhouette du bras (10°, contre 38° chez CS:GO), sinon il semble voler.
+- **Comparer au bon coup :** notre taille 1 va vers la droite (CS:GO à 6:21 de la vidéo des couteaux), la taille 2 vers la
+  gauche (celle du ralenti).
+
 ## Décrire le mouvement
 
 - **Reproduire une référence : mesurer toute la trajectoire.** Relever la garde et la pointe à l'écran toutes les 0,05 s

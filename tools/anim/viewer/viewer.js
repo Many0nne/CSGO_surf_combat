@@ -400,21 +400,25 @@ const sheet = document.createElement("canvas");
 window.compose = {
 	// Cette méthode permet de choisir la piste et la référence d'une vidéo ; rend l'intervalle de temps à couvrir.
 	async start(id, refId) {
+		// « a+b » : plusieurs pistes côte à côte ; la première donne le décalage et la référence
 		setPlaying(false);
-		selectTrack(tracks.findIndex((d) => d.id === id));
+		this.panes = id.split("+").map((i) => tracks.find((d) => d.id === i));
+		selectTrack(tracks.indexOf(this.panes[0]));
 		if (refId) selectRef(refs.findIndex((r) => r.id === refId));
 		if (reference() && video.readyState < 2) await new Promise((ok) => video.addEventListener("loadeddata", ok, { once: true }));
-		return bounds();
+		const { a, b } = bounds();
+		return { a, b: Math.max(b, ...this.panes.map((d) => d.track.length)) };
 	},
 	// Cette méthode permet de rendre les images k0 à k1 (cadence `rate` par seconde réelle depuis `a`), en JPEG.
 	async batch(k0, k1, a, rate, speed, w, h) {
-		sheet.width = w * 2; sheet.height = h;
-		const g = sheet.getContext("2d"), out = [], r = reference(), d = current();
+		const panes = this.panes, full = w * (panes.length + 1);
+		sheet.width = full; sheet.height = h;
+		const g = sheet.getContext("2d"), out = [], r = reference();
 		renderer.setPixelRatio(1);
 		renderer.setSize(w, h, false);
 		for (let k = k0; k < k1; k++) {
 			const t = a + k / rate;
-			g.fillStyle = "#111"; g.fillRect(0, 0, w * 2, h);
+			g.fillStyle = "#111"; g.fillRect(0, 0, full, h);
 			if (r) {
 				const c = clipTime(r, t);
 				if (Math.abs(video.currentTime - c) > 1e-4) {
@@ -422,15 +426,17 @@ window.compose = {
 				}
 				g.drawImage(video, 0, 0, w, h);
 			}
-			applyPose(d.track, t);
 			helper.visible = false;
-			renderer.render(scene, gameCamera);
-			g.drawImage($("gl"), w, 0, w, h);
-			g.fillStyle = "rgba(12,15,18,.72)"; g.fillRect(0, 0, w * 2, 30);
+			for (const [i, d] of panes.entries()) {
+				applyPose(d.track, t);
+				renderer.render(scene, gameCamera);
+				g.drawImage($("gl"), w * (i + 1), 0, w, h);
+			}
+			g.fillStyle = "rgba(12,15,18,.72)"; g.fillRect(0, 0, full, 30);
 			g.font = "18px system-ui, sans-serif"; g.fillStyle = "#fff";
 			g.fillText(`${r ? r.label : ""}`, 8, 21);
-			g.fillText(d.label, w + 8, 21);
-			g.textAlign = "right"; g.fillText(`${speed}   ${t.toFixed(3)} s`, w * 2 - 8, 21); g.textAlign = "left";
+			for (const [i, d] of panes.entries()) g.fillText(d.label, w * (i + 1) + 8, 21);
+			g.textAlign = "right"; g.fillText(`${speed}   ${t.toFixed(3)} s`, full - 8, 21); g.textAlign = "left";
 			out.push(sheet.toDataURL("image/jpeg", 0.93));
 		}
 		return out;

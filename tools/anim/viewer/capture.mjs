@@ -5,8 +5,8 @@
 //
 //   node tools/anim/viewer/capture.mjs shots <visionneuse.html> <dossier> <Piste>@<t>[,<t>…] [...] [--fond=#rrggbb]   images 1920 x 1080
 //   node tools/anim/viewer/capture.mjs page  <visionneuse.html> <sortie.png> <largeur>x<hauteur> [<Piste>@<t>] [vue] [disposition]
-//   node tools/anim/viewer/capture.mjs video <visionneuse.html> <sortie.mp4> <Piste>[:<référence>] [...]
-// La vidéo montre chaque piste à x1 (60 i/s) puis à x0,25 (240 instants par seconde réelle, tous différents).
+//   node tools/anim/viewer/capture.mjs video <visionneuse.html> <sortie.mp4> <Piste>[+<Piste>…][:<référence>] [...]
+// « Ancienne+Nouvelle:ref » : un volet par piste à droite de la référence. La vidéo montre chaque piste à x1 (60 i/s) puis à x0,25 (240 instants par seconde réelle, tous différents).
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -83,7 +83,7 @@ if (mode === "shots") {
 	console.log(out, "débordement horizontal / vertical (px) :", over.join(" / "));
 } else if (mode === "video") {
 	const { browser, page } = await open(1200, 800);
-	const W = 960, H = 540;
+	const panes = Math.max(...rest.map((s) => s.split(":")[0].split("+").length)), [W, H] = panes > 1 ? [800, 450] : [960, 540];
 	const ffmpeg = spawn("ffmpeg", ["-v", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", "60", "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], { stdio: ["pipe", "inherit", "inherit"] });
 	const done = new Promise((ok, ko) => ffmpeg.on("close", (c) => (c ? ko(new Error("ffmpeg " + c)) : ok())));
 	let total = 0;
