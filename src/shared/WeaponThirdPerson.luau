@@ -24,6 +24,8 @@ WeaponThirdPerson.TAG = "Weapon3P"
 WeaponThirdPerson.WELD_NAME = "Grip3P"
 WeaponThirdPerson.ACTION_ATTR = "Weapon3PAction"
 WeaponThirdPerson.ACTION_AT_ATTR = "Weapon3PActionAt"
+-- Attribut du personnage (posé par le client) : arme 3P cachée avec lui (figurant du clip de la partie)
+WeaponThirdPerson.HIDDEN_ATTR = "Weapon3PHidden"
 WeaponThirdPerson.ACTIONS = { Shoot = true, Equip = true }
 
 local SHOOT_TIME = 0.25 -- recul d'un tir (s)

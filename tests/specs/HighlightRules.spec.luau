@@ -76,17 +76,89 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("HighlightRules.window", function()
+	T.describe("HighlightRules.spans (découpage du clip)", function()
+		-- Cette méthode permet de composer une chaîne de `n` kills espacés de `gap` s lorsqu'un test la découpe.
+		local function chainOf(n: number, gap: number)
+			local chain = {}
+			for i = 1, n do
+				table.insert(chain, kill({ t = 50 + (i - 1) * gap }))
+			end
+			return chain
+		end
+
+		-- Cette méthode permet de mesurer la durée totale des plans lorsqu'un test la borne.
+		local function lengthOf(spans)
+			local total = 0
+			for _, span in spans do
+				total += span.stop - span.start
+			end
+			return total
+		end
+
 		T.it("garde 3 s avant et 1 s après un kill seul", function()
-			local start, stop = H.window({ kill({ t = 50 }) })
-			T.expectEqual(start, 47)
-			T.expectEqual(stop, 51)
+			local spans = H.spans({ kill({ t = 50 }) })
+			T.expectEqual(#spans, 1)
+			T.expectEqual(spans[1].start, 47)
+			T.expectEqual(spans[1].stop, 51)
 		end)
 
-		T.it("borne un multi-kill à 8 s en gardant sa fin", function()
-			local start, stop = H.window({ kill({ t = 50 }), kill({ t = 53.9 }), kill({ t = 57.8 }) })
-			T.expectEqual(stop, 58.8)
-			T.expectEqual(stop - start, H.MAX_DURATION)
+		T.it("coupe le temps mort entre deux kills, approche et chute gardées", function()
+			local spans = H.spans(chainOf(2, 3.9))
+			T.expectEqual(#spans, 2)
+			T.expectNear(spans[1].stop, 50 + H.CUT_TAIL, 1e-9)
+			T.expectNear(spans[2].start, 53.9 - H.CUT_LEAD, 1e-9)
+			T.expectNear(spans[2].stop, 54.9, 1e-9)
+		end)
+
+		T.it("ne coupe pas des kills rapprochés", function()
+			T.expectEqual(#H.spans(chainOf(3, H.CUT_LEAD + H.CUT_TAIL + H.MIN_CUT - 0.01)), 1)
+		end)
+
+		T.it("6 kills tiennent en 12 à 15 s, quel que soit leur écart", function()
+			for _, gap in { 1.7, 2.19, 2.5, 3, 4 } do
+				local total = lengthOf(H.spans(chainOf(6, gap)))
+				T.expect(total >= 12 and total <= 15.01, string.format("écart %.2f : %.2f s", gap, total))
+			end
+		end)
+
+		T.it("chaque kill tombe dans un plan, avec son approche, et la durée est bornée", function()
+			for n = 1, H.MAX_KILLS do
+				for _, gap in { 0.2, 1, 1.59, 1.61, 2.2, 4 } do
+					local chain = chainOf(n, gap)
+					local spans = H.spans(chain)
+					T.expect(lengthOf(spans) <= H.MAX_DURATION, "durée bornée")
+					local seen = 0
+					for i, span in spans do
+						T.expect(i == 1 or span.start - spans[i - 1].stop >= H.MIN_CUT - 1e-9, "coupe franche")
+						for _, each in chain do
+							if each.t >= span.start and each.t < span.stop then
+								seen += 1
+							end
+						end
+					end
+					T.expectEqual(seen, n, string.format("%d kills espacés de %.2f s", n, gap))
+				end
+			end
+		end)
+
+		T.it("une chaîne trop longue garde ses MAX_KILLS derniers kills", function()
+			local chain = chainOf(H.MAX_KILLS + 3, 1)
+			local shown = H.shown(chain)
+			T.expectEqual(#shown, H.MAX_KILLS)
+			T.expectEqual(shown[#shown], chain[#chain])
+			T.expectEqual(#H.shown(chainOf(2, 1)), 2)
+		end)
+
+		T.it("le kill écarté par MAX_KILLS n'est pas montré dans l'approche du premier", function()
+			for _, gap in { 0.5, 1.5, 2, 3.9 } do
+				local chain = chainOf(H.MAX_KILLS + 1, gap)
+				local shown, dropped = H.shown(chain)
+				T.expectEqual(dropped, chain[1])
+				local start = H.spans(shown, dropped)[1].start
+				T.expect(start > dropped.t and start < shown[1].t, string.format("écart %.1f", gap))
+			end
+			local _, none = H.shown(chainOf(H.MAX_KILLS, 1))
+			T.expectEqual(none, nil)
 		end)
 	end)
 end
