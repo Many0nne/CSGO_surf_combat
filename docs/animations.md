@@ -336,12 +336,19 @@ node tools/anim/viewer/capture.mjs video <visionneuse.html> <sortie.mp4> Inspect
 - **Le repos ne se touche pas :** couteau au milieu de la main (piste d'origine). En E4, tout avait été aligné sur la prise en
   travers de l'Inspect pour supprimer le glissement : rejeté (« littéralement en dehors de la main »). Repos et estoc sont
   copiés tels quels, les tailles gardent leur bras d'origine.
-- **Changer de prise (`rig.GRIP` en travers <-> repos) sans glisser :** deux prises interpolées pendant un retour calme se
-  voient tout de suite. Le changement se cache dans un geste : prolongement du coup pour l'Equip (0,13 s, le poignet s'aligne
-  derrière le couteau), roulis du départ et plongeon sous le bord de l'écran pour l'Inspect. Ensuite le retour est rigide.
-- **Retour naturel (`rig.settle`) :** ressort amorti qui part avec la vitesse réelle du coup, rotation plus molle que la
-  position (le poignet traîne), petit dépassement, tremblement bref à la butée. Une décélération douce vers le repos a été
-  jugée mécanique. Vérifier le mouvement à l'écran, pas en studs : un prolongement en profondeur paraît immobile.
+- **Ne pas changer de prise à l'écran :** l'Equip garde la prise du repos de la première à la dernière image. Le changement
+  caché dans le prolongement du coup (E5, 0,13 s) se voyait (« tu le mets au centre au moment où il est déplié »). Seul
+  l'Inspect change de prise (`rig.GRIP` en travers) : pendant le roulis du départ et sous le bord de l'écran, validé.
+- **Pas d'arrêt après l'ouverture de l'Equip, même si CS:GO en a un :** Draw 1 tient la lame presque immobile de 0,39 à 0,57 s ;
+  chez nous, l'utilisateur y voit un défaut. Un demi-tour (remonter puis retomber) passe forcément par une vitesse
+  presque nulle : `equip.after` fait suivre au bras un trajet arqué dans le sens où la butée le lance déjà, et interdit à
+  la vitesse de remonter.
+- **Mesurer la vitesse à l'écran (px/s), pas en studs/s :** un geste vers le fond paraît rapide en studs et immobile à
+  l'image (E5 : arrêt manqué par la mesure, vu par l'utilisateur). Imposer seulement des points à l'écran ne suffit pas non
+  plus : la pose part en vrille en profondeur, il faut aussi guider la rotation et la profondeur.
+- **Retour naturel :** un dépassement en crochet (le trajet s'enroule autour du repos) donne de la vie sans arrêt, un
+  aller-retour sur la même ligne en crée un. Une décélération droite vers le repos a été jugée mécanique (E4). Pour
+  l'Inspect, `rig.settle` : ressort amorti, rotation plus molle que la position.
 - **Cadre vide :** pendant le plongeon, 0,06 s ; à 0,2 s, l'arme semble avoir disparu.
 - **Bras derrière la face B, devant la face A :** la prise en travers montre les manches devant la paume à la présentation.
   Recul de 0,46 : à 0,38, la lame traverse le bras en s'ouvrant.

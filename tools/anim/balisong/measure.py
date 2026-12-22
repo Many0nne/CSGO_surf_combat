@@ -19,7 +19,7 @@ from scipy.spatial import ConvexHull
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import rig  # noqa: E402
-from equip import REGRIP, STRIKE  # noqa: E402
+from equip import STRIKE  # noqa: E402
 from inspect_fit import PLUNGE, START, late  # noqa: E402
 
 # notre piste, geste de CS:GO, décalage du geste dans notre piste (s)
@@ -72,10 +72,11 @@ def dips(v, lo, hi):
 
 
 def speeds(track):
-	"""Cette méthode permet de rendre les vitesses (studs/s) du poing, de la pointe de lame et du bout du manche libre."""
-	p = np.array([points(f) for f in track["frames"]])
-	grip = np.array([rig.mat(f["Handle"])[:3, 3] + rig.mat(f["Handle"])[:3, 2] * 1.1 for f in track["frames"]])
-	return {n: np.linalg.norm(np.gradient(q, 1 / 240, axis=0), axis=1) for n, q in (("bras", grip), ("lame", p[:, 1]), ("manche libre", p[:, 3]))}
+	"""Cette méthode permet de rendre les vitesses à l'écran (px/s, 1920 x 1080) du bout du bras et de la pointe. En studs/s,
+	un geste vers le fond paraît rapide alors que le bras est arrêté à l'écran (E5 : arrêt manqué)."""
+	p = np.array([[rig.mat(f["RightLowerArm"])[:3, 3] - rig.mat(f["RightLowerArm"])[:3, 1] * rig.LOWER / 2, points(f)[1]] for f in track["frames"]])
+	v = np.linalg.norm(np.gradient(rig.project(p) * [1920, 1080], 1 / 240, axis=0), axis=2)
+	return {"bout du bras": v[:, 0], "pointe": v[:, 1]}
 
 
 def fist(track, keys):
@@ -158,7 +159,7 @@ def main():
 
 	out += ["", "## Le couteau dans le bras, image par image (240 i/s)", "", "Écart le plus grand à la position finale : 0 = rigide.", "",
 		"| Piste | Moment | Avant | Après |", "|---|---|---|---|"]
-	spans = {"Equip": (("avant la butée", 0, REGRIP[0]), ("coup prolongé : la prise change", REGRIP[0], REGRIP[1]), ("retour au repos", REGRIP[1], 9)),
+	spans = {"Equip": (("toute la piste", 0, 9), ("à partir de la butée", STRIKE, 9)),
 		"Inspect": (("départ : la prise change", 0, START), ("geste", START, PLUNGE[1] - 0.005), ("remontée au repos", PLUNGE[1], 9)), "Idle": (("tout", 0, 9),)}
 	for name, moments in spans.items():
 		for label, lo, hi in moments:
@@ -213,20 +214,26 @@ def main():
 	import matplotlib.pyplot as plt
 
 	fig, axes = plt.subplots(2, 1, figsize=(10, 7), sharex=True, sharey=True, constrained_layout=True)
-	out += ["", "## Equip : vitesses", "", "Creux = baisse la plus forte entre deux pics, de l'entrée à l'image (0,08 s) à la butée, puis jusqu'au repos.", "",
-		"| Piste | Pièce | Pic (studs/s) | Pire creux avant la butée | Pire creux jusqu'au repos |", "|---|---|---|---|---|"]
-	for ax, (label, tracks, stop) in zip(axes, (("Avant", old, STRIKE), ("Après", new, STRIKE))):
-		for (n, v), color in zip(speeds(tracks["Equip"]).items(), ("#c2703d", "#3b6ea5", "#6b8e3d")):
+	out += ["", "## Equip : vitesses à l'écran (px/s, 1920 x 1080)", "",
+		"Creux = baisse entre deux pics (0 % = la vitesse ne remonte jamais). Réaccélération = somme des hausses.", "",
+		"| Piste | Point | À la butée | Minimum de 0,45 à 0,65 s | Pire creux de 0,45 s au repos | Réaccélération après 0,45 s | Creux avant la butée (0,25 à 0,44 s) |", "|---|---|---|---|---|---|---|"]
+	for ax, (label, tracks) in zip(axes, (("Avant", old), ("Après", new))):
+		for (n, v), color in zip(speeds(tracks["Equip"]).items(), ("#c2703d", "#3b6ea5")):
 			ax.plot(np.arange(len(v)) / 240, v, label=n, color=color, lw=2)
-			d1, t1 = dips(v, 0.08, stop)
-			d2, t2 = dips(v, 0.08, tracks["Equip"]["length"] - 0.02)
-			out.append(f"| {label} | {n} | {v.max():.0f} | {d1 * 100:.0f} % à {t1:.2f} s | {d2 * 100:.0f} % à {t2:.2f} s |")
-		ax.axvline(stop, color="#999", ls=":", lw=1)
+			# à 0,45 s, la dérivée sur trois images ne voit plus la lame qui claque
+			d, t = dips(v, 0.45, tracks["Equip"]["length"])
+			e, u = dips(v, 0.25, STRIKE)
+			low = v[108:157]
+			out.append(f"| {label} | {n} | {v[108]:.0f} | {low.min():.0f} à {(108 + low.argmin()) / 240:.2f} s | {d * 100:.0f} % à {t:.2f} s | {np.maximum(np.diff(v[108:]), 0).sum():.0f} px/s | {e * 100:.0f} % à {u:.2f} s |")
+		ax.axvline(STRIKE, color="#999", ls=":", lw=1)
+		ax.axvspan(0.45, 0.65, color="#000", alpha=0.05, lw=0)
 		ax.set_title(label, loc="left")
-		ax.set_ylabel("vitesse (studs/s)")
+		ax.set_ylabel("vitesse à l'écran (px/s)")
+		ax.set_ylim(0, 3000)
+		ax.set_xlim(0.1, 1.2)
 		ax.grid(alpha=0.25)
 	axes[0].legend(frameon=False)
-	axes[1].set_xlabel("temps (s) ; pointillé = butée")
+	axes[1].set_xlabel("temps (s) ; pointillé = couteau déplié, bande grise = 0,45 à 0,65 s")
 	fig.savefig(sys.argv[4], dpi=110)
 
 	out += ["", "## Présentation : manche libre dans la silhouette du bras", ""]
