@@ -10,14 +10,16 @@
 -- ajoute. Deux serveurs qui écrivent le même joueur additionnent leurs gains ; un lot renvoyé après une écriture passée
 -- mais signalée en échec n'est pas compté deux fois (`writes` : dernier lot appliqué des sessions les plus récentes).
 -- Un débit, lui, se décide sur le solde stocké, dans l'écriture même (`debit`) : un solde stocké n'est jamais négatif.
--- Récompense du jour (#616) : dernier jour UTC récupéré (`rewardDay`, 0 si jamais). Reçus Robux traités (`receipts`,
+-- Mission « Se connecter » (#731, avant : récompense du jour #616) : dernier jour UTC récupéré (`rewardDay`, 0 si
+-- jamais), lu et posé par MissionRules. Reçus Robux traités (`receipts`,
 -- PurchaseId de #395, liste bornée) : posés pour ReceiptRules, sans logique ici.
 local WalletRules = {}
 
 export type Currency = "dollars" | "gems"
 -- Lot de gains en dollars envoyé par une session : numéro croissant dans la session, dollars (positifs ou nuls : gains en
--- jouant, doublons remboursés, debug). Les lots ne sont jamais stockés (seulement les marques `writes`).
-export type Batch = { seq: number, dollars: number }
+-- jouant, doublons remboursés, debug). Les lots ne sont jamais stockés (seulement les marques `writes`). `missions` :
+-- avancée des missions du jour partie avec le lot (#731, MissionRules.Delta), appliquée par InventoryRules.mergeForSave.
+export type Batch = { seq: number, dollars: number, missions: { day: number, counts: { [string]: number } }? }
 export type WriteMark = { session: string, seq: number }
 export type Wallet = {
 	dollars: number,

@@ -41,6 +41,9 @@ HighlightClipRules.TRACK_SECONDS = HighlightClipRules.HISTORY_SECONDS
 HighlightClipRules.TRACK_SPACING = 0.03
 HighlightClipRules.TRACK_CAPACITY = math.ceil(HighlightClipRules.TRACK_SECONDS / HighlightClipRules.TRACK_SPACING) + 1
 HighlightClipRules.TRACK_MAX_GAP = 0.25
+-- Vitesse (studs/s) entre deux relevés au-delà de laquelle le joueur a été téléporté (sortie de prison…) : ~3 fois le
+-- plafond du mouvement, pour que deux paquets arrivés groupés ne passent pas pour un téléport
+HighlightClipRules.TRACK_JUMP_SPEED = 1200
 -- Recul d'horloge (s) toléré sans vider une piste (même règle que PositionHistory).
 HighlightClipRules.MAX_CLOCK_STEP = 0.5
 -- Tirs acceptés gardés par participant (AWP : un tir par 1,5 s ; couteau : 2,5 par s, soit 213 en HISTORY_SECONDS).
@@ -606,6 +609,32 @@ function HighlightClipRules.trackAt(track: Track, t: number): (Vector3?, number?
 	local alpha = if tb > ta then (t - ta) / (tb - ta) else 0
 	local ya = track.yaws[a]
 	return track.positions[a]:Lerp(track.positions[b], alpha), ya + MathRules.angleDelta(ya, track.yaws[b]) * alpha
+end
+
+-- Cette méthode permet de mesurer la vitesse horizontale (studs/s) d'un participant sur les `window` dernières secondes
+-- de sa piste lorsqu'un kill compte pour une mission (#731) ; calée sur son dernier relevé, pas sur l'instant du kill (un
+-- paquet encore en route fausserait la distance). 0 sans relevé récent ou assez long, ou après une téléportation.
+function HighlightClipRules.trackSpeed(track: Track, now: number, window: number): number
+	local latest = track.latestT
+	if now - latest > HighlightClipRules.TRACK_MAX_GAP then
+		return 0
+	end
+	local from = HighlightClipRules.trackAt(track, latest - window)
+	local to = HighlightClipRules.trackAt(track, latest)
+	if not (from and to) then
+		return 0
+	end
+	for k = track.count, 2, -1 do
+		local a, b = slot(track, k - 1), slot(track, k)
+		if track.times[b] <= latest - window then
+			break
+		end
+		local step = MathRules.horizontalLength(track.positions[b] - track.positions[a])
+		if step > HighlightClipRules.TRACK_JUMP_SPEED * (track.times[b] - track.times[a]) then
+			return 0
+		end
+	end
+	return MathRules.horizontalLength(to - from) / window
 end
 
 -- Cette méthode permet d'échantillonner la piste d'un participant à pas fixe sur la fenêtre du clip lorsqu'il est figé :

@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AnalyticsRules = require(ReplicatedStorage.Shared.AnalyticsRules)
 local HighlightClipRules = require(ReplicatedStorage.Shared.HighlightClipRules)
 local InventoryRules = require(ReplicatedStorage.Shared.InventoryRules)
+local MissionRules = require(ReplicatedStorage.Shared.MissionRules)
 local MapVoteRules = require(ReplicatedStorage.Shared.MapVoteRules)
 local MathRules = require(ReplicatedStorage.Shared.MathRules)
 local NetworkProtocol = require(ReplicatedStorage.Shared.NetworkProtocol)
@@ -183,7 +184,7 @@ table.insert(EQUIP_SLOTS, InventoryRules.EFFECT_SLOT)
 --   demande au démarrage du client ; EquipItem : un clic sur une arme, un skin ou une tenue de l'accueil (#280, #521) ; OpenCrate : un
 --   clic sur OUVRIR, l'animation d'ouverture dure plusieurs secondes (#332) ; BuyCrate : un clic sur ACHETER, suivi de la
 --   même animation (#393) ; BuyOutfit : un clic sur ACHETER au portant des tenues (#543) ; BuyCreditPack : un clic
---   sur un pack, suivi du prompt Roblox (#395) ; ClaimDailyReward : un clic sur RÉCUPÉRER (#616) ; HighlightPov : une réponse par kill record de la partie, demandée par
+--   sur un pack, suivi du prompt Roblox (#395) ; ClaimMission : un clic sur RÉCUPÉRER par mission finie (#731) ; HighlightPov : une réponse par kill record de la partie, demandée par
 --   le serveur au plus une fois par seconde (#499) ; AnalyticsScreen : un changement d'écran par relevé du client, 2 par seconde au plus (#527) ; Party : un clic (JOUER ou changement
 --   d'onglet qui ouvre ou quitte le lobby, LANCER, QUITTER LE GROUPE, REJOINDRE) (#523).
 -- Une arme plus rapide (automatique) demandera de relever HitscanDamage, ShotFired et WeaponAction.
@@ -258,8 +259,9 @@ RemoteGuard.RULES = {
 	[N.BUY_OUTFIT] = { rate = 1, burst = 3, args = { RemoteGuard.string(InventoryRules.MAX_ID_LENGTH) } },
 	-- Id du pack de crédits (#395) ; pack connu et joueur non restreint vérifiés ensuite par ReceiptService
 	[N.BUY_CREDIT_PACK] = { rate = 1, burst = 3, args = { RemoteGuard.string(InventoryRules.MAX_ID_LENGTH) } },
-	-- Récompense du jour (#616) : un clic sur RÉCUPÉRER ; jour déjà récupéré et demande en vol vérifiés par DailyRewardService
-	[N.CLAIM_DAILY_REWARD] = { rate = 1, burst = 3, args = {} },
+	-- Mission du jour à récupérer (#731) : un clic sur RÉCUPÉRER, trois missions à la suite au plus ; mission du jour, finie,
+	-- pas déjà récupérée et demande en vol vérifiées ensuite par MissionService
+	[N.CLAIM_MISSION] = { rate = 1, burst = 5, args = { RemoteGuard.string(MissionRules.MAX_ID_LENGTH) } },
 	-- Tampon caméra du clip de la partie (#499) : numéro de la demande, série bornée ; demande en attente vérifiée ensuite
 	-- (HighlightService), contenu décodé et recalé sur l'historique serveur
 	[N.HIGHLIGHT_POV] = {

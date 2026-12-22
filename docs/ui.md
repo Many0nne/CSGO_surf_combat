@@ -1835,8 +1835,8 @@ Règles serveur : `docs/architecture.md`, « Achat d'une caisse ». Dans la vue 
   ACHETER reste ouvert, le serveur répond `region` s'il le faut.
 - **Ouverture de test** (admin et Studio) : « OUVERTURE DE TEST · GRATUITE », texte os atténué 16 px sous ACHETER ;
   OUVRIR ne remplace plus ACHETER. Pour tester l'achat avec le compte propriétaire (admin, donc TOUT OBTENU), poser
-  `DebugInventory = "default"` (contexte serveur) ; `DebugDollars` et `DebugGems` donnent des dollars et des gemmes ; `DebugDailyReward = true` (contexte serveur) remet la
-  récompense du jour à récupérer (#758).
+  `DebugInventory = "default"` (contexte serveur) ; `DebugDollars` et `DebugGems` donnent des dollars et des gemmes ; `DebugMission = "reset"` (contexte serveur) remet les
+  missions du jour à zéro, « Se connecter » comprise (#731).
 
 ## Portant des tenues (#543)
 
@@ -1957,17 +1957,18 @@ l'a rendue visible.
 
 ## Récompense du jour (#616)
 
-Règles : `docs/economie.md`. `src/client/ui/DailyRewardBlock.luau`, construit par `MainMenu` dans `MenuTabs`.
+Devenue la mission « Se connecter » (#731, règles : `docs/economie.md`, « Missions du jour ») ; ce bloc la récupère en
+attendant les écrans des missions. `src/client/ui/DailyRewardBlock.luau`, construit par `MainMenu` dans `MenuTabs`.
 
 - **Place (choix de l'utilisateur, 29/11/2026)** : bloc compact sous le solde, aligné à droite, sur toutes les pages du
   menu (y = 68) ; au shop, sous « + GEMMES » (y = 148). Piste écartée : fenêtre centrée
   à la première arrivée du jour (plus visible, mais interrompt le joueur à chaque connexion).
-- **Contenu** : « RÉCOMPENSE DU JOUR » en libellé ambré ; dessous, « +N » (`DailyRewardRules.AMOUNT`, en dollars depuis
+- **Contenu** : « RÉCOMPENSE DU JOUR » en libellé ambré ; dessous, « +N » (`MissionRules.LOGIN_DOLLARS`, en dollars depuis
   #736) en os à ombre (Oswald gras 22 px), la liasse des dollars (28 px, #753 : à 22 px le détail des billets se
   perdait) et RÉCUPÉRER dans un contour os de 2 px (124 x 34, Oswald gras 18 px, texte en rouge d'impact au survol : le
   bouton « + GEMMES » du shop). Récupérée : « PROCHAINE DANS 9 H 12 » (« 12 MIN » sous l'heure) en os à ombre,
   repeint toutes les 20 s. Refus : une ligne en rouge d'impact 3 s (« DÉJÀ RÉCUPÉRÉE », « SOLDE EN CHARGEMENT »,
-  « RÉESSAIE PLUS TARD »). Masqué tant que l'attribut `DailyReward` n'est pas posé (solde pas chargé).
+  « RÉESSAIE PLUS TARD »). Masqué tant que l'attribut `Missions` n'est pas posé (solde pas chargé).
 - **Au clic** : bouton atténué pendant l'écriture ; le solde affiché est figé (l'attribut `Dollars` arrive avant la
   réponse du serveur), puis 8 liasses (28 px) partent de celle du bloc en arc (0,55 s chacune, 0,06 s d'écart) jusqu'à la
   liasse du solde, qui bat à chaque arrivée (`Motion.Pop`) ; dès le premier, le montant compte jusqu'au nouveau solde (0,6 s).

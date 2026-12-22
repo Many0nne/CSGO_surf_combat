@@ -10,13 +10,13 @@
 -- décroissance dans la manche suffit à ce que farmer ne paie pas (simulation : docs/economie.md, « Deux monnaies »).
 local EconomyRules = {}
 
--- Interrupteur du shop (#744), rallumé avec les caisses de saison (#730). Coupé : ni onglet SHOP, ni tenues, ni
--- récompense du jour, ni packs de gemmes (client) ; `BuyCrate`, `BuyOutfit`, `ClaimDailyReward`, `BuyCreditPack` refusés
--- `disabled` (serveur). Un reçu Robux déjà payé reste accordé (ProcessReceipt inchangé). Les gains en dollars ont leur
+-- Interrupteur du shop (#744), rallumé avec les caisses de saison (#730). Coupé : ni onglet SHOP, ni tenues, ni packs
+-- de gemmes (client) ; `BuyCrate`, `BuyOutfit`, `BuyCreditPack` refusés `disabled` (serveur) ; les trois missions du jour
+-- ne donnent plus de caisse (#731). Un reçu Robux déjà payé reste accordé (ProcessReceipt inchangé). Les gains en dollars ont leur
 -- propre interrupteur (EARNING_ENABLED), les tenues aussi (InventoryRules.OUTFITS_ENABLED). Cf. docs/economie.md.
 EconomyRules.SHOP_ENABLED   = true
--- Interrupteur des gains en dollars en jouant (#736) : kills et fin de manche crédités, solde en dollars au menu et
--- « +N $ » sur le bandeau de fin de manche. Indépendant du shop.
+-- Interrupteur des gains en dollars en jouant (#736) : kills et fin de manche crédités, missions du jour (#731), solde en
+-- dollars au menu et « +N $ » sur le bandeau de fin de manche. Indépendant du shop.
 EconomyRules.EARNING_ENABLED = true
 -- Motif de refus des remotes d'achat et de récompense tant que SHOP_ENABLED est coupé
 EconomyRules.DISABLED_REASON = "disabled"
@@ -62,13 +62,13 @@ local function round(amount: number): number
 	return math.floor(amount / step + 0.5) * step
 end
 
--- Cette méthode permet de calculer le jour UTC (jours depuis l'epoch Unix) d'un instant `os.time()` lorsque la
--- récompense du jour est datée.
+-- Cette méthode permet de calculer le jour UTC (jours depuis l'epoch Unix) d'un instant `os.time()` lorsque les
+-- missions du jour sont datées.
 function EconomyRules.day(unixTime: number): number
 	return unixTime // EconomyRules.SECONDS_PER_DAY
 end
 
--- Cette méthode permet de donner les secondes jusqu'au prochain minuit UTC lorsque la récompense du jour affiche son
+-- Cette méthode permet de donner les secondes jusqu'au prochain minuit UTC lorsque les missions du jour affichent leur
 -- compte à rebours ; toujours entre 0 (exclu) et SECONDS_PER_DAY.
 function EconomyRules.secondsUntilNextDay(unixTime: number): number
 	return EconomyRules.SECONDS_PER_DAY - unixTime % EconomyRules.SECONDS_PER_DAY

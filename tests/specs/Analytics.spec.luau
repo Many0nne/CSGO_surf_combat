@@ -477,6 +477,42 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("Analytics : missions du jour (#731)", function()
+		T.it("mission commencée et terminée : id, genre, et si les trois sont finies", function()
+			local env = setup()
+			local p = { Name = "P" }
+			env.Analytics.missionStarted(p, "kills", "easy")
+			env.Analytics.missionFinished(p, "airKills", "skill", true)
+			local started = eventsOf(env, "MissionCommencee")
+			T.expectEqual(#started, 1)
+			T.expectEqual(started[1].fields.CustomField01, "kills")
+			T.expectEqual(started[1].fields.CustomField02, "facile")
+			local finished = eventsOf(env, "MissionTerminee")
+			T.expectEqual(#finished, 1)
+			T.expectEqual(finished[1].fields.CustomField01, "airKills")
+			T.expectEqual(finished[1].fields.CustomField02, "adresse")
+			T.expectEqual(finished[1].fields.CustomField03, "oui")
+		end)
+
+		T.it("dollars versés : source par mission, jours passés à part, soldes successifs", function()
+			local env = setup()
+			local p = { Name = "P" }
+			env.Analytics.missionPaid(p, "login", 10000, 5000, 40000)
+			env.Analytics.missionPaid(p, "kills", 5000, 0, 45000)
+			env.Analytics.missionPaid(p, nil, 0, 5000, 50000)
+			local lines = {}
+			for _, args in callsOf(env, "LogEconomyEvent") do
+				table.insert(lines, table.concat({ args[2], args[4], args[5], args[6], args[7] }, " "))
+			end
+			expectList(lines, {
+				"Source 5000 30000 TimedReward mission_jours_passes",
+				"Source 10000 40000 TimedReward recompense_jour",
+				"Source 5000 45000 TimedReward mission_kills",
+				"Source 5000 50000 TimedReward mission_jours_passes",
+			}, "mouvements")
+		end)
+	end)
+
 	T.describe("Analytics : Studio et robustesse", function()
 		T.it("n'envoie rien sans service, mais écrit chaque envoi", function()
 			local env = setup({ noService = true })

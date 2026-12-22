@@ -1,14 +1,14 @@
--- Récompense du jour (#616, docs/ui.md « Récompense du jour ») : bloc compact sous le solde de la barre du menu, sur
+-- Mission « Se connecter » (#731, avant : récompense du jour #616, docs/ui.md « Récompense du jour ») : bloc compact sous le solde de la barre du menu, sur
 -- toutes les pages. « RÉCOMPENSE DU JOUR » en libellé ambré, puis « +250 », la liasse des dollars (#753) et RÉCUPÉRER
 -- (contour os, rouge d'impact au survol, comme « + GEMMES » du shop) ; une fois récupérée, « PROCHAINE DANS 9 H 12 ». Au
--- clic, le serveur écrit la récupération (remote `ClaimDailyReward`) ; à sa réponse, des liasses volent du bloc jusqu'à celle du solde,
--- qui compte jusqu'au nouveau montant. Masqué tant que l'attribut `DailyReward` n'est pas posé (solde pas chargé).
+-- clic, le serveur écrit la récupération (remote `ClaimMission`) ; à sa réponse, des liasses volent du bloc jusqu'à celle du solde,
+-- qui compte jusqu'au nouveau montant. Masqué tant que l'attribut `Missions` n'est pas posé (solde pas chargé).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local DailyRewardRules = require(Shared:WaitForChild("DailyRewardRules"))
+local MissionRules = require(Shared:WaitForChild("MissionRules"))
 local NetworkProtocol = require(Shared:WaitForChild("NetworkProtocol"))
 local Locale = require(Shared:WaitForChild("Locale"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
@@ -148,7 +148,7 @@ local function flyCoin(root: Frame, from: Vector2, to: Vector2, delay: number, o
 end
 
 -- Cette méthode permet de construire le bloc de la récompense sous le solde lorsque le menu est initialisé ; il suit
--- l'attribut `DailyReward` et l'heure du serveur.
+-- l'attribut `Missions` et l'heure du serveur.
 function DailyRewardBlock.build(parent: Frame, right: number, top: number, hooks: Hooks): Block
 	local player = Players.LocalPlayer
 	local frame = UIKit.frame({
@@ -190,7 +190,7 @@ function DailyRewardBlock.build(parent: Frame, right: number, top: number, hooks
 	shadowedBox(readyRow, 1, {
 		Name = "Amount",
 		Text = "+{amount}",
-		TextArgs = { amount = WalletRules.format(DailyRewardRules.AMOUNT) },
+		TextArgs = { amount = WalletRules.format(MissionRules.LOGIN_DOLLARS) },
 		FontFace = F.Display,
 		TextSize = AMOUNT_SIZE,
 		TextColor3 = C.Bone,
@@ -240,13 +240,13 @@ function DailyRewardBlock.build(parent: Frame, right: number, top: number, hooks
 	-- Cette méthode permet de repeindre le bloc selon l'attribut et l'heure du serveur lorsque l'attribut change, qu'une
 	-- récupération se termine ou que le temps passe.
 	local function paint()
-		local view =
-			DailyRewardRules.view(player:GetAttribute(DailyRewardRules.ATTRIBUTE), workspace:GetServerTimeNow())
-		frame.Visible = view.state ~= "hidden"
-		readyRow.Visible = view.state == "ready" or claiming
-		waitRow.Visible = view.state == "wait" and not claiming
-		if view.state == "wait" and view.secondsLeft then
-			local text, args = DailyRewardRules.countdown(view.secondsLeft)
+		local view = MissionRules.view(player:GetAttribute(MissionRules.ATTRIBUTE), workspace:GetServerTimeNow())
+		local waiting = view ~= nil and view.entries[1].state == "claimed"
+		frame.Visible = view ~= nil
+		readyRow.Visible = claiming or not waiting
+		waitRow.Visible = waiting and not claiming
+		if view and waiting then
+			local text, args = MissionRules.countdown(view.secondsLeft)
 			local key = text .. (args.h or "") .. ":" .. args.m
 			if key ~= lastCountdown then
 				lastCountdown = key
@@ -303,7 +303,7 @@ function DailyRewardBlock.build(parent: Frame, right: number, top: number, hooks
 		if claiming then
 			return
 		end
-		local remote = ReplicatedStorage:FindFirstChild(NetworkProtocol.Names.CLAIM_DAILY_REWARD)
+		local remote = ReplicatedStorage:FindFirstChild(NetworkProtocol.Names.CLAIM_MISSION)
 		if not (remote and remote:IsA("RemoteFunction")) then
 			showRefusal(nil)
 			return
@@ -313,11 +313,11 @@ function DailyRewardBlock.build(parent: Frame, right: number, top: number, hooks
 		hooks.holdBalance()
 		task.spawn(function()
 			local ok, reply = pcall(function()
-				return (remote :: RemoteFunction):InvokeServer()
+				return (remote :: RemoteFunction):InvokeServer(MissionRules.LOGIN.id)
 			end)
 			claiming = false
 			if ok and type(reply) == "table" and reply.ok then
-				if type(reply.amount) == "number" and reply.amount > 0 then
+				if type(reply.dollars) == "number" and reply.dollars > 0 then
 					celebrate()
 				else
 					hooks.releaseBalance(false)
@@ -341,7 +341,7 @@ function DailyRewardBlock.build(parent: Frame, right: number, top: number, hooks
 		action = claim,
 	})
 
-	player:GetAttributeChangedSignal(DailyRewardRules.ATTRIBUTE):Connect(paint)
+	player:GetAttributeChangedSignal(MissionRules.ATTRIBUTE):Connect(paint)
 	paint()
 	task.spawn(function()
 		while frame.Parent do

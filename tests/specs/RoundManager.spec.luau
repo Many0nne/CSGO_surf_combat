@@ -855,6 +855,28 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("RoundManager : série du tueur (missions du jour, #731)", function()
+		T.it("transmise avec chaque kill, celui-ci compris, remise à zéro par sa mort", function()
+			local streaks = {}
+			local env = setup({
+				onKill = function(_victim, _killer, _hit, streak)
+					table.insert(streaks, streak)
+				end,
+			})
+			local alice = env.addPlayer(1, "Alice", Vector3.zero)
+			local bot = env.addBot("Marcel", Vector3.new(0, 0, 5))
+			env.RoundManager.startRound(60)
+			for i = 1, 3 do
+				env.RoundManager.recordDamage(alice, bot, "AWP", false)
+				env.RoundManager.onCharacterDied(bot, function() end)
+				if i == 2 then
+					env.RoundManager.onCharacterDied(alice, function() end)
+				end
+			end
+			T.expectEqual(table.concat(streaks, ","), "1,2,1")
+		end)
+	end)
+
 	T.describe("RoundManager : clip de la partie (#499)", function()
 		T.it("signale chaque kill crédité avec le dernier coup, pas une chute", function()
 			local kills = {}

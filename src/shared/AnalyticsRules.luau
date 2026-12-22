@@ -173,6 +173,10 @@ AnalyticsRules.Event = {
 	-- Passage de niveau de compte (#728), un par niveau atteint ; valeur = niveau atteint ; champs : caisse de palier
 	-- gagnée, classe du niveau
 	LEVEL_UP = "NiveauAtteint",
+	-- Missions du jour (#731) : première avancée du jour, puis objectif atteint ; valeur = 1 ; champs : id de la mission,
+	-- genre (facile, adresse), et pour la fin si les trois du jour sont finies (oui, non)
+	MISSION_STARTED = "MissionCommencee",
+	MISSION_FINISHED = "MissionTerminee",
 }
 
 -- Clés des champs personnalisés (Enum.AnalyticsCustomFieldKeys.CustomField0N.Name), trois au plus par événement
@@ -191,8 +195,11 @@ AnalyticsRules.Transaction = {
 	SHOP = "Shop",
 	TIMED_REWARD = "TimedReward",
 }
--- Objet de la récompense du jour (#616)
+-- Objet de la mission « Se connecter » (#731), celui de la récompense du jour qu'elle remplace (#616) : même série dans
+-- le tableau de bord ; les autres missions : MISSION_SKU suivi de leur id, et celles des jours passés versées d'office
 AnalyticsRules.DAILY_REWARD_SKU = "recompense_jour"
+AnalyticsRules.MISSION_SKU = "mission_"
+AnalyticsRules.MISSION_OWED_SKU = "mission_jours_passes"
 -- Objet d'un gain en dollars en jouant (kill, manche, victoire, place : non distingués par WalletStore.addDollars)
 AnalyticsRules.PLAY_GAIN_SKU = "jeu"
 -- Objet des dollars rendus par le doublon d'une caisse de palier (#728, gagnée en jouant, gratuite)
@@ -240,6 +247,11 @@ function AnalyticsRules.levelBucket(level: number): string
 		return "50-99"
 	end
 	return "100+"
+end
+
+-- Cette méthode permet de nommer le genre d'une mission du jour (#731) lorsqu'il part dans un champ.
+function AnalyticsRules.missionLabel(kind: string): string
+	return if kind == "skill" then "adresse" else "facile"
 end
 
 -- Cette méthode permet de nommer la caisse de palier gagnée en atteignant un niveau (#728, gamme ou nil) lorsqu'elle

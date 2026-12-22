@@ -29,9 +29,14 @@ return function(T, Loader)
 				table.insert(sched.sleepers, { co = co, at = sched.now + seconds })
 			end,
 		}
+		-- Heure Unix simulée : midi UTC du 22/12/2026, avancée avec l'horloge (jour des missions, #731)
+		sched.epoch = 20809 * 86400 + 12 * 3600
 		sched.os = setmetatable({
 			clock = function()
 				return sched.now
+			end,
+			time = function()
+				return math.floor(sched.epoch + sched.now)
 			end,
 		}, { __index = os })
 		-- Cette méthode permet d'avancer l'horloge de `seconds` lorsqu'un test laisse passer le temps, en réveillant les
@@ -146,7 +151,7 @@ return function(T, Loader)
 		}, { __index = store })
 	end
 
-	local function makeServer(sched, ds, options: { studio: boolean?, shopOff: boolean? }?)
+	local function makeServer(sched, ds, options: { studio: boolean?, shopOff: boolean?, training: boolean? }?)
 		local studio = options ~= nil and options.studio == true
 		local closing = nil
 		local warnings = {}
@@ -257,7 +262,8 @@ return function(T, Loader)
 			Crates = loader:require("src/server/CrateService"),
 			Outfits = loader:require("src/server/OutfitService"),
 			Receipts = loader:require("src/server/ReceiptService"),
-			Daily = loader:require("src/server/DailyRewardService"),
+			-- Missions du jour (#731)
+			Missions = loader:require("src/server/MissionService"),
 			-- Niveau de compte (#728) : XP de fin de manche et caisses de palier
 			Levels = loader:require("src/server/LevelService"),
 			Policy = loader:require("src/server/PaidRandomPolicy"),
@@ -272,6 +278,27 @@ return function(T, Loader)
 		server.Levels.init(nil, {
 			onLevelUp = function(_player, applied)
 				table.insert(server.levelUps, applied)
+			end,
+		})
+		-- Missions (#731) : mesures d'un kill réglables et rappels des analytics notés
+		server.kill = { airborne = false, speed = 0 }
+		server.missionEvents = {}
+		server.Missions.init(nil, {
+			training = options ~= nil and options.training == true,
+			isAirborne = function()
+				return server.kill.airborne
+			end,
+			speedOf = function()
+				return server.kill.speed
+			end,
+			onStarted = function(_player, mission)
+				table.insert(server.missionEvents, "début " .. mission.id)
+			end,
+			onFinished = function(_player, mission, allDone)
+				table.insert(server.missionEvents, "fin " .. mission.id .. (if allDone then " (toutes)" else ""))
+			end,
+			onPaid = function(_player, paid)
+				table.insert(server.missionEvents, "payé " .. (paid.id or "jours passés"))
 			end,
 		})
 		-- Cette méthode permet de faire arriver un joueur lorsqu'un test en a besoin (inscription puis chargement lancé
@@ -299,7 +326,11 @@ return function(T, Loader)
 			end
 			present[userId] = player
 			server.Inventory.setup(player)
-			sched.task.spawn(server.Inventory.load, player)
+			-- Comme init.server : récompenses de missions dues des jours passés versées après la lecture (#731)
+			sched.task.spawn(function()
+				server.Inventory.load(player)
+				server.Missions.settle(player)
+			end)
 			return player
 		end
 		-- Cette méthode permet de faire traiter un reçu Robux (#395) dans sa propre coroutine (il attend le chargement et
@@ -534,7 +565,7 @@ return function(T, Loader)
 				T.expect(server.Wallet.add(alice, 25))
 				sched.advance(10)
 				local record = ds.data["1"]
-				T.expectEqual(record.schemaVersion, 5)
+				T.expectEqual(record.schemaVersion, 6)
 				T.expectEqual(table.concat(record.items, ","), "skin.awp.balise,weapon.m9bayonet")
 				T.expectEqual(record.equipped.knife.weapon, "weapon.m9bayonet")
 				T.expectEqual(record.wallet.dollars, START + 25)
@@ -1194,28 +1225,6 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("WalletStore : DebugDailyReward (Studio, #758)", function()
-		T.it("remet rewardDay à 0 dans la sauvegarde et republie l'attribut, sans toucher au solde", function()
-			local sched = makeScheduler()
-			local ds = makeDataStore(sched)
-			local server = makeServer(sched, ds)
-			local alice = server.join(1)
-			local claimed = Loader.new({}):require("src/shared/DailyRewardRules")
-			server.transact(alice, function(record)
-				local w = claimed.claim(record.wallet, 20421)
-				record.wallet = w
-				return record, nil
-			end)
-			T.expectEqual(storedWallet(ds, 1).rewardDay, 20421, "récupérée")
-			alice.attributes.DebugDailyReward = true
-			server.Wallet.applyDebug(alice)
-			T.expectEqual(alice.attributes.DebugDailyReward, nil, "attribut remis à nil")
-			T.expectEqual(storedWallet(ds, 1).rewardDay, 0, "jour remis à 0")
-			T.expectEqual(alice.attributes.DailyReward, 0, "attribut informatif republié")
-			T.expectEqual(storedBalance(ds, 1), claimed.AMOUNT, "solde intact")
-		end)
-	end)
-
 	-- Tirages de la caisse premium de la saison 1 (#730, chances 72 / 20 / 6 / 2) : le roll 72,5 tire MUE (RARE), un roll
 	-- de 10 TARTAN (COMMUN)
 	local PREMIUM = "crate.season1.premium"
@@ -1683,72 +1692,394 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("Récompense du jour (#616)", function()
-		local Reward = Loader.new({}):require("src/shared/DailyRewardRules")
-		local DAY = 20421
+	T.describe("Missions du jour (#731, MissionService)", function()
+		local Mission = Loader.new({}):require("src/shared/MissionRules")
+		local DAY = 20809
 
-		-- Cette méthode permet de construire l'opération de récupération du jour `day` lorsqu'un test la lance (celle de
-		-- DailyRewardService).
-		local function claimOp(day: number)
-			return function(record)
-				local w, outcome = Reward.claim(record.wallet, day)
-				if not w then
-					return nil, outcome
-				end
-				record.wallet = w
-				return record, outcome
-			end
+		-- Cette méthode permet de lire les missions stockées d'un joueur dans le faux DataStore lorsqu'un test les vérifie.
+		local function storedMissions(ds, userId: number)
+			local record = ds.data[tostring(userId)]
+			return record and record.missions
 		end
 
-		T.it(
-			"récupérée : AMOUNT dollars écrits tout de suite, attribut du jour posé, refusée une seconde fois",
-			function()
+		-- Cette méthode permet de lancer une récupération (bloquante) dans sa propre coroutine lorsqu'un test la demande ;
+		-- renvoie un état rempli à la fin (`done`, `reply`).
+		local function claim(server, sched, player, id: string)
+			local state = { done = false, reply = nil }
+			sched.task.spawn(function()
+				state.reply = server.Missions.claim(player, id)
+				state.done = true
+			end)
+			return state
+		end
+
+		-- Cette méthode permet de faire tuer un bot à un joueur lorsqu'un test fait avancer ses missions ; `hit` : dernier coup.
+		local function kill(server, sched, player, hit: any?, streak: number?)
+			local last = hit or {}
+			server.Missions.onKill({ id = -1, isBot = true }, { id = player.UserId, isBot = false, player = player }, {
+				weapon = last.weapon or "AWP",
+				headshot = last.headshot == true,
+				at = last.at or sched.now,
+			}, streak or 1)
+		end
+
+		-- Cette méthode permet de placer l'horloge simulée à midi du premier jour où une mission est tirée.
+		local function onDayOf(sched, id: string): number
+			for day = DAY, DAY + 8 do
+				if Mission.find(day, id) then
+					sched.epoch = day * 86400 + 12 * 3600 - sched.now
+					return day
+				end
+			end
+			error(id .. " jamais tirée")
+		end
+
+		-- Cette méthode permet de lire l'avancée publiée d'une mission (attribut du Player) lorsqu'un test la vérifie.
+		local function shown(sched, player, id: string)
+			local view = Mission.view(player.attributes.Missions, sched.os.time())
+			for _, entry in view.entries do
+				if entry.mission.id == id then
+					return entry
+				end
+			end
+			return nil
+		end
+
+		T.it("se connecter : 10 000 $ écrits tout de suite, refusée une seconde fois", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			T.expectEqual(shown(sched, alice, "login").state, "ready")
+			local first = claim(server, sched, alice, "login")
+			T.expectEqual(first.reply.ok, true)
+			T.expectEqual(first.reply.dollars, 10000)
+			T.expectEqual(storedBalance(ds, 1), 10000)
+			T.expectEqual(storedBalance(ds, 1, "gems"), 0)
+			T.expectEqual(storedWallet(ds, 1).rewardDay, DAY)
+			T.expectEqual(ds.data["1"].schemaVersion, 6)
+			T.expectEqual(alice.attributes.Dollars, 10000)
+			T.expectEqual(shown(sched, alice, "login").state, "claimed")
+			local second = claim(server, sched, alice, "login")
+			T.expectEqual(second.reply.ok, false)
+			T.expectEqual(second.reply.reason, "claimed")
+			T.expectEqual(storedBalance(ds, 1), 10000)
+		end)
+
+		T.it("jour de la publication : récompense du jour prise en schéma 5, pas de cumul", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			seed(ds, 1, 10000)
+			ds.data["1"].schemaVersion = 5
+			ds.data["1"].wallet.rewardDay = DAY
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			T.expectEqual(shown(sched, alice, "login").state, "claimed")
+			T.expectEqual(claim(server, sched, alice, "login").reply.reason, "claimed")
+			T.expectEqual(storedBalance(ds, 1), 10000)
+			T.expectEqual(ds.writes, 0)
+		end)
+
+		T.it("kills de bots : avancée publiée tout de suite, écrite une fois, début et fin signalés", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			onDayOf(sched, "kills")
+			local alice = server.join(1)
+			for i = 1, 9 do
+				kill(server, sched, alice, nil, 0)
+				T.expectEqual(shown(sched, alice, "kills").count, i)
+			end
+			T.expectEqual(ds.writes, 0, "rien d'écrit à chaque kill")
+			sched.advance(10)
+			T.expectEqual(ds.writes, 1)
+			T.expectEqual(storedMissions(ds, 1).counts.kills, 9)
+			T.expectEqual(claim(server, sched, alice, "kills").reply.reason, "unfinished")
+			kill(server, sched, alice, nil, 0)
+			kill(server, sched, alice, nil, 0)
+			T.expectEqual(shown(sched, alice, "kills").state, "ready")
+			T.expectEqual(table.concat(server.missionEvents, ", "), "début kills, fin kills")
+			-- Récupérée avant l'écriture des derniers kills : le lot part dans la même transaction
+			local got = claim(server, sched, alice, "kills")
+			T.expectEqual(got.reply.ok, true, tostring(got.reply.reason))
+			T.expectEqual(got.reply.dollars, 5000)
+			T.expectEqual(got.reply.xp, 100)
+			T.expectEqual(storedBalance(ds, 1), 5000)
+			T.expectEqual(ds.data["1"].progress.xp, 100)
+			T.expectEqual(alice.attributes.AccountXp, 100)
+			T.expectEqual(claim(server, sched, alice, "kills").reply.reason, "claimed")
+			sched.advance(600)
+			T.expectEqual(storedBalance(ds, 1), 5000)
+		end)
+
+		T.it("missions d'adresse : en l'air, vitesse, tête à l'AWP, série", function()
+			local cases = {
+				{ id = "airKills", need = 3, set = { airborne = true, speed = 0 } },
+				{ id = "fastKill", need = 1, set = { airborne = false, speed = 260 } },
+				{ id = "awpHeadshots", need = 2, set = { airborne = false, speed = 0 }, hit = { headshot = true } },
+			}
+			for _, case in cases do
 				local sched = makeScheduler()
 				local ds = makeDataStore(sched)
 				local server = makeServer(sched, ds)
+				onDayOf(sched, case.id)
 				local alice = server.join(1)
-				T.expectEqual(alice.attributes.DailyReward, 0, "jamais récupérée")
-				local first = server.transact(alice, claimOp(DAY))
-				T.expectEqual(first.status, "ok")
-				T.expectEqual(first.result, Reward.AMOUNT)
-				T.expectEqual(storedBalance(ds, 1), Reward.AMOUNT)
-				T.expectEqual(storedBalance(ds, 1, "gems"), 0, "jamais en gemmes")
-				T.expectEqual(storedWallet(ds, 1).rewardDay, DAY)
-				T.expectEqual(alice.attributes.Dollars, Reward.AMOUNT)
-				T.expectEqual(alice.attributes.DailyReward, DAY)
-				local second = server.transact(alice, claimOp(DAY))
-				T.expectEqual(second.status, "rejected")
-				T.expectEqual(second.result, "claimed")
-				T.expectEqual(storedBalance(ds, 1), Reward.AMOUNT)
+				kill(server, sched, alice)
+				T.expectEqual(shown(sched, alice, case.id).count, 0, case.id .. " : kill ordinaire")
+				server.kill = case.set
+				for _ = 1, case.need do
+					kill(server, sched, alice, case.hit)
+				end
+				T.expectEqual(shown(sched, alice, case.id).state, "ready", case.id)
 			end
-		)
+			local sched = makeScheduler()
+			local server = makeServer(sched, makeDataStore(sched))
+			onDayOf(sched, "streak")
+			local alice = server.join(1)
+			for _, streak in { 1, 2, 1, 2 } do
+				kill(server, sched, alice, nil, streak)
+			end
+			T.expectEqual(shown(sched, alice, "streak").count, 2, "mort entre les deux séries")
+			kill(server, sched, alice, nil, 3)
+			T.expectEqual(shown(sched, alice, "streak").state, "ready")
+		end)
 
-		T.it("deux serveurs le même jour : une seule récupération", function()
+		T.it("victime tombée longtemps après le coup : ni « en l'air » ni vitesse", function()
+			local sched = makeScheduler()
+			local server = makeServer(sched, makeDataStore(sched))
+			onDayOf(sched, "airKills")
+			local alice = server.join(1)
+			server.kill = { airborne = true, speed = 400 }
+			sched.advance(10)
+			kill(server, sched, alice, { at = sched.now - 2 })
+			T.expectEqual(shown(sched, alice, "airKills").count, 0)
+			kill(server, sched, alice)
+			T.expectEqual(shown(sched, alice, "airKills").count, 1)
+		end)
+
+		T.it("fin de manche : jouée et top 3 ; AFK, rien", function()
+			local sched = makeScheduler()
+			local server = makeServer(sched, makeDataStore(sched))
+			onDayOf(sched, "rounds")
+			local alice = server.join(1)
+			server.Missions.onRoundEnd({ { player = alice, played = false, rank = 1 } })
+			T.expectEqual(shown(sched, alice, "rounds").count, 0, "AFK")
+			server.Missions.onRoundEnd({ { player = alice, played = true, rank = 6 } })
+			server.Missions.onRoundEnd({ { player = alice, played = true, rank = 6 } })
+			T.expectEqual(shown(sched, alice, "rounds").state, "ready")
+			local other = makeScheduler()
+			local podium = makeServer(other, makeDataStore(other))
+			onDayOf(other, "topThree")
+			local bob = podium.join(2)
+			podium.Missions.onRoundEnd({ { player = bob, played = false, rank = 1 } })
+			podium.Missions.onRoundEnd({ { player = bob, played = true, rank = 4 } })
+			T.expectEqual(shown(other, bob, "topThree").count, 0)
+			podium.Missions.onRoundEnd({ { player = bob, played = true, rank = 3 } })
+			T.expectEqual(shown(other, bob, "topThree").state, "ready")
+		end)
+
+		T.it("entraînement : aucune avancée, aucune récompense", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 40)
-			local a = makeServer(sched, ds)
-			local b = makeServer(sched, ds)
-			local onA = a.join(1)
-			local onB = b.join(1)
-			T.expectEqual(a.transact(onA, claimOp(DAY)).status, "ok")
-			local late = b.transact(onB, claimOp(DAY))
-			T.expectEqual(late.status, "rejected")
-			T.expectEqual(late.result, "claimed")
-			T.expectEqual(storedBalance(ds, 1), 40 + Reward.AMOUNT)
-			T.expectEqual(onB.attributes.DailyReward, DAY, "l'autre serveur relit le jour stocké")
+			local server = makeServer(sched, ds, { training = true })
+			onDayOf(sched, "kills")
+			local alice = server.join(1)
+			kill(server, sched, alice)
+			T.expectEqual(shown(sched, alice, "kills").count, 0)
+			T.expectEqual(claim(server, sched, alice, "login").reply.reason, "disabled")
+			sched.advance(600)
+			T.expectEqual(ds.writes, 0)
+		end)
+
+		T.it("joueur parti juste après un kill : avancée écrite, reprise sur un autre serveur", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local first = makeServer(sched, ds)
+			onDayOf(sched, "kills")
+			local alice = first.join(1)
+			for _ = 1, 4 do
+				kill(first, sched, alice)
+			end
+			first.leave(alice)
+			sched.advance(1)
+			local second = makeServer(sched, ds)
+			local again = second.join(1)
+			T.expectEqual(shown(sched, again, "kills").count, 4)
+			for _ = 1, 6 do
+				kill(second, sched, again)
+			end
+			T.expectEqual(claim(second, sched, again, "kills").reply.ok, true)
+		end)
+
+		T.it("arrêt du serveur : avancée en attente écrite", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			onDayOf(sched, "kills")
+			local alice = server.join(1)
+			kill(server, sched, alice)
+			server.close()
+			sched.advance(30)
+			T.expectEqual(storedMissions(ds, 1).counts.kills, 1)
+		end)
+
+		T.it("deux serveurs : une seule récompense, la même mission récupérée des deux côtés", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local a, b = makeServer(sched, ds), makeServer(sched, ds)
+			local onA, onB = a.join(1), b.join(1)
+			T.expectEqual(claim(a, sched, onA, "login").reply.ok, true)
+			T.expectEqual(claim(b, sched, onB, "login").reply.reason, "claimed")
+			T.expectEqual(storedBalance(ds, 1), 10000)
+			T.expectEqual(shown(sched, onB, "login").state, "claimed", "l'autre serveur relit le stocké")
+		end)
+
+		T.it("double clic pendant l'écriture : refusé busy, payé une fois", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			ds.latency = 2
+			local first = claim(server, sched, alice, "login")
+			T.expectEqual(claim(server, sched, alice, "login").reply.reason, "busy")
+			sched.advance(5)
+			T.expectEqual(first.reply.ok, true)
+			T.expectEqual(storedBalance(ds, 1), 10000)
+		end)
+
+		T.it("réponse perdue (écrite, signalée en échec) : payé une seule fois, avancée pas doublée", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			onDayOf(sched, "kills")
+			local alice = server.join(1)
+			for _ = 1, 3 do
+				kill(server, sched, alice)
+			end
+			ds.commitThenFail = 1
+			local state = claim(server, sched, alice, "login")
+			sched.advance(30)
+			T.expectEqual(state.reply.ok, true)
+			T.expectEqual(storedBalance(ds, 1), 10000)
+			T.expectEqual(storedMissions(ds, 1).counts.kills, 3)
+			sched.advance(600)
+			T.expectEqual(storedBalance(ds, 1), 10000)
+			T.expectEqual(storedMissions(ds, 1).counts.kills, 3)
+		end)
+
+		T.it("les trois récupérées : une caisse basique en attente, ouvrable au shop", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			for _, mission in Mission.ofDay(DAY) do
+				alice.attributes.DebugMission = mission.id .. ":" .. mission.target
+				if mission.kind ~= "login" then
+					server.Missions.applyDebug(alice)
+				end
+			end
+			T.expectEqual(server.missionEvents[#server.missionEvents]:match("%(toutes%)"), "(toutes)")
+			for i, mission in Mission.ofDay(DAY) do
+				local got = claim(server, sched, alice, mission.id)
+				T.expectEqual(got.reply.ok, true, mission.id)
+				T.expectEqual(got.reply.crates, if i == 3 then 1 else 0)
+			end
+			T.expectEqual(storedBalance(ds, 1), 20000)
+			T.expectEqual(ds.data["1"].progress.xp, 200)
+			T.expectEqual(ds.data["1"].progress.crates.basic, 1)
+			T.expectEqual(alice.attributes.TierCratesBasic, 1)
+			server.rolls.value = 0
+			local opened
+			sched.task.spawn(function()
+				opened = server.Levels.openTierCrate(alice, "crate.season1.basic")
+			end)
+			T.expectEqual(opened.ok, true)
+			T.expectEqual(alice.attributes.TierCratesBasic, 0)
+		end)
+
+		T.it("finie la veille sans être récupérée : versée à la connexion suivante, une seule fois", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local day = onDayOf(sched, "kills")
+			local alice = server.join(1)
+			for _ = 1, 10 do
+				kill(server, sched, alice, nil, 0)
+			end
+			server.leave(alice)
+			sched.advance(1)
+			sched.epoch += 86400
+			local again = server.join(1)
+			-- 5 000 $ de la mission et 10 000 $ de « Se connecter » de ce jour-là
+			T.expectEqual(storedBalance(ds, 1), 15000)
+			T.expectEqual(ds.data["1"].progress.xp, 100)
+			T.expectEqual(storedMissions(ds, 1).day, day + 1)
+			T.expectEqual(shown(sched, again, "login").state, "ready", "celle d'aujourd'hui reste à prendre")
+			server.leave(again)
+			sched.advance(1)
+			server.join(1)
+			T.expectEqual(storedBalance(ds, 1), 15000)
+		end)
+
+		T.it("minuit en pleine session : avancées des deux jours gardées chacune à son jour", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local day = onDayOf(sched, "kills")
+			local alice = server.join(1)
+			for _ = 1, 10 do
+				kill(server, sched, alice, nil, 0)
+			end
+			-- Avant toute écriture, le jour change et un autre kill arrive
+			sched.epoch += 86400
+			kill(server, sched, alice, nil, 0)
+			server.Missions.onRoundEnd({ { player = alice, played = true, rank = 1 } })
+			server.Missions.settle(alice)
+			sched.advance(60)
+			T.expectEqual(storedMissions(ds, 1).day, day + 1)
+			T.expectEqual(storedMissions(ds, 1).counts.kills, nil)
+			T.expectEqual(storedMissions(ds, 1).owed.dollars, 0)
+			T.expectEqual(storedBalance(ds, 1), 15000, "la veille versée d'office")
+		end)
+
+		T.it("inventaire pas chargé ou pas sauvegardable : ni avancée, ni récompense", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			ds.failures = 3
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			sched.advance(10)
+			kill(server, sched, alice)
+			T.expectEqual(alice.attributes.Missions, nil)
+			T.expectEqual(claim(server, sched, alice, "login").reply.reason, "loading")
+			T.expectEqual(#server.missionEvents, 0)
+			sched.advance(600)
+			T.expectEqual(ds.writes, 0)
 		end)
 
 		T.it("gains en jouant en attente gardés à côté de la récompense", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
-			seed(ds, 1, 0)
 			local server = makeServer(sched, ds)
 			local alice = server.join(1)
 			server.Wallet.add(alice, 30)
-			T.expectEqual(server.transact(alice, claimOp(DAY)).status, "ok")
+			T.expectEqual(claim(server, sched, alice, "login").reply.ok, true)
 			sched.advance(600)
-			T.expectEqual(storedBalance(ds, 1), 30 + Reward.AMOUNT)
+			T.expectEqual(storedBalance(ds, 1), 10030)
+		end)
+
+		T.it("DebugMission (Studio) : reset remet tout à zéro, se connecter comprise", function()
+			local sched = makeScheduler()
+			local ds = makeDataStore(sched)
+			local server = makeServer(sched, ds)
+			local alice = server.join(1)
+			claim(server, sched, alice, "login")
+			alice.attributes.DebugMission = "reset"
+			server.Missions.applyDebug(alice)
+			T.expectEqual(alice.attributes.DebugMission, nil)
+			T.expectEqual(storedWallet(ds, 1).rewardDay, 0)
+			T.expectEqual(shown(sched, alice, "login").state, "ready")
+			T.expectEqual(storedBalance(ds, 1), 10000, "solde intact")
 		end)
 	end)
 
@@ -1809,7 +2140,7 @@ return function(T, Loader)
 				server.Wallet.addDollars(alice, 5000)
 				sched.advance(10)
 				local record = ds.data["1"]
-				T.expectEqual(record.schemaVersion, 5)
+				T.expectEqual(record.schemaVersion, 6)
 				T.expectEqual(record.wallet.gems, 100, "les gemmes converties sont écrites, pas perdues")
 				T.expectEqual(record.wallet.dollars, 5000)
 				T.expectEqual(record.wallet.earned, nil, "anciens champs retirés")
@@ -2215,24 +2546,16 @@ return function(T, Loader)
 	end)
 
 	T.describe("Shop coupé (#744, EconomyRules.SHOP_ENABLED)", function()
-		T.it("récompense du jour refusée `disabled`, rien d'écrit ni d'analytics, solde stocké intact", function()
+		T.it("missions du jour (#731) : dollars toujours donnés, comme les gains en jouant", function()
 			local sched = makeScheduler()
 			local ds = makeDataStore(sched)
 			seed(ds, 1, 40, 100)
 			local server = makeServer(sched, ds, { studio = true, shopOff = true })
 			local alice = server.join(1)
-			local claimed = 0
-			local reply = server.Daily.claim(alice, function()
-				claimed += 1
-			end)
-			T.expectEqual(reply.ok, false)
-			T.expectEqual(reply.reason, "disabled")
-			T.expectEqual(claimed, 0)
-			sched.advance(600)
-			T.expectEqual(ds.writes, 0, "rien d'écrit")
-			T.expectEqual(storedBalance(ds, 1), 40, "solde stocké gardé")
+			local reply = server.Missions.claim(alice, "login")
+			T.expectEqual(reply.ok, true)
+			T.expectEqual(storedBalance(ds, 1), 10040)
 			T.expectEqual(storedBalance(ds, 1, "gems"), 100)
-			T.expectEqual(alice.attributes.Dollars, 40)
 		end)
 
 		T.it("prompt d'un pack refusé `disabled` (même dans Studio), reçu déjà payé toujours accordé", function()
@@ -2298,7 +2621,7 @@ return function(T, Loader)
 				sched.advance(1)
 				-- 100 + 20 + 18 + 10 + 25
 				T.expectEqual(storedProgress(ds, 1).xp, 173)
-				T.expectEqual(ds.data["1"].schemaVersion, 5, "schéma relevé à l'écriture")
+				T.expectEqual(ds.data["1"].schemaVersion, 6, "schéma relevé à l'écriture")
 				T.expectEqual(storedWallet(ds, 1).dollars, 1000, "dollars intacts")
 				T.expectEqual(alice.attributes.RoundXp, 173)
 				T.expectEqual(alice.attributes.AccountXp, 173)

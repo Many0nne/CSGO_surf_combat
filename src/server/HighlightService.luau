@@ -220,6 +220,20 @@ local function speedOf(id: number, now: number): number
 	return MathRules.horizontalLength(b - a) / 0.15
 end
 
+-- Fenêtre (s) de la vitesse lue pour les missions du jour (#731) : assez longue pour que l'écart d'arrivée des paquets
+-- (20 Hz) ne la fausse que de quelques pour cent
+local MISSION_SPEED_WINDOW = 0.3
+
+-- Cette méthode permet de lire la vitesse horizontale (studs/s, l'« U/S » du compteur) d'un participant, mesurée sur ses
+-- positions acceptées par le serveur, lorsqu'un kill compte pour une mission du jour (#731) ; 0 si inconnue.
+function HighlightService.horizontalSpeed(participant: Participant): number
+	local track = tracks[participant.id]
+	if not track then
+		return 0
+	end
+	return HighlightClipRules.trackSpeed(track, workspace:GetServerTimeNow(), MISSION_SPEED_WINDOW)
+end
+
 -- ── Pistes et tirs ─────────────────────────────────────────────────────────
 
 -- Cette méthode permet d'associer le personnage d'un participant à son id lorsqu'il apparaît (positions relayées par
