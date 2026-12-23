@@ -131,6 +131,15 @@ Describe 'csgo-worktree.ps1 : entrees qui se chevauchent ou echouent' {
     $s.Dir | Should Not Exist
   }
 
+  It 'port attribue deux fois par une ancienne version : la relance en choisit un autre' {
+    $a = Get-SbPaths $sb 'feature/a-b'
+    $d = Get-SbPaths $sb 'feature/4-registre'
+    Invoke-Wt $sb @('feature/a-b', '-Stop') | Out-Null
+    Set-Content $a.Port (Get-Content $d.Port)
+    (Invoke-Wt $sb @('feature/a-b', '-NoUp')).Code | Should Be 0
+    Get-Content $a.Port | Should Not Be (Get-Content $d.Port)
+  }
+
   It 'registre sain mais verrouille par un autre programme : jamais remis a zero' {
     $p = Get-SbPaths $sb 'feature/4-registre'
     $before = Get-Content $p.Owners -Raw

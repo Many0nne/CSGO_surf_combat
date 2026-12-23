@@ -54,9 +54,8 @@ function Write-FileAtomic([string]$File, [string]$Text) {
   }
 }
 
-# Cette methode permet de lire le registre des worktrees (.owners.json) lorsqu'on doit l'enrichir ou nettoyer, chaque entree
-# ramenee a la forme { branch, sessions[], threads[] } (fichier absent ou vide, ancien format, PS 5.1). Contenu abime : erreur
-# FormatException ; fichier seulement verrouille : l'erreur d'acces, a ne pas confondre (le contenu est sain).
+# Cette methode permet de lire le registre des worktrees (.owners.json) lorsqu'on doit l'enrichir ou nettoyer, entrees ramenees
+# a { branch, sessions[], threads[] }. Contenu abime : FormatException ; fichier verrouille (contenu sain) : erreur d'acces.
 function Read-Owners([string]$File) {
   $parsed = $null
   for ($i = 1; ; $i++) {

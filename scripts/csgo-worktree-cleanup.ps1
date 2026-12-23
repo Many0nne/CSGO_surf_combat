@@ -176,11 +176,12 @@ try {
   # Scripts du checkout principal (dont celui-ci) a jour apres un merge : pris en compte des le -Remove ci-dessous, et pour
   # ce script au passage suivant.
   if (-not $DryRun) { Update-MainCheckout }
+  $day = Get-Date -Format 'dd/MM'
   try { $owners = @(Read-Owners $ownersFile) } catch [FormatException] {
-    Write-Log "REGISTRE ILLISIBLE (.owners.json), rien n'est touche : $($_.Exception.Message)" -Once
+    Write-Log "REGISTRE ILLISIBLE le $day (.owners.json), rien n'est touche : $($_.Exception.Message)" -Once
     return
   } catch {
-    Write-Log "REGISTRE VERROUILLE par un autre programme (.owners.json), nettoyage remis au passage suivant" -Once
+    Write-Log "REGISTRE VERROUILLE le $day par un autre programme (.owners.json), nettoyage remis au passage suivant" -Once
     return
   }
   foreach ($entry in $owners) {

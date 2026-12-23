@@ -102,13 +102,13 @@ function Set-AgentSettings {
 }
 
 # Cette methode permet de modifier le registre des worktrees sans perdre l'ajout d'un autre agent lorsque plusieurs scripts
-# l'ecrivent en meme temps (relu puis remplace sous mutex). Illisible : mis de cote et recommence, sans bloquer la tache (#590).
-# Renvoie $false, avec un avertissement, si rien n'a pu etre ecrit.
+# l'ecrivent en meme temps (relu puis remplace sous mutex) ; $false, avec un avertissement, si rien n'a pu etre ecrit.
 function Update-Owners([scriptblock]$Edit) {
   New-Item -ItemType Directory -Force $worktrees | Out-Null
   Invoke-Locked 'csgo-worktree-registry' 60 {
     $owners = @()
     try { $owners = @(Read-Owners $ownersFile) } catch [FormatException] {
+      # Contenu abime : mis de cote et recommence, sans bloquer la tache (#590).
       $kept = "$ownersFile.illisible-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
       Copy-Item $ownersFile $kept
       Write-Warning "$ownersFile illisible : copie dans $kept, registre recommence."
@@ -178,15 +178,15 @@ function Test-PortBusy([int]$Port) {
   [bool](Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
 }
 
-# Cette methode permet de lire le pid du Rojo lance pour un worktree lorsqu'il tourne encore, sinon 0. Le fichier survit a un
-# redemarrage et Windows recycle les pid : seul un pwsh dont la commande ecrit dans le journal du worktree compte (#590).
-# Commande illisible (pwsh lance en administrateur) : suppose Rojo, sauf avec -Sure (avant de le tuer).
+# Cette methode permet de lire le pid du Rojo lance pour un worktree lorsqu'il tourne encore, sinon 0. Windows recycle les pid :
+# seul un pwsh dont la commande ecrit dans le journal du worktree compte (#590).
 function Get-RojoPid([string]$ForSlug = $slug, [switch]$Sure) {
   $file = Join-Path $runDir "$ForSlug.pid"
   if (-not (Test-Path $file)) { return 0 }
   $id = [int]("$(Get-Content $file -Raw)".Trim() -as [int])
   if ($id -le 0 -or (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName -ne 'pwsh') { return 0 }
   $command = "$((Get-CimInstance Win32_Process -Filter "ProcessId = $id" -ErrorAction SilentlyContinue).CommandLine)"
+  # Commande illisible (pwsh lance en administrateur) : suppose Rojo, sauf avec -Sure (avant de le tuer).
   if (-not $command) { return $(if ($Sure) { 0 } else { $id }) }
   $log = "\.run\$ForSlug.log'"
   if ($command -like '*rojo*serve*' -and $command.IndexOf($log, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $id }
@@ -530,13 +530,18 @@ if ($RegisterThread) {
 }
 
 if ($Stop -or $Remove) {
-  $s = Stop-Rojo $currentPort
+  # Meme mutex que le demarrage : un Rojo en train d'etre lance par un autre agent est attendu, puis arrete.
+  $s = Invoke-Locked "csgo-rojo-$slug" 60 { Stop-Rojo $currentPort }
+  if (Test-RojoRunning) { throw "Rojo de '$Branch' toujours en marche : Windows refuse de l'arreter (lance en administrateur ?)." }
   Write-Host $(if ($s) { "Rojo arrete (port $currentPort)." } else { "Aucun Rojo en cours pour '$Branch'." })
   if (Release-StudioLock) { Write-Host "Studio libere par '$Branch'." }
   if ($Stop) { return }
 }
 
-if ($Remove) {
+# Cette methode permet de supprimer le worktree et ses traces (port, journal, registre) lorsqu'il n'a plus de modification locale.
+function Remove-Worktree {
+  # Relu ici : un autre agent a pu creer ou supprimer le worktree pendant l'attente du mutex.
+  $exists = Test-Path $dir
   if ($exists) {
     if (Test-WorktreeRegistered) {
       if (git -C $dir status --porcelain) { throw "Modifications non commitees dans $dir : commiter ou annuler avant -Remove." }
@@ -552,19 +557,24 @@ if ($Remove) {
   Remove-Item -Force -ErrorAction SilentlyContinue $portFile, $logFile
   Unregister-Owner
   Write-Host $(if ($exists) { "Worktree supprime (branche '$Branch' conservee)." } else { "Rien a supprimer : pas de worktree $dir." })
+}
+
+if ($Remove) {
+  Invoke-Locked 'csgo-worktree-create' 600 { Remove-Worktree }
   return
 }
 
 # Cette methode permet de reserver le port du worktree lorsqu'il est cree ou reutilise : le port donne (-Slot), sinon celui deja
-# attribue, sinon le premier libre (ni reserve par un autre worktree, ni ecoute). `fresh` : reserve par cet appel. Un port reserve
-# par un autre worktree est refuse : l'arret de l'un couperait le Rojo de l'autre.
+# attribue, sinon le premier libre (ni reserve par un autre worktree, ni ecoute). `fresh` : reserve par cet appel.
 function Reserve-Port {
   $known = if (Test-Path $portFile) { [int](Get-Content $portFile) } else { 0 }
-  $n = $Slot
-  if ($n -le 0 -and $known -gt 0) { $n = $known - $basePort }
   $used = @(Get-ChildItem -Path $runDir -Filter '*.port' -File -ErrorAction SilentlyContinue |
       Where-Object { $_.FullName -ne $portFile } | ForEach-Object { [int](Get-Content $_.FullName) })
+  # Port partage avec un autre worktree : l'arret de l'un couperait le Rojo de l'autre.
   if ($Slot -gt 0 -and $used -contains ($basePort + $Slot)) { throw "Slot $Slot (port $($basePort + $Slot)) deja reserve par un autre worktree : choisir un autre -Slot." }
+  $n = $Slot
+  # Port attribue deux fois avant #590 : garde seulement par celui dont le Rojo tourne.
+  if ($n -le 0 -and $known -gt 0 -and ($used -notcontains $known -or (Test-RojoRunning))) { $n = $known - $basePort }
   if ($n -le 0) {
     $n = 1
     while (($used -contains ($basePort + $n)) -or (Test-PortBusy ($basePort + $n))) { $n++ }
@@ -621,11 +631,13 @@ function Initialize-Worktree {
 }
 
 # Un agent a la fois (meme port attribue deux fois, .git\config verrouille par git, #590), meme si le dossier existe deja :
-# un autre agent est peut-etre encore en train de le remplir.
+# un autre agent est peut-etre encore en train de le remplir. Worktree existant : inscrit avant l'attente, pour que le nettoyage
+# ne le supprime pas pendant ce temps. Nouveau : inscrit une fois pret, un echec ne laisse pas d'entree orpheline.
+$reused = $exists -and (Test-WorktreeRegistered) -and (git -C $dir branch --show-current) -eq $Branch
+if ($reused -and -not $NoRegister) { [void](Register-Owner) }
 $port = Invoke-Locked 'csgo-worktree-create' 600 { Initialize-Worktree }
 $Slot = $port - $basePort
-# Inscription une fois le worktree pret : un echec ne laisse pas d'entree orpheline dans le registre.
-if (-not $NoRegister) { [void](Register-Owner) }
+if (-not $reused -and -not $NoRegister) { [void](Register-Owner) }
 
 # Cette methode permet de demarrer le Rojo du worktree en arriere-plan lorsqu'il ne tourne pas, et d'enregistrer son pid.
 function Start-Rojo {
