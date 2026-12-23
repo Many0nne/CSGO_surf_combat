@@ -107,11 +107,14 @@ function Update-Owners([scriptblock]$Edit) {
   New-Item -ItemType Directory -Force $worktrees | Out-Null
   Invoke-Locked 'csgo-worktree-registry' 60 {
     $owners = @()
-    try { $owners = @(Read-Owners $ownersFile) } catch {
+    try { $owners = @(Read-Owners $ownersFile) } catch [FormatException] {
       $kept = "$ownersFile.illisible-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
-      # Copie impossible (fichier verrouille) : rien n'est reecrit, les entrees des autres worktrees seraient perdues.
-      try { Copy-Item $ownersFile $kept } catch { Write-Warning "$ownersFile inaccessible, registre non mis a jour : $($_.Exception.Message)"; return }
+      Copy-Item $ownersFile $kept
       Write-Warning "$ownersFile illisible : copie dans $kept, registre recommence."
+    } catch {
+      # Fichier verrouille, contenu sain : rien n'est reecrit, les entrees des autres worktrees seraient perdues.
+      Write-Warning "$ownersFile inaccessible, '$Branch' non mis a jour dans le registre : $($_.Exception.Message)"
+      return
     }
     $owners = @(& $Edit $owners)
     if (-not (Write-FileAtomic $ownersFile (ConvertTo-Json @($owners) -Depth 4))) {
@@ -175,13 +178,15 @@ function Test-PortBusy([int]$Port) {
 }
 
 # Cette methode permet de lire le pid du Rojo lance pour un worktree lorsqu'il tourne encore, sinon 0. Le fichier survit a un
-# redemarrage et Windows recycle les pid : seul un processus dont la commande ecrit dans le journal du worktree compte (#590).
-function Get-RojoPid([string]$ForSlug = $slug) {
+# redemarrage et Windows recycle les pid : seul un pwsh dont la commande ecrit dans le journal du worktree compte (#590).
+# Commande illisible (pwsh lance en administrateur) : suppose Rojo, sauf avec -Sure (avant de le tuer).
+function Get-RojoPid([string]$ForSlug = $slug, [switch]$Sure) {
   $file = Join-Path $runDir "$ForSlug.pid"
   if (-not (Test-Path $file)) { return 0 }
   $id = [int]("$(Get-Content $file -Raw)".Trim() -as [int])
-  if ($id -le 0) { return 0 }
+  if ($id -le 0 -or (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName -ne 'pwsh') { return 0 }
   $command = "$((Get-CimInstance Win32_Process -Filter "ProcessId = $id" -ErrorAction SilentlyContinue).CommandLine)"
+  if (-not $command) { return $(if ($Sure) { 0 } else { $id }) }
   $log = "\.run\$ForSlug.log'"
   if ($command -like '*rojo*serve*' -and $command.IndexOf($log, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $id }
   return 0
@@ -217,16 +222,17 @@ function Wait-Rojo([string]$Url) {
 # encore sur le port du slot. Renvoie $true si quelque chose a ete arrete.
 function Stop-Rojo([int]$Port) {
   $stopped = $false
-  $rojoPid = Get-RojoPid
-  if ($rojoPid) { taskkill /PID $rojoPid /T /F *> $null; $stopped = $true }
-  Remove-Item -Force -ErrorAction SilentlyContinue $pidFile
+  $rojoPid = Get-RojoPid -Sure
+  if ($rojoPid) { Invoke-Native { taskkill /PID $rojoPid /T /F *> $null }; $stopped = $true }
+  elseif (Test-RojoRunning) { Write-Warning "Processus $(Get-RojoPid) non identifiable (lance en administrateur ?) : non arrete." }
   if ($Port -gt 0) {
     $listeners = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
         Select-Object -ExpandProperty OwningProcess -Unique)
     foreach ($p in $listeners) {
-      if ((Get-Process -Id $p -ErrorAction SilentlyContinue).ProcessName -eq 'rojo') { taskkill /PID $p /T /F *> $null; $stopped = $true }
+      if ((Get-Process -Id $p -ErrorAction SilentlyContinue).ProcessName -eq 'rojo') { Invoke-Native { taskkill /PID $p /T /F *> $null }; $stopped = $true }
     }
   }
+  if ($stopped -or -not (Test-RojoRunning)) { Remove-Item -Force -ErrorAction SilentlyContinue $pidFile }
   return $stopped
 }
 
@@ -366,7 +372,7 @@ function Stop-RojoControlPid([string]$PidFile) {
   if (-not (Test-Path $PidFile)) { return }
   $old = [int](Get-Content $PidFile)
   $cmd = (Get-CimInstance Win32_Process -Filter "ProcessId = $old" -ErrorAction SilentlyContinue).CommandLine
-  if ($cmd -like '*control-server.luau*') { taskkill /PID $old /T /F *> $null }
+  if ($cmd -like '*control-server.luau*') { Invoke-Native { taskkill /PID $old /T /F *> $null } }
 }
 
 # Cette methode permet de demarrer le serveur de commande du plugin Rojo modifie (tools/rojo-plugin) lorsqu'il ne
@@ -384,7 +390,7 @@ function Start-RojoControl {
     if (-not ($lune -and (Test-Path $server))) { return }
     # Ancienne version (ou serveur bloque) encore lancee, par ce projet ou un autre : arretee avant d'en lancer une.
     @(Get-NetTCPConnection -LocalPort $controlPort -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique) |
-      Where-Object { (Get-Process -Id $_ -ErrorAction SilentlyContinue).ProcessName -eq 'lune' } | ForEach-Object { taskkill /PID $_ /T /F *> $null }
+      Where-Object { (Get-Process -Id $_ -ErrorAction SilentlyContinue).ProcessName -eq 'lune' } | ForEach-Object { $old = $_; Invoke-Native { taskkill /PID $old /T /F *> $null } }
     Stop-RojoControlPid $controlPidFile
     # Fichiers du serveur d'avant #589 (dans worktrees\.run) : arretes et retires une fois.
     $legacyPid = Join-Path $runDir 'rojo-control.pid'
@@ -562,8 +568,11 @@ function Reserve-Port {
     $n = 1
     while (($used -contains ($basePort + $n)) -or (Test-PortBusy ($basePort + $n))) { $n++ }
   }
-  New-Item -ItemType Directory -Force $runDir | Out-Null
-  Set-Content -Path $portFile -Value ($basePort + $n)
+  # Port inchange : fichier non reecrit, un autre agent peut etre en train de lister les ports reserves.
+  if ($known -ne $basePort + $n) {
+    New-Item -ItemType Directory -Force $runDir | Out-Null
+    if (-not (Write-FileAtomic $portFile "$($basePort + $n)")) { throw "$portFile occupe : port non reserve, relancer." }
+  }
   return @{ port = $basePort + $n; fresh = $known -le 0 }
 }
 
@@ -580,7 +589,7 @@ function New-Worktree {
     # Base locale en avance sur origin (commits pas encore pousses) : on part de la locale pour ne pas les perdre de vue.
     $start = $Base
     if ($hasOrigin -and (Test-Ref "refs/remotes/origin/$Base")) {
-      git -C $root merge-base --is-ancestor "origin/$Base" $Base 2>$null
+      Invoke-Native { git -C $root merge-base --is-ancestor "origin/$Base" $Base 2>$null }
       $localAhead = ($LASTEXITCODE -eq 0) -and ((git -C $root rev-parse $Base) -ne (git -C $root rev-parse "origin/$Base"))
       if ($localAhead) { Write-Warning "'$Base' local est en avance sur origin/$Base : branche creee depuis le local (penser a pousser $Base)." }
       else { $start = "origin/$Base" }
@@ -619,8 +628,8 @@ $Slot = $port - $basePort
 # Inscription une fois le worktree pret : un echec ne laisse pas d'entree orpheline dans le registre.
 if (-not $NoRegister) { Register-Owner }
 
-$rojoCode = $null
-if (-not $NoUp) {
+# Cette methode permet de demarrer le Rojo du worktree en arriere-plan lorsqu'il ne tourne pas, et d'enregistrer son pid.
+function Start-Rojo {
   if (-not (Test-RojoRunning)) {
     if (Test-PortBusy $port) { throw "Port $port deja pris par un autre processus : liberer le port ou relancer avec -Slot <autre>." }
     $rojo = (Get-Command rojo -ErrorAction SilentlyContinue).Source
@@ -629,6 +638,12 @@ if (-not $NoUp) {
       -ArgumentList '-NoProfile', '-NonInteractive', '-Command', "& '$rojo' serve default.project.json --port $port *> '$logFile'"
     Set-Content -Path $pidFile -Value $proc.Id
   }
+}
+
+$rojoCode = $null
+if (-not $NoUp) {
+  # Delegue et relecteur sur la meme branche : un seul lance Rojo, l'autre le trouve en route.
+  Invoke-Locked "csgo-rojo-$slug" 60 { Start-Rojo }
   $rojoCode = Wait-Rojo "http://localhost:$port/api/rojo"
 }
 

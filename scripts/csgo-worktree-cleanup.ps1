@@ -109,7 +109,7 @@ function Test-StudioHolderBusy([string]$Branch) {
 
 # Cette methode permet de lister les PR d'une branche (etat, commit de tete) lorsqu'il faut savoir si son travail est merge.
 function Get-BranchPrs([string]$Branch) {
-  $json = gh pr list --repo $repo --head $Branch --state all --json number,state,headRefOid 2>$null
+  $json = Invoke-Native { gh pr list --repo $repo --head $Branch --state all --json number,state,headRefOid 2>$null }
   if ($LASTEXITCODE -ne 0 -or -not $json) { return @() }
   @($json | ConvertFrom-Json)
 }
@@ -126,7 +126,7 @@ function Get-UnsafeReason([string]$Dir, [string]$Branch, $Prs) {
   }
   foreach ($pr in @($Prs | Where-Object { $_.state -eq 'MERGED' })) {
     if (-not $local) { break }
-    git -C $Dir cat-file -e "$($pr.headRefOid)^{commit}" 2>$null
+    Invoke-Native { git -C $Dir cat-file -e "$($pr.headRefOid)^{commit}" 2>$null }
     if ($LASTEXITCODE -ne 0) { continue }
     $inPr = @(git -C $Dir rev-list $pr.headRefOid)
     $local = @($local | Where-Object { $_ -notin $inPr })
@@ -135,10 +135,13 @@ function Get-UnsafeReason([string]$Dir, [string]$Branch, $Prs) {
   return "$($local.Count) commit(s) absents d'origin"
 }
 
+# Cette methode permet de mettre la sortie d'un programme sur une ligne lorsqu'on la journalise.
+function Format-NativeOutput($Lines) { (@($Lines | ForEach-Object { "$_".Trim() }) -ne '') -join ' ' }
+
 # Cette methode permet d'avancer le checkout principal sur origin/main lorsqu'il est en retard, pour que la tache planifiee
 # tourne avec les scripts merges ; journalise pourquoi c'est impossible (une semaine de retard sans trace, #811).
 function Update-MainCheckout {
-  if ([int](git -C $root rev-list --count "$mainBranch..origin/$mainBranch" 2>$null) -eq 0) { return }
+  if ([int](Invoke-Native { git -C $root rev-list --count "$mainBranch..origin/$mainBranch" 2>$null }) -eq 0) { return }
   # Commit de depart dans le message : -Once ne le repete pas pendant un blocage, mais journalise le blocage suivant.
   $at = git -C $root rev-parse --short $mainBranch
   $current = git -C $root branch --show-current
@@ -153,9 +156,9 @@ function Update-MainCheckout {
     Write-Log "MAJ $mainBranch SAUTEE ($at) : modifications non commitees dans le checkout principal ($files)" -Once
     return
   }
-  $out = git -C $root merge --ff-only --quiet "origin/$mainBranch" 2>&1
+  $out = Invoke-Native { git -C $root merge --ff-only --quiet "origin/$mainBranch" 2>&1 }
   if ($LASTEXITCODE -ne 0) {
-    Write-Log "MAJ $mainBranch IMPOSSIBLE ($at) en fast-forward : $((@($out | ForEach-Object { "$_".Trim() }) -ne '') -join ' ')" -Once
+    Write-Log "MAJ $mainBranch IMPOSSIBLE ($at) en fast-forward : $(Format-NativeOutput $out)" -Once
   }
 }
 
@@ -164,8 +167,9 @@ if (-not (Test-Path $ownersFile)) { return }
 $mutex = New-Object System.Threading.Mutex($false, 'Local\csgo-worktree-cleanup')
 if (-not $mutex.WaitOne(0)) { return }
 try {
-  git -C $root fetch origin --quiet 2>$null
-  if ($LASTEXITCODE -ne 0) { Write-Log "FETCH IMPOSSIBLE : origin/$mainBranch et les branches peuvent etre perimes" -Once }
+  $fetch = Invoke-Native { git -C $root fetch origin --quiet 2>&1 }
+  # Date dans le message : une ligne par jour de panne (-Once), pas une seule pour toutes les pannes.
+  if ($LASTEXITCODE -ne 0) { Write-Log "FETCH IMPOSSIBLE le $(Get-Date -Format 'dd/MM') : $(Format-NativeOutput $fetch)" -Once }
   # Scripts du checkout principal (dont celui-ci) a jour apres un merge : pris en compte des le -Remove ci-dessous, et pour
   # ce script au passage suivant.
   if (-not $DryRun) { Update-MainCheckout }
@@ -226,7 +230,7 @@ try {
       & $worktreeScript $branch -Remove *>&1 | Out-Null
       # PR mergee : la branche locale n'a plus d'usage (son travail est sur origin, verifie ci-dessus). Fermee sans merge : gardee.
       if ($delivered) {
-        git -C $root branch -D $branch *>&1 | Out-Null
+        Invoke-Native { git -C $root branch -D $branch *>&1 } | Out-Null
         if ($LASTEXITCODE -eq 0) { $why += ', branche locale supprimee' }
       }
       Write-Log "SUPPRIME $branch ($why)"

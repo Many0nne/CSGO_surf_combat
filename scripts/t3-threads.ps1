@@ -19,6 +19,8 @@ function Get-RealPython {
 function Invoke-T3Threads {
   $python = Get-RealPython
   if (-not $python) { return $null }
+  # Windows PowerShell 5.1 : une erreur de Python redirigee arreterait le script au lieu de renvoyer $null.
+  $ErrorActionPreference = 'Continue'
   $out = & $python -I (Join-Path $PSScriptRoot 't3_threads.py') @args 2>$null
   if ($LASTEXITCODE -ne 0) { return $null }
   return $out

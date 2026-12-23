@@ -124,6 +124,17 @@ Describe 'csgo-worktree.ps1 : entrees qui se chevauchent ou echouent' {
     @($entry.sessions) -contains 'S-c' | Should Be $true
   }
 
+  It 'registre sain mais verrouille par un autre programme : jamais remis a zero' {
+    $p = Get-SbPaths $sb 'feature/4-registre'
+    $before = Get-Content $p.Owners -Raw
+    $lock = [IO.File]::Open($p.Owners, 'Open', 'Read', 'None')
+    try { $r = Invoke-Wt $sb @('feature/4-verrou', '-NoUp', '-Slot', '607') 'S-c' } finally { $lock.Dispose() }
+    $r.Code | Should Be 0
+    $r.Output | Should Match 'inaccessible'
+    Get-Content $p.Owners -Raw | Should Be $before
+    @(Get-ChildItem "$($p.Owners).illisible-*" -Force).Count | Should Be 1
+  }
+
   Remove-Sandbox $sb
 }
 
@@ -196,6 +207,15 @@ Describe 'csgo-worktree.ps1 : creations simultanees (plusieurs agents)' {
     @($branches | Where-Object { $_ -notin $known }).Count | Should Be 0
   }
 
+  It 'deux agents sur la meme branche : un seul Rojo, pid enregistre valable' {
+    $same = @{ Args = @('feature/60-meme', '-Slot', '643'); Session = 'S-p1' }
+    $r = @(Invoke-WtParallel $sb @($same, $same))
+    @($r | Where-Object { $_.Code -ne 0 }).Count | Should Be 0
+    $rojos = @(Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe'" | Where-Object { $_.CommandLine -like "*$($sb.Root)*feature-60-meme.log*" })
+    $rojos.Count | Should Be 1
+    Get-Content (Get-SbPaths $sb 'feature/60-meme').Pid | Should Be "$($rojos[0].ProcessId)"
+  }
+
   Remove-Sandbox $sb
 }
 
@@ -233,6 +253,23 @@ Describe 'csgo-worktree.ps1 : Windows PowerShell 5.1 (#835)' {
     $r.Output | Should Match 'OK \(200\)'
     $r.Code | Should Be 0
     (Invoke-Wt $sb @('feature/10-ps5', '-Stop') '' 'powershell').Code | Should Be 0
+  }
+
+  It 'cree une branche depuis une base connue seulement d''origin' {
+    if (-not $hasPs5) { return }
+    Invoke-Git $sb.Repo push --quiet origin main:refs/heads/feature/base-distante | Out-Null
+    $r = Invoke-Wt $sb @('feature/12-base', '-Base', 'feature/base-distante', '-NoUp', '-Slot', '642') '' 'powershell'
+    $r.Code | Should Be 0
+    (Get-SbPaths $sb 'feature/12-base').Dir | Should Exist
+  }
+
+  It 'helper T3 en panne : la session est inscrite sans thread, sans erreur' {
+    if (-not $hasPs5) { return }
+    Set-FakeT3 $sb -Fail
+    # Une ligne sur la sortie d'erreur de Python suffisait a arreter le script.
+    Set-Content (Join-Path $sb.Repo 'scripts\t3_threads.py') 'import sys; sys.exit("panne")'
+    (Invoke-Wt $sb @('feature/12-base', '-NoUp') 'S-panne' 'powershell').Code | Should Be 0
+    @((Get-SbOwners $sb | Where-Object { $_.branch -eq 'feature/12-base' }).sessions) -contains 'S-panne' | Should Be $true
   }
 
   Remove-Sandbox $sb
@@ -683,6 +720,7 @@ c.execute("create table orchestration_v2_projection_threads (thread_id, payload_
 c.execute("create table orchestration_v2_projection_runs (thread_id, status, requested_at)")
 c.execute("create table orchestration_v2_projection_subagents (thread_id, status)")
 NOON = "2026-12-20T12:00:00.000Z"
+# Cette methode permet d'ajouter un thread settled a midi, avec son dernier run, lorsqu'un test veut connaitre son etat.
 def thread(tid, run_at, status="completed", unsettled=None):
     payload = {"settledOverride": "settled", "settledAt": NOON, "unsettledAt": unsettled}
     c.execute("insert into orchestration_v2_projection_threads values (?, ?)", (tid, json.dumps(payload)))

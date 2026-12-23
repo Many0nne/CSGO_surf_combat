@@ -4,6 +4,13 @@
 # Cette methode permet de calculer le nom de dossier d'une branche lorsqu'on cherche son worktree ou ses fichiers d'etat.
 function Get-Slug([string]$Branch) { $Branch -replace '[^A-Za-z0-9._-]', '-' }
 
+# Cette methode permet d'appeler un programme (git, gh, taskkill) dont on redirige les erreurs lorsque son echec est prevu :
+# sous Windows PowerShell 5.1, une ligne d'erreur redirigee arrete le script si ErrorActionPreference vaut Stop.
+function Invoke-Native([scriptblock]$Call) {
+  $ErrorActionPreference = 'Continue'
+  & $Call
+}
+
 # Cette methode permet d'executer une action sous un mutex du poste lorsque plusieurs agents lancent les scripts en meme
 # temps ; un detenteur tue ne bloque pas les suivants, et une attente trop longue leve une erreur.
 function Invoke-Locked([string]$MutexName, [int]$TimeoutSec, [scriptblock]$Action) {
@@ -42,10 +49,12 @@ function Write-FileAtomic([string]$File, [string]$Text) {
 }
 
 # Cette methode permet de lire le registre des worktrees (.owners.json) lorsqu'on doit l'enrichir ou nettoyer, chaque entree
-# ramenee a la forme { branch, sessions[], threads[] } (fichier absent ou vide, ancien format, PS 5.1) ; erreur s'il est illisible.
+# ramenee a la forme { branch, sessions[], threads[] } (fichier absent ou vide, ancien format, PS 5.1). Contenu abime : erreur
+# FormatException ; fichier seulement verrouille : l'erreur d'acces, a ne pas confondre (le contenu est sain).
 function Read-Owners([string]$File) {
   $parsed = $null
   for ($i = 1; ; $i++) {
+    $raw = $null
     try {
       if (-not (Test-Path $File)) { return }
       $raw = [IO.File]::ReadAllText($File)
@@ -54,7 +63,10 @@ function Read-Owners([string]$File) {
       break
     } catch {
       # Ecriture en cours par une ancienne version du script (non atomique) : second essai avant de conclure.
-      if ($i -ge 5) { throw "registre $File illisible : $($_.Exception.Message)" }
+      if ($i -ge 10) {
+        if ($null -eq $raw) { throw }
+        throw [FormatException]::new("registre $File illisible : $($_.Exception.Message)")
+      }
       Start-Sleep -Milliseconds 200
     }
   }
