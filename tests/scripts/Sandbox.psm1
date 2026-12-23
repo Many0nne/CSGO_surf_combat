@@ -7,7 +7,8 @@
   Les scripts calculent leur racine depuis leur propre emplacement : la copie ne touche ni worktrees\.owners.json, ni
   worktrees\.run, ni la tache planifiee du vrai checkout. Limites connues, a respecter dans les tests :
   - ports : le port de base 34872 est fige dans le script ; les tests qui demarrent un faux Rojo passent -Slot >= 600 ;
-  - mutex : les noms 'Local\csgo-studio-lock' et 'Local\csgo-worktree-cleanup' sont partages avec le vrai poste ;
+  - mutex : les noms 'Local\csgo-studio-lock', 'Local\csgo-worktree-cleanup', 'Local\csgo-worktree-create' et
+    'Local\csgo-worktree-registry' sont partages avec le vrai poste ;
   - plugin Rojo : le registre du serveur de commande est celui du bac a sable (ROJO_AUTOCONNECT_DIR), et le serveur
     lui-meme n'y est pas copie (tools\ absent) : -AcquireStudio n'arrete ni ne lance celui du poste. Mais il interroge
     le vrai /health (port 34870) et prend le mutex 'Local\rojo-autoconnect-control', partage avec le poste.
@@ -145,10 +146,18 @@ function Invoke-Wt($Sb, [string[]]$ArgList, [string]$Session, [string]$Shell = '
 }
 
 # Cette methode permet de lancer le nettoyage du bac a sable ; attend que le vrai nettoyage (meme mutex) ait fini s'il tourne.
+# Un second mutex, propre aux tests, met en file les nettoyages de plusieurs Invoke-Pester lances en parallele (-TestName).
 function Invoke-Cleanup($Sb, [string[]]$ArgList = @()) {
-  $m = New-Object System.Threading.Mutex($false, 'Local\csgo-worktree-cleanup')
-  try { [void]$m.WaitOne(120000); $m.ReleaseMutex() } catch [System.Threading.AbandonedMutexException] { $m.ReleaseMutex() } finally { $m.Dispose() }
-  Invoke-SandboxScript $Sb 'csgo-worktree-cleanup.ps1' $ArgList
+  $queue = New-Object System.Threading.Mutex($false, 'Local\csgo-tests-cleanup')
+  try { [void]$queue.WaitOne() } catch [System.Threading.AbandonedMutexException] { }
+  try {
+    $m = New-Object System.Threading.Mutex($false, 'Local\csgo-worktree-cleanup')
+    try { [void]$m.WaitOne(120000); $m.ReleaseMutex() } catch [System.Threading.AbandonedMutexException] { $m.ReleaseMutex() } finally { $m.Dispose() }
+    Invoke-SandboxScript $Sb 'csgo-worktree-cleanup.ps1' $ArgList
+  } finally {
+    $queue.ReleaseMutex()
+    $queue.Dispose()
+  }
 }
 
 # Cette methode permet de lancer plusieurs appels de csgo-worktree.ps1 en meme temps (courses entre agents) ;
@@ -184,6 +193,18 @@ function Start-Dummy($Sb) {
   $p = Start-Process ping -ArgumentList '-n', '900', '127.0.0.1' -WindowStyle Hidden -PassThru
   $Sb.Dummies.Add($p.Id)
   $p.Id
+}
+
+# Cette methode permet de simuler le Rojo d'une branche (processus vivant, pid enregistre) lorsqu'un test n'a pas besoin qu'il
+# reponde : meme ligne de commande que csgo-worktree.ps1, en commentaire, car c'est elle qui distingue Rojo d'un pid recycle.
+function Start-FakeRojo($Sb, [string]$Branch) {
+  $p = Get-SbPaths $Sb $Branch
+  $log = Join-Path $p.Run "$(Get-Slug $Branch).log"
+  $proc = Start-Process pwsh -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-NonInteractive', '-Command',
+    "Start-Sleep 900 # & '$(Join-Path $Sb.Bin 'rojo.ps1')' serve default.project.json --port $(Get-Content $p.Port) *> '$log'"
+  $Sb.Dummies.Add($proc.Id)
+  Set-Content $p.Pid $proc.Id
+  $proc.Id
 }
 
 # Cette methode permet de savoir si un processus tourne encore.
