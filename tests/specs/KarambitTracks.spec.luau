@@ -1,5 +1,6 @@
--- Garde-fou (#849) : les pistes exportées du karambit partent de l'Idle recalée, pas de l'ancienne. Un ancien générateur
--- relancé sans le report (assets/karambit_viewmodel/retarget/retarget.py) fait échouer ce test.
+-- Garde-fou (#849) : les pistes exportées du karambit partent de l'Idle recalée, pas de l'ancienne. Une piste d'ancienne Idle
+-- copiée dans export/ sans le report (assets/karambit_viewmodel/retarget/retarget.py) fait échouer ce test. Il ne voit
+-- pas un report oublié après un changement de retarget/source/ : `retarget.py --check` le dit.
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
 

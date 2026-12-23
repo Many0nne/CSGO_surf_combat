@@ -65,15 +65,15 @@ def groups():
 		sys.exit(f"lecture de ShopCatalog impossible : {getattr(err, 'stderr', None) or err}")
 	data = json.loads(run.stdout)
 	order = [r for r, _, _ in RARITIES]
-	cells = lambda weapon, content: [(r, weapon, a) for r in order for a in content.get(r, [])]
+	# une table Luau vide s'encode en liste, d'où le `or {}`
+	cells = lambda weapon, content: [(r, weapon, a) for r in order for a in (content or {}).get(r, [])]
 	out = []
 	for season in data["seasons"]:
-		content = [c for w in season["weapons"] for c in cells(w, season["skins"].get(w, {}))]
+		content = [c for w in season["weapons"] for c in cells(w, (season["skins"] or {}).get(w))]
 		if content:
 			out.append((season["name"], sorted(content, key=lambda c: order.index(c[0]))))
 	if not out:
 		sys.exit("aucune saison avec des skins dans ShopCatalog.SEASONS : aucune planche écrite")
-	# une table Luau vide s'encode en liste
 	for weapon, content in (data["reserve"] or {}).items():
 		if cells(weapon, content):
 			out.append((WEAPONS[weapon][2] + " · RÉSERVE", cells(weapon, content)))
@@ -149,7 +149,7 @@ def board(title, cells, path, skins):
 	print(path)
 
 
-# Cette méthode permet d'écrire les planches par caisse (ou par arme) dans le dossier donné.
+# Cette méthode permet d'écrire les planches par saison et par réserve (ou par arme) dans le dossier donné.
 def cmd_boards(args):
 	out = args[0]
 	os.makedirs(out, exist_ok=True)
