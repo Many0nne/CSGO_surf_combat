@@ -140,10 +140,14 @@ Script idempotent, à relancer au début de chaque tâche (PowerShell, depuis la
   son Rojo tant que son thread est actif ou qu'elle a écrit son transcript depuis moins de 30 min ; elle ne retient pas
   un worktree dont la PR est close (#718). Fermer ou archiver un thread ne supprime jamais rien à lui seul. Tâche
   planifiée (toutes les 10 min, à réinstaller sur un nouveau poste) : `scripts/install-cleanup-task.ps1`. À chaque passage, elle avance aussi le checkout principal sur `origin/main`
-  (fast-forward, seulement s'il est sur `main` sans modification).
-- Tests de limites des scripts (bac à sable jetable dans `%TEMP%`, faux `gh`/T3/Rojo, ~3 min, Windows seulement, hors CI) :
+  (fast-forward, seulement s'il est sur `main` sans modification). Une modification non commitée laissée dans le checkout
+  principal bloque cette avance, et la tâche tourne alors avec d'anciens scripts : la raison est dans
+  `worktrees/.cleanup.log` (`MAJ main SAUTEE`, #811).
+- Tests de limites des scripts (bac à sable jetable dans `%TEMP%`, faux `gh`/T3/Rojo, ~10 min, Windows seulement, hors CI) :
   `Import-Module Pester -RequiredVersion 3.4.0; Invoke-Pester tests/scripts`. À lancer après toute modification de
   `scripts/csgo-worktree*.ps1` ; un cas limite découvert devient un test dans `tests/scripts/worktree.Tests.ps1`.
+  Plus court (~5 min) : un `Invoke-Pester tests/scripts -TestName '<Describe>*'` par processus, en parallèle.
+  Ces scripts doivent aussi marcher sous Windows PowerShell 5.1 (`powershell -File`) : pas d'option propre à pwsh 7 (#835).
 
 ## Studio et Blender partagés
 

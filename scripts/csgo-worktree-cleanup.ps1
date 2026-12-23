@@ -14,7 +14,8 @@
   Le lien worktree -> threads vient du registre worktrees\.owners.json, rempli par csgo-worktree.ps1.
   Garde-fous de suppression : rien n'est supprime s'il reste des modifications non commitees, ou des commits
   absents d'origin (sauf ceux contenus dans une PR mergee, cas du squash-merge avec branche distante supprimee).
-  A chaque passage, le checkout principal est avance en fast-forward sur origin/main s'il est sur main sans modification.
+  A chaque passage, le checkout principal est avance en fast-forward sur origin/main s'il est sur main sans modification ;
+  sinon la raison est journalisee (branche, fichiers modifies, erreur de git).
   Lance toutes les 10 minutes par la tache planifiee "CSGO worktree cleanup" (install-cleanup-task.ps1) ;
   journal dans worktrees\.cleanup.log.
   Compte GitHub : GH_CONFIG_DIR est lu dans .claude\settings.local.json du checkout principal s'il y est declare.
@@ -31,6 +32,7 @@ $ownersFile = Join-Path $root 'worktrees\.owners.json'
 $logFile = Join-Path $root 'worktrees\.cleanup.log'
 $runDir = Join-Path $root 'worktrees\.run'
 . (Join-Path $PSScriptRoot 't3-threads.ps1')
+. (Join-Path $PSScriptRoot 'csgo-worktree-common.ps1')
 $worktreeScript = Join-Path $PSScriptRoot 'csgo-worktree.ps1'
 $repo = 'Many0nne/CSGO_surf_combat'
 $mainBranch = 'main'
@@ -133,22 +135,47 @@ function Get-UnsafeReason([string]$Dir, [string]$Branch, $Prs) {
   return "$($local.Count) commit(s) absents d'origin"
 }
 
+# Cette methode permet d'avancer le checkout principal sur origin/main lorsqu'il est en retard, pour que la tache planifiee
+# tourne avec les scripts merges ; journalise pourquoi c'est impossible (une semaine de retard sans trace, #811).
+function Update-MainCheckout {
+  if ([int](git -C $root rev-list --count "$mainBranch..origin/$mainBranch" 2>$null) -eq 0) { return }
+  # Commit de depart dans le message : -Once ne le repete pas pendant un blocage, mais journalise le blocage suivant.
+  $at = git -C $root rev-parse --short $mainBranch
+  $current = git -C $root branch --show-current
+  if ($current -ne $mainBranch) {
+    Write-Log "MAJ $mainBranch SAUTEE ($at) : checkout principal sur '$(if ($current) { $current } else { 'HEAD detachee' })'" -Once
+    return
+  }
+  $dirty = @(git -C $root status --porcelain --untracked-files=no | ForEach-Object { $_.Substring(3) })
+  if ($dirty) {
+    $files = ($dirty | Select-Object -First 5) -join ', '
+    if ($dirty.Count -gt 5) { $files += " et $($dirty.Count - 5) autre(s)" }
+    Write-Log "MAJ $mainBranch SAUTEE ($at) : modifications non commitees dans le checkout principal ($files)" -Once
+    return
+  }
+  $out = git -C $root merge --ff-only --quiet "origin/$mainBranch" 2>&1
+  if ($LASTEXITCODE -ne 0) {
+    Write-Log "MAJ $mainBranch IMPOSSIBLE ($at) en fast-forward : $((@($out | ForEach-Object { "$_".Trim() }) -ne '') -join ' ')" -Once
+  }
+}
+
 if (-not (Test-Path $ownersFile)) { return }
 # Tache planifiee et lancement manuel peuvent se chevaucher : une seule execution a la fois.
 $mutex = New-Object System.Threading.Mutex($false, 'Local\csgo-worktree-cleanup')
 if (-not $mutex.WaitOne(0)) { return }
 try {
   git -C $root fetch origin --quiet 2>$null
-  # Scripts du checkout principal (dont celui-ci) a jour apres un merge : fast-forward de main, seulement si le checkout
-  # est sur main sans modification suivie. Pris en compte des le -Remove ci-dessous, et pour ce script au passage suivant.
-  if (-not $DryRun -and (git -C $root branch --show-current) -eq $mainBranch -and -not (git -C $root status --porcelain --untracked-files=no)) {
-    git -C $root merge --ff-only --quiet "origin/$mainBranch" *>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0) { Write-Log "MAJ $mainBranch impossible en fast-forward (checkout principal diverge d'origin/$mainBranch)" -Once }
+  if ($LASTEXITCODE -ne 0) { Write-Log "FETCH IMPOSSIBLE : origin/$mainBranch et les branches peuvent etre perimes" -Once }
+  # Scripts du checkout principal (dont celui-ci) a jour apres un merge : pris en compte des le -Remove ci-dessous, et pour
+  # ce script au passage suivant.
+  if (-not $DryRun) { Update-MainCheckout }
+  try { $owners = @(Read-Owners $ownersFile) } catch {
+    Write-Log "REGISTRE ILLISIBLE (.owners.json), rien n'est touche : $($_.Exception.Message)" -Once
+    return
   }
-  $owners = @(Get-Content $ownersFile -Raw | ConvertFrom-Json)
   foreach ($entry in $owners) {
     $branch = $entry.branch
-    $slug = $branch -replace '[^A-Za-z0-9._-]', '-'
+    $slug = Get-Slug $branch
     $dir = Join-Path $root "worktrees\csgo-$slug"
 
     # Threads connus, completes par les sessions resolues depuis (session lancee avant la creation de son thread).
@@ -180,8 +207,11 @@ try {
       # existant) : Rojo garde tant qu'elle travaille. Elle ne retient pas un worktree dont la PR est close (#718).
       if (Test-StudioHolderBusy $branch) { continue }
       if ($DryRun) { Write-Host "A ARRETER $branch"; continue }
-      & $worktreeScript $branch -Stop *>&1 | Out-Null
-      Write-Log "ARRETE $branch (threads termines, PR non mergee)"
+      # Un refus (dossier d'une autre branche de meme slug) ne doit pas interrompre le nettoyage des suivantes.
+      try {
+        & $worktreeScript $branch -Stop *>&1 | Out-Null
+        Write-Log "ARRETE $branch (threads termines, PR non mergee)"
+      } catch { Write-Log "ECHEC $branch : $($_.Exception.Message)" -Once }
       continue
     }
 

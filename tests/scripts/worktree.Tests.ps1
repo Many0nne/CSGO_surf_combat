@@ -91,6 +91,14 @@ Describe 'csgo-worktree.ps1 : entrees qui se chevauchent ou echouent' {
     (Get-SbPaths $sb 'feature/a-b').Dir | Should Exist
   }
 
+  It 'deux branches au meme slug : -Stop et -RegisterThread de l''une ne touchent pas au Rojo ni au registre de l''autre' {
+    $rojo = Start-FakeRojo $sb 'feature/a-b'
+    (Invoke-Wt $sb @('feature-a/b', '-Stop')).Code | Should Not Be 0
+    (Invoke-Wt $sb @('feature-a/b', '-RegisterThread', 'T-c')).Code | Should Not Be 0
+    Test-Alive $rojo | Should Be $true
+    @(Get-SbOwners $sb | Where-Object { $_.branch -eq 'feature-a/b' }).Count | Should Be 0
+  }
+
   It 'une creation qui echoue (base inexistante) ne laisse ni port reserve ni entree au registre' {
     $r = Invoke-Wt $sb @('feature/3-base', '-Base', 'nexistepas', '-NoUp', '-Slot', '603') 'S-c'
     $r.Code | Should Not Be 0
@@ -105,6 +113,15 @@ Describe 'csgo-worktree.ps1 : entrees qui se chevauchent ou echouent' {
     $r = Invoke-Wt $sb @('feature/4-registre', '-NoUp', '-Slot', '604') 'S-c'
     $r.Code | Should Be 0
     $p.Dir | Should Exist
+  }
+
+  It 'registre illisible : l''ancien contenu est mis de cote, et la session inscrite dans un registre neuf' {
+    $p = Get-SbPaths $sb 'feature/4-registre'
+    $kept = @(Get-ChildItem "$($p.Owners).illisible-*" -Force)
+    $kept.Count | Should Be 1
+    Get-Content $kept[0].FullName -Raw | Should Match 'feature/x'
+    $entry = Get-SbOwners $sb | Where-Object { $_.branch -eq 'feature/4-registre' }
+    @($entry.sessions) -contains 'S-c' | Should Be $true
   }
 
   Remove-Sandbox $sb
@@ -204,6 +221,23 @@ Describe 'csgo-worktree.ps1 : pid recycle par Windows (apres un redemarrage)' {
   Remove-Sandbox $sb
 }
 
+# Issue #835 : « Rojo ne repond pas » alors qu'il repondait. Lance par `powershell -File`, le script prenait toute reponse HTTP
+# pour une absence de reponse (option d'Invoke-WebRequest absente de Windows PowerShell 5.1).
+Describe 'csgo-worktree.ps1 : Windows PowerShell 5.1 (#835)' {
+  $sb = New-Sandbox
+  $hasPs5 = [bool](Get-Command powershell -ErrorAction SilentlyContinue)
+
+  It 'demarre Rojo et voit sa reponse 200' {
+    if (-not $hasPs5) { return }
+    $r = Invoke-Wt $sb @('feature/10-ps5', '-Slot', '640') '' 'powershell'
+    $r.Output | Should Match 'OK \(200\)'
+    $r.Code | Should Be 0
+    (Invoke-Wt $sb @('feature/10-ps5', '-Stop') '' 'powershell').Code | Should Be 0
+  }
+
+  Remove-Sandbox $sb
+}
+
 Describe 'csgo-worktree.ps1 : verrou Studio' {
   $sb = New-Sandbox
   Set-FakeT3 $sb -Sessions @{ 'S-a' = 'T-a'; 'S-b' = 'T-b' } -Threads @{ 'T-a' = 'active'; 'T-b' = 'active' }
@@ -211,9 +245,9 @@ Describe 'csgo-worktree.ps1 : verrou Studio' {
   $b = Get-SbPaths $sb 'feature/7-studio-b'
   Invoke-Wt $sb @('feature/7-studio-a', '-NoUp', '-Slot', '606') 'S-a' | Out-Null
   Invoke-Wt $sb @('feature/7-studio-b', '-NoUp', '-Slot', '607') 'S-b' | Out-Null
-  # Rojo simule par un processus vivant : seul le pid compte pour le verrou.
-  $rojoA = Start-Dummy $sb; Set-Content $a.Pid $rojoA
-  $rojoB = Start-Dummy $sb; Set-Content $b.Pid $rojoB
+  # Rojo simule par un processus vivant qui a sa ligne de commande.
+  $rojoA = Start-FakeRojo $sb 'feature/7-studio-a'
+  Start-FakeRojo $sb 'feature/7-studio-b' | Out-Null
 
   It 'reserve Studio pour la premiere branche' {
     (Invoke-Wt $sb @('feature/7-studio-a', '-AcquireStudio')).Code | Should Be 0
@@ -242,8 +276,16 @@ Describe 'csgo-worktree.ps1 : verrou Studio' {
 
   It 'reprend le verrou quand les threads du detenteur sont termines' {
     Set-FakeT3 $sb -Sessions @{ 'S-a' = 'T-a'; 'S-b' = 'T-b' } -Threads @{ 'T-a' = 'active'; 'T-b' = 'settled' }
-    $rojoA2 = Start-Dummy $sb; Set-Content $a.Pid $rojoA2
+    Start-FakeRojo $sb 'feature/7-studio-a' | Out-Null
     (Invoke-Wt $sb @('feature/7-studio-a', '-AcquireStudio')).Code | Should Be 0
+  }
+
+  It 'reprend le verrou quand le pid du Rojo detenteur a ete recycle par un autre processus' {
+    Set-FakeT3 $sb -Sessions @{ 'S-a' = 'T-a'; 'S-b' = 'T-b' } -Threads @{ 'T-a' = 'active'; 'T-b' = 'active' }
+    Set-Content $a.Pid (Start-Dummy $sb)
+    $r = Invoke-Wt $sb @('feature/7-studio-b', '-AcquireStudio')
+    $r.Code | Should Be 0
+    $r.Output | Should Match 'Rojo arrete'
   }
 
   It 'un verrou illisible est considere comme libre' {
@@ -310,6 +352,18 @@ Describe 'control-server.luau : une cible par place' {
 
   It 'annonce la version 3 du protocole' { (Get-Control '/health').Body | Should Be 'rojo-control 3' }
 
+  It 'csgo-worktree.ps1 lit cette version sous Windows PowerShell 5.1 comme sous pwsh (#835)' {
+    # Fonction extraite du script : lancer -AcquireStudio en entier interrogerait le vrai serveur du poste (port 34870).
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'scripts\csgo-worktree.ps1'), [ref]$null, [ref]$null)
+    $fn = $ast.Find({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Get-RojoControlVersion' }, $true)
+    $file = Join-Path $sb.Root 'version.ps1'
+    Set-Content $file "`$controlPort = $port`n$($fn.Extent.Text)`nGet-RojoControlVersion"
+    foreach ($shell in 'pwsh', 'powershell') {
+      if (-not (Get-Command $shell -ErrorAction SilentlyContinue)) { continue }
+      & $shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $file | Should Be '3'
+    }
+  }
+
   It 'sert a chaque place la cible de son projet' {
     ((Get-Control '/v3/target?placeId=91817475928288').Body | ConvertFrom-Json).port | Should Be '34880'
     ((Get-Control '/v3/target?placeId=88580736516669').Body | ConvertFrom-Json).port | Should Be '34901'
@@ -371,8 +425,7 @@ Describe 'csgo-worktree-cleanup.ps1 : decisions' {
   foreach ($k in 'act', 'fin', 'mrg', 'unp', 'clo', 'off') {
     Invoke-Wt $sb @("feature/8-$k", '-NoUp', '-Slot', "$slot") "S-$k" | Out-Null
     $slot++
-    $pidOf[$k] = Start-Dummy $sb
-    Set-Content (Get-SbPaths $sb "feature/8-$k").Pid $pidOf[$k]
+    $pidOf[$k] = Start-FakeRojo $sb "feature/8-$k"
   }
   $shaMrg = Add-SbCommit $sb 'feature/8-mrg' -Push
   $shaUnp = Add-SbCommit $sb 'feature/8-unp' -Push
@@ -456,12 +509,11 @@ Describe 'csgo-worktree-cleanup.ps1 : verrou Studio tenu pendant le nettoyage (#
   }
   $relu = Get-SbPaths $sb 'feature/9-relu'
   $rel = Get-SbPaths $sb 'feature/9-relance'
-  $neuve = Get-SbPaths $sb 'feature/9-neuve'
   Invoke-Wt $sb @('feature/9-relu', '-NoUp', '-Slot', '630') 'S-del' | Out-Null
   Invoke-Wt $sb @('feature/9-relance', '-NoUp', '-Slot', '631') 'S-old' | Out-Null
   Invoke-Wt $sb @('feature/9-autre', '-NoUp', '-Slot', '632') 'S-oth' | Out-Null
-  $rojoRelu = Start-Dummy $sb; Set-Content $relu.Pid $rojoRelu
-  Set-Content (Get-SbPaths $sb 'feature/9-autre').Pid (Start-Dummy $sb)
+  $rojoRelu = Start-FakeRojo $sb 'feature/9-relu'
+  Start-FakeRojo $sb 'feature/9-autre' | Out-Null
 
   # 'active' cote faux T3 = tout thread non settled, au travail ou au repos (idle, completed), comme dans t3_threads.py.
   It 'verrou pris par une session non inscrite dont le thread travaille : Rojo et verrou survivent au nettoyage' {
@@ -483,7 +535,7 @@ Describe 'csgo-worktree-cleanup.ps1 : verrou Studio tenu pendant le nettoyage (#
   }
 
   It 'la session qui tient le verrou le deplace sur une autre de ses branches' {
-    $script:rojoRel = Start-Dummy $sb; Set-Content $rel.Pid $script:rojoRel
+    $script:rojoRel = Start-FakeRojo $sb 'feature/9-relance'
     $r = Invoke-Wt $sb @('feature/9-relance', '-AcquireStudio') 'S-oth'
     $r.Code | Should Be 0
     (Get-Content $rel.Lock -Raw | ConvertFrom-Json).branch | Should Be 'feature/9-relance'
@@ -519,7 +571,7 @@ Describe 'csgo-worktree-cleanup.ps1 : verrou Studio tenu pendant le nettoyage (#
   It 'session inscrite pas encore rattachee a son thread, transcript recent : Rojo garde' {
     Invoke-Wt $sb @('feature/9-neuve', '-NoUp', '-Slot', '633') 'S-neuve' | Out-Null
     Invoke-Wt $sb @('feature/9-neuve', '-RegisterThread', 'T-del') | Out-Null
-    $rojoNeuve = Start-Dummy $sb; Set-Content $neuve.Pid $rojoNeuve
+    $rojoNeuve = Start-FakeRojo $sb 'feature/9-neuve'
     Set-SbTranscript $sb 'S-neuve' 0
     Invoke-Cleanup $sb | Out-Null
     Test-Alive $rojoNeuve | Should Be $true
@@ -529,7 +581,7 @@ Describe 'csgo-worktree-cleanup.ps1 : verrou Studio tenu pendant le nettoyage (#
     $term = Get-SbPaths $sb 'feature/9-terminal'
     Invoke-Wt $sb @('feature/9-terminal', '-NoUp', '-Slot', '634') 'S-term' | Out-Null
     Set-SbTranscript $sb 'S-term' 120
-    $rojoTerm = Start-Dummy $sb; Set-Content $term.Pid $rojoTerm
+    $rojoTerm = Start-FakeRojo $sb 'feature/9-terminal'
     (Invoke-Wt $sb @('feature/9-terminal', '-AcquireStudio') 'S-fin').Code | Should Be 0
     $sha = Add-SbCommit $sb 'feature/9-terminal' -Push
     Set-FakeGh $sb -Prs @{ 'feature/9-terminal' = @(@{ number = 9; state = 'MERGED'; headRefOid = $sha }) }
@@ -542,7 +594,7 @@ Describe 'csgo-worktree-cleanup.ps1 : verrou Studio tenu pendant le nettoyage (#
   It 'PR mergee, threads inscrits termines : le detenteur du verrou au travail ne retient pas le worktree' {
     $liv = Get-SbPaths $sb 'feature/9-livree'
     Invoke-Wt $sb @('feature/9-livree', '-NoUp', '-Slot', '635') 'S-del' | Out-Null
-    Set-Content $liv.Pid (Start-Dummy $sb)
+    Start-FakeRojo $sb 'feature/9-livree' | Out-Null
     (Invoke-Wt $sb @('feature/9-livree', '-AcquireStudio') 'S-rev').Code | Should Be 0
     $sha = Add-SbCommit $sb 'feature/9-livree' -Push
     Set-FakeGh $sb -Prs @{ 'feature/9-livree' = @(@{ number = 10; state = 'MERGED'; headRefOid = $sha }) }
@@ -563,4 +615,103 @@ Describe 'csgo-worktree-cleanup.ps1 : verrou Studio tenu pendant le nettoyage (#
   }
 
   Remove-Sandbox $sb
+}
+
+# Issue #811 : la tache planifiee a tourne une semaine avec d'anciens scripts, main n'etant plus avancee sans que rien ne le
+# dise (CLAUDE.md modifie dans le checkout principal).
+Describe 'csgo-worktree-cleanup.ps1 : avance de main (#811)' {
+  $sb = New-Sandbox
+  $p = Get-SbPaths $sb 'feature/11-merge'
+  Invoke-Wt $sb @('feature/11-merge', '-NoUp', '-Slot', '641') 'S-m' | Out-Null
+  # Cette methode permet de simuler un merge sur origin/main lorsque le checkout principal doit avoir du retard ; renvoie le sha.
+  function Add-SbMerge([string]$File) {
+    $sha = Add-SbCommit $sb 'feature/11-merge' $File
+    Invoke-Git $p.Dir push --quiet origin HEAD:main | Out-Null
+    $sha
+  }
+  # Cette methode permet de lire le commit de main dans le checkout principal du bac a sable.
+  function Get-SbMain { "$(Invoke-Git $sb.Repo rev-parse main)".Trim() }
+
+  It 'checkout propre : main avancee sur origin/main, rien au journal' {
+    $sha = Add-SbMerge 'a.txt'
+    (Invoke-Cleanup $sb).Code | Should Be 0
+    Get-SbMain | Should Be $sha
+    $p.Log | Should Not Exist
+  }
+
+  It 'fichier suivi modifie : main reste en place, le journal dit pourquoi une seule fois' {
+    $before = Get-SbMain
+    Add-SbMerge 'b.txt' | Out-Null
+    Add-Content (Join-Path $sb.Repo 'default.project.json') ' '
+    Invoke-Cleanup $sb | Out-Null
+    Invoke-Cleanup $sb | Out-Null
+    Get-SbMain | Should Be $before
+    @(Get-Content $p.Log | Where-Object { $_ -match 'MAJ main SAUTEE.*default\.project\.json' }).Count | Should Be 1
+    Invoke-Git $sb.Repo checkout -- default.project.json | Out-Null
+  }
+
+  It 'fichier non suivi que le merge ecraserait : l''erreur de git est journalisee' {
+    Set-Content (Join-Path $sb.Repo 'b.txt') 'local'
+    Invoke-Cleanup $sb | Out-Null
+    Get-Content $p.Log -Raw | Should Match 'MAJ main IMPOSSIBLE.*b\.txt'
+    Remove-Item (Join-Path $sb.Repo 'b.txt')
+  }
+
+  It 'checkout principal sur une autre branche : journalise, puis main rattrapee au retour' {
+    Invoke-Git $sb.Repo checkout --quiet -b essai | Out-Null
+    Invoke-Cleanup $sb | Out-Null
+    Get-Content $p.Log -Raw | Should Match "MAJ main SAUTEE.*sur 'essai'"
+    Invoke-Git $sb.Repo checkout --quiet main | Out-Null
+    Invoke-Cleanup $sb | Out-Null
+    Get-SbMain | Should Be "$(Invoke-Git $sb.Repo rev-parse origin/main)".Trim()
+  }
+
+  Remove-Sandbox $sb
+}
+
+# Issue #811 : le vrai t3_threads.py (les autres tests utilisent un faux), sur une base T3 v2 fabriquee.
+Describe 't3_threads.py : thread settled puis relance (#811)' {
+  $userHome = Join-Path ([IO.Path]::GetTempPath()) "csgo-t3-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+  New-Item -ItemType Directory -Force (Join-Path $userHome '.t3\userdata') | Out-Null
+  $scripts = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'scripts'
+  . (Join-Path $scripts 't3-threads.ps1')
+  $build = Join-Path $userHome 'base.py'
+  Set-Content $build @'
+import json, sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute("create table orchestration_v2_projection_threads (thread_id, payload_json)")
+c.execute("create table orchestration_v2_projection_runs (thread_id, status, requested_at)")
+c.execute("create table orchestration_v2_projection_subagents (thread_id, status)")
+NOON = "2026-12-20T12:00:00.000Z"
+def thread(tid, run_at, status="completed", unsettled=None):
+    payload = {"settledOverride": "settled", "settledAt": NOON, "unsettledAt": unsettled}
+    c.execute("insert into orchestration_v2_projection_threads values (?, ?)", (tid, json.dumps(payload)))
+    if run_at:
+        c.execute("insert into orchestration_v2_projection_runs values (?, ?, ?)", (tid, status, run_at))
+thread("fini", "2026-12-20T11:00:00.000Z")
+thread("sans-run", None)
+thread("relance", "2026-12-20T12:30:00.000Z")
+thread("en-cours", "2026-12-20T11:00:00.000Z", "running")
+thread("rouvert", "2026-12-20T11:00:00.000Z", unsettled="2026-12-20T12:30:00.000Z")
+c.commit()
+'@
+  & (Get-RealPython) -I $build (Join-Path $userHome '.t3\userdata\statev2.sqlite')
+  # Path.home() suit USERPROFILE : le helper lit la base fabriquee, jamais celle du poste.
+  $saved = $env:USERPROFILE
+  try {
+    $env:USERPROFILE = $userHome
+    $states = Invoke-T3Threads status fini sans-run relance en-cours rouvert | ConvertFrom-Json
+  } finally { $env:USERPROFILE = $saved }
+
+  It 'relance entre deux runs (run demande apres settledAt, termine) : actif' { $states.relance | Should Be 'active' }
+  It 'pas de run depuis : toujours settled' {
+    $states.fini | Should Be 'settled'
+    $states.'sans-run' | Should Be 'settled'
+  }
+  It 'run en cours ou rouvert a la main : actif' {
+    $states.'en-cours' | Should Be 'active'
+    $states.rouvert | Should Be 'active'
+  }
+
+  Remove-Item -Recurse -Force $userHome -ErrorAction SilentlyContinue
 }

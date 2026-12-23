@@ -66,7 +66,8 @@ def has_live_work_v2(conn, thread_id):
 
 def status_v2(conn, thread_id):
     """Cette methode permet de connaitre l'etat d'un thread dans la base v2 ;
-    un thread settled puis rouvert (unsettledAt posterieur) redevient actif. None si le thread y est absent."""
+    un thread settled puis rouvert (unsettledAt posterieur) ou relance (run demande depuis) redevient actif.
+    None si le thread y est absent."""
     row = conn.execute(
         "select payload_json from orchestration_v2_projection_threads where thread_id = ?", (thread_id,)
     ).fetchone()
@@ -81,7 +82,12 @@ def status_v2(conn, thread_id):
         return "active"
     settled_at = t.get("settledAt")
     unsettled_at = t.get("unsettledAt")
-    if t.get("settledOverride") == "settled" and settled_at and (not unsettled_at or unsettled_at <= settled_at):
+    # T3 n'a pas toujours rempli unsettledAt a la relance (vu a partir du 22/12/2026) : le dernier run demande compte aussi (#811).
+    last_run = conn.execute(
+        "select max(requested_at) from orchestration_v2_projection_runs where thread_id = ?", (thread_id,)
+    ).fetchone()[0]
+    reopened = any(at and settled_at and at > settled_at for at in (unsettled_at, last_run))
+    if t.get("settledOverride") == "settled" and settled_at and not reopened:
         return "settled"
     return "active"
 
