@@ -28,7 +28,8 @@ CE QUE TU DOIS GARDER FIDÈLE AU JEU (Roblox interdit les miniatures trompeuses)
     le long des contours, lunette noire à bagues dorées ;
   - couteau M9 « CUIR DE CORDOUE » (skin légendaire) : lame dorée peinte d'un paon, de grenades et de rinceaux, garde
     dorée à anneau, manche en cuir rouge gaufré à losanges dorés ;
-  - couteau Ka-Bar « d'origine » : lame noire, manche à rondelles de cuir brun.
+  - couteau M9 « d'origine » (sans skin) : lame d'acier gris à dos cranté et lumière oblongue près de la pointe,
+    garde en acier, manche gris quadrillé, exactement comme sur l'image 02-arme-m9-origine.
 - Le décor : toits de béton blanc cassé à bande bleu clair, tôle, grue jaune, ciel de crépuscule bleu nuit étoilé,
   soleil bas blanc chaud sur l'horizon, mer de nuages rosée en contrebas. Tu peux inventer un cadrage ou un coin de toit,
   mais il doit ressembler à ce décor.
@@ -59,7 +60,7 @@ par une quand je te le dis.
 | Fichier | Contenu |
 |---|---|
 | `01-personnage-*` | Le personnage du jeu (face, trois-quarts, profil, dos), tenue de l'AWP en l'air, tenue du couteau |
-| `02-arme-*` | AWP CISELURE, AWP d'origine, M9 CUIR DE CORDOUE, Ka-Bar d'origine |
+| `02-arme-*` | AWP CISELURE, AWP d'origine, M9 CUIR DE CORDOUE, M9 d'origine (rendu Blender sur fond uni, pas une capture du jeu) |
 | `03-vue-subjective-*` | Bras du joueur et arme en vue subjective (AWP CISELURE, M9 CUIR DE CORDOUE) |
 | `04-*` | Map Dizzy (toit au-dessus des nuages), ciel du couchant |
 
