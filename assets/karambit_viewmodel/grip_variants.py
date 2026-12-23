@@ -160,7 +160,7 @@ def explore():
 
 def played(rig, name, frame):
 	"""Cette méthode permet de donner le couteau et l'avant-bras d'une piste exportée, tels que Roblox les joue à une image."""
-	anim = json.load(open(os.path.join(HERE, "export", f"anim_{name}.json"), encoding="utf-8"))
+	anim = json.load(open(os.path.join(HERE, "retarget", "source", f"anim_{name}.json"), encoding="utf-8"))
 	p = rig.forward(ea.roblox_at(anim["frames"], frame / ea.FPS))
 	return p["Handle"], p["RightLowerArm"]
 

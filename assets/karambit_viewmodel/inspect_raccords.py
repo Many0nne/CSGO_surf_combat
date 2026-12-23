@@ -5,8 +5,9 @@
 """Raccords de l'Inspect du Karambit (#695, après S3) : post-traitement de la piste publiée en S3.
 
 Entrée : la piste publiée en S3, lue dans git (`git show 45b556af:assets/karambit_viewmodel/export/anim_Inspect.json`),
-jamais `export/anim_Inspect.json`, qui est la sortie de ce script.
-Sortie : `export/anim_Inspect.json` (format make_rbxm), ou le chemin donné.
+jamais `retarget/source/anim_Inspect.json`, qui est la sortie de ce script.
+Sortie : `retarget/source/anim_Inspect.json` (format make_rbxm, ancienne Idle), ou le chemin donné ; la piste en jeu
+`export/anim_Inspect.json` s'obtient ensuite par `retarget/retarget.py` (#849).
 
   uv run assets/karambit_viewmodel/inspect_raccords.py build [<sortie.json>]
   uv run assets/karambit_viewmodel/inspect_raccords.py check [<piste.json>]
@@ -41,7 +42,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 BASE_REV = "45b556af"  # S3 : cinq pistes publiées (anim_Inspect id 100773559819296)
 BASE_PATH = "assets/karambit_viewmodel/export/anim_Inspect.json"
-OUT_DEFAULT = os.path.join(HERE, "export", "anim_Inspect.json")
+OUT_DEFAULT = os.path.join(HERE, "retarget", "source", "anim_Inspect.json")
 H = 0.25  # quart d'image
 FPS = 30.0
 
@@ -429,6 +430,7 @@ def write(pose, path):
 	with open(path, "w", encoding="utf-8") as fh:
 		json.dump(anim, fh)
 	print(path, len(frames), "clés", f"{frames[-1]['t']:.3f} s")
+	print("piste sur l'ancienne Idle : lancer ensuite retarget/retarget.py pour mettre export/ à jour (#849)")
 
 
 def check(path):
@@ -436,7 +438,7 @@ def check(path):
 	seuils de la prise (lame dans le bras, coupe et coude dans le cadre), vitesses du couteau et plus grand saut d'un
 	quart d'image au suivant par tronçon."""
 	anim = json.load(open(path, encoding="utf-8"))
-	idle = json.load(open(os.path.join(HERE, "export", "anim_Idle.json"), encoding="utf-8"))
+	idle = json.load(open(os.path.join(HERE, "retarget", "source", "anim_Idle.json"), encoding="utf-8"))
 	end = anim["frames"][-1]["t"] * FPS
 	ts = [f["t"] for f in anim["frames"]]
 	pi = at.played_anim(RIG, idle, 0.0)

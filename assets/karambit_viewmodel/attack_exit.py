@@ -465,7 +465,7 @@ def build(track, joint_json, out_dir):
 	json.dump(anim, open(os.path.join(out_dir, f"anim_{track}.json"), "w", encoding="utf-8"))
 	print(track, len(frames), "clés, durée", frames[-1]["t"], "s, marqueurs", anim["markers"])
 	at.check(track, rig, g, anim, fits, out_dir)
-	rows = mesure(track, os.path.join(out_dir, f"anim_{track}.json"), os.path.join(HERE, "export", f"anim_{track}.json"))
+	rows = mesure(track, os.path.join(out_dir, f"anim_{track}.json"), os.path.join(HERE, "retarget", "source", f"anim_{track}.json"))
 	json.dump(rows, open(os.path.join(out_dir, f"ecran_{track}.json"), "w", encoding="utf-8"), indent=1)
 
 
@@ -644,7 +644,7 @@ def build_stab(out_dir, redo=True):
 	os.makedirs(out_dir, exist_ok=True)
 	pose, rig = stab_model(redo)
 	g = gv.Grip(os.environ["KNIFE_POINTS"])
-	pub = json.load(open(os.path.join(HERE, "export", "anim_Stab.json"), encoding="utf-8"))
+	pub = json.load(open(os.path.join(HERE, "retarget", "source", "anim_Stab.json"), encoding="utf-8"))
 	# clés : celles de la piste publiée (aller validé), plus les quarts d'image de la redescente
 	keys = sorted({round(f["t"] * at.FPS, 4) for f in pub["frames"]} | {round(STAB["down"] + 0.25 * i, 2) for i in range(int((STAB["rest_at"] - STAB["down"]) / 0.25) + 1)})
 	frames = []
@@ -656,7 +656,7 @@ def build_stab(out_dir, redo=True):
 	path = os.path.join(out_dir, "anim_Stab.json")
 	json.dump(anim, open(path, "w", encoding="utf-8"))
 	print("Stab", len(frames), "clés, durée", frames[-1]["t"], "s, marqueurs", anim["markers"])
-	rows = mesure("Stab", path, os.path.join(HERE, "export", "anim_Stab.json"))
+	rows = mesure("Stab", path, os.path.join(HERE, "retarget", "source", "anim_Stab.json"))
 	json.dump(rows, open(os.path.join(out_dir, "ecran_Stab.json"), "w", encoding="utf-8"), indent=1)
 	worst = {
 		"anneau": max(r["a"]["anneau_hors"] for r in rows),

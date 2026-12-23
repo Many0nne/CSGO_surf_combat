@@ -841,14 +841,14 @@ Equip (`inspect_track.py`), plus une **Idle** (`inspect_track.py idle`). Mesures
 ### Raccords de l'Inspect (13/12, `inspect_raccords.py`)
 
 L'Inspect en jeu est un **post-traitement de la piste S3** (`git show 45b556af:…/export/anim_Inspect.json`), écrit
-dans `export/anim_Inspect.json` : raccord R1 (18 → 24, Bézier sur SO(3) et l'anneau, vitesses reprises aux bouts),
+dans `retarget/source/anim_Inspect.json` (puis reporté, #849) : raccord R1 (18 → 24, Bézier sur SO(3) et l'anneau, vitesses reprises aux bouts),
 rotation de la lame présentée **jusqu'à la tranche** (204 → 213, aux angles à l'écran de la réf.), tour autour de
 l'index **dans le plan du couteau** (par la tranche à 217-218 comme la réf.), retour au repos d'un seul profil (bras
 parti à 221, couteau à 222) **au rythme du poing de la réf.**, repos à 238, piste de 8,000 s (S3 : 7,833 s). Publiée
 le 13/12 (id `116985120482300`, `export/ids.json`) et branchée par `install_anims.luau` ; vérifiée en jeu (fin sur
 l'Idle sans saut, coup qui la coupe en fondu, `DebugPlaytest` 9/9). Mesures, vidéos :
 `worktrees/.briefs/karambit-695-inspect-raccords`, `karambit-695-inspect-r2-tranche` (`etape2`, `etape3`).
-Republier : `inspect_raccords.py build`, `make_rbxm.luau … Inspect`, `publish.sh … Karambit_ Inspect`, puis
+Republier : `inspect_raccords.py build`, `retarget/retarget.py`, `make_rbxm.luau … Inspect`, `publish.sh … Karambit_ Inspect`, puis
 `install_anims.luau` (Studio déconnecté de ce Rojo).
 
 **Pièges.**
@@ -872,7 +872,7 @@ Republier : `inspect_raccords.py build`, `make_rbxm.luau … Inspect`, `publish.
 - **Vérifier en jeu : pendant le playtest, les bots tuent le joueur entre deux appels MCP** : figer les bots
   (`workspace:SetAttribute("DebugBotsFreeze", true)`) avant de rejouer l'Inspect ; pour une capture à une image
   donnée, figer la piste (`AdjustSpeed(0)`, `TimePosition`) dans le même appel que sa recherche.
-- **Ne pas relancer `inspect_track.py inspect`** : il lit `export/anim_Inspect.json` comme base, qui est désormais la
+- **Ne pas relancer `inspect_track.py inspect`** : il lit `retarget/source/anim_Inspect.json` comme base, qui est désormais la
   sortie d'`inspect_raccords.py`. Un changement de l'Inspect part de la S3 (`45b556af`) dans `inspect_raccords.py`.
 
 ### Descente du Stab (16/12, `stab_descente.py build Q3`)
@@ -903,10 +903,22 @@ qui arrive presque arrêtée sur la première clé. Préférer peu de nœuds ré
 La pose de repos a été recalée sur CS:GO (couteau environ 17 % plus petit, variante C retouchée) et les cinq gestes
 reportés sur elle, validés en vidéo puis publiés. Ids : `export/ids.json`.
 
-**`export/anim_<Piste>.json` et ses `.rbxm` font foi.** Les générateurs plus anciens (`inspect_raccords.py`,
-`stab_descente.py`, `attack_exit.py`, `inspect_track.py`) repartent de l'ancienne Idle : relancer l'un d'eux remet sa
-piste à l'ancienne place. Les scripts du report (`retarget.py`, `fenetres.json`) sont hors dépôt, dans
-`worktrees/.briefs/karambit-695-modele/anim`.
+**`export/anim_<Piste>.json` et ses `.rbxm` font foi.** Ils sortent du report, `retarget/retarget.py` (#849), dernière
+étape de la chaîne :
+
+```bash
+uv run assets/karambit_viewmodel/retarget/retarget.py          # retarget/source/ -> export/anim_<Piste>.json
+uv run assets/karambit_viewmodel/retarget/retarget.py --check  # compare sans écrire, code 1 si écart
+```
+
+- `retarget/source/` : les pistes sur l'**ancienne** Idle. `inspect_raccords.py` et `stab_descente.py` y écrivent par
+  défaut, et les autres générateurs y lisent la piste de comparaison. Une piste produite ailleurs (`attack_exit.py`,
+  `inspect_track.py`, `joint_fit.py`… dans un dossier de sortie) se copie dans `source/`, jamais dans `export/`.
+- `retarget/idle.json` : la nouvelle Idle. `retarget/fenetres.json` : fenêtres par piste, réglées sur les gestes
+  actuels ; un geste dont le rythme change demande de les revoir.
+- Après le report : `make_rbxm.luau`, `publish.sh`, `install_anims.luau`, comme avant.
+- Garde-fou : `tests/specs/KarambitTracks.spec.luau` échoue en CI si une piste de `export/` ne finit plus sur l'Idle
+  exportée, ou si l'ancienne Idle y revient.
 
 - **Changer d'Idle sans changer le geste** : couteau et bras reculent ensemble le long de la ligne œil → manche, à
   échelle constante sur toute la piste. Effacer le recul au cœur du geste faisait grossir le couteau quand le coup partait.

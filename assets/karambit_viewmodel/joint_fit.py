@@ -305,7 +305,7 @@ def build(track, joint_json, out_dir):
 	print(track, len(frames), "clés, durée", frames[-1]["t"], "s, marqueurs", anim["markers"])
 	at.check(track, rig, g, anim, knives_fit, out_dir)
 	# manche, lame visible, coude / coupe, vitesse du bras (images et quarts), publiée / nouvelle
-	pub = json.load(open(os.path.join(HERE, "export", f"anim_{track}.json"), encoding="utf-8"))
+	pub = json.load(open(os.path.join(HERE, "retarget", "source", f"anim_{track}.json"), encoding="utf-8"))
 	targets = at.sleeve_targets(track)
 	blade_pts = list(g.kp.blade) + [g.kp.tip]
 	rows, prev = [], None
