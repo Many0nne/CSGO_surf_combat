@@ -103,6 +103,7 @@ function Set-AgentSettings {
 
 # Cette methode permet de modifier le registre des worktrees sans perdre l'ajout d'un autre agent lorsque plusieurs scripts
 # l'ecrivent en meme temps (relu puis remplace sous mutex). Illisible : mis de cote et recommence, sans bloquer la tache (#590).
+# Renvoie $false, avec un avertissement, si rien n'a pu etre ecrit.
 function Update-Owners([scriptblock]$Edit) {
   New-Item -ItemType Directory -Force $worktrees | Out-Null
   Invoke-Locked 'csgo-worktree-registry' 60 {
@@ -114,20 +115,20 @@ function Update-Owners([scriptblock]$Edit) {
     } catch {
       # Fichier verrouille, contenu sain : rien n'est reecrit, les entrees des autres worktrees seraient perdues.
       Write-Warning "$ownersFile inaccessible, '$Branch' non mis a jour dans le registre : $($_.Exception.Message)"
-      return
+      return $false
     }
     $owners = @(& $Edit $owners)
-    if (-not (Write-FileAtomic $ownersFile (ConvertTo-Json @($owners) -Depth 4))) {
-      Write-Warning "$ownersFile occupe : registre non mis a jour, relancer le script pour inscrire '$Branch'."
-    }
+    $written = Write-FileAtomic $ownersFile (ConvertTo-Json @($owners) -Depth 4)
+    if (-not $written) { Write-Warning "$ownersFile occupe : '$Branch' non mis a jour dans le registre." }
+    return $written
   }
 }
 
 # Cette methode permet d'inscrire la session Claude courante (ou le thread T3 donne) comme utilisatrice de la branche
-# lorsque le script cree ou reutilise un worktree depuis Claude Code, ou quand /delegate a cree son thread.
+# lorsque le script cree ou reutilise un worktree depuis Claude Code, ou quand /delegate a cree son thread ; $false si elle echoue.
 function Register-Owner([string]$Thread) {
   $session = if ($Thread) { $null } else { $env:CLAUDE_CODE_SESSION_ID }
-  if (-not ($session -or $Thread)) { return }
+  if (-not ($session -or $Thread)) { return $true }
   # Le thread T3 (stable meme apres /clear) ; vide si la session ne tourne pas dans T3.
   $t = if ($session) { Invoke-T3Threads thread-of $session } else { $Thread }
   Update-Owners {
@@ -148,7 +149,7 @@ function Register-Owner([string]$Thread) {
 # Cette methode permet de retirer la branche du registre lorsque son worktree vient d'etre supprime.
 function Unregister-Owner {
   if (-not (Test-Path $ownersFile)) { return }
-  Update-Owners { param($owners) $owners | Where-Object { $_.branch -ne $Branch } }
+  [void](Update-Owners { param($owners) $owners | Where-Object { $_.branch -ne $Branch } })
 }
 
 # Cette methode permet de savoir si une ref git existe dans le depot principal.
@@ -223,13 +224,13 @@ function Wait-Rojo([string]$Url) {
 function Stop-Rojo([int]$Port) {
   $stopped = $false
   $rojoPid = Get-RojoPid -Sure
-  if ($rojoPid) { Invoke-Native { taskkill /PID $rojoPid /T /F *> $null }; $stopped = $true }
+  if ($rojoPid) { $stopped = Stop-ProcessTree $rojoPid }
   elseif (Test-RojoRunning) { Write-Warning "Processus $(Get-RojoPid) non identifiable (lance en administrateur ?) : non arrete." }
   if ($Port -gt 0) {
     $listeners = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
         Select-Object -ExpandProperty OwningProcess -Unique)
     foreach ($p in $listeners) {
-      if ((Get-Process -Id $p -ErrorAction SilentlyContinue).ProcessName -eq 'rojo') { Invoke-Native { taskkill /PID $p /T /F *> $null }; $stopped = $true }
+      if ((Get-Process -Id $p -ErrorAction SilentlyContinue).ProcessName -eq 'rojo' -and (Stop-ProcessTree $p)) { $stopped = $true }
     }
   }
   if ($stopped -or -not (Test-RojoRunning)) { Remove-Item -Force -ErrorAction SilentlyContinue $pidFile }
@@ -303,11 +304,8 @@ function Get-StudioConnectedPorts {
 function Format-StudioLock($Lock) { "'$($Lock.branch)' (port $($Lock.port), depuis $($Lock.since))" }
 
 # Cette methode permet d'executer une action sur le verrou Studio sous un mutex systeme, lorsque deux agents le demandent en meme temps.
-function Invoke-StudioLocked([scriptblock]$Action) {
-  $m = New-Object System.Threading.Mutex($false, 'Local\csgo-studio-lock')
-  [void]$m.WaitOne()
-  try { & $Action } finally { $m.ReleaseMutex() }
-}
+# 180 s : plus que le demarrage du serveur de commande, le plus long de ce qui se fait sous ce mutex.
+function Invoke-StudioLocked([scriptblock]$Action) { Invoke-Locked 'csgo-studio-lock' 180 $Action }
 
 $studioTarget = Join-Path $runDir 'studio.target'
 $studioStateFile = Join-Path $runDir 'studio.status'
@@ -372,7 +370,7 @@ function Stop-RojoControlPid([string]$PidFile) {
   if (-not (Test-Path $PidFile)) { return }
   $old = [int](Get-Content $PidFile)
   $cmd = (Get-CimInstance Win32_Process -Filter "ProcessId = $old" -ErrorAction SilentlyContinue).CommandLine
-  if ($cmd -like '*control-server.luau*') { Invoke-Native { taskkill /PID $old /T /F *> $null } }
+  if ($cmd -like '*control-server.luau*') { [void](Stop-ProcessTree $old) }
 }
 
 # Cette methode permet de demarrer le serveur de commande du plugin Rojo modifie (tools/rojo-plugin) lorsqu'il ne
@@ -390,7 +388,7 @@ function Start-RojoControl {
     if (-not ($lune -and (Test-Path $server))) { return }
     # Ancienne version (ou serveur bloque) encore lancee, par ce projet ou un autre : arretee avant d'en lancer une.
     @(Get-NetTCPConnection -LocalPort $controlPort -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique) |
-      Where-Object { (Get-Process -Id $_ -ErrorAction SilentlyContinue).ProcessName -eq 'lune' } | ForEach-Object { $old = $_; Invoke-Native { taskkill /PID $old /T /F *> $null } }
+      Where-Object { (Get-Process -Id $_ -ErrorAction SilentlyContinue).ProcessName -eq 'lune' } | ForEach-Object { [void](Stop-ProcessTree $_) }
     Stop-RojoControlPid $controlPidFile
     # Fichiers du serveur d'avant #589 (dans worktrees\.run) : arretes et retires une fois.
     $legacyPid = Join-Path $runDir 'rojo-control.pid'
@@ -526,7 +524,7 @@ if ($AcquireStudio) {
 }
 
 if ($RegisterThread) {
-  Register-Owner $RegisterThread
+  if (-not (Register-Owner $RegisterThread)) { throw "Thread $RegisterThread non inscrit pour '$Branch' : relancer." }
   Write-Host "Thread $RegisterThread inscrit pour le nettoyage de '$Branch'."
   return
 }
@@ -558,17 +556,19 @@ if ($Remove) {
 }
 
 # Cette methode permet de reserver le port du worktree lorsqu'il est cree ou reutilise : le port donne (-Slot), sinon celui deja
-# attribue, sinon le premier libre (ni reserve par un autre worktree, ni ecoute). `fresh` : reserve par cet appel.
+# attribue, sinon le premier libre (ni reserve par un autre worktree, ni ecoute). `fresh` : reserve par cet appel. Un port reserve
+# par un autre worktree est refuse : l'arret de l'un couperait le Rojo de l'autre.
 function Reserve-Port {
   $known = if (Test-Path $portFile) { [int](Get-Content $portFile) } else { 0 }
   $n = $Slot
   if ($n -le 0 -and $known -gt 0) { $n = $known - $basePort }
+  $used = @(Get-ChildItem -Path $runDir -Filter '*.port' -File -ErrorAction SilentlyContinue |
+      Where-Object { $_.FullName -ne $portFile } | ForEach-Object { [int](Get-Content $_.FullName) })
+  if ($Slot -gt 0 -and $used -contains ($basePort + $Slot)) { throw "Slot $Slot (port $($basePort + $Slot)) deja reserve par un autre worktree : choisir un autre -Slot." }
   if ($n -le 0) {
-    $used = @(Get-ChildItem -Path $runDir -Filter '*.port' -File -ErrorAction SilentlyContinue | ForEach-Object { [int](Get-Content $_.FullName) })
     $n = 1
     while (($used -contains ($basePort + $n)) -or (Test-PortBusy ($basePort + $n))) { $n++ }
   }
-  # Port inchange : fichier non reecrit, un autre agent peut etre en train de lister les ports reserves.
   if ($known -ne $basePort + $n) {
     New-Item -ItemType Directory -Force $runDir | Out-Null
     if (-not (Write-FileAtomic $portFile "$($basePort + $n)")) { throw "$portFile occupe : port non reserve, relancer." }
@@ -620,13 +620,12 @@ function Initialize-Worktree {
   return $reserved.port
 }
 
-# Creation ou port a choisir : un agent a la fois (meme port attribue deux fois, .git\config verrouille par git, #590).
-# Worktree deja pret : pas d'attente derriere la creation d'un autre.
-if ($exists -and $currentPort -gt 0) { $port = Initialize-Worktree }
-else { $port = Invoke-Locked 'csgo-worktree-create' 600 { Initialize-Worktree } }
+# Un agent a la fois (meme port attribue deux fois, .git\config verrouille par git, #590), meme si le dossier existe deja :
+# un autre agent est peut-etre encore en train de le remplir.
+$port = Invoke-Locked 'csgo-worktree-create' 600 { Initialize-Worktree }
 $Slot = $port - $basePort
 # Inscription une fois le worktree pret : un echec ne laisse pas d'entree orpheline dans le registre.
-if (-not $NoRegister) { Register-Owner }
+if (-not $NoRegister) { [void](Register-Owner) }
 
 # Cette methode permet de demarrer le Rojo du worktree en arriere-plan lorsqu'il ne tourne pas, et d'enregistrer son pid.
 function Start-Rojo {

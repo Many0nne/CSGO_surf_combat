@@ -141,7 +141,10 @@ function Format-NativeOutput($Lines) { (@($Lines | ForEach-Object { "$_".Trim() 
 # Cette methode permet d'avancer le checkout principal sur origin/main lorsqu'il est en retard, pour que la tache planifiee
 # tourne avec les scripts merges ; journalise pourquoi c'est impossible (une semaine de retard sans trace, #811).
 function Update-MainCheckout {
-  if ([int](Invoke-Native { git -C $root rev-list --count "$mainBranch..origin/$mainBranch" 2>$null }) -eq 0) { return }
+  $behind = Invoke-Native { git -C $root rev-list --count "$mainBranch..origin/$mainBranch" 2>&1 }
+  if ($LASTEXITCODE -ne 0) { Write-Log "MAJ $mainBranch IMPOSSIBLE : $(Format-NativeOutput $behind)" -Once; return }
+  # Seulement le nombre : git peut y meler un avertissement.
+  if (-not (@($behind) -match '^[1-9]\d*$')) { return }
   # Commit de depart dans le message : -Once ne le repete pas pendant un blocage, mais journalise le blocage suivant.
   $at = git -C $root rev-parse --short $mainBranch
   $current = git -C $root branch --show-current
@@ -173,8 +176,11 @@ try {
   # Scripts du checkout principal (dont celui-ci) a jour apres un merge : pris en compte des le -Remove ci-dessous, et pour
   # ce script au passage suivant.
   if (-not $DryRun) { Update-MainCheckout }
-  try { $owners = @(Read-Owners $ownersFile) } catch {
+  try { $owners = @(Read-Owners $ownersFile) } catch [FormatException] {
     Write-Log "REGISTRE ILLISIBLE (.owners.json), rien n'est touche : $($_.Exception.Message)" -Once
+    return
+  } catch {
+    Write-Log "REGISTRE VERROUILLE par un autre programme (.owners.json), nettoyage remis au passage suivant" -Once
     return
   }
   foreach ($entry in $owners) {

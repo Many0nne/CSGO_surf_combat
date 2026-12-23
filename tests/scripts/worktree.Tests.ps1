@@ -124,12 +124,25 @@ Describe 'csgo-worktree.ps1 : entrees qui se chevauchent ou echouent' {
     @($entry.sessions) -contains 'S-c' | Should Be $true
   }
 
+  It '-Slot deja reserve par un autre worktree : refuse, sans rien creer' {
+    (Invoke-Wt $sb @('feature/4-slot', '-NoUp', '-Slot', '604')).Code | Should Not Be 0
+    $s = Get-SbPaths $sb 'feature/4-slot'
+    $s.Port | Should Not Exist
+    $s.Dir | Should Not Exist
+  }
+
   It 'registre sain mais verrouille par un autre programme : jamais remis a zero' {
     $p = Get-SbPaths $sb 'feature/4-registre'
     $before = Get-Content $p.Owners -Raw
     $lock = [IO.File]::Open($p.Owners, 'Open', 'Read', 'None')
-    try { $r = Invoke-Wt $sb @('feature/4-verrou', '-NoUp', '-Slot', '607') 'S-c' } finally { $lock.Dispose() }
+    try {
+      $r = Invoke-Wt $sb @('feature/4-verrou', '-NoUp', '-Slot', '607') 'S-c'
+      $t = Invoke-Wt $sb @('feature/4-verrou', '-RegisterThread', 'T-c')
+    } finally { $lock.Dispose() }
     $r.Code | Should Be 0
+    # -RegisterThread (/delegate) : ne dit pas « inscrit » quand rien n'a ete ecrit.
+    $t.Code | Should Not Be 0
+    $t.Output | Should Not Match 'inscrit pour le nettoyage'
     $r.Output | Should Match 'inaccessible'
     Get-Content $p.Owners -Raw | Should Be $before
     @(Get-ChildItem "$($p.Owners).illisible-*" -Force).Count | Should Be 1
@@ -525,6 +538,14 @@ Describe 'csgo-worktree-cleanup.ps1 : decisions' {
     (Get-SbPaths $sb 'feature/8-unp').Dir | Should Exist
   }
 
+  It 'registre verrouille par un autre programme : signale comme tel, rien n''est touche' {
+    $p = Get-SbPaths $sb 'feature/8-act'
+    $lock = [IO.File]::Open($p.Owners, 'Open', 'Read', 'None')
+    try { (Invoke-Cleanup $sb).Code | Should Be 0 } finally { $lock.Dispose() }
+    Get-Content $p.Log -Raw | Should Match 'REGISTRE VERROUILLE'
+    Test-Alive $pidOf['act'] | Should Be $true
+  }
+
   It 'registre illisible : le nettoyage le signale dans son journal' {
     $p = Get-SbPaths $sb 'feature/8-act'
     Set-Content $p.Owners '[{"branch": tronque'
@@ -684,6 +705,7 @@ Describe 'csgo-worktree-cleanup.ps1 : avance de main (#811)' {
     Invoke-Cleanup $sb | Out-Null
     Get-SbMain | Should Be $before
     @(Get-Content $p.Log | Where-Object { $_ -match 'MAJ main SAUTEE.*default\.project\.json' }).Count | Should Be 1
+    @(Get-Content $p.Log).Count | Should Be 1
     Invoke-Git $sb.Repo checkout -- default.project.json | Out-Null
   }
 

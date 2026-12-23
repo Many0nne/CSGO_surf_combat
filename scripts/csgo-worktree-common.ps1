@@ -11,6 +11,12 @@ function Invoke-Native([scriptblock]$Call) {
   & $Call
 }
 
+# Cette methode permet d'arreter un processus et ses enfants ; renvoie $false lorsque Windows le refuse (lance en administrateur).
+function Stop-ProcessTree([int]$Id) {
+  Invoke-Native { taskkill /PID $Id /T /F *> $null }
+  return ($LASTEXITCODE -eq 0) -or -not (Get-Process -Id $Id -ErrorAction SilentlyContinue)
+}
+
 # Cette methode permet d'executer une action sous un mutex du poste lorsque plusieurs agents lancent les scripts en meme
 # temps ; un detenteur tue ne bloque pas les suivants, et une attente trop longue leve une erreur.
 function Invoke-Locked([string]$MutexName, [int]$TimeoutSec, [scriptblock]$Action) {
