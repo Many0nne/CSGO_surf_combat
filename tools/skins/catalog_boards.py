@@ -1,18 +1,19 @@
-"""Rendus des skins du catalogue et planches de tri, recomposées depuis les caisses actuelles (#631).
+"""Rendus des skins du catalogue et planches de tri, recomposées depuis les saisons actuelles (#631, #830).
 
 Un rendu par skin, sans titre de caisse : docs/skins/rendus/<awp|m9|karambit>_<appearance>.png (AWP de profil gauche,
 M9 en vue « lame », karambit face A, fond transparent recadré). Les planches se recomposent à partir de ces rendus, et
-suivent donc les caisses de ShopCatalog.luau (CRATES, réserve) et les noms d'InventoryRules.luau quand ceux-ci changent.
+suivent donc les saisons et la réserve de ShopCatalog.luau et les noms d'InventoryRules.luau quand ceux-ci changent.
 
 Usage (depuis la racine du dépôt) :
   uv run --with pillow tools/skins/catalog_boards.py render --glb <m9.glb> [--only pan,zone] [--force]
   uv run --with pillow tools/skins/catalog_boards.py boards <dossier> [--by-weapon]
 `render` ne rend que les skins sans rendu (sauf --only / --force) ; le .glb de la M9 vient de
 tools/preview/fetch_viewmodel.py, celui du karambit de assets/karambit_knife/skins/build_skin_model.py. `boards` écrit
-une planche par caisse en vente et une pour la réserve, ou avec --by-weapon une planche par arme avec tous ses skins,
-triés par rareté.
+une planche par saison (armes mêlées) et une par arme ayant une réserve, ou avec --by-weapon une planche par arme avec
+tous ses skins, triés par rareté. Il lit ShopCatalog par Lune (dump_catalog.luau).
 """
 
+import json
 import os
 import re
 import subprocess
@@ -54,22 +55,28 @@ def catalog_skins():
 	return skins
 
 
-# Cette méthode permet de lire une table de raretés Luau « { common = { "a", "b" }, ... } » en dictionnaire.
-def contents(text):
-	return {r: re.findall(r'"([^"]+)"', items) for r, items in re.findall(r"(\w+) = \{([^{}]*)\}", text)}
-
-
-# Cette méthode permet de lire les caisses de skins en vente et la réserve de ShopCatalog, dans l'ordre de la vitrine.
-def crates():
-	src = read("src/shared/ShopCatalog.luau")
-	on_sale = src[src.index("ShopCatalog.CRATES = {") : src.index("ShopCatalog.OFF_SALE")]
+# Cette méthode permet de lister les planches à écrire depuis ShopCatalog : (titre, [(rareté, arme, apparence)]) pour
+# chaque saison puis pour chaque arme en réserve ; arrêt avec un message si aucune saison n'est trouvée.
+def groups():
+	try:
+		run = subprocess.run(["lune", "run", "tools/skins/dump_catalog.luau"], cwd=ROOT, capture_output=True, check=True,
+			encoding="utf-8")
+	except (OSError, subprocess.CalledProcessError) as err:
+		sys.exit(f"lecture de ShopCatalog impossible : {getattr(err, 'stderr', None) or err}")
+	data = json.loads(run.stdout)
+	order = [r for r, _, _ in RARITIES]
+	cells = lambda weapon, content: [(r, weapon, a) for r in order for a in content.get(r, [])]
 	out = []
-	for m in re.finditer(r'name = "([^"]+)",\s*weapon = "([^"]+)",(.*?)contents = \{((?:[^{}]|\{[^{}]*\})*)\}', on_sale, re.DOTALL):
-		if 'kind = "effect"' not in m[3]:
-			out.append((m[1], m[2], contents(m[4])))
-	reserve = src[src.index("ShopCatalog.RESERVE = {") :]
-	for weapon, body in re.findall(r'\["([^"]+)"\] = \{((?:[^{}]|\{[^{}]*\})*)\}', reserve):
-		out.append((WEAPONS[weapon][2] + " · RÉSERVE", weapon, contents(body)))
+	for season in data["seasons"]:
+		content = [c for w in season["weapons"] for c in cells(w, season["skins"].get(w, {}))]
+		if content:
+			out.append((season["name"], sorted(content, key=lambda c: order.index(c[0]))))
+	if not out:
+		sys.exit("aucune saison avec des skins dans ShopCatalog.SEASONS : aucune planche écrite")
+	# une table Luau vide s'encode en liste
+	for weapon, content in (data["reserve"] or {}).items():
+		if cells(weapon, content):
+			out.append((WEAPONS[weapon][2] + " · RÉSERVE", cells(weapon, content)))
 	return out
 
 
@@ -148,17 +155,17 @@ def cmd_boards(args):
 	os.makedirs(out, exist_ok=True)
 	skins = catalog_skins()
 	order = [r for r, _, _ in RARITIES]
+	boards = groups()
 	if "--by-weapon" in args:
+		rarity = {(w, a): r for _, content in boards for r, w, a in content}
 		for weapon, (short, _, label) in WEAPONS.items():
-			rarity = {a: r for _, w, c in crates() if w == weapon for r, items in c.items() for a in items}
-			cells = [(skins[k]["rarity"] or rarity.get(k[1], "?"), weapon, k[1]) for k in skins if k[0] == weapon]
+			cells = [(skins[k]["rarity"] or rarity.get(k, "?"), weapon, k[1]) for k in skins if k[0] == weapon]
 			if not cells:  # arme prête à recevoir des skins mais sans skin au catalogue (karambit, #769)
 				continue
 			cells.sort(key=lambda c: (order.index(c[0]) if c[0] in order else 9, c[2]))
 			board(f"{label} · TOUS LES SKINS", cells, os.path.join(out, f"planche_{short}_tous.jpg"), skins)
 		return
-	for i, (name, weapon, content) in enumerate(crates()):
-		cells = [(r, weapon, a) for r in order for a in content.get(r, [])]
+	for i, (name, cells) in enumerate(boards):
 		slug = re.sub(r"[^a-z0-9]+", "_", name.lower().replace("é", "e").replace("è", "e")).strip("_")
 		board(name, cells, os.path.join(out, f"planche_{i + 1:02d}_{slug}.jpg"), skins)
 

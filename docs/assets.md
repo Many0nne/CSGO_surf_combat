@@ -660,9 +660,9 @@ tout le catalogue.
 
 `docs/skins/rendus/<awp|m9>_<appearance>.png` contient un rendu par skin, sans titre de caisse : l'AWP de profil
 gauche, la M9 en vue `lame`, sur fond transparent recadré. Les rendus sont faits par Cycles (`render_views.py`), plus
-clairs qu'en jeu. `tools/skins/catalog_boards.py` recompose les planches à partir de ces rendus et des caisses
-actuelles (`ShopCatalog` : caisses de skins en vente, puis réserve), ou une planche par arme avec `--by-weapon`.
-Quand les caisses changent, il suffit de relancer `boards`, sans refaire de rendu. Après l'ajout d'un skin, lancer
+clairs qu'en jeu. `tools/skins/catalog_boards.py` recompose les planches à partir de ces rendus et de `ShopCatalog` :
+une planche par saison (armes mêlées), puis une par arme ayant une réserve, ou une planche par arme avec `--by-weapon`.
+Le script lit le catalogue par Lune (`tools/skins/dump_catalog.luau`, Lune dans le PATH). Quand les saisons changent, il suffit de relancer `boards`, sans refaire de rendu. Après l'ajout d'un skin, lancer
 `render`, qui ne rend que les skins sans rendu (`--only <app>` pour refaire un skin dont les cartes ont changé) :
 
 ```bash
