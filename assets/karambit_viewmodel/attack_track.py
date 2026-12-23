@@ -186,7 +186,7 @@ def frame_measures(g, k, lo):
 def check(track, rig, g, anim, fits, out_dir):
 	"""Cette méthode permet de contrôler la piste exportée et la publiée telles que Roblox les joue (images et quarts
 	d'image), d'écrire les images de rendu et le tableau d'orientation."""
-	pub = json.load(open(os.path.join(HERE, "export", f"anim_{track}.json"), encoding="utf-8"))
+	pub = json.load(open(os.path.join(HERE, "retarget", "source", f"anim_{track}.json"), encoding="utf-8"))
 	last = TRACKS[track]["last"]
 	rows, render = [], {}
 	worst = {"section": 0.0, "axe_min": 1.0, "anneau": 0.0, "lame": 0.0, "coupe": 0.0}

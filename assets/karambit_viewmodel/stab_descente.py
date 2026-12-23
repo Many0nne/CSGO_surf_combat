@@ -5,8 +5,9 @@
 """Redescente du Stab du Karambit (#695, après S3) : post-traitement de la piste publiée en S3.
 
 Entrée : la piste publiée en S3, lue dans git (`git show 45b556af:assets/karambit_viewmodel/export/anim_Stab.json`),
-jamais `export/anim_Stab.json`, qui est la sortie de ce script.
-Sortie : `export/anim_Stab.json` (format make_rbxm), ou le chemin donné.
+jamais `retarget/source/anim_Stab.json`, qui est la sortie de ce script.
+Sortie : `retarget/source/anim_Stab.json` (format make_rbxm, ancienne Idle), ou le chemin donné ; la piste en jeu
+`export/anim_Stab.json` s'obtient ensuite par `retarget/retarget.py` (#849).
 
   uv run assets/karambit_viewmodel/stab_descente.py build <variante> [<sortie.json>]
   uv run assets/karambit_viewmodel/stab_descente.py check [<piste.json>]
@@ -46,7 +47,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 BASE_REV = "45b556af"  # S3 : Stab publiée (id 81964246531967)
 BASE_PATH = "assets/karambit_viewmodel/export/anim_Stab.json"
-OUT_DEFAULT = os.path.join(HERE, "export", "anim_Stab.json")
+OUT_DEFAULT = os.path.join(HERE, "retarget", "source", "anim_Stab.json")
 H = 0.25  # quart d'image
 FPS = 30.0
 T0 = 18.0  # départ de la redescente (aller de la S3 gardé jusque-là)
@@ -2258,6 +2259,7 @@ class LameQ3:
 		with open(path, "w", encoding="utf-8") as fh:
 			json.dump(anim, fh)
 		print(path, len(frames), "clés", f"{frames[-1]['t']:.3f} s")
+		print("piste sur l'ancienne Idle : lancer ensuite retarget/retarget.py pour mettre export/ à jour (#849)")
 
 
 def write(pose, path, rest, start=T0, keys=None):
@@ -2274,13 +2276,14 @@ def write(pose, path, rest, start=T0, keys=None):
 	with open(path, "w", encoding="utf-8") as fh:
 		json.dump(anim, fh)
 	print(path, len(frames), "clés", f"{frames[-1]['t']:.3f} s")
+	print("piste sur l'ancienne Idle : lancer ensuite retarget/retarget.py pour mettre export/ à jour (#849)")
 
 
 def check(path):
 	"""Cette méthode permet de contrôler une piste : durée, marqueurs, temps croissants, bouts sur la pose de l'Idle,
 	seuils de la prise sur tous les quarts d'image, vitesses du couteau et plus grand saut d'un quart d'image au suivant."""
 	anim = json.load(open(path, encoding="utf-8"))
-	idle = json.load(open(os.path.join(HERE, "export", "anim_Idle.json"), encoding="utf-8"))
+	idle = json.load(open(os.path.join(HERE, "retarget", "source", "anim_Idle.json"), encoding="utf-8"))
 	end = anim["frames"][-1]["t"] * FPS
 	ts = [f["t"] for f in anim["frames"]]
 	pi = at.played_anim(RIG, idle, 0.0)

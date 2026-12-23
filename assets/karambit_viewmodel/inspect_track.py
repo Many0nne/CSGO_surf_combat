@@ -252,7 +252,7 @@ def export(track, pose, rig, keys, out_dir):
 		p = at.played_anim(rig, anim, i)
 		render[f"{track}S2_{i:04d}"] = {n: bp.cf_list(p[n]) for n in ("Handle", "RightLowerArm", "RightUpperArm", "RightHand")}
 	json.dump(render, open(os.path.join(out_dir, f"frames_{track}.json"), "w", encoding="utf-8"))
-	pub = os.path.join(HERE, "export", f"anim_{track}.json")
+	pub = os.path.join(HERE, "retarget", "source", f"anim_{track}.json")
 	rows = ae.mesure(track, path, pub if os.path.exists(pub) else None, step=0.5)
 	json.dump(rows, open(os.path.join(out_dir, f"ecran_{track}.json"), "w", encoding="utf-8"), indent=1)
 
@@ -260,7 +260,7 @@ def export(track, pose, rig, keys, out_dir):
 if __name__ == "__main__":
 	if sys.argv[1] == "inspect":
 		pose, rig = inspect_model(sys.argv[2], sys.argv[3], sys.argv[4])
-		pub = json.load(open(os.path.join(HERE, "export", "anim_Inspect.json"), encoding="utf-8"))
+		pub = json.load(open(os.path.join(HERE, "retarget", "source", "anim_Inspect.json"), encoding="utf-8"))
 		keys = sorted({round(f["t"] * at.FPS, 4) for f in pub["frames"]} | {float(v) for v in range(236)})
 		export("Inspect", pose, rig, keys, sys.argv[5])
 	elif sys.argv[1] == "idle":
@@ -268,6 +268,6 @@ if __name__ == "__main__":
 		export("Idle", pose, rig, [0.0, 30.0], sys.argv[2])
 	elif sys.argv[1] == "equip":
 		pose, rig = equip_model()
-		pub = json.load(open(os.path.join(HERE, "export", "anim_Equip.json"), encoding="utf-8"))
+		pub = json.load(open(os.path.join(HERE, "retarget", "source", "anim_Equip.json"), encoding="utf-8"))
 		keys = sorted({round(f["t"] * at.FPS, 4) for f in pub["frames"]} | {round(10 + 0.5 * i, 2) for i in range(29)})
 		export("Equip", pose, rig, keys, sys.argv[2])

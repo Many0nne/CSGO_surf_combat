@@ -903,10 +903,22 @@ qui arrive presque arrêtée sur la première clé. Préférer peu de nœuds ré
 La pose de repos a été recalée sur CS:GO (couteau environ 17 % plus petit, variante C retouchée) et les cinq gestes
 reportés sur elle, validés en vidéo puis publiés. Ids : `export/ids.json`.
 
-**`export/anim_<Piste>.json` et ses `.rbxm` font foi.** Les générateurs plus anciens (`inspect_raccords.py`,
-`stab_descente.py`, `attack_exit.py`, `inspect_track.py`) repartent de l'ancienne Idle : relancer l'un d'eux remet sa
-piste à l'ancienne place. Les scripts du report (`retarget.py`, `fenetres.json`) sont hors dépôt, dans
-`worktrees/.briefs/karambit-695-modele/anim`.
+**`export/anim_<Piste>.json` et ses `.rbxm` font foi.** Ils sortent du report, `retarget/retarget.py` (#849), dernière
+étape de la chaîne :
+
+```bash
+uv run assets/karambit_viewmodel/retarget/retarget.py          # retarget/source/ -> export/anim_<Piste>.json
+uv run assets/karambit_viewmodel/retarget/retarget.py --check  # compare sans écrire, code 1 si écart
+```
+
+- `retarget/source/` : les pistes sur l'**ancienne** Idle. `inspect_raccords.py` et `stab_descente.py` y écrivent par
+  défaut, et les autres générateurs y lisent la piste de comparaison. Une piste produite ailleurs (`attack_exit.py`,
+  `inspect_track.py`, `joint_fit.py`… dans un dossier de sortie) se copie dans `source/`, jamais dans `export/`.
+- `retarget/idle.json` : la nouvelle Idle. `retarget/fenetres.json` : fenêtres par piste, réglées sur les gestes
+  actuels ; un geste dont le rythme change demande de les revoir.
+- Après le report : `make_rbxm.luau`, `publish.sh`, `install_anims.luau`, comme avant.
+- Garde-fou : `tests/specs/KarambitTracks.spec.luau` échoue en CI si une piste de `export/` ne finit plus sur l'Idle
+  exportée, ou si l'ancienne Idle y revient.
 
 - **Changer d'Idle sans changer le geste** : couteau et bras reculent ensemble le long de la ligne œil → manche, à
   échelle constante sur toute la piste. Effacer le recul au cœur du geste faisait grossir le couteau quand le coup partait.
